@@ -77,13 +77,18 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(self.errors(claims=proved), [])
         self.assertFalse(admission.rollup(self.data)['complete'])
 
-    def test_static_storage_refinement_requires_a_proof_at_every_layer(self):
-        storage_proofs = {'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi',
-                          'compiler-ir.storage@diagonal-abi', 'compiler-ir.storage@physical-opcodes',
-                          'compiler-ir.storage@erased-unit'}
+    def test_refinement_obligations_require_their_proofs_at_every_layer(self):
+        proofs = {
+            'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi', 'compiler-ir.storage@diagonal-abi',
+            'compiler-ir.storage@physical-opcodes', 'compiler-ir.storage@erased-unit',
+            'compiler-ir.coverage@conversion-lowering', 'compiler-ir.coverage@pair-lowering',
+            'compiler-ir.coverage@unary-lowering', 'compiler-ir.coverage@branch-lowering',
+            'compiler-ir.coverage@binary-lowering', 'compiler-ir.edition@indexed-value-source',
+            'compiler-ir.check-build@executable-readback',
+        }
         for row in self.data['row']:
             for dimension, cell in row['dimension'].items():
-                for ref in storage_proofs.intersection(cell['claims']):
+                for ref in proofs.intersection(cell['claims']):
                     with self.subTest(row=row['id'], dimension=dimension, claim=ref):
                         cell['state'] = 'complete'
                         claims = {r: (None, None, SimpleNamespace(status=admission.required_status(dimension, r)))

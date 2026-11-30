@@ -10,6 +10,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -145,15 +146,16 @@ class AuditTests(unittest.TestCase):
         return verifier.verify(files.__getitem__, files)
 
     def test_failure_changes_only_one_expected_bit(self):
-        for kind, bits in [('f64', {'bits': 42}), ('complex_f64', {'real': 42, 'imaginary': 84})]:
-            statements = [dict(op='expect', loan='output', row=n, column=0,
-                               value=dict(kind=kind, **bits)) for n in range(3)]
-            original = dict(version=8, body=[dict(op='fill', value=copy.deepcopy(statements[0]['value'])), *statements])
-            expected = copy.deepcopy(original)
-            key = 'bits' if kind == 'f64' else 'real'
-            expected['body'][1]['value'][key] ^= 1
-            self.assertEqual(audit.failure_wire(json.dumps(original)), expected)
-            self.assertEqual(original['body'][1]['value'][key], 42)
+        for case in audit.fixtures.cases():
+            with self.subTest(case=case['case']):
+                normal = audit.fixtures.source(case)
+                failure = audit.fixtures.source(case, fail_first_expect=True)
+                pattern = r'^expect\(checked, 0, 0, (?:f64_bits|complex_bits)\(([0-9]+)'
+                first = re.search(pattern, normal, re.MULTILINE)
+                self.assertIsNotNone(first)
+                self.assertEqual(normal.count('\nexpect('), 3)
+                self.assertEqual(failure, normal[:first.start(1)] + str(int(first[1]) ^ 1)
+                                 + normal[first.end(1):])
 
     def test_cleanup_cost_style_requires_the_complete_actual_wrapper(self):
         with zipfile.ZipFile(HERE / 'results/2026-11-01-macos-production/evidence.zip') as archive:
@@ -174,9 +176,11 @@ class AuditTests(unittest.TestCase):
             with self.assertRaises(AssertionError): verifier.cleanup_style(files.__getitem__, '')
 
     def test_changed_assertion_profile_is_rejected(self):
-        for count in (0, 2, 4):
-            with self.subTest(count=count), self.assertRaises(ValueError):
-                audit.failure_wire(json.dumps([dict(op='expect', value=dict(kind='f64', bits=1))] * count))
+        case = audit.fixtures.cases(True)[0]
+        for points in ([], [(0,0)]*2, [(0,0)]*4, [(1,1),(0,0),(2,0)]):
+            with self.subTest(points=points), patch.object(audit.fixtures, 'anchors', return_value=points):
+                with self.assertRaisesRegex(ValueError, 'three output assertions starting at'):
+                    audit.fixtures.source(case, fail_first_expect=True)
 
     def test_instrumentation_rejects_missing_or_ambiguous_site(self):
         for text in ('unrelated', 'site and site'):

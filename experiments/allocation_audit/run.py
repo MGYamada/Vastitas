@@ -88,23 +88,6 @@ LEAN_EXPORT lean_obj_res vastitas_io_unit_success(void) {
     return replace_once(text, SHARED_HELPER, replacement)
 
 
-def failure_wire(wire):
-    raw = json.loads(wire)
-    found = []
-    def visit(value):
-        if isinstance(value, dict):
-            if value.get('op') == 'expect': found.append(value)
-            for child in value.values(): visit(child)
-        elif isinstance(value, list):
-            for child in value: visit(child)
-    visit(raw)
-    if len(found) != 3: raise ValueError('expected three actual resource assertions')
-    value = found[0]['value']
-    key = 'real' if value['kind'] == 'complex_f64' else 'bits'
-    value[key] ^= 1
-    return raw
-
-
 # Since #536 the mismatch message names its cell and payloads, so only its head
 # is fixed. Retained records before that change used the legacy exact check.
 EXPECT_CHECK = 'if !error.toString.startsWith "E_NATIVE_EXPECT: stored bit pattern differs at cell (" then throw error'
@@ -197,9 +180,16 @@ def build(runner, case, work, prefix, frontend, kernel, cc, variant, *, link_pre
     response = json.loads(runner.run([kernel, 'emit'], input=wire, phase='kernel_emit')['stdout'])
     assert response['ok'] is True and type(response['version']) is int and response['version'] == tree.PROTOCOL and response['numerical_runtime'] is True
     tree.dump(work / 'response.json', response)
-    invalid = failure_wire(wire)
-    tree.dump(work / 'failure-wire.json', invalid)
-    failure = json.loads(runner.run([kernel, 'emit'], input=json.dumps(invalid), phase='kernel_failure_emit')['stdout'])
+    # The failed expectation is valid source. Keep its physical files, spans
+    # and decoded literals together all the way to the independent emitter.
+    failure_package = work / 'failure-package'
+    fixtures.write_package(case, failure_package, fail_first_expect=True)
+    revision = failure_package / 'revision.json'
+    runner.run([frontend, 'check', '--manifest-path', failure_package / 'Vastitas.toml',
+                '--print-function-revision'], env=env, phase='failure_public_check', stdout_path=revision)
+    failure_input = json.loads(revision.read_bytes())['input']
+    tree.dump(work / 'failure-wire.json', failure_input)
+    failure = json.loads(runner.run([kernel, 'emit'], input=json.dumps(failure_input), phase='kernel_failure_emit')['stdout'])
     assert failure['ok'] is True and type(failure['version']) is int and failure['version'] == tree.PROTOCOL
     tree.dump(work / 'failure-response.json', failure)
     (work / 'Generated.lean').write_text(response['lean_source'])

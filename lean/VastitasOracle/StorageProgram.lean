@@ -7,12 +7,41 @@ namespace VastitasOracle.StorageProgram
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
 open StorageModule MidIR.StorageEffects
 
+theorem terminal_evaluates {json main body n} {req : ResourceSource.Wire.CheckedInput json main}
+    (terminal : LLVM.StorageProgram.Terminal req body n) :
+    ∃ bound, ∀ fuel ≥ bound, Core.Semantics.eval req.checked.values.compiled.core.module fuel
+      (fun _ => none) body = some (.integer n) := by
+  cases terminal with
+  | literal l term =>
+    subst body
+    refine ⟨3, fun fuel enough => ?_⟩
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le enough
+    simpa [Nat.add_comm] using ExitFunction.coreLiteral req.checked.values.compiled.core.module l k
+  | folded derivation _ _ => exact ExactFold.evaluates _ derivation
+
+/-- A folded resource return uses the protected method printed in the resource
+value pass, including its ordinal, result type and position among repeated sites. -/
+theorem folded_operator_revision {json main} {req : ResourceSource.Wire.CheckedInput json main}
+    (fragments : req.input.pureFragments.isEmpty = false)
+    (operators : LLVM.ExitFunction.ModuleSites req.checked.values.compiled.core.module
+      req.checked.values.executable.core.module) (site : LLVM.ExitFunction.Site) (member : site ∈ operators.sites) :
+    let typed := req.checked.values.executable.core.typed
+    let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
+    (revision.getObjVal? "resource_values").bind (·.getObjVal? "operator_sites") =
+      .ok (Lean.toJson (ResourceSource.FunctionRevision.operatorSites typed)) ∧
+    ∃ atSite : site.key ∈ Indexed.ExactOperators.selections req.checked.values.executable.core.module,
+      Indexed.ExactOperators.methodAt typed site.key atSite = (site.method.ordinal, site.method.result) := by
+  refine ⟨ResourceSource.FunctionRevision.artifact_resource_operators _ req.checked fragments, ?_⟩
+  have atSite := operators.revisionSites ▸ List.mem_map_of_mem (f := LLVM.ExitFunction.Site.key) member
+  refine ⟨atSite, ?_⟩
+  have sole := Indexed.ExactOperators.methodAt_sole req.checked.values.executable.core.typed site.key atSite
+  exact List.cons.inj (sole.symm.trans site.method.sole) |>.1
+
 /-- The parsed bytes preserve the exact checked resource schedule and its
 resolved call operands at both phases. The terminal result is evaluated in the
 returned Core module. The C runtime's execution of each ABI call is external. -/
 theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInput json main}
-    (a : LLVM.StorageProgram.Artifact req header) (bytes : List UInt8) (parsed : StorageModule.parse bytes = some a.model)
-    (fuel : Nat) :
+    (a : LLVM.StorageProgram.Artifact req header) (bytes : List UInt8) (parsed : StorageModule.parse bytes = some a.model) :
     bytes = a.model.print ∧ a.model.header = header ∧
     a.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked ∧
     (req.checked.execution a.entry a.selected).checked.statements = operations a.effects.opt ∧
@@ -23,15 +52,14 @@ theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInpu
     validGraph a.model.steps = true ∧
     (selectedInstructions a.effects.checked.instructions).bind resolveCalls = some a.effects.checked.trace ∧
     path a.model.steps.toArray = some a.effects.checked.trace ∧
-    Core.Semantics.eval req.checked.values.compiled.core.module (fuel + 3) (fun _ => none) a.core.body =
-      some (.integer a.literal.value) ∧ a.model.status.toNat = (a.literal.value % 256).toNat := by
+    (∃ bound, ∀ fuel ≥ bound, Core.Semantics.eval req.checked.values.compiled.core.module fuel
+      (fun _ => none) a.core.body = some (.integer a.result)) ∧ a.model.status.toNat = (a.result % 256).toNat := by
   have same := a.effects.original.symm
   refine ⟨StorageModule.parse_sound parsed,rfl,a.revisionFrom,same,a.effects.checked.logicalOrder,
     a.effects.checked.physicalOrder,?_,a.effects.checked.physicalGraph,
-    a.effects.checked.abi,a.effects.checked.fromInstructions,a.effects.checked.fromGraph,?_,ExitMain.statusOf_exact _⟩
-  · exact (congrArg (Storage.Native.lower 4096 {}) same).trans a.effects.checked.lowered
-  · rw [a.term]
-    exact ExitFunction.coreLiteral _ _ _
+    a.effects.checked.abi,a.effects.checked.fromInstructions,a.effects.checked.fromGraph,
+    terminal_evaluates a.terminal,ExitMain.statusOf_exact _⟩
+  exact (congrArg (Storage.Native.lower 4096 {}) same).trans a.effects.checked.lowered
 
 /-- Each edge of an accepted block carries the producer's output to the
 specified successor. This includes the failure edge of an external call. -/

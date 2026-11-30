@@ -163,6 +163,7 @@ jobs:
           suite=(cargo test --locked --features llvm-native --test llvm_host --)
           cases=(llvm_preview::checked_llvm_executable_installs_atomically_and_rejects_unsupported_replacements
                  llvm_preview::boxed_program_links_the_integer_runtime_and_returns_the_checked_status
+                 llvm_preview::storage_entry_folds_the_resource_value_pass_after_checked_effects
                  finite_monads::kleisli_callback_and_forwarded_operand_execute_both_producer_results)
           log="$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
           "${suite[@]}" --test-threads=1 --exact "${cases[@]}" | tee "$log"

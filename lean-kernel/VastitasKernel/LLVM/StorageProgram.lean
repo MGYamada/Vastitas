@@ -65,6 +65,25 @@ def covers {json main} (req : Wire.CheckedInput json main) (entry : Nat) (select
     declarations.all (fun d => d.owner.scope.package.source != req.input.root ||
       !(d.kind == .function || d.kind == .generic))
 
+/-- Resource fragments have a separate namespace in the function revision.
+Folding binds its operator choices to that pass and to the returned Core. -/
+inductive Terminal {json main} (req : Wire.CheckedInput json main) (body : Core.Term) : Int → Type where
+  | literal (l : IntLiteral) (term : body = .scope l.term) : Terminal req body l.value
+  | folded {n : Int} (derivation : ExactFold.Folded [] body (.int n))
+      (fragments : req.input.pureFragments.isEmpty = false)
+      (operators : ExitFunction.ModuleSites req.checked.values.compiled.core.module
+        req.checked.values.executable.core.module) : Terminal req body n
+
+private def terminal? {json main} (req : Wire.CheckedInput json main) (body : Core.Term) :
+    Option ((n : Int) × Terminal req body n) := do
+  if let some ⟨l, term⟩ := ExitFunction.literalBody body then
+    return ⟨l.value, .literal l term⟩
+  let ⟨n, derivation⟩ ← ExactFold.integer body
+  let ⟨fragments⟩ ← confirm (req.input.pureFragments.isEmpty = false)
+  let operators ← ExitFunction.ModuleSites.check req.checked.values.compiled.core.module
+    req.checked.values.executable.core.module
+  return ⟨n, .folded derivation fragments operators⟩
+
 structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
     (header : TargetHeader) where
   entry : Nat
@@ -88,15 +107,15 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
   core : Core.Function
   exactCore : req.checked.values.compiled.core.module.functions[target.function]? = some core
   coreSignature : core.id = target.function ∧ core.parameters.isEmpty = true ∧ core.returnType = .pure .int
-  literal : IntLiteral
-  term : core.body = .scope literal.term
+  result : Int
+  terminal : Terminal req core.body result
   effects : StorageEffects.Lowered (req.checked.execution entry selected).checked.statements
   revision : Lean.Json
   revisionFrom : revision = FunctionRevision.artifact (Wire.revisionInput json) req.checked
 
 def Artifact.model {json main} {req : Wire.CheckedInput json main} {header}
     (a : Artifact req header) : StorageModule.Code :=
-  ⟨header, StorageEffects.operations a.effects.exe, ExitMain.statusOf a.literal.value⟩
+  ⟨header, StorageEffects.operations a.effects.exe, ExitMain.statusOf a.result⟩
 
 def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (Artifact req header) := do
@@ -116,12 +135,12 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
   let ⟨coverage⟩ ← confirm (covers req entry selected target.function = true)
   let ⟨core, exactCore⟩ ← getChecked req.checked.values.compiled.core.module.functions[target.function]?
   let ⟨coreSignature⟩ ← confirm (core.id = target.function ∧ core.parameters.isEmpty = true ∧ core.returnType = .pure .int)
-  let ⟨literal, term⟩ ← ExitFunction.literalBody core.body
+  let ⟨result, terminal⟩ ← terminal? req core.body
   let effects ← StorageEffects.lower exec.statements
   let revision := FunctionRevision.artifact (Wire.revisionInput json) req.checked
   guard (FunctionRevision.boundedDerived revision)
   return ⟨entry, selected, owner, ownerAt, namedMain, resultSlot, fragment, whole, returned,
     function, functionAt, entryResult, target, checkedTarget, signature, coverage, observations, core, exactCore, coreSignature,
-    literal, term, effects, revision, rfl⟩
+    result, terminal, effects, revision, rfl⟩
 
 end VastitasKernel.LLVM.StorageProgram

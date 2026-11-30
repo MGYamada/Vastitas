@@ -123,8 +123,10 @@ actual new-arena results, two stats results and two native error results are
 distinct, exclusive and nonpersistent. The error propagates unchanged. These
 tests call the real helper; they do not compile or count the pthread prototype.
 
-The native failure fixture changes one expected output bit in the captured wire,
-then passes that wire through the actual kernel checker/emitter again. The
+The native failure fixture changes one expected output bit in a separate
+`.vast` package. The public frontend checks this package and prints its
+function revision. The kernel emitter consumes the revision's input, including
+the source text for the changed expectation. The
 instrumented wrapper must receive the `E_NATIVE_EXPECT` bit-mismatch error, complete
 the emitted cleanup, finalize the arena, free all six data allocations, and leave no
 unexpected tracked object. It is a runtime-error test, not a source typing

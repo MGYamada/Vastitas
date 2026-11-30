@@ -37,6 +37,11 @@ on:
       - 'lean-toolchain'
       - 'rust-toolchain.toml'
   workflow_dispatch:
+    inputs:
+      distribution:
+        description: Build and test relocated offline distributions
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -101,6 +106,7 @@ jobs:
         env:
           LLVM_SDK: ${{ matrix.sdk }}
           LLVM_SDK_SHA256: ${{ matrix.sha256 }}
+          PACKAGE: ${{ inputs.distribution || false }}
         run: |
           archive="LLVM-23.1.4-${LLVM_SDK}.tar.zst"
           curl --fail --location --retry 3 --output "$archive" "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/$archive"
@@ -121,6 +127,9 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             # The upstream static archives contain LLVM 23 bitcode. The Xcode
             # driver knows the platform SDK, and the matching LLD reads that bitcode.
+            if [[ "$PACKAGE" == true ]]; then
+              cp "$(brew --prefix zstd)/lib/libzstd.a" "$prefix/lib/libzstd.a"
+            fi
             "$prefix/bin/ld64.lld" --version | tee sdk-linker.txt
             grep -Fq 'LLD 23.1.4' sdk-linker.txt
             cat > llvm-sdk-linker <<'SH'
@@ -131,18 +140,21 @@ jobs:
             echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$RUNNER_TEMP/llvm-sdk-linker" >> "$GITHUB_ENV"
           fi
       - name: Qualify static LLVM, the Lean runtime and all four BLAS calls
+        if: ${{ !inputs.distribution }}
         run: |
           python3 experiments/compiler_validation/llvm/run.py \
             --llvm-prefix "$LLVM_SYS_231_PREFIX" --lean-prefix "$(lean --print-prefix)" \
             --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" --link-mode static \
             --allow-cargo-downloads --target-dir "$RUNNER_TEMP/llvm-target" \
             --output "$RUNNER_TEMP/llvm-qualification"
-      - name: Build the kernel and check the immutable object handoff
+      - name: Build the public kernel
+        run: lake -d lean-kernel build vastitas-kernel
+      - name: Check the immutable object handoff
+        if: ${{ !inputs.distribution }}
         run: |
-          lake -d lean-kernel build vastitas-kernel
           CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target" cargo test --locked --manifest-path experiments/compiler_validation/llvm/Cargo.toml --test handoff
       - name: Exercise all public native compiler suites
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !inputs.distribution
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           cargo test --locked --features llvm-native --test llvm_preview --test llvm_package_roots --test finite_binders --test finite_iso --test finite_opposite --test numerical_realization
@@ -156,7 +168,7 @@ jobs:
           cargo test --locked --features llvm-native --test tree_source packed_tree_preserves_axis_order_through_llvm -- --ignored --exact
           cargo test --locked --features llvm-native --test indexed_definition_source native_cells_follow_the_written_linear_implementation -- --ignored --exact
       - name: Check the Apple linker, integer runtime, Kleisli calls and four GEMM representations
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !inputs.distribution
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           export VASTITAS_TEST_OPENBLAS_PREFIX="$RUNNER_TEMP/vastitas-openblas" VASTITAS_TEST_NATIVE_CC=cc
@@ -172,12 +184,51 @@ jobs:
           "${suite[@]}" --ignored --exact "$gemm" | tee "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
           grep -Fx "test $gemm ... ok" "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
       - name: Compare native objects with their Lean controls
+        if: ${{ !inputs.distribution }}
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           python3 llvm/check_exact_native.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
             --backend "$CARGO_TARGET_DIR/debug/vastitas-llvm-qualification" | tee "$RUNNER_TEMP/llvm-qualification/checked-integers.log"
+      - name: Build the relocatable distribution
+        if: inputs.distribution
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
+          cargo build --locked --features llvm-native --bin vastitas
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/llvm-license.txt" \
+            https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.4/llvm/LICENSE.TXT
+          extra=()
+          if [[ "$RUNNER_OS" == macOS ]]; then extra=(--zstd-license "$(brew --prefix zstd)/LICENSE"); fi
+          python3 scripts/package_native.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
+            --lean-prefix "$(lean --print-prefix)" --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
+            --llvm-license "$RUNNER_TEMP/llvm-license.txt" "${extra[@]}" --output "$RUNNER_TEMP/vastitas"
+          cd "$RUNNER_TEMP"
+          archive="vastitas-${{ matrix.artifact }}.tar.gz"
+          tar -czf "$archive" vastitas
+          shasum -a 256 "$archive" > "$archive.sha256"
+          # Test a fresh extraction before retaining the distributable archive.
+          rm -r -- "$RUNNER_TEMP/vastitas"
+          mkdir "relocated installation"
+          tar -xzf "$archive" -C "relocated installation"
+      - name: Run the installed compiler without network access
+        if: inputs.distribution
+        run: |
+          args=(scripts/check_native_distribution.py --installation "$RUNNER_TEMP/relocated installation/vastitas")
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo unshare --net -- sudo -u "$(id -un)" "$(command -v python3)" "${args[@]}"
+          else
+            sandbox-exec -p '(version 1) (allow default) (deny network*)' "$(command -v python3)" "${args[@]}"
+          fi
+      - name: Retain the verified installation and checksum
+        if: inputs.distribution
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vastitas-${{ matrix.artifact }}
+          compression-level: 0
+          retention-days: 7
+          path: ${{ runner.temp }}/vastitas-${{ matrix.artifact }}.tar.gz*
+          if-no-files-found: error
       - name: Retain native and upstream comparison records
-        if: always()
+        if: always() && !inputs.distribution
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: llvm-native-${{ matrix.artifact }}

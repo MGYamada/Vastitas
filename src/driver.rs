@@ -22,7 +22,7 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 const USAGE: &str = concat!(
     "vastitas ",
     env!("CARGO_PKG_VERSION"),
-    "\n\nUsage:\n  vastitas check INPUT.vast [--lib LIBRARY.vast]...\n  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT\n  vastitas check --manifest-path Vastitas.toml\n  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]\n  vastitas audit-lean LEAN4EXPORT.ndjson\n\n--lib adds explicitly selected source libraries to the same checked compilation unit.\nManifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.\nNumerical builds require pinned sequential LP64 OpenBLAS 0.3.34 via --openblas-prefix.\n--native-cc explicitly selects the compiler/linker for numerical builds (for example cc on Linux).\ncheck --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.\ncheck --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.\ncheck --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.\nbuild --llvm-preview -o OUTPUT uses the native target and requires the llvm-native feature.\nBuild the backend first: lake -d lean-kernel build vastitas-kernel\n"
+    "\n\nUsage:\n  vastitas check INPUT.vast [--lib LIBRARY.vast]...\n  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT\n  vastitas check --manifest-path Vastitas.toml\n  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]\n  vastitas audit-lean LEAN4EXPORT.ndjson\n\n--lib adds explicitly selected source libraries to the same checked compilation unit.\nManifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.\nNumerical builds use bundled sequential LP64 OpenBLAS 0.3.34 or an explicit --openblas-prefix.\n--native-cc explicitly selects the compiler/linker for numerical builds (for example cc on Linux).\ncheck --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.\ncheck --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.\ncheck --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.\nbuild --llvm-preview -o OUTPUT uses the native target and requires the llvm-native feature.\nBuild the backend first: lake -d lean-kernel build vastitas-kernel\n"
 );
 
 struct Options {
@@ -356,20 +356,25 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
                 "E_PROTOCOL: numerical runtime requires the checked storage runtime".into(),
             );
         }
-        if numerical_runtime && openblas.is_none() {
-            return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into());
-        }
         if !numerical_runtime && (openblas.is_some() || native_cc.is_some()) {
             return Err("E_USAGE: --openblas-prefix and --native-cc require a program with checked numerical operations".into());
         }
+        let bundled = bundled_openblas(numerical_runtime);
+        let openblas = openblas.as_deref().or(bundled.as_deref());
+        if numerical_runtime && openblas.is_none() {
+            return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into());
+        }
+        let cc = native_cc.as_deref().or_else(|| {
+            (cfg!(target_os = "linux") && bundled.is_some()).then_some(OsStr::new("cc"))
+        });
         build_native(
             root.as_ref().expect("native build requires kernel root"),
             lean_source,
             &output,
             &sources,
             storage_runtime,
-            openblas.as_deref(),
-            native_cc.as_deref(),
+            openblas,
+            cc,
         )?;
         println!("built {}", shown(&output));
     } else {
@@ -380,6 +385,16 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
 
 pub fn failure_exit_code() -> i32 {
     crate::process::exit_code()
+}
+
+/// The binary distribution launcher supplies its own qualified installation.
+/// A pure program never opens its headers or links the archive.
+fn bundled_openblas(required: bool) -> Option<PathBuf> {
+    required
+        .then(|| std::env::var_os("VASTITAS_BUNDLED_OPENBLAS"))
+        .flatten()
+        .filter(|prefix| !prefix.is_empty())
+        .map(PathBuf::from)
 }
 
 fn kernel_root() -> Result<PathBuf, String> {

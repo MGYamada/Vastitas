@@ -468,6 +468,16 @@ To run the full-size cases alone, use
 `cargo test --locked --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1`.
 The scale harness passes the frontend's wire file directly to the kernel.
 
+Select the `distribution` input on the manual LLVM native qualification
+workflow to build native installation archives. It uses the pinned LLVM
+SDK and the same host kernel and OpenBLAS setup. Each runner extracts its
+archive at a different path and disables network access for the installed
+compiler. It checks a source file, runs nanoda on a supplied export, and
+builds and runs both pure and numerical programs through the Lean/C and
+LLVM paths. It also tests a missing component and preservation of an
+earlier executable after a failed build. Successful runs retain the archive
+and its SHA-256 checksum for seven days.
+
 Compiler-proof measurements and LLVM corpus replays share one proof-worker slot per user in the
 system temporary directory. The per-worker deadline begins after the slot becomes available.
 The boxed proof regression creates its first certificate once. Each verifier rebuilds its authority

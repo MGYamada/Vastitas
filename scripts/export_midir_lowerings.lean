@@ -44,6 +44,16 @@ private def storageRow (callee : StorageEffects.Callee) : Json :=
     | .diagonalPair => (``VastitasKernel.Storage.Native.Instruction.diagonalPair, ``VastitasOracle.StorageProgram.diagonal_pair_operands)
   row (origin, "storage." ++ callee.name) proof
 
+/-- Keep the constructor name and value together. The coverage checker compares
+the exported rows to the independently enumerated source constructors. -/
+private def binaryOperators : List (Name × VastitasKernel.BinaryOp) := [
+  (``VastitasKernel.BinaryOp.add, .add), (``VastitasKernel.BinaryOp.sub, .sub),
+  (``VastitasKernel.BinaryOp.mul, .mul), (``VastitasKernel.BinaryOp.div, .div),
+  (``VastitasKernel.BinaryOp.eq, .eq), (``VastitasKernel.BinaryOp.ne, .ne),
+  (``VastitasKernel.BinaryOp.lt, .lt), (``VastitasKernel.BinaryOp.le, .le),
+  (``VastitasKernel.BinaryOp.gt, .gt), (``VastitasKernel.BinaryOp.ge, .ge),
+  (``VastitasKernel.BinaryOp.and, .and), (``VastitasKernel.BinaryOp.or, .or)]
+
 def main : IO Unit := do
   let literals := literalRegistry.map fun entry => row entry ``VastitasOracle.MidIR.literal_constructor_coverage
   let finite := row finiteTagRegistryRow ``VastitasOracle.MidIR.finite_tag_constructor_coverage
@@ -60,10 +70,15 @@ def main : IO Unit := do
     alternatives ``Core.Term.unary VastitasOracle.MidIR.unaryTags ``VastitasOracle.MidIR.unary_constructor_coverage,
     alternatives ``Core.Term.pair VastitasOracle.MidIR.pairConstructionTags ``VastitasOracle.MidIR.pair_constructor_coverage,
     alternatives ``Core.Term.project VastitasOracle.MidIR.pairProjectionTags ``VastitasOracle.MidIR.projection_constructor_coverage]
+  let binaryRows := binaryOperators.map fun (origin, op) =>
+    let proof := ``VastitasOracle.MidIR.binary_operator_coverage
+    match VastitasOracle.MidIR.binaryOperatorTags op with
+    | [tag] => row (origin, tag) proof
+    | tags => alternatives origin tags proof
   let structureRows := [
     structural ``Core.Term.branch ``VastitasOracle.MidIR.branch_constructor_coverage,
     structural ``Core.Term.variable ``VastitasOracle.MidIR.variable_constructor_coverage,
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
     structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  IO.println (toJson (literals ++ [finite, lookup, call, conversion] ++ alternativesRows ++ structureRows ++ storageRows)).compress
+  IO.println (toJson (literals ++ [finite, lookup, call, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows)).compress

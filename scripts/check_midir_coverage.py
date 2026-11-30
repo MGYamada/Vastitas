@@ -45,7 +45,22 @@ STATIC_CALL_THEOREM = "VastitasOracle.MidIR.static_call_constructor_coverage"
 STATIC_CALL_ORIGIN = "VastitasKernel.Indexed.Core.Term.call"
 CONVERSION_ORIGIN = "VastitasKernel.Indexed.Core.Term.natToInt"
 CONVERSION_THEOREM = "VastitasOracle.MidIR.nat_to_int_constructor_coverage"
+# Each entry names the alternatives for one Core operator. Equality can fold
+# to a constant, and mixed operand signatures occur only for division.
+BINARY_OPERATOR_OPCODES = {
+    "add": ["midir.nat_add.v1", "midir.int_add.v1"],
+    "sub": ["midir.nat_sub.v1", "midir.int_sub.v1"],
+    "mul": ["midir.nat_mul.v1", "midir.int_mul.v1"],
+    "div": ["midir.nat_div.v1", "midir.int_div.v1", "midir.nat_int_div.v1", "midir.int_nat_div.v1"],
+    "eq": ["midir.bool.const.v1", "midir.exact.eq.v1"],
+    "ne": ["midir.bool.const.v1", "midir.exact.ne.v1"],
+    "lt": "midir.exact.lt.v1", "le": "midir.exact.le.v1",
+    "gt": "midir.exact.gt.v1", "ge": "midir.exact.ge.v1",
+    "and": "midir.bool.and.v1", "or": "midir.bool.or.v1",
+}
 EXACT_MAPPINGS = {
+    **{f"VastitasKernel.BinaryOp.{op}": (f"binary {op}", opcode, "VastitasOracle.MidIR.binary_operator_coverage")
+       for op, opcode in BINARY_OPERATOR_OPCODES.items()},
     "VastitasKernel.Indexed.Core.Term.binary": (
         "binary operator", [
         "midir.bool.const.v1", "midir.bool.and.v1", "midir.bool.or.v1",

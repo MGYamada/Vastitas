@@ -120,11 +120,56 @@ def binaryTags : List String :=
     (arithmetic.map fun op => (Opcode.exactOp (p := .optimization) (.int op)).tag) ++
     [(Opcode.exactOp (p := .optimization) .natIntDiv).tag, (Opcode.exactOp (p := .optimization) .intNatDiv).tag]
 
+/-- The exact alternatives for one source operator. Only equality and
+inequality of exact literals can become Boolean constants. -/
+def binaryOperatorTags : BinaryOp → List String
+  | .add => arithmetic .add
+  | .sub => arithmetic .sub
+  | .mul => arithmetic .mul
+  | .div => arithmetic .div ++ [exactTag .natIntDiv, exactTag .intNatDiv]
+  | .and => [(Opcode.boolAnd (p := .optimization)).tag]
+  | .or => [(Opcode.boolOr (p := .optimization)).tag]
+  | .eq => [constant, Comparison.eq.tag]
+  | .ne => [constant, Comparison.ne.tag]
+  | .lt => [Comparison.lt.tag]
+  | .le => [Comparison.le.tag]
+  | .gt => [Comparison.gt.tag]
+  | .ge => [Comparison.ge.tag]
+where
+  constant := (Opcode.boolean (p := .optimization) false).tag
+  exactTag (op : ExactOp) := (Opcode.exactOp (p := .optimization) op).tag
+  arithmetic (op : Arithmetic) := [exactTag (.nat op), exactTag (.int op)]
+
+/-- Exercise the actual selector at concrete, well-typed scalar signatures.
+These five ordered operand pairs provide a witness for every instruction tag.
+The literal equality path has its own witness in the same registry. -/
+def witnessedBinaryTags (op : BinaryOp) : List String :=
+  let n : Core.DataType := .pure .nat
+  let i : Core.DataType := .pure .int
+  let b : Core.DataType := .pure .bool
+  let inputs := [(n,n), (i,i), (n,i), (i,n), (b,b)]
+  let instruction := fun (args : Core.DataType × Core.DataType) => do
+    let code : Opcode .optimization ← binaryCode op args.1 args.2
+    guard ([n,i,b].any fun result =>
+      decide (Core.Typing.BinaryTyping op args.1 args.2 result) && Ty.ofCore result == some code.result)
+    return code.tag
+  let folded := VastitasKernel.MidIR.ExactFold.literalComparison op (.natural 0) (.natural 0)
+  (folded.map fun value => (Opcode.boolean (p := .optimization) value).tag).toList ++
+    (inputs.filterMap instruction).eraseDups
+
+/-- Every listed alternative occurs at a checked signature or a foldable
+literal pair. The constructor-wide upper bound alone cannot establish this. -/
+theorem binary_operator_tags_witnessed (op : BinaryOp) : binaryOperatorTags op = witnessedBinaryTags op := by
+  cases op <;> decide
+
+private theorem operatorTags_subset (op : BinaryOp) : binaryOperatorTags op ⊆ binaryTags := by
+  cases op <;> decide
+
 private theorem numeric_selection (env : Environment) (op : BinaryOp) (a b : VastitasKernel.MidIR.ExactFold.Scalar)
     (out : Core.DataType) (rule : Core.Typing.BinaryTyping op a.type b.type out) :
     ∃ (c : Opcode .optimization) (d : Opcode .execution),
       binaryCode op a.type b.type = some c ∧ binaryCode op a.type b.type = some d ∧
-      c.execute env = some d ∧ c.valid env = true ∧ d.valid env = true ∧ c.tag ∈ binaryTags := by
+      c.execute env = some d ∧ c.valid env = true ∧ d.valid env = true ∧ c.tag ∈ binaryOperatorTags op := by
   cases a <;> cases b <;> cases op <;>
     simp [Core.Typing.BinaryTyping, VastitasKernel.MidIR.ExactFold.Scalar.type] at rule <;>
     exact ⟨_,_,rfl,rfl,rfl,rfl,rfl,by decide⟩
@@ -138,7 +183,7 @@ theorem binary_signature_selected {op : BinaryOp} {l r out : Core.DataType}
     (lt : ValueHasType env world lhs l) (rt : ValueHasType env world rhs r) :
     ∃ (c : Opcode .optimization) (d : Opcode .execution),
       binaryCode op l r = some c ∧ binaryCode op l r = some d ∧ c.execute env.indexed = some d ∧
-      c.valid env.indexed = true ∧ d.valid env.indexed = true ∧ c.tag ∈ binaryTags := by
+      c.valid env.indexed = true ∧ d.valid env.indexed = true ∧ c.tag ∈ binaryOperatorTags op := by
   rcases input_shapes rule with ⟨a,b⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨s,rfl,rfl⟩
   · obtain ⟨lhsNum,rfl,_⟩ := numeric_value env world a lt
     obtain ⟨rhsNum,rfl,_⟩ := numeric_value env world b rt
@@ -158,6 +203,39 @@ theorem binary_signature_selected {op : BinaryOp} {l r out : Core.DataType}
 /-- The actual binary builder covers the exact literal optimization as well
 as ordered operand evaluation. In each live instruction the selected operand
 and result types, nominal comparison and semantic operation agree in both phases. -/
+theorem binary_operator_coverage (m : Core.Module) (op : BinaryOp) (left right : Core.Term)
+    (out : Core.Result) (values : Values) (world : World) (r : Resolver) :
+    LowersBinary op left right out ∧
+    (∀ b, VastitasKernel.MidIR.ExactFold.literalComparison op left right = some b →
+      IndexedEvaluation.Evaluates m values (.binary op left right out) (.boolean b) ∧
+      (Opcode.boolean (p := .optimization) b).tag ∈ binaryOperatorTags op) ∧
+    ∀ lhs rhs, Core.Typing.BinaryTyping op left.result.type right.result.type out.type →
+      ValueHasType m.declarations world lhs left.result.type →
+      ValueHasType m.declarations world rhs right.result.type →
+      ∃ (c : Opcode .optimization) (d : Opcode .execution),
+        binaryCode op left.result.type right.result.type = some c ∧
+        binaryCode op left.result.type right.result.type = some d ∧
+        c.tag ∈ binaryOperatorTags op ∧ c.execute m.declarations.indexed = some d ∧
+        c.valid m.declarations.indexed = true ∧ d.valid m.declarations.indexed = true ∧
+        [left.result.type,right.result.type].mapM Ty.ofCore = some c.operands ∧
+        Ty.ofCore out.type = some c.result ∧
+        [left.result.type,right.result.type].mapM Ty.ofCore = some d.operands ∧
+        Ty.ofCore out.type = some d.result ∧
+        denote m.declarations.indexed c [lhs,rhs] r = evalBinary op lhs rhs ∧
+        denote m.declarations.indexed d [lhs,rhs] r = evalBinary op lhs rhs := by
+  refine ⟨lowers_binary .., ?_, ?_⟩
+  · intro b fold
+    refine ⟨ExactFold.literal_comparison_evaluates m values out fold, ?_⟩
+    cases op <;> first
+    | exact List.Mem.head _
+    | change (none : Option Bool) = some b at fold; cases fold
+  · intro lhs rhs typed hl hr
+    obtain ⟨c,d,hc,hd,executed,vc,vd,tag⟩ := binary_signature_selected m.declarations world lhs rhs typed hl hr
+    obtain ⟨ac,rc,oc⟩ := selected_binary m.declarations world lhs rhs _ c typed hl hr hc vc r
+    obtain ⟨ad,rd,od⟩ := selected_binary m.declarations world lhs rhs _ d typed hl hr hd vd r
+    exact ⟨c,d,hc,hd,tag,executed,vc,vd,ac,rc,ad,rd,oc,od⟩
+
+/-- The constructor-wide registry contains every per-operator alternative. -/
 theorem binary_constructor_coverage (m : Core.Module) (op : BinaryOp) (left right : Core.Term)
     (out : Core.Result) (values : Values) (world : World) (r : Resolver) :
     LowersBinary op left right out ∧
@@ -178,13 +256,10 @@ theorem binary_constructor_coverage (m : Core.Module) (op : BinaryOp) (left righ
         Ty.ofCore out.type = some d.result ∧
         denote m.declarations.indexed c [lhs,rhs] r = evalBinary op lhs rhs ∧
         denote m.declarations.indexed d [lhs,rhs] r = evalBinary op lhs rhs := by
-  refine ⟨lowers_binary .., ?_, ?_⟩
-  · intro b fold
-    exact ⟨ExactFold.literal_comparison_evaluates m values out fold, List.Mem.head _⟩
-  · intro lhs rhs typed hl hr
-    obtain ⟨c,d,hc,hd,executed,vc,vd,tag⟩ := binary_signature_selected m.declarations world lhs rhs typed hl hr
-    obtain ⟨ac,rc,oc⟩ := selected_binary m.declarations world lhs rhs _ c typed hl hr hc vc r
-    obtain ⟨ad,rd,od⟩ := selected_binary m.declarations world lhs rhs _ d typed hl hr hd vd r
-    exact ⟨c,d,hc,hd,tag,executed,vc,vd,ac,rc,ad,rd,oc,od⟩
+  obtain ⟨lowered, fold, instructions⟩ := binary_operator_coverage m op left right out values world r
+  refine ⟨lowered, fun b h => ⟨(fold b h).1, operatorTags_subset op (fold b h).2⟩, ?_⟩
+  intro lhs rhs typed hl hr
+  obtain ⟨c,d,hc,hd,tag,rest⟩ := instructions lhs rhs typed hl hr
+  exact ⟨c,d,hc,hd,operatorTags_subset op tag,rest⟩
 
 end VastitasOracle.MidIR

@@ -4813,99 +4813,143 @@
     },
     {
       "origin": "VastitasKernel.BinaryOp.add",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.add",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": [
+        "midir.nat_add.v1",
+        "midir.int_add.v1"
+      ],
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.and",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.and",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": "midir.bool.and.v1",
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.div",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.div",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": [
+        "midir.nat_div.v1",
+        "midir.int_div.v1",
+        "midir.nat_int_div.v1",
+        "midir.int_nat_div.v1"
+      ],
+      "reason": "Same-sort division and both orders of mixed Nat/Int division select their concrete opcodes. Both phase denotations agree with Core.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.eq",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.eq",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": [
+        "midir.bool.const.v1",
+        "midir.exact.eq.v1"
+      ],
+      "reason": "Equality selects its comparison opcode or the Boolean constant for a folded exact literal comparison. Both phase denotations agree with Core.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.ge",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.ge",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": "midir.exact.ge.v1",
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.gt",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.gt",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": "midir.exact.gt.v1",
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.le",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.le",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": "midir.exact.le.v1",
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.lt",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.lt",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": "midir.exact.lt.v1",
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.mul",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.mul",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": [
+        "midir.nat_mul.v1",
+        "midir.int_mul.v1"
+      ],
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.ne",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.ne",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": [
+        "midir.bool.const.v1",
+        "midir.exact.ne.v1"
+      ],
+      "reason": "Inequality selects its comparison opcode or the Boolean constant for a folded exact literal comparison. Both phase denotations agree with Core.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.or",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.or",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": "midir.bool.or.v1",
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BinaryOp.sub",
-      "disposition": "pending",
+      "disposition": "lowered",
       "owner": "#751",
-      "planned_opcode": "midir.BinaryOp.sub",
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-      "evidence": []
+      "planned_opcode": [
+        "midir.nat_sub.v1",
+        "midir.int_sub.v1"
+      ],
+      "reason": "For admitted operand types, the selected opcode preserves the ordered operands, result type and Core denotation in both phases.",
+      "evidence": [
+        "VastitasOracle.MidIR.binary_operator_coverage"
+      ]
     },
     {
       "origin": "VastitasKernel.BuiltinOp.affine",

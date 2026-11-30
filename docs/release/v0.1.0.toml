@@ -121,7 +121,7 @@ number = 752
 title = "Translation validation"
 state = "open"
 depends = [751]
-remaining = "Unary lookup, binary nominal lookup and S3 composition, a forwarding caller, literal and folded Int entries, and an assembled Boolean family have complete LLVM-byte correspondence. For a folded entry the proof ties the full integer, ordered canonical operator keys and current revision to both MidIR phases. The Opt-to-Exec theorem covers linked calls at every depth. For a single boxed integer library both phases and the parsed calls give the same return observation under the runtime contract. Static storage entries bind the checked plan and both phase schedules to the parsed LLVM bytes. For nested literal guards, the selected graph path agrees with an independent traversal of the physical instructions. The model executes that path up to the first failed call and releases the acquired arena on either exit. General module witnesses, scalar-slot branches and reverse observations remain."
+remaining = "Unary lookup, binary nominal lookup and S3 composition, a forwarding caller, literal and folded Int entries, and an assembled Boolean family have complete LLVM-byte correspondence. For a folded entry the proof ties the full integer, ordered canonical operator keys and current revision to both MidIR phases. The Opt-to-Exec theorem covers linked calls at every depth. For a single boxed integer library both phases and the parsed calls give the same return observation under the runtime contract. Static storage entries bind the checked plan and both phase schedules to the parsed LLVM bytes. A closed exact arithmetic return evaluates to the full Core integer before exit-status projection and binds its operator selections to the resource value revision. For nested literal guards, the selected graph path agrees with an independent traversal of the physical instructions. The model executes that path up to the first failed call and releases the acquired arena on either exit. General module witnesses, scalar-slot branches and reverse observations remain."
 
 [[issue]]
 number = 282
@@ -474,13 +474,13 @@ requirement = "Accepted storage plans preserve initialization, aliases, loans, c
 [row.dimension.source]
 state = "partial"
 claims = ["compiler-ir.edition@admission", "compiler-ir.storage@static-native"]
-note = "Public resource entries with fixed layouts and a literal return run through the storage LLVM preview. Reverse observations and dynamic plans remain pending."
+note = "Public resource entries with fixed layouts can return a literal or a closed exact integer expression through the storage LLVM preview. Reverse observations and dynamic plans remain pending."
 document = ""
 
 [row.dimension.core]
 state = "partial"
 claims = ["compiler-ir.storage@refinement", "compiler-ir.storage@static-effects", "compiler-ir.storage@erased-unit"]
-note = "The entry supplies the checked terminal Core integer. An inlined reached resource callee can erase a closed Unit return after its scheduled effects. The checker retains all root owners and selected methods."
+note = "The terminal Core fragment evaluates to the literal or folded integer at every sufficient fuel. Folded operators have the protected methods recorded in the resource value revision. An inlined reached resource callee can erase a closed Unit return after its scheduled effects. The checker retains all root owners and selected methods."
 document = ""
 
 [row.dimension.midir]

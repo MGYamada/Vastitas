@@ -893,15 +893,20 @@ fn singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget() {
 #[test]
 fn closed_constant_folding_limits_expansion_through_bindings() {
     let s = Scratch::empty("LLVM fold budget");
-    let mut source = String::from("fn main() -> Int { let x0 = 256;");
+    let mut body = String::from("let x0 = 256;");
     for i in 1..=12 {
-        source.push_str(&format!("let x{i} = x{} * x{};", i - 1, i - 1));
+        body.push_str(&format!("let x{i} = x{} * x{};", i - 1, i - 1));
     }
-    source.push_str("x12 }");
-    let rejected = preview(&s, &source);
-    success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-    expect_code(&rejected, "E_UNSUPPORTED");
-    assert!(rejected.stdout.is_empty());
+    body.push_str("x12");
+    for source in [
+        format!("fn main() -> Int {{ {body} }}"),
+        format!("resource fn main() -> Int {{ value {{ {body} }} }}"),
+    ] {
+        let rejected = preview(&s, &source);
+        success(&s.command("check", "app/Vastitas.toml").output().unwrap());
+        expect_code(&rejected, "E_UNSUPPORTED");
+        assert!(rejected.stdout.is_empty());
+    }
 }
 
 #[test]
@@ -1470,6 +1475,82 @@ fn storage_entry_returns_the_checked_literal_after_its_effects() {
         assert_eq!(llvm.status.code(), Some(1));
         common::expect_code(&llvm, "E_NATIVE_EXPECT");
     }
+}
+
+#[test]
+fn storage_entry_folds_the_resource_value_pass_after_checked_effects() {
+    let scratch = Scratch::empty("LLVM folded storage return");
+    let fixture = include_str!("../llvm/fixtures/StorageBranch.vast");
+    let source = fixture.replace(
+        "value { 42 }",
+        "value { let big: Int = 18446744073709551617; big * 3 - 5 + int(3 - 5) }",
+    );
+    for (expected_bits, status) in [(42, 254), (18, 1)] {
+        let program = source.replace(
+            "expect(r,0,0,f32_bits(42))",
+            &format!("expect(r,0,0,f32_bits({expected_bits}))"),
+        );
+        let output = preview(&scratch, &program);
+        success(&output);
+        let ir = std::str::from_utf8(&output.stdout).unwrap();
+        assert!(ir.contains("call i32 @vq_storage_expect("));
+        assert!(ir.contains("ret i32 254"));
+        let control = scratch.build_and_run("app/Vastitas.toml");
+        assert_eq!(control.status, status, "{control:?}");
+        #[cfg(feature = "llvm-native")]
+        {
+            let binary = scratch.0.join("folded-storage");
+            success(
+                &scratch
+                    .command("build", "app/Vastitas.toml")
+                    .args(["--llvm-preview", "-o"])
+                    .arg(&binary)
+                    .output()
+                    .unwrap(),
+            );
+            let actual = std::process::Command::new(binary).output().unwrap();
+            assert_eq!(common::ran(&actual), control);
+            assert_eq!(String::from_utf8_lossy(&actual.stderr), control.stderr);
+        }
+    }
+    let revision = scratch
+        .command("check", "app/Vastitas.toml")
+        .arg("--print-function-revision")
+        .output()
+        .unwrap();
+    success(&revision);
+    let mut receipt: serde_json::Value = serde_json::from_slice(&revision.stdout).unwrap();
+    assert_eq!(receipt["pure"]["operator_sites"], serde_json::json!([]));
+    let sites = receipt["resource_values"]["operator_sites"]
+        .as_array_mut()
+        .unwrap();
+    let expected = [
+        ("add", "Int"),
+        ("sub", "Int"),
+        ("mul", "Int"),
+        ("sub", "Nat"),
+    ];
+    assert_eq!(sites.len(), expected.len());
+    for (site, (name, ty)) in sites.iter().zip(expected) {
+        assert_eq!(site["id"]["name"], name);
+        assert_eq!(site["key"], serde_json::json!([ty, ty]));
+    }
+    sites.swap(1, 3);
+    let forged = scratch.0.join("forged.json");
+    std::fs::write(&forged, serde_json::to_vec(&receipt).unwrap()).unwrap();
+    let replay = scratch
+        .command("check", "app/Vastitas.toml")
+        .args(TARGET)
+        .arg("--expect-function-revision")
+        .arg(forged)
+        .output()
+        .unwrap();
+    expect_code(&replay, "E_FUNCTION_REVISION");
+    assert!(replay.stdout.is_empty());
+    let unsupported = source.replace("big * 3", "if true { big } else { 0 }");
+    let rejected = preview(&scratch, &unsupported);
+    expect_code(&rejected, "E_UNSUPPORTED");
+    assert!(rejected.stdout.is_empty());
 }
 
 #[test]

@@ -391,27 +391,34 @@ jobs:
         id: build_tools
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate
+          else
+            lake -d lean build VastitasOracle
+          fi
           cargo build --locked --bin vastitas
+      - name: Replay the selected and default Boolean methods in both modes
+        if: matrix.suite == 'assembly' && github.event_name == 'pull_request'
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Verify the assembled method and its operator in the published revision
-        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite assembly --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Replay the signed literal from the public request through the complete bytes
-        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: |
           python3 experiments/compiler_validation/official_exit/run.py --artifact --timeout 120 --memory 2500 \
             --output "$RUNNER_TEMP/proof-signed-literal.json"
       - name: Replay the Lean-verified LLVM corpus
-        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 -u llvm/check.py 2>&1 | tee "$RUNNER_TEMP/proof-corpus.log"
       - name: Check the boxed program and proof substitutions in both modes
         if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite boxed --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-boxed.log"
       - name: Check library and manifest revisions in both modes
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ matrix.suite == 'inputs' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite inputs --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-inputs.log"
       - name: Replay the packaged entry and flat aggregate at their byte limits
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ matrix.suite == 'inputs' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: |
           python3 -u experiments/compiler_validation/boxed_certificate/regression.py --package-entry-bytes 16777216 --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-entry-limit.log"
           python3 -u experiments/compiler_validation/boxed_certificate/regression.py --aggregate-bytes 67108864 --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-aggregate-limit.log"

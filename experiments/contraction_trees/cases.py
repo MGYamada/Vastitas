@@ -61,8 +61,10 @@ def anchors(c,s):
     return [(0,0),(c["i"]-1,c["b"]-1),(c["i"]*c["a"]-1,0)]
 
 
-def literal(value,scalar):
+def literal(value,scalar, *, flip_real_bit=False):
     a,b = map(bits,value)
+    if flip_real_bit:
+        a ^= 1
     return f"complex_bits({a}, {b})" if scalar else f"f64_bits({a})"
 
 
@@ -70,7 +72,7 @@ def layout(value):
     return "layout("+", ".join(str(v).lower() for v in value)+")"
 
 
-def source(c):
+def source(c, *, fail_first_expect=False):
     s,scalar = spec(c),c["scalar"]
     profile = "ComplexSmooth" if scalar else "RealSmooth"
     kind = "F64<CC>" if scalar else "F64<RR>"
@@ -120,22 +122,26 @@ def source(c):
         "tensor second_read = view3(repacked_read, bu, bwd, bad, axes(0,2,1), 2); rebind(ta, second_read);",
         "join done = (ew, ta, b, c); release(repacked_read); } }",
         "release(output);",f"borrow checked = read(result, {v[5]});"]
-    for row,col in anchors(c,s):
+    points = anchors(c,s)
+    if fail_first_expect and (len(points) != 3 or points[0] != (0,0)):
+        raise ValueError("expected three output assertions starting at (0, 0)")
+    for index,(row,col) in enumerate(points):
         value = product(c,s,row,col)
-        lines += [f"expect(checked, {row}, {col}, {literal((value.real,value.imag),scalar)});"]
+        expected = literal((value.real,value.imag),scalar,flip_real_bit=fail_first_expect and index == 0)
+        lines += [f"expect(checked, {row}, {col}, {expected});"]
     lines += ["release(checked); release(loan_matrix_b); release(loan_matrix_a); release(loan_original);",
               "drop(result); drop(middle); drop(scratch); drop(matrix_b); drop(matrix_a); drop(original);",
               "value { () }", "}"]
     return "\n".join(lines)+"\n"
 
 
-def write_package(c,out):
+def write_package(c,out, *, fail_first_expect=False):
     (out/"src/product").mkdir(parents=True)
     (out/"src/profiles").mkdir()
     (out/"Vastitas.toml").write_text('[package]\nedition = "2026"\nname = "tree_bench"\nversion = "0.1.0"\nroot = "src/main.vast"\n')
     (out/"src/main.vast").write_text('mod profiles; mod product; resource fn main() -> Int { call product::product() -> (); value { 0 } }\n')
     (out/"src/profiles/mod.vast").write_text((ROOT/"examples/packages/numerical/contraction-tree/src/profiles/mod.vast").read_text())
-    (out/"src/product/mod.vast").write_text(source(c))
+    (out/"src/product/mod.vast").write_text(source(c, fail_first_expect=fail_first_expect))
 
 
 def c_header(c, layout_type="VStorageLayout"):

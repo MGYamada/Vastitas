@@ -255,7 +255,7 @@ def run(frontend, adapter, llvm, lean, cc, name="exit-status"):
             "default_lean_c_exit_code": status, "lean_reference_expression": case.lean_expression,
             "modeled_mod_256": status, "native_exit_code": status, "lean_reference_exit_code": status,
             "target": machine, "abi": "i32 main()", "cpu": "generic", "features": "",
-            "optimization": "none", "relocation": "PIC", "runtime_inputs": "system startup and C runtime",
+            "optimization": machine["codegen"], "relocation": "PIC", "runtime_inputs": "system startup and C runtime",
             "llvm_sys": "231.0.1", "llvm_link": "static", "llvm_config_sha256": digest(config),
             "llvm_prefix_static_archives": archive_set(config),
             "installed_dynamic_libraries": dependencies(program, machine["triple"]),

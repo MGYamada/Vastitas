@@ -10,6 +10,7 @@ fn run() -> Result<(), String> {
         [command] if command == "describe" => {
             let (triple, layout) = backend::host_target()?;
             println!("llvm=23.1.4\ntriple={triple}\nlayout={layout}");
+            println!("codegen={:?}", backend::OPT);
             Ok(())
         }
         [command, authorized, handoff, output] if command == "emit" => {

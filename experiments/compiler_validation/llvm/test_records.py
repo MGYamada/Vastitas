@@ -9,10 +9,17 @@ import run
 class QualificationRecords(unittest.TestCase):
     def test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs(self):
         folder = run.HERE / "results/macos-arm64"
+        array = run.ROOT / "llvm/src/s3-composition.ll"
         for report, module in [(folder / "s3-lookup-timing.json", folder / "s3-switch.ll"),
-                               (folder / "s3-array-timing.json", run.ROOT / "llvm/src/s3-composition.ll")]:
+                               (folder / "s3-array-timing.json", array),
+                               (folder / "s3-codegen-timing.json", array)]:
             with self.subTest(report=report.name):
                 self.check_s3_measurement(report, module)
+        before = json.loads((folder / "s3-array-timing.json").read_bytes())
+        after = json.loads((folder / "s3-codegen-timing.json").read_bytes())
+        for name in ("checked.ll", "caller.o", "plain_c.o", "Vastitas.toml"):
+            self.assertEqual(before["artifacts"][name], after["artifacts"][name], name)
+        self.assertNotEqual(before["artifacts"]["llvm.o"], after["artifacts"]["llvm.o"])
 
     def check_s3_measurement(self, path, module):
         record = json.loads(path.read_bytes())
@@ -21,9 +28,19 @@ class QualificationRecords(unittest.TestCase):
         self.assertEqual(record["artifacts"]["checked.ll"], run.digest(module))
         self.assertEqual(record["sources"]["llvm/fixtures/S3Composition.vast"],
                          run.digest(run.ROOT / "llvm/fixtures/S3Composition.vast"))
-        for name in ("S3Lookup.c", "S3LookupProbe.c", "measure_s3.py"):
+        for name in ("S3Lookup.c", "S3LookupProbe.c", "measure.py"):
             relative = (run.HERE / name).relative_to(run.ROOT)
             self.assertEqual(record["sources"][str(relative)], run.digest(run.ROOT / relative))
+        runner = "experiments/compiler_validation/llvm/measure_s3.py"
+        if path.name == "s3-codegen-timing.json":
+            self.assertEqual(record["llvm_codegen"], "LLVMCodeGenLevelDefault")
+            self.assertEqual(record["target"]["codegen"], record["llvm_codegen"])
+            for source in (runner, "src/driver/llvm_backend.rs", "experiments/compiler_validation/llvm/src/main.rs"):
+                self.assertEqual(record["sources"][source], run.digest(run.ROOT / source))
+        else:
+            # The two earlier reports used the level-None runner from b38eb313.
+            self.assertEqual(record["llvm_codegen"], "none, generic CPU, PIC, no passes")
+            self.assertEqual(record["sources"][runner], "0586499e8e6478779555abd9737d210129060cff5ce4bd14d0bd3fb1914ab9cd")
         checksums = {64: 9109504, 8192: 10577920, 4194304: 10473962}
         self.assertCountEqual([(row["pairs"], row["scope"]) for row in record["samples"]],
                               [(size, scope) for size in checksums for scope in ("prepared", "full")])

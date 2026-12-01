@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from run import HERE, ROOT, LLVM_VERSION, capture, digest
+from run import HERE, ROOT, LLVM_VERSION, capture, digest, ir_target
 
 
 def sample_pair(programs, count, scope):
@@ -82,7 +82,7 @@ def measure(work, frontend, backend, clang):
     # The retained module uses the corpus target. Other hosts have their own header.
     corpus = ROOT / "llvm/src/s3-composition.ll"
     corpus_machine = json.loads((HERE / "results/macos-arm64/s3-composition.json").read_bytes())["target"]
-    if machine == corpus_machine and module.read_bytes() != corpus.read_bytes():
+    if ir_target(machine) == ir_target(corpus_machine) and module.read_bytes() != corpus.read_bytes():
         raise ValueError("public S3 module differs from the corpus")
     revision = work / "revision.json"
     revision.write_text(json.dumps(publication["revision"], sort_keys=True, separators=(",", ":")))
@@ -107,12 +107,12 @@ def measure(work, frontend, backend, clang):
     samples = [sample_pair(programs, count, scope) for count in (64, 8192, 1 << 22)
                for scope in ("prepared", "full")]
     sources = [fixture, HERE / "S3Lookup.c", HERE / "S3LookupProbe.c", Path(__file__), HERE / "measure.py",
-               ROOT / "src/driver/llvm_backend.rs", HERE / "Cargo.lock"]
+               ROOT / "src/driver/llvm_backend.rs", HERE / "src/main.rs", HERE / "run.py", HERE / "Cargo.lock"]
     artifacts = [module, revision, work / "Vastitas.toml", work / "caller.o", work / "llvm.o", work / "plain_c.o",
                  *programs.values()]
     return {"source_function": "composeArrow", "target": machine, "cpu": cpu, "os": platform.system(),
             "os_release": platform.release(), "arch": platform.machine(), "threads": 1,
-            "clang": cc_version, "c_flags": flags, "llvm_codegen": "none, generic CPU, PIC, no passes",
+            "clang": cc_version, "c_flags": flags, "llvm_codegen": machine["codegen"],
             "system_sdk": capture(["xcrun", "--show-sdk-version"]) if sdk else None,
             "checked_abi_pairs": len(expected), "hash_algorithm": "sha256",
             "sources": {str(p.relative_to(ROOT)): digest(p) for p in sources},

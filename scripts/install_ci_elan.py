@@ -17,6 +17,8 @@ import platform
 import subprocess
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 VERSION = "4.2.4"
@@ -60,6 +62,21 @@ def extract_verified(data: bytes, expected: str, directory: Path) -> Path:
     return installer
 
 
+def download_release(target: str) -> bytes:
+    url = f"https://github.com/leanprover/elan/releases/download/v{VERSION}/elan-{target}.tar.gz"
+    try:
+        response = urllib.request.urlopen(url, timeout=60)
+    except urllib.error.HTTPError as error:
+        # GitHub may cache a redirect beyond its signed asset URL's lifetime.
+        # Request a fresh redirect from the release URL once.
+        if error.code != 618:
+            raise
+        error.close()
+        response = urllib.request.urlopen(f"{url}?refresh={time.time_ns()}", timeout=60)
+    with response:
+        return response.read(ARCHIVE_LIMIT + 1)
+
+
 def install(destination: Path, archive_path: Path | None = None) -> Path:
     destination = destination.resolve()
     if "\n" in str(destination) or "\r" in str(destination):
@@ -68,9 +85,7 @@ def install(destination: Path, archive_path: Path | None = None) -> Path:
         raise ValueError("CI elan destination must be new; existing installations are not modified")
     target = host_target(platform.system(), platform.machine())
     if archive_path is None:
-        url = f"https://github.com/leanprover/elan/releases/download/v{VERSION}/elan-{target}.tar.gz"
-        with urllib.request.urlopen(url, timeout=60) as response:
-            data = response.read(ARCHIVE_LIMIT + 1)
+        data = download_release(target)
     else:
         with archive_path.open("rb") as source:
             data = source.read(ARCHIVE_LIMIT + 1)

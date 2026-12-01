@@ -2,8 +2,8 @@
   "schema_version": 2,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "5ce83b44dfad40ad89ec406699a9d136a1d8255d",
-    "schema_sha256": "00d7e5f055deb39a1a3f9c9a8dc7cabbc4c105a00947e9fb13033734c47a0f3f"
+    "base_commit": "967e766622508956768f1a7c363089840b7a7834",
+    "schema_sha256": "6a7e4a48cc54a04637f7288ca580cfaa42bdbfc3bbb88788287c375c8e8a39da"
   },
   "schema": {
     "sources": [
@@ -4757,7 +4757,7 @@
         },
         {
           "source": "lean-kernel/numerical/gemm.c",
-          "sha256": "6371b0b7973f653f809366041b401ff1505a24bd43d1fdb21135238706080096"
+          "sha256": "1865d154953e636e8c76798eeaa2fd6d8a1481fb53e83c5697d97421c67ec457"
         },
         {
           "source": "lean-kernel/numerical/gemm.h",

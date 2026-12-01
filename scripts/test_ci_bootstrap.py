@@ -177,6 +177,32 @@ class BootstrapTests(unittest.TestCase):
                     bootstrap.extract_verified(data, hashlib.sha256(data).hexdigest(), directory)
                 self.assertEqual(list(directory.iterdir()), [])
 
+    def test_expired_asset_refreshes_the_release_url_and_checks_the_digest(self):
+        target = "x86_64-unknown-linux-gnu"
+        url = f"https://github.com/leanprover/elan/releases/download/v{bootstrap.VERSION}/elan-{target}.tar.gz"
+        error = bootstrap.urllib.error.HTTPError("https://example.invalid/expired", 618, "jwt:expired", {}, None)
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(bootstrap, "host_target", return_value="x86_64-unknown-linux-gnu"):
+            with mock.patch.object(bootstrap.time, "time_ns", return_value=123), mock.patch.object(
+                bootstrap.urllib.request, "urlopen", side_effect=[error, io.BytesIO(b"modified asset")]
+            ) as download, mock.patch.object(bootstrap.subprocess, "run") as execute:
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    bootstrap.install(Path(temporary) / "installation")
+                self.assertEqual(download.call_args_list, [mock.call(url, timeout=60),
+                                                          mock.call(url + "?refresh=123", timeout=60)])
+                execute.assert_not_called()
+
+    def test_download_propagates_other_errors_and_a_second_expiry(self):
+        for codes in ([404], [618, 618]):
+            errors = [bootstrap.urllib.error.HTTPError("https://example.invalid", code, "error", {}, None)
+                      for code in codes]
+            with self.subTest(codes=codes), mock.patch.object(bootstrap.urllib.request, "urlopen",
+                                                              side_effect=errors) as download:
+                with self.assertRaises(bootstrap.urllib.error.HTTPError) as caught:
+                    bootstrap.download_release("x86_64-unknown-linux-gnu")
+                caught.exception.close()
+                self.assertEqual(caught.exception.code, codes[-1])
+                self.assertEqual(download.call_count, len(codes))
+
     def test_modified_release_never_runs_or_publishes_environment(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

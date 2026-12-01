@@ -2845,6 +2845,55 @@ fn physical_gemm_alpha_changes_the_computed_cells() {
 }
 
 #[test]
+#[ignore = "requires the pinned OpenBLAS prefix"]
+fn mismatched_openblas_header_preserves_the_installed_executable() {
+    let package = common::example_package(
+        "incompatible OpenBLAS header",
+        "examples/packages/numerical/gemm-coefficients",
+        &[],
+    );
+    let original = std::path::PathBuf::from(common::openblas_prefix())
+        .canonicalize()
+        .unwrap();
+    let prefix = package.0.join("provider");
+    std::fs::create_dir_all(prefix.join("include")).unwrap();
+    std::fs::copy(
+        original.join("include/cblas.h"),
+        prefix.join("include/cblas.h"),
+    )
+    .unwrap();
+    symlink(original.join("lib"), prefix.join("lib")).unwrap();
+    let header = std::fs::read_to_string(original.join("include/openblas_config.h")).unwrap();
+    let old = header.replace(" OpenBLAS 0.3.34 ", " OpenBLAS 0.3.33 ");
+    assert_ne!(old, header);
+    std::fs::write(prefix.join("include/openblas_config.h"), old).unwrap();
+
+    let saved = b"#!/bin/sh\nexit 73\n";
+    let program = package.0.join("program");
+    std::fs::write(&program, saved).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let reject = |backend: &[&str]| {
+        let output = command(&package, "build")
+            .args(backend)
+            .args(["-o", "program", "--openblas-prefix"])
+            .arg(&prefix)
+            .args(common::native_cc_options(None))
+            .output()
+            .unwrap();
+        let error = common::expect_code(&output, "E_BUILD");
+        assert!(
+            error.contains("GEMM requires OpenBLAS 0.3.34 headers"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&program).unwrap(), saved);
+        assert_eq!(Command::new(&program).status().unwrap().code(), Some(73));
+    };
+    reject(&[]);
+    #[cfg(feature = "llvm-native")]
+    reject(&["--llvm-preview"]);
+}
+
+#[test]
 fn storage_owners_and_layouts_match_the_source_before_llvm() {
     let source = include_str!("../examples/packages/numerical/gemm-coefficients/main.vast");
     let package = common::example_package(

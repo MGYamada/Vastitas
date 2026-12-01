@@ -1699,10 +1699,10 @@ note = "The original Core, the optimization and execution MidIR and the reconstr
 
 [property."compiler-ir.llvm-bytes".claim.boxed-control-flow]
 status = "proved-oracle"
-evidence = ["VastitasOracle.ExactFlow.correspondence", "VastitasOracle.ExactFlow.edge_ownership", "VastitasOracle.FlowCertificate.corresponds", "VastitasOracle.FlowCertificate.published_function", "VastitasOracle.FlowCertificate.published_calls", "VastitasOracle.ExactFlow.bool_comparison"]
+evidence = ["VastitasOracle.ExactFlow.correspondence", "VastitasOracle.ExactFlow.edge_ownership", "VastitasOracle.FlowCertificate.corresponds", "VastitasOracle.FlowCertificate.published_function", "VastitasOracle.FlowCertificate.published_calls", "VastitasOracle.ExactFlow.bool_comparison", "VastitasOracle.ExactFlow.integer_comparison_branch", "VastitasOracle.ExactFlow.arithmetic_call"]
 premises = ["The checked, closed integer entry has a linked control-flow artifact and the complete module parses to its model.", "The stage certificate and the dependent publication witness describe the same subject."]
 assumes = ["rust-frontend"]
-note = "The parsed graph, both MidIR phases and Core yield the same full integer under the checked evaluation budgets. The published bytes have the certified function revision, target and physical source layout. Every emitted function slot has the checked Core owner, specialization and call signature from both MidIR phases, including retained uncalled methods. The two SSA phases and the LLVM instructions have the same ordered list of direct callees in each function. Relocating those symbols back to Core preserves each callee’s occurrence count. For dynamic Bool equality and inequality, the execution opcode and modeled LLVM computation agree with comparing canonical 32-bit words and zero-extending the one-bit answer. Each taken edge transfers one reference per boxed argument occurrence and releases each owned local once in the model. The runtime ABI and object code are checked separately."
+note = "The parsed graph, both MidIR phases and Core yield the same full integer under the checked evaluation budgets. The published bytes have the certified function revision, target and physical source layout. Every emitted function slot has the checked Core owner, specialization and call signature from both MidIR phases, including retained uncalled methods. The two SSA phases and the LLVM instructions have the same ordered list of direct callees in each function. Relocating those symbols back to Core preserves each callee’s occurrence count. For dynamic Bool equality and inequality, the execution opcode and modeled LLVM computation agree with comparing canonical 32-bit words and zero-extending the one-bit answer. For each Nat and Int comparison, the boxed evaluator selects the same edge and ordered edge arguments as testing the predicate’s canonical 32-bit result against zero. A missing or ill-typed operand yields no edge. For arithmetic on Nat and Int the LLVM call borrows the two SSA operands in source order. Its model agrees with Core on arbitrary input values, including saturating Nat subtraction and both orders of mixed division by zero. Each taken edge transfers one reference per boxed argument occurrence and releases each owned local once in the model. The runtime ABI and object code are checked separately."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"
@@ -1839,7 +1839,12 @@ cleanup and atomic output installation without a Lean/C fallback.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.backend)"
 example = "A numerical build with a mismatched runtime or ABI leaves an existing output executable unchanged."
-example_not_executed = "Source builds with the llvm-native feature use the in-process LLVM 23.1.4 adapter for closed integer and finite package entries. The relocated distributions build and execute the qualified pure and GEMM programs on both hosts. Production coverage for the rest of the edition remains pending."
+example_not_executed = "The build rejects a mismatched OpenBLAS header before installation. A linked archive with matching headers still receives its profile check at run time. Build-time rejection of an incompatible archive is pending."
+
+[property."compiler-ir.backend".claim.openblas-headers]
+status = "tested"
+evidence = ["tests/numerical_source.rs::mismatched_openblas_header_preserves_the_installed_executable"]
+note = "The host C compiler compares the provider header version while compiling the shared GEMM adapter. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check."
 
 [property."compiler-ir.backend".claim.native]
 status = "planned"
@@ -1869,8 +1874,9 @@ example_test = "tests/driver_issues.rs::relocated_launcher_checks_with_its_kerne
 status = "tested"
 evidence = ["tests/driver_issues.rs::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain",
             "tests/internal_lean_audit.rs::mismatched_toolchain_or_checker_identity_fails_closed",
-            "tests/numerical_source.rs::public_numerical_check_and_emit_do_not_require_openblas"]
-note = "At commit 274e4926, each host unpacked its archive at a different path and ran the compiler with network access disabled. With OpenBLAS removed, the Lean/C and static LLVM backends both built a pure program that returned 42. With the bundled sequential LP64 OpenBLAS 0.3.34 restored, both backends ran the matrix coefficient checks. The launcher also selected the shipped nanoda for the export audit. Invalid input and a missing numerical provider preserved the earlier executable. The host C toolchain and operating-system libraries remain runtime dependencies. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475)."
+            "tests/numerical_source.rs::public_numerical_check_and_emit_do_not_require_openblas",
+            "scripts/test_native_distribution.py::DistributionInputsTests::test_extracted_headers_and_archive_match_the_recorded_bytes"]
+note = "The packager runs the OpenBLAS profile probe on the staged provider and records SHA-256 digests of its two headers and static archive. The extraction check verifies all three files before running the native programs. At commit 274e4926, each host unpacked its archive at a different path and ran the compiler with network access disabled. With OpenBLAS removed, the Lean/C and static LLVM backends both built a pure program that returned 42. With the bundled sequential LP64 OpenBLAS 0.3.34 restored, both backends ran the matrix coefficient checks. The launcher also selected the shipped nanoda for the export audit. Invalid input and a missing numerical provider preserved the earlier executable. The host C toolchain and operating-system libraries remain runtime dependencies. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475)."
 
 [property."compiler-ir.lean-comparison"]
 title = "Lean EmitLLVM is a comparison target"

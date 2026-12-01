@@ -5,6 +5,9 @@
 #include <pthread.h>
 #include <string.h>
 
+#define VGEMM_OPENBLAS_VERSION "OpenBLAS 0.3.34"
+_Static_assert(__builtin_strcmp(OPENBLAS_VERSION, " " VGEMM_OPENBLAS_VERSION " ") == 0,
+               "GEMM requires " VGEMM_OPENBLAS_VERSION " headers");
 _Static_assert(sizeof(blasint) == 4 && (blasint)-1 < 0, "OpenBLAS LP64 integer ABI required");
 _Static_assert(sizeof(openblas_complex_float) == 8 && _Alignof(openblas_complex_float) <= 4,
                "interleaved binary32 complex ABI required");
@@ -32,16 +35,15 @@ static void initialize_backend(void) {
     if (length == sizeof(backend_configuration)) return;
     memcpy(backend_configuration, configuration, length + 1);
     has_configuration = 1;
-    /* The linked library can differ from the compile-time header. Inspect both
-     * before calling an integer-ABI-sensitive entry point. Never reset threads
+    /* The linked library can differ from the checked header. Inspect its
+     * configuration before an integer-ABI-sensitive call. Never reset threads
      * or process-wide settings inside an operation. A sequential 0.3.34 build
      * serializes its shared buffer pool only when made with USE_LOCKING=1, and
      * concurrent operations on distinct arenas rely on that pool lock. Its
      * configuration reports the flag as one space-delimited token. */
-    if (!strstr(OPENBLAS_VERSION, " OpenBLAS 0.3.34 ") ||
-        strncmp(backend_configuration, "OpenBLAS 0.3.34 ", 16) != 0 ||
+    if (strncmp(backend_configuration, VGEMM_OPENBLAS_VERSION " ", sizeof(VGEMM_OPENBLAS_VERSION)) != 0 ||
         strstr(backend_configuration, "USE64BITINT") ||
-        !strstr(backend_configuration + 15, " USE_LOCKING ") ||
+        !strstr(backend_configuration, " USE_LOCKING ") ||
         openblas_get_parallel() != OPENBLAS_SEQUENTIAL) return;
     backend_status = VS_OK;
 }

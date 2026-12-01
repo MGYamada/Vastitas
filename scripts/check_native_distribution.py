@@ -6,11 +6,14 @@ runtimes inside it. Run under a network sandbox to test network independence.
 """
 import argparse
 import contextlib
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+
+from package_native import OPENBLAS_LINK_INPUTS, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,7 +30,18 @@ def absent(path):
         hidden.rename(path)
 
 
+def verify_openblas_inputs(data):
+    pins = json.loads((data / "components.json").read_text()).get("openblas_inputs_sha256")
+    if not isinstance(pins, dict) or set(pins) != set(OPENBLAS_LINK_INPUTS):
+        raise ValueError("incomplete OpenBLAS component identities")
+    for name in OPENBLAS_LINK_INPUTS:
+        if digest(data / "openblas" / name) != pins[name]:
+            raise ValueError(f"OpenBLAS component checksum mismatch: {name}")
+
+
 def qualify(bundle, work):
+    data = bundle / "share/vastitas"
+    verify_openblas_inputs(data)
     home = work / "empty-home"
     home.mkdir()
     caller = work / "independent project"
@@ -51,7 +65,6 @@ def qualify(bundle, work):
     shutil.copyfile(ROOT / "tests/fixtures/lean_audit/id_prop.ndjson", caller / "proof.ndjson")
     run("vastitas", "audit-lean", "proof.ndjson")
     run("vastitas", "check", "main.vast")
-    data = bundle / "share/vastitas"
     with absent(data / "openblas"):
         for flags in ((), ("--llvm-preview",)):
             run("vastitas", "build", "main.vast", *flags, "-o", "pure")

@@ -1839,7 +1839,7 @@ cleanup and atomic output installation without a Lean/C fallback.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.backend)"
 example = "A numerical build with a mismatched runtime or ABI leaves an existing output executable unchanged."
-example_not_executed = "Source builds with the llvm-native feature use the in-process LLVM 23.1.4 adapter for closed integer and finite package entries. General runtime, numerical and distribution qualification remain pending."
+example_not_executed = "Source builds with the llvm-native feature use the in-process LLVM 23.1.4 adapter for closed integer and finite package entries. The relocated distributions build and execute the qualified pure and GEMM programs on both hosts. Production coverage for the rest of the edition remains pending."
 
 [property."compiler-ir.backend".claim.native]
 status = "planned"
@@ -1862,12 +1862,15 @@ their licenses and notices. A missing or mismatched component fails explicitly;
 no claim of a fully static operating-system runtime follows.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.distribution)"
-example = "An offline pure-program install smoke test links no OpenBLAS, while a numerical smoke test uses the bundled qualified library."
-example_not_executed = "Self-contained native distributions and their offline installation tests are pending."
+example = "After the installation moves, its launcher checks a source file and audits a Lean export with its pinned tools. Removing the kernel produces a missing-executable diagnostic."
+example_test = "tests/driver_issues.rs::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain"
 
 [property."compiler-ir.distribution".claim.packaging]
-status = "planned"
-issue = 753
+status = "tested"
+evidence = ["tests/driver_issues.rs::relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain",
+            "tests/internal_lean_audit.rs::mismatched_toolchain_or_checker_identity_fails_closed",
+            "tests/numerical_source.rs::public_numerical_check_and_emit_do_not_require_openblas"]
+note = "At commit 274e4926, each host unpacked its archive at a different path and ran the compiler with network access disabled. With OpenBLAS removed, the Lean/C and static LLVM backends both built a pure program that returned 42. With the bundled sequential LP64 OpenBLAS 0.3.34 restored, both backends ran the matrix coefficient checks. The launcher also selected the shipped nanoda for the export audit. Invalid input and a missing numerical provider preserved the earlier executable. The host C toolchain and operating-system libraries remain runtime dependencies. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475)."
 
 [property."compiler-ir.lean-comparison"]
 title = "Lean EmitLLVM is a comparison target"

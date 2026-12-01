@@ -34,7 +34,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
 | [Native generation consumes the verified input in process](#compiler-ir.backend) | Planned |
-| [Qualified distributions include the pinned components](#compiler-ir.distribution) | Planned |
+| [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
 | [Performance is measured outside proof claims](#compiler-ir.performance) | Planned |
@@ -1414,7 +1414,7 @@ Claims:
 The production native backend uses pinned llvm-sys 231.0.1 and qualified LLVM 23.1.4 libraries to parse the verified bytes and generate objects in process, followed by the platform linker. llvm-as, opt and llc may serve as diagnostics but are not mandatory production subprocesses. Missing or incompatible LLVM development libraries fail clearly in a source build; Cargo must not silently fetch another revision. Each build records library build and link identity, pass and target-machine options, CPU features, data layout and linker inputs. Backend optimization, machine code, runtime libraries and host execution remain outside the emitted-IR theorem. The driver preserves private temporaries, input/output alias protection, signal cleanup and atomic output installation without a Lean/C fallback.
 
 - Example: A numerical build with a mismatched runtime or ABI leaves an existing output executable unchanged.
-- Not executed: Source builds with the llvm-native feature use the in-process LLVM 23.1.4 adapter for closed integer and finite package entries. General runtime, numerical and distribution qualification remain pending.
+- Not executed: Source builds with the llvm-native feature use the in-process LLVM 23.1.4 adapter for closed integer and finite package entries. The relocated distributions build and execute the qualified pure and GEMM programs on both hosts. Production coverage for the rest of the edition remains pending.
 
 Claims:
 
@@ -1432,13 +1432,17 @@ Claims:
 
 Qualified prebuilt distributions statically link LLVM where supported and include the pinned Lean checker and runtime files, the toolchain-shipped nanoda_bin, and sequential LP64 OpenBLAS 0.3.34. Numerical executables alone link OpenBLAS. Ordinary check and build use no network download or separately installed elan, Cargo or LLVM. A smaller official-checker bundle requires loader, ABI, statement, export and axiom-authenticity tests first; otherwise the required pinned toolchain subset is shipped. Source builds keep explicit LLVM development-toolchain and OpenBLAS prefix requirements. Components retain their licenses and notices. A missing or mismatched component fails explicitly; no claim of a fully static operating-system runtime follows.
 
-- Example: An offline pure-program install smoke test links no OpenBLAS, while a numerical smoke test uses the bundled qualified library.
-- Not executed: Self-contained native distributions and their offline installation tests are pending.
+- Example: After the installation moves, its launcher checks a source file and audits a Lean export with its pinned tools. Removing the kernel produces a missing-executable diagnostic.
+- Run by: `relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain` in [`tests/driver_issues.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/driver_issues.rs)
 
 Claims:
 
-- `packaging`: [Planned](../specifications.md#planned)
-  - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
+- `packaging`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain` in [`tests/driver_issues.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/driver_issues.rs)
+    - `mismatched_toolchain_or_checker_identity_fails_closed` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `public_numerical_check_and_emit_do_not_require_openblas` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+  - Note: At commit 274e4926, each host unpacked its archive at a different path and ran the compiler with network access disabled. With OpenBLAS removed, the Lean/C and static LLVM backends both built a pure program that returned 42. With the bundled sequential LP64 OpenBLAS 0.3.34 restored, both backends ran the matrix coefficient checks. The launcher also selected the shipped nanoda for the export audit. Invalid input and a missing numerical provider preserved the earlier executable. The host C toolchain and operating-system libraries remain runtime dependencies. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475).
 
 <a id="compiler-ir.lean-comparison"></a>
 

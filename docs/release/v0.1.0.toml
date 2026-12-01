@@ -9,7 +9,7 @@ number = 749
 title = "Compiler specification and feasibility"
 state = "open"
 depends = []
-remaining = "Official Lean and nanoda checked the same 1,000-operation reduction exports on Linux x86-64 and macOS arm64. Both single-chunk and 64-operation chunk timings and peak RSS are recorded. The native ABI fixture linked the pinned LLVM, Lean and all four OpenBLAS calls on both platforms. On Linux x86-64 and macOS arm64 the public compiler matched 121 integer results, 15 heap ownership probes and four executable exits. Both hosts ran the four public map representations and the tensor column contraction. Production coverage, offline distribution and compiler child issues remain. [Two-host CI qualification](https://github.com/MGYamada/Vastitas/actions/runs/44871839008)"
+remaining = "Official Lean and nanoda checked the same 1,000-operation reduction exports on Linux x86-64 and macOS arm64. Both single-chunk and 64-operation chunk timings and peak RSS are recorded. The native ABI fixture linked the pinned LLVM, Lean and all four OpenBLAS calls on both platforms. On Linux x86-64 and macOS arm64 the public compiler matched 121 integer results, 15 heap ownership probes and four executable exits. Both hosts ran the four public map representations and the tensor column contraction. The relocated distributions also passed the [offline build and execution checks](https://github.com/MGYamada/Vastitas/actions/runs/46423682010) on both hosts. Production coverage and compiler child issues remain. [Two-host CI qualification](https://github.com/MGYamada/Vastitas/actions/runs/44871839008)"
 
 [[issue]]
 number = 839
@@ -142,7 +142,7 @@ number = 753
 title = "LLVM emission and native backend"
 state = "open"
 depends = [752]
-remaining = "The public LLVM preview emits complete bytes for unary lookup, its forwarding caller, signed literal and folded arithmetic entries, and a Bool caller with both predecessor edges of a phi. LLVM 23.1.4 on macOS arm64 also executed the closure Monad unit and binary lookup on S3, including reversed source operands. The compiler linked and installed three entry executables, which returned 255, 10 and 42. Closed finite packages emit direct calls, guarded row-major lookups with up to six axes, nullary lookups and phi nodes. The structured lookup retains both Boolean methods in 2,623 bytes for macOS arm64 and 2,647 bytes for x86-64 Linux. Both files have the same function model. On macOS, LLVM 23.1.4 emitted an ELF64 relocatable object from the Linux bytes. Straight-line boxed Nat/Int libraries call the versioned shim and release intermediate values. The static storage entry links a fixed C runtime and executes standard-chart identities at both widths for real and complex coordinates. The binary32 adjoint emits two private constants and carries their lengths and uniform flags through the checked call. The 2,857-byte storage branch fixture retains both nested alternatives, three writes and a shared checked read. Broader CFGs, numerical arithmetic, release qualification and production verification modes remain."
+remaining = "The public LLVM preview emits complete bytes for unary lookup, its forwarding caller, signed literal and folded arithmetic entries, and a Bool caller with both predecessor edges of a phi. LLVM 23.1.4 on macOS arm64 also executed the closure Monad unit and binary lookup on S3, including reversed source operands. The compiler linked and installed three entry executables, which returned 255, 10 and 42. Closed finite packages emit direct calls, guarded row-major lookups with up to six axes, nullary lookups and phi nodes. The structured lookup retains both Boolean methods in 2,623 bytes for macOS arm64 and 2,647 bytes for x86-64 Linux. Both files have the same function model. On macOS, LLVM 23.1.4 emitted an ELF64 relocatable object from the Linux bytes. Straight-line boxed Nat/Int libraries call the versioned shim and release intermediate values. The static storage entry links a fixed C runtime and executes standard-chart identities at both widths for real and complex coordinates. The binary32 adjoint emits two private constants and carries their lengths and uniform flags through the checked call. The 2,857-byte storage branch fixture retains both nested alternatives, three writes and a shared checked read. The [relocated distributions](https://github.com/MGYamada/Vastitas/actions/runs/46423682010) built and ran the pure entry and the GEMM coefficient package offline on Linux x86-64 and macOS arm64. Broader control flow, numerical arithmetic and production verification modes remain."
 
 [[issue]]
 number = 779
@@ -568,9 +568,9 @@ note = "The offline signed-literal qualification compared the full candidate wit
 document = ""
 
 [row.dimension.native]
-state = "planned"
+state = "complete"
 claims = ["compiler-ir.distribution@packaging"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "Both hosts extracted their native archive at a different path and disabled network access. The installed compiler checked source, audited an export with the pinned nanoda, and ran the pure and GEMM programs through Lean/C and LLVM 23.1.4. The pure build succeeded with the BLAS installation removed. The numerical LLVM build then rejected the missing provider and preserved the installed output. Each job retained its archive and checksum. [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865063268) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/46423682010/job/141865062475)."
 document = ""
 
 [row.dimension.performance]

@@ -1961,6 +1961,11 @@ example_not_executed = "Matched measurements of the MidIR and LLVM pipeline are 
 status = "planned"
 issue = 753
 
+[property."compiler-ir.performance".claim.s3-lookup]
+status = "tested"
+evidence = ["experiments/compiler_validation/llvm/test_records.py::QualificationRecords::test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs"]
+note = "For S3 composition, the macOS arm64 run compared the public LLVM module with a row-major C table compiled by Clang 23.1.4. Both returned the mathematical composition on 36 ordinal pairs and the same sentinel on 45 foreign pairs. At 4,194,304 prepared pairs, the LLVM object took a median 11.76 times the C time across 12 paired samples. The full batch including input allocation and initialization took 4.31 times the C time. [Raw measurements and tool identities](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/s3-lookup-timing.json)."
+
 [property."compiler-ir.source.acceptance"]
 title = "Both modes start with the same accepted Core"
 subject = "Finite source admission"

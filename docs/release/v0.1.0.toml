@@ -274,9 +274,9 @@ note = "The checked Lean/C path executes the four public operations on the closu
 document = ""
 
 [row.dimension.performance]
-state = "planned"
-claims = ["compiler-ir.performance@measurement"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+state = "partial"
+claims = ["compiler-ir.performance@measurement", "compiler-ir.performance@s3-lookup"]
+note = "On Apple M5 the checked S3 composition library was slower than a standalone C table for all three input sizes. At 4,194,304 pairs, prepared execution took 11.76 times the C time and full batches took 4.31 times. Linux timing and the other category operations remain open."
 document = ""
 
 [row.dimension.vocabulary]

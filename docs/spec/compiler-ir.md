@@ -37,7 +37,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
-| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned |
+| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested |
 | [Both modes start with the same accepted Core](#compiler-ir.source.acceptance) | Planned |
 | [A single typed IR has two phases](#compiler-ir.midir.phases) | Planned |
 | [The operator registry is closed](#compiler-ir.midir.registry) | Planned |
@@ -1512,6 +1512,10 @@ Claims:
 
 - `measurement`: [Planned](../specifications.md#planned)
   - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
+- `s3-lookup`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `QualificationRecords.test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs` in [`experiments/compiler_validation/llvm/test_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/test_records.py)
+  - Note: For S3 composition, the macOS arm64 run compared the public LLVM module with a row-major C table compiled by Clang 23.1.4. Both returned the mathematical composition on 36 ordinal pairs and the same sentinel on 45 foreign pairs. At 4,194,304 prepared pairs, the LLVM object took a median 11.76 times the C time across 12 paired samples. The full batch including input allocation and initialization took 4.31 times the C time. [Raw measurements and tool identities](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/s3-lookup-timing.json).
 
 <a id="compiler-ir.source.acceptance"></a>
 

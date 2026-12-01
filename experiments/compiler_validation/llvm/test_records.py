@@ -1,11 +1,39 @@
 """Verify the retained static LLVM and runtime ABI measurements on Linux and macOS."""
 import json
+import statistics
 import unittest
 
 import run
 
 
 class QualificationRecords(unittest.TestCase):
+    def test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs(self):
+        path = run.HERE / "results/macos-arm64/s3-lookup-timing.json"
+        record = json.loads(path.read_bytes())
+        self.assertEqual(record["checked_abi_pairs"], 81)
+        self.assertEqual(record["target"]["llvm"], run.LLVM_VERSION)
+        self.assertEqual(record["artifacts"]["checked.ll"], run.digest(run.ROOT / "llvm/src/s3-composition.ll"))
+        self.assertEqual(record["sources"]["llvm/fixtures/S3Composition.vast"],
+                         run.digest(run.ROOT / "llvm/fixtures/S3Composition.vast"))
+        for name in ("S3Lookup.c", "S3LookupProbe.c", "measure_s3.py"):
+            relative = (run.HERE / name).relative_to(run.ROOT)
+            self.assertEqual(record["sources"][str(relative)], run.digest(run.ROOT / relative))
+        checksums = {64: 9109504, 8192: 10577920, 4194304: 10473962}
+        self.assertCountEqual([(row["pairs"], row["scope"]) for row in record["samples"]],
+                              [(size, scope) for size in checksums for scope in ("prepared", "full")])
+        for row in record["samples"]:
+            self.assertEqual(row["pairs"] * row["passes"], row["calls"])
+            self.assertEqual(row["calls"], 1 << 22)
+            self.assertEqual(row["checksum"], checksums[row["pairs"]])
+            self.assertEqual(len(row["raw_pairs"]), 12)
+            ratios = []
+            for i, pair in enumerate(row["raw_pairs"]):
+                self.assertEqual(pair["order"], ["plain_c", "llvm"] if i % 2 else ["llvm", "plain_c"])
+                times = pair["elapsed_ns"]
+                self.assertGreater(min(times.values()), 0)
+                ratios.append(times["llvm"] / times["plain_c"])
+            self.assertEqual(row["paired_median_ratio"], statistics.median(ratios))
+
     def test_static_abi_records_bind_both_hosts_to_the_complete_fixture(self):
         template = (run.HERE / "program.ll.in").read_text()
         for directory, system, arch, triple_prefix in [

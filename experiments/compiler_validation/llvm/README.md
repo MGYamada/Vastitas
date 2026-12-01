@@ -477,3 +477,41 @@ the two predecessors. The runner records these source lines and attempts
 bitcode emission and disassembly when the pinned Lean binary exposes the
 LLVM feature. [Independent closure and extension](KleisliComparison.lean) ·
 [macOS arm64 result](results/macos-arm64/finite-kleisli.json)
+
+## S3 composition against standalone C
+
+The public compiler emits the two-argument composition operation from
+[`S3Composition.vast`](../../../llvm/fixtures/S3Composition.vast). The
+qualification adapter compares every LLVM byte before passing it to libLLVM.
+[Plain C](S3Lookup.c) uses the same two unsigned 32-bit ordinals, row-major
+index and out-of-domain return value. The public module encodes the results
+in a switch, while C stores the 36 results in a constant table. The C compiler
+uses `-O3`. The public adapter uses its production preview settings, with
+generic CPU, no IR passes and code generation level None.
+
+```sh
+python3 experiments/compiler_validation/llvm/measure_s3.py \
+  --frontend /path/to/vastitas --backend /path/to/vastitas-llvm-qualification \
+  --clang /path/to/LLVM-23.1.4/bin/clang
+```
+
+The [common caller](S3LookupProbe.c) links as the same object into two
+executables, with link-time optimization off. Before timing, the runner
+checks all 36 valid and 45 foreign pairs against independent permutation
+composition. The single-threaded timing loop reads in-domain pairs from a
+deterministic input buffer and consumes every result in a checksum. Each
+sample includes 4,194,304 calls. Prepared samples reuse the buffer. Full
+samples allocate, populate and free it with the system allocator on every
+pass. Both scopes keep ordinal bounds checks inside the timed lookup.
+After one warmup pair, 12 samples alternate the order of the two executables.
+Timing uses a monotonic clock inside each process and excludes program startup.
+The 95% bootstrap interval describes variation among pairs in that run.
+
+On Apple M5, the prepared LLVM/C time ratios were 2.91, 11.94 and 11.76
+for batches of 64, 8,192 and 4,194,304 pairs. Including each batch's full
+lifecycle gave ratios of 1.79, 4.88 and 4.31. The lookup misses the C
+performance target on this host. Neither implementation uses BLAS or a storage
+arena. The run measures the compiler, object and link phases separately and
+records their child-process peak RSS. It does not measure per-call heap usage
+or control host frequency and scheduling.
+[Raw pairs, tool and artifact hashes](results/macos-arm64/s3-lookup-timing.json)

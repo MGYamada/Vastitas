@@ -90,7 +90,8 @@ pub(super) fn build(
 ) -> Result<(), String> {
     use crate::process;
     let dir = super::PrivateDirectory::create("E_BUILD", "LLVM build directory")?;
-    let provider = match (&artifact.runtime, openblas) {
+    let bundled = super::bundled_openblas(matches!(artifact.runtime, Runtime::Gemm));
+    let provider = match (&artifact.runtime, openblas.or(bundled.as_deref())) {
         (Runtime::Gemm, Some(prefix)) => Some(stage_gemm(&dir.0, prefix, sources)?),
         (Runtime::Gemm, None) => return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into()),
         (_, Some(_)) => return Err("E_USAGE: --openblas-prefix requires a checked GEMM operation in the LLVM program".into()),

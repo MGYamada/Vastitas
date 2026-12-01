@@ -617,3 +617,66 @@ fn version_reports_package_and_the_wire_protocol() {
         )
     );
 }
+
+#[test]
+fn relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain() {
+    // The manual distribution run extracts the whole toolchain and builds both
+    // backends offline. Exercise path selection here with the same real tools.
+    let scratch = Scratch::new();
+    let stage = scratch.0.join("before relocation");
+    let data = stage.join("share/vastitas");
+    let kernel_bin = Path::new("lean-kernel/.lake/build/bin/vastitas-kernel");
+    for dir in ["bin", "libexec", "share/vastitas/toolchains"] {
+        fs::create_dir_all(stage.join(dir)).unwrap();
+    }
+    fs::create_dir_all(data.join(kernel_bin.parent().unwrap())).unwrap();
+    symlink(kernel(), data.join(kernel_bin)).unwrap();
+    symlink(
+        env!("CARGO_BIN_EXE_vastitas"),
+        stage.join("libexec/vastitas"),
+    )
+    .unwrap();
+    let pin = include_str!("../lean-toolchain")
+        .trim()
+        .replace('/', "--")
+        .replace(':', "---");
+    let prefix = Command::new("lean").arg("--print-prefix").output().unwrap();
+    common::success(&prefix);
+    symlink(
+        String::from_utf8(prefix.stdout).unwrap().trim(),
+        data.join("toolchains").join(&pin),
+    )
+    .unwrap();
+    executable(
+        &stage.join("bin/vastitas"),
+        &include_str!("../scripts/native_launcher.sh").replace("@TOOLCHAIN@", &pin),
+    );
+    let installed = scratch.0.join("after relocation");
+    fs::rename(&stage, &installed).unwrap();
+    let command = scratch.0.join("compiler");
+    symlink("after relocation/bin/vastitas", &command).unwrap();
+    let run = |args: &[&str]| {
+        let absent = scratch.0.join("absent");
+        Command::new(&command)
+            .current_dir(&scratch.0)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &scratch.0)
+            .env("ELAN_HOME", &absent)
+            .env("VASTITAS_KERNEL_ROOT", &absent)
+            .env("VASTITAS_KERNEL", &absent)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    common::success(&run(&["check", "main.vast"]));
+    scratch.write(
+        "proof.ndjson",
+        include_str!("fixtures/lean_audit/id_prop.ndjson"),
+    );
+    common::success(&run(&["audit-lean", "proof.ndjson"]));
+    fs::remove_file(installed.join("share/vastitas").join(kernel_bin)).unwrap();
+    let rejected = run(&["check", "main.vast"]);
+    common::expect_code(&rejected, "E_BUILD");
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("missing executable"));
+}

@@ -1,6 +1,6 @@
 # Installation
 
-The compiler has two parts, and you build both. The
+The compiler has two parts. The
 [*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`, a
 Rust program that reads your source files. The
 [*kernel*](../appendix/glossary.md#kernel) is `vastitas-kernel`, a Lean program
@@ -9,7 +9,7 @@ program keeps the rules of the language, so this book also calls it the
 [*checker*](../appendix/glossary.md#checker). `vastitas` starts the kernel
 for every check and every build, and it accepts no program without it.
 
-## What you need
+## What you need for a source build
 
 | Tool | Version | Where the version is pinned |
 | --- | --- | --- |
@@ -104,10 +104,19 @@ its files with the files that the compiler was built from, and it rejects a
 directory that differs. The first build of a program that uses storage or
 numerical operations compiles a runtime library inside that directory.
 
-There is no self-contained installation. `vastitas` always uses the built
-kernel of one checkout or of one unpacked crate, which
-`VASTITAS_KERNEL_ROOT` names when it is not the default. `build` produces
-executables for your machine only.
+## Use a native qualification archive
+
+The manual LLVM distribution check builds an archive for each host it
+qualifies. The archive holds the frontend, the kernel, the pinned Lean
+tools and sequential OpenBLAS. It includes component licenses. To use one,
+verify the checksum from the same run and extract the archive into a
+writable directory. Put its `vastitas/bin` directory on your `PATH`.
+You can move the whole `vastitas` directory between invocations.
+
+The launcher selects the kernel and Lean tools under that directory.
+Numerical builds use its OpenBLAS. Keep the host C toolchain installed.
+The archive builds executables for the host that it qualifies.
+[Compiler validation](../development/validation.md) describes the offline check.
 
 ## See also
 

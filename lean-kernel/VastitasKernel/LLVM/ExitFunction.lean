@@ -104,11 +104,13 @@ abbrev FoldBody (term : Core.Term) (l : IntLiteral) := ExactFold.Folded [] term 
 
 /-- Every arithmetic site in the actual returned module has one concrete protected
 method. The ordered keys match the pass from which the public receipt was printed. -/
-structure CheckedSites {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
-    where
+structure ModuleSites (returned revision : Core.Module) where
   sites : List Site
-  coreSites : sites.map Site.key = ExactOperators.selections (core req)
-  revisionSites : sites.map Site.key = ExactOperators.selections req.checked.pureProgram.executable.core.module
+  coreSites : sites.map Site.key = ExactOperators.selections returned
+  revisionSites : sites.map Site.key = ExactOperators.selections revision
+
+structure CheckedSites {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
+    extends ModuleSites (core req) req.checked.pureProgram.executable.core.module
 
 structure FoldArtifact {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
     (header : TargetHeader) extends CheckedEntry req header FoldBody, CheckedSites req
@@ -117,14 +119,17 @@ private def foldedBody (t : Core.Term) : Option {l : IntLiteral // FoldBody t l}
   let ⟨n, h⟩ ← ExactFold.integer t
   return ⟨.integer n, h⟩
 
-def checkSites {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main) :
-    Option (CheckedSites req) := do
-  let keys := ExactOperators.selections (core req)
+def ModuleSites.check (returned revision : Core.Module) : Option (ModuleSites returned revision) := do
+  let keys := ExactOperators.selections returned
   let sites ← keys.mapM fun (caller, selection) => do
     return Site.mk caller selection (← ExactFold.resolve selection)
   let ⟨coreSites⟩ ← confirm (sites.map Site.key = keys)
-  let ⟨revisionSites⟩ ← confirm (sites.map Site.key = ExactOperators.selections req.checked.pureProgram.executable.core.module)
+  let ⟨revisionSites⟩ ← confirm (sites.map Site.key = ExactOperators.selections revision)
   return ⟨sites, coreSites, revisionSites⟩
+
+def checkSites {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main) :
+    Option (CheckedSites req) := do
+  return ⟨← ModuleSites.check (core req) req.checked.pureProgram.executable.core.module⟩
 
 def compileFold {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
     (header : TargetHeader) : Option (FoldArtifact req header) := do

@@ -209,6 +209,13 @@ theorem artifact_operators (input : Json) {p : Program} {main} (checked : Checke
   simp only [artifact]
   split <;> exact pass_operators checked.pureProgram.executable
 
+theorem artifact_resource_operators (input : Json) {p : Program} {main} (checked : Checked p main)
+    (fragments : p.pureFragments.isEmpty = false) :
+    ((artifact input checked).getObjVal? "resource_values").bind (·.getObjVal? "operator_sites") =
+      .ok (toJson (operatorSites checked.values.executable.core.typed)) := by
+  simp only [artifact, fragments, Bool.false_eq_true, ↓reduceIte]
+  split <;> exact pass_operators checked.values.executable
+
 /-- Keep revision printing/replay below the driver response limit, even when
 many Core symbols refer to the same long package name. Count before rendering
 the complete string. This operational bound does not admit a program. -/

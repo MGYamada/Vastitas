@@ -247,10 +247,14 @@ compilations in Fast or Official mode have separate evidence.
 
 ## Static storage LLVM entries
 
-For a checked resource entry with a linear static storage plan and a literal
-Core result, `VastitasOracle.StorageProgram.correspondence` binds the physical
+For a checked resource entry with a static storage plan and a closed integer
+result, `VastitasOracle.StorageProgram.correspondence` binds the physical
 call operands and order, selected revision, target header, and every byte of the
 parsed LLVM module. Its success status is the selected Core integer modulo 256.
+The terminal fragment can return a literal or a bounded fold of exact Nat and
+Int arithmetic. The independent Core evaluator agrees with the full result at
+every sufficient fuel. Folded operators use the ordered method selections in
+the revision's `resource_values` pass.
 The modeled runtime supplies the outcome of each call. After arena acquisition,
 a failed call ends the trace and the entry releases the arena on both success
 and failure. For a NativeFast GEMM, the first call operand identifies the common

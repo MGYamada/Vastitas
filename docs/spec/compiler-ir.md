@@ -610,11 +610,11 @@ Claims:
   - Note: The twelve static storage callees have distinct ABI names and every callee occurs in the exported list. The six basic memory instructions preserve their physical operands, including both component bit patterns for literals. Separate theorems cover rank-three packing, GEMM and diagonal numerical operations.
 - `static-effects`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
-    - [`VastitasOracle.StorageProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageProgram.lean): `VastitasOracle.StorageProgram.correspondence`, `VastitasOracle.StorageProgram.project_sourceFlow`, `VastitasOracle.StorageProgram.lower_branch_schedule`, `VastitasOracle.StorageProgram.block_transfers`
+    - [`VastitasOracle.StorageProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageProgram.lean): `VastitasOracle.StorageProgram.correspondence`, `VastitasOracle.StorageProgram.folded_operator_revision`, `VastitasOracle.StorageProgram.project_sourceFlow`, `VastitasOracle.StorageProgram.lower_branch_schedule`, `VastitasOracle.StorageProgram.block_transfers`
   - Premises:
-    - The public checker accepted this wire and resource entry. Its static storage plan and literal Core result yielded an artifact. The complete bytes parse to that artifact's model.
+    - The public checker accepted this wire and resource entry. Its static plan and terminal Core fragment yielded an artifact with a literal integer or a checked fold of a closed integer expression. The complete bytes parse to that artifact's model.
   - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
-  - Note: The optimization block retains the original statements and nested arms. Physical lowering checks their ownership join, assigns disjoint fresh allocation identities and emits both arms. Every successor receives the current operation’s output token. The selected graph path agrees with an independent traversal of the checked physical instructions. The revision, ordered operands, target header, complete bytes and terminal Core result belong to the same artifact.
+  - Note: The optimization block retains the original statements and nested arms. Physical lowering checks their ownership join, assigns disjoint fresh allocation identities and emits both arms. Every successor receives the current operation’s output token. The selected graph path agrees with an independent traversal of the checked physical instructions. The revision, ordered operands, target header, complete bytes and terminal Core result belong to the same artifact. Each folded operator has the protected method selected by the resource value pass.
 - `static-cleanup`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.StorageProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageProgram.lean): `VastitasOracle.StorageProgram.acquired_run`, `VastitasOracle.StorageProgram.stop_on_failure`, `VastitasOracle.StorageProgram.selected_run`, `VastitasOracle.StorageProgram.selected_cleanup`
@@ -625,6 +625,7 @@ Claims:
   - Evidence:
     - [`VastitasKernel.LLVM.StorageRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/LLVM/StorageRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
     - `storage_entry_returns_the_checked_literal_after_its_effects` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `storage_entry_folds_the_resource_value_pass_after_checked_effects` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
     - `storage_branch_preserves_both_arms_and_executes_the_selected_path` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
     - `storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_decision` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
     - `canonical_realization_runs_into_existing_storage_and_replays_its_revision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)

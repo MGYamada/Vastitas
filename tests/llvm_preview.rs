@@ -848,6 +848,32 @@ fn boxed_program_links_the_integer_runtime_and_returns_the_checked_status() {
             std::process::Command::new(&path).status().unwrap().code(),
             Some(status)
         );
+        let record = common::native_build_record(&path);
+        let inputs = &record["link_inputs"];
+        assert_eq!(
+            inputs["lean_toolchain"],
+            include_str!("../lean-toolchain").trim()
+        );
+        assert_eq!(inputs["sha256"]["exact.c"].as_str().unwrap().len(), 64);
+        let prefix = std::process::Command::new("lean")
+            .arg("--print-prefix")
+            .output()
+            .unwrap();
+        success(&prefix);
+        let archive = std::path::Path::new(std::str::from_utf8(&prefix.stdout).unwrap().trim())
+            .join("lib/lean/libleanrt.a");
+        use sha2::{Digest, Sha256};
+        assert_eq!(
+            inputs["sha256"]["libleanrt.a"],
+            format!("{:x}", Sha256::digest(std::fs::read(archive).unwrap()))
+        );
+        assert!(
+            record["link_arguments"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("libleanrt.a"))
+        );
+
         let saved = std::fs::read(&path).unwrap();
         let failed = build().args(["--native-cc", "false"]).output().unwrap();
         expect_code(&failed, "E_BUILD");
@@ -1286,8 +1312,53 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
         cmd.args(["--llvm-preview", "-o", "program"]);
         cmd
     };
-    success(&build().output().unwrap());
+    use std::os::unix::fs::PermissionsExt;
+    let wrapper = s.write("linker", concat!(
+        "#!/bin/sh\nset -eu\n",
+        "for arg do case \"$arg\" in */program.o) cp \"$arg\" \"$CAPTURED_OBJECT\" ;; esac; done\n",
+        "exec cc \"$@\"\n",
+    ));
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let captured = s.0.join("linked.o");
+    success(
+        &build()
+            .args(["--native-cc", "./linker"])
+            .env("CAPTURED_OBJECT", &captured)
+            .output()
+            .unwrap(),
+    );
     assert_eq!(Command::new(&output).status().unwrap().code(), Some(255));
+    let record = common::native_build_record(&output);
+    assert_eq!(record["schema"], "vastitas.native-build.v1");
+    assert_eq!(record["artifact"], "entry-status");
+    let llvm = &record["llvm"];
+    let assembly = s
+        .command("check", "app/Vastitas.toml")
+        .args([
+            "--llvm-preview",
+            "--target-triple",
+            llvm["triple"].as_str().unwrap(),
+            "--data-layout",
+            llvm["layout"].as_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    success(&assembly);
+    assert_eq!(assembly.stdout, llvm["ir"].as_str().unwrap().as_bytes());
+    assert_eq!(llvm["cpu"], "generic");
+    assert_eq!(llvm["features"], "");
+    assert_eq!(llvm["passes"], serde_json::json!([]));
+    let inputs = record["link_inputs"]["sha256"].as_object().unwrap();
+    assert_eq!(inputs.len(), 1);
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        inputs["program.o"],
+        format!("{:x}", Sha256::digest(fs::read(captured).unwrap()))
+    );
+    assert_eq!(record["link_arguments"], serde_json::json!(["program.o"]));
+    assert!(llvm["static_archive_count"].as_u64().unwrap() > 0);
+    assert_eq!(llvm["static_archives_sha256"].as_str().unwrap().len(), 64);
+
     let saved = fs::read(&output).unwrap();
     let fail_link = build().args(["--native-cc", "false"]).output().unwrap();
     expect_code(&fail_link, "E_BUILD");

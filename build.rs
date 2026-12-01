@@ -86,6 +86,50 @@ fn check_native_llvm() {
         String::from_utf8_lossy(&version.stdout).trim()
     );
     println!("cargo:rerun-if-changed={}", config.display());
+    // llvm-sys obtains this same ordered list from the selected llvm-config.
+    // Hash the SDK once while building the frontend, not on every program link.
+    let query = |args: &[&str]| {
+        let out = std::process::Command::new(&config)
+            .args(args)
+            .output()
+            .expect("run llvm-config");
+        assert!(out.status.success(), "llvm-config {args:?} failed");
+        String::from_utf8(out.stdout).expect("UTF-8 llvm-config response")
+    };
+    let libdir = query(&["--libdir"]);
+    let names = query(&["--libnames", "--link-static"]);
+    let mut archives = sha2::Sha256::new();
+    use sha2::Digest;
+    let mut count = 0;
+    for name in names.split_ascii_whitespace() {
+        assert!(
+            Path::new(name).file_name() == Some(name.as_ref()) && name.ends_with(".a"),
+            "unexpected LLVM static archive name"
+        );
+        let path = Path::new(libdir.trim_end()).join(name);
+        println!("cargo:rerun-if-changed={}", path.display());
+        let mut file =
+            fs::File::open(&path).unwrap_or_else(|e| panic!("open LLVM archive {name}: {e}"));
+        let meta = file.metadata().expect("LLVM archive metadata");
+        assert!(meta.is_file(), "expected a regular LLVM archive");
+        archives.update((name.len() as u64).to_le_bytes());
+        archives.update(name.as_bytes());
+        archives.update(meta.len().to_le_bytes());
+        use std::io::Read;
+        let copied = std::io::copy(
+            &mut (&mut file).take(meta.len().saturating_add(1)),
+            &mut archives,
+        )
+        .expect("hash LLVM static archive");
+        assert_eq!(copied, meta.len(), "LLVM archive changed size");
+        count += 1;
+    }
+    assert!(count > 0, "llvm-config returned no static libraries");
+    println!(
+        "cargo:rustc-env=VASTITAS_LLVM_ARCHIVES_SHA256={:x}",
+        archives.finalize()
+    );
+    println!("cargo:rustc-env=VASTITAS_LLVM_ARCHIVES_COUNT={count}");
 }
 
 /// The kernel executable reports the digest of `Main.lean`, of every module it

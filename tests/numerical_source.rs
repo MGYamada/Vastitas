@@ -2831,6 +2831,30 @@ fn physical_gemm_alpha_changes_the_computed_cells() {
                     .output()
                     .unwrap(),
             );
+            #[cfg(feature = "llvm-native")]
+            if !backend.is_empty() && text == source {
+                use sha2::{Digest, Sha256};
+                let record = common::native_build_record(&package.0.join("program"));
+                assert_eq!(record["artifact"], "storage-gemm-program");
+                let inputs = &record["link_inputs"]["sha256"];
+                for name in [
+                    "include/cblas.h",
+                    "include/openblas_config.h",
+                    "lib/libopenblas.a",
+                ] {
+                    let mut hash = Sha256::new();
+                    let mut file = std::fs::File::open(
+                        std::path::Path::new(&common::openblas_prefix()).join(name),
+                    )
+                    .unwrap();
+                    std::io::copy(&mut file, &mut hash).unwrap();
+                    assert_eq!(inputs[name], format!("{:x}", hash.finalize()));
+                }
+                assert_eq!(
+                    inputs["libvastitas_llvm_storage.a"].as_str().unwrap().len(),
+                    64
+                );
+            }
             let output = Command::new(package.0.join("program")).output().unwrap();
             assert_eq!(output.status.code(), Some(expected));
             if expected == 1 {

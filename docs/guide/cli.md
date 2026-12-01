@@ -103,6 +103,22 @@ Rules:
 
 ## LLVM preview
 
+A native preview executable carries a JSON build record. On Linux x86-64,
+the LLVM SDK can extract the record into a file.
+
+```sh
+llvm-objcopy --dump-section .vastitas.build=build.json ./program ./program-copy
+```
+
+On macOS arm64, use `__TEXT,__vastitas` for the section name.
+The `llvm.ir` field holds every byte of the checked assembly. The record also
+gives the native target, code generation settings and the ordered linker
+arguments for the program. It identifies private inputs by SHA-256.
+Boxed integer programs include the Lean runtime archive, and numerical
+programs include the OpenBLAS headers and archive. The record describes
+the build under the host linker and system library assumptions.
+[Native generation](../spec/compiler-ir.md#compiler-ir.backend)
+
 With `--llvm-preview`, a library
 can export one unary finite table lookup, optionally followed by one static
 forwarding function. It can also export one binary finite lookup, including

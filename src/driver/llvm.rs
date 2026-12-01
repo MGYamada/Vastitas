@@ -19,6 +19,10 @@ enum Runtime {
 }
 
 pub(super) struct Artifact<'a> {
+    #[cfg(feature = "llvm-native")]
+    kind: &'a str,
+    #[cfg(feature = "llvm-native")]
+    target: &'a Target,
     pub(super) bytes: &'a [u8],
     #[cfg(feature = "llvm-native")]
     runtime: Runtime,
@@ -26,7 +30,7 @@ pub(super) struct Artifact<'a> {
 
 pub(super) fn checked_bytes<'a>(
     response: &'a Value,
-    target: &Target,
+    target: &'a Target,
     executable: bool,
 ) -> Result<Artifact<'a>, String> {
     let artifact = &response["llvm"];
@@ -62,6 +66,10 @@ pub(super) fn checked_bytes<'a>(
         .filter(|s| !s.is_empty() && s.is_ascii() && !s.as_bytes().contains(&0))
         .ok_or_else(|| "E_PROTOCOL: missing or invalid complete LLVM text".to_owned())?;
     Ok(Artifact {
+        #[cfg(feature = "llvm-native")]
+        kind: kind.expect("supported LLVM artifact"),
+        #[cfg(feature = "llvm-native")]
+        target,
         bytes: text.as_bytes(),
         #[cfg(feature = "llvm-native")]
         runtime: match kind {
@@ -90,15 +98,21 @@ pub(super) fn build(
 ) -> Result<(), String> {
     use crate::process;
     let dir = super::PrivateDirectory::create("E_BUILD", "LLVM build directory")?;
+    let mut inputs = super::native_record::Inputs::default();
     let bundled = super::bundled_openblas(matches!(artifact.runtime, Runtime::Gemm));
     let provider = match (&artifact.runtime, super::openblas::Provider::select(openblas, bundled.as_deref())) {
         (Runtime::Gemm, Some(provider)) => {
-            stage_gemm_adapter(&dir.0)?;
+            stage_gemm_adapter(&dir.0, &mut inputs)?;
             Some(provider.snapshot(&dir.0, sources)?)
         },
         (Runtime::Gemm, None) => return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into()),
         (_, Some(_)) => return Err("E_USAGE: --openblas-prefix requires a checked GEMM operation in the LLVM program".into()),
         (_, None) => None,
+    };
+    let mut command = if matches!(artifact.runtime, Runtime::Boxed) {
+        boxed_linker(&dir.0, cc, sources, &mut inputs)?
+    } else {
+        std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
     };
     sources.protect_output(output)?;
     let bytes = artifact.bytes;
@@ -109,33 +123,44 @@ pub(super) fn build(
         .map_err(|e| format!("E_BUILD: cannot write LLVM handoff: {e}"))?;
     super::llvm_backend::emit_object(bytes, &handoff, &object)
         .map_err(|e| format!("E_BUILD: LLVM object generation failed: {e}"))?;
-    let mut command = if matches!(artifact.runtime, Runtime::Boxed) {
-        boxed_linker(&dir.0, cc)?
-    } else {
-        std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
-    };
+    inputs
+        .object(&object)
+        .map_err(|e| format!("E_BUILD: cannot identify LLVM object: {e}"))?;
     command.arg(&object);
-    if let Some(prefix) = &provider {
+    if matches!(artifact.runtime, Runtime::Boxed) {
+        command.arg(dir.0.join("libleanrt.a"));
+    }
+    if let Some(provider) = &provider {
         command
             .args(["-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math"])
             .arg("-I")
-            .arg(prefix.join("include"))
+            .arg(provider.prefix.join("include"))
             .arg(dir.0.join("gemm.c"));
     }
     if matches!(artifact.runtime, Runtime::Storage | Runtime::Gemm) {
         let archive = dir.0.join("libvastitas_llvm_storage.a");
-        std::fs::write(
-            &archive,
-            include_bytes!(concat!(env!("OUT_DIR"), "/libvastitas_llvm_storage.a")),
-        )
-        .map_err(|e| format!("E_BUILD: cannot stage the storage runtime: {e}"))?;
+        let contents = include_bytes!(concat!(env!("OUT_DIR"), "/libvastitas_llvm_storage.a"));
+        inputs.bytes("libvastitas_llvm_storage.a", contents);
+        std::fs::write(&archive, contents)
+            .map_err(|e| format!("E_BUILD: cannot stage the storage runtime: {e}"))?;
         command.arg(archive);
     }
     if let Some(blas) = provider {
+        inputs.sha256.extend(blas.sha256);
         command
-            .arg(blas.join("lib/libopenblas.a"))
+            .arg(blas.prefix.join("lib/libopenblas.a"))
             .args(["-pthread", "-lm"]);
     }
+    super::native_record::attach(
+        &mut command,
+        &dir.0,
+        artifact.kind,
+        &artifact.target.triple,
+        &artifact.target.layout,
+        std::str::from_utf8(bytes).expect("checked ASCII LLVM"),
+        inputs,
+    )
+    .map_err(|e| format!("E_BUILD: cannot record native build: {e}"))?;
     command.arg("-o").arg(&program);
     let result = process::capture(
         command,
@@ -157,12 +182,28 @@ pub(super) fn build(
 /// Link the checked object with the embedded integer shim and the selected Lean
 /// runtime. leanc only drives the C linker here. The program body is the LLVM object.
 #[cfg(feature = "llvm-native")]
-fn boxed_linker(dir: &Path, cc: Option<&OsStr>) -> Result<std::process::Command, String> {
+fn boxed_linker(
+    dir: &Path,
+    cc: Option<&OsStr>,
+    sources: &mut Sources,
+    inputs: &mut super::native_record::Inputs,
+) -> Result<std::process::Command, String> {
     let pin = super::expected_kernel::TOOLCHAIN;
     std::fs::write(dir.join("lean-toolchain"), pin)
         .map_err(|e| format!("E_BUILD: cannot select boxed runtime toolchain: {e}"))?;
     super::check_lean_version(dir, pin)?;
     let prefix = super::pinned_lean_prefix(dir)?;
+    let archive = "libleanrt.a";
+    let digest = super::link_input::snapshot(
+        &prefix.join("lib/lean").join(archive),
+        &dir.join(archive),
+        "Lean runtime archive",
+        sources,
+    )
+    .map_err(|e| format!("E_BUILD: cannot stage Lean runtime archive: {e}"))?;
+    inputs.sha256.insert(archive, digest);
+    inputs.lean_toolchain = Some(pin);
+    inputs.bytes("exact.c", include_bytes!("../../llvm/runtime/exact.c"));
     let shim = dir.join("exact.c");
     std::fs::write(&shim, include_bytes!("../../llvm/runtime/exact.c"))
         .map_err(|e| format!("E_BUILD: cannot write integer runtime shim: {e}"))?;
@@ -181,7 +222,7 @@ fn boxed_linker(dir: &Path, cc: Option<&OsStr>) -> Result<std::process::Command,
 
 /// The checked LLVM object calls the fixed GEMM adapter compiled by the host.
 #[cfg(feature = "llvm-native")]
-fn stage_gemm_adapter(dir: &Path) -> Result<(), String> {
+fn stage_gemm_adapter(dir: &Path, inputs: &mut super::native_record::Inputs) -> Result<(), String> {
     for (name, contents) in [
         (
             "gemm.c",
@@ -204,6 +245,7 @@ fn stage_gemm_adapter(dir: &Path) -> Result<(), String> {
             include_bytes!("../../lean-kernel/native/diagonal.h"),
         ),
     ] {
+        inputs.bytes(name, contents);
         std::fs::write(dir.join(name), contents).map_err(|e| {
             format!("E_BUILD: cannot stage the fixed numerical adapter {name}: {e}")
         })?;

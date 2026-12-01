@@ -8,6 +8,28 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Read the installed linker's section with the qualified SDK, independently of
+/// the driver's record writer. objcopy writes its output to a scratch copy.
+#[cfg(feature = "llvm-native")]
+pub fn native_build_record(program: &Path) -> Value {
+    let dir = program.parent().unwrap();
+    let sdk = PathBuf::from(std::env::var_os("LLVM_SYS_231_PREFIX").expect("qualified LLVM SDK"));
+    let section = if cfg!(target_os = "macos") {
+        "__TEXT,__vastitas"
+    } else {
+        ".vastitas.build"
+    };
+    let dump = Command::new(sdk.join("bin/llvm-objcopy"))
+        .current_dir(dir)
+        .args(["--dump-section", &format!("{section}=native-build.json")])
+        .arg(program)
+        .arg("objcopy-program")
+        .output()
+        .unwrap();
+    super::success(&dump);
+    serde_json::from_slice(&fs::read(dir.join("native-build.json")).unwrap()).unwrap()
+}
+
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 pub struct Scratch(pub PathBuf);
 impl Scratch {

@@ -1851,6 +1851,12 @@ status = "tested"
 evidence = ["tests/numerical_source.rs::bundled_openblas_archive_mismatch_preserves_the_installed_executable"]
 note = "For a packaged numerical build, the driver copies the two headers and the static archive to a private directory. It compares each copy with the SHA-256 digest supplied by the packaged launcher before the host compiler or linker reads it. A changed archive gives a build diagnostic and preserves the previously installed executable."
 
+[property."compiler-ir.backend".claim.build-record]
+status = "tested"
+evidence = ["tests/numerical_source.rs::physical_gemm_alpha_changes_the_computed_cells"]
+assumes = ["rust-frontend", "lean-to-c"]
+note = "In the LLVM host run of the GEMM coefficient regression, the installed program carries the checked LLVM text and identifies its storage library, OpenBLAS headers and archive. Each explicit OpenBLAS input digest matches an independent read. The LLVM record identifies the static SDK archives in llvm-config order. Each archive contributes its name length, name, file length and bytes to SHA-256. Lengths are unsigned little-endian 64-bit values. Host toolchains and implicitly selected system libraries remain premises."
+
 [property."compiler-ir.backend".claim.native]
 status = "planned"
 issue = 753

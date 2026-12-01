@@ -1,10 +1,10 @@
 //! Snapshot the selected numerical link inputs into a private build directory.
 use super::{Sources, shown};
-use sha2::{Digest, Sha256};
+#[cfg(feature = "llvm-native")]
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 const INPUTS: [&str; 3] = [
@@ -16,6 +16,12 @@ const INPUTS: [&str; 3] = [
 pub(super) struct Provider<'a> {
     pub(super) prefix: &'a Path,
     pub(super) bundled: bool,
+}
+
+pub(super) struct Snapshot {
+    pub(super) prefix: PathBuf,
+    #[cfg(feature = "llvm-native")]
+    pub(super) sha256: BTreeMap<&'static str, String>,
 }
 
 impl<'a> Provider<'a> {
@@ -37,7 +43,7 @@ impl<'a> Provider<'a> {
         &self,
         directory: &Path,
         sources: &mut Sources,
-    ) -> Result<PathBuf, String> {
+    ) -> Result<Snapshot, String> {
         let dest = directory.join("openblas");
         // Pre-digest distributions select only the prefix. Qualified launchers
         // provide all three pins even when the caller changes its environment.
@@ -51,17 +57,29 @@ impl<'a> Provider<'a> {
             fs::create_dir_all(dest.join(subdir))
                 .map_err(|e| format!("E_BUILD: cannot create private OpenBLAS directory: {e}"))?;
         }
-        for (index, name) in INPUTS.iter().enumerate() {
+        #[cfg(feature = "llvm-native")]
+        let mut sha256 = BTreeMap::new();
+        for (index, &name) in INPUTS.iter().enumerate() {
             let path = self.prefix.join(name);
-            snapshot_input(
-                &path,
-                &dest.join(name),
-                pins.as_ref().map(|p| p[index]),
-                sources,
-            )
-            .map_err(|e| format!("E_BUILD: cannot stage OpenBLAS input {}: {e}", shown(&path)))?;
+            let digest =
+                super::link_input::snapshot(&path, &dest.join(name), "OpenBLAS input", sources)
+                    .map_err(|e| {
+                        format!("E_BUILD: cannot stage OpenBLAS input {}: {e}", shown(&path))
+                    })?;
+            if pins.as_ref().is_some_and(|pins| pins[index] != digest) {
+                return Err(format!(
+                    "E_BUILD: cannot stage OpenBLAS input {}: bundled OpenBLAS component checksum mismatch",
+                    shown(&path)
+                ));
+            }
+            #[cfg(feature = "llvm-native")]
+            sha256.insert(name, digest);
         }
-        Ok(dest)
+        Ok(Snapshot {
+            prefix: dest,
+            #[cfg(feature = "llvm-native")]
+            sha256,
+        })
     }
 }
 
@@ -79,52 +97,4 @@ fn parse_pins(raw: &OsStr) -> Result<[&str; INPUTS.len()], String> {
     let pins: Digests<'_> = serde_json::from_slice(raw.as_encoded_bytes())
         .map_err(|_| "E_BUILD: invalid bundled OpenBLAS SHA-256 identities")?;
     Ok([pins.cblas, pins.config, pins.archive])
-}
-
-fn snapshot_input(
-    path: &Path,
-    dest: &Path,
-    pin: Option<&str>,
-    sources: &mut Sources,
-) -> io::Result<()> {
-    let canonical = path.canonicalize()?;
-    let source = File::options()
-        .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK)
-        .open(&canonical)?;
-    let meta = source.metadata()?;
-    if !meta.is_file() {
-        return Err(io::Error::other("expected a regular file"));
-    }
-    sources.protect_input(canonical, &meta, "OpenBLAS input");
-    let mut input = source.take(meta.len().saturating_add(1));
-    let mut output = File::create_new(dest)?;
-    if let Some(expected) = pin {
-        let mut hash = Sha256::new();
-        let mut buffer = [0_u8; 64 * 1024];
-        loop {
-            let size = match input.read(&mut buffer) {
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                result => result?,
-            };
-            if size == 0 {
-                break;
-            }
-            output.write_all(&buffer[..size])?;
-            hash.update(&buffer[..size]);
-        }
-        if format!("{:x}", hash.finalize()) != expected {
-            return Err(io::Error::other(
-                "bundled OpenBLAS component checksum mismatch",
-            ));
-        }
-    } else {
-        io::copy(&mut input, &mut output)?;
-    }
-    if output.metadata()?.len() != meta.len() {
-        return Err(io::Error::other(
-            "OpenBLAS input changed size while staging",
-        ));
-    }
-    Ok(())
 }

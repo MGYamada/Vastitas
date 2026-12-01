@@ -33,7 +33,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Planned, Proved (oracle) |
 | [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
-| [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Planned |
+| [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Tested, Planned |
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
@@ -1426,6 +1426,11 @@ Claims:
   - Evidence:
     - `bundled_openblas_archive_mismatch_preserves_the_installed_executable` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
   - Note: For a packaged numerical build, the driver copies the two headers and the static archive to a private directory. It compares each copy with the SHA-256 digest supplied by the packaged launcher before the host compiler or linker reads it. A changed archive gives a build diagnostic and preserves the previously installed executable.
+- `build-record`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
+  - Note: In the LLVM host run of the GEMM coefficient regression, the installed program carries the checked LLVM text and identifies its storage library, OpenBLAS headers and archive. Each explicit OpenBLAS input digest matches an independent read. The LLVM record identifies the static SDK archives in llvm-config order. Each archive contributes its name length, name, file length and bytes to SHA-256. Lengths are unsigned little-endian 64-bit values. Host toolchains and implicitly selected system libraries remain premises.
 - `native`: [Planned](../specifications.md#planned)
   - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
   - Note: The [literal](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/exit-status.json) and [folded arithmetic](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/folded-arithmetic.json) entries each yielded 374 checked LLVM bytes and a 512-byte object on macOS arm64 using LLVM 23.1.4 and llvm-sys 231.0.1. The installed processes returned 255 and 10. The feature-enabled CLI regression preserves an earlier executable after link failure or rejected input and rejects overwriting the source. The [complete closure Monad run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) records the linked symbols, actual 4,463 bytes, 2,760-byte object, both exit edges, and four rejected byte edits. The triple extension variant emits 5,326 bytes and a 3,176-byte object, and returns 42 on both native paths. Production verification modes, general executable modules and Linux qualification remain open.

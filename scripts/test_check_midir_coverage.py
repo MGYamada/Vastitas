@@ -370,6 +370,21 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         self.assertIn("not release acceptance", run.stderr)
 
+    def test_binary_operators_reject_another_operators_valid_mapping(self):
+        ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
+        operators = {row["origin"].rsplit(".", 1)[-1]: row for row in ledger["coverage"]
+                     if row["origin"].startswith("VastitasKernel.BinaryOp.")}
+        self.assertEqual(set(operators), set(guard.BINARY_OPERATOR_OPCODES))
+        for op, wrong in [("add", "sub"), ("lt", "le"), ("eq", "ne"), ("div", "mul"), ("and", "or")]:
+            row = operators[op]
+            self.assertEqual(row["disposition"], "lowered")
+            tags = operators[wrong]["planned_opcode"]
+            compiled = {"origin": row["origin"], "theorem": row["evidence"][0],
+                        "opcode": ([tag.removeprefix("midir.") for tag in tags] if isinstance(tags, list)
+                                   else tags.removeprefix("midir."))}
+            with self.subTest(op=op, substituted=wrong), self.assertRaises(guard.CoverageError):
+                guard.check_lowerings({"coverage": [row]}, [compiled])
+
     def test_opcode_alternatives_cover_binary_unary_and_pair_operations(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         for form in ["binary", "unary", "pair", "project"]:

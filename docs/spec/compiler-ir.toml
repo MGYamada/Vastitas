@@ -480,7 +480,7 @@ coverage check instead of silently inheriting admission.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.coverage)"
 example = "Adding a Core constructor without an admitted mapping or rejection prevents the coverage ledger from passing."
-example_not_executed = "The source-schema guard, twenty-four instruction mappings and five structural mappings run in CI. Whole-module release coverage remains pending."
+example_not_executed = "The source-schema guard, thirty-six instruction mappings and five structural mappings run in CI. Whole-module release coverage remains pending."
 
 [property."compiler-ir.coverage".claim.ledger]
 status = "planned"
@@ -512,9 +512,9 @@ for every row. The release coverage check enforces that distinction.
 
 [property."compiler-ir.coverage".claim.binary-lowering]
 status = "proved-oracle"
-evidence = ["VastitasOracle.MidIR.binary_constructor_coverage"]
+evidence = ["VastitasOracle.MidIR.binary_constructor_coverage", "VastitasOracle.MidIR.binary_operator_coverage", "VastitasOracle.MidIR.binary_operator_tags_witnessed"]
 premises = ["the Core operator has an admitted signature and the supplied operands have its declared types"]
-note = "The actual builder folds pure literal equality and inequality. On the instruction path it evaluates the left and right operands in order and appends at the second operand's live exit. The typed selector covers Boolean operations, equality on nominal finite tags and Unit, all six Nat and Int comparisons, arithmetic and both orders of mixed division. In both MidIR phases the unbounded result agrees with Core. The compiled registry contains all nineteen opcode alternatives. The straight-line library emitter supports all six numerical predicates. The hosted boxed graph consumes their 32-bit Boolean result in a conditional branch."
+note = "The actual builder folds pure literal equality and inequality. On the instruction path it evaluates the left and right operands in order and appends at the second operand's live exit. The typed selector covers Boolean operations, equality on nominal finite tags and Unit, all six Nat and Int comparisons, arithmetic and both orders of mixed division. In both MidIR phases the unbounded result agrees with Core. The compiled registry assigns the nineteen opcode alternatives to their twelve source operators. Only equality and inequality include a folded Boolean constant. Mixed Nat/Int signatures appear only under division. Each listed tag occurs for a well-typed scalar signature or a folded literal comparison. The straight-line library emitter supports all six numerical predicates. The hosted boxed graph consumes their 32-bit Boolean result in a conditional branch."
 
 [property."compiler-ir.coverage".claim.branch-lowering]
 status = "proved-oracle"

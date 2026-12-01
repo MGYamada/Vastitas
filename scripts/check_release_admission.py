@@ -155,6 +155,10 @@ def required_status(dimension, claim):
         return 'proved-bridge'
     if (claim in {'compiler-ir.coverage@literal-lowering', 'compiler-ir.coverage@finite-lowering',
                   'compiler-ir.coverage@binding-lowering', 'compiler-ir.coverage@static-call-lowering',
+                  'compiler-ir.coverage@conversion-lowering', 'compiler-ir.coverage@pair-lowering',
+                  'compiler-ir.coverage@unary-lowering', 'compiler-ir.coverage@branch-lowering',
+                  'compiler-ir.coverage@binary-lowering', 'compiler-ir.edition@indexed-value-source',
+                  'compiler-ir.check-build@executable-readback',
                   'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi', 'compiler-ir.storage@diagonal-abi',
                   'compiler-ir.storage@physical-opcodes', 'compiler-ir.storage@erased-unit',
                   'compiler-ir.edition@manifest-source', 'compiler-ir.edition@finite-declaration-source', 'compiler-ir.families@singleton-source',

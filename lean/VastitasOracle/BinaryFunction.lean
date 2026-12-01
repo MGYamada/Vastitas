@@ -9,6 +9,28 @@ open Indexed.Core.Semantics
 open LLVM.BinaryFunction (Site Artifact Image)
 open Indexed.FiniteLookup (Plan Layout decodeKey)
 
+private theorem width_toNat (v : BinaryTable.Width) : v.val.toUInt32.toNat = v.val := by
+  have h := v.isLt
+  change v.val % 4294967296 = v.val
+  exact Nat.mod_eq_of_lt (by omega)
+
+/-- On the taken load edge, the i32 GEP index equals the mathematical row-major
+index and the whole four-byte load lies within the private aligned array. -/
+theorem cell_address (m : BinaryTable.Module) (row col : UInt32)
+    (hr : row.toNat < m.height.val) (hc : col.toNat < m.width.val) :
+    let i := (row * m.width.val.toUInt32 + col).toNat
+    i = row.toNat * m.width.val + col.toNat ∧ 4*i + 4 ≤ 4*m.outputs.length := by
+  have next := Nat.mul_le_mul_right m.width.val (Nat.succ_le_of_lt hr)
+  rw [Nat.succ_mul] at next
+  have count := m.rectangular
+  have limit := m.bounded
+  have inside : row.toNat * m.width.val + col.toNat < m.outputs.length := by omega
+  have product : row.toNat * m.width.val < 4294967296 := by omega
+  have sum : row.toNat * m.width.val + col.toNat < 4294967296 := by omega
+  simp only [UInt32.toNat_add, UInt32.toNat_mul, width_toNat, Nat.reducePow,
+    Nat.mod_eq_of_lt product, Nat.mod_eq_of_lt sum, true_and]
+  omega
+
 /-- The unconditional foreign result, including inputs on either side of an
 empty or nonempty axis. Address arithmetic is the unsigned i32 arithmetic
 printed in the lookup block. -/
@@ -16,22 +38,11 @@ private theorem word_layout (m : BinaryTable.Module) (row col : UInt32) :
     BinaryTable.atRowCol m row col =
       ((((Layout.ofWidths [m.height.val,m.width.val]).address [row.toNat,col.toNat]).bind
         fun i => (m.outputs.map Fin.val)[i]?).map Nat.toUInt32).getD 0xFFFFFFFF := by
-  have small (v : BinaryTable.Width) : v.val.toUInt32.toNat = v.val := by
-    have h := v.isLt
-    change v.val % 4294967296 = v.val
-    exact Nat.mod_eq_of_lt (by omega)
   by_cases hr : row.toNat < m.height.val <;> by_cases hc : col.toNat < m.width.val
-  · have hr' : row.toNat ≤ 4096 := Nat.le_trans (Nat.le_of_lt hr) (Nat.le_of_lt_succ m.height.isLt)
-    have w' : m.width.val ≤ 4096 := Nat.le_of_lt_succ m.width.isLt
-    have prod := Nat.mul_le_mul hr' w'
-    have colBound := Nat.lt_of_lt_of_le hc w'
-    have pm : row.toNat * m.width.val < 4294967296 := by omega
-    have sm : row.toNat * m.width.val + col.toNat < 4294967296 := by omega
-    have idx : (row * m.width.val.toUInt32 + col).toNat = row.toNat * m.width.val + col.toNat := by
-      simp only [UInt32.toNat_add, UInt32.toNat_mul, small, Nat.reducePow, Nat.mod_eq_of_lt pm, Nat.mod_eq_of_lt sm]
-    simp [BinaryTable.atRowCol, UInt32.lt_iff_toNat_lt, small, hr, hc, idx, Layout.ofWidths,
+  · have idx := (cell_address m row col hr hc).1
+    simp [BinaryTable.atRowCol, UInt32.lt_iff_toNat_lt, width_toNat m.height, width_toNat m.width, hr, hc, idx, Layout.ofWidths,
       Layout.address, guard, List.getElem?_map, Option.map_map, Function.comp_def]
-  all_goals simp [BinaryTable.atRowCol, UInt32.lt_iff_toNat_lt, small, hr, hc,
+  all_goals simp [BinaryTable.atRowCol, UInt32.lt_iff_toNat_lt, width_toNat m.height, width_toNat m.width, hr, hc,
     Layout.ofWidths, Layout.address, guard, failure]
 
 /-- The first foreign operand is the row when the actual call uses source

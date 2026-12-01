@@ -7,12 +7,12 @@
   },
   "source_sha256": "46c799854817acbe88269787ded8904bcf0560560b048afcb70236409f578fd5",
   "source_function": "composeArrow",
-  "module_bytes": 2621,
-  "module_sha256": "72022ed1b1277834040bab3b2301d8fc37a0b4232711999a34a6c08c9f77f81c",
-  "object_bytes": 1320,
+  "module_bytes": 1235,
+  "module_sha256": "6ab26bc365f4efe0f33f9c008965e11e944210b9bc4ec0089db6cd084af459db",
+  "object_bytes": 896,
   "reversed": {
-    "module_sha256": "935b0a58a528a6a750e1dac471b6546bea62bce24ca37fbc4385ab4a903a7ecf",
-    "object_bytes": 1320,
+    "module_sha256": "6123408283499bc84671581552ddd173e79ad3ff9e19c3e07d25522ba5a0d139",
+    "object_bytes": 896,
     "matched_pairs": 81
   },
   "reference_sha256": "51195746432f79c0dbe60c2e3ece063a84f7fa012d02d708cd0eedae28f9080d",
@@ -113,10 +113,43 @@
     4294967295,
     4294967295
   ],
+  "boundaries": [
+    {
+      "height": 3,
+      "width": 0,
+      "checked_pairs": 10,
+      "llvm_bytes": 769,
+      "object_bytes": 752
+    },
+    {
+      "height": 2,
+      "width": 3,
+      "checked_pairs": 20,
+      "llvm_bytes": 845,
+      "object_bytes": 776
+    },
+    {
+      "height": 16,
+      "width": 16,
+      "checked_pairs": 324,
+      "llvm_bytes": 4095,
+      "object_bytes": 1768
+    },
+    {
+      "height": 32,
+      "width": 128,
+      "checked_pairs": 4420,
+      "llvm_bytes": 54015,
+      "object_bytes": 17128
+    }
+  ],
   "rejected_by_parser_and_handoff": [
     "row-bound",
     "stride",
     "incoming-guard",
+    "element-size",
+    "array-length",
+    "load-alignment",
     "miss"
   ],
   "emitter_comparison": {

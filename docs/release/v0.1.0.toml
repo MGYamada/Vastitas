@@ -276,7 +276,7 @@ document = ""
 [row.dimension.performance]
 state = "partial"
 claims = ["compiler-ir.performance@measurement", "compiler-ir.performance@s3-lookup"]
-note = "On Apple M5 the checked S3 composition library was slower than a standalone C table for all three input sizes. At 4,194,304 pairs, prepared execution took 11.76 times the C time and full batches took 4.31 times. Linux timing and the other category operations remain open."
+note = "On Apple M5 the guarded array brought the prepared LLVM/C median time ratio for 4,194,304 pairs from 11.76 to 1.59. The full batch ratio fell from 4.31 to 1.13. The prepared lookup remains slower than C. Linux timing and the other category operations remain open."
 document = ""
 
 [row.dimension.vocabulary]

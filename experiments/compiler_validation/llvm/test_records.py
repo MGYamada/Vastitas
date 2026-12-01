@@ -8,11 +8,17 @@ import run
 
 class QualificationRecords(unittest.TestCase):
     def test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs(self):
-        path = run.HERE / "results/macos-arm64/s3-lookup-timing.json"
+        folder = run.HERE / "results/macos-arm64"
+        for report, module in [(folder / "s3-lookup-timing.json", folder / "s3-switch.ll"),
+                               (folder / "s3-array-timing.json", run.ROOT / "llvm/src/s3-composition.ll")]:
+            with self.subTest(report=report.name):
+                self.check_s3_measurement(report, module)
+
+    def check_s3_measurement(self, path, module):
         record = json.loads(path.read_bytes())
         self.assertEqual(record["checked_abi_pairs"], 81)
         self.assertEqual(record["target"]["llvm"], run.LLVM_VERSION)
-        self.assertEqual(record["artifacts"]["checked.ll"], run.digest(run.ROOT / "llvm/src/s3-composition.ll"))
+        self.assertEqual(record["artifacts"]["checked.ll"], run.digest(module))
         self.assertEqual(record["sources"]["llvm/fixtures/S3Composition.vast"],
                          run.digest(run.ROOT / "llvm/fixtures/S3Composition.vast"))
         for name in ("S3Lookup.c", "S3LookupProbe.c", "measure_s3.py"):

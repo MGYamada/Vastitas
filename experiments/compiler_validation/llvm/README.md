@@ -484,8 +484,8 @@ The public compiler emits the two-argument composition operation from
 [`S3Composition.vast`](../../../llvm/fixtures/S3Composition.vast). The
 qualification adapter compares every LLVM byte before passing it to libLLVM.
 [Plain C](S3Lookup.c) uses the same two unsigned 32-bit ordinals, row-major
-index and out-of-domain return value. The public module encodes the results
-in a switch, while C stores the 36 results in a constant table. The C compiler
+index and out-of-domain return value. The switch baseline encodes the results in branch targets. The qualified
+module and standalone C store the 36 results in a constant array. The C compiler
 uses `-O3`. The public adapter uses its production preview settings, with
 generic CPU, no IR passes and code generation level None.
 
@@ -507,11 +507,12 @@ After one warmup pair, 12 samples alternate the order of the two executables.
 Timing uses a monotonic clock inside each process and excludes program startup.
 The 95% bootstrap interval describes variation among pairs in that run.
 
-On Apple M5, the prepared LLVM/C time ratios were 2.91, 11.94 and 11.76
+On Apple M5, the switch baseline gave prepared LLVM/C time ratios of 2.91, 11.94 and 11.76
 for batches of 64, 8,192 and 4,194,304 pairs. Including each batch's full
-lifecycle gave ratios of 1.79, 4.88 and 4.31. The lookup misses the C
-performance target on this host. Neither implementation uses BLAS or a storage
+lifecycle gave ratios of 1.79, 4.88 and 4.31. The guarded array gave prepared
+ratios of 1.33, 1.32 and 1.59, and full ratios of 1.11, 1.17 and 1.13. For the
+largest prepared batch the 95% interval was 1.46–1.94. A performance gap remains. Neither implementation uses BLAS or a storage
 arena. The run measures the compiler, object and link phases separately and
 records their child-process peak RSS. It does not measure per-call heap usage
 or control host frequency and scheduling.
-[Raw pairs, tool and artifact hashes](results/macos-arm64/s3-lookup-timing.json)
+[Switch samples](results/macos-arm64/s3-lookup-timing.json) · [Guarded array samples](results/macos-arm64/s3-array-timing.json)

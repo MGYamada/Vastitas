@@ -194,6 +194,9 @@ jobs:
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           python3 llvm/check_exact_native.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
             --backend "$CARGO_TARGET_DIR/debug/vastitas-llvm-qualification" | tee "$RUNNER_TEMP/llvm-qualification/checked-integers.log"
+          python3 experiments/compiler_validation/llvm/run_binary.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
+            --backend "$CARGO_TARGET_DIR/debug/vastitas-llvm-qualification" --llvm-prefix "$LLVM_SYS_231_PREFIX" \
+            --lean-prefix "$(lean --print-prefix)" > "$RUNNER_TEMP/llvm-qualification/s3-composition.json"
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |

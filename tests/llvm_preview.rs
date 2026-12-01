@@ -442,15 +442,34 @@ fn exact_exit_status_and_library_bytes_come_from_checked_public_core() {
 fn binary_lookup_preserves_nominal_axes_and_composition_order() {
     let s = Scratch::empty("binary LLVM lookup");
     let group = include_str!("../llvm/fixtures/S3Composition.vast");
-    let output = preview(&s, group);
+    let layout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32";
+    let emit = |source: &str, layout: &str| {
+        s.write_package("app", source, "");
+        s.command("check", "app/Vastitas.toml")
+            .args(&TARGET[..4])
+            .arg(layout)
+            .output()
+            .unwrap()
+    };
+    let output = emit(group, layout);
     success(&output);
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("define i32 @vq_lookup2(i32 %row, i32 %col)"));
     // (1,2) and (2,1) have different products in S3.
-    assert!(text.contains("k0008:\n  ret i32 u0x0004\n"));
-    assert!(text.contains("k000D:\n  ret i32 u0x0003\n"));
+    let cells = text
+        .split_once("@vq_table = private constant [0036 x i32] [")
+        .unwrap()
+        .1
+        .strip_suffix("], align 4\n")
+        .unwrap()
+        .split(", ")
+        .collect::<Vec<_>>();
+    assert_eq!(cells.len(), 36);
+    assert_eq!(cells[8], "i32 u0x0004");
+    assert_eq!(cells[13], "i32 u0x0003");
+    assert!(text.contains("%cell = getelementptr i32, ptr @vq_table, i32 %index"));
     let swapped = group.replace(">(g, f)", ">(f, g)");
-    let reversed = preview(&s, &swapped);
+    let reversed = emit(&swapped, layout);
     success(&reversed);
     assert!(
         String::from_utf8(reversed.stdout)
@@ -463,7 +482,7 @@ indexed table t(A,B) -> A {
     (a,x) => b; (b,x) => a; (a,y) => a; (b,y) => b; (a,z) => a; (b,z) => a;
 }
 pub fn pick(i: A<>, j: B<>) -> A<> { finite::lookup::<t>(i,j) }";
-    let output = preview(&s, rectangular);
+    let output = emit(rectangular, layout);
     success(&output);
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("icmp ult i32 %row, u0x0002"));
@@ -471,11 +490,18 @@ pub fn pick(i: A<>, j: B<>) -> A<> { finite::lookup::<t>(i,j) }";
     assert!(text.contains("mul i32 %row, u0x0003"));
     let empty = "indexed finite A {} indexed finite B { x; }
 indexed table t(B,A) -> B {} pub fn pick(i: B<>, j: A<>) -> B<> { finite::lookup::<t>(i,j) }";
-    let output = preview(&s, empty);
+    let output = emit(empty, layout);
     success(&output);
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("icmp ult i32 %col, u0x0000"));
-    assert!(text.ends_with("switch i32 %index, label %miss [\n  ]\nmiss:\n  ret i32 -1\n}\n"));
+    assert!(text.contains("miss:\n  ret i32 -1\n"));
+    assert!(text.ends_with("@vq_table = private constant [0000 x i32] [], align 4\n"));
+    // Previewing a target with a narrow pointer index keeps the pointer-free ABI.
+    let portable = emit(group, "e-p:32:32:32:8");
+    success(&portable);
+    let portable = String::from_utf8(portable.stdout).unwrap();
+    assert!(portable.contains("switch i32 %index"));
+    assert!(!portable.contains("getelementptr"));
 }
 
 #[test]

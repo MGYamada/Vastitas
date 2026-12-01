@@ -112,6 +112,8 @@ tools and sequential OpenBLAS. It includes component licenses. To use one,
 verify the checksum from the same run and extract the archive into a
 writable directory. Put its `vastitas/bin` directory on your `PATH`.
 You can move the whole `vastitas` directory between invocations.
+The file `share/vastitas/components.json` records the OpenBLAS configuration
+and SHA-256 digests of the two headers and static archive tested by the packager.
 
 The launcher selects the kernel and Lean tools under that directory.
 Numerical builds use its OpenBLAS. Keep the host C toolchain installed.

@@ -14,6 +14,7 @@ import tomllib
 import build_openblas
 
 ROOT = Path(__file__).resolve().parents[1]
+OPENBLAS_LINK_INPUTS = ("include/cblas.h", "include/openblas_config.h", "lib/libopenblas.a")
 LLVM_LICENSE = "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
 
 
@@ -99,13 +100,13 @@ def assemble(args, stage, work):
             copy(ROOT / relative, data / relative)
     copy(ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel", data / "lean-kernel/.lake/build/bin/vastitas-kernel")
     blas = args.openblas_prefix.resolve(strict=True)
-    metadata = json.loads((blas / "vastitas-openblas.json").read_bytes())
+    bundled_blas = data / "openblas"
+    for name in (*OPENBLAS_LINK_INPUTS, "share/licenses/OpenBLAS/LICENSE", "vastitas-openblas.json"):
+        copy(blas / name, bundled_blas / name)
+    metadata = json.loads((bundled_blas / "vastitas-openblas.json").read_bytes())
     if metadata["sha256"] != build_openblas.SHA256 or metadata["version"] != build_openblas.VERSION:
         raise ValueError("unexpected OpenBLAS source pin")
-    configuration = build_openblas.check_profile(blas, work, build_openblas.build_environment(os.environ))
-    for name in ("include/cblas.h", "include/openblas_config.h", "lib/libopenblas.a",
-                 "share/licenses/OpenBLAS/LICENSE", "vastitas-openblas.json"):
-        copy(blas / name, data / "openblas" / name)
+    configuration = build_openblas.check_profile(bundled_blas, work, build_openblas.build_environment(os.environ))
     frontend = stage / "libexec/vastitas"
     copy(args.frontend, frontend)
     # libLLVM must be linked statically. A macOS install must also work
@@ -134,6 +135,7 @@ def assemble(args, stage, work):
         raise ValueError("bundled LLVM executable did not return 42")
     metadata = {"compiler": output(launcher, "--version"), "llvm": "23.1.4", "lean": lean_version,
                 "openblas": configuration, "host": f"{platform.system()}-{platform.machine()}",
+                "openblas_inputs_sha256": {name: digest(bundled_blas / name) for name in OPENBLAS_LINK_INPUTS},
                 "frontend_sha256": digest(stage / "libexec/vastitas"),
                 "kernel_sha256": digest(data / "lean-kernel/.lake/build/bin/vastitas-kernel")}
     (data / "components.json").write_text(json.dumps(metadata, indent=2) + "\n")

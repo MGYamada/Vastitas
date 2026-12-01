@@ -51,6 +51,71 @@ theorem bool_comparison (different x y : Bool) (vs : Array Value) (a b fuel : Na
   · cases different <;> simp [LLVM.ExactFlow.evalOp, LLVM.ExactFlow.boolean2, atA, atB] <;> rfl
   · cases different <;> cases x <;> cases y <;> rfl
 
+open VastitasKernel.MidIR Indexed.Core.Semantics in
+/-- A boxed integer comparison selects the edge, including its arguments, given by
+the MidIR predicate's i32 nonzero test. Invalid slots or operands yield no edge. -/
+theorem integer_comparison_branch (sort : PairElem) (k : Comparison) (vs : Array Value)
+    (a b fuel : Nat) (yes no : LLVM.ExactFlow.Edge)
+    (call : Nat → List Value → StateT Nat Option Value) :
+    let op := LLVM.ExactFlow.Op.exact (.compare sort k a b)
+    LLVM.ExactFlow.translateOp (.compare k (pairScalar sort)) [a,b] = some op ∧
+    (do
+      let (value, left) ← (LLVM.ExactFlow.evalOp call vs op).run fuel
+      let edge ← LLVM.ExactFlow.branchEdge (vs.push value) vs.size yes no
+      return (edge, left)) =
+    (do
+      let .boolean bit ← Evaluation.compareValues k (pairScalar sort) (← vs[a]?) (← vs[b]?) | none
+      return (if boolWord bit != 0 then yes else no, fuel)) := by
+  constructor
+  · cases sort <;> rfl
+  · have nonzero (bit : Bool) : (boolWord bit != 0) = bit := by cases bit <;> rfl
+    simp only [LLVM.ExactFlow.evalOp, LLVM.ExactFlow.branchEdge, Array.getElem?_push_size,
+      liftM, StateT.run, nonzero]
+    cases vs[a]? with
+    | none => rfl
+    | some x =>
+      cases vs[b]? with
+      | none => rfl
+      | some y =>
+        simp only [bind, Option.bind]
+        cases Evaluation.compareValues k (pairScalar sort) x y with
+        | none => rfl
+        | some v => cases v <;> rfl
+
+open VastitasKernel.MidIR Indexed.Core.Semantics in
+/-- The checked operand types select one boxed arithmetic call. The printer
+borrows the two SSA slots in source order, and interpreting them in the
+modeled operation gives the Core result, including division by zero. -/
+theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Scalar)
+    (selected : ExactOp) (choice : ExactOp.binary op x.type y.type = some selected)
+    (values : Array Value) (a b fuel : Nat)
+    (atA : values[a]? = some (VastitasOracle.ExactFold.scalarValue x))
+    (atB : values[b]? = some (VastitasOracle.ExactFold.scalarValue y))
+    (call : Nat → List Value → StateT Nat Option Value)
+    (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    let instr := LLVM.ExactFlow.Op.exact (.apply selected [a,b])
+    binaryCode (phase := .execution) op x.type y.type = some (.exactOp selected) ∧
+    LLVM.ExactFlow.translateOp (.exactOp selected) [a,b] = some instr ∧
+    LLVM.ExactFlow.opLines fs kinds fn block dst instr =
+      ["  " ++ LLVM.ExactFlow.reg block dst ++ " = call ptr " ++ ExactLibrary.symbol selected.name ++
+        "(ptr " ++ LLVM.ExactFlow.reg block a ++ ", ptr " ++ LLVM.ExactFlow.reg block b ++ ")"] ∧
+    (LLVM.ExactFlow.evalOp call values instr).run fuel =
+      (evalBinary op (VastitasOracle.ExactFold.scalarValue x) (VastitasOracle.ExactFold.scalarValue y)).map
+        (fun v => (v, fuel)) := by
+  refine ⟨?_, rfl, ?_, ?_⟩
+  · cases op <;> first
+      | apply congrArg (Option.map (Opcode.exactOp (p := .execution))) choice
+      | cases choice
+  · simp [LLVM.ExactFlow.opLines, ExactLibrary.callWith, ExactLibrary.Step.abi,
+      ExactLibrary.Step.owned, ExactLibrary.Step.callee, String.intercalate_cons_cons,
+      String.intercalate_singleton, String.append_assoc]
+    rw [← @String.append_assoc "(" "ptr " _, ← @String.append_assoc ", " "ptr " _]
+    rfl
+  · rw [← VastitasOracle.MidIR.exact_binary_from_core op x y selected choice]
+    simp [LLVM.ExactFlow.evalOp, List.mapM_cons, atA, atB, liftM, StateT.run]
+    cases Evaluation.exactValue selected
+      [VastitasOracle.ExactFold.scalarValue x, VastitasOracle.ExactFold.scalarValue y] <;> rfl
+
 private theorem mapM_calls {α β : Type} {step : α → Option β} (left : α → Option Nat)
     (right : β → Option Nat) (agree : ∀ x y, step x = some y → left x = right y)
     {xs : List α} {ys : List β} (h : xs.mapM step = some ys) :

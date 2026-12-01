@@ -34,6 +34,11 @@ def evalOp (call : Nat → List Value → StateT Nat Option Value)
   | .boolEq a b => liftM (boolean2 vs a b (· == ·))
   | .boolNe a b => liftM (boolean2 vs a b (· != ·))
 
+/-- Resolve the branch from its Boolean SSA slot, preserving the chosen edge's arguments. -/
+def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge := do
+  let .boolean bit ← values[slot]? | none
+  return if bit then yes else no
+
 private def runBlocks (call : Nat → List Value → StateT Nat Option Value)
     (f : Func) : Nat → Nat → List Value → StateT Nat Option Value
   | 0, _, _ => failure
@@ -52,9 +57,7 @@ private def runBlocks (call : Nat → List Value → StateT Nat Option Value)
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
       | .jump e => pure e
-      | .branch r yes no =>
-        let some (.boolean c) := values[r]? | failure
-        pure (if c then yes else no)
+      | .branch r yes no => liftM (branchEdge values r yes no)
     runBlocks call f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 private def invoke (c : Code) : Nat → Nat → List Value → StateT Nat Option Value

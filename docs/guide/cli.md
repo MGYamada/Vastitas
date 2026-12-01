@@ -580,7 +580,9 @@ Rules:
 
 - `--openblas-prefix` must name a directory that exists (`E_BUILD`). `build`
   links the file `lib/libopenblas.a` of the prefix and reads the headers in
-  its directory `include`.
+  its directory `include`. If the headers identify a different OpenBLAS
+  release or select 64-bit BLAS integers, the build fails and preserves any
+  executable already at the output path.
 - `--native-cc COMPILER` makes `lake` compile and link the generated program
   with `COMPILER`. On Linux, pass `--native-cc cc`, so that the program links
   with the C library that built OpenBLAS.

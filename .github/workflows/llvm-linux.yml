@@ -162,7 +162,8 @@ jobs:
             | tee "$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
           export VASTITAS_TEST_OPENBLAS_PREFIX="$RUNNER_TEMP/vastitas-openblas" VASTITAS_TEST_NATIVE_CC=cc
           cargo test --locked --features llvm-native --test numerical_source four_representations_execute_through_forwarded_public_maps -- --ignored --exact
-          cargo test --locked --features llvm-native --test numerical_source physical_gemm_alpha_changes_the_computed_cells -- --ignored --exact
+          cargo test --locked --features llvm-native --test numerical_source -- --ignored --exact \
+            physical_gemm_alpha_changes_the_computed_cells mismatched_openblas_header_preserves_the_installed_executable
           cargo test --locked --features llvm-native --test tree_source tensor_column_contraction_executes_without_implicit_conjugation -- --ignored --exact
           cargo test --locked --features llvm-native --test diagonal_metrics diagonal_llvm_schedules_cover_both_precisions_and_empty_weights -- --ignored --exact
           cargo test --locked --features llvm-native --test tree_source packed_tree_preserves_axis_order_through_llvm -- --ignored --exact
@@ -181,8 +182,9 @@ jobs:
           "${suite[@]}" --test-threads=1 --exact "${cases[@]}" | tee "$log"
           for name in "${cases[@]}"; do grep -Fx "test $name ... ok" "$log"; done
           gemm=numerical_source::four_representations_execute_through_forwarded_public_maps
-          "${suite[@]}" --ignored --exact "$gemm" | tee "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
-          grep -Fx "test $gemm ... ok" "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
+          header=numerical_source::mismatched_openblas_header_preserves_the_installed_executable
+          "${suite[@]}" --ignored --exact "$gemm" "$header" | tee "$RUNNER_TEMP/llvm-qualification/gemm-native.log"
+          for name in "$gemm" "$header"; do grep -Fx "test $name ... ok" "$RUNNER_TEMP/llvm-qualification/gemm-native.log"; done
       - name: Compare native objects with their Lean controls
         if: ${{ !inputs.distribution }}
         run: |

@@ -15,7 +15,8 @@ private def typedArg (kinds : Array Kind) (b r : Nat) :=
 
 def cmpReg (block slot : Nat) := s!"%cmp{block}_{slot}"
 
-private def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List String :=
+/-- Instruction lines inserted in the containing block, before its terminator. -/
+def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List String :=
   let assign := "  " ++ reg b dst ++ " = "
   let comparison (predicate : String) (a c : Nat) :=
     ["  " ++ cmpReg b dst ++ " = icmp " ++ predicate ++ " i32 " ++ reg b a ++ ", " ++ reg b c,

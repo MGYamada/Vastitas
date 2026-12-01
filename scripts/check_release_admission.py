@@ -71,8 +71,10 @@ ROW_OBLIGATIONS = {
     'tensor': {
         'source': ('compiler-ir.edition@admission', 'compiler-ir.tensor@public-views'),
         'core': ('compiler-ir.tensor@semantics', 'compiler-ir.tensor@public-views'),
-        'midir': ('compiler-ir.midir@representation', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi'),
-        'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi'),
+        'midir': ('compiler-ir.midir@representation', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi',
+                  'compiler-ir.storage@physical-opcodes'),
+        'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi',
+                  'compiler-ir.storage@physical-opcodes'),
         'official': ('compiler-ir.stage-validation@soundness', 'compiler-ir.tensor@coordinate-storage', 'compiler-ir.storage@gemm-abi'),
         'native': ('compiler-ir.tensor@native', 'compiler-ir.tensor@storage-native', 'compiler-ir.storage@gemm-native'),
     },

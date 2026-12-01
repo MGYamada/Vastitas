@@ -13,6 +13,7 @@ root=$(CDPATH='' cd -P "$(dirname "$launcher")/.." && pwd -P)
 ELAN_HOME="$root/share/vastitas"
 VASTITAS_KERNEL_ROOT="$ELAN_HOME/lean-kernel"
 VASTITAS_BUNDLED_OPENBLAS="$ELAN_HOME/openblas"
+export VASTITAS_BUNDLED_OPENBLAS_SHA256='@OPENBLAS_SHA256@'
 toolchain="$ELAN_HOME/toolchains/@TOOLCHAIN@"
 for exe in "$root/libexec/vastitas" "$VASTITAS_KERNEL_ROOT/.lake/build/bin/vastitas-kernel" "$toolchain/bin/lean" \
     "$toolchain/bin/lake" "$toolchain/bin/leanc" "$toolchain/bin/leanchecker" "$toolchain/bin/nanoda_bin"; do

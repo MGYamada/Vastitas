@@ -30,6 +30,7 @@ llvm-native = ["dep:llvm-sys", "dep:cc"]
 llvm-sys = { version = "=231.0.1", optional = true, default-features = false, features = ["force-static"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10.9"
 signal-hook = "0.4"
 nix = { version = "0.29", features = ["signal", "process", "fs"] }
 toml = "0.8"

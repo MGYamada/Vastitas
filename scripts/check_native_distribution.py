@@ -72,6 +72,20 @@ def qualify(bundle, work):
         run("vastitas", "build", "--manifest-path", "matrix/Vastitas.toml", "--llvm-preview",
             "-o", "pure", expected=1, diagnostic="OpenBLAS")
         run("./pure", expected=42)
+    # Change the archive alone, after extraction verification and before the
+    # first GEMM build. Each compiler must preserve the installed pure program.
+    archive = data / "openblas/lib/libopenblas.a"
+    with archive.open("ab") as stream:
+        size = stream.tell()
+        try:
+            stream.write(b"changed after extraction")
+            stream.flush()
+            for flags in ((), ("--llvm-preview",)):
+                run("vastitas", "build", "--manifest-path", "matrix/Vastitas.toml", *flags,
+                    "-o", "pure", expected=1, diagnostic="bundled OpenBLAS component checksum mismatch")
+                run("./pure", expected=42)
+        finally:
+            stream.truncate(size)
     for flags in ((), ("--llvm-preview",)):
         run("vastitas", "build", "--manifest-path", "matrix/Vastitas.toml", *flags, "-o", "matrix-program")
         run("./matrix-program")

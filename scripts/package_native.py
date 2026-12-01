@@ -123,7 +123,9 @@ def assemble(args, stage, work):
 
     launcher = stage / "bin/vastitas"
     launcher.parent.mkdir()
-    launcher.write_text((ROOT / "scripts/native_launcher.sh").read_text().replace("@TOOLCHAIN@", toolchain))
+    pins = {name: digest(bundled_blas / name) for name in OPENBLAS_LINK_INPUTS}
+    template = (ROOT / "scripts/native_launcher.sh").read_text()
+    launcher.write_text(template.replace("@TOOLCHAIN@", toolchain).replace("@OPENBLAS_SHA256@", json.dumps(pins)))
     launcher.chmod(0o755)
     # This invokes the runtime LLVM version check on the actual bundled
     # executable. A source-only driver also fails before installation.
@@ -135,7 +137,7 @@ def assemble(args, stage, work):
         raise ValueError("bundled LLVM executable did not return 42")
     metadata = {"compiler": output(launcher, "--version"), "llvm": "23.1.4", "lean": lean_version,
                 "openblas": configuration, "host": f"{platform.system()}-{platform.machine()}",
-                "openblas_inputs_sha256": {name: digest(bundled_blas / name) for name in OPENBLAS_LINK_INPUTS},
+                "openblas_inputs_sha256": pins,
                 "frontend_sha256": digest(stage / "libexec/vastitas"),
                 "kernel_sha256": digest(data / "lean-kernel/.lake/build/bin/vastitas-kernel")}
     (data / "components.json").write_text(json.dumps(metadata, indent=2) + "\n")

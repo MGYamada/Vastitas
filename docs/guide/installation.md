@@ -114,6 +114,9 @@ writable directory. Put its `vastitas/bin` directory on your `PATH`.
 You can move the whole `vastitas` directory between invocations.
 The file `share/vastitas/components.json` records the OpenBLAS configuration
 and SHA-256 digests of the two headers and static archive tested by the packager.
+For a numerical build, the launcher supplies those digests to the compiler.
+It checks private copies of the three files before linking. If a copy differs,
+the build reports `E_BUILD` and preserves the previous executable.
 
 The launcher selects the kernel and Lean tools under that directory.
 Numerical builds use its OpenBLAS. Keep the host C toolchain installed.

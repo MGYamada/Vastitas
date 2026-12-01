@@ -118,11 +118,12 @@ jobs:
           tar_tool=tar
           if [[ "$RUNNER_OS" == macOS ]]; then tar_tool=gtar; fi
           read_sdk() { zstd --decompress --stdout --memory=1024MB -- "$archive"; }
-          read_sdk | "$tar_tool" -tf - | grep -E '(^|/)(bin/(llvm|llvm-config|llvm-dis|lld|ld64.lld)$|include/(llvm|llvm-c)/|lib(64)?/([^/]+/)?(libLLVM|libPolly|LLVMPolly))' > llvm-sdk-members.txt
+          read_sdk | "$tar_tool" -tf - | grep -E '(^|/)(bin/(llvm|llvm-config|llvm-dis|llvm-objcopy|lld|ld64.lld)$|include/(llvm|llvm-c)/|lib(64)?/([^/]+/)?(libLLVM|libPolly|LLVMPolly))' > llvm-sdk-members.txt
           read_sdk | "$tar_tool" --no-recursion -xf - -C llvm-sdk -T llvm-sdk-members.txt
           rm -- "$archive"
           prefix=$(python3 -c 'from pathlib import Path; (config,) = Path("llvm-sdk").rglob("bin/llvm-config"); print(config.parent.parent.resolve())')
           test "$("$prefix/bin/llvm-config" --version)" = 23.1.4
+          test -x "$prefix/bin/llvm-objcopy"
           echo "LLVM_SYS_231_PREFIX=$prefix" >> "$GITHUB_ENV"
           if [[ "$RUNNER_OS" == macOS ]]; then
             # The upstream static archives contain LLVM 23 bitcode. The Xcode

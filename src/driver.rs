@@ -13,9 +13,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod link_input;
 mod llvm;
 #[cfg(feature = "llvm-native")]
 mod llvm_backend;
+#[cfg(feature = "llvm-native")]
+mod native_record;
 mod openblas;
 mod revision;
 
@@ -1186,7 +1189,7 @@ fn build_native(
         let prefix = if provider.bundled {
             staged = provider.snapshot(path, sources)?;
             sources.protect_output(output)?;
-            staged.as_path()
+            staged.prefix.as_path()
         } else {
             provider.prefix
         };

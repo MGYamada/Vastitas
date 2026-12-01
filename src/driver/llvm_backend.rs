@@ -8,6 +8,12 @@ use std::path::Path;
 use std::ptr;
 use std::sync::OnceLock;
 
+pub(super) const CPU: &CStr = c"generic";
+pub(super) const FEATURES: &CStr = c"";
+pub(super) const OPT: LLVMCodeGenOptLevel = LLVMCodeGenOptLevel::LLVMCodeGenLevelNone;
+pub(super) const RELOC: LLVMRelocMode = LLVMRelocMode::LLVMRelocPIC;
+pub(super) const MODEL: LLVMCodeModel = LLVMCodeModel::LLVMCodeModelDefault;
+
 struct Machine(LLVMTargetMachineRef);
 struct Context(LLVMContextRef);
 struct Module(LLVMModuleRef);
@@ -80,11 +86,11 @@ impl Machine {
             let machine = LLVMCreateTargetMachine(
                 target,
                 triple.as_ptr(),
-                c"generic".as_ptr(),
-                c"".as_ptr(),
-                LLVMCodeGenOptLevel::LLVMCodeGenLevelNone,
-                LLVMRelocMode::LLVMRelocPIC,
-                LLVMCodeModel::LLVMCodeModelDefault,
+                CPU.as_ptr(),
+                FEATURES.as_ptr(),
+                OPT,
+                RELOC,
+                MODEL,
             );
             if machine.is_null() {
                 return Err("cannot create LLVM target machine".into());

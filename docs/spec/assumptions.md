@@ -6,8 +6,8 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Rust frontend parsing](#assumption.rust-frontend) | 79 |
-| [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 3 |
+| [Rust frontend parsing](#assumption.rust-frontend) | 80 |
+| [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 4 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 17 |
 | [Promotion fixture reflection](#assumption.promotion-reflection) | 7 |
@@ -58,6 +58,7 @@ Cited by:
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-control-flow`)
 - [`compiler-ir.verification-modes`](compiler-ir.md#compiler-ir.verification-modes) (`boxed-stage`)
 - [`compiler-ir.check-build`](compiler-ir.md#compiler-ir.check-build) (`preview`)
+- [`compiler-ir.backend`](compiler-ir.md#compiler-ir.backend) (`build-record`)
 - [`evidence.names-metric`](metric-evidence.md#evidence.names-metric) (`oracle`)
 - [`evidence.nondegenerate`](metric-evidence.md#evidence.nondegenerate) (`oracle`)
 - [`evidence.nondegenerate`](metric-evidence.md#evidence.nondegenerate) (`bridge`)
@@ -115,6 +116,7 @@ Cited by:
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`identity-run`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`kleisli-run`)
 - [`compiler-ir.check-build`](compiler-ir.md#compiler-ir.check-build) (`preview`)
+- [`compiler-ir.backend`](compiler-ir.md#compiler-ir.backend) (`build-record`)
 
 <a id="assumption.lean-rat-gmp"></a>
 

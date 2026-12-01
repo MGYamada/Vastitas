@@ -33,7 +33,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Planned, Proved (oracle) |
 | [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
-| [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Planned |
+| [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Planned |
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
@@ -1414,7 +1414,7 @@ Claims:
 The production native backend uses pinned llvm-sys 231.0.1 and qualified LLVM 23.1.4 libraries to parse the verified bytes and generate objects in process, followed by the platform linker. llvm-as, opt and llc may serve as diagnostics but are not mandatory production subprocesses. Missing or incompatible LLVM development libraries fail clearly in a source build; Cargo must not silently fetch another revision. Each build records library build and link identity, pass and target-machine options, CPU features, data layout and linker inputs. Backend optimization, machine code, runtime libraries and host execution remain outside the emitted-IR theorem. The driver preserves private temporaries, input/output alias protection, signal cleanup and atomic output installation without a Lean/C fallback.
 
 - Example: A numerical build with a mismatched runtime or ABI leaves an existing output executable unchanged.
-- Not executed: The build rejects a mismatched OpenBLAS header before installation. A linked archive with matching headers still receives its profile check at run time. Build-time rejection of an incompatible archive is pending.
+- Not executed: The build checks the packaged headers and static archive before linking. With a separately installed OpenBLAS prefix, the compiler checks the header version and the linked provider checks its profile at run time.
 
 Claims:
 
@@ -1422,6 +1422,10 @@ Claims:
   - Evidence:
     - `mismatched_openblas_header_preserves_the_installed_executable` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
   - Note: The host C compiler compares the provider header version while compiling the shared GEMM adapter. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check.
+- `bundled-provider`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `bundled_openblas_archive_mismatch_preserves_the_installed_executable` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+  - Note: For a packaged numerical build, the driver copies the two headers and the static archive to a private directory. It compares each copy with the SHA-256 digest supplied by the packaged launcher before the host compiler or linker reads it. A changed archive gives a build diagnostic and preserves the previously installed executable.
 - `native`: [Planned](../specifications.md#planned)
   - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
   - Note: The [literal](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/exit-status.json) and [folded arithmetic](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/folded-arithmetic.json) entries each yielded 374 checked LLVM bytes and a 512-byte object on macOS arm64 using LLVM 23.1.4 and llvm-sys 231.0.1. The installed processes returned 255 and 10. The feature-enabled CLI regression preserves an earlier executable after link failure or rejected input and rejects overwriting the source. The [complete closure Monad run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) records the linked symbols, actual 4,463 bytes, 2,760-byte object, both exit edges, and four rejected byte edits. The triple extension variant emits 5,326 bytes and a 3,176-byte object, and returns 42 on both native paths. Production verification modes, general executable modules and Linux qualification remain open.

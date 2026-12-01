@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod llvm;
 #[cfg(feature = "llvm-native")]
 mod llvm_backend;
+mod openblas;
 mod revision;
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
@@ -360,7 +361,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
             return Err("E_USAGE: --openblas-prefix and --native-cc require a program with checked numerical operations".into());
         }
         let bundled = bundled_openblas(numerical_runtime);
-        let openblas = openblas.as_deref().or(bundled.as_deref());
+        let openblas = openblas::Provider::select(openblas.as_deref(), bundled.as_deref());
         if numerical_runtime && openblas.is_none() {
             return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into());
         }
@@ -371,7 +372,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
             root.as_ref().expect("native build requires kernel root"),
             lean_source,
             &output,
-            &sources,
+            &mut sources,
             storage_runtime,
             openblas,
             cc,
@@ -1126,9 +1127,9 @@ fn build_native(
     kernel_root: &Path,
     source: &str,
     output: &Path,
-    sources: &Sources,
+    sources: &mut Sources,
     storage_runtime: bool,
-    numerical_prefix: Option<&Path>,
+    numerical_prefix: Option<openblas::Provider<'_>>,
     native_cc: Option<&OsStr>,
 ) -> Result<(), String> {
     let toolchain_path = kernel_root.join("lean-toolchain");
@@ -1180,7 +1181,15 @@ fn build_native(
     } else {
         String::new()
     };
-    let (manifest_name, manifest) = if let Some(prefix) = numerical_prefix {
+    let (manifest_name, manifest) = if let Some(provider) = &numerical_prefix {
+        let staged;
+        let prefix = if provider.bundled {
+            staged = provider.snapshot(path, sources)?;
+            sources.protect_output(output)?;
+            staged.as_path()
+        } else {
+            provider.prefix
+        };
         let prefix = prefix.canonicalize().map_err(|error| {
             format!(
                 "E_BUILD: cannot locate OpenBLAS prefix {}: {error}",

@@ -2845,6 +2845,59 @@ fn physical_gemm_alpha_changes_the_computed_cells() {
 }
 
 #[test]
+fn bundled_openblas_archive_mismatch_preserves_the_installed_executable() {
+    use sha2::{Digest, Sha256};
+    let package = common::example_package(
+        "bundled archive mismatch",
+        "examples/packages/numerical/gemm-coefficients",
+        &[],
+    );
+    let prefix = package.0.join("provider");
+    let names = [
+        "include/cblas.h",
+        "include/openblas_config.h",
+        "lib/libopenblas.a",
+    ];
+    let mut pins = std::collections::BTreeMap::new();
+    for name in names {
+        let file = prefix.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, name.as_bytes()).unwrap();
+        pins.insert(name, format!("{:x}", Sha256::digest(name.as_bytes())));
+    }
+    std::fs::write(prefix.join("lib/libopenblas.a"), b"replacement").unwrap();
+    symlink(&prefix, package.0.join("installed-alias")).unwrap();
+    let output = package.0.join("program");
+    let saved = b"#!/bin/sh\nexit 73\n";
+    std::fs::write(&output, saved).unwrap();
+    std::fs::set_permissions(&output, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let reject = |flags: &[&str]| {
+        let result = command(&package, "build")
+            .args(flags)
+            .args(["-o", "program"])
+            .env("VASTITAS_BUNDLED_OPENBLAS", &prefix)
+            .env(
+                "VASTITAS_BUNDLED_OPENBLAS_SHA256",
+                serde_json::to_string(&pins).unwrap(),
+            )
+            .output()
+            .unwrap();
+        let message = common::expect_code(&result, "E_BUILD");
+        assert!(
+            message.contains("bundled OpenBLAS component checksum mismatch")
+                && message.contains("libopenblas.a"),
+            "{message}"
+        );
+        assert_eq!(std::fs::read(&output).unwrap(), saved);
+        assert_eq!(Command::new(&output).status().unwrap().code(), Some(73));
+    };
+    reject(&[]);
+    reject(&["--openblas-prefix", "installed-alias"]);
+    #[cfg(feature = "llvm-native")]
+    reject(&["--llvm-preview"]);
+}
+
+#[test]
 #[ignore = "requires the pinned OpenBLAS prefix"]
 fn mismatched_openblas_header_preserves_the_installed_executable() {
     let package = common::example_package(

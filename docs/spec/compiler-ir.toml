@@ -1839,12 +1839,17 @@ cleanup and atomic output installation without a Lean/C fallback.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.backend)"
 example = "A numerical build with a mismatched runtime or ABI leaves an existing output executable unchanged."
-example_not_executed = "The build rejects a mismatched OpenBLAS header before installation. A linked archive with matching headers still receives its profile check at run time. Build-time rejection of an incompatible archive is pending."
+example_not_executed = "The build checks the packaged headers and static archive before linking. With a separately installed OpenBLAS prefix, the compiler checks the header version and the linked provider checks its profile at run time."
 
 [property."compiler-ir.backend".claim.openblas-headers]
 status = "tested"
 evidence = ["tests/numerical_source.rs::mismatched_openblas_header_preserves_the_installed_executable"]
 note = "The host C compiler compares the provider header version while compiling the shared GEMM adapter. The public build regression gives the compiler an earlier header, a matching-width 0.3.34 archive and a pre-existing program that returns 73. The build reports the required header version and the saved program retains its bytes and exit status. The linked archive has a separate run-time profile check."
+
+[property."compiler-ir.backend".claim.bundled-provider]
+status = "tested"
+evidence = ["tests/numerical_source.rs::bundled_openblas_archive_mismatch_preserves_the_installed_executable"]
+note = "For a packaged numerical build, the driver copies the two headers and the static archive to a private directory. It compares each copy with the SHA-256 digest supplied by the packaged launcher before the host compiler or linker reads it. A changed archive gives a build diagnostic and preserves the previously installed executable."
 
 [property."compiler-ir.backend".claim.native]
 status = "planned"

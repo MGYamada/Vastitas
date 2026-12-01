@@ -91,8 +91,11 @@ pub(super) fn build(
     use crate::process;
     let dir = super::PrivateDirectory::create("E_BUILD", "LLVM build directory")?;
     let bundled = super::bundled_openblas(matches!(artifact.runtime, Runtime::Gemm));
-    let provider = match (&artifact.runtime, openblas.or(bundled.as_deref())) {
-        (Runtime::Gemm, Some(prefix)) => Some(stage_gemm(&dir.0, prefix, sources)?),
+    let provider = match (&artifact.runtime, super::openblas::Provider::select(openblas, bundled.as_deref())) {
+        (Runtime::Gemm, Some(provider)) => {
+            stage_gemm_adapter(&dir.0)?;
+            Some(provider.snapshot(&dir.0, sources)?)
+        },
         (Runtime::Gemm, None) => return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into()),
         (_, Some(_)) => return Err("E_USAGE: --openblas-prefix requires a checked GEMM operation in the LLVM program".into()),
         (_, None) => None,
@@ -112,11 +115,11 @@ pub(super) fn build(
         std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
     };
     command.arg(&object);
-    if provider.is_some() {
+    if let Some(prefix) = &provider {
         command
             .args(["-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math"])
             .arg("-I")
-            .arg(&dir.0)
+            .arg(prefix.join("include"))
             .arg(dir.0.join("gemm.c"));
     }
     if matches!(artifact.runtime, Runtime::Storage | Runtime::Gemm) {
@@ -129,7 +132,9 @@ pub(super) fn build(
         command.arg(archive);
     }
     if let Some(blas) = provider {
-        command.arg(blas).args(["-pthread", "-lm"]);
+        command
+            .arg(blas.join("lib/libopenblas.a"))
+            .args(["-pthread", "-lm"]);
     }
     command.arg("-o").arg(&program);
     let result = process::capture(
@@ -174,15 +179,9 @@ fn boxed_linker(dir: &Path, cc: Option<&OsStr>) -> Result<std::process::Command,
     Ok(command)
 }
 
-/// Source builds bind the fixed adapter to the headers and static archive of
-/// the selected prefix. All three inputs are snapshotted before invoking the
-/// host compiler. The application continues to come from the checked object.
+/// The checked LLVM object calls the fixed GEMM adapter compiled by the host.
 #[cfg(feature = "llvm-native")]
-fn stage_gemm(
-    dir: &Path,
-    prefix: &Path,
-    sources: &mut Sources,
-) -> Result<std::path::PathBuf, String> {
+fn stage_gemm_adapter(dir: &Path) -> Result<(), String> {
     for (name, contents) in [
         (
             "gemm.c",
@@ -209,32 +208,7 @@ fn stage_gemm(
             format!("E_BUILD: cannot stage the fixed numerical adapter {name}: {e}")
         })?;
     }
-    for (relative, name) in [
-        ("include/cblas.h", "cblas.h"),
-        ("include/openblas_config.h", "openblas_config.h"),
-        ("lib/libopenblas.a", "libopenblas.a"),
-    ] {
-        let path = prefix.join(relative);
-        let mut snapshot = || -> std::io::Result<()> {
-            let canonical = path.canonicalize()?;
-            let mut file = std::fs::File::open(&canonical)?;
-            let metadata = file.metadata()?;
-            if !metadata.is_file() {
-                return Err(std::io::Error::other("expected a regular file"));
-            }
-            sources.protect_input(canonical, &metadata, "OpenBLAS input");
-            let mut copy = std::fs::File::create_new(dir.join(name))?;
-            std::io::copy(&mut file, &mut copy)?;
-            Ok(())
-        };
-        snapshot().map_err(|e| {
-            format!(
-                "E_BUILD: cannot stage pinned OpenBLAS input {}: {e}",
-                super::shown(&path)
-            )
-        })?;
-    }
-    Ok(dir.join("libopenblas.a"))
+    Ok(())
 }
 
 #[cfg(not(feature = "llvm-native"))]

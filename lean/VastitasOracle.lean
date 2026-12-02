@@ -114,6 +114,7 @@ import VastitasOracle.StorageGemm
 import VastitasOracle.StorageFunctions
 import VastitasOracle.StorageNumerical
 import VastitasOracle.ResourceSource
+import VastitasOracle.FiniteCategoryView
 import VastitasOracle.NumericalRealizationRegression
 import VastitasOracle.ResourceCodegen
 import VastitasOracle.ResourceValueFlow

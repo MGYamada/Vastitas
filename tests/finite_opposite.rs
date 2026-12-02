@@ -8,6 +8,44 @@ const CHAIN: &str = include_str!("fixtures/finite-chain.vast");
 const MANIFEST: &str = "app/Vastitas.toml";
 
 #[test]
+fn nested_opposites_select_the_composition_order_at_the_named_depth() {
+    let p = Scratch::empty("nested opposite views");
+    p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    let mut views = String::new();
+    let mut parent = "S3".to_owned();
+    for depth in 1..=18 {
+        let name = format!("View{depth}");
+        views.push_str(&format!(
+            "indexed instance {name} : Category = Opposite<{parent}>;\n"
+        ));
+        parent = name;
+    }
+    let source = checked_replace(
+        S3,
+        "indexed instance R : Category = Opposite<S3>;\nindexed instance RR : Category = Opposite<R>;",
+        &views,
+    );
+    let source = source
+        .replace("RR::", "View18::")
+        .replace("R::", "View17::");
+    let source = checked_replace(&source, "finite_functor(R, S3", "finite_functor(View17, S3");
+    p.write_package("app", &source, "std={path='../stdlib'}");
+    assert_eq!(p.check_build_and_run(MANIFEST), exits(42));
+
+    // Skipping one link flips both downstream views. All arrows still have
+    // the same endpoints, but inversion ceases to preserve composition.
+    p.write(
+        "app/main.vast",
+        &checked_replace(
+            &source,
+            "View9 : Category = Opposite<View8>",
+            "View9 : Category = Opposite<View7>",
+        ),
+    );
+    assert!(expect_code(&p.check_manifest(MANIFEST), "E_FUNCTOR").contains("composition"));
+}
+
+#[test]
 fn inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3() {
     let p = Scratch::empty("noncommuting opposite");
     p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);

@@ -6,6 +6,12 @@ is a [block expression](expressions.md#block-expressions) whose value is the
 result of the function. Multiple scalar methods with the same name form a
 family with finite [selection](../stage1a.md#selection).
 
+The defining package, module and name identify the family. Adding a method
+preserves that identity. In flat mode, methods in separate library files
+belong to the same module. Their order on the command line can change the
+source offsets in the function revision. The argument types still select
+the same method.
+
 > **Syntax**
 >
 > ```text

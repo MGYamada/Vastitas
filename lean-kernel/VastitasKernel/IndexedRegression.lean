@@ -246,7 +246,8 @@ private def s3Transformation (component : String) : Environment :=
 Both directions use exactly the selected model. -/
 private def checkedS3 : Bool := Id.run do
   if valid : validEnvironment s3 = true then
-    let some m := FiniteHom.select s3 ((Audit.validEnvironment_iff _).mp valid) (id "Instance") | return false
+    let some direct := FiniteHom.select s3 ((Audit.validEnvironment_iff _).mp valid) (id "Instance") | return false
+    let m := direct.toView
     let some f := FiniteHom.fromTag? m "o" "o" "p102" | return false
     let some g := FiniteHom.fromTag? m "o" "o" "p021" | return false
     let some i := FiniteHom.identity? m "o" | return false
@@ -269,7 +270,8 @@ private def chain : Environment := [
 
 #eval check "the two-object graph keeps both Hom endpoints on execution" (Id.run do
   if h : validEnvironment chain = true then
-    let some m := FiniteHom.select chain ((Audit.validEnvironment_iff _).mp h) (id "Instance") | return false
+    let some direct := FiniteHom.select chain ((Audit.validEnvironment_iff _).mp h) (id "Instance") | return false
+    let m := direct.toView
     let some up := FiniteHom.fromTag? m "lo" "hi" "up" | return false
     let some lo := FiniteHom.identity? m "lo" | return false
     let some hi := FiniteHom.identity? m "hi" | return false

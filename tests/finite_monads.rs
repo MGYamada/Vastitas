@@ -808,8 +808,7 @@ fn main() -> Int {{ if selected::<K1,Obj::o>() == C::e {{ 42 }} else {{ 1 }} }}"
     );
 }
 
-#[test]
-fn kleisli_bind_and_compose_preserve_noncommuting_s3_order() {
+fn s3_kleisli_program(opposite: bool) -> String {
     let permutations = include_str!("../examples/packages/finite-category/src/main.vast");
     let (graph, _) = permutations.split_once("fn composeArrow").unwrap();
     // The digits encode the images of 0, 1, 2. Compute each expected tag
@@ -820,11 +819,20 @@ fn kleisli_bind_and_compose_preserve_noncommuting_s3_order() {
     };
     let f = [0, 2, 1];
     let g = [1, 0, 2];
-    let gf = product(g, f);
-    let fg = product(f, g);
+    let (category, declaration, gf, fg) = if opposite {
+        (
+            "R",
+            "indexed instance R : GroupCategory = Opposite<S3>;",
+            product(f, g),
+            product(g, f),
+        )
+    } else {
+        ("S3", "", product(g, f), product(f, g))
+    };
     assert_ne!(gf, fg);
-    let program = format!(
+    format!(
         "{graph}
+{declaration}
 use std::category::Functor;
 use std::category::NatTrans;
 use std::category::Monad;
@@ -833,16 +841,16 @@ indexed table sameArrow(Arr) -> Arr {{
     (p012) => p012; (p021) => p021; (p102) => p102;
     (p120) => p120; (p201) => p201; (p210) => p210;
 }}
-indexed instance Identity : Functor = finite_functor(S3, S3, sameObject, sameArrow);
+indexed instance Identity : Functor = finite_functor({category}, {category}, sameObject, sameArrow);
 indexed instance Trivial : NatTrans = finite_nat_trans(Identity, Identity, ids);
-indexed instance M : Monad = finite_monad(S3, Identity, Trivial, Trivial);
-fn firstArrow() -> Hom<S3,Obj::o,Obj::o> {{ S3::p021 }}
-fn secondArrow() -> Hom<S3,Obj::o,Obj::o> {{ S3::p102 }}
-fn firstFactory() -> Fn<(),Hom<S3,Obj::o,Obj::o>> {{ firstArrow }}
-fn secondFactory() -> Fn<(),Hom<S3,Obj::o,Obj::o>> {{ secondArrow }}
+indexed instance M : Monad = finite_monad({category}, Identity, Trivial, Trivial);
+fn firstArrow() -> Hom<{category},Obj::o,Obj::o> {{ {category}::p021 }}
+fn secondArrow() -> Hom<{category},Obj::o,Obj::o> {{ {category}::p102 }}
+fn firstFactory() -> Fn<(),Hom<{category},Obj::o,Obj::o>> {{ firstArrow }}
+fn secondFactory() -> Fn<(),Hom<{category},Obj::o,Obj::o>> {{ secondArrow }}
 fn main() -> Int {{
-    let f = S3::p021;
-    let g = S3::p102;
+    let f = {category}::p021;
+    let g = {category}::p102;
     let seqFG = monad::kleisli::bind::<M,Obj::o,Obj::o,Obj::o>(f,g);
     let seqGF = monad::kleisli::bind::<M,Obj::o,Obj::o,Obj::o>(g,f);
     let afterFG = monad::kleisli::compose::<M,Obj::o,Obj::o,Obj::o>(f,g);
@@ -851,10 +859,15 @@ fn main() -> Int {{
     let left = monad::kleisli::compose::<M,Obj::o,Obj::o,Obj::o>(firstArrow,g);
     let right = monad::kleisli::compose::<M,Obj::o,Obj::o,Obj::o>(f,secondArrow);
     let both = monad::kleisli::compose::<M,Obj::o,Obj::o,Obj::o>(secondFactory(),firstFactory());
-    if seqFG == S3::{gf} && seqGF == S3::{fg} && afterFG == S3::{fg} && afterGF == S3::{gf}
+    if seqFG == {category}::{gf} && seqGF == {category}::{fg} && afterFG == {category}::{fg} && afterGF == {category}::{gf}
         && direct == seqFG && left == afterFG && right == afterFG && both == afterGF {{ 42 }} else {{ 1 }}
 }}"
-    );
+    )
+}
+
+#[test]
+fn kleisli_bind_and_compose_preserve_noncommuting_s3_order() {
+    let program = s3_kleisli_program(false);
     let p = Scratch::empty("noncommuting Kleisli arrows");
     p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
     p.copy_sources(&common::root().join("monad"), "monad", &[]);
@@ -927,16 +940,82 @@ fn main() -> Int {{
         "{calls:?} {linked:?}"
     );
     #[cfg(feature = "llvm-native")]
-    {
-        common::success(
-            &p.command("build", MANIFEST)
-                .args(["--llvm-preview", "-o", "s3"])
-                .output()
-                .unwrap(),
-        );
-        let status = std::process::Command::new(p.0.join("s3")).status().unwrap();
-        assert_eq!(status.code(), Some(42));
+    run_s3_kleisli_llvm(&p);
+}
+
+#[cfg(feature = "llvm-native")]
+fn run_s3_kleisli_llvm(p: &Scratch) {
+    common::success(
+        &p.command("build", MANIFEST)
+            .args(["--llvm-preview", "-o", "s3"])
+            .output()
+            .unwrap(),
+    );
+    let status = std::process::Command::new(p.0.join("s3")).status().unwrap();
+    assert_eq!(status.code(), Some(42));
+}
+
+#[test]
+fn opposite_monad_reverses_s3_products_and_preserves_the_category_owner() {
+    let p = Scratch::empty("opposite Kleisli arrows");
+    p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    p.copy_sources(&common::root().join("monad"), "monad", &[]);
+    let dependencies = "std={path='../stdlib'}\nmonad={path='../monad'}";
+    p.write_package("app", &s3_kleisli_program(false), dependencies);
+    let direct = kernel(p.captured(MANIFEST, 10), "function-revision");
+    assert_eq!(direct["ok"], true);
+    let opposite = s3_kleisli_program(true);
+    p.write("app/main.vast", &opposite);
+    assert_eq!(p.check_build_and_run(MANIFEST), common::exits(42));
+    #[cfg(feature = "llvm-native")]
+    run_s3_kleisli_llvm(&p);
+    let mut wire = p.captured(MANIFEST, 10);
+    wire["expected_function_revision"] = direct["function_revision"].clone();
+    assert_wire_rejected(&kernel(wire, "emit"), "E_FUNCTION_REVISION");
+    for (from, to, code) in [
+        ("let f = R::p021", "let f = S3::p021", "E_TYPE"),
+        ("finite_monad(R,", "finite_monad(S3,", "E_MONAD"),
+    ] {
+        p.write("app/main.vast", &checked_replace(&opposite, from, to));
+        expect_code(&p.check_manifest(MANIFEST), code);
     }
+}
+
+#[test]
+fn opposite_monad_uses_reversed_hom_endpoints() {
+    let (chain, _) = include_str!("fixtures/finite-chain.vast")
+        .split_once("fn main")
+        .unwrap();
+    let source = format!(
+        "{chain}
+use std::category::Functor;
+use std::category::NatTrans;
+use std::category::Monad;
+indexed instance R : Small = Opposite<C>;
+indexed table sameObj(Obj) -> Obj {{ (lo) => lo; (hi) => hi; }}
+indexed table sameArr(Arr) -> Arr {{ (leftId) => leftId; (up) => up; (rightId) => rightId; }}
+indexed instance T : Functor = finite_functor(R, R, sameObj, sameArr);
+indexed instance N : NatTrans = finite_nat_trans(T, T, ids);
+indexed instance M : Monad = finite_monad(R, T, N, N);
+fn followArrow(f: Hom<R,Obj::hi,Obj::lo>) -> Hom<R,Obj::hi,Obj::lo> {{
+    monad::kleisli::bind::<M,Obj::hi,Obj::lo,Obj::lo>(f, R::leftId)
+}}
+fn main() -> Int {{ if followArrow(R::up) == R::up {{ 42 }} else {{ 1 }} }}"
+    );
+    let p = Scratch::empty("opposite Monad endpoints");
+    p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    p.copy_sources(&common::root().join("monad"), "monad", &[]);
+    p.write_package(
+        "app",
+        &source,
+        "std={path='../stdlib'}\nmonad={path='../monad'}",
+    );
+    assert_eq!(p.check_build_and_run(MANIFEST), common::exits(42));
+    p.write(
+        "app/main.vast",
+        &checked_replace(&source, "followArrow(R::up)", "followArrow(R::rightId)"),
+    );
+    expect_code(&p.check_manifest(MANIFEST), "E_TYPE");
 }
 
 #[test]

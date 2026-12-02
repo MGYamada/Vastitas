@@ -254,6 +254,35 @@ fn independently_replays_source_operands_labels_and_closing_braces() {
 }
 
 #[test]
+fn an_implicit_loan_skips_an_explicit_label_in_a_later_family() {
+    let s = fixture(
+        "assemble via { borrow left::g {} } assemble right::f { borrow right::g as loan_0_g {} }",
+    );
+    let mut wire = s.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
+    assert_eq!(kernel(&wire, "check")["ok"], true);
+    let root = wire["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|p| p["source"] == wire["root"])
+        .unwrap();
+    let events = wire["packages"][root]["modules"][0]["assembly"]["events"]
+        .as_array_mut()
+        .unwrap();
+    assert_eq!(events[0]["loan"], "loan_1_g");
+    assert_eq!(events[1]["loan"], "loan_1_g");
+    assert_eq!(events[3]["loan"], "loan_0_g");
+    assert_eq!(events[4]["loan"], "loan_0_g");
+
+    // Both borrows still return the matching loan, but the first pair no
+    // longer uses the label that the source expansion determines.
+    for event in &mut events[..2] {
+        event["loan"] = json!("fresh");
+    }
+    common::assert_wire_rejected(&kernel(&wire, "emit"), "E_ASSEMBLY");
+}
+
+#[test]
 fn entry_bytes_bind_every_assembly_even_if_the_entire_trace_is_removed() {
     let s = fixture("");
     let source = "// β assemble via {}\r\nuse left::f as via;\n\u{3000}assemble via { // }\r\n  borrow left::g {}\n}\nfn main() -> Int { via(42) }";

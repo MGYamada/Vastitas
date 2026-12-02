@@ -10,7 +10,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | --- | --- |
 | [Feasibility before backend admission](#compiler-ir.feasibility) | Tested |
 | [One finite edition and wire route](#compiler-ir.edition) | Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Tested, Proved (oracle), Planned |
-| [One owned static function family](#compiler-ir.families) | Planned, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Planned, Proved (oracle) |
+| [One owned static function family](#compiler-ir.families) | Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
 | [Operator spelling preserves family identity](#compiler-ir.operators) | Planned, Proved (oracle), Tested, Proved (oracle) |
 | [Every constructor has an explicit disposition](#compiler-ir.coverage) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Planned, Tested, Tested, Proved (oracle) |
@@ -23,7 +23,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
 | [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Planned, Planned, Tested, Proved (oracle), Tested |
-| [Finite category models use checked tables](#compiler-ir.finite-models) | Planned, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Planned, Proved (oracle), Planned, Tested |
+| [Finite category models use checked tables](#compiler-ir.finite-models) | Planned, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Planned, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
@@ -273,13 +273,25 @@ Claims:
 
 Every named function has one owned static FunctionId, a complete method set and a checked assembly revision. A singleton function, a multi-method family and a bodyless coverage contract use the same public fn model. Static calls and function values retain their selected target and specialization key. Expected return types, import order and runtime values must not choose a method. Every body, including an unused, nonwinning or out-of-domain body, remains subject to the independent checks. Structured assemble blocks lower to edit events with statement and closing-brace spans; generated loan names are deterministic and collision-free. The migration removes public generic, method and flat assembly declarations without a permanent alternate parser.
 
-- Example: Changing an unselected method or a family owner invalidates the family evidence even if a selected call returns the same value.
-- Not executed: The unified family and structured assembly migration is pending.
+- Example: Adding a Bool overload to an Int singleton preserves its FunctionId. Reversing the two libraries moves the Int body to a different offset and still selects it. Each change invalidates the earlier revision.
+- Run by: `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
 
 Claims:
 
-- `family`: [Planned](../specifications.md#planned)
-  - Issue: [#462](https://github.com/MGYamada/Vastitas/issues/462)
+- `family`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+    - `assembled_owners_come_from_their_physical_package_manifests` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+    - `all_prelude_calls_and_values_select_the_canonical_owner` in [`tests/exact_operators.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/exact_operators.rs)
+    - `aliases_reexports_and_reordered_imports_keep_the_same_family` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)
+    - `inferred_family_alias_selects_by_arguments_and_can_pass_or_return_at_one_key` in [`tests/functions.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/functions.rs)
+    - `invalid_function_contracts_and_unresolved_targets_are_rejected` in [`tests/functions.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/functions.rs)
+    - `native_nominal_and_capability_selection_is_declaration_order_independent` in [`tests/dispatch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.rs)
+    - `expected_result_types_do_not_select_a_different_overload` in [`tests/dispatch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.rs)
+    - `every_applicable_body_is_checked_including_nonwinners_and_unexported_keys` in [`tests/dispatch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/dispatch.rs)
+    - `contracts_never_supply_candidates_or_select_by_result_type` in [`tests/abstract_contracts.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/abstract_contracts.rs)
+  - Note: The defining package, module and name identify a function across singleton and overloaded declarations. The public checker selects the method for the static argument key. A change to an unselected body or to physical input order requires a fresh revision. These tests cover finite source selection and authority.
 - `public-syntax`: [Tested](../specifications.md#tested)
   - Evidence:
     - `implicit_overloads_select_static_targets_in_both_branches` in [`tests/edition_families.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edition_families.rs)
@@ -342,8 +354,19 @@ Claims:
     - For LLVM dispatch, the certificate and public emission describe the same boxed module and the invoked local target maps to a dispatch definition.
   - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
   - Note: Lean recovers the structured commands from the entry text and byte offset supplied by the loader. Their expansion equals the accepted authority trace, including grouped applies, implicit returns and single-byte closing-brace spans. The scan consumes the declared edit permissions, explicit domains, bodyless contracts and defining method signatures. An inferred family header uses the span and parameters of its first declaration. Each contributed method and each defining family method has a checked replay of its full body in the physical file, bound to its package, module, family path, contribution and declaration span. At a pinned revision the selected method has the recorded callable key and emitted Core symbol. In a published boxed graph each retained dispatch callee at its remapped address has the selected method definition, Core owner and specialization key in both MidIR phases and lowers to that exact printed function. Each direct LLVM call to a dispatch definition recovers a call record for its Core caller, the resolved source path and the selected definition at the printed target. File acquisition, non-edit source grammar and the native handoff remain separate premises.
-- `assembly`: [Planned](../specifications.md#planned)
-  - Issue: [#455](https://github.com/MGYamada/Vastitas/issues/455)
+- `assembly`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `published_examples_lower_to_their_original_authority_traces` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
+    - `an_implicit_loan_skips_an_explicit_label_in_a_later_family` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
+    - `independently_replays_source_operands_labels_and_closing_braces` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
+    - `a_granted_singleton_can_be_extended_through_its_alias` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
+    - `a_reexport_preserves_the_unedited_singleton_family_identity` in [`tests/structured_assemble.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/structured_assemble.rs)
+    - `nested_loans_and_transfer_preserve_function_identity_and_installed_methods` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
+    - `the_wire_reconstructs_authority_and_checks_all_bodies` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
+    - `nonwinning_applied_body_is_checked_even_with_an_empty_footprint` in [`tests/edit_borrowing.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_borrowing.rs)
+    - `hierarchy_and_contract_changes_revalidate_the_entire_assembly` in [`tests/edit_borrowing.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_borrowing.rs)
+    - `selected_contribution_and_core_symbol_share_one_exact_revision` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
+  - Note: The public checker expands each block at its source spans and validates the authority trace. The fixtures exercise singleton extension, delegated contributions, owner repair, transfer and the selected Core symbol. A consistent rename of an implicit loan in both emitted events still fails source replay.
 - `static-retention`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.PackageLink`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/PackageLink.lean): `VastitasOracle.PackageLink.retained_static_use`
@@ -968,7 +991,9 @@ Claims:
     - `two_structures_on_one_endofunctor_select_distinct_units_and_multiplications` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `a_natural_multiplication_can_fail_the_associativity_diagram` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `forged_fields_and_stale_revisions_cannot_select_a_different_monad` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-  - Note: The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions.
+    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+  - Note: The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions. A Monad on a named opposite reverses noncommuting S3 products and the endpoints of the two-object chain. The original owner and stale revision are rejected.
 - `transformation-monad-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.IndexedSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedSource.lean): `VastitasOracle.FiniteNatTrans.checked_transformation`, `VastitasOracle.FiniteMonads.checked_monad`
@@ -981,6 +1006,7 @@ Claims:
   - Evidence:
     - `inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
     - `the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
+    - `nested_opposites_select_the_composition_order_at_the_named_depth` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
   - Note: A named Opposite shares its graph and swaps endpoints and composition order. Two applications restore the original order. Inversion on S3 passes the ordinary covariant functor equations on the opposite; switching its source to the original category fails on composition. The two-object test checks object fibers and refuses a cross-category argument.
 - `opposite-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1005,8 +1031,15 @@ Claims:
     - A named isomorphism is a member of the independent checker's returned module environment. Its four nullary tables select elements of the named category's carriers.
   - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
   - Note: Both arrows belong to the selected category and have the declared endpoints. Their two ordered composites equal the identities selected by that category's table under the accepted input revision.
-- `laws`: [Planned](../specifications.md#planned)
-  - Issue: [#199](https://github.com/MGYamada/Vastitas/issues/199)
+- `laws`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.FiniteCategoryView`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteCategoryView.lean): `VastitasOracle.FiniteCategoryView.public_laws`
+    - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.public_finite_functor`, `VastitasOracle.ResourceSource.public_finite_iso`, `VastitasOracle.ResourceSource.public_finite_nat_trans`, `VastitasOracle.ResourceSource.public_finite_monad`
+    - [`VastitasOracle.FiniteKleisli`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteKleisli.lean): `VastitasOracle.FiniteKleisli.public_kleisli`
+  - Premises:
+    - The named declaration belongs to the resolved environment of the accepted public protocol input. The public revision predicate compares the expected revision when the request supplies one.
+  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Note: Every named category or chain of opposite views yields a graph at its nominal index. The identity, endpoint, unit and associativity equations hold on all its composable rows. The other named structures have the functor, inverse, naturality, Monad and derived Kleisli equations for that same checked input. Per-compilation Official replay of a whole package has a separate release obligation.
 - `kleisli-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.FiniteKleisli`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteKleisli.lean): `VastitasOracle.FiniteKleisli.public_kleisli`, `VastitasOracle.FiniteKleisli.public_triple`, `VastitasOracle.FiniteKleisli.bind_row`

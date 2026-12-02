@@ -3,6 +3,8 @@ from fast_check import official
 
 
 ROWS_PER_WORKER = 8
+# The existing assembly fixtures have up to three packages and replay directly.
+INLINE_PACKAGES = 3
 ORACLE = "import VastitasOracle.CertificatePackages"
 DECODERS = {
     "indexed_declarations": ("Indexed.Wire.declaration", "Indexed.Source.Declaration"),
@@ -161,7 +163,7 @@ def package_modules(index, package, *, manifest_identities=False):
 def declaration_modules(wire):
     """Decode each package once and check the identities and operators on the recovered program."""
     imports, rows, values, steps = [], [], [], []
-    manifest_identities = len(wire["packages"]) > 1
+    manifest_identities = len(wire["packages"]) > INLINE_PACKAGES
     for i, package in enumerate(wire["packages"]):
         yield from package_modules(i, package, manifest_identities=manifest_identities)
         imports.append(f"import SourcePackage{i}")

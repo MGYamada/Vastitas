@@ -12,7 +12,7 @@ the pure body it returns. The next worker assembles the body and annotations
 in wire order. The inputs suite uses eight helpers followed by an entry with
 two observations. Lean checks both labels and statement positions in the
 returned package and rejects a malformed final label.
-For a multi-package input, each package worker checks its reserved identities.
+For inputs with more than three packages, each package worker checks its reserved identities.
 Two further workers assemble the identity checks and resolve operator names on
 the same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
 every package and method body, against the complete request. A separate proof checks
@@ -338,7 +338,7 @@ The worker timeout was 120 seconds and the Lean allocator limit was 1,536 MiB.
 
 | Packages | Files | Declarations | Export bytes | Replay seconds, Official / Fast | Replay peak RSS in MiB, Official / Fast |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2 | 4 | 11,015 | 89,164,346 | 12.1 / 8.8 | 360 / 661 |
+| 2 | 4 | 10,292 | 82,678,338 | 20.9 / 12.5 | 326 / 642 |
 | 8 | 16 | 11,306 | 89,958,139 | 18.1 / 8.9 | 353 / 1,017 |
 | 32 | 64 | 12,334 | 92,458,969 | 79.6 / 22.1 | 364 / 1,838 |
 

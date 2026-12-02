@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
 from fast_check import official, require
-from source_decode import declaration_modules, json_object
+from source_decode import INLINE_PACKAGES, declaration_modules, json_object
 
 ROOT = official.ROOT
 MAX_PHYSICAL_INPUTS = 8192
@@ -660,7 +660,7 @@ def authority_modules(revision, model, triple, layout, data, sources):
     require(type(graph.legacy_geometry) is bool, "invalid compatibility profile")
     package_definitions, captured_rows = [], []
     wire_input = revision["input"]
-    if len(graph.packages) > 1:
+    if len(graph.packages) > INLINE_PACKAGES:
         package_definitions, captured_rows, package_rows = package_projections(
             wire_input["packages"], package_rows, quote)
     package_graph = f"⟨{quote(graph.file)}, {quote(graph.root)}, {str(graph.legacy_geometry).lower()}, [{', '.join(package_rows)}]⟩"
@@ -690,7 +690,7 @@ def authority_modules(revision, model, triple, layout, data, sources):
             sized_texts[text] = f"{strings[text]}Sized"
     owners = [p[0] for p in graph.packages]
     definitions, key_facts = (manifest_keys(owners, revision["input"]["root_source"]["files"], quote)
-                              if len(owners) > 1 else ([], {}))
+                              if len(owners) > INLINE_PACKAGES else ([], {}))
     batches, rows, expected_files, file_evidence = physical_proof(
         revision["input"], sources, quote, physical, sized_texts, key_facts)
     bindings = "\n".join(

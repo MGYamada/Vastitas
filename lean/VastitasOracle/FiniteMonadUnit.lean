@@ -59,19 +59,8 @@ theorem eval_instantiated_unit {t : FiniteTemplate} (x : Obj m)
 
 
 theorem selected_declaration :
-    ∃ schema, lookup checked.resolved.declarations.indexed owner = some (.finiteMonad schema fields) := by
-  unfold FiniteSort.monad? at selected
-  generalize h : lookup checked.resolved.declarations.indexed owner = d at selected
-  obtain _ | d := d
-  · contradiction
-  cases d <;> try contradiction
-  rename_i schema s
-  change (do let model ← Indexed.FiniteMonads.model (Indexed.FiniteCategories.view _) schema s; pure (s,model)) = some (fields,m) at selected
-  generalize hm : Indexed.FiniteMonads.model (Indexed.FiniteCategories.view checked.resolved.declarations.indexed) schema s = model at selected
-  obtain _ | model := model
-  · contradiction
-  cases selected
-  exact ⟨schema, rfl⟩
+    ∃ schema, lookup checked.resolved.declarations.indexed owner = some (.finiteMonad schema fields) :=
+  FiniteMonadEvaluation.selected_declaration selected
 
 private def liftTerm (table category : DeclId) (x y ty component : String) : Core.Term :=
   .letE 1 (.finiteTag (.hom category y ty) component)

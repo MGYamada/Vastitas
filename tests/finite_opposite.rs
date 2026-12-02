@@ -49,7 +49,12 @@ fn nested_opposites_select_the_composition_order_at_the_named_depth() {
 fn inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3() {
     let p = Scratch::empty("noncommuting opposite");
     p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
-    p.write_package("app", S3, "std={path='../stdlib'}");
+    let source = checked_replace(
+        S3,
+        "mapped == Arr::p201",
+        "mapped == Arr::p201 && finite::lookup::<Inversion::arrows>(R::p120) == S3::p201",
+    );
+    p.write_package("app", &source, "std={path='../stdlib'}");
     assert_eq!(p.check_build_and_run(MANIFEST), exits(42));
     let ir = p
         .command("check", MANIFEST)
@@ -130,8 +135,9 @@ indexed table LId() -> Arr {{ () => leftId; }}
 indexed instance Trivial : Iso = finite_iso(R, L, L, LId, LId);
 fn up() -> Hom<R, R::objects::hi, Obj::lo> {{ R::up }}
 fn main() -> Int {{
+    let transported = finite::lookup::<IdR::arrows>(up());
     let result = finite::lookup::<R::composition>(up(), R::rightId);
-    if result == R::up && finite::lookup::<R::source>(Arr::up) == Obj::hi &&
+    if transported == R::up && result == R::up && finite::lookup::<R::source>(Arr::up) == Obj::hi &&
        finite::lookup::<R::target>(Arr::up) == Obj::lo &&
        finite::lookup::<UnitR::components>(Obj::hi) == Arr::rightId &&
        finite::lookup::<Trivial::inverse>() == R::leftId {{ 42 }} else {{ 7 }}
@@ -141,6 +147,7 @@ fn main() -> Int {{
     assert_eq!(p.check_build_and_run(MANIFEST), exits(42));
     for (from, to, code) in [
         ("R::objects::hi, Obj::lo", "Obj::lo, Obj::hi", "E_TYPE"),
+        ("IdR::arrows>(up())", "IdR::arrows>(C::up)", "E_TYPE"),
         ("up(), R::rightId", "up(), C::rightId", "E_TYPE"),
         ("Opposite<C>", "Opposite<R>", "E_CYCLE"),
         ("Opposite<C>", "Opposite<Arr>", "E_CATEGORY"),

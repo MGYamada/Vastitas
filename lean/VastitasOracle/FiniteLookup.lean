@@ -1,5 +1,6 @@
 import VastitasOracle.IndexedSource
 import VastitasOracle.IndexedValueSafety
+import VastitasOracle.Support
 
 /-! Totality of the exact finite lookup operation in Core.Semantics.eval. -/
 namespace VastitasOracle.FiniteLookup
@@ -19,6 +20,81 @@ theorem atKey_total {site : Indexed.FiniteLookup} (plan : Indexed.FiniteLookup.P
     have k : r.1 = key := beq_iff_eq.mp (List.find?_some (p := fun row : List String × String => row.1 == key) h)
     have equal := unique r.2 (by simpa only [← k] using List.mem_of_find?_eq_some h)
     exact ⟨tag, inRange, by simp [Indexed.FiniteLookup.Plan.atKey, h, equal]⟩
+
+theorem restrict_row {range domain : List String} {arrows : Indexed.FiniteCategories.Table}
+    (selected : FiniteSort.restrictMap arrows range domain = some rows) (member : (key, tag) ∈ rows) :
+    ∃ f, key = [f] ∧ Indexed.FiniteFunctors.image arrows f = some tag := by
+  obtain ⟨f, _, found⟩ := Support.mapM_some_mem selected (key,tag) member
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
+    Prod.mk.injEq] at found
+  obtain ⟨v, image, _, _, rfl, rfl⟩ := found
+  exact ⟨f, rfl, image⟩
+
+/-- The unary site authorizes one arrow table and the returned row belongs to that table's plan. -/
+theorem unary_row {env : Environment}
+    (plan : Indexed.FiniteLookup.Plan env ⟨table,some owner,[input],out⟩)
+    (row : plan.atKey [f] = some tag) :
+    ∃ rows, FiniteSort.arrowMap? env owner input = some (table,out,rows) ∧ ([f],tag) ∈ rows := by
+  have signature := plan.selectedRows
+  simp [Indexed.FiniteLookup.signature, Option.bind_eq_some_iff] at signature
+  obtain ⟨actual, output, _, chosen, authorized, rfl, rfl⟩ := signature
+  have same : table = actual := by
+    apply Classical.byContradiction
+    intro ne
+    simp [ne, guard, failure] at authorized
+  subst actual
+  have member : ([f],tag) ∈ plan.rows := by
+    unfold Indexed.FiniteLookup.Plan.atKey at row
+    cases h : plan.rows.find? (fun r => r.1 == [f]) with
+    | none => simp [h] at row
+    | some pair =>
+      obtain ⟨k,t⟩ := pair
+      have same : k = [f] := beq_iff_eq.mp (List.find?_some (p := fun r : List String × String => r.1 == [f]) h)
+      simp [h] at row
+      subst k; subst tag
+      exact List.mem_of_find?_eq_some h
+  exact ⟨_, chosen, member⟩
+
+/-- The named functor supplies both mapped endpoints and the tag at the selected arrow. -/
+theorem functor_row {env : Environment} {fields : FunctorFields DeclId} {m : Indexed.FiniteFunctors.Model}
+    (ownerDecl : Indexed.lookup env owner = some (.finiteFunctor schema fields))
+    (model : Indexed.FiniteFunctors.model (Indexed.FiniteCategories.view env) schema fields = some m)
+    (plan : Indexed.FiniteLookup.Plan env ⟨table,some owner,[.hom fields.source x y],out⟩)
+    (row : plan.atKey [f] = some tag) :
+    table = fields.arrows ∧ Indexed.FiniteFunctors.image m.arrows f = some tag ∧
+      ∃ tx ty, Indexed.FiniteFunctors.image m.objects x = some tx ∧
+        Indexed.FiniteFunctors.image m.objects y = some ty ∧ out = .hom fields.target tx ty := by
+  obtain ⟨rows, chosen, member⟩ := unary_row plan row
+  simp [FiniteSort.arrowMap?, ownerDecl, FiniteSort.functorMap?, FiniteSort.mapHom?, model, guard, Option.bind_eq_some_iff] at chosen
+  obtain ⟨tx, hx, ty, hy, domain, _, _, range, _, _, found, sameTable, sameOutput, rfl⟩ := chosen
+  obtain ⟨a, eq, image⟩ := restrict_row found member
+  cases eq
+  exact ⟨sameTable.symm, image, tx, ty, hx, hy, sameOutput.symm⟩
+
+/-- Evaluating a projected Core lookup returns the named functor's arrow at its mapped Hom fiber. -/
+theorem eval_functor {module : Core.Module} {fields : FunctorFields DeclId} {m : Indexed.FiniteFunctors.Model}
+    (ownerDecl : Indexed.lookup module.declarations.indexed owner = some (.finiteFunctor schema fields))
+    (model : Indexed.FiniteFunctors.model (Indexed.FiniteCategories.view module.declarations.indexed) schema fields = some m)
+    (values : Values) (input : values symbol = some (.finiteTag (.hom fields.source x y) f))
+    (evaluated : eval module (fuel + 1) values
+      (.finiteLookup ⟨table,some owner,[.hom fields.source x y],out⟩ [symbol]) = some value) :
+    ∃ tag tx ty, value = .finiteTag (.hom fields.target tx ty) tag ∧ table = fields.arrows ∧
+      Indexed.FiniteFunctors.image m.arrows f = some tag ∧
+      Indexed.FiniteFunctors.image m.objects x = some tx ∧ Indexed.FiniteFunctors.image m.objects y = some ty := by
+  let site : Indexed.FiniteLookup := ⟨table,some owner,[.hom fields.source x y],out⟩
+  change evalFiniteLookup module.declarations.indexed values site [symbol] = some value at evaluated
+  have read : readFiniteTags values [symbol] site.inputs = some [f] := by
+    simp [site, readFiniteTags, input, guard]
+  cases hp : site.plan? module.declarations.indexed with
+  | none => simp [evalFiniteLookup, hp] at evaluated
+  | some plan =>
+    cases hr : plan.atKey [f] with
+    | none => simp [evalFiniteLookup, hp, read, hr] at evaluated
+    | some tag =>
+      obtain ⟨tableEq, arrow, tx, ty, hx, hy, output⟩ := functor_row ownerDecl model plan hr
+      have result : Value.finiteTag out tag = value := by
+        simpa [evalFiniteLookup, hp, read, hr, site] using evaluated
+      exact ⟨tag,tx,ty,by rw [← result, output],tableEq,arrow,hx,hy⟩
 
 private theorem read_keys {env : Declarations} {world : World} {values : Values} {ctx : Context}
     (context : ContextHasType env world values ctx) :

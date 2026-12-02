@@ -2,8 +2,8 @@ import VastitasKernel.FiniteSort
 
 namespace VastitasKernel.Indexed
 
-/-- A direct total table, a selected isomorphism arrow, a category composition, or a Monad arrow map on
-a Hom fiber. A projected lookup retains the actual nominal structure owner. -/
+/-- A total table or a projected operation on Hom fibers: an isomorphism arrow,
+a category composition, or the arrow map of a functor or Monad. The projection records its nominal owner. -/
 structure FiniteLookup where
   table : DeclId
   category : Option DeclId
@@ -23,7 +23,7 @@ def signature (env : Environment) (table : DeclId) (category : Option DeclId) (i
   | some owner =>
     let (actual, output, rows) ← match inputs with
       | [] => FiniteSort.isoArrow? env owner table
-      | [arg] => FiniteSort.monadMap? env owner arg
+      | [arg] => FiniteSort.arrowMap? env owner arg
       | [after, before] => FiniteSort.composition? env owner after before
       | _ => none
     guard (table == actual)

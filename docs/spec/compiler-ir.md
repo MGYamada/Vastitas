@@ -23,7 +23,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
 | [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Planned, Planned, Tested, Proved (oracle), Tested |
-| [Finite category models use checked tables](#compiler-ir.finite-models) | Planned, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Planned, Tested |
+| [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Planned, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
@@ -948,8 +948,16 @@ Reusable finite carriers and tables are static data. Named category, functor, na
 
 Claims:
 
-- `source-core`: [Planned](../specifications.md#planned)
-  - Issue: [#756](https://github.com/MGYamada/Vastitas/issues/756)
+- `source-core`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `finite_declarations_match_their_files_even_when_the_other_table_is_valid` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
+    - `category_and_monad_fields_match_the_selected_source_operands` in [`tests/finite_tables.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_tables.rs)
+    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
+    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
+    - `the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
+    - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `kleisli_bind_and_compose_preserve_noncommuting_s3_order` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+  - Note: The public checker reads finite carriers, tables, schemas and selected model operands from their physical declarations. A changed shape or swapped transformation fails even when the submitted table or Monad is otherwise valid. Executed Core lookups preserve nominal Hom endpoints across a functor and an opposite. The closure Monad and noncommuting S3 fixtures exercise the specialized calls. The finite declaration inventory and operation equations have separate oracle evidence.
 - `category-check`: [Tested](../specifications.md#tested)
   - Evidence:
     - `s3_and_partial_composition_check_independently` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
@@ -972,10 +980,11 @@ Claims:
   - Evidence:
     - [`VastitasOracle.IndexedSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedSource.lean): `VastitasOracle.FiniteFunctors.checked_functor`
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.public_finite_functor`
+    - [`VastitasOracle.FiniteLookup`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteLookup.lean): `VastitasOracle.FiniteLookup.functor_row`, `VastitasOracle.FiniteLookup.eval_functor`
   - Premises:
     - The named finiteFunctor declaration is a member of the resolved declaration environment of the accepted protocol 10 input. The compiler compares an expected revision when the request supplies one.
   - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
-  - Note: Both endpoints, each identity and each composable pair give equal, defined table results in the selected categories. The public theorem uses the declaration environment of the returned program. The Rust parse, native execution and Monad laws have separate obligations.
+  - Note: Both endpoints, each identity and each composable pair give equal, defined table results in the selected categories. The public theorem uses the declaration environment of the returned program. For a named functor's Core lookup on a Hom value, the returned tag is the arrow-map image and both ends are the object-map images in the nominal target category. The Rust parse, native execution and Monad laws have separate obligations.
 - `functor-source`: [Tested](../specifications.md#tested)
   - Evidence:
     - `closure_endofunctor_checks_executes_and_preserves_all_path_spans` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)

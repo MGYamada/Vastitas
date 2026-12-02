@@ -872,10 +872,12 @@ def verify(args, work, report):
     sources = read_sources(revision["input"], source, None if args.manifest_path else [source.name, *libraries])
     report["physical_inputs"] = len(sources.files)
     check_program = getattr(args, "require_source_program", False)
+    manifest_paths = {os.fsencode(owner) for owner, _, _, _ in sources.graph.packages} if args.manifest_path else set()
     if check_program:
-        require(not args.manifest_path, "public source proof requires flat source files")
-        for _, _, text in sources.files:
-            require(all(word not in text for word in source_program.TRIGGERS),
+        if args.manifest_path:
+            require(len(manifest_paths) == 1, "public source proof requires a single package manifest")
+        for path, _, text in sources.files:
+            require(path in manifest_paths or all(word not in text for word in source_program.TRIGGERS),
                     "public source proof requires text without the resource and indexed triggers")
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
@@ -908,7 +910,15 @@ def verify(args, work, report):
         proof = FLOW_PROOF
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
     if check_program:
-        for name, body in source_program.program_modules(sources.files, module):
+        traces = {}
+        for index, (path, _, text) in enumerate(sources.files, 1):
+            if path in manifest_paths:
+                physical = work / f"manifest{index}.toml"
+                physical.write_bytes(text.encode("utf-8"))
+                trace = work / f"manifest{index}.jsonl"
+                phase(f"manifesttrace{index}", [*lean, "--run", HERE / "ManifestTrace.lean", physical], trace)
+                traces[path] = trace
+        for name, body in source_program.program_modules(sources.files, module, traces):
             (work / (name + ".lean")).write_text(body)
             phase(name.lower(), [*lean, "-DwarningAsError=true", "-o", name + ".olean", name + ".lean"])
         module = "SourceProgram"
@@ -976,7 +986,7 @@ def main():
     p.add_argument("--mode", choices=["official", "fast"], required=True)
     p.add_argument("--candidate", type=Path)
     p.add_argument("--require-source-program", action="store_true",
-                   help="also prove that the public wire program decoder accepts the flat entry and every --lib source")
+                   help="also prove that the public wire program decoder accepts the physical source files and package manifests")
     p.add_argument("--save-candidate", type=Path)
     p.add_argument("--timeout", type=int, default=120, help="wall seconds per worker")
     add_memory_argument(p)

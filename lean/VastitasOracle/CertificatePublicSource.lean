@@ -1,4 +1,5 @@
 import VastitasKernel.ResourceProtocol
+import VastitasOracle.ManifestIndex
 
 set_option autoImplicit false
 
@@ -73,20 +74,40 @@ theorem noExactHeaders {s : String} {first lastRev : List Char} (h : Checked s f
   simp [AssemblyText.mayHaveExactHeaders, String.contains_string_eq_false_iff.mpr r,
     String.contains_string_eq_false_iff.mpr i]
 
-/-- The empty exact-header scan checks every file of a flat program, including
-libraries at their physical offsets. -/
-private theorem flatFiles {p : ResourceSource.Program} (fs : List PhysicalSources.File) (i : Nat)
-    (flat : (p.root == flatPackageId.source) = true) (quiet : ∀ f ∈ fs, AssemblyText.mayHaveExactHeaders f.text = false) :
-    ExactModelSource.scanFiles ⟨fs.toArray, i⟩ p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
-  simp only [ExactModelSource.scanFiles, flat, AssemblyText.SourceChecks.isEmpty]
+/-- Physical manifests are skipped by the exact declaration scanner. -/
+def namedManifests (p : ResourceSource.Program) : Std.TreeSet String :=
+  if p.root == flatPackageId.source then {} else .ofList (p.packages.map (·.id.source))
+
+/-- A file has no trigger or has a path selected as a manifest by this program. -/
+def CanSkip (p : ResourceSource.Program) (f : PhysicalSources.File) : Prop :=
+  AssemblyText.mayHaveExactHeaders f.text = false ∨
+    (String.fromUTF8? f.path).any (namedManifests p).contains = true
+
+private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSources.File) (i : Nat)
+    (quiet : ∀ f ∈ fs, CanSkip p f) :
+    ExactModelSource.scanFiles ⟨fs.toArray,i⟩ p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
+  simp only [ExactModelSource.scanFiles, AssemblyText.SourceChecks.isEmpty]
   dsimp
+  simp only [Bool.false_and, Bool.false_or, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   rw [List.forIn_toArray]
   induction fs with
   | nil => rfl
   | cons f fs ih =>
-    have head := quiet f (List.mem_cons_self ..)
     have tail := fun x (hx : x ∈ fs) => quiet x (List.mem_cons_of_mem _ hx)
-    simpa [List.forIn_cons, head, apply_ite, bind, pure, Except.bind, Except.pure] using ih tail
+    rcases quiet f (List.mem_cons_self ..) with h | h
+    · simpa [List.forIn_cons, h, apply_ite, bind, pure, Except.bind, Except.pure] using ih tail
+    · unfold namedManifests at h
+      simp only [List.forIn_cons]
+      simp only [h, ↓reduceIte, pure_bind]
+      exact ih tail
+
+theorem sourceLayout {p : ResourceSource.Program} {layout : PhysicalSources.Layout}
+    (quiet : ∀ f ∈ layout.files, CanSkip p f) :
+    ExactModelSource.scanFiles layout p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
+  cases layout with
+  | mk files entry =>
+    simpa using scannedFiles p files.toList entry (fun f hf => quiet f (by simpa using hf))
+
 /-- Extend file coverage by the row used in the physical layout proof. -/
 theorem quietPush {fs : Array PhysicalSources.File} {file : PhysicalSources.File}
     (before : ∀ f ∈ fs, AssemblyText.mayHaveExactHeaders f.text = false)
@@ -101,9 +122,17 @@ theorem flatLayout {p : ResourceSource.Program} {layout : PhysicalSources.Layout
     (flat : (p.root == flatPackageId.source) = true)
     (quiet : ∀ f ∈ layout.files, AssemblyText.mayHaveExactHeaders f.text = false) :
     ExactModelSource.scanFiles layout p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
-  cases layout with
-  | mk files entry =>
-    simpa using flatFiles files.toList entry flat (fun f hf => quiet f (by simpa using hf))
+  apply sourceLayout
+  intro file member
+  simp only [CanSkip, namedManifests, flat, ↓reduceIte]
+  exact Or.inl (quiet file member)
+
+theorem sourcePush {p : ResourceSource.Program} {fs : Array PhysicalSources.File} {file : PhysicalSources.File}
+    (before : ∀ f ∈ fs, CanSkip p f) (last : CanSkip p file) : ∀ f ∈ fs.push file, CanSkip p f := by
+  intro f member
+  rcases Array.mem_push.mp member with contained | rfl
+  · exact before f contained
+  · exact last
 
 /-- The public physical-source scan for a single flat file whose text contains neither trigger. -/
 theorem singleFlat {p : ResourceSource.Program} {file : PhysicalSources.File}
@@ -113,6 +142,24 @@ theorem singleFlat {p : ResourceSource.Program} {file : PhysicalSources.File}
   cases spelling : String.fromUTF8? file.path <;>
     simp [ExactModelSource.scanFiles, flat, AssemblyText.SourceChecks.isEmpty, spelling, quiet,
       pure, Except.pure] <;> rfl
+
+open Lean ResourceSource in
+/-- The sole package uses its physical manifest row and the public TOML reader. -/
+theorem singleManifest {layout : PhysicalSources.Layout} {p : Program} {pkg : Package} {text : String}
+    (packages : p.packages = [pkg])
+    (found : (Wire.manifestFile? layout (Wire.physicalFileIndex layout) pkg.id.source).map
+      (·.text) = some text)
+    (parsed : ManifestMetadata.read? text = some ⟨pkg.id.name, pkg.id.version, currentEdition⟩) :
+    Wire.mismatchedManifest? layout p = none := by
+  unfold Wire.mismatchedManifest?
+  split
+  · rfl
+  · rw [packages]
+    cases h : Wire.manifestFile? layout (Wire.physicalFileIndex layout) pkg.id.source with
+    | none => simp [h] at found
+    | some file =>
+      have eqn : file.text = text := by simpa [h] using found
+      simp [List.find?, h, eqn, parsed]
 
 open Lean ResourceSource in
 /-- Replaying the header, identities, operators, physical manifest metadata and exact-source checks

@@ -13,16 +13,28 @@ structure Metadata where
   edition : String
   deriving DecidableEq, BEq, ReflBEq, LawfulBEq
 
-private abbrev Parse := ReaderT String (StateT String.Pos.Raw Option)
+/-- Byte-indexed operations used by the TOML reader. Public compilation uses the native UTF-8 operations. -/
+structure Reader where
+  utf8ByteSize : Nat
+  peek : String.Pos.Raw → Option Char
+  next : String.Pos.Raw → String.Pos.Raw
+  skip : (Char → Bool) → String.Pos.Raw → String.Pos.Raw
+  extract : String.Pos.Raw → String.Pos.Raw → String
+
+@[inline] def Reader.ofString (text : String) : Reader :=
+  ⟨text.utf8ByteSize, String.Pos.Raw.get? text, String.Pos.Raw.next text,
+   String.Pos.Raw.nextWhile text, String.Pos.Raw.extract text⟩
+
+private abbrev Parse := ReaderT Reader (StateT String.Pos.Raw Option)
 
 private def peek : Parse (Option Char) := do
-  return (← get).get? (← read)
+  return (← read).peek (← get)
 
 private def take : Parse Char := do
   let text ← read
   let pos ← get
-  let some c := pos.get? text | failure
-  set (pos.next text)
+  let some c := text.peek pos | failure
+  set (text.next pos)
   return c
 
 private def accept (c : Char) : Parse Bool := do
@@ -32,7 +44,7 @@ private def accept (c : Char) : Parse Bool := do
   return false
 
 private def skipWhile (f : Char → Bool) : Parse Unit := do
-  set (String.Pos.Raw.nextWhile (← read) f (← get))
+  set ((← read).skip f (← get))
 
 private def space : Parse Unit := skipWhile fun c => c == ' ' || c == '\t'
 
@@ -93,9 +105,9 @@ private def quoted (allowMulti : Bool) : Parse String := do
   let mut value := ""
   for _ in [:text.utf8ByteSize - (← get).byteIdx + 1] do
     let start ← get
-    let stop := String.Pos.Raw.nextWhile text (fun c =>
+    let stop := text.skip (fun c =>
       c != q && (q != '"' || c != '\\') && c ≥ ' ' && c != Char.ofNat 127) start
-    value := value ++ String.Pos.Raw.extract text start stop
+    value := value ++ text.extract start stop
     set stop
     if ← accept q then
       if !multi then return value
@@ -120,10 +132,10 @@ private def key : Parse String := do
   if (← peek).any fun c => c == '"' || c == '\'' then return ← quoted false
   let text ← read
   let start ← get
-  let stop := String.Pos.Raw.nextWhile text bareKey start
+  let stop := text.skip bareKey start
   guard (start.byteIdx < stop.byteIdx)
   set stop
-  return String.Pos.Raw.extract text start stop
+  return text.extract start stop
 
 structure Written where
   text : String
@@ -136,16 +148,16 @@ structure Dependency where
   path : Written
 
 /-- Key segments stay separate so quoted TOML keys containing periods cannot introduce a nested role. -/
-private inductive Field where
+inductive Field where
   | root | package | name | version | edition | sourceRoot
   | dependencies | dependency (alias : Written) | dependencyPath (alias : Written)
   | geometry | setting (name : String) | role (key : List String)
   deriving BEq
 
-private inductive TableForm where
+inductive TableForm where
   | implicitParent | header | dotted | inlineTable
 
-private abbrev Tables := Std.TreeMap (List String) TableForm
+abbrev Tables := Std.TreeMap (List String) TableForm
 
 /-- Absolute key segments identify a table even when its spelling or source span changes. -/
 private def recordTable (tables : Tables) (field : Field) (form : TableForm) : Option Tables := do
@@ -196,7 +208,7 @@ structure Document where
   paths : Std.TreeMap String Dependency
   geometry : Option (List (List String × Written))
 
-private structure Declarations where
+structure Declarations where
   deps : Std.TreeMap String (Option Dependency) := {}
   geometry : Option (List (List String × Written)) := none
 
@@ -218,89 +230,119 @@ private def Declarations.leaf (d : Declarations) (field : Field) (value : Writte
   | .dependencies | .dependency _ | .geometry | .setting _ => failure
   | _ => return d
 
-private def document : Parse Document := do
-  let text ← read
-  discard (accept '\uFEFF')
-  let mut tableField := Field.root
-  let mut inlineTables : List Field := []
-  let mut tables : Tables := {}
-  let mut name := none
-  let mut version := none
-  let mut edition := none
-  let mut hasSourceRoot := false
-  let mut decls : Declarations := {}
-  let mut endValue := false
-  for _ in [:text.utf8ByteSize + 2] do
+/-- Parser state at a table, key, or line boundary. The position is the UTF-8 byte cursor. -/
+structure Cursor where
+  tableField : Field := .root
+  inlineTables : List Field := []
+  tables : Tables := {}
+  name : Option String := none
+  version : Option String := none
+  edition : Option String := none
+  hasSourceRoot : Bool := false
+  decls : Declarations := {}
+  endValue : Bool := false
+
+/-- Use the same UTF-8 search in compiled code and a reducible character test in proofs. -/
+def containsNul (s : String) : Bool := decide (Char.ofNat 0 ∈ s.toList)
+
+def containsNulUtf8 (s : String) : Bool := s.contains (Char.ofNat 0)
+
+@[csimp] theorem containsNul_eq_utf8 : containsNul = containsNulUtf8 := by
+  funext s
+  exact String.contains_char_eq.symm
+
+private def next (s : Cursor) : Parse (ForInStep Cursor) := do
+  space
+  if s.endValue then
+    match s.inlineTables with
+    | _ :: rest =>
+      if ← accept '}' then return .yield {s with inlineTables := rest}
+      guard (← accept ',')
+    | [] =>
+      comment
+      if (← peek).isNone then return .done s
+      guard (← newline)
+    return .yield {s with endValue := false}
+  if s.inlineTables.isEmpty then
+    comment
+    if (← peek).isNone then return .done s
+    if ← newline then return .yield s
+    if ← accept '[' then
+      let (field, parents) ← path .root s.tables .implicitParent
+      guard (← accept ']')
+      let some tables := recordTable parents field .header | failure
+      return .yield {s with tableField := field, tables, decls := s.decls.table field, endValue := true}
+  let (field, parents) ← path (s.inlineTables.headD s.tableField) s.tables .dotted
+  guard (← accept '=')
+  space
+  if ← accept '{' then
+    let some tables := recordTable parents field .inlineTable | failure
+    let s := {s with tables, decls := s.decls.table field}
     space
-    if endValue then
-      match inlineTables with
-      | _ :: rest =>
-        if ← accept '}' then inlineTables := rest
-        else
-          guard (← accept ',')
-          endValue := false
-      | [] =>
-        comment
-        if (← peek).isNone then break
-        guard (← newline)
-        endValue := false
-    else
-      if inlineTables.isEmpty then
-        comment
-        if (← peek).isNone then break
-        if ← newline then continue
-        if ← accept '[' then
-          let (field, parents) ← path .root tables .implicitParent
-          guard (← accept ']')
-          let some updated := recordTable parents field .header | failure
-          tableField := field
-          tables := updated
-          decls := decls.table tableField
-          endValue := true
-          continue
-      let (field, parents) ← path (inlineTables.headD tableField) tables .dotted
-      tables := parents
-      guard (← accept '=')
-      space
-      if ← accept '{' then
-        let some updated := recordTable tables field .inlineTable | failure
-        tables := updated
-        decls := decls.table field
-        space
-        if ← accept '}' then endValue := true
-        else inlineTables := field :: inlineTables
-      else
-        guard (field != .package)
-        let start ← get
-        let value ← quoted true
-        match field with
-        | .name =>
-          guard name.isNone
-          name := some value
-        | .version =>
-          guard version.isNone
-          version := some value
-        | .edition =>
-          guard edition.isNone
-          edition := some value
-        | .sourceRoot =>
-          guard (!hasSourceRoot && !value.isEmpty && !value.contains (Char.ofNat 0))
-          hasSourceRoot := true
-        | field =>
-          let some next := decls.leaf field ⟨value, start.byteIdx, (← get).byteIdx⟩ | failure
-          decls := next
-        endValue := true
-  guard (inlineTables.isEmpty && (← peek).isNone && hasSourceRoot)
-  let some packageName := name | failure
-  let some packageVersion := version | failure
-  let some packageEdition := edition | failure
+    if ← accept '}' then return .yield {s with endValue := true}
+    return .yield {s with inlineTables := field :: s.inlineTables}
+  guard (field != .package)
+  let start ← get
+  let value ← quoted true
+  let s := {s with tables := parents, endValue := true}
+  match field with
+  | .name =>
+    guard s.name.isNone
+    return .yield {s with name := some value}
+  | .version =>
+    guard s.version.isNone
+    return .yield {s with version := some value}
+  | .edition =>
+    guard s.edition.isNone
+    return .yield {s with edition := some value}
+  | .sourceRoot =>
+    guard (!s.hasSourceRoot && !value.isEmpty && !containsNul value)
+    return .yield {s with hasSourceRoot := true}
+  | field =>
+    let some decls := s.decls.leaf field ⟨value, start.byteIdx, (← get).byteIdx⟩ | failure
+    return .yield {s with decls}
+
+/-- One transition of the manifest reader, including the physical end position. -/
+def Cursor.stepWith (input : Reader) (s : Cursor) (pos : String.Pos.Raw) :=
+  ((next s).run input).run pos
+
+@[inline] def Cursor.step (text : String) := Cursor.stepWith (Reader.ofString text)
+
+def Cursor.scanWith (input : Reader) : Nat → Cursor → String.Pos.Raw → Option (Cursor × String.Pos.Raw)
+  | 0, s, pos => some (s, pos)
+  | n + 1, s, pos => do
+    let (step, endPos) ← Cursor.stepWith input s pos
+    match step with
+    | .done final => some (final, endPos)
+    | .yield updated => Cursor.scanWith input n updated endPos
+
+@[inline] def Cursor.scan (text : String) := Cursor.scanWith (Reader.ofString text)
+
+private def finish (s : Cursor) : Parse Document := do
+  guard (s.inlineTables.isEmpty && (← peek).isNone && s.hasSourceRoot)
+  let some packageName := s.name | failure
+  let some packageVersion := s.version | failure
+  let some packageEdition := s.edition | failure
   let mut paths := {}
-  for (alias, path) in decls.deps do
+  for (alias, path) in s.decls.deps do
     let some value := path | failure
     paths := paths.insert alias value
-  return ⟨⟨packageName, packageVersion, packageEdition⟩, paths, decls.geometry⟩
+  return ⟨⟨packageName, packageVersion, packageEdition⟩, paths, s.decls.geometry⟩
 
-def readDocument? (text : String) : Option Document := (document.run text).run' 0
+def Cursor.startWith? (input : Reader) : Option String.Pos.Raw :=
+  (((accept '\uFEFF').run input).run 0).map (·.2)
+
+@[inline] def Cursor.start? (text : String) := Cursor.startWith? (Reader.ofString text)
+
+def Cursor.documentWith? (input : Reader) (s : Cursor) (pos : String.Pos.Raw) : Option Document :=
+  ((finish s).run input).run' pos
+
+@[inline] def Cursor.document? (text : String) := Cursor.documentWith? (Reader.ofString text)
+
+def readDocument? (text : String) : Option Document := do
+  let pos ← Cursor.start? text
+  let (final, endPos) ← Cursor.scan text (text.utf8ByteSize + 2) {} pos
+  Cursor.document? text final endPos
 
 def read? (text : String) : Option Metadata := (readDocument? text).map (·.metadata)
 

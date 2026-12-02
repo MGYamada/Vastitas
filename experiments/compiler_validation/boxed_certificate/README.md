@@ -29,6 +29,41 @@ public decoder's manifest and exact-source tests on the recovered program.
 Source type checking, authority and lowering still use the public emitter's
 separate publication witness. [Public decoder proof](../../../lean/VastitasOracle/CertificatePublicSource.lean)
 
+A single file-backed package can use the same source proof with
+`--manifest-path` and `--require-source-program`. The manifest must contain
+only package fields, and each source file must pass the text check. Lean
+checks that the physical manifest path belongs to the decoded package.
+The proof tracks the package path through each row of the physical file index.
+The native TOML reader proposes UTF-8 byte positions and field values.
+Lean checks every transition, the resulting document, and the name, version
+and edition read by the public wire decoder. Each proof module covers up to
+eight transitions. Later transitions refer to the previously checked values.
+For manifests above 1,024 characters the generator divides the physical
+text into leaves of up to 128 characters. Lean checks each leaf's UTF-8
+width and uses the widths of left subtrees to locate the leaf for a byte
+offset. The index theorem covers every offset, including positions inside
+a multibyte character.
+A manifest comment can contain either scan trigger.
+[Manifest cursor proof](../../../lean/VastitasOracle/ManifestCursor.lean)
+
+The package control uses a 2,259-byte manifest with a UTF-8 BOM, CRLF line
+endings, multibyte comments and inline package fields. Its entry imports a sibling module. Official and Fast
+checked one export with 14,250 declarations, result 42 and all 2,382 LLVM
+bytes. Changing only the manifest comment kept the LLVM bytes and invalidated
+the saved export. A scan trigger in the sibling source failed the source
+qualification. Lean also rejected a proposed cursor transition that skipped a
+comment without advancing the byte position.
+
+With a 77-byte root manifest and a repeated UTF-8 comment in the entry,
+both verifiers checked the same export at 4 KiB, 1 MiB and 16 MiB of entry
+source. The declaration counts were 14,079, 14,571 and 14,823. At 16 MiB the
+export occupied 126,089,558 bytes and covered all 2,382 LLVM bytes. On macOS
+arm64, Official replay took 15.1 seconds at 611 MiB peak RSS. Fast replay
+took 19.0 seconds at 3,829 MiB peak RSS. The private directories occupied
+539,625,063 and 413,526,712 bytes at seal time. One additional source byte
+failed before publication. These sizes measure the entry file. Large TOML
+manifests and dependency graphs still need public decoder qualifications.
+
 The source proof checks the literals in each text chunk and the eight
 characters on each side of an append. This covers occurrences of either word
 that cross a boundary within one file. Each ordered file row must supply a
@@ -80,6 +115,7 @@ verifiers checked a 107,296,343-byte export and the same 1,830 LLVM bytes.
 python3 experiments/compiler_validation/boxed_certificate/regression.py --source-program-bytes 4096 65536 1048576 16777216
 python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --file-counts 2 16 128 129
 python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --aggregate-bytes 4096 1048576 67108864 --timeout 360
+python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --package-entry-bytes 4096 1048576 16777216 --timeout 300
 ```
 
 For a conditional, the certificate checks the typed graph, the chosen edge, the full

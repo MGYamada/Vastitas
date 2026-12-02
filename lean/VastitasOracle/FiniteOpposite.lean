@@ -7,25 +7,22 @@ namespace VastitasOracle.FiniteCategoryExecution
 open VastitasKernel VastitasKernel.Indexed Indexed.FiniteCategories
 
 variable {p : Source.Program} (checked : Source.CheckedDeclarations p)
-variable {m : FiniteHom.Model checked.resolved.declarations.indexed owner}
+variable {m : FiniteHom.View checked.resolved.declarations.indexed owner}
 
-private theorem graph_laws (m : FiniteHom.Model checked.resolved.declarations.indexed owner) :
+private theorem graph_laws (m : FiniteHom.View checked.resolved.declarations.indexed owner) :
     (∀ x ∈ m.data.objects, m.data.identityAt x = true) ∧
     (∀ f ∈ m.data.arrows, m.data.units f = true) ∧
     (∀ g ∈ m.data.arrows, ∀ f ∈ m.data.arrows, m.data.composable g f = true →
       m.data.ends g f = true ∧ ∀ h ∈ m.data.arrows, m.data.composable h g = true →
-        m.data.assoc h g f = true) := by
-  obtain ⟨_, found, laws⟩ := FiniteCategories.checked_category checked (lookup_member m.declared)
-  rw [m.selected] at found
-  cases found
-  exact laws
+        m.data.assoc h g f = true) :=
+  FiniteCategoryView.checked_view_laws checked m.selectedView
 
-abbrev Object (m : FiniteHom.Model env owner) := { x : String // x ∈ m.data.objects }
+abbrev Object (m : FiniteHom.View env owner) := { x : String // x ∈ m.data.objects }
 
 private theorem identity_exists (x : Object m) :
     ∃ f : FiniteHom.Hom m x.val x.val, FiniteHom.identity? m x.val = some f ∧
       m.data.identity[[x.val]]? = some f.tag := by
-  have tables := FiniteMapTotal.graph_tables m.selected
+  have tables := FiniteMapTotal.view_tables m.selectedView
   obtain ⟨tag, mem, row⟩ := FiniteMapTotal.mapping_total m.accepted tables.2.2 tables.1 tables.2.1 x.property
   change m.data.identity[[x.val]]? = some tag at row
   have ends := (graph_laws checked m).1 x.val x.property
@@ -41,10 +38,10 @@ theorem identity_row (x : Object m) : m.data.identity[[x.val]]? = some (identity
   have actual : FiniteHom.identity? m x.val = some (identity checked x) := (Option.some_get _).symm
   exact Option.some.inj (actual.symm.trans h) ▸ row
 
-private theorem tag_ext {m : FiniteHom.Model env owner} {f g : FiniteHom.Hom m x y} (same : f.tag = g.tag) : f = g := by
+private theorem tag_ext {m : FiniteHom.View env owner} {f g : FiniteHom.Hom m x y} (same : f.tag = g.tag) : f = g := by
   cases f; cases g; cases same; rfl
 
-theorem composable {m : FiniteHom.Model env owner} (g : FiniteHom.Hom m y z) (f : FiniteHom.Hom m x y) :
+theorem composable {m : FiniteHom.View env owner} (g : FiniteHom.Hom m y z) (f : FiniteHom.Hom m x y) :
     m.data.composable g.tag f.tag = true := by
   simp [Endpoints.composable, g.src, f.dst]
 
@@ -66,7 +63,7 @@ theorem compose_assoc (h : FiniteHom.Hom m z w) (g : FiniteHom.Hom m y z) (f : F
 
 namespace Opposite
 
-abbrev Hom (m : FiniteHom.Model env owner) (x y : String) := FiniteHom.Hom m y x
+abbrev Hom (m : FiniteHom.View env owner) (x y : String) := FiniteHom.Hom m y x
 
 def compose (g : Hom m y z) (f : Hom m x y) : Hom m x z := FiniteCategoryExecution.compose checked f g
 
@@ -95,21 +92,10 @@ theorem involution (g : Graph) : g.opposite.opposite = g := by
   obtain ⟨e, i, c⟩ := g
   cases c <;> rfl
 
-theorem reversed_row (g : Graph) (after before : String) :
-    g.opposite.composition[[after, before]]? = g.composition[[before, after]]? := by
-  obtain ⟨e, i, c⟩ := g
-  cases c <;> rfl
-
-theorem reversed_composable (g : Graph) (after before : String) :
-    g.opposite.composable before after = g.composable after before := by
-  change ((g.dst[[before]]?).isSome && g.dst[[before]]? == g.src[[after]]?) = _
-  cases hs : g.src[[after]]? <;> cases ht : g.dst[[before]]? <;>
-    simp [Endpoints.composable, hs, ht, Bool.beq_comm]
-
 /-- On the same Hom tags whose categorical laws are transported above,
 a lookup in the executable opposite graph returns the mathematical composite. -/
 theorem hom_composition {p : Source.Program} (checked : Source.CheckedDeclarations p)
-    {m : FiniteHom.Model checked.resolved.declarations.indexed owner}
+    {m : FiniteHom.View checked.resolved.declarations.indexed owner}
     (g : FiniteCategoryExecution.Opposite.Hom m y z) (f : FiniteCategoryExecution.Opposite.Hom m x y) :
     m.data.opposite.composition[[g.tag, f.tag]]? =
       some (FiniteCategoryExecution.Opposite.compose checked g f).tag :=

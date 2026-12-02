@@ -12,7 +12,7 @@ open Indexed.FiniteCategories (Graph view)
 open Indexed.FiniteFunctors (image)
 open Indexed.FiniteMonads (Model)
 open VastitasOracle.FiniteCategoryExecution (lookup_member lookup_of_view)
-open VastitasOracle.FiniteMapTotal (graph_tables mapping_total)
+open VastitasOracle.FiniteMapTotal (view_tables mapping_total)
 
 variable {p : Source.Program} {m : Model} {s : MonadFields DeclId}
 abbrev Obj (m : Model) := { x : String // x ∈ m.category.objects }
@@ -23,10 +23,9 @@ structure Context (checked : Source.CheckedDeclarations p) (s : MonadFields Decl
 
 variable {checked : Source.CheckedDeclarations p} (c : Context checked s m)
 
-def category : FiniteHom.Model checked.resolved.declarations.indexed s.category :=
+def category : FiniteHom.View checked.resolved.declarations.indexed s.category :=
   ⟨((Core.Typing.validDeclarations_iff _).mp checked.accepted).indexed,
-    c.selected.categorySchema, c.selected.categoryFields, lookup_of_view c.selected.categoryFound,
-    m.category, c.selected.categoryModel⟩
+    c.selected.categoryFields, m.category, c.selected.categoryModel⟩
 
 abbrev Hom (x y : Obj m) := FiniteHom.Hom (category c) x.1 y.1
 
@@ -73,7 +72,7 @@ private def output {tags : List String} {answer : Option String}
   ⟨y, by obtain ⟨z, hz, h⟩ := total; rw [row] at h; exact Option.some.inj h ▸ hz, row⟩
 
 private def objectAt (x : Obj m) : Output m.category.objects (image m.objects x.1) :=
-  let ranges := graph_tables c.selected.categoryModel
+  let ranges := view_tables c.selected.categoryModel
   output (mapping_total (category c).accepted c.selected.objectsMap ranges.1 ranges.1 x.2)
 
 def T (x : Obj m) : Obj m := ⟨(objectAt c x).value, (objectAt c x).member⟩
@@ -94,7 +93,7 @@ theorem comp_row {x y z : Obj m} (g : Hom c y z) (f : Hom c x y) :
   FiniteCategoryExecution.compose_uses_selected_row checked g f
 
 private def arrowAt {x y : Obj m} (f : Hom c x y) : Output m.category.arrows (image m.arrows f.tag) :=
-  let ranges := graph_tables c.selected.categoryModel
+  let ranges := view_tables c.selected.categoryModel
   output (mapping_total (category c).accepted c.selected.arrowsMap ranges.2.1 ranges.2.1 f.member)
 
 def map {x y : Obj m} (f : Hom c x y) : Hom c (T c x) (T c y) :=
@@ -115,7 +114,7 @@ theorem map_row {x y : Obj m} (f : Hom c x y) :
     image m.arrows f.tag = some (map c f).tag := (arrowAt c f).row
 
 private def unitAt (x : Obj m) : Output m.category.arrows (image m.unit x.1) :=
-  let ranges := graph_tables c.selected.categoryModel
+  let ranges := view_tables c.selected.categoryModel
   output (mapping_total (category c).accepted c.selected.unitMap ranges.1 ranges.2.1 x.2)
 
 def eta (x : Obj m) : Hom c x (T c x) :=
@@ -133,7 +132,7 @@ def eta (x : Obj m) : Hom c x (T c x) :=
 theorem eta_row (x : Obj m) : image m.unit x.1 = some (eta c x).tag := (unitAt c x).row
 
 private def multiplicationAt (x : Obj m) : Output m.category.arrows (image m.multiplication x.1) :=
-  let ranges := graph_tables c.selected.categoryModel
+  let ranges := view_tables c.selected.categoryModel
   output (mapping_total (category c).accepted c.selected.multiplicationMap ranges.1 ranges.2.1 x.2)
 
 def mu (x : Obj m) : Hom c (T c (T c x)) (T c x) :=

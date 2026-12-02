@@ -323,6 +323,28 @@ Monad argument to these operations. Only the category view may occur as
 the category of a Kleisli Hom. The checker requires the underlying instance
 to belong to the exact Monad schema selected by the defining view schema.
 
+### Finite instances in the checked program
+
+The checker resolves each schema and operand to its declaring package,
+module and name. The table gives the declaration or type that the kernel
+checks and one reason it can reject the source.
+
+| Source form | Checked representation | Example rejection |
+| --- | --- | --- |
+| `indexed finite` and `indexed table` | `finiteCarrier` and `finiteTable` hold the tags, nominal column types and rows. | An input tuple is missing or repeated (`E_FINITE_TABLE`). |
+| `where composable(s, t)` and `finite_graph` | `composableTable` restricts pairs to matching endpoints. `finiteCategory` names all six graph fields. | Composition fails associativity (`E_CATEGORY`). |
+| `Hom<C, X, Y>` | `FiniteSort.hom` retains the category and both endpoints. `finiteTag` and `finiteLookup` use the selected fiber. | An arrow comes from a different category with the same tables (`E_TYPE`). |
+| `Opposite<C>` | `finiteOpposite` names its base. Each link swaps endpoints and reverses composition order. | The base belongs to a different category schema (`E_CATEGORY`). |
+| `finite_functor` and `finite_nat_trans` | `finiteFunctor` binds the source, target and both maps. `finiteNatTrans` binds the two functors and their component table. | A map fails to preserve composition (`E_FUNCTOR`), or a component fails naturality (`E_NAT_TRANS`). |
+| `finite_iso` | `finiteIso` selects both objects and the two arrows in one category. | Only one inverse equation holds (`E_ISO`). |
+| `finite_monad` | `finiteMonad` identifies the category, endofunctor, unit and multiplication. Its category operand can name a finite graph or an `Opposite` view. | An endofunctor on a different nominal category, or a multiplication with the wrong source functor, is an error (`E_MONAD`). |
+| `finite_kleisli` and `finite_kleisli_triple` | `finiteKleisli` records the view kind, schema and underlying Monad. Both views use its unit and multiplication. | The chosen Monad belongs to a different schema (`E_KLEISLI`). |
+
+The [finite model specification](spec/compiler-ir.md#compiler-ir.finite-models)
+links each group of laws to its proof and source tests. The S3 fixture
+distinguishes the order of composition. The two-object closure fixture
+distinguishes the object action of its Monad from the identity.
+
 ## Exact models and affine coordinates
 
 > **Syntax**

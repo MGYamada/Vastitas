@@ -100,6 +100,16 @@ theorem graph_tables {fields : GraphFields DeclId} (selected : graph (view env) 
           · simp [ha, failure, Alternative.failure] at selected
       · simp [obj, guard, failure, Alternative.failure] at selected
 
+/-- Opposite views share both carriers and the identity table with their
+declared base, regardless of the orientation of composition. -/
+theorem view_tables (selected : categoryView (view env) owner = some (fields,g)) :
+    Indexed.FiniteTables.carrier env fields.objects = some g.objects ∧
+    Indexed.FiniteTables.carrier env fields.arrows = some g.arrows ∧
+    mapping (view env) fields.ids fields.objects fields.arrows = some g.identity := by
+  obtain ⟨_,schema,raw,data,reverse,_,hg,rfl,rfl⟩ := FiniteCategoryView.origin selected
+  have tables := graph_tables hg
+  cases reverse <;> exact tables
+
 /-- Every tag of the validated input produces an actual output tag of the
 validated result carrier. This theorem addresses the cached hash-table
 lookup used by the finite mathematics checker. -/

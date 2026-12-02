@@ -1372,6 +1372,7 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
     success(&assembly);
     assert_eq!(assembly.stdout, llvm["ir"].as_str().unwrap().as_bytes());
     assert_eq!(llvm["cpu"], "generic");
+    assert_eq!(llvm["codegen"], "LLVMCodeGenLevelDefault");
     assert_eq!(llvm["features"], "");
     assert_eq!(llvm["passes"], serde_json::json!([]));
     let inputs = record["link_inputs"]["sha256"].as_object().unwrap();

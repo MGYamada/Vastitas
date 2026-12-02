@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from run import HERE, ROOT, LEAN_COMMIT, capture, digest, emitter_comparison
+from run import HERE, ROOT, LEAN_COMMIT, capture, digest, emitter_comparison, ir_target
 from run_table import check_changed_handoff
 
 
@@ -55,7 +55,7 @@ def run(frontend, backend, lean, llvm):
         module.write_bytes(result.stdout)
         # The target header is part of the corpus theorem. Other hosts emit their own header.
         corpus_target = json.loads((HERE / "results/macos-arm64/unary-table.json").read_bytes())["target"]
-        if target == corpus_target and result.stdout != (ROOT / "llvm/src/s3-composition.ll").read_bytes():
+        if ir_target(target) == ir_target(corpus_target) and result.stdout != (ROOT / "llvm/src/s3-composition.ll").read_bytes():
             raise ValueError("public preview differs from the retained corpus")
 
         # Generated Lean/C calls the same function from an ordinary client package.

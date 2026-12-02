@@ -21,6 +21,10 @@ LEAN_COMMIT = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
 BLAS_VERSION = "0.3.34"
 
 
+def ir_target(description):
+    return (description["llvm"], description["triple"], description["layout"])
+
+
 def digest(path):
     with Path(path).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -221,7 +225,7 @@ def run(args):
         description = dict(line.split("=", 1) for line in described.splitlines())
         validate_version(description["llvm"], LLVM_VERSION, "linked LLVM")
         report["target"] = {"triple": description["triple"], "data_layout": description["layout"],
-                            "cpu": "generic", "features": "", "optimization": "none", "relocation": "PIC"}
+                            "cpu": "generic", "features": "", "optimization": description["codegen"], "relocation": "PIC"}
         template = (HERE / "program.ll.in").read_text()
         data = generated_ir(template, description["triple"], description["layout"])
         authorized, handoff, object_path = (output / name for name in ("authorized.ll", "handoff.ll", "program.o"))

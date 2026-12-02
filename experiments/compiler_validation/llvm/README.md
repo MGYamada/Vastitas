@@ -486,8 +486,9 @@ qualification adapter compares every LLVM byte before passing it to libLLVM.
 [Plain C](S3Lookup.c) uses the same two unsigned 32-bit ordinals, row-major
 index and out-of-domain return value. The switch baseline encodes the results in branch targets. The qualified
 module and standalone C store the 36 results in a constant array. The C compiler
-uses `-O3`. The public adapter uses its production preview settings, with
-generic CPU, no IR passes and code generation level None.
+uses `-O3`. The public preview adapter uses LLVM's default machine code
+generation level with a generic CPU and PIC relocation. It runs no IR passes.
+The switch and first guarded-array measurements used code generation level None.
 
 ```sh
 python3 experiments/compiler_validation/llvm/measure_s3.py \
@@ -507,12 +508,24 @@ After one warmup pair, 12 samples alternate the order of the two executables.
 Timing uses a monotonic clock inside each process and excludes program startup.
 The 95% bootstrap interval describes variation among pairs in that run.
 
+Include `[measure-s3]` in the body of a PR that triggers LLVM native
+qualification to collect timings on both hosted platforms. Each existing
+native job builds the comparison with the verified SDK's Clang and retains
+`s3-timing.json` in its artifact. The measured ratios carry no CI pass threshold.
+
 On Apple M5, the switch baseline gave prepared LLVM/C time ratios of 2.91, 11.94 and 11.76
 for batches of 64, 8,192 and 4,194,304 pairs. Including each batch's full
 lifecycle gave ratios of 1.79, 4.88 and 4.31. The guarded array gave prepared
 ratios of 1.33, 1.32 and 1.59, and full ratios of 1.11, 1.17 and 1.13. For the
-largest prepared batch the 95% interval was 1.46–1.94. A performance gap remains. Neither implementation uses BLAS or a storage
-arena. The run measures the compiler, object and link phases separately and
+largest prepared batch the 95% interval was 1.46–1.94.
+
+With the default code generation level, the prepared ratios were 1.00, 1.00 and
+0.98. The full ratios were 0.99, 1.00 and 1.00. The checked LLVM bytes, manifest,
+caller object and C baseline object matched the first guarded-array run.
+For 4,194,304 pairs the 95% intervals were 0.71–1.16 prepared and 0.99–1.02 full.
+These observations cover S3 composition on this Apple M5. Both implementations
+use the single-threaded scalar lookup and the caller's input buffer.
+The run measures the compiler, object and link phases separately and
 records their child-process peak RSS. It does not measure per-call heap usage
 or control host frequency and scheduling.
-[Switch samples](results/macos-arm64/s3-lookup-timing.json) · [Guarded array samples](results/macos-arm64/s3-array-timing.json)
+[Switch samples](results/macos-arm64/s3-lookup-timing.json) · [Guarded array samples](results/macos-arm64/s3-array-timing.json) · [Default code generation samples](results/macos-arm64/s3-codegen-timing.json)

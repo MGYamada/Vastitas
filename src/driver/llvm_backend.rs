@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 pub(super) const CPU: &CStr = c"generic";
 pub(super) const FEATURES: &CStr = c"";
-pub(super) const OPT: LLVMCodeGenOptLevel = LLVMCodeGenOptLevel::LLVMCodeGenLevelNone;
+pub(super) const OPT: LLVMCodeGenOptLevel = LLVMCodeGenOptLevel::LLVMCodeGenLevelDefault;
 pub(super) const RELOC: LLVMRelocMode = LLVMRelocMode::LLVMRelocPIC;
 pub(super) const MODEL: LLVMCodeModel = LLVMCodeModel::LLVMCodeModelDefault;
 

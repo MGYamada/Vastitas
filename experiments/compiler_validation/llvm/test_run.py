@@ -13,6 +13,14 @@ import run_exit
 
 
 class QualificationTests(unittest.TestCase):
+    def test_corpus_byte_comparison_depends_on_the_ir_target(self):
+        target = {"llvm": run.LLVM_VERSION, "triple": "x86_64-unknown-linux-gnu", "layout": "e-p:64:64"}
+        settings = dict(target, codegen="LLVMCodeGenLevelDefault")
+        self.assertEqual(run.ir_target(target), run.ir_target(settings))
+        for field in target:
+            with self.subTest(field=field):
+                self.assertNotEqual(run.ir_target(target), run.ir_target({**settings, field: "other"}))
+
     def test_linux_link_uses_only_the_pinned_lean_runtime_archives(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

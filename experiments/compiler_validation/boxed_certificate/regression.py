@@ -532,7 +532,7 @@ def check_public_source_controls(work, args, check):
     for word in ("resource", "indexed"):
         before = len(word) // 2
         text = "z" * (128 - before) + word + "z" * (128 - len(word) + before)
-        (_, body), = verify.source_program.text_modules(text)
+        (_, body), = verify.source_program.text_modules([text])
         reject_lean_control(work, args, f"Crossing{word}.lean", body, f"{word} crossing the text join", "decide")
     original = args.source
     args.source = work / "branch.vast"
@@ -547,6 +547,17 @@ def check_public_source_controls(work, args, check):
             and official["certificate"] == peer["certificate"],
             "the public source proof must cover the chosen branch and its complete flow certificate")
     args.source = original
+    library = work / "source-library.vast"
+    args.lib = [library]
+    library.write_text("// first physical library\n")
+    check("source-library", "official")
+    certificate = work / "source-library" / "sealed.ndjson"
+    check("source-library-fast", "fast", candidate=certificate)
+    library.write_text("// other physical library\n")
+    check("changed-source-library", "fast", candidate=certificate, rejection="declaration environment differs")
+    library.write_text("// indexed\n")
+    check("library-with-trigger", "official", rejection="text without the resource and indexed triggers")
+    args.lib = []
 
 
 def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggregate_bytes, packaged):
@@ -590,6 +601,17 @@ def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggr
         result = check_file_sample(work, check, metric, size, count, retained)
         if packaged:
             require(result == "42", "expected the selected comparison method")
+        if counts and count == verify.MAX_PHYSICAL_INPUTS:
+            extra = work / "extra.vast"
+            extra.touch()
+            cmd = [args.frontend, "check", source.name, "--llvm-proof-input",
+                   "--target-triple", args.target_triple, "--data-layout", args.data_layout]
+            for path in [*args.lib, extra]:
+                cmd.extend(["--lib", path.name])
+            over = subprocess.run(cmd, cwd=work, capture_output=True, timeout=args.timeout)
+            reason = f"E_LIMIT: compilation inputs exceed {verify.MAX_PHYSICAL_INPUTS} files".encode()
+            require(over.returncode != 0 and not over.stdout and reason in over.stderr,
+                    "one extra physical file must fail before proof publication")
         if entry_bytes and size == 16 * 1024**2:
             cmd = [args.frontend, "check", *(["--manifest-path", args.manifest_path.name] if packaged else [source.name])]
             receipt = subprocess.run([*cmd, "--print-function-revision"], cwd=work,
@@ -1068,9 +1090,14 @@ if __name__ == "__main__":
     parser.add_argument("--frontend", type=Path, default=verify.ROOT / "target/debug/vastitas")
     parser.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="wall time limit per worker")
     verify.add_memory_argument(parser)
+    parser.add_argument("--require-source-program", action="store_true",
+                        help="also check the public decoder for each file in a flat scaling run")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("positive timeout required")
+    if args.require_source_program and not (args.file_counts or args.library_bytes or args.entry_bytes
+                                            or args.source_program_bytes or args.aggregate_bytes):
+        parser.error("--require-source-program requires a flat file or byte scale")
     if args.with_entry_comment and not args.file_counts:
         parser.error("--with-entry-comment requires --file-counts")
     if args.file_counts and (args.file_counts != sorted(set(args.file_counts)) or
@@ -1112,4 +1139,4 @@ if __name__ == "__main__":
                 entry_bytes=entry_bytes, aggregate_bytes=args.aggregate_bytes,
                 dependency_bytes=args.dependency_file_bytes, packaged=bool(args.package_entry_bytes),
                 package_depths=args.package_depths, with_entry_comment=args.with_entry_comment,
-                require_source_program=bool(args.source_program_bytes), timeout=args.timeout)
+                require_source_program=bool(args.source_program_bytes or args.require_source_program), timeout=args.timeout)

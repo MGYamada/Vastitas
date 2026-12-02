@@ -73,6 +73,38 @@ theorem noExactHeaders {s : String} {first lastRev : List Char} (h : Checked s f
   simp [AssemblyText.mayHaveExactHeaders, String.contains_string_eq_false_iff.mpr r,
     String.contains_string_eq_false_iff.mpr i]
 
+/-- The empty exact-header scan checks every file of a flat program, including
+libraries at their physical offsets. -/
+private theorem flatFiles {p : ResourceSource.Program} (fs : List PhysicalSources.File) (i : Nat)
+    (flat : (p.root == flatPackageId.source) = true) (quiet : ∀ f ∈ fs, AssemblyText.mayHaveExactHeaders f.text = false) :
+    ExactModelSource.scanFiles ⟨fs.toArray, i⟩ p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
+  simp only [ExactModelSource.scanFiles, flat, AssemblyText.SourceChecks.isEmpty]
+  dsimp
+  rw [List.forIn_toArray]
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    have head := quiet f (List.mem_cons_self ..)
+    have tail := fun x (hx : x ∈ fs) => quiet x (List.mem_cons_of_mem _ hx)
+    simpa [List.forIn_cons, head, apply_ite, bind, pure, Except.bind, Except.pure] using ih tail
+/-- Extend file coverage by the row used in the physical layout proof. -/
+theorem quietPush {fs : Array PhysicalSources.File} {file : PhysicalSources.File}
+    (before : ∀ f ∈ fs, AssemblyText.mayHaveExactHeaders f.text = false)
+    (last : AssemblyText.mayHaveExactHeaders file.text = false) :
+    ∀ f ∈ fs.push file, AssemblyText.mayHaveExactHeaders f.text = false := by
+  intro f member
+  rcases Array.mem_push.mp member with contained | rfl
+  · exact before f contained
+  · exact last
+
+theorem flatLayout {p : ResourceSource.Program} {layout : PhysicalSources.Layout}
+    (flat : (p.root == flatPackageId.source) = true)
+    (quiet : ∀ f ∈ layout.files, AssemblyText.mayHaveExactHeaders f.text = false) :
+    ExactModelSource.scanFiles layout p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
+  cases layout with
+  | mk files entry =>
+    simpa using flatFiles files.toList entry flat (fun f hf => quiet f (by simpa using hf))
+
 /-- The public physical-source scan for a single flat file whose text contains neither trigger. -/
 theorem singleFlat {p : ResourceSource.Program} {file : PhysicalSources.File}
     (flat : (p.root == flatPackageId.source) = true)

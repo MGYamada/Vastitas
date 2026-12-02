@@ -873,11 +873,10 @@ def verify(args, work, report):
     report["physical_inputs"] = len(sources.files)
     check_program = getattr(args, "require_source_program", False)
     if check_program:
-        require(not args.manifest_path and len(sources.files) == 1,
-                "public source proof requires one flat source file")
-        entry_text = sources.files[0][2]
-        require(all(word not in entry_text for word in source_program.TRIGGERS),
-                "public source proof requires text without the resource and indexed triggers")
+        require(not args.manifest_path, "public source proof requires flat source files")
+        for _, _, text in sources.files:
+            require(all(word not in text for word in source_program.TRIGGERS),
+                    "public source proof requires text without the resource and indexed triggers")
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"
@@ -909,13 +908,10 @@ def verify(args, work, report):
         proof = FLOW_PROOF
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
     if check_program:
-        for name, body in source_program.text_modules(entry_text):
+        for name, body in source_program.program_modules(sources.files, module):
             (work / (name + ".lean")).write_text(body)
             phase(name.lower(), [*lean, "-DwarningAsError=true", "-o", name + ".olean", name + ".lean"])
-        body = source_program.public_program(name, module)
         module = "SourceProgram"
-        (work / "SourceProgram.lean").write_text(body)
-        phase("source_program", [*lean, "-DwarningAsError=true", "-o", "SourceProgram.olean", "SourceProgram.lean"])
         goal = "VastitasProof.sourceObligation"
         required_roots.extend(["And.intro", "VastitasProof.publicSource", goal])
         proof = "⟨publicSource, " + proof + "⟩"
@@ -980,7 +976,7 @@ def main():
     p.add_argument("--mode", choices=["official", "fast"], required=True)
     p.add_argument("--candidate", type=Path)
     p.add_argument("--require-source-program", action="store_true",
-                   help="also prove that the public wire program decoder accepts this single flat source")
+                   help="also prove that the public wire program decoder accepts the flat entry and every --lib source")
     p.add_argument("--save-candidate", type=Path)
     p.add_argument("--timeout", type=int, default=120, help="wall seconds per worker")
     add_memory_argument(p)

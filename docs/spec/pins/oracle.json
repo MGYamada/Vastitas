@@ -196,6 +196,7 @@
     {"name": "VastitasOracle.FiniteCategoryExecution.plan_atKey_composition", "module": "VastitasOracle.FiniteHom", "kind": "theorem", "statement": "sha256:e99ff609a5c6a3c070c2c6ef9271f014f74cdc8d975501a5f11a1d22acb01781"},
     {"name": "VastitasOracle.FiniteCategoryView.public_laws", "module": "VastitasOracle.FiniteCategoryView", "kind": "theorem", "statement": "sha256:e1921aa017a6322600cde2ac8bd5995e260534d692966198955515148b583ed0"},
     {"name": "VastitasOracle.FiniteFunctions.eval_instantiated_compose", "module": "VastitasOracle.FiniteFunctions", "kind": "theorem", "statement": "sha256:2bf797e8bf057ca3984d0413283f4d42789d0c725e13034840c995cbcafd0846"},
+    {"name": "VastitasOracle.FiniteFunctions.instantiate_identity", "module": "VastitasOracle.FiniteFunctions", "kind": "theorem", "statement": "sha256:e0069579c19ab4ecfbc9eb4a91a5f2a4b49595303cae8af820a9095c13e7d400"},
     {"name": "VastitasOracle.FiniteFunctions.instantiate_sound", "module": "VastitasOracle.FiniteFunctions", "kind": "theorem", "statement": "sha256:9c089a90f9bd794e527d5744a439a84435401b9d282d6fe8168d1f547c46677d"},
     {"name": "VastitasOracle.FiniteFunctions.realize_hom_iff", "module": "VastitasOracle.FiniteFunctions", "kind": "theorem", "statement": "sha256:ae2abeb6769050b0710b4705cd084190000ffd459af17f13141d9e958cccc769"},
     {"name": "VastitasOracle.FiniteFunctions.wire_finite_specialization", "module": "VastitasOracle.FiniteFunctions", "kind": "theorem", "statement": "sha256:6564e3aee0f90a565f095cebcba933000fd92c6a8c03588a895fc660bb4e176c"},

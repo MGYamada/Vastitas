@@ -93,6 +93,76 @@ fn inferred_and_explicit_indices_select_the_same_nominal_specialization() {
 }
 
 #[test]
+fn category_identity_uses_the_named_object_and_opposite_owner() {
+    let p = Scratch::empty("category identity");
+    p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    let base = CHAIN
+        .replace(
+            "indexed schema Small = finite_category;",
+            "use std::category::Category;",
+        )
+        .replace("instance C : Small", "instance C : Category")
+        .replace("fn main() -> Int { 0 }", "");
+    let body = "use std::category::identity as identityAt;
+        indexed instance R : Category = Opposite<C>;
+        fn main() -> Int {
+            let left = identityAt::<C, Obj::lo>();
+            let right = identityAt::<C, Obj::hi>();
+            let reversed = identityAt::<R, Obj::lo>();
+            if left == C::leftId && right == C::rightId && reversed == R::leftId &&
+                std::category::compose(reversed, R::up) == R::up { 42 } else { 7 }
+        }";
+    let app = format!("{base}{body}");
+    p.write_package("app", &app, "std={path='../stdlib'}");
+    assert_eq!(p.check_build_and_run(MANIFEST), exits(42));
+    #[cfg(feature = "llvm-native")]
+    {
+        common::success(
+            &p.command("build", MANIFEST)
+                .args(["--llvm-preview", "-o", "identities"])
+                .output()
+                .unwrap(),
+        );
+        let status = std::process::Command::new(p.0.join("identities"))
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(42));
+    }
+    let wire = p.captured(MANIFEST, CURRENT_PROTOCOL);
+    let checked = kernel(&wire, "function-revision");
+    let revision = &checked["function_revision"];
+    let symbols = revision["pure"]["symbols"].as_array().unwrap();
+    let mut owners = Vec::new();
+    for symbol in symbols.iter().filter(|s| s["id"]["name"] == "identity") {
+        let key = symbol["specialization"]["finite_indices"]
+            .as_array()
+            .unwrap();
+        assert_eq!(key[0]["category"], key[1]["category"]);
+        owners.push((
+            key[0]["category"]["name"].as_str().unwrap(),
+            key[1]["object"].as_str().unwrap(),
+        ));
+    }
+    owners.sort_unstable();
+    assert_eq!(owners, [("C", "hi"), ("C", "lo"), ("R", "lo")]);
+    p.write(
+        "app/main.vast",
+        &app.replace("reversed == R::leftId", "reversed == C::leftId"),
+    );
+    common::expect_code(&p.check_manifest(MANIFEST), "E_TYPE");
+    p.write(
+        "app/main.vast",
+        &format!(
+            "{app}
+        fn foreign<M: Category, N: Category, X: Obj<N>>() -> Hom<N,X,X> {{
+            finite::lookup::<M::identities>(X)
+        }}"
+        ),
+    );
+    common::expect_code(&p.check_manifest(MANIFEST), "E_TYPE");
+}
+
+#[test]
 fn symbolic_composition_preserves_noncommuting_order() {
     let p = Scratch::empty("S3 finite template");
     p.write_package("ops", OPS, "");

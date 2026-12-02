@@ -55,6 +55,7 @@ inductive TemplateExpr where
   | variable (slot : Nat)
   | boolean (value : Bool)
   | compare (equal : Bool) (left right : TemplateExpr)
+  | identity (object : Nat)
   | compose (category : Nat) (after before : TemplateExpr)
   | monadCompose (monad : Nat) (after before : TemplateExpr)
   | monadMap (monad : Nat) (arrow : TemplateExpr)
@@ -64,7 +65,7 @@ inductive TemplateExpr where
   deriving Inhabited
 
 private def TemplateExpr.generatedLets : TemplateExpr → Nat
-  | .variable _ | .boolean _ | .component .. => 0
+  | .variable _ | .boolean _ | .identity _ | .component .. => 0
   | .compare _ a b => a.generatedLets + b.generatedLets
   | .monadMap _ f => 1 + f.generatedLets
   | .compose _ g f | .monadCompose _ g f => 2 + g.generatedLets + f.generatedLets
@@ -172,9 +173,24 @@ private def bindLocal (index : Namespace.Indexed) (scope : Namespace.Scope) (slo
   if slots.names.contains name || locals.names.contains name then
     Namespace.problem span "E_DUPLICATE" "a finite function binding cannot shadow a parameter or a local"
 
+private def identityExpr (slots : Slots) (model : Nat) (args : List Expr) (span : Span) : Namespace.Result Typed := do
+  let [arg] := args | Namespace.problem span "E_ARITY" "an identity takes one static object"
+  let .variable object pos := arg | Namespace.problem arg.span "E_TYPE" "expected a static object parameter"
+  match slots.names[object]? with
+  | some (x,.object owner) =>
+    unless owner == model do Namespace.problem pos "E_TYPE" "identity object belongs to a different category"
+    return (.hom model x x, .identity x)
+  | some (x,.monadObject owner) =>
+    unless owner == model do Namespace.problem pos "E_TYPE" "identity object belongs to a different Monad"
+    return (.monadHom model (.slot x) (.slot x), .identity x)
+  | _ => Namespace.problem pos "E_TYPE" "expected a static object parameter"
+
 private def lookupExpr (slots : Slots) (path : Source.Path) (args : List Expr) (span : Span)
     (visit : Expr → Namespace.Result Typed) : Namespace.Result Typed := do
   match path.path with
+  | [model, "category", "identities"] =>
+    let some (m,.monad _) := slots.names[model]? | Namespace.problem path.span "E_MONAD" "expected a Monad category"
+    identityExpr slots m args span
   | [model, "category", "composition"] =>
     let some (m,.monad _) := slots.names[model]? | Namespace.problem path.span "E_MONAD" "expected a Monad category"
     let [after,before] := args | Namespace.problem span "E_ARITY" "composition takes two arrows"
@@ -198,7 +214,8 @@ private def lookupExpr (slots : Slots) (path : Source.Path) (args : List Expr) (
       let mul := field == "multiplication"
       return (.monadHom m (if mul then .action tx else .slot x) tx, .component m x mul)
     | some (c,.category _) =>
-      unless field == "composition" do Namespace.problem path.span "E_CATEGORY" "expected a category composition table"
+      if field == "identities" then return ← identityExpr slots c args span
+      unless field == "composition" do Namespace.problem path.span "E_CATEGORY" "expected a category identity or composition table"
       let [after,before] := args | Namespace.problem span "E_ARITY" "composition takes two arrows"
       let (.hom ca y z,g) ← visit after | Namespace.problem after.span "E_TYPE" "expected a Hom after arrow"
       let (.hom cb x y',f) ← visit before | Namespace.problem before.span "E_TYPE" "expected a Hom before arrow"
@@ -361,6 +378,11 @@ private def emit (env : Core.Declarations) (key : List StaticIndex) (locals : Ar
     let v ← emit env key locals value
     let s ← fresh
     return .letE s v (← emit env key (locals.push ⟨s,v.result⟩) body)
+  | .identity x => do
+    let some (.object category tag) := key[x]? | failure
+    let (_, graph) ← liftM (FiniteSort.selected env.indexed category)
+    let arrow ← liftM graph.identity[[tag]]?
+    return .finiteTag (.hom category tag tag) arrow
   | .component i x mul => do
     let some (.monad owner) := key[i]? | failure
     let (fields,m) ← liftM (FiniteSort.monad? env.indexed owner)

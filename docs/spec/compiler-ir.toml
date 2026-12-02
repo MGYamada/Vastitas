@@ -1472,13 +1472,15 @@ status = "tested"
 evidence = [
   "tests/finite_binders.rs::inferred_and_explicit_indices_select_the_same_nominal_specialization",
   "tests/finite_binders.rs::symbolic_composition_preserves_noncommuting_order",
+  "tests/finite_binders.rs::category_identity_uses_the_named_object_and_opposite_owner",
+  "tests/finite_monads.rs::opposite_monad_uses_reversed_hom_endpoints",
   "tests/finite_binders.rs::an_unused_template_is_checked_without_any_inhabited_model",
   "tests/finite_binders.rs::unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_file",
   "tests/finite_binders.rs::changing_a_finite_function_result_changes_its_ssa_operand_and_revision",
   "tests/finite_binders.rs::inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints",
   "tests/finite_lookup.rs::standard_category_composes_an_applications_noncommuting_arrows",
 ]
-note = "A category schema and its objects can index an ordinary named function over Hom and Bool. The checked Lean backend executes noncommuting composition, and the receipt binds each specialized symbol to its model and endpoints."
+note = "A category schema and its objects can index an ordinary named function over Hom and Bool. The checked Lean backend executes noncommuting composition, and the receipt binds each specialized symbol to its model and endpoints. Identity selects the table row for its static object. Direct and opposite owners remain distinct, including when a Monad selects the opposite."
 
 [property."compiler-ir.finite-binders".claim.monad-functions]
 status = "tested"
@@ -1495,11 +1497,12 @@ status = "proved-oracle"
 evidence = [
   "VastitasOracle.FiniteFunctions.instantiate_sound",
   "VastitasOracle.FiniteFunctions.realize_hom_iff",
+  "VastitasOracle.FiniteFunctions.instantiate_identity",
   "VastitasOracle.FiniteFunctions.wire_finite_specialization",
   "VastitasOracle.FiniteFunctions.eval_instantiated_compose",
 ]
 premises = ["The symbolic template instantiates under its nominal key, or the specialization is present in the finite part of the prepared pure program of an accepted protocol 10 request."]
-note = "Successful specialization yields the concrete signature and typed Core body under this key. Each realized Hom recovers both endpoints and the same nominal model from its static slots. The wire theorem binds each finite entry to its exact owner, substitution and typed function in the all-body audit. For a template with the typed body of the public compose function and a checked projection, the Core evaluator returns the mathematical composite on every pair in the two Hom fibers."
+note = "Successful specialization yields the concrete signature and typed Core body under this key. Each realized Hom recovers both endpoints and the same nominal model from its static slots. An instantiated identity is the selected table row in the Hom fiber from the static object to itself. The wire theorem binds each finite entry to its exact owner, substitution and typed function in the all-body audit. For a template with the typed body of the public compose function and a checked projection, the Core evaluator returns the mathematical composite on every pair in the two Hom fibers."
 
 [property."compiler-ir.stage-validation"]
 title = "Every transformation checks an untrusted witness"

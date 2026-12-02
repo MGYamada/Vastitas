@@ -1104,12 +1104,14 @@ Claims:
   - Evidence:
     - `inferred_and_explicit_indices_select_the_same_nominal_specialization` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
     - `symbolic_composition_preserves_noncommuting_order` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `category_identity_uses_the_named_object_and_opposite_owner` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `an_unused_template_is_checked_without_any_inhabited_model` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
     - `unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_file` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
     - `changing_a_finite_function_result_changes_its_ssa_operand_and_revision` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
     - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
     - `standard_category_composes_an_applications_noncommuting_arrows` in [`tests/finite_lookup.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_lookup.rs)
-  - Note: A category schema and its objects can index an ordinary named function over Hom and Bool. The checked Lean backend executes noncommuting composition, and the receipt binds each specialized symbol to its model and endpoints.
+  - Note: A category schema and its objects can index an ordinary named function over Hom and Bool. The checked Lean backend executes noncommuting composition, and the receipt binds each specialized symbol to its model and endpoints. Identity selects the table row for its static object. Direct and opposite owners remain distinct, including when a Monad selects the opposite.
 - `monad-functions`: [Tested](../specifications.md#tested)
   - Evidence:
     - `closure_kleisli_operations_bind_to_the_selected_revision` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
@@ -1119,10 +1121,10 @@ Claims:
   - Note: Ordinary functions specialize on the exact nominal Monad. Each object in the key retains its category. A public instance selects private fields of its defining package, a private instance fails visibility checks, and changing a Monad in the returned revision prevents replay.
 - `typed-substitution`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
-    - [`VastitasOracle.FiniteFunctions`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteFunctions.lean): `VastitasOracle.FiniteFunctions.instantiate_sound`, `VastitasOracle.FiniteFunctions.realize_hom_iff`, `VastitasOracle.FiniteFunctions.wire_finite_specialization`, `VastitasOracle.FiniteFunctions.eval_instantiated_compose`
+    - [`VastitasOracle.FiniteFunctions`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteFunctions.lean): `VastitasOracle.FiniteFunctions.instantiate_sound`, `VastitasOracle.FiniteFunctions.realize_hom_iff`, `VastitasOracle.FiniteFunctions.instantiate_identity`, `VastitasOracle.FiniteFunctions.wire_finite_specialization`, `VastitasOracle.FiniteFunctions.eval_instantiated_compose`
   - Premises:
     - The symbolic template instantiates under its nominal key, or the specialization is present in the finite part of the prepared pure program of an accepted protocol 10 request.
-  - Note: Successful specialization yields the concrete signature and typed Core body under this key. Each realized Hom recovers both endpoints and the same nominal model from its static slots. The wire theorem binds each finite entry to its exact owner, substitution and typed function in the all-body audit. For a template with the typed body of the public compose function and a checked projection, the Core evaluator returns the mathematical composite on every pair in the two Hom fibers.
+  - Note: Successful specialization yields the concrete signature and typed Core body under this key. Each realized Hom recovers both endpoints and the same nominal model from its static slots. An instantiated identity is the selected table row in the Hom fiber from the static object to itself. The wire theorem binds each finite entry to its exact owner, substitution and typed function in the all-body audit. For a template with the typed body of the public compose function and a checked projection, the Core evaluator returns the mathematical composite on every pair in the two Hom fibers.
 
 <a id="compiler-ir.stage-validation"></a>
 

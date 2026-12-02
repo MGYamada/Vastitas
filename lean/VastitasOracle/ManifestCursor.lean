@@ -189,6 +189,18 @@ theorem doneStep {text : String} {n : Nat} {s t : Cursor} {p q : String.Pos.Raw}
   simp [Cursor.scan, Cursor.scanWith, step]
 
 /-- The initial position, each transition and the final document refer to the same physical text. -/
+theorem readMetadataFields {text : String} {n : Nat} {p q : String.Pos.Raw} {final : Cursor} {metadata : Metadata}
+    (start : Cursor.start? text = some p)
+    (budget : text.utf8ByteSize + 2 = n)
+    (scan : Cursor.scan text n {} p = some (final, q))
+    (finish : (Cursor.document? text final q).map (·.metadata) = some metadata) :
+    read? text = some metadata := by
+  unfold read? readDocument?
+  rw [start]
+  change (Option.bind (Cursor.scan text (text.utf8ByteSize + 2) {} p) _).map _ = _
+  rw [budget, scan]
+  exact finish
+
 theorem readMetadata {text : String} {n : Nat} {p q : String.Pos.Raw} {final : Cursor} {doc : Document}
     (start : Cursor.start? text = some p)
     (budget : text.utf8ByteSize + 2 = n)

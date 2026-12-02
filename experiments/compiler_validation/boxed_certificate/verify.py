@@ -872,10 +872,9 @@ def verify(args, work, report):
     sources = read_sources(revision["input"], source, None if args.manifest_path else [source.name, *libraries])
     report["physical_inputs"] = len(sources.files)
     check_program = getattr(args, "require_source_program", False)
-    manifest_paths = {os.fsencode(owner) for owner, _, _, _ in sources.graph.packages} if args.manifest_path else set()
+    package_paths = [os.fsencode(owner) for owner, _, _, _ in sources.graph.packages] if args.manifest_path else []
+    manifest_paths = set(package_paths)
     if check_program:
-        if args.manifest_path:
-            require(len(manifest_paths) == 1, "public source proof requires a single package manifest")
         for path, _, text in sources.files:
             require(path in manifest_paths or all(word not in text for word in source_program.TRIGGERS),
                     "public source proof requires text without the resource and indexed triggers")
@@ -918,7 +917,7 @@ def verify(args, work, report):
                 trace = work / f"manifest{index}.jsonl"
                 phase(f"manifesttrace{index}", [*lean, "--run", HERE / "ManifestTrace.lean", physical], trace)
                 traces[path] = trace
-        for name, body in source_program.program_modules(sources.files, module, traces):
+        for name, body in source_program.program_modules(sources.files, module, traces, package_paths):
             (work / (name + ".lean")).write_text(body)
             phase(name.lower(), [*lean, "-DwarningAsError=true", "-o", name + ".olean", name + ".lean"])
         module = "SourceProgram"

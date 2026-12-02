@@ -95,4 +95,44 @@ theorem foundText {layout : Layout} {owner : String} {n size : Nat} {file : File
   rw [path]
   simp [guard, pure]
 
+/-- Every manifest selected by the proposed index either occurs at the indicated row
+of the prefix, or its path has not occurred in the prefix. -/
+def Covers (fs : Array File) (index : String → Option Nat) : Prop :=
+  ∀ owner row, index owner = some row →
+    selected fs owner = (some row, fs.size) ∨
+    (selected fs owner = (none, fs.size) ∧ ∀ file ∈ fs, String.fromUTF8? file.path ≠ some owner)
+
+theorem coversEmpty (index : String → Option Nat) : Covers #[] index := by
+  intro owner row found
+  exact Or.inr ⟨rfl, by simp⟩
+
+/-- One lookup of the physical path checks this row for all package owners. -/
+theorem coversPush {fs : Array File} {file : File} {index : String → Option Nat}
+    (before : Covers fs index)
+    (atRow : (String.fromUTF8? file.path).bind index = none ∨
+      (String.fromUTF8? file.path).bind index = some fs.size) : Covers (fs.push file) index := by
+  intro owner row indexed
+  have step : selected (fs.push file) owner = visit owner (selected fs owner) file := by
+    simp [selected]
+  rw [step, Array.size_push]
+  by_cases same : String.fromUTF8? file.path = some owner
+  · simp only [same, Option.bind_some, indexed, reduceCtorEq, Option.some.injEq, false_or] at atRow
+    rcases before owner row indexed with found | ⟨found, _⟩ <;>
+      exact Or.inl (by simp [visit, found, same, atRow])
+  · rcases before owner row indexed with found | ⟨missing, absent⟩
+    · exact Or.inl (by simp [visit, same, found])
+    · refine Or.inr ⟨by simp [visit, same, missing], ?_⟩
+      intro f member
+      rcases Array.mem_push.mp member with old | rfl
+      · exact absent f old
+      · exact same
+
+theorem coveredText {layout : Layout} {index : String → Option Nat} {owner : String}
+    {n : Nat} {file : File} (rows : Covers layout.files index) (indexed : index owner = some n)
+    (row : layout.files[n]? = some file) (path : file.path = owner.toUTF8) :
+    (manifestFile? layout (physicalFileIndex layout) owner).map (·.text) = some file.text := by
+  rcases rows owner n indexed with found | ⟨_, absent⟩
+  · exact foundText found row path
+  · exact False.elim (absent file (Array.mem_of_getElem? row) (path ▸ fromPath owner))
+
 end VastitasOracle.ManifestIndex

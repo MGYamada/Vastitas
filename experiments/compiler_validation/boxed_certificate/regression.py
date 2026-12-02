@@ -403,7 +403,7 @@ def dependency_files(work, main, helper, metadata):
 
 def check_file_sample(work, check, metric, size, count, reference, *, inspect_official=None):
     label = f"{metric}-{size}"
-    official, _ = check(label, "official")
+    official, _ = check(label, "official", keep_authority=inspect_official is not None)
     generated = work / label
     if inspect_official is not None:
         inspect_official(generated)
@@ -490,11 +490,29 @@ def check_package_depths(work, args, check, depths):
     reference = subprocess.check_output([*command, "--llvm-preview", *target], cwd=work, timeout=args.timeout)
     for depth in depths:
         write_package_chain(work, depth)
-        inspect = None
-        if depth == depths[-1] and depth > source_decode.INLINE_PACKAGES:
-            inspect = lambda directory: check_empty_package_substitutions(directory, args)
+        leaf = work / "leaf" / "Vastitas.toml"
+        if args.require_source_program:
+            leaf.write_bytes(b"# resource indexed\n" + leaf.read_bytes())
+
+        def inspect(directory):
+            if depth == depths[-1] and depth > source_decode.INLINE_PACKAGES:
+                check_empty_package_substitutions(directory, args)
+            if depth == depths[0] and args.require_source_program:
+                check_manifest_graph_controls(directory, args)
+                original = leaf.read_bytes()
+                try:
+                    leaf.write_bytes(original + b"# changed dependency manifest\n")
+                    stale, _ = check("stale-public-dependency", "fast", candidate=directory / "sealed.ndjson",
+                                     rejection="declaration environment differs")
+                    require(stale["llvm_sha256"] == verify.official.digest(reference),
+                            "editing a dependency comment changed the LLVM bytes")
+                finally:
+                    leaf.write_bytes(original)
+
+        controls = (depth == depths[-1] and depth > source_decode.INLINE_PACKAGES
+                    or depth == depths[0] and args.require_source_program)
         result = check_file_sample(work, check, "package-depth", depth, 2 * depth, reference,
-                                   inspect_official=inspect)
+                                   inspect_official=inspect if controls else None)
         require(result == "42", "expected the result of the shared leaf's helper")
     if depths[-1] == PACKAGE_NESTING:
         write_package_chain(work, PACKAGE_NESTING + 1)
@@ -504,6 +522,36 @@ def check_package_depths(work, args, check, depths):
                 f"E_LIMIT: package dependency nesting exceeds {PACKAGE_NESTING}".encode() in result.stderr,
                 "a too-deep path to an already loaded dependency must fail before publishing proof input")
         print("shared dependency nesting limit enforced", flush=True)
+
+
+def check_manifest_graph_controls(directory, args):
+    body = """import SourceProgram
+open VastitasProof VastitasOracle.CertificatePublicSource
+example : ManifestLookup.byPath Source.packageResult0.val.id.source =
+    ManifestLookup.byPath Source.packageResult1.val.id.source := by with_unfolding_all rfl
+example : MetadataMatches sources Source.packageResult0.val := metadata1
+"""
+    reject_lean_control(directory, args, "WrongManifest.lean", body, "substituted package manifest",
+                        "WrongManifest.lean:4:", "WrongManifest.lean:5:")
+    for trace in sorted(directory.glob("manifest[0-9]*.jsonl")):
+        with trace.open() as stream:
+            start = json.loads(next(stream))
+            for step, line in enumerate(stream, 1):
+                row = json.loads(line)
+                dependency = row.get("cursor", {}).get("dependency")
+                if dependency is not None and dependency[1] is not None:
+                    namespace = "Manifest" + trace.stem.removeprefix("manifest")
+                    body = f"""import SourceProgram
+open VastitasKernel.ManifestMetadata VastitasProof.{namespace}
+def dropped : Cursor := {{s{step} with decls := {{}}}}
+example : Cursor.step physical s{step-1} ⟨{start}⟩ = some (.yield dropped, ⟨{row["stop"]}⟩) := by
+  rw [step{step}]; rfl
+"""
+                    reject_lean_control(directory, args, "DroppedDependency.lean", body,
+                                        "manifest step that drops a dependency", "DroppedDependency.lean:5:", "rfl")
+                    return
+                start = row["stop"]
+    raise ValueError("missing dependency cursor transition")
 
 
 def check_empty_package_substitutions(directory, args):
@@ -1131,13 +1179,14 @@ if __name__ == "__main__":
     parser.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="wall time limit per worker")
     verify.add_memory_argument(parser)
     parser.add_argument("--require-source-program", action="store_true",
-                        help="also check the public decoder for each file in a flat or single-package entry run")
+                        help="also check the public decoder for each physical file and package in a file or dependency scale run")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("positive timeout required")
     if args.require_source_program and not (args.file_counts or args.library_bytes or args.entry_bytes
-                                            or args.source_program_bytes or args.aggregate_bytes or args.package_entry_bytes):
-        parser.error("--require-source-program requires a flat file or byte scale or --package-entry-bytes")
+                                            or args.source_program_bytes or args.aggregate_bytes or args.package_entry_bytes
+                                            or args.dependency_file_bytes or args.package_depths):
+        parser.error("--require-source-program requires a file, byte or package depth scale")
     if args.with_entry_comment and not args.file_counts:
         parser.error("--with-entry-comment requires --file-counts")
     if args.file_counts and (args.file_counts != sorted(set(args.file_counts)) or

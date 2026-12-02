@@ -29,15 +29,20 @@ public decoder's manifest and exact-source tests on the recovered program.
 Source type checking, authority and lowering still use the public emitter's
 separate publication witness. [Public decoder proof](../../../lean/VastitasOracle/CertificatePublicSource.lean)
 
-A single file-backed package can use the same source proof with
-`--manifest-path` and `--require-source-program`. The manifest must contain
-only package fields, and each source file must pass the text check. Lean
-checks that the physical manifest path belongs to the decoded package.
-The proof tracks the package path through each row of the physical file index.
+File-backed packages and their local dependencies use the same source proof
+with `--manifest-path` and `--require-source-program`. Each source file must
+pass the text check. A manifest may contain a scan trigger. Lean establishes
+that the decoded program names that physical file as a package manifest.
+A balanced lookup table proposes one row per package path. The proof checks
+the proposal against every physical file, then uses the public file index to
+select each package's own manifest.
 The native TOML reader proposes UTF-8 byte positions and field values.
 Lean checks every transition, the resulting document, and the name, version
-and edition read by the public wire decoder. Each proof module covers up to
-eight transitions. Later transitions refer to the previously checked values.
+and edition read by the public wire decoder. A transition can change tables
+along one dotted or inline key. The trace proposes those insertions in order
+and retains the byte spans of dependency aliases, paths and geometry fields.
+Each proof module covers up to eight transitions. Later transitions refer
+to the earlier tables and field values.
 For manifests above 1,024 characters the generator divides the physical
 text into leaves of up to 128 characters. Lean checks each leaf's UTF-8
 width and uses the widths of left subtrees to locate the leaf for a byte

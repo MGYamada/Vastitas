@@ -276,7 +276,7 @@ document = ""
 [row.dimension.performance]
 state = "partial"
 claims = ["compiler-ir.performance@measurement", "compiler-ir.performance@s3-lookup"]
-note = "For 4,194,304 S3 pairs on Apple M5, the prepared LLVM/C median time ratio fell from 11.76 with a switch to 1.59 with a guarded array. LLVM's default machine code generation level brought it to 0.98 on the same array. The corresponding full batch ratios were 4.31, 1.13 and 1.00. Linux timing and the other category operations remain open."
+note = "For 4,194,304 S3 pairs on Apple M5, the prepared LLVM/C median time ratio fell from 11.76 with a switch to 1.59 with a guarded array. LLVM's default machine code generation level brought it to 0.98 on the same array. The corresponding full batch ratios were 4.31, 1.13 and 1.00. At the same size the hosted Linux x86-64 run gave 1.02 prepared and 0.99 for the full batch. The hosted macOS arm64 run gave 1.46 and 0.93. Other category operations remain open. [Two-host S3 qualification](https://github.com/MGYamada/Vastitas/actions/runs/46788817149)"
 document = ""
 
 [row.dimension.vocabulary]

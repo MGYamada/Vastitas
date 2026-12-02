@@ -23,19 +23,22 @@ the physical file layout. The resulting candidate still needs the source checks 
 With `--require-source-program`, the proof also establishes that
 `ResourceSource.Wire.program` accepts the captured wire. Both verifiers check
 this assertion and the execution-to-LLVM assertion in the same export.
-This qualification accepts one flat source file whose physical text contains
-neither `resource` nor `indexed`, including in comments. Lean checks the
+This qualification covers a flat entry and its ordered `--lib` files when
+every physical text is free of `resource` and `indexed`, including in comments. Lean checks the
 public decoder's manifest and exact-source tests on the recovered program.
 Source type checking, authority and lowering still use the public emitter's
 separate publication witness. [Public decoder proof](../../../lean/VastitasOracle/CertificatePublicSource.lean)
 
 The source proof checks the literals in each text chunk and the eight
 characters on each side of an append. This covers occurrences of either word
-that cross the boundary. Long inputs reuse equal chunks and checked joins.
+that cross a boundary within one file. Each ordered file row must supply a
+proof for its own text. Repeated files with equal contents can reuse the
+same proof. Long inputs reuse equal chunks and checked joins.
 For `n` characters above the inline threshold the generator visits at most
 `2 * ceil(n / 128) - 1` nodes, and emits at most 128 nodes per Lean module.
 The opt-in regression rejects a stage-only certificate for the same program
-and checks words split between two chunks. A flat conditional returns
+and checks words split between two chunks. It also checks a library change
+that preserves the emitted LLVM bytes. A flat conditional returns
 `2^128 + 43` and binds all 2,118 LLVM bytes in the same source proof.
 
 On macOS arm64, the four-function entry produced the same 1,830 LLVM bytes
@@ -51,6 +54,21 @@ allocator limit.
 | 1,048,576 | 13,287 | 102,036,199 | 11.0 / 8.8 | 492 / 592 |
 | 16,777,216 | 13,539 | 102,168,248 | 14.2 / 10.7 | 494 / 590 |
 
+For 2, 16, 128 and 129 physical files, both kernels checked a single export
+per case and the same 1,830 LLVM bytes. At 129 files they checked 13,384
+declarations in 102,505,921 bytes. Official replay took 9.7 seconds at
+493 MiB peak RSS. Fast replay took 5.5 seconds at 603 MiB. Changing only
+a library comment invalidated the earlier export.
+
+A second run used the four-function entry, empty libraries and the target
+`aarch64-apple-darwin` with data layout `e-m:o-i64:64-n32:64-S128`.
+At 2,048 files both verifiers checked 23,006 declarations. At the 8,192-file
+limit they checked the same 137,994,293-byte export, 53,822 declarations
+and all 1,677 LLVM bytes. Official replay took 58.3 seconds at 501 MiB peak
+RSS. Fast replay took 49.8 seconds at 417 MiB. At seal time the private
+directories occupied 404,711,483 and 266,706,819 bytes, respectively.
+One extra empty library triggered `E_LIMIT` before the compiler published proof input.
+
 At 16 MiB the sealed run occupied 482,948,223 private bytes in Official and
 380,769,604 in Fast. The loader rejected one additional byte with empty stdout.
 Replacing the repeated comment with seeded hexadecimal text (seed 282)
@@ -59,6 +77,7 @@ verifiers checked a 107,296,343-byte export and the same 1,830 LLVM bytes.
 
 ```sh
 python3 experiments/compiler_validation/boxed_certificate/regression.py --source-program-bytes 4096 65536 1048576 16777216
+python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --file-counts 2 16 128 129
 ```
 
 For a conditional, the certificate checks the typed graph, the chosen edge, the full

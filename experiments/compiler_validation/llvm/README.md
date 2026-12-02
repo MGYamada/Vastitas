@@ -508,6 +508,11 @@ After one warmup pair, 12 samples alternate the order of the two executables.
 Timing uses a monotonic clock inside each process and excludes program startup.
 The 95% bootstrap interval describes variation among pairs in that run.
 
+Include `[measure-s3]` in the body of a PR that triggers LLVM native
+qualification to collect timings on both hosted platforms. Each existing
+native job builds the comparison with the verified SDK's Clang and retains
+`s3-timing.json` in its artifact. The measured ratios carry no CI pass threshold.
+
 On Apple M5, the switch baseline gave prepared LLVM/C time ratios of 2.91, 11.94 and 11.76
 for batches of 64, 8,192 and 4,194,304 pairs. Including each batch's full
 lifecycle gave ratios of 1.79, 4.88 and 4.31. The guarded array gave prepared

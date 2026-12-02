@@ -1304,8 +1304,10 @@ evidence = [
   "tests/finite_monads.rs::two_structures_on_one_endofunctor_select_distinct_units_and_multiplications",
   "tests/finite_monads.rs::a_natural_multiplication_can_fail_the_associativity_diagram",
   "tests/finite_monads.rs::forged_fields_and_stale_revisions_cannot_select_a_different_monad",
+  "tests/finite_monads.rs::opposite_monad_reverses_s3_products_and_preserves_the_category_owner",
+  "tests/finite_monads.rs::opposite_monad_uses_reversed_hom_endpoints",
 ]
-note = "The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions."
+note = "The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions. A Monad on a named opposite reverses noncommuting S3 products and the endpoints of the two-object chain. The original owner and stale revision are rejected."
 
 [property."compiler-ir.finite-models".claim.transformation-monad-equations]
 status = "proved-oracle"

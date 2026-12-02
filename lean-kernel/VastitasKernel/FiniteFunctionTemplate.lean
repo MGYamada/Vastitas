@@ -315,6 +315,12 @@ def checkForwarder (index : Namespace.Indexed) (env : Core.Declarations) (owner 
   unless mask.contains true do Namespace.problem fn.span "E_TYPE" "finite forwarding requires a callable parameter"
   return (mask.reverse, ⟨fn.span,callee⟩, refs)
 
+private def hasObject (env : Environment) (owner : DeclId) (name : String) : Bool :=
+  match lookup env owner with
+  | some (.finiteCategory _ fields) => (FiniteTables.carrier env fields.objects).any (·.contains name)
+  | some (.finiteOpposite ..) => (FiniteSort.selected env owner).any fun (_, g) => g.objects.contains name
+  | _ => false
+
 def validKey (t : FiniteTemplate) (env : Environment) (key : List StaticIndex) : Bool :=
   let bySlot := key.toArray
   t.binders.length == key.length && (t.binders.zip key).all fun
@@ -327,13 +333,9 @@ def validKey (t : FiniteTemplate) (env : Environment) (key : List StaticIndex) :
     | (.monadObject i, .object owner name) => Id.run do
       let some (.monad monad) := bySlot[i]? | return false
       let some (.finiteMonad _ fields) := lookup env monad | return false
-      let some (.finiteCategory _ graph) := lookup env fields.category | return false
-      return fields.category == owner && (FiniteTables.carrier env graph.objects).any (·.contains name)
+      return fields.category == owner && hasObject env owner name
     | (.object c, .object owner name) =>
-      bySlot[c]? == some (.category owner) && match lookup env owner with
-        | some (.finiteCategory _ fields) => (FiniteTables.carrier env fields.objects).any (·.contains name)
-        | some (.finiteOpposite ..) => (FiniteSort.selected env owner).any fun (_, g) => g.objects.contains name
-        | _ => false
+      bySlot[c]? == some (.category owner) && hasObject env owner name
     | _ => false
 
 private abbrev Emit := StateT Nat Option

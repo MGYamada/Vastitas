@@ -176,7 +176,7 @@ open Core.Semantics
 composite for any two arrows of the selected category. Core typing supplies
 the lookup plan for these fibers. -/
 theorem eval_instantiated_compose {t : FiniteTemplate} {p : Source.Program} (checked : Source.CheckedDeclarations p)
-    {model : FiniteHom.Model checked.resolved.declarations.indexed owner}
+    {model : FiniteHom.View checked.resolved.declarations.indexed owner}
     (after : FiniteHom.Hom model y z) (before : FiniteHom.Hom model x y)
     (mod : Core.Module) (environment : mod.declarations = checked.resolved.declarations)
     (params : t.inputs = [.hom 0 2 3, .hom 0 1 2])

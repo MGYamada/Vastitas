@@ -337,7 +337,7 @@ checks and one reason it can reject the source.
 | `Opposite<C>` | `finiteOpposite` names its base. Each link swaps endpoints and reverses composition order. | The base belongs to a different category schema (`E_CATEGORY`). |
 | `finite_functor` and `finite_nat_trans` | `finiteFunctor` binds the source, target and both maps. `finiteNatTrans` binds the two functors and their component table. | A map fails to preserve composition (`E_FUNCTOR`), or a component fails naturality (`E_NAT_TRANS`). |
 | `finite_iso` | `finiteIso` selects both objects and the two arrows in one category. | Only one inverse equation holds (`E_ISO`). |
-| `finite_monad` | `finiteMonad` identifies the category, endofunctor, unit and multiplication. Its category operand must name a `finite_graph` instance. | A named opposite used as the category, or a multiplication with the wrong source functor, is an error (`E_MONAD`). |
+| `finite_monad` | `finiteMonad` identifies the category, endofunctor, unit and multiplication. Its category operand can name a finite graph or an `Opposite` view. | An endofunctor on a different nominal category, or a multiplication with the wrong source functor, is an error (`E_MONAD`). |
 | `finite_kleisli` and `finite_kleisli_triple` | `finiteKleisli` records the view kind, schema and underlying Monad. Both views use its unit and multiplication. | The chosen Monad belongs to a different schema (`E_KLEISLI`). |
 
 The [finite model specification](spec/compiler-ir.md#compiler-ir.finite-models)

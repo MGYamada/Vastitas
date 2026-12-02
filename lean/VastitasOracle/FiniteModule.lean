@@ -309,8 +309,8 @@ selected public category owns the Hom fibers and the base composition. -/
 theorem opposite_lookup_case {p : Source.Program} (checked : Source.CheckedDeclarations p)
     {base owner table : DeclId} {m : FiniteHom.Model checked.resolved.declarations.indexed base}
     (named : lookup checked.resolved.declarations.indexed owner = some (.finiteOpposite m.schema base))
-    {x y z name : String} (g : FiniteCategoryExecution.Opposite.Hom m y z)
-    (f : FiniteCategoryExecution.Opposite.Hom m x y)
+    {x y z name : String} (g : FiniteCategoryExecution.Opposite.Hom m.toView y z)
+    (f : FiniteCategoryExecution.Opposite.Hom m.toView x y)
     (image : TableImage checked.resolved.declarations.indexed
       ⟨table, some owner, [.hom owner y z, .hom owner x y], .hom owner x z⟩ name)
     {digits : List Nat} (input : decodeKey image.plan.domains digits = some [g.tag,f.tag]) :

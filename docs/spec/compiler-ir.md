@@ -991,7 +991,9 @@ Claims:
     - `two_structures_on_one_endofunctor_select_distinct_units_and_multiplications` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `a_natural_multiplication_can_fail_the_associativity_diagram` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `forged_fields_and_stale_revisions_cannot_select_a_different_monad` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-  - Note: The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions.
+    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+    - `opposite_monad_uses_reversed_hom_endpoints` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+  - Note: The public closure Monad executes its unit and multiplication on both objects of the chain. S3 conjugation tests the order of naturality and two structures on the same endofunctor have distinct component maps and revisions. A Monad on a named opposite reverses noncommuting S3 products and the endpoints of the two-object chain. The original owner and stale revision are rejected.
 - `transformation-monad-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.IndexedSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedSource.lean): `VastitasOracle.FiniteNatTrans.checked_transformation`, `VastitasOracle.FiniteMonads.checked_monad`

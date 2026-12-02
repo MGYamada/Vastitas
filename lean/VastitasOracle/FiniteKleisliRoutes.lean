@@ -24,8 +24,7 @@ theorem composition_target {x y z : Obj m}
     (route : FiniteSort.composition? checked.resolved.declarations.indexed fields.category
       (.hom fields.category y.1 z.1) (.hom fields.category x.1 y.1) = some (table,out,rows)) :
     table = c.selected.categoryFields.comp ∧ out = .hom fields.category x.1 z.1 := by
-  have cat := FiniteCategoryExecution.lookup_of_view c.selected.categoryFound
-  simp [FiniteSort.composition?, FiniteSort.selected, cat, c.selected.categoryModel, guard, Option.bind_eq_some_iff] at route
+  simp [FiniteSort.composition?, FiniteCategoryView.selected_eq_view, c.selected.categoryModel, guard, Option.bind_eq_some_iff] at route
   grind
 
 

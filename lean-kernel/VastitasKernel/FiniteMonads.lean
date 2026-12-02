@@ -29,7 +29,7 @@ the exact named target T. The selected sources of eta and mu are separate
 named functors; their maps are compared pointwise to Id and T² below. -/
 def select (read : Read) (schema : DeclId) (s : MonadFields DeclId) : Except Slot Model := do
   unless read schema == some .monadSchema do throw .schema
-  let some (c, graph) := FiniteFunctors.category read s.category | throw .category
+  let some (c, graph) := categoryView read s.category | throw .category
   let some t := FiniteNatTrans.functorFields read s.functor | throw .functor
   unless t.source == s.category && t.target == s.category do throw .functor
   let components (id : DeclId) (slot : Slot) := do

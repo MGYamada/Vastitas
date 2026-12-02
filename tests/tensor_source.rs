@@ -2,6 +2,7 @@ mod common;
 use common::{Scratch, assert_rejected, kernel, success};
 use serde_json::{Value, json};
 use std::process::Command;
+use vastitas::storage::Scalar;
 
 const REAL: &str = include_str!("../examples/packages/numerical/tensor-packing/src/real/mod.vast");
 const COMPLEX: &str =
@@ -203,17 +204,20 @@ fn tensor_source_checks_real_axes_explicit_packing_and_ordered_boundaries() {
             .replace("view2(input_b, bv, bxd)", "view2(input_b, other, bxd)"),
         "E_TENSOR",
     );
-    let already_grouped = |complex| {
-        constant_source(complex, [2, 3, 2, 2]).replace(
+    let already_grouped = |scalar| {
+        constant_source(scalar, [2, 3, 2, 2]).replace(
             "pack3(t, p);",
-            if complex {
+            if scalar == Scalar::ComplexF64 {
                 "fill(packing, complex_bits(0, 4607182418800017408));"
             } else {
                 "fill(packing, f64_bits(4607182418800017408));"
             },
         )
     };
-    let grouped = fixture(&already_grouped(false), &already_grouped(true));
+    let grouped = fixture(
+        &already_grouped(Scalar::F64),
+        &already_grouped(Scalar::ComplexF64),
+    );
     let emission = kernel(captured(&grouped), "emit");
     assert_eq!(emission["ok"], true, "{emission}");
     assert!(
@@ -451,28 +455,25 @@ fn unused_tensors_are_audited_and_do_not_require_numerical_runtime() {
     assert!(!command(&s, "check").output().unwrap().status.success());
 }
 
-fn constant_source(complex: bool, [i, k, j, n]: [usize; 4]) -> String {
-    let profile = if complex {
-        "ComplexSmooth"
-    } else {
-        "RealSmooth"
-    };
-    let scalar = if complex { "F64<CC>" } else { "F64<RR>" };
-    let width = if complex { 16 } else { 8 };
-    let input = if complex {
-        "complex_bits(0, 4607182418800017408)"
-    } else {
-        "f64_bits(4607182418800017408)"
-    };
-    let output = if complex {
-        format!("complex_bits({}, 0)", (-(k as f64)).to_bits())
-    } else {
-        format!("f64_bits({})", (k as f64).to_bits())
-    };
-    let output = if k == 0 && complex {
-        "complex_bits(0, 0)".into()
-    } else {
-        output
+fn constant_source(representation: Scalar, [i, k, j, n]: [usize; 4]) -> String {
+    let negative_sum = if k == 0 { "0".into() } else { format!("-{k}") };
+    let (profile, scalar, width, input, output) = match representation {
+        Scalar::F32 => ("RealSmooth", "F32<RR>", 4, "f32(1)", format!("f32({k})")),
+        Scalar::F64 => ("RealSmooth", "F64<RR>", 8, "f64(1)", format!("f64({k})")),
+        Scalar::ComplexF32 => (
+            "ComplexSmooth",
+            "F32<CC>",
+            8,
+            "complex32(0,1)",
+            format!("complex32({negative_sum},0)"),
+        ),
+        Scalar::ComplexF64 => (
+            "ComplexSmooth",
+            "F64<CC>",
+            16,
+            "complex(0,1)",
+            format!("complex({negative_sum},0)"),
+        ),
     };
     let mut source = format!("pub resource fn product() -> Unit {{
       space u = linear(super::profiles::{profile}, {i}); basis bu = basis(u);
@@ -511,12 +512,50 @@ fn constant_source(complex: bool, [i, k, j, n]: [usize; 4]) -> String {
     source
 }
 
+fn cached_product(representation: Scalar) -> String {
+    let source = constant_source(representation, [2, 3, 2, 2]);
+    let source = common::checked_replace(&source, "pack3(t, p);", "cache saved = pack3(t, p);");
+    common::checked_replace(
+        &source,
+        "contract3(packed, b, c, NativeFast);",
+        "contract3_cached(saved, packed, b, c, NativeFast); contract3_cached(saved, packed, b, c, NativeFast);",
+    )
+}
+
+#[test]
+fn cached_tensor_operands_keep_their_coefficient_and_component_width() {
+    for (real, complex) in [
+        (Scalar::F32, Scalar::ComplexF32),
+        (Scalar::F64, Scalar::ComplexF64),
+    ] {
+        let s = fixture(&cached_product(real), &cached_product(complex));
+        success(&command(&s, "check").output().unwrap());
+    }
+    let real32 = cached_product(Scalar::F32);
+    rejection(
+        &common::checked_replace(&real32, "scratch: F32<RR>", "scratch: F64<RR>"),
+        "E_RESOURCE_PACK",
+    );
+    let right64 = common::checked_replace(&real32, "right: F32<RR>", "right: F64<RR>");
+    let right64 = common::checked_replace(&right64, "fill(init_b, f32(1))", "fill(init_b, f64(1))");
+    rejection(&right64, "E_RESOURCE_GEMM");
+    let real64 = cached_product(Scalar::F64);
+    rejection(
+        &common::checked_replace(&real64, "scratch: F64<RR>", "scratch: F32<CC>"),
+        "E_TENSOR",
+    );
+}
+
 #[test]
 #[ignore = "requires explicit pinned OpenBLAS prefix; numerical CI runs this test"]
 fn tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes() {
     let options = common::numerical_build_options(None);
     let mut cases = vec![
         (REAL.to_owned(), COMPLEX.to_owned()),
+        (
+            cached_product(Scalar::F32),
+            cached_product(Scalar::ComplexF32),
+        ),
         (
             common::binary32_fixture(&through_calls(REAL, false)).replace("layout(8,", "layout(4,"),
             common::binary32_fixture(&through_calls(COMPLEX, true))
@@ -525,11 +564,11 @@ fn tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axe
         (through_calls(REAL, false), through_calls(COMPLEX, true)),
     ];
     cases.push((
-        constant_source(false, [2, 3, 2, 2]).replace(
+        constant_source(Scalar::F64, [2, 3, 2, 2]).replace(
             "pack3(t, p);",
             "fill(packing, f64_bits(4607182418800017408));",
         ),
-        constant_source(true, [2, 3, 2, 2]).replace(
+        constant_source(Scalar::ComplexF64, [2, 3, 2, 2]).replace(
             "pack3(t, p);",
             "fill(packing, complex_bits(0, 4607182418800017408));",
         ),
@@ -550,8 +589,8 @@ fn tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axe
         [1, 1, 1, 1],
     ] {
         cases.push((
-            constant_source(false, dimensions),
-            constant_source(true, dimensions),
+            constant_source(Scalar::F64, dimensions),
+            constant_source(Scalar::ComplexF64, dimensions),
         ));
     }
     for (real, complex) in cases {

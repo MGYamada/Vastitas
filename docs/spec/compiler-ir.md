@@ -711,7 +711,7 @@ Claims:
 The four admitted representations are F32&lt;RR&gt;, F64&lt;RR&gt;, F32&lt;CC&gt; and F64&lt;CC&gt;. Each value is a resource-layer buffer with an explicit representation, component width, component count, element byte size and realization identity. Allocation, literals, maps, vectors, tensors, packing, receipts and ABI arguments retain that identity; the coefficient alone does not choose a precision. Accepted pure Core gains no floating scalar, heterogeneous product or sum for this feature. Float and SafeFloat laws are Lean reference-model statements. A public Float Monad instance, executable SafeFloat, its lift and Result-based safediv wait for the separately admitted ADT profile. F64-first is an implementation order, not permission to omit either F32 representation.
 
 - Example: A real F32 buffer cannot be used as a real F64 buffer even when the mathematical base and dimension match.
-- Not executed: Four-representation source, storage and ABI support is pending.
+- Not executed: The public checker and native storage tests cover all four physical representations. Full realization and profile correspondence is pending.
 
 Claims:
 
@@ -915,23 +915,24 @@ Claims:
   - Evidence:
     - `public_maps_check_domain_and_precision_before_emitting_gemm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
     - `rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
+    - `cached_tensor_operands_keep_their_coefficient_and_component_width` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
     - `tensor_column_contraction_requires_the_selected_dual_and_surviving_basis` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
   - Note: Public resource functions construct maps and rank-one tensor columns from live allocations. Replaying a wire request with a different precision or coefficient domain fails before emission. Matrix-column contraction checks the dual basis on the contracted axis and the basis of the surviving port.
 - `coordinate-storage`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
-    - [`VastitasOracle.TensorNumerical`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/TensorNumerical.lean): `VastitasOracle.TensorNumerical.checked_column`
+    - [`VastitasOracle.TensorNumerical`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/TensorNumerical.lean): `VastitasOracle.TensorNumerical.checked_column`, `VastitasOracle.TensorNumerical.packing_representation`, `VastitasOracle.TensorNumerical.contraction_representation`
     - [`VastitasOracle.StorageNumerical`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageNumerical.lean): `VastitasOracle.StorageNumerical.product_representation`
     - [`VastitasOracle.TensorContraction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/TensorContraction.lean): `VastitasOracle.TensorContraction.matrix_column_reference`
   - Premises:
-    - The checker returned a CheckedView on a singleton axis, a CheckedProduct on three map views, or a CheckedSingle joining axis 1 of a matrix to axis 0 of a column.
-  - Note: A rank-one tensor shares its named basis, precision and live column loan with a vector, with coordinate i at (i, 0). All three maps in an accepted product have the scalar of the actual left allocation selected by checked GEMM. For a matrix-column join, the surviving basis indexes the initialized output. The GEMM reference at each row is the ordered dot product over the contracted axis, including dimension zero.
+    - The checker returned a CheckedView on a singleton axis, a CheckedProduct on three map views, a CheckedSingle joining a matrix to a column, a CheckedPack or a CheckedContraction.
+  - Note: A rank-one tensor shares its named basis, precision and live column loan with a vector, with coordinate i at (i, 0). All three maps in an accepted product have the physical scalar selected by checked GEMM. Rank-three packing preserves the scalar of its two allocations and the precision of both tensor views. Each tensor contraction port has the coefficient domain and component precision of the GEMM input. For a matrix-column join, the surviving basis indexes the initialized output. The GEMM reference at each row is the ordered dot product over the contracted axis, including dimension zero.
 - `storage-native`: [Tested](../specifications.md#tested)
   - Evidence:
     - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
     - `runtime_native_executes_caller_shapes_padding_empty_axes_and_preflight_failure` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
     - `tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
     - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
-  - Note: The public Lean/C build executes static maps, caller-supplied shapes and tensor products at both precisions in both domains. A separate complex binary32 matrix-column product exercises a single surviving port.
+  - Note: The public Lean/C build executes static maps, caller-supplied shapes and tensor products at both precisions in both domains. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port.
 
 <a id="compiler-ir.finite-models"></a>
 

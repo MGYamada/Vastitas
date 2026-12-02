@@ -97,6 +97,47 @@ theorem packing_initializes_actual_bytes {env numerical resources values source 
     simpa [View.Initialized, found] using checked.outputInitialized
   exact StorageRegions.initialization_bytes initialized inside
 
+/-- A successful packing reads and writes the same physical representation.
+The axes retain their coefficient domain and the two views retain the same
+component precision, including when two representations have the same width. -/
+theorem packing_representation {env numerical resources values source target}
+    (checked : CheckedPack env numerical resources values source target) :
+    ∃ input output : Allocation,
+      resources.allocation? checked.input.loan.allocation = some input ∧
+      resources.allocation? checked.output.loan.allocation = some output ∧
+      input.scalar = output.scalar ∧ checked.input.precision = checked.output.precision := by
+  obtain ⟨basis, tail, axes⟩ : ∃ b bs, checked.input.axes = b :: bs := by
+    cases h : checked.input.axes with
+    | nil => have := checked.rank; simp [h] at this
+    | cons b bs => exact ⟨b, bs, rfl⟩
+  have src := checked.inputLive
+  have dst := checked.outputLive
+  have s := src.2.2.1
+  have t := dst.2.2.1
+  cases ha : resources.allocation? checked.input.loan.allocation with
+  | none => simp [axes, ha] at s
+  | some a =>
+    cases hb : resources.allocation? checked.output.loan.allocation with
+    | none => simp [checked.axes, axes, hb] at t
+    | some b =>
+      simp only [ha, axes, List.head?_cons, Option.map_some, Option.some.injEq] at s
+      simp only [hb, checked.axes, axes, List.head?_cons, Option.map_some, Option.some.injEq] at t
+      have same : a.scalar = b.scalar := by
+        apply Classical.byContradiction
+        intro different
+        have unequal (x y : Scalar) : x ≠ y → (x != y) = true := by
+          cases x <;> cases y <;> decide
+        have rejected : executeAction resources (packAction checked.input checked.output) ≠ .ok checked.after := by
+          cases hr : checked.input.loan.access.reads <;> cases hw : checked.output.loan.access.writes <;>
+            simp [packAction, executeAction, usable, src.1, dst.1, src.2.1, dst.2.1, ha, hb,
+              hr, hw, unequal _ _ different, bind, Except.bind, pure, Except.pure] <;>
+              intro impossible <;> cases impossible
+        exact rejected (checkAction_eq_ok.mp checked.accepted).2.1
+      refine ⟨a, b, rfl, rfl, same, ?_⟩
+      have precision (p : Precision) (c : Indexed.CoefficientKind) : Precision.ofScalar (p.scalar c) = p := by
+        cases p <;> cases c <;> rfl
+      simpa only [precision] using congrArg Precision.ofScalar (s.symm.trans (same.trans t))
+
 /-- The packing coordinate reference follows the exact native descriptor's
 row grouping. The accepted coordinate theorem above relates it to actual loans. -/
 def packedReference (input : Nat → Nat → Nat → α) (extent row column : Nat) : α :=
@@ -159,6 +200,35 @@ theorem contraction_gemm_operands {env numerical resources values leftName right
     simp [foundLeft, Layout.logicalRows, Layout.logicalColumns, leftLive.2.2.2.1,
       leftLive.2.2.2.2.1, leftLive.2.2.2.2.2, View.rows, View.columns, View.extent,
       checked.grouping.1, packed]
+
+/-- All three tensor ports have the coefficient domain and component precision
+of the physical scalar that the GEMM preflight selects. -/
+theorem contraction_representation {env numerical resources values leftName rightName outputName policy}
+    (checked : CheckedContraction env numerical resources values leftName rightName outputName policy) :
+    ∀ view ∈ [checked.left, checked.right, checked.output],
+      view.axes.head?.map (fun basis => view.precision.scalar basis.space.coefficient) =
+        some checked.storage.operands.leftAllocation.scalar := by
+  obtain ⟨left, right, output, _, _⟩ := contraction_gemm_operands checked
+  have valid := checked.storage.valid
+  simp only [GemmOperands.valid, Bool.and_eq_true, decide_eq_true_eq, left, right, output] at valid
+  repeat rcases valid with ⟨valid, _h⟩
+  have scalarEq (x y : Scalar) : (x == y) = true → x = y := by cases x <;> cases y <;> decide
+  have rightScalar : checked.storage.operands.leftAllocation.scalar = checked.storage.operands.rightAllocation.scalar :=
+    scalarEq _ _ (by assumption)
+  have outputScalar : checked.storage.operands.leftAllocation.scalar = checked.storage.operands.outputAllocation.scalar :=
+    scalarEq _ _ (by assumption)
+  have found (view : View) (a : Allocation) (live : view.Live resources)
+      (atLoan : resources.allocation? view.loan.allocation = some a) :
+      view.axes.head?.map (fun b => view.precision.scalar b.space.coefficient) = some a.scalar := by
+    simpa only [atLoan, Option.map_some] using live.2.2.1.symm
+  intro view member
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl
+  · exact found _ _ checked.leftLive (by assumption)
+  · rw [rightScalar]
+    exact found _ _ checked.rightLive (by assumption)
+  · rw [outputScalar]
+    exact found _ _ checked.outputLive (by assumption)
 
 /-- Oracle-local reference model with no kernel or native counterpart: the
 theorems compare accepted coordinates against it, and it does not claim to be

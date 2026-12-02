@@ -41,11 +41,12 @@ def witness(name, result_type, expression):
   exact ⟨_, decoded⟩"""
 
 
-def empty_package_value(package):
-    """A concrete decoder result for modules containing only their envelope."""
+def empty_package_witness(package):
+    """Return a typed value and its decoder equation for packages containing only module envelopes."""
     if "geometry_compat" in package:
         return None
     modules = []
+    equation = "by with_unfolding_all rfl"
     for m in package["modules"]:
         if any(value != [] for key, value in m.items() if key not in {"path", "public", "span"}):
             return None
@@ -53,6 +54,12 @@ def empty_package_value(package):
         if type(m["public"]) is not bool or any(type(n) is not int or n < 0 for n in positions):
             return None
         span = "⟨" + ", ".join(map(str, positions)) + "⟩"
+        if (len(package["modules"]) == 1 and m["public"] and m["path"] == []
+                and set(m) == {"functions", "generics", "imports", "methods", "path", "public", "span"}):
+            location = official.json_term(m["span"])
+            equation = (f"VastitasOracle.CertificateEmptyModule.package (location := {location}) "
+                        f"(position := {span}) (by with_unfolding_all rfl) (by with_unfolding_all rfl) "
+                        "(by with_unfolding_all rfl)")
         path = ", ".join(map(official.lean_string, m["path"]))
         envelope = (f"{{path := [{path}], isPublic := {str(m['public']).lower()}, span := {span}, "
                     "imports := [], functions := [], generics := [], methods := []}")
@@ -60,7 +67,7 @@ def empty_package_value(package):
     identity = ", ".join(official.lean_string(package[k]) for k in ("source", "name", "version"))
     deps = ", ".join(f"⟨{official.lean_string(d['alias'])}, {official.lean_string(d['target'])}⟩"
                      for d in package["dependencies"])
-    return f"{{id := ⟨{identity}⟩, dependencies := [{deps}], modules := [{', '.join(modules)}]}}"
+    return f"{{id := ⟨{identity}⟩, dependencies := [{deps}], modules := [{', '.join(modules)}]}}", equation
 
 
 def observed_function_row(label, item):
@@ -113,11 +120,12 @@ def package_modules(index, package, *, manifest_identities=False):
     name, row, result = f"SourcePackage{index}", f"packageRow{index}", f"packageResult{index}"
 
     def package_source(imports, attributes, wire):
-        value = empty_package_value(package) if manifest_identities and count == 0 else None
-        if value is not None:
+        empty = empty_package_witness(package) if manifest_identities and count == 0 else None
+        if empty is not None:
+            value, equation = empty
             decoded = (f"def packageValue{index} : Package := {value}\n"
                        f"def {result} : {{p : Package // Wire.package {row} = .ok p}} := "
-                       f"⟨packageValue{index}, by with_unfolding_all rfl⟩")
+                       f"⟨packageValue{index}, {equation}⟩")
         else:
             decoded = witness(result, "Package", f"Wire.package {row}")
             if manifest_identities:

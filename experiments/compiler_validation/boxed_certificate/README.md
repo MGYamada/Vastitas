@@ -12,8 +12,9 @@ the pure body it returns. The next worker assembles the body and annotations
 in wire order. The inputs suite uses eight helpers followed by an entry with
 two observations. Lean checks both labels and statement positions in the
 returned package and rejects a malformed final label.
-Two further workers check reserved package identities and resolve operator names
-on that same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
+For inputs with more than three packages, each package worker checks its reserved identities.
+Two further workers assemble the identity checks and resolve operator names on
+the same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
 every package and method body, against the complete request. A separate proof checks
 the physical file layout. The resulting candidate still needs the source checks in
 `Wire.exactSources` for the public program decoder to return it.
@@ -240,7 +241,7 @@ respectively under the 1,536 MiB Lean allocation limit. At sealing the
 private files occupied 454,532,566 and 412,571,548 bytes. The physical
 source reader compares the original file contents in slices of at most
 64 KiB of UTF-8. An additional one-byte file exceeds the aggregate limit.
-High-entropy text and large dependency graphs still need qualification.
+The aggregate byte limit for high-entropy text remains open.
 
 ```sh
 python3 experiments/compiler_validation/boxed_certificate/regression.py --aggregate-bytes 65536 16777216 67108864
@@ -327,6 +328,38 @@ header proof. The layout checker uses a balanced manifest set with logarithmic l
 `P`. Each comparison checks the UTF-8 length first, then inspects at most the full label
 on a tie. The measurements at the file-count limit use short flat libraries.
 The source-byte limit and large manifest graphs have separate costs.
+
+The dependency-depth sweep calls a helper in a shared leaf package. The root
+loads that leaf directly and also reaches it through a chain of manifests.
+Each package contributes its manifest and one source file. On macOS arm64,
+Official and Fast replayed the same certificate at 2, 8 and 32 packages. Each
+run returned 42 and matched all 1,127 LLVM bytes of the two-package reference.
+The worker timeout was 120 seconds and the Lean allocator limit was 1,536 MiB.
+
+| Packages | Files | Declarations | Export bytes | Replay seconds, Official / Fast | Replay peak RSS in MiB, Official / Fast |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 4 | 10,292 | 82,678,338 | 20.9 / 12.5 | 326 / 642 |
+| 8 | 16 | 11,306 | 89,958,139 | 18.1 / 8.9 | 353 / 1,017 |
+| 32 | 64 | 12,334 | 92,458,969 | 79.6 / 22.1 | 364 / 1,838 |
+
+At 64 packages the public frontend read 128 physical files and emitted the
+same LLVM module. The official kernel replayed the 95,776,450-byte export
+with 13,692 declarations in 80.9 seconds at 434 MiB peak RSS. Nanoda reached
+the 120-second timeout on that same export. A 65th package on the path to the
+already loaded leaf produced `E_LIMIT` and no proof input. Fast replay at 64
+and wider dependency graphs remain open.
+
+The certificate assigns each UTF-8 path a base-256 integer. A leading one
+preserves the byte length. Lean checks every assigned integer and proves the
+encoding injective. It then tracks membership in the checker's manifest set
+through each insertion and removal using a set of integers. This avoids
+recomputing path comparisons when replaying the proof for each file. Shared
+UTF-8 fragments carry their NUL checks, and appending a file carries its new
+array size. The physical layout checks the path bytes, file contents and offsets.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 8 32
+```
 
 The selected-projection fixture retains both pair field functions and both scalar methods.
 The assembled contribution returns the second element, 19, while the default returns the first, 7.

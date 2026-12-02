@@ -24,6 +24,7 @@ from proof_worker import run_proof_worker
 BOOL_COMPARISON = ("bool-comparison", "BoolComparison", "apply equality;", 4, 2**128 + 10, 2**128 + 7)
 DEPENDENCY_MANIFEST = '[package]\nedition="2026"\nname="dep"\nversion="0.1.0"\nroot="main.vast"\n'
 DEPENDENCY_UNIT = "pub fn helper(x: Int) -> Int { x + x }\n"
+PACKAGE_NESTING = json.loads((verify.ROOT / "lean-kernel/compiler-limits.json").read_bytes())["packageNesting"]
 
 
 def published_revision(directory):
@@ -97,7 +98,7 @@ def check_snapshot(work):
 
 
 def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(), library_bytes=(), entry_bytes=(),
-        aggregate_bytes=(), dependency_bytes=(), packaged=False, with_entry_comment=False, timeout=120):
+        aggregate_bytes=(), dependency_bytes=(), package_depths=(), packaged=False, with_entry_comment=False, timeout=120):
     # Both modes consume the same public path, bytes, target and function revision.
     source = work / "main.vast"
     source.write_bytes((verify.ROOT / "llvm/fixtures/BoxedProgram.vast").read_bytes())
@@ -166,6 +167,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         return
     if dependency_bytes:
         check_dependency_scale(work, args, check, dependency_bytes)
+        return
+    if package_depths:
+        check_package_depths(work, args, check, package_depths)
         return
     if file_counts or library_bytes or entry_bytes or aggregate_bytes:
         check_file_scale(work, args, check, file_counts, library_bytes, entry_bytes, aggregate_bytes, packaged)
@@ -446,6 +450,48 @@ def check_dependency_scale(work, args, check, sizes):
             for path in (manifest, unit):
                 reject_oversized_file(work, path, command, args)
             print("dependency manifest and module size limits enforced", flush=True)
+
+
+def write_package_chain(work, depth):
+    """The root calls the shared leaf, then discovers it again through the longer chain."""
+    leaf = work / "leaf"
+    leaf.mkdir(exist_ok=True)
+    (leaf / "Vastitas.toml").write_text(DEPENDENCY_MANIFEST.replace('"dep"', '"leaf"'))
+    (leaf / "main.vast").write_text(DEPENDENCY_UNIT)
+    target = leaf
+    for index in range(depth - 2, 0, -1):
+        directory = work / f"link{index}"
+        directory.mkdir(exist_ok=True)
+        metadata = DEPENDENCY_MANIFEST.replace('"dep"', f'"link{index}"')
+        (directory / "Vastitas.toml").write_text(metadata + f'[dependencies]\nnext={{path="../{target.name}"}}\n')
+        (directory / "main.vast").write_text("// Intermediate dependency.\n")
+        target = directory
+    metadata = DEPENDENCY_MANIFEST.replace('"dep"', '"app"') + '[dependencies]\nleaf={path="leaf"}\n'
+    if target != leaf:
+        metadata += f'via={{path="{target.name}"}}\n'
+    (work / "Vastitas.toml").write_text(metadata)
+    (work / "main.vast").write_text("pub fn main() -> Int { leaf::helper(21) }\n")
+
+
+def check_package_depths(work, args, check, depths):
+    args.source = None
+    args.manifest_path = work / "Vastitas.toml"
+    command = [args.frontend, "check", "--manifest-path", args.manifest_path.name]
+    target = ["--target-triple", args.target_triple, "--data-layout", args.data_layout]
+    write_package_chain(work, 2)
+    reference = subprocess.check_output([*command, "--llvm-preview", *target], cwd=work, timeout=args.timeout)
+    for depth in depths:
+        write_package_chain(work, depth)
+        result = check_file_sample(work, check, "package-depth", depth, 2 * depth, reference)
+        require(result == "42", "expected the result of the shared leaf's helper")
+    if depths[-1] == PACKAGE_NESTING:
+        write_package_chain(work, PACKAGE_NESTING + 1)
+        result = subprocess.run([*command, "--llvm-proof-input", *target], cwd=work, timeout=args.timeout,
+                                capture_output=True)
+        require(result.returncode != 0 and not result.stdout and
+                f"E_LIMIT: package dependency nesting exceeds {PACKAGE_NESTING}".encode() in result.stderr,
+                "a too-deep path to an already loaded dependency must fail before publishing proof input")
+        print("shared dependency nesting limit enforced", flush=True)
 
 
 def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggregate_bytes, packaged):
@@ -957,6 +1003,8 @@ if __name__ == "__main__":
                            help="qualify the assembled comparison package at increasing entry sizes")
     selection.add_argument("--dependency-file-bytes", type=int, nargs="+", metavar="N",
                            help="qualify a dependency manifest and its external module at each file size")
+    selection.add_argument("--package-depths", type=int, nargs="+", metavar="N",
+                           help="qualify dependency chains ending in a shared leaf at increasing depths")
     selection.add_argument("--suite", choices=[*suites, "host"], help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")
@@ -994,8 +1042,11 @@ if __name__ == "__main__":
     if args.declaration_counts and (args.declaration_counts != sorted(set(args.declaration_counts))
                                     or args.declaration_counts[0] < 1):
         parser.error("--declaration-counts requires strictly increasing positive counts")
+    if args.package_depths and (args.package_depths != sorted(set(args.package_depths)) or
+                                args.package_depths[0] < 2 or args.package_depths[-1] > PACKAGE_NESTING):
+        parser.error(f"--package-depths must increase strictly between 2 and {PACKAGE_NESTING}")
     scale = (args.file_counts or args.declaration_counts or args.library_bytes or entry_bytes or
-             args.aggregate_bytes or args.dependency_file_bytes)
+             args.aggregate_bytes or args.dependency_file_bytes or args.package_depths)
     selected = [args.suite or "file-scale"] if args.suite or scale else suites
     for suite in selected:
         with tempfile.TemporaryDirectory(prefix=f"vastitas-{suite}-regression-") as tmp:
@@ -1003,4 +1054,4 @@ if __name__ == "__main__":
                 declaration_counts=args.declaration_counts, library_bytes=args.library_bytes,
                 entry_bytes=entry_bytes, aggregate_bytes=args.aggregate_bytes,
                 dependency_bytes=args.dependency_file_bytes, packaged=bool(args.package_entry_bytes),
-                with_entry_comment=args.with_entry_comment, timeout=args.timeout)
+                package_depths=args.package_depths, with_entry_comment=args.with_entry_comment, timeout=args.timeout)

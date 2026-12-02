@@ -332,22 +332,23 @@ The source-byte limit and large manifest graphs have separate costs.
 The dependency-depth sweep calls a helper in a shared leaf package. The root
 loads that leaf directly and also reaches it through a chain of manifests.
 Each package contributes its manifest and one source file. On macOS arm64,
-Official and Fast replayed the same certificate at 2, 8 and 32 packages. Each
+Official and Fast replayed the same certificate at 2, 8, 32 and 64 packages. Each
 run returned 42 and matched all 1,127 LLVM bytes of the two-package reference.
 The worker timeout was 120 seconds and the Lean allocator limit was 1,536 MiB.
 
 | Packages | Files | Declarations | Export bytes | Replay seconds, Official / Fast | Replay peak RSS in MiB, Official / Fast |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2 | 4 | 10,292 | 82,678,338 | 20.9 / 12.5 | 326 / 642 |
-| 8 | 16 | 11,306 | 89,958,139 | 18.1 / 8.9 | 353 / 1,017 |
-| 32 | 64 | 12,334 | 92,458,969 | 79.6 / 22.1 | 364 / 1,838 |
+| 8 | 16 | 11,315 | 90,020,303 | 13.7 / 7.7 | 353 / 960 |
+| 32 | 64 | 12,343 | 92,544,869 | 34.0 / 19.1 | 365 / 1,313 |
+| 64 | 128 | 13,701 | 95,876,485 | 89.3 / 53.1 | 434 / 1,488 |
 
-At 64 packages the public frontend read 128 physical files and emitted the
-same LLVM module. The official kernel replayed the 95,776,450-byte export
-with 13,692 declarations in 80.9 seconds at 434 MiB peak RSS. Nanoda reached
-the 120-second timeout on that same export. A 65th package on the path to the
-already loaded leaf produced `E_LIMIT` and no proof input. Fast replay at 64
-and wider dependency graphs remain open.
+Each forwarding package has one empty public root. Its proof reuses the
+public module decoder equation and supplies the package's own module row,
+source span, ID and ordered dependencies. Lean rejects the saved witness
+when the span or dependency alias changes. A 65th package on the path to
+the already loaded leaf produced `E_LIMIT` and no proof input. Wider
+dependency graphs remain open.
 
 The certificate assigns each UTF-8 path a base-256 integer. A leading one
 preserves the byte length. Lean checks every assigned integer and proves the
@@ -358,7 +359,7 @@ UTF-8 fragments carry their NUL checks, and appending a file carries its new
 array size. The physical layout checks the path bytes, file contents and offsets.
 
 ```sh
-python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 8 32
+python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 8 32 64
 ```
 
 The selected-projection fixture retains both pair field functions and both scalar methods.

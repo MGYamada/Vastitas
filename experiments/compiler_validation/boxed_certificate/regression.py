@@ -395,10 +395,12 @@ def dependency_files(work, main, helper, metadata):
     return manifest, dep_manifest, unit
 
 
-def check_file_sample(work, check, metric, size, count, reference):
+def check_file_sample(work, check, metric, size, count, reference, *, inspect_official=None):
     label = f"{metric}-{size}"
     official, _ = check(label, "official")
     generated = work / label
+    if inspect_official is not None:
+        inspect_official(generated)
     peer, _ = check(label + "-fast", "fast", candidate=generated / "sealed.ndjson")
     require(official["certificate"] == peer["certificate"], "verifiers read different exports")
     require(official["integer_result"] == peer["integer_result"], "verifiers report different integer results")
@@ -482,7 +484,11 @@ def check_package_depths(work, args, check, depths):
     reference = subprocess.check_output([*command, "--llvm-preview", *target], cwd=work, timeout=args.timeout)
     for depth in depths:
         write_package_chain(work, depth)
-        result = check_file_sample(work, check, "package-depth", depth, 2 * depth, reference)
+        inspect = None
+        if depth == depths[-1] and depth > source_decode.INLINE_PACKAGES:
+            inspect = lambda directory: check_empty_package_substitutions(directory, args)
+        result = check_file_sample(work, check, "package-depth", depth, 2 * depth, reference,
+                                   inspect_official=inspect)
         require(result == "42", "expected the result of the shared leaf's helper")
     if depths[-1] == PACKAGE_NESTING:
         write_package_chain(work, PACKAGE_NESTING + 1)
@@ -492,6 +498,22 @@ def check_package_depths(work, args, check, depths):
                 f"E_LIMIT: package dependency nesting exceeds {PACKAGE_NESTING}".encode() in result.stderr,
                 "a too-deep path to an already loaded dependency must fail before publishing proof input")
         print("shared dependency nesting limit enforced", flush=True)
+
+
+def check_empty_package_substitutions(directory, args):
+    packages = published_revision(directory)["input"]["packages"]
+    package, = (p for p in packages if p["name"] == "link1")
+    value, equation = source_decode.empty_package_witness(package)
+    changed_span = deepcopy(package)
+    changed_span["modules"][0]["span"]["end"] += 1
+    changed_alias = deepcopy(package)
+    changed_alias["dependencies"][0]["alias"] += "_changed"
+    for label, altered in [("Span", changed_span), ("Alias", changed_alias)]:
+        body = source_decode.module(source_decode.ORACLE, f"""def changed : Json := {verify.official.json_term(altered)}
+def original : Package := {value}
+example : Wire.package changed = .ok original := {equation}""")
+        reject_lean_control(directory, args, f"StaleRoot{label}.lean", body,
+                            f"empty root witness with changed {label.lower()}", "rfl")
 
 
 def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggregate_bytes, packaged):

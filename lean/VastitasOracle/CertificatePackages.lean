@@ -1,4 +1,5 @@
 import VastitasKernel.ResourceProtocol
+import VastitasOracle.CertificateManifests
 
 set_option autoImplicit false
 
@@ -149,6 +150,31 @@ theorem nonEntryFileStep (t : Table) (s : Cursor) (label : Json) (path : ByteArr
   repeat' (split at empty <;> simp_all [Array.push_eq_push])
   all_goals grind
 
+/-- Use previously checked manifest membership when decoding a named, non-entry
+package file. The wire and physical texts and the precise missing set are retained. -/
+theorem namedPackageFileStep (t : Table) (s : Cursor) (path wireText text : String)
+    (size : Nat) (manifest : Bool)
+    (sameText : wireText = text) (other : (s.next == t.base) = false)
+    (extent : text.utf8ByteSize = size)
+    (fits : (decide (size > 16 * 1024 * 1024) || decide (s.byteCount + size > 64 * 1024 * 1024)) = false)
+    (valid : (path.isEmpty || path.toUTF8.data.contains 0) = false)
+    (known : t.manifests.contains path = manifest)
+    (fresh : manifest = true → s.missing.contains path = true)
+    (many : (t.count == 1) = false)
+    (first : (s.files.isEmpty && ((some path : Option String) != some t.root)) = false) :
+    t.step s (fileRow s.next (.str path) wireText) =
+      .ok ⟨s.files.push ⟨path.toUTF8, s.next, text⟩, s.next + size + 1, s.byteCount + size,
+        s.entry, if manifest then s.missing.erase path else s.missing⟩ := by
+  subst wireText
+  have keys : fields (fileRow s.next (.str path) text) ["offset","path","text"] = .ok () := by rfl
+  have off : (fileRow s.next (.str path) text).getObjValAs? Nat "offset" = .ok s.next := by rfl
+  have lab : field (fileRow s.next (.str path) text) "path" = .ok (.str path) := by rfl
+  have body : str (fileRow s.next (.str path) text) "text" = .ok text := by rfl
+  simp at first
+  cases manifest <;> simp [Table.step, keys, off, lab, body, pathBytes_string valid, known, fresh, other,
+    extent, fits, many, Json.getStr?, Except.toOption, bind, Except.bind, pure, Except.pure] <;>
+    exact fun _ => first
+
 /-- Decode the packaged entry after its root manifest using its checked byte extent. -/
 theorem packageEntryStep (root path text : String) (count base used size : Nat)
     (files : Array File) (previous : Option Nat) (owners missing : ManifestSet)
@@ -186,6 +212,12 @@ theorem packageTableHeader (wire : Json) (root text : String) (base size : Nat) 
     Nat.not_lt_of_ge limit, extent, scanned, bind, Except.bind, pure, Except.pure]
 
 end
+
+/-- Finish the file scan using the verified emptiness of the remaining manifest set. -/
+theorem finishWithEmptyManifests {files : Array PhysicalSources.File} {next used entry : Nat}
+    {missing : PhysicalSources.ManifestSet} (done_ : missing.isEmpty = true) :
+    (PhysicalSources.Cursor.mk files next used (some entry) missing).finish = .ok ⟨files, entry⟩ := by
+  simp [PhysicalSources.Cursor.finish, done_, pure, Except.pure]
 
 /-- Compose independently checked file rows in their original order. -/
 theorem prepend_row {t : PhysicalSources.Table} {s next last : PhysicalSources.Cursor}
@@ -250,6 +282,12 @@ private theorem graph_of_fields {wire : Lean.Json} {p : Program} (h : Wire.decod
   rw [metadata_of_packages hp]
   rfl
 
+/-- An independently decoded header determines the observed package owners and edges. -/
+theorem graph_of_header {a b : Lean.Json} {p : Program} (same : Wire.requestFields a = Wire.requestFields b)
+    (fields : Wire.decodeFields b = .ok p) : read a = .ok (ofProgram p) := by
+  calc read a = read b := by unfold read; rw [same]
+       _ = .ok (ofProgram p) := graph_of_fields fields
+
 /-- Declaration decoding uses only the fields returned by the protocol header decoder. -/
 theorem candidate_of_header {a b : Lean.Json} (same : Wire.requestFields a = Wire.requestFields b) :
     Wire.sourceCandidate a = Wire.sourceCandidate b := by
@@ -270,6 +308,17 @@ theorem fields_of_packages {j : Lean.Json} {file root : String} {legacy : Bool}
     (decoded : rows.mapM Wire.package = .ok packages) :
     Wire.decodeFields j = .ok {file, root, legacyGeometry := legacy, packages} := by
   simp [Wire.decodeFields, header, decoded, bind, Except.bind, pure, Except.pure]
+
+/-- Test this package's source and all of its dependency targets. -/
+def usesReservedIdentity (p : Package) : Bool :=
+  reservedSource p.id.source || p.dependencies.any (reservedSource ·.target)
+
+/-- Manifest packages identify every owner and dependency using a physical path. -/
+theorem manifestIdentities {root : String} {packages : List Package}
+    (rootOk : reservedSource root = false) (allOk : packages.any usesReservedIdentity = false) :
+    (Wire.reservedIdentities root packages).isOk = true := by
+  unfold usesReservedIdentity at allOk
+  simp [Wire.reservedIdentities, rootOk, allOk, pure, Except.pure, Except.isOk, Except.toBool]
 
 /-- Compose identity and operator checks on the exact program recovered by the decoder. -/
 theorem candidate_of_stages {j : Lean.Json} {raw : Program} (fields : Wire.decodeFields j = .ok raw)

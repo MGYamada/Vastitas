@@ -39,6 +39,28 @@ def witness(name, result_type, expression):
   exact ⟨_, decoded⟩"""
 
 
+def empty_package_value(package):
+    """A concrete decoder result for modules containing only their envelope."""
+    if "geometry_compat" in package:
+        return None
+    modules = []
+    for m in package["modules"]:
+        if any(value != [] for key, value in m.items() if key not in {"path", "public", "span"}):
+            return None
+        positions = [m["span"][key] for key in ("start", "end", "line", "column")]
+        if type(m["public"]) is not bool or any(type(n) is not int or n < 0 for n in positions):
+            return None
+        span = "⟨" + ", ".join(map(str, positions)) + "⟩"
+        path = ", ".join(map(official.lean_string, m["path"]))
+        envelope = (f"{{path := [{path}], isPublic := {str(m['public']).lower()}, span := {span}, "
+                    "imports := [], functions := [], generics := [], methods := []}")
+        modules.append(f"{{pureModule := {{module := {envelope}, declarations := []}}, functions := []}}")
+    identity = ", ".join(official.lean_string(package[k]) for k in ("source", "name", "version"))
+    deps = ", ".join(f"⟨{official.lean_string(d['alias'])}, {official.lean_string(d['target'])}⟩"
+                     for d in package["dependencies"])
+    return f"{{id := ⟨{identity}⟩, dependencies := [{deps}], modules := [{', '.join(modules)}]}}"
+
+
 def observed_function_row(label, item):
     """Check the stripped function and its named observations in the same worker."""
     row, decoded, clean = label + "Wire", label + "Observed", label + "BodyWire"
@@ -84,12 +106,24 @@ def decoded_row(label, key, item):
     return row, "\n".join(body), attributes
 
 
-def package_modules(index, package):
+def package_modules(index, package, *, manifest_identities=False):
     """Give long body lists checked row witnesses before assembling the original JSON."""
     name, row, result = f"SourcePackage{index}", f"packageRow{index}", f"packageResult{index}"
 
     def package_source(imports, attributes, wire):
-        body = [*attributes, f"def {row} : Json := {wire}", witness(result, "Package", f"Wire.package {row}")]
+        value = empty_package_value(package) if manifest_identities and count == 0 else None
+        if value is not None:
+            decoded = (f"def packageValue{index} : Package := {value}\n"
+                       f"def {result} : {{p : Package // Wire.package {row} = .ok p}} := "
+                       f"⟨packageValue{index}, by with_unfolding_all rfl⟩")
+        else:
+            decoded = witness(result, "Package", f"Wire.package {row}")
+            if manifest_identities:
+                decoded += f"\nabbrev packageValue{index} := {result}.val"
+        body = [*attributes, f"def {row} : Json := {wire}", decoded]
+        if manifest_identities:
+            body.append(f"theorem identity{index} : VastitasOracle.CertificatePackages.usesReservedIdentity "
+                        f"packageValue{index} = false := by first | with_unfolding_all rfl | cbv")
         return name, module("\n".join(imports), "\n".join(body))
 
     count = sum(len(m.get(key, [])) for m in package["modules"] for key in DECODERS)
@@ -127,11 +161,12 @@ def package_modules(index, package):
 def declaration_modules(wire):
     """Decode each package once and check the identities and operators on the recovered program."""
     imports, rows, values, steps = [], [], [], []
+    manifest_identities = len(wire["packages"]) > 1
     for i, package in enumerate(wire["packages"]):
-        yield from package_modules(i, package)
+        yield from package_modules(i, package, manifest_identities=manifest_identities)
         imports.append(f"import SourcePackage{i}")
         rows.append(f"packageRow{i}")
-        values.append(f"packageResult{i}.val")
+        values.append(f"packageValue{i}" if manifest_identities else f"packageResult{i}.val")
         steps.append(f"VastitasOracle.CertificatePackages.map_row packageResult{i}.property (")
     package_rows = ", ".join(rows)
     projected = {key: None if key in {"root_source", "expected_function_revision"} else value
@@ -145,8 +180,15 @@ def raw : Program := {{file := {file}, root := {root}, legacyGeometry := {legacy
 theorem fields : Wire.decodeFields headerWire = .ok raw :=
   VastitasOracle.CertificatePackages.fields_of_packages (rows := [{package_rows}])
     (by with_unfolding_all rfl) ({mapped})""")
+    ids = "cbv"
+    if manifest_identities:
+        per_package = ", ".join(f"identity{i}" for i in range(len(values)))
+        ids = ("\n  apply VastitasOracle.CertificatePackages.manifestIdentities\n"
+               "  · change VastitasKernel.reservedSource " + root + " = false; cbv\n"
+               "  · change List.any [" + ", ".join(values) + "] _ = false\n"
+               f"    simp only [List.any_cons, List.any_nil, Bool.false_or, {per_package}]")
     yield "SourceIdentities", module("import SourceFields",
-        "theorem identities : (Wire.reservedIdentities raw.root raw.packages).isOk = true := by cbv")
+        f"theorem identities : (Wire.reservedIdentities raw.root raw.packages).isOk = true := by {ids}")
     yield "SourceOperators", module("import SourceIdentities", """theorem operators : (Wire.operatorNames raw).isOk = true := by cbv
 theorem decoded : (Wire.sourceCandidate headerWire).isOk = true :=
   VastitasOracle.CertificatePackages.candidate_of_stages fields identities operators""")

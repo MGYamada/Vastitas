@@ -12,8 +12,9 @@ the pure body it returns. The next worker assembles the body and annotations
 in wire order. The inputs suite uses eight helpers followed by an entry with
 two observations. Lean checks both labels and statement positions in the
 returned package and rejects a malformed final label.
-Two further workers check reserved package identities and resolve operator names
-on that same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
+For a multi-package input, each package worker checks its reserved identities.
+Two further workers assemble the identity checks and resolve operator names on
+the same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
 every package and method body, against the complete request. A separate proof checks
 the physical file layout. The resulting candidate still needs the source checks in
 `Wire.exactSources` for the public program decoder to return it.
@@ -327,6 +328,24 @@ header proof. The layout checker uses a balanced manifest set with logarithmic l
 `P`. Each comparison checks the UTF-8 length first, then inspects at most the full label
 on a tie. The measurements at the file-count limit use short flat libraries.
 The source-byte limit and large manifest graphs have separate costs.
+
+The dependency-depth sweep calls a helper in a shared leaf package. The root
+loads that leaf directly and also reaches it through a chain of manifests.
+Each package contributes its manifest and one source file. Official and Fast
+check the same certificate and the same 1,127 LLVM bytes at each depth. At the
+64-package limit the sweep adds one more link and requires the public loader
+to reject the longer path to the previously loaded leaf before emitting proof input.
+
+The certificate assigns each UTF-8 path a base-256 integer. A leading one
+preserves the byte length. Lean checks every assigned integer and proves the
+encoding injective. It then tracks membership in the checker's manifest set
+through each insertion and removal using a set of integers. This avoids
+recomputing path comparisons when replaying the proof for each file. The
+physical layout still checks the path bytes, file contents and offsets.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 8 32 64
+```
 
 The selected-projection fixture retains both pair field functions and both scalar methods.
 The assembled contribution returns the second element, 19, while the default returns the first, 7.

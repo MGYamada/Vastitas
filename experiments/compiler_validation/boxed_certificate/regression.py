@@ -98,7 +98,8 @@ def check_snapshot(work):
 
 
 def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(), library_bytes=(), entry_bytes=(),
-        aggregate_bytes=(), dependency_bytes=(), package_depths=(), packaged=False, with_entry_comment=False, timeout=120):
+        aggregate_bytes=(), dependency_bytes=(), package_depths=(), packaged=False, with_entry_comment=False,
+        require_source_program=False, timeout=120):
     # Both modes consume the same public path, bytes, target and function revision.
     source = work / "main.vast"
     source.write_bytes((verify.ROOT / "llvm/fixtures/BoxedProgram.vast").read_bytes())
@@ -108,6 +109,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     target = json.loads(verify.official.TARGET_REPORT.read_bytes())["target"]
     args = Namespace(source=source, lib=[], manifest_path=None, frontend=frontend,
                      mode="official", candidate=None, save_candidate=None, timeout=timeout, memory=memory,
+                     require_source_program=require_source_program,
                      target_triple=target["triple"], data_layout=target["layout"])
 
     def check(label, mode, *, candidate=None, rejection=None, keep_authority=False, keep_snapshot=False):
@@ -142,6 +144,8 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
             if candidate is not None and not keep_snapshot:
                 (private / "sealed.ndjson").unlink(missing_ok=True)
         require(rejection is None, f"{label} accepted an invalid candidate")
+        require(report["public_source_program_checked"] == args.require_source_program,
+                f"{label}: incorrect public source proof endpoint")
         print(f"{label} passed ({report['bytes']} LLVM bytes, "
               f"{report['exported_declarations']} exported declarations)", flush=True)
         return report, roots
@@ -172,6 +176,8 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         check_package_depths(work, args, check, package_depths)
         return
     if file_counts or library_bytes or entry_bytes or aggregate_bytes:
+        if require_source_program:
+            check_public_source_controls(work, args, check)
         check_file_scale(work, args, check, file_counts, library_bytes, entry_bytes, aggregate_bytes, packaged)
         return
     if suite == "inputs":
@@ -514,6 +520,33 @@ def original : Package := {value}
 example : Wire.package changed = .ok original := {equation}""")
         reject_lean_control(directory, args, f"StaleRoot{label}.lean", body,
                             f"empty root witness with changed {label.lower()}", "rfl")
+
+
+def check_public_source_controls(work, args, check):
+    # The ordinary stage proof covers the very same wire and LLVM bytes.
+    args.require_source_program = False
+    check("stage-only", "official")
+    args.require_source_program = True
+    check("missing-source-proof", "fast", candidate=work / "stage-only" / "sealed.ndjson",
+          rejection="declaration environment differs")
+    for word in ("resource", "indexed"):
+        before = len(word) // 2
+        text = "z" * (128 - before) + word + "z" * (128 - len(word) + before)
+        (_, body), = verify.source_program.text_modules(text)
+        reject_lean_control(work, args, f"Crossing{word}.lean", body, f"{word} crossing the text join", "decide")
+    original = args.source
+    args.source = work / "branch.vast"
+    args.source.write_text("fn choose(flag: Bool, left: Int, right: Int) -> Int {\n"
+                           "    if flag { left } else { right }\n}\n"
+                           "fn main() -> Int { choose(true, 340282366920938463463374607431768211499, -19) }\n")
+    official, _ = check("source-branch", "official")
+    branch = work / "source-branch"
+    peer, _ = check("source-branch-fast", "fast", candidate=branch / "sealed.ndjson")
+    require(json.loads((branch / "capture.stdout").read_bytes())["kind"] == "flow"
+            and official["integer_result"] == str(2**128 + 43)
+            and official["certificate"] == peer["certificate"],
+            "the public source proof must cover the chosen branch and its complete flow certificate")
+    args.source = original
 
 
 def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggregate_bytes, packaged):
@@ -1019,6 +1052,8 @@ if __name__ == "__main__":
                            help="qualify increasing UTF-8 byte sizes of one flat library in both modes")
     selection.add_argument("--entry-bytes", type=int, nargs="+", metavar="N",
                            help="qualify increasing sizes of a single entry with a repeated UTF-8 comment")
+    selection.add_argument("--source-program-bytes", type=int, nargs="+", metavar="N",
+                           help="prove full public wire decoding and the boxed stage on these flat entry sizes")
     selection.add_argument("--aggregate-bytes", type=int, nargs="+", metavar="N",
                            help="qualify the total bytes of four flat files with repeated UTF-8 comments")
     selection.add_argument("--package-entry-bytes", type=int, nargs="+", metavar="N",
@@ -1044,7 +1079,7 @@ if __name__ == "__main__":
     if args.library_bytes and (args.library_bytes != sorted(set(args.library_bytes)) or
                                args.library_bytes[0] < 16 or args.library_bytes[-1] > 16 * 1024**2):
         parser.error("--library-bytes must increase strictly between 16 bytes and 16 MiB")
-    entry_bytes = args.entry_bytes or args.package_entry_bytes
+    entry_bytes = args.entry_bytes or args.package_entry_bytes or args.source_program_bytes
     if entry_bytes:
         fixture = "ComparisonMethod" if args.package_entry_bytes else "BoxedProgram"
         minimum = (verify.ROOT / f"llvm/fixtures/{fixture}.vast").stat().st_size + 3
@@ -1076,4 +1111,5 @@ if __name__ == "__main__":
                 declaration_counts=args.declaration_counts, library_bytes=args.library_bytes,
                 entry_bytes=entry_bytes, aggregate_bytes=args.aggregate_bytes,
                 dependency_bytes=args.dependency_file_bytes, packaged=bool(args.package_entry_bytes),
-                package_depths=args.package_depths, with_entry_comment=args.with_entry_comment, timeout=args.timeout)
+                package_depths=args.package_depths, with_entry_comment=args.with_entry_comment,
+                require_source_program=bool(args.source_program_bytes), timeout=args.timeout)

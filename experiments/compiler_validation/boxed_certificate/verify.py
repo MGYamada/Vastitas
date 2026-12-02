@@ -22,6 +22,9 @@ sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
 from fast_check import official, require
 from source_decode import INLINE_PACKAGES, declaration_modules, json_object
+import source_program
+from source_program import (BIND_TEXT_CHARS, INLINE_TEXT_CHARS, LITERAL_LEAF_CHARS, TEXT_NODES_PER_MODULE,
+                            char_literal, sized_nodes, string_literal)
 
 ROOT = official.ROOT
 MAX_PHYSICAL_INPUTS = 8192
@@ -309,29 +312,6 @@ def read_sources(wire, source, flat_names):
     return PhysicalInputs(files, entry, graph)
 
 
-LITERAL_LEAF_CHARS = 24
-
-
-def string_literal(value):
-    # Reducing a long String literal unfolds the UTF-8 encoding of its entire
-    # character list. A balanced append keeps those reductions short.
-    if len(value) <= LITERAL_LEAF_CHARS:
-        return official.lean_string(value)
-    middle = len(value) // 2
-    return f"({string_literal(value[:middle])} ++ {string_literal(value[middle:])})"
-
-
-# Prove large UTF-8 extents a chunk at a time, joining their checked sizes.
-INLINE_TEXT_CHARS = 1024
-TEXT_CHARS_PER_LEAF = 128
-TEXT_NODES_PER_MODULE = 128
-
-
-def char_literal(c):
-    escaped = "\\'" if c == "'" else official.lean_string(c)[1:-1]
-    return "'" + escaped + "'"
-
-
 def sized_text_batches(texts):
     """Yield topologically ordered definitions. Reuse equal leaves and joins."""
     leaves, joins = {}, {}
@@ -355,34 +335,26 @@ def appendSizedText {m n : Nat}
         lines.append(f"def {name} : {{s : String // s.utf8ByteSize = {size}}} := {term}")
         return name, size
 
+    def leaf(chunk):
+        if chunk not in leaves:
+            codepoints = ", ".join(map(char_literal, chunk))
+            term = f"sizedLiteral {official.lean_string(chunk)} [{codepoints}] rfl"
+            leaves[chunk] = define(len(chunk.encode("utf-8")), term)
+        return leaves[chunk]
+
+    def join(left, right):
+        left_name, a = left
+        right_name, b = right
+        key = left_name, right_name
+        if key not in joins:
+            joins[key] = define(a + b, f"appendSizedText {left_name} {right_name}")
+        return joins[key]
+
     for value, name in texts.items():
-        level = []
-        for offset in range(0, len(value), TEXT_CHARS_PER_LEAF):
-            chunk = value[offset:offset + TEXT_CHARS_PER_LEAF]
-            if chunk not in leaves:
-                # Both kernels check that the literal expands to precisely these scalars.
-                codepoints = ", ".join(map(char_literal, chunk))
-                term = f"sizedLiteral {official.lean_string(chunk)} [{codepoints}] rfl"
-                leaves[chunk] = define(len(chunk.encode("utf-8")), term)
-            level.append(leaves[chunk])
+        for root, _ in sized_nodes(value, leaf, join):
             if len(lines) >= TEXT_NODES_PER_MODULE:
                 yield "\n".join(lines)
                 lines.clear()
-        while len(level) > 1:
-            parents = []
-            for i in range(0, len(level) - 1, 2):
-                (left, a), (right, b) = level[i:i + 2]
-                key = left, right
-                if key not in joins:
-                    joins[key] = define(a + b, f"appendSizedText {left} {right}")
-                parents.append(joins[key])
-                if len(lines) >= TEXT_NODES_PER_MODULE:
-                    yield "\n".join(lines)
-                    lines.clear()
-            if len(level) % 2:
-                parents.append(level[-1])
-            level = parents
-        [(root, _)] = level
         lines.append(f"def {name} := {root}")
         if len(lines) >= TEXT_NODES_PER_MODULE:
             yield "\n".join(lines)
@@ -634,7 +606,7 @@ def authority_modules(revision, model, triple, layout, data, sources):
     strings = {}
 
     def quote(value):
-        if len(value) <= 40:
+        if len(value) <= BIND_TEXT_CHARS:
             return official.lean_string(value)
         if value not in strings:
             strings[value] = f"text{len(strings)}"
@@ -778,12 +750,12 @@ def obligation : Prop := Valid subject
     yield "Authority", module_source(dependency, "\n".join(parts), "SourceOperators")
 
 
-def certificate(proof=PROOF, module="Authority"):
+def certificate(proof=PROOF, module="Authority", goal="obligation"):
     return f"""import {module}
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 namespace VastitasProof
-theorem checked : obligation := {proof}
+theorem checked : {goal} := {proof}
 #print axioms checked
 end VastitasProof
 """
@@ -899,6 +871,13 @@ def verify(args, work, report):
     require(revision["input"]["version"] == 10, "expected wire 10")
     sources = read_sources(revision["input"], source, None if args.manifest_path else [source.name, *libraries])
     report["physical_inputs"] = len(sources.files)
+    check_program = getattr(args, "require_source_program", False)
+    if check_program:
+        require(not args.manifest_path and len(sources.files) == 1,
+                "public source proof requires one flat source file")
+        entry_text = sources.files[0][2]
+        require(all(word not in entry_text for word in source_program.TRIGGERS),
+                "public source proof requires text without the resource and indexed triggers")
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"
@@ -922,21 +901,33 @@ def verify(args, work, report):
         phase(module.lower(), [*lean, "-DwarningAsError=true", "-o", module + ".olean", module + ".lean"])
     module = "Authority"
     proof = PROOF
+    goal = GOAL
     required_roots = [root.replace("BoxedCertificate", namespace) for root in ROOTS]
     if graph == "flow":
         flow_helpers(model, work, lean, phase)
         module = "FlowPrinting"
         proof = FLOW_PROOF
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
+    if check_program:
+        for name, body in source_program.text_modules(entry_text):
+            (work / (name + ".lean")).write_text(body)
+            phase(name.lower(), [*lean, "-DwarningAsError=true", "-o", name + ".olean", name + ".lean"])
+        body = source_program.public_program(name, module)
+        module = "SourceProgram"
+        (work / "SourceProgram.lean").write_text(body)
+        phase("source_program", [*lean, "-DwarningAsError=true", "-o", "SourceProgram.olean", "SourceProgram.lean"])
+        goal = "VastitasProof.sourceObligation"
+        required_roots.extend(["And.intro", "VastitasProof.publicSource", goal])
+        proof = "⟨publicSource, " + proof + "⟩"
     if args.candidate is None:
-        (work / "Certificate.lean").write_text(certificate(proof, module))
+        (work / "Certificate.lean").write_text(certificate(proof, module, goal.rsplit(".", 1)[1]))
         axioms = phase("proof", [*lean, "-DwarningAsError=true", "-o", "Certificate.olean", "Certificate.lean"])
         official_axioms = re.fullmatch(r"'VastitasProof.checked' (?:does not depend on any axioms|depends on axioms: \[([^\]]*)\])\s*", axioms)
         require(official_axioms and set(filter(None, (official_axioms.group(1) or "").split(", "))) <= official.ALLOWED,
                 "unexpected proof axioms")
     report["standard_environment"] = fast.standard(prefix, work)
     baseline = work / "authority.ndjson"
-    closure, roots = fast.export_roots(work, env, prefix, baseline, module, required_roots, GOAL, "def",
+    closure, roots = fast.export_roots(work, env, prefix, baseline, module, required_roots, goal, "def",
                                        "boxed", args.timeout, reduction.measure)
     report["authority_closure"] = closure
     supplied = args.candidate
@@ -951,7 +942,7 @@ def verify(args, work, report):
     baseline.unlink()
     if args.candidate is None:
         supplied.unlink()
-    stats = fast.inspect_closure(sealed, THEOREM, proof_suffix=(closure["records"], tuple(GOAL.split("."))))
+    stats = fast.inspect_closure(sealed, THEOREM, proof_suffix=(closure["records"], tuple(goal.split("."))))
     report["exported_declarations"] = stats["declarations"]
     if args.mode == "official":
         # --from-export replays the constMap in an empty official kernel
@@ -968,6 +959,7 @@ def verify(args, work, report):
         count = reduction.checked_count(out, (work / "nanoda.stderr").read_text(), stats["declarations"])
         require(count is not None, "nanoda did not confirm the complete declaration count")
         report["checked_declarations"] = count
+    report["public_source_program_checked"] = check_program
     if args.save_candidate:
         with tempfile.TemporaryDirectory(dir=args.save_candidate.parent) as staging:
             complete = Path(staging) / "certificate.ndjson"
@@ -987,6 +979,8 @@ def main():
     p.add_argument("--data-layout", required=True)
     p.add_argument("--mode", choices=["official", "fast"], required=True)
     p.add_argument("--candidate", type=Path)
+    p.add_argument("--require-source-program", action="store_true",
+                   help="also prove that the public wire program decoder accepts this single flat source")
     p.add_argument("--save-candidate", type=Path)
     p.add_argument("--timeout", type=int, default=120, help="wall seconds per worker")
     add_memory_argument(p)

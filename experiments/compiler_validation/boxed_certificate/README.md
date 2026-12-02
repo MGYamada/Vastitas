@@ -54,11 +54,12 @@ allocator limit.
 | 1,048,576 | 13,287 | 102,036,199 | 11.0 / 8.8 | 492 / 592 |
 | 16,777,216 | 13,539 | 102,168,248 | 14.2 / 10.7 | 494 / 590 |
 
-For 2, 16, 128 and 129 physical files, both kernels checked a single export
-per case and the same 1,830 LLVM bytes. At 129 files they checked 13,384
-declarations in 102,505,921 bytes. Official replay took 9.7 seconds at
-493 MiB peak RSS. Fast replay took 5.5 seconds at 603 MiB. Changing only
-a library comment invalidated the earlier export.
+The aggregate-size regression checked four UTF-8 files at 4 KiB, 1 MiB
+and 64 MiB. At 64 MiB both kernels checked the same 102,789,858-byte
+export, 13,788 declarations and 1,830 LLVM bytes. Official replay took
+19.8 seconds at 490 MiB peak RSS. Fast replay took 11.1 seconds at 588 MiB.
+One more byte failed before publication. Changing only a library comment
+invalidated an earlier export with the same LLVM bytes.
 
 A second run used the four-function entry, empty libraries and the target
 `aarch64-apple-darwin` with data layout `e-m:o-i64:64-n32:64-S128`.
@@ -78,6 +79,7 @@ verifiers checked a 107,296,343-byte export and the same 1,830 LLVM bytes.
 ```sh
 python3 experiments/compiler_validation/boxed_certificate/regression.py --source-program-bytes 4096 65536 1048576 16777216
 python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --file-counts 2 16 128 129
+python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --aggregate-bytes 4096 1048576 67108864 --timeout 360
 ```
 
 For a conditional, the certificate checks the typed graph, the chosen edge, the full

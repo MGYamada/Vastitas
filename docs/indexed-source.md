@@ -282,8 +282,12 @@ endpoints. It also checks the image of each identity and the equation
 use the same category for both fields and map an object to a different object.
 
 Inside an ordinary function, `finite::lookup::<F::objects>(x)` reads the
-object map and `finite::lookup::<F::arrows>(a)` reads the arrow map. These
-lookups use the nominal carrier types declared by the selected tables.
+object map and `finite::lookup::<F::arrows>(a)` reads the arrow map.
+A value from the underlying arrow carrier maps to a value of the target
+arrow carrier. Given an arrow from `x` to `y` in `C`, the same call
+returns an arrow in `D` between the images of `x` and `y`. The argument
+must belong to the functor's named source category. This also applies when
+the source is a named opposite.
 
 A natural transformation `E` from `F` to `G` uses two functors on the
 same named source and target categories. Its component table maps each
@@ -345,6 +349,7 @@ checks and one reason it can reject the source.
 | `std::category::identity::<C, X>()` | The specialized body is a `finiteTag` for the identity row of `X` in `FiniteSort.hom C X X`. | The lookup takes an object parameter bound to a different category (`E_TYPE`). |
 | `Opposite<C>` | `finiteOpposite` names its base. Each link swaps endpoints and reverses composition order. | The base belongs to a different category schema (`E_CATEGORY`). |
 | `finite_functor` and `finite_nat_trans` | `finiteFunctor` binds the source, target and both maps. `finiteNatTrans` binds the two functors and their component table. | A map fails to preserve composition (`E_FUNCTOR`), or a component fails naturality (`E_NAT_TRANS`). |
+| `finite::lookup::<F::arrows>(f)` | The `finiteLookup` site for a Hom keeps the functor owner, its arrow table, the source Hom and the mapped target Hom. | The argument belongs to another instance of the same graph (`E_TYPE`). |
 | `finite_iso` | `finiteIso` selects both objects and the two arrows in one category. | Only one inverse equation holds (`E_ISO`). |
 | `finite_monad` | `finiteMonad` identifies the category, endofunctor, unit and multiplication. Its category operand can name a finite graph or an `Opposite` view. | An endofunctor on a different nominal category, or a multiplication with the wrong source functor, is an error (`E_MONAD`). |
 | `finite_kleisli` and `finite_kleisli_triple` | `finiteKleisli` records the view kind, schema and underlying Monad. Both views use its unit and multiplication. | The chosen Monad belongs to a different schema (`E_KLEISLI`). |

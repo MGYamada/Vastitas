@@ -11,7 +11,7 @@ def OwnerMatches (s : FiniteLookup) (rows : List (List String × String)) (d : D
   match s.category, s.inputs, d with
   | none, _, .finiteTable domain range actual =>
     s.inputs = domain.map FiniteSort.carrier ∧ s.output = .carrier range ∧ rows = actual
-  | some _, [], .finiteIso .. | some _, [_], .finiteMonad .. => True
+  | some _, [], .finiteIso .. | some _, [_], .finiteMonad .. | some _, [_], .finiteFunctor .. => True
   | some _, [_,_], .finiteCategory .. | some _, [_,_], .finiteOpposite .. => True
   | _, _, _ => False
 
@@ -42,12 +42,10 @@ private theorem owner_found {env : Environment} {s : FiniteLookup} (p : FiniteLo
       | nil =>
         simp only [FiniteLookup.signature, bind, Option.bind_eq_some_iff] at h
         obtain ⟨_, chosen, _⟩ := h
-        cases a <;> simp only [FiniteSort.monadMap?, bind, Option.bind_eq_some_iff, reduceCtorEq] at chosen
-        obtain ⟨_, monad, _⟩ := chosen
-        simp only [FiniteSort.monad?, bind, Option.bind_eq_some_iff] at monad
-        obtain ⟨d, found, matched⟩ := monad
+        simp only [FiniteSort.arrowMap?, bind, Option.bind_eq_some_iff] at chosen
+        obtain ⟨d, found, matched⟩ := chosen
         split at matched <;> try contradiction
-        exact ⟨_, found, trivial⟩
+        all_goals exact ⟨_, found, trivial⟩
       | cons b more =>
         cases more with
         | cons => simp [FiniteLookup.signature] at h

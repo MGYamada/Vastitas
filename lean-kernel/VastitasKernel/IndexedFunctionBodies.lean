@@ -140,7 +140,7 @@ private def lookupTable (input : Input) (scope : Namespace.Scope) (path : Source
           let _ ← record base
           match field with
           | "objects" => return (maps.objects, none)
-          | "arrows" => return (maps.arrows, none)
+          | "arrows" => return (maps.arrows, some owner)
           | _ => error path.span "E_FUNCTOR" "expected a finite functor map projection"
         | _ => pure ()
   let hit ← record path
@@ -162,6 +162,12 @@ private def finiteCall (input : Input) (scope : Namespace.Scope) (path : Source.
   let inputs ← (values.zip args).mapM fun (v, arg) => do
     let .finite sort := v.term.result.type | error arg.span "E_TYPE" "table argument requires a nominal finite value"
     return sort
+  -- A raw carrier projection keeps its original total-table lookup. A Hom
+  -- projection retains the visible functor and its source and target categories.
+  let category := match category, inputs with
+    | some owner, [.carrier _] =>
+      if let some (.finiteFunctor ..) := Indexed.lookup env owner then none else some owner
+    | owner, _ => owner
   let some (output, _) := FiniteLookup.signature env table category inputs
     | error path.span "E_TYPE" "table arguments do not match the declared carriers or Hom endpoints"
   let (bindings, _) ← freeze values

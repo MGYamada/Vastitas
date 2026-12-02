@@ -17,7 +17,7 @@ theorem map_target {x y : Obj m}
       (.hom fields.category x.1 y.1) = some (table,out,rows)) :
     table = c.selected.functorFields.arrows ∧ out = .hom fields.category (T c x).1 (T c y).1 := by
   have functor := FiniteCategoryExecution.lookup_of_view c.selected.functorFound
-  simp [FiniteSort.monadMap?, selected, functor, T_row c x, T_row c y, guard, Option.bind_eq_some_iff] at route
+  simp [FiniteSort.monadMap?, FiniteSort.mapHom?, selected, functor, T_row c x, T_row c y, guard, Option.bind_eq_some_iff] at route
   grind
 
 theorem composition_target {x y z : Obj m}

@@ -5,15 +5,21 @@ the Kleisli interpretation. The input and its two ends are nominal. -/
 namespace VastitasOracle.FiniteMonadEvaluation
 open VastitasKernel VastitasKernel.Indexed
 
-private theorem restrict_row {range domain : List String} {arrows : Indexed.FiniteCategories.Table}
-    (selected : FiniteSort.restrictMap arrows range domain = some rows) (member : (key, tag) ∈ rows) :
-    ∃ f, key = [f] ∧ Indexed.FiniteFunctors.image arrows f = some tag := by
-  obtain ⟨f, _, found⟩ := Support.mapM_some_mem selected (key,tag) member
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
-    Prod.mk.injEq] at found
-  obtain ⟨v, image, _, _, rfl, rfl⟩ := found
-  exact ⟨f, rfl, image⟩
-
+theorem selected_declaration {env : Environment} {fields : MonadFields DeclId} {m : Indexed.FiniteMonads.Model}
+    (selected : FiniteSort.monad? env owner = some (fields,m)) :
+    ∃ schema, lookup env owner = some (.finiteMonad schema fields) := by
+  unfold FiniteSort.monad? at selected
+  generalize h : lookup env owner = d at selected
+  obtain _ | d := d
+  · contradiction
+  cases d <;> try contradiction
+  rename_i schema s
+  change (do let model ← Indexed.FiniteMonads.model (Indexed.FiniteCategories.view _) schema s; pure (s,model)) = some (fields,m) at selected
+  generalize hm : Indexed.FiniteMonads.model (Indexed.FiniteCategories.view env) schema s = model at selected
+  obtain _ | model := model
+  · contradiction
+  cases selected
+  exact ⟨schema, rfl⟩
 /-- A row admitted by the specialized Core plan is exactly the result
 returned by the named Monad's declared arrow map. -/
 theorem plan_row {env : Environment} {fields : MonadFields DeclId} {m : Indexed.FiniteMonads.Model}
@@ -24,28 +30,13 @@ theorem plan_row {env : Environment} {fields : MonadFields DeclId} {m : Indexed.
     table = maps.arrows ∧ Indexed.FiniteFunctors.image m.arrows f = some tag ∧
       ∃ tx ty, Indexed.FiniteFunctors.image m.objects x = some tx ∧
         Indexed.FiniteFunctors.image m.objects y = some ty ∧ out = .hom fields.category tx ty := by
-  have signature := plan.selectedRows
-  simp [Indexed.FiniteLookup.signature, Option.bind_eq_some_iff] at signature
-  obtain ⟨actual, output, _, chosen, authorized, rfl, rfl⟩ := signature
-  have same : table = actual := by
-    apply Classical.byContradiction
-    intro ne
-    simp [ne, guard, failure] at authorized
-  subst actual
-  have member : ([f],tag) ∈ plan.rows := by
-    unfold Indexed.FiniteLookup.Plan.atKey at row
-    cases h : plan.rows.find? (fun r => r.1 == [f]) with
-    | none => simp [h] at row
-    | some pair =>
-      obtain ⟨k,t⟩ := pair
-      have same : k = [f] := beq_iff_eq.mp (List.find?_some (p := fun r : List String × String => r.1 == [f]) h)
-      simp [h] at row
-      subst k; subst tag
-      exact List.mem_of_find?_eq_some h
-  simp [FiniteSort.monadMap?, selected, functor, guard, Option.bind_eq_some_iff] at chosen
+  obtain ⟨rows, chosen, member⟩ := FiniteLookup.unary_row plan row
+  obtain ⟨schema, foundMonad⟩ := selected_declaration selected
+  simp only [FiniteSort.arrowMap?, foundMonad, bind, Option.bind_some] at chosen
+  simp [FiniteSort.monadMap?, FiniteSort.mapHom?, selected, functor, guard, Option.bind_eq_some_iff] at chosen
   obtain ⟨tx, hx, ty, hy, domain, _, bounded⟩ := chosen
   obtain ⟨_, range, _, _, found, sameTable, sameOutput, rfl⟩ := bounded
-  obtain ⟨a, eq, image⟩ := restrict_row found member
+  obtain ⟨a, eq, image⟩ := FiniteLookup.restrict_row found member
   cases eq
   exact ⟨sameTable.symm,image,tx,ty,hx,hy,sameOutput.symm⟩
 

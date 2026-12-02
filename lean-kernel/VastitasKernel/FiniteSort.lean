@@ -91,6 +91,24 @@ def restrictMap (arrows : FiniteCategories.Table) (range domain : List String) :
     guard (allowed.contains t)
     return ([f], t)
 
+/-- Restrict a total arrow table to the source fiber and check every image in the target fiber. -/
+def mapHom? (m : FiniteFunctors.Model) (category table : DeclId) (x y : String) :
+    Option (DeclId × FiniteSort × List (List String × String)) := do
+  let tx ← FiniteFunctors.image m.objects x
+  let ty ← FiniteFunctors.image m.objects y
+  let domain ← fiber m.source x y
+  guard (domain.length ≤ FiniteTables.limit)
+  let range ← fiber m.target tx ty
+  return (table, .hom category tx ty, ← restrictMap m.arrows range domain)
+
+/-- Apply the selected functor between its two nominal categories. -/
+def functorMap? (env : Environment) (schema : DeclId) (fields : FunctorFields DeclId) (input : FiniteSort) :
+    Option (DeclId × FiniteSort × List (List String × String)) := do
+  let .hom category x y := input | none
+  guard (fields.source == category)
+  let model ← FiniteFunctors.model (FiniteCategories.view env) schema fields
+  mapHom? model fields.target fields.arrows x y
+
 /-- Restrict a functor's arrow map to an input Hom fiber, retaining the
 Monad owner as the nominal authority and validating every target tag. -/
 def monadMap? (env : Environment) (owner : DeclId) (input : FiniteSort) :
@@ -99,12 +117,15 @@ def monadMap? (env : Environment) (owner : DeclId) (input : FiniteSort) :
   let (fields, m) ← monad? env owner
   guard (fields.category == category)
   let .finiteFunctor _ maps ← lookup env fields.functor | none
-  let tx ← FiniteFunctors.image m.objects x
-  let ty ← FiniteFunctors.image m.objects y
-  let domain ← fiber m.category x y
-  guard (domain.length ≤ FiniteTables.limit)
-  let range ← fiber m.category tx ty
-  return (maps.arrows, .hom category tx ty, ← restrictMap m.arrows range domain)
+  mapHom? ⟨m.category, m.category, m.objects, m.arrows⟩ category maps.arrows x y
+
+/-- A unary Hom projection takes its arrow map from the selected structure. -/
+def arrowMap? (env : Environment) (owner : DeclId) (input : FiniteSort) :
+    Option (DeclId × FiniteSort × List (List String × String)) := do
+  match ← lookup env owner with
+  | .finiteFunctor schema fields => functorMap? env schema fields input
+  | .finiteMonad .. => monadMap? env owner input
+  | _ => none
 
 end FiniteSort
 end VastitasKernel.Indexed

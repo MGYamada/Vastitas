@@ -326,7 +326,7 @@ private def closureMonad : Environment :=
     !validEnvironment (entry "Bad" (.kleisliSchema .category (id "M")) :: schemas) &&
     !validEnvironment (entry "Bad" (.finiteKleisli .category (id "K") triple.id) :: triple :: schemas))
 
-#eval check "typed Monad arrow lookup verifies its table, nominal category and both images" (Id.run do
+#eval check "typed functor and Monad arrow lookups verify the owner, table and both images" (Id.run do
   let hom := FiniteSort.hom (id "Instance")
   let start := hom "lo" "hi"
   let to := hom "hi" "hi"
@@ -334,12 +334,16 @@ private def closureMonad : Environment :=
   let typed (input : FiniteSort) (s : FiniteLookup) := decide <|
     Core.Typing.HasType ⟨closureMonad,[],[]⟩ {} [⟨0,⟨.finite input,none⟩⟩] (.finiteLookup s [0])
   let some plan := site.plan? closureMonad | return false
+  let functor := {site with category := some (id "T")}
+  let some functorPlan := functor.plan? closureMonad | return false
   let other := FiniteSort.hom (id "Copy") "lo" "hi"
   let empty := hom "hi" "lo"
   let emptySite := {site with inputs := [empty]}
   return validEnvironment closureMonad && typed start site && plan.atKey ["up"] == some "r" &&
     typed empty emptySite && (emptySite.plan? closureMonad).any (·.rows.isEmpty) &&
-    !typed start {site with table := id "iArr"} && !typed start {site with category := some (id "T")} &&
+    typed start functor && functorPlan.atKey ["up"] == some "r" &&
+    !typed start {site with table := id "iArr"} && !typed start {functor with category := some (id "I")} &&
+    !typed start {functor with output := hom "lo" "hi"} && !typed other {functor with inputs := [other]} &&
     !typed other {site with inputs := [other]} && !typed start {site with output := hom "lo" "hi"} &&
     !typed (.carrier (id "Arr")) {site with inputs := [.carrier (id "Arr")]})
 

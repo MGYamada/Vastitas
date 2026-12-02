@@ -96,6 +96,9 @@ fn object_and_arrow_projections_cross_distinct_nominal_categories() {
         .0
         .replace("indexed finite", "pub indexed finite")
         .replace("indexed instance C", "pub indexed instance C");
+    let lib = format!(
+        "{lib}pub indexed instance Twin : Small = finite_graph(Obj, Arr, s, t, ids, comp);"
+    );
     let app = "use lib::C as Input;
 indexed instance Forget : Mapping = finite_functor(Input, Terminal, onObj, onArr);
 indexed schema Mapping = finite_functor;
@@ -111,8 +114,12 @@ indexed table onObj(Input::objects) -> Apex { (lo) => pt; (hi) => pt; }
 indexed table onArr(Input::arrows) -> Identity { (leftId) => id; (up) => id; (rightId) => id; }
 fn atApex(x: lib::Obj<>) -> Apex<> { finite::lookup::<Forget::objects>(x) }
 fn atIdentity(f: lib::Arr<>) -> Identity<> { finite::lookup::<Forget::arrows>(f) }
+fn atHom(arrow: Hom<Input, lib::Obj::lo, lib::Obj::hi>) -> Hom<Terminal, Apex::pt, Apex::pt> {
+    finite::lookup::<Forget::arrows>(arrow)
+}
 fn main() -> Int {
-    if atApex(lib::Obj::hi) == Apex::pt && atIdentity(lib::Arr::up) == Identity::id { 42 } else { 1 }
+    if atApex(lib::Obj::hi) == Apex::pt && atIdentity(lib::Arr::up) == Identity::id &&
+       atHom(Input::up) == Terminal::id { 42 } else { 1 }
 }";
     let scratch = Scratch::empty("finite functor to terminal category");
     scratch.write_package("lib", &lib, "");
@@ -123,6 +130,23 @@ fn main() -> Int {
             "functor(Input, Terminal",
             "functor(Terminal, Input",
             "E_FUNCTOR",
+        ),
+        ("atHom(Input::up)", "atHom(lib::Twin::up)", "E_TYPE"),
+        ("atHom(Input::up)", "atHom(Input::leftId)", "E_TYPE"),
+        (
+            "Hom<Terminal, Apex::pt, Apex::pt>",
+            "Hom<Input, lib::Obj::lo, lib::Obj::hi>",
+            "E_TYPE",
+        ),
+        (
+            "Forget::arrows>(arrow)",
+            "Forget::objects>(arrow)",
+            "E_TYPE",
+        ),
+        (
+            "functor(Input, Terminal",
+            "functor(lib::Twin, Terminal",
+            "E_TYPE",
         ),
         ("atApex(lib::Obj::hi)", "atApex(Apex::pt)", "E_TYPE"),
         (

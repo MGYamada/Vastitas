@@ -1241,8 +1241,17 @@ example = "Two Monad structures on the same endofunctor remain different named s
 example_test = "tests/finite_monads.rs::two_structures_on_one_endofunctor_select_distinct_units_and_multiplications"
 
 [property."compiler-ir.finite-models".claim.source-core]
-status = "planned"
-issue = 756
+status = "tested"
+evidence = [
+  "tests/finite_tables.rs::finite_declarations_match_their_files_even_when_the_other_table_is_valid",
+  "tests/finite_tables.rs::category_and_monad_fields_match_the_selected_source_operands",
+  "tests/finite_functors.rs::object_and_arrow_projections_cross_distinct_nominal_categories",
+  "tests/finite_iso.rs::the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence",
+  "tests/finite_opposite.rs::the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal",
+  "tests/finite_monads.rs::closure_kleisli_operations_bind_to_the_selected_revision",
+  "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order",
+]
+note = "The public checker reads finite carriers, tables, schemas and selected model operands from their physical declarations. A changed shape or swapped transformation fails even when the submitted table or Monad is otherwise valid. Executed Core lookups preserve nominal Hom endpoints across a functor and an opposite. The closure Monad and noncommuting S3 fixtures exercise the specialized calls. The finite declaration inventory and operation equations have separate oracle evidence."
 
 [property."compiler-ir.finite-models".claim.category-check]
 status = "tested"
@@ -1280,10 +1289,10 @@ note = "The derived Hom composition on the selected accepted graph is total, ret
 
 [property."compiler-ir.finite-models".claim.functor-equations]
 status = "proved-oracle"
-evidence = ["VastitasOracle.FiniteFunctors.checked_functor", "VastitasOracle.ResourceSource.public_finite_functor"]
+evidence = ["VastitasOracle.FiniteFunctors.checked_functor", "VastitasOracle.ResourceSource.public_finite_functor", "VastitasOracle.FiniteLookup.functor_row", "VastitasOracle.FiniteLookup.eval_functor"]
 premises = ["The named finiteFunctor declaration is a member of the resolved declaration environment of the accepted protocol 10 input. The compiler compares an expected revision when the request supplies one."]
 assumes = ["rust-frontend"]
-note = "Both endpoints, each identity and each composable pair give equal, defined table results in the selected categories. The public theorem uses the declaration environment of the returned program. The Rust parse, native execution and Monad laws have separate obligations."
+note = "Both endpoints, each identity and each composable pair give equal, defined table results in the selected categories. The public theorem uses the declaration environment of the returned program. For a named functor's Core lookup on a Hom value, the returned tag is the arrow-map image and both ends are the object-map images in the nominal target category. The Rust parse, native execution and Monad laws have separate obligations."
 
 [property."compiler-ir.finite-models".claim.functor-source]
 status = "tested"

@@ -6,6 +6,18 @@ set_option autoImplicit false
 namespace VastitasOracle.CertificateManifests
 open VastitasKernel.PhysicalSources
 
+/-- An actual physical path fragment, including its check for a zero UTF-8 byte. -/
+abbrev PathPart := {s : String // (s.isEmpty || s.toUTF8.data.contains 0) = false}
+
+def appendPath (a b : PathPart) : PathPart := by
+  have ha := Bool.or_eq_false_iff.mp a.property
+  have hb := Bool.or_eq_false_iff.mp b.property
+  refine ⟨a.val ++ b.val, Bool.or_eq_false_iff.mpr ⟨?_, ?_⟩⟩
+  · apply String.isEmpty_eq_false_iff.mpr
+    exact fun h => (String.isEmpty_eq_false_iff.mp ha.1) (String.append_eq_empty_iff.mp h).1
+  · rw [String.toUTF8_eq_toByteArray, String.toByteArray_append, ByteArray.data_append, Array.contains_append]
+    exact Bool.or_eq_false_iff.mpr ⟨ha.2, hb.2⟩
+
 /-- Base 256 with a leading one preserves the length and all the bytes,
 including zero bytes at either end. -/
 def encode : List UInt8 → Nat

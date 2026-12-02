@@ -309,10 +309,13 @@ def read_sources(wire, source, flat_names):
     return PhysicalInputs(files, entry, graph)
 
 
+LITERAL_LEAF_CHARS = 24
+
+
 def string_literal(value):
     # Reducing a long String literal unfolds the UTF-8 encoding of its entire
     # character list. A balanced append keeps those reductions short.
-    if len(value) <= 24:
+    if len(value) <= LITERAL_LEAF_CHARS:
         return official.lean_string(value)
     middle = len(value) // 2
     return f"({string_literal(value[:middle])} ++ {string_literal(value[middle:])})"
@@ -400,10 +403,28 @@ def manifest_keys(owners, rows, quote):
     labels = dict.fromkeys(chain(owners, (row["path"] for row in rows if isinstance(row["path"], str))))
     indices = {path: i for i, path in enumerate(labels)}
     definitions = []
+    parts = {}
+
+    def path_part(value):
+        if value not in parts:
+            if len(value) <= LITERAL_LEAF_CHARS:
+                term = f"⟨{official.lean_string(value)}, by with_unfolding_all rfl⟩"
+            else:
+                middle = len(value) // 2
+                term = f"{MANIFEST_PROOF}.appendPath {path_part(value[:middle])} {path_part(value[middle:])}"
+            name = f"pathPart{len(parts)}"
+            parts[value] = name
+            definitions.append(f"def {name} : {MANIFEST_PROOF}.PathPart := {term}")
+        return parts[value]
+
     for i, path in enumerate(labels):
+        part = path_part(path)
         numeral = "0x01" + path.encode("utf-8")[::-1].hex()
+        label = quote(path)
         definitions.append(f"def label{i} : Nat := {numeral}\n"
-                           f"theorem pathKey{i} : {MANIFEST_PROOF}.key {quote(path)} = label{i} := by rfl")
+                           f"theorem pathKey{i} : {MANIFEST_PROOF}.key {label} = label{i} := by rfl\n"
+                           f"theorem pathValid{i} : ({label}.isEmpty || {label}.toUTF8.data.contains 0) = false := "
+                           f"{part}.property")
     definitions.append("def names0 : PhysicalSources.ManifestSet := {}\n"
                        "def keys0 : Std.TreeSet Nat := {}\n"
                        f"theorem tracked0 : {MANIFEST_PROOF}.Tracks names0 keys0 := {MANIFEST_PROOF}.empty")
@@ -445,6 +466,8 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
              f"def manifestNames : PhysicalSources.ManifestSet := {manifests}",
              f"def table : PhysicalSources.Table := {table}",
              "def cursor0 : PhysicalSources.Cursor := {missing := table.manifests}"]
+    if key_facts:
+        lines.append("theorem fileCount0 : expectedFiles0.size = 0 := rfl")
     names = set(owners)
     entry = "none"
     total = 0
@@ -455,6 +478,9 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
     entry_extent = sized_texts.get(entry_text)
     for i, (row, (label, offset, text)) in enumerate(zip(rows, inputs.files, strict=True)):
         lines.append(f"def expectedFiles{i+1} := expectedFiles{i}.push {physical[i]}")
+        if key_facts and i < inputs.entry:
+            lines.append(f"theorem fileCount{i+1} : expectedFiles{i+1}.size = {i+1} := by "
+                         f"simp only [expectedFiles{i+1}, Array.size_push, fileCount{i}]")
         name = os.fsdecode(label)
         previous_tracking = tracked_missing
         if name in names:
@@ -482,11 +508,15 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
             extent = f"{entry_extent}.property" if entry_extent else "(by with_unfolding_all rfl)"
             ordinary = (f"(({MANIFEST_PROOF}.contains {tracked} pathKey{key_facts[row['path']]}).trans (by decide))"
                         if key_facts else "(by with_unfolding_all rfl)")
+            after_root = f"(by simp only [expectedFiles{i}, Array.isEmpty_push])" if key_facts and i else "rfl"
+            valid_path = f"pathValid{key_facts[row['path']]}" if key_facts else "(by with_unfolding_all rfl)"
             row_term = f"VastitasOracle.CertificatePackages.entryRow {natural(row['offset'])} {wire_path}"
             proof = (f"VastitasOracle.CertificatePackages.packageEntryStep table.root {wire_path} table.entryText "
                      f"table.count table.base {total} {size} expectedFiles{i} cursor{i}.entry "
                      f"table.manifests cursor{i}.missing {extent} "
-                     f"rfl {ordinary} (by decide) rfl (by with_unfolding_all rfl) (by decide)")
+                     f"rfl {ordinary} (by decide) {after_root} {valid_path} (by decide)")
+            if key_facts:
+                proof = f"by\n  have step := {proof}\n  rw [fileCount{i}] at step\n  with_unfolding_all exact step"
         elif flat_library:
             if text not in extent_proofs:
                 extent_proofs[text] = f"fileExtent{i}"
@@ -512,9 +542,11 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
                 known = f"(({MANIFEST_PROOF}.contains {tracked} {fact}).trans (by decide))"
                 fresh = (f"(fun _ => ({MANIFEST_PROOF}.contains {previous_tracking} {fact}).trans (by decide))"
                          if name in names else "(by decide)")
+                first = (f"(by simp only [cursor{i}, expectedFiles{i}, Array.isEmpty_push, Bool.false_and])"
+                         if i else "(by with_unfolding_all rfl)")
                 proof = (f"VastitasOracle.CertificatePackages.namedPackageFileStep table cursor{i} {quote(row['path'])} "
                          f"{wire_text} {quote(text)} {size} {role} (by with_reducible rfl) rfl {extent} (by decide) "
-                         f"(by with_unfolding_all rfl) {known} {fresh} (by decide) (by with_unfolding_all rfl)")
+                         f"pathValid{key_facts[row['path']]} {known} {fresh} (by decide) {first}")
             else:
                 proof = (f"VastitasOracle.CertificatePackages.nonEntryFileStep table cursor{i} ({raw}) "
                          f"({physical[i]} : PhysicalSources.File).path {wire_text} {quote(text)} {missing} {size} "

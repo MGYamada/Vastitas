@@ -241,7 +241,7 @@ respectively under the 1,536 MiB Lean allocation limit. At sealing the
 private files occupied 454,532,566 and 412,571,548 bytes. The physical
 source reader compares the original file contents in slices of at most
 64 KiB of UTF-8. An additional one-byte file exceeds the aggregate limit.
-High-entropy text and large dependency graphs still need qualification.
+The aggregate byte limit for high-entropy text remains open.
 
 ```sh
 python3 experiments/compiler_validation/boxed_certificate/regression.py --aggregate-bytes 65536 16777216 67108864
@@ -331,20 +331,34 @@ The source-byte limit and large manifest graphs have separate costs.
 
 The dependency-depth sweep calls a helper in a shared leaf package. The root
 loads that leaf directly and also reaches it through a chain of manifests.
-Each package contributes its manifest and one source file. Official and Fast
-check the same certificate and the same 1,127 LLVM bytes at each depth. At the
-64-package limit the sweep adds one more link and requires the public loader
-to reject the longer path to the previously loaded leaf before emitting proof input.
+Each package contributes its manifest and one source file. On macOS arm64,
+Official and Fast replayed the same certificate at 2, 8 and 32 packages. Each
+run returned 42 and matched all 1,127 LLVM bytes of the two-package reference.
+The worker timeout was 120 seconds and the Lean allocator limit was 1,536 MiB.
+
+| Packages | Files | Declarations | Export bytes | Replay seconds, Official / Fast | Replay peak RSS in MiB, Official / Fast |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 4 | 11,015 | 89,164,346 | 12.1 / 8.8 | 360 / 661 |
+| 8 | 16 | 11,306 | 89,958,139 | 18.1 / 8.9 | 353 / 1,017 |
+| 32 | 64 | 12,334 | 92,458,969 | 79.6 / 22.1 | 364 / 1,838 |
+
+At 64 packages the public frontend read 128 physical files and emitted the
+same LLVM module. The official kernel replayed the 95,776,450-byte export
+with 13,692 declarations in 80.9 seconds at 434 MiB peak RSS. Nanoda reached
+the 120-second timeout on that same export. A 65th package on the path to the
+already loaded leaf produced `E_LIMIT` and no proof input. Fast replay at 64
+and wider dependency graphs remain open.
 
 The certificate assigns each UTF-8 path a base-256 integer. A leading one
 preserves the byte length. Lean checks every assigned integer and proves the
 encoding injective. It then tracks membership in the checker's manifest set
 through each insertion and removal using a set of integers. This avoids
-recomputing path comparisons when replaying the proof for each file. The
-physical layout still checks the path bytes, file contents and offsets.
+recomputing path comparisons when replaying the proof for each file. Shared
+UTF-8 fragments carry their NUL checks, and appending a file carries its new
+array size. The physical layout checks the path bytes, file contents and offsets.
 
 ```sh
-python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 8 32 64
+python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 8 32
 ```
 
 The selected-projection fixture retains both pair field functions and both scalar methods.

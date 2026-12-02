@@ -315,12 +315,25 @@ are deterministic and collision-free. The migration removes public generic,
 method and flat assembly declarations without a permanent alternate parser.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.families)"
-example = "Changing an unselected method or a family owner invalidates the family evidence even if a selected call returns the same value."
-example_not_executed = "The unified family and structured assembly migration is pending."
+example = "Adding a Bool overload to an Int singleton preserves its FunctionId. Reversing the two libraries moves the Int body to a different offset and still selects it. Each change invalidates the earlier revision."
+example_test = "tests/function_revision.rs::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body"
 
 [property."compiler-ir.families".claim.family]
-status = "planned"
-issue = 462
+status = "tested"
+evidence = [
+  "tests/function_revision.rs::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body",
+  "tests/function_revision.rs::assembled_owners_come_from_their_physical_package_manifests",
+  "tests/function_revision.rs::selected_contribution_and_core_symbol_share_one_exact_revision",
+  "tests/exact_operators.rs::all_prelude_calls_and_values_select_the_canonical_owner",
+  "tests/promotion.rs::aliases_reexports_and_reordered_imports_keep_the_same_family",
+  "tests/functions.rs::inferred_family_alias_selects_by_arguments_and_can_pass_or_return_at_one_key",
+  "tests/functions.rs::invalid_function_contracts_and_unresolved_targets_are_rejected",
+  "tests/dispatch.rs::native_nominal_and_capability_selection_is_declaration_order_independent",
+  "tests/dispatch.rs::expected_result_types_do_not_select_a_different_overload",
+  "tests/dispatch.rs::every_applicable_body_is_checked_including_nonwinners_and_unexported_keys",
+  "tests/abstract_contracts.rs::contracts_never_supply_candidates_or_select_by_result_type",
+]
+note = "The defining package, module and name identify a function across singleton and overloaded declarations. The public checker selects the method for the static argument key. A change to an unselected body or to physical input order requires a fresh revision. These tests cover finite source selection and authority."
 
 [property."compiler-ir.families".claim.public-syntax]
 status = "tested"
@@ -398,8 +411,20 @@ assumes = ["rust-frontend"]
 note = "Lean recovers the structured commands from the entry text and byte offset supplied by the loader. Their expansion equals the accepted authority trace, including grouped applies, implicit returns and single-byte closing-brace spans. The scan consumes the declared edit permissions, explicit domains, bodyless contracts and defining method signatures. An inferred family header uses the span and parameters of its first declaration. Each contributed method and each defining family method has a checked replay of its full body in the physical file, bound to its package, module, family path, contribution and declaration span. At a pinned revision the selected method has the recorded callable key and emitted Core symbol. In a published boxed graph each retained dispatch callee at its remapped address has the selected method definition, Core owner and specialization key in both MidIR phases and lowers to that exact printed function. Each direct LLVM call to a dispatch definition recovers a call record for its Core caller, the resolved source path and the selected definition at the printed target. File acquisition, non-edit source grammar and the native handoff remain separate premises."
 
 [property."compiler-ir.families".claim.assembly]
-status = "planned"
-issue = 455
+status = "tested"
+evidence = [
+  "tests/structured_assemble.rs::published_examples_lower_to_their_original_authority_traces",
+  "tests/structured_assemble.rs::an_implicit_loan_skips_an_explicit_label_in_a_later_family",
+  "tests/structured_assemble.rs::independently_replays_source_operands_labels_and_closing_braces",
+  "tests/structured_assemble.rs::a_granted_singleton_can_be_extended_through_its_alias",
+  "tests/structured_assemble.rs::a_reexport_preserves_the_unedited_singleton_family_identity",
+  "tests/edit_authority.rs::nested_loans_and_transfer_preserve_function_identity_and_installed_methods",
+  "tests/edit_authority.rs::the_wire_reconstructs_authority_and_checks_all_bodies",
+  "tests/edit_borrowing.rs::nonwinning_applied_body_is_checked_even_with_an_empty_footprint",
+  "tests/edit_borrowing.rs::hierarchy_and_contract_changes_revalidate_the_entire_assembly",
+  "tests/function_revision.rs::selected_contribution_and_core_symbol_share_one_exact_revision",
+]
+note = "The public checker expands each block at its source spans and validates the authority trace. The fixtures exercise singleton extension, delegated contributions, owner repair, transfer and the selected Core symbol. A consistent rename of an implicit loan in both emitted events still fails source replay."
 
 [property."compiler-ir.families".claim.static-retention]
 status = "proved-oracle"
@@ -1299,6 +1324,7 @@ status = "tested"
 evidence = [
   "tests/finite_opposite.rs::inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3",
   "tests/finite_opposite.rs::the_opposite_swaps_endpoints_and_keeps_the_selected_category_nominal",
+  "tests/finite_opposite.rs::nested_opposites_select_the_composition_order_at_the_named_depth",
 ]
 note = "A named Opposite shares its graph and swaps endpoints and composition order. Two applications restore the original order. Inversion on S3 passes the ordinary covariant functor equations on the opposite; switching its source to the original category fails on composition. The two-object test checks object fibers and refuses a cross-category argument."
 
@@ -1334,8 +1360,18 @@ assumes = ["rust-frontend"]
 note = "Both arrows belong to the selected category and have the declared endpoints. Their two ordered composites equal the identities selected by that category's table under the accepted input revision."
 
 [property."compiler-ir.finite-models".claim.laws]
-status = "planned"
-issue = 199
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.FiniteCategoryView.public_laws",
+  "VastitasOracle.ResourceSource.public_finite_functor",
+  "VastitasOracle.ResourceSource.public_finite_iso",
+  "VastitasOracle.ResourceSource.public_finite_nat_trans",
+  "VastitasOracle.ResourceSource.public_finite_monad",
+  "VastitasOracle.FiniteKleisli.public_kleisli",
+]
+premises = ["The named declaration belongs to the resolved environment of the accepted public protocol input. The public revision predicate compares the expected revision when the request supplies one."]
+assumes = ["rust-frontend"]
+note = "Every named category or chain of opposite views yields a graph at its nominal index. The identity, endpoint, unit and associativity equations hold on all its composable rows. The other named structures have the functor, inverse, naturality, Monad and derived Kleisli equations for that same checked input. Per-compilation Official replay of a whole package has a separate release obligation."
 
 [property."compiler-ir.finite-models".claim.kleisli-equations]
 status = "proved-oracle"

@@ -6,7 +6,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Rust frontend parsing](#assumption.rust-frontend) | 80 |
+| [Rust frontend parsing](#assumption.rust-frontend) | 81 |
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 4 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 17 |
@@ -43,6 +43,7 @@ Cited by:
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`transformation-monad-equations`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`opposite-equations`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`isomorphism-equations`)
+- [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`laws`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`kleisli-equations`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`kleisli-run`)
 - [`compiler-ir.composition`](compiler-ir.md#compiler-ir.composition) (`published-definitions`)

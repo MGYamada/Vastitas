@@ -16,6 +16,79 @@ fn revision(input: &Value) -> Value {
 }
 
 #[test]
+fn adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body() {
+    let s = Scratch::empty("flat family identity");
+    s.write("main.vast", "fn main() -> Int { let f = choose; f(41) }");
+    s.write("integer.vast", "fn choose(x: Int) -> Int { x + 1 }");
+    s.write("logical.vast", "fn choose(x: Bool) -> Int { 77 }");
+    let capture = |libraries: &[&str]| {
+        let mut cmd = s.cli();
+        cmd.args(["check", "main.vast"]);
+        for library in libraries {
+            cmd.args(["--lib", library]);
+        }
+        common::captured_wire(cmd, CURRENT_PROTOCOL)
+    };
+    let family = |receipt: &Value| {
+        let mut matches = receipt["families"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["id"]["name"] == "choose");
+        let item = matches.next().unwrap().clone();
+        assert!(matches.next().is_none());
+        item
+    };
+
+    let singleton = revision(&capture(&["integer.vast"]));
+    let initial = family(&singleton);
+    assert!(initial["definition"].is_number());
+    let mut previous = singleton;
+    for libs in [
+        ["integer.vast", "logical.vast"],
+        ["logical.vast", "integer.vast"],
+    ] {
+        let input = capture(&libs);
+        let current = revision(&input);
+        let overloaded = family(&current);
+        assert_eq!(overloaded["id"], initial["id"]);
+        assert_eq!(overloaded["dispatch"].as_array().unwrap().len(), 2);
+        let calls = current["pure"]["dispatch_calls"].as_array().unwrap();
+        let [call] = calls.as_slice() else {
+            panic!("expected one call through f: {calls:?}")
+        };
+        assert_eq!(call["id"], initial["id"]);
+        if let Some(prior_call) = previous["pure"]["dispatch_calls"].get(0) {
+            assert_eq!(call["key"], prior_call["key"]);
+        }
+        let row = overloaded["dispatch"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["key"] == call["key"])
+            .unwrap();
+        let ordinal = call["method"].as_u64().unwrap() as usize;
+        assert_eq!(row["selected"]["ordinal"], ordinal);
+        assert_eq!(row["selected"]["definition"], call["definition"]);
+        let origin = row["selected"]["origin"]["ordinary"].as_u64().unwrap() as usize;
+        let method = &input["packages"][0]["modules"][0]["methods"][origin];
+        assert_eq!(method["params"][0]["ty"]["name"], "Int");
+        let file = input["root_source"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["path"] == "integer.vast")
+            .unwrap();
+        assert_eq!(method["span"]["start"], file["offset"]);
+        assert_wire_rejected(
+            &kernel(pin(&input, &previous), "check"),
+            "E_FUNCTION_REVISION",
+        );
+        previous = current;
+    }
+}
+
+#[test]
 fn assembled_owners_come_from_their_physical_package_manifests() {
     let raw = common::captured_wire(
         common::manifest_command(

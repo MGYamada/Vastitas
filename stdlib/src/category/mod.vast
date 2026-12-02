@@ -4,6 +4,10 @@ pub indexed schema Iso = finite_iso;
 pub indexed schema NatTrans = finite_nat_trans;
 pub indexed schema Monad = finite_monad;
 
+pub fn identity<C: Category, X: Obj<C>>() -> Hom<C, X, X> {
+    finite::lookup::<C::identities>(X)
+}
+
 pub fn compose<C: Category, X: Obj<C>, Y: Obj<C>, Z: Obj<C>>(
     g: Hom<C, Y, Z>, f: Hom<C, X, Y>
 ) -> Hom<C, X, Z> {

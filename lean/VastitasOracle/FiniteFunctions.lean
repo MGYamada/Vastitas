@@ -22,6 +22,37 @@ theorem instantiate_sound {t : FiniteTemplate} {env : Core.Declarations}
     obtain ⟨rfl, rfl, rfl⟩ := accepted
     exact ⟨i.keyValid, i.signatureExact, i.parametersValid, i.resultExact, i.typed⟩
 
+/-- An identity lookup specializes to the identity row of the object's selected category,
+including an opposite view. Its source and target are that same static object. -/
+theorem instantiate_identity {t : FiniteTemplate} {env : Core.Declarations}
+    {key : List StaticIndex} {symbols : List Nat} {params : List Core.Parameter}
+    {result : Core.DataType} {term : Core.Term} {x : Nat} {owner : DeclId}
+    {object arrow : String} {fields : GraphFields DeclId} {graph : Indexed.FiniteCategories.Graph}
+    (body : t.body = .identity x) (index : key[x]? = some (.object owner object))
+    (selected : FiniteSort.selected env.indexed owner = some (fields, graph))
+    (row : graph.identity[[object]]? = some arrow)
+    (accepted : t.instantiate env key symbols = .ok (params, result, term)) :
+    term = .finiteTag (.hom owner object object) arrow := by
+  cases made : t.specialize env key symbols with
+  | error d => simp [FiniteTemplate.instantiate, made, bind, Except.bind] at accepted
+  | ok val =>
+    simp [FiniteTemplate.instantiate, made, bind, Except.bind, pure, Except.pure] at accepted
+    obtain ⟨rfl, rfl, rfl⟩ := accepted
+    unfold FiniteTemplate.specialize at made
+    split at made <;> try contradiction
+    split at made <;> try contradiction
+    rw [body] at made
+    split at made <;> try contradiction
+    next output n emitted =>
+      conv at emitted => lhs; whnf
+      simp [index, selected] at emitted
+      conv at emitted => lhs; whnf
+      rw [row] at emitted
+      obtain ⟨rfl, rfl⟩ := Option.some.inj emitted
+      split at made <;> try contradiction
+      cases made
+      rfl
+
 /-- The abstract Hom at three slots specializes to exactly the fiber of
 the selected nominal model over those two endpoint tags. -/
 theorem realize_hom {key : List StaticIndex}

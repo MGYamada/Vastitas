@@ -997,10 +997,13 @@ indexed table sameArr(Arr) -> Arr {{ (leftId) => leftId; (up) => up; (rightId) =
 indexed instance T : Functor = finite_functor(R, R, sameObj, sameArr);
 indexed instance N : NatTrans = finite_nat_trans(T, T, ids);
 indexed instance M : Monad = finite_monad(R, T, N, N);
+fn identityOn<B: Monad, X: Obj<B::category>>() -> Hom<B::category,X,X> {{
+    finite::lookup::<B::category::identities>(X)
+}}
 fn followArrow(f: Hom<R,Obj::hi,Obj::lo>) -> Hom<R,Obj::hi,Obj::lo> {{
     monad::kleisli::bind::<M,Obj::hi,Obj::lo,Obj::lo>(f, R::leftId)
 }}
-fn main() -> Int {{ if followArrow(R::up) == R::up {{ 42 }} else {{ 1 }} }}"
+fn main() -> Int {{ if followArrow(R::up) == R::up && identityOn::<M,Obj::lo>() == R::leftId {{ 42 }} else {{ 1 }} }}"
     );
     let p = Scratch::empty("opposite Monad endpoints");
     p.copy_stdlib(&common::STDLIB_PACKAGES, &[]);

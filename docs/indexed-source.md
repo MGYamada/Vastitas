@@ -245,6 +245,14 @@ to the fiber from `x` to `z` of the same instance. The `source`,
 `target` and `identities` projections select ordinary total tables
 with their declared carrier types.
 
+To obtain a typed identity arrow, call `std::category::identity::<C, Obj::lo>()`.
+Its result has type `Hom<C, Obj::lo, Obj::lo>`. The function takes its
+category and object as static arguments. Its body selects
+`finite::lookup::<C::identities>(X)`, where `X: Obj<C>`. In a function
+over a Monad `M`, use `M::category::identities` with an object of its
+selected category. For a named opposite `R`, the identity has both
+endpoints in `R`, even when the underlying arrow has the same name in `C`.
+
 In a finite table signature, a composability condition, or the six fields of
 `finite_graph`, the path `C::composition` names the composition table of the
 visible instance `C`. Its other fields are `objects`, `arrows`, `source`,
@@ -334,6 +342,7 @@ checks and one reason it can reject the source.
 | `indexed finite` and `indexed table` | `finiteCarrier` and `finiteTable` hold the tags, nominal column types and rows. | An input tuple is missing or repeated (`E_FINITE_TABLE`). |
 | `where composable(s, t)` and `finite_graph` | `composableTable` restricts pairs to matching endpoints. `finiteCategory` names all six graph fields. | Composition fails associativity (`E_CATEGORY`). |
 | `Hom<C, X, Y>` | `FiniteSort.hom` retains the category and both endpoints. `finiteTag` and `finiteLookup` use the selected fiber. | An arrow comes from a different category with the same tables (`E_TYPE`). |
+| `std::category::identity::<C, X>()` | The specialized body is a `finiteTag` for the identity row of `X` in `FiniteSort.hom C X X`. | The lookup takes an object parameter bound to a different category (`E_TYPE`). |
 | `Opposite<C>` | `finiteOpposite` names its base. Each link swaps endpoints and reverses composition order. | The base belongs to a different category schema (`E_CATEGORY`). |
 | `finite_functor` and `finite_nat_trans` | `finiteFunctor` binds the source, target and both maps. `finiteNatTrans` binds the two functors and their component table. | A map fails to preserve composition (`E_FUNCTOR`), or a component fails naturality (`E_NAT_TRANS`). |
 | `finite_iso` | `finiteIso` selects both objects and the two arrows in one category. | Only one inverse equation holds (`E_ISO`). |

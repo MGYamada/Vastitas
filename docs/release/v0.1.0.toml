@@ -79,7 +79,7 @@ number = 758
 title = "Fixed-order numerical references"
 state = "open"
 depends = []
-remaining = "Lean models binary32/64 rounding, special values, flags and fixed-order kernels. The real zero-divisor and empty-dot laws are proved. On 828 tuples the independent references agree on scalar and complex bits and flags. C real division, complex division and inverse match the native observation for both widths and permitted aliases. The production one-cell dot adapter matches 948 Lean cases across all four representations. Zero alpha and zero beta have independent input and prior-destination irrelevance proofs. For related non-NaN operands Lean proves the one-operation observation and all five flags for four real arithmetic operations, and proves equality and order observations. The checked guard with product recovery gives the same real division at every bit pattern. The production diagonal weighting and adjoint adapters match the Lean reference on 728 cells across the four representations. Checked weights meet the nonzero integer bound at their storage precision. Public arithmetic integration remains."
+remaining = "Lean models binary32/64 rounding, special values, flags and fixed-order kernels. For every input, the ordered complex quotient and inverse agree with the selected precision on both component bit patterns and the five reference flags. The binary32 and binary64 references prove both returned sign bits and empty flags for ordered complex division of any finite numerator by any complex signed zero. The real zero-divisor and empty-dot laws also hold. On 956 tuples the independent references agree on scalar and complex bits and flags. C real division, complex division and inverse match the native observation for both widths and permitted aliases. The production one-cell dot adapter matches 948 Lean cases across all four representations. Zero alpha and zero beta have independent input and prior-destination irrelevance proofs. For related non-NaN operands Lean proves the one-operation observation and all five flags for four real arithmetic operations, and proves equality and order observations. The checked guard with product recovery gives the same real division at every bit pattern. The production diagonal weighting and adjoint adapters match the Lean reference on 728 cells across the four representations. Checked weights meet the nonzero integer bound at their storage precision. Public arithmetic integration remains."
 
 [[issue]]
 number = 318
@@ -276,7 +276,7 @@ document = ""
 [row.dimension.performance]
 state = "partial"
 claims = ["compiler-ir.performance@measurement", "compiler-ir.performance@s3-lookup"]
-note = "For 4,194,304 S3 pairs on Apple M5, the prepared LLVM/C median time ratio fell from 11.76 with a switch to 1.59 with a guarded array. LLVM's default machine code generation level brought it to 0.98 on the same array. The corresponding full batch ratios were 4.31, 1.13 and 1.00. Linux timing and the other category operations remain open."
+note = "For 4,194,304 S3 pairs on Apple M5, the prepared LLVM/C median time ratio fell from 11.76 with a switch to 1.59 with a guarded array. LLVM's default machine code generation level brought it to 0.98 on the same array. The corresponding full batch ratios were 4.31, 1.13 and 1.00. At the same size the hosted Linux x86-64 run gave 1.02 prepared and 0.99 for the full batch. The hosted macOS arm64 run gave 1.46 and 0.93. Other category operations remain open. [Two-host S3 qualification](https://github.com/MGYamada/Vastitas/actions/runs/46788817149)"
 document = ""
 
 [row.dimension.vocabulary]
@@ -390,7 +390,7 @@ document = ""
 [row.dimension.native]
 state = "partial"
 claims = ["compiler-ir.native-fast@profile", "compiler-ir.native-fast@identity-run", "compiler-ir.storage@static-native", "compiler-ir.storage@gemm-native"]
-note = "The LLVM preview executes the four identity variants and eight static matrix products with pinned OpenBLAS. The Lean/C control agrees. The direct adapter comparisons cover 828 division and inverse inputs and 948 fixed-order one-cell dot updates across all four representations. Public scalar arithmetic remains open."
+note = "The LLVM preview executes the four identity variants and eight static matrix products with pinned OpenBLAS. The Lean/C control agrees. The direct adapter comparisons cover 956 division and inverse inputs and 948 fixed-order one-cell dot updates across all four representations. Public scalar arithmetic remains open."
 document = ""
 
 [row.dimension.performance]

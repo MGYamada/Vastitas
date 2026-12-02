@@ -2,8 +2,9 @@
 
 This mathlib-free kernel module models the *composition* of scalar operations,
 including sticky local flags. `ScalarOps` deliberately does not assert IEEE
-arithmetic correctness; a future IEEE bit-level refinement must discharge that
-separate obligation. The zero-path model below uses only the standard signed-zero
+arithmetic correctness. The proof-only Oracle instantiates this interface with
+its binary32 and binary64 reference operations in `ComplexQuotient.lean`.
+The zero-path model below uses only the standard signed-zero
 laws, proves all finite numerator / signed-zero denominator sign combinations,
 and encodes their actual binary32/binary64 zero bits. No `sorry` or axioms. -/
 
@@ -45,7 +46,8 @@ theorem rdiv_nonzero_uses_raw_div (ops : ScalarOps α) (a b : α)
     (h : ops.isZero b = false) : rdiv ops a b = ops.rawDiv a b := by
   simp [rdiv, h]
 
-private def record (r : Local α) : StateM Nat α := do
+/-- Return the scalar bits and add its local exceptions to the sticky mask. -/
+def record (r : Local α) : StateM Nat α := do
   modify (fun flags => Nat.lor flags r.flags)
   return r.value
 

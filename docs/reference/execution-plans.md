@@ -625,6 +625,7 @@ Lean, BLAS or third-party Python dependency is needed for these reference tests.
 | [test_safe_float_reference.py](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_safe_float_reference.py) | Separate unit/associativity, flag monoid, morphism, equality, failure, and operational-trace tests. |
 | [test_complex_float_reference.py](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_complex_float_reference.py) | Independent F32 rounding vectors and bit roundtrips; exhaustive signed-zero input classes, edge values, NaNs, infinities, reciprocal, forbidden mixed precision and trace shape. |
 | [BinaryFloat.lean](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BinaryFloat.lean) | Width-indexed bits, rational conversion, arithmetic, local flags and fixed-order numerical kernels. |
+| [ComplexQuotient.lean](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ComplexQuotient.lean) | The ordered complex quotient and reciprocal return the two component bit patterns and all five reference flags of the binary32 or binary64 model for every input. |
 | [SafeFloat.lean](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SafeFloat.lean) | Lean proofs for raw and checked sequencing with these primitives, ordered events and their projection to result and flags. |
 
 There is no general Reader/Writer/Except/State or transformer API. `Ok` and `Err`

@@ -31,6 +31,23 @@ def Flags.merge (a b : Flags) : Flags :=
   ⟨a.invalid || b.invalid, a.divideByZero || b.divideByZero, a.overflow || b.overflow,
     a.underflow || b.underflow, a.inexact || b.inexact⟩
 
+private def flagBit (set : Bool) (bit : Nat) : Nat := if set then bit else 0
+
+/-- The five reference exceptions use the bit positions of the numerical fixtures. -/
+def Flags.mask (f : Flags) : Nat :=
+  flagBit f.invalid 1 ||| flagBit f.divideByZero 2 ||| flagBit f.overflow 4 |||
+    flagBit f.underflow 8 ||| flagBit f.inexact 16
+
+@[simp] theorem Flags.mask_empty : ({} : Flags).mask = 0 := rfl
+
+private theorem flagBit_or (x y : Bool) (n : Nat) :
+    flagBit (x || y) n = flagBit x n ||| flagBit y n := by
+  cases x <;> cases y <;> simp [flagBit]
+
+theorem Flags.mask_merge (a b : Flags) : (a.merge b).mask = a.mask ||| b.mask := by
+  simp only [Flags.mask, Flags.merge, flagBit_or]
+  ac_rfl
+
 structure Local (α : Type) where
   value : α
   flags : Flags := {}
@@ -500,5 +517,95 @@ theorem observe_eq_iff (a b : Scalar f) : observe a = observe b ↔
   · simp [eq]
   · cases za : isZero a <;> cases zb : isZero b <;> cases na : isNaN a <;> cases nb : isNaN b <;>
       simp_all [observe, zero_facts]
+
+private theorem zero_test (f : Format) (s : Bool) : isZero (zero f s) = true := by
+  cases f <;> cases s <;> decide
+
+private theorem zero_sign (f : Format) (s : Bool) : negative (zero f s) = s := by
+  cases f <;> cases s <;> decide
+
+private theorem signed_zero_of_test {z : Scalar f} (hz : isZero z = true) :
+    z = zero f (negative z) := by
+  have hm := magnitude_of_zero hz
+  obtain ⟨bits⟩ := z
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  have limit := bits.isLt
+  by_cases high : bits.toNat ≥ signBit f <;>
+    simp [negative, high] <;> cases f <;>
+    simp [magnitude, signBit, Format.width] at * <;> omega
+
+private theorem abs_zero (f : Format) (s : Bool) : absolute (zero f s) = zero f := by
+  cases f <;> cases s <;> decide
+
+private theorem add_zeros (f : Format) (s t : Bool) :
+    add (zero f s) (zero f t) = ⟨zero f (s && t), {}⟩ := by
+  obtain ⟨sn, si, sv⟩ := zero_facts (zero_test f s)
+  obtain ⟨tn, ti, tv⟩ := zero_facts (zero_test f t)
+  simp [add, noNaN sn tn, si, ti, sv, tv, Rat.zero_add, zero_sign, roundRNE, pure, Id.run]
+
+private theorem sub_zeros (f : Format) (s t : Bool) :
+    sub (zero f s) (zero f t) = ⟨zero f (s && !t), {}⟩ := by
+  have neg : negate (zero f t) = zero f (!t) := by cases f <;> cases t <;> decide
+  simp [sub, noNaN (zero_facts (zero_test f s)).1 (zero_facts (zero_test f t)).1,
+    neg, add_zeros]
+
+private theorem finite_mul_zero (a : Scalar f) (s : Bool)
+    (hn : isNaN a = false) (hi : isInf a = false) :
+    mul a (zero f s) = ⟨zero f (negative a != s), {}⟩ := by
+  simpa [realDiv_zero (zero_test f s), zero_sign] using finite_realDiv_zero hn hi (zero_test f s)
+
+private theorem mul_zeros (f : Format) (s t : Bool) :
+    mul (zero f s) (zero f t) = ⟨zero f (s != t), {}⟩ := by
+  obtain ⟨hn, hi, _⟩ := zero_facts (zero_test f s)
+  simpa [zero_sign] using finite_mul_zero (zero f s) t hn hi
+
+private theorem one_div_zero (f : Format) :
+    realDiv (one f) (zero f) = ⟨zero f, {}⟩ := by
+  have hn : isNaN (one f) = false := by cases f <;> decide
+  have hi : isInf (one f) = false := by cases f <;> decide
+  have pos : negative (one f) = false := by cases f <;> decide
+  simpa [zero_sign, pos] using finite_realDiv_zero hn hi (zero_test f false)
+
+private theorem bind_empty {α β : Type} (a : α) (k : α → Local β) :
+    (⟨a, {}⟩ : Local α) >>= k = k a := by
+  cases h : k a with
+  | mk b flags => simp [Bind.bind, h, Flags.merge]
+
+/-- Exact signed-zero components and all five reference flags for the ordered
+quotient of any finite binary32 or binary64 numerator by any complex zero. -/
+theorem Complex.div_signed_zero (x : Complex f) (c d : Bool)
+    (reNotNaN : isNaN x.re = false) (reNotInf : isInf x.re = false)
+    (imNotNaN : isNaN x.im = false) (imNotInf : isInf x.im = false) :
+    Complex.div x ⟨zero f c, zero f d⟩ =
+      ⟨⟨zero f ((negative x.re != c) && (negative x.im != d)),
+        zero f ((negative x.im != c) && (negative x.re == d))⟩, {}⟩ := by
+  simp only [Complex.div, abs_zero, add_zeros, one_div_zero, mul_zeros, sub_zeros,
+    finite_mul_zero x.re false reNotNaN reNotInf, finite_mul_zero x.im false imNotNaN imNotInf,
+    bind_empty, Bool.false_and, bne_self_eq_false, Bool.bne_false]
+  cases negative x.re <;> cases negative x.im <;> cases c <;> cases d <;> rfl
+
+/-- Inversion uses the numerator (1,+0), including when either component of
+the divisor is negative zero. -/
+theorem Complex.inverse_signed_zero (f : Format) (c d : Bool) :
+    Complex.inverse ⟨zero f c, zero f d⟩ =
+      ⟨⟨zero f (c && d), zero f (c && !d)⟩, {}⟩ := by
+  have hn : isNaN (one f) = false := by cases f <;> decide
+  have hi : isInf (one f) = false := by cases f <;> decide
+  have pos : negative (one f) = false := by cases f <;> decide
+  obtain ⟨zn, zi, _⟩ := zero_facts (zero_test f false)
+  simpa [Complex.inverse, pos, zero_sign] using
+    Complex.div_signed_zero (⟨one f, zero f⟩ : Complex f) c d hn hi zn zi
+
+/-- Both zero tests in the chosen representation suffice to recover the full
+result of the reference graph, including the signs of the returned zeros. -/
+theorem Complex.div_zero_components (x y : Complex f)
+    (reNotNaN : isNaN x.re = false) (reNotInf : isInf x.re = false)
+    (imNotNaN : isNaN x.im = false) (imNotInf : isInf x.im = false)
+    (reZero : isZero y.re = true) (imZero : isZero y.im = true) :
+    div x y = ⟨⟨zero f ((negative x.re != negative y.re) && (negative x.im != negative y.im)),
+      zero f ((negative x.im != negative y.re) && (negative x.re == negative y.im))⟩, {}⟩ := by
+  have h := div_signed_zero x (negative y.re) (negative y.im) reNotNaN reNotInf imNotNaN imNotInf
+  rwa [← signed_zero_of_test reZero, ← signed_zero_of_test imZero] at h
 
 end VastitasOracle.BinaryFloat

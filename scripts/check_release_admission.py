@@ -67,6 +67,7 @@ ROW_OBLIGATIONS = {
                      'compiler-ir.finite-binders@typed-substitution',
                      'compiler-ir.llvm-bytes@unary-function', 'compiler-ir.llvm-bytes@finite-entry'),
         'native': ('compiler-ir.finite-models@execution', 'compiler-ir.finite-models@kleisli-run'),
+        'performance': ('compiler-ir.performance@measurement', 'compiler-ir.performance@s3-lookup'),
     },
     'tensor': {
         'source': ('compiler-ir.edition@admission', 'compiler-ir.tensor@public-views'),

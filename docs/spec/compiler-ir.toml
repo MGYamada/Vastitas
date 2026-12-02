@@ -1628,15 +1628,15 @@ note = "For every in-domain i32 input, the checked Core body, both MidIR functio
 
 [property."compiler-ir.llvm-bytes".claim.binary-function]
 status = "proved-oracle"
-evidence = ["VastitasOracle.BinaryFunction.correspondence", "VastitasOracle.BinaryFunction.word_result", "VastitasOracle.BinaryFunction.foreign_miss"]
+evidence = ["VastitasOracle.BinaryFunction.correspondence", "VastitasOracle.BinaryFunction.word_result", "VastitasOracle.BinaryFunction.foreign_miss", "VastitasOracle.BinaryFunction.cell_address"]
 premises = ["A complete accepted library has one public binary lookup with distinct input parameters. Its artifact binds the source owner, frozen operands, both MidIR bodies, the validated dense table and the target header. The supplied bytes parse to this module."]
 assumes = ["rust-frontend"]
-note = "All in-domain pairs yield the selected named result under both nominal ordinal encodings. The two axis checks reject foreign coordinates before unsigned i32 address arithmetic. Reversing the operands in Core changes their order in SSA and the foreign signature. The complete parser rechecks both guards, the stride, branch, all cases and returns."
+note = "All in-domain pairs yield the selected named result under both nominal ordinal encodings. The two axis checks reject foreign coordinates before unsigned i32 address arithmetic. Reversing the operands in Core changes their order in SSA and the foreign signature. The x86-64 Linux and arm64 macOS data layouts use a private constant array. On the load edge, the unsigned index equals the row-major offset and the four-byte cell fits within the array. The parser rechecks the guards, stride, alignment, array length and every cell. Other layout strings use the pointer-free switch."
 
 [property."compiler-ir.llvm-bytes".claim.binary-source]
 status = "tested"
 evidence = ["tests/llvm_preview.rs::binary_lookup_preserves_nominal_axes_and_composition_order"]
-note = "The public LLVM preview checks both orders of S3 composition, a non-square total table and an empty carrier axis. The macOS LLVM 23.1.4 qualification additionally ran 36 valid and 45 invalid ordinal pairs for each operand order."
+note = "The public LLVM preview checks both orders of S3 composition, a non-square total table and an empty carrier axis. The macOS LLVM 23.1.4 qualification ran 36 valid and 45 invalid ordinal pairs for each operand order. Synthetic 3 by 0, 2 by 3, 16 by 16 and 32 by 128 arrays also replayed and executed through the native adapter."
 
 [property."compiler-ir.llvm-bytes".claim.finite-entry]
 status = "proved-oracle"
@@ -1960,6 +1960,11 @@ example_not_executed = "Matched measurements of the MidIR and LLVM pipeline are 
 [property."compiler-ir.performance".claim.measurement]
 status = "planned"
 issue = 753
+
+[property."compiler-ir.performance".claim.s3-lookup]
+status = "tested"
+evidence = ["experiments/compiler_validation/llvm/test_records.py::QualificationRecords::test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs"]
+note = "On Apple M5, both LLVM forms and the independent C table return the same S3 composition on 36 valid pairs and the sentinel on 45 foreign pairs. The prepared 4,194,304-pair LLVM/C median time ratio was 11.76 with the switch and 1.59 with the guarded constant array. Including input allocation and initialization gave ratios of 4.31 and 1.13. The [switch run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/s3-lookup-timing.json) and the [constant-array run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/s3-array-timing.json) retain their raw pairs, tools, complete module hashes and build measurements."
 
 [property."compiler-ir.source.acceptance"]
 title = "Both modes start with the same accepted Core"

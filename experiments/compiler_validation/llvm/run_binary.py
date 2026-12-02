@@ -80,6 +80,9 @@ def run(frontend, backend, lean, llvm):
         for name, old, new in (("row-bound", b"icmp ult", b"icmp ule"),
                                ("stride", b"mul i32 %row, u0x0006", b"mul i32 %row, u0x0005"),
                                ("incoming-guard", b"and i1", b"or i1"),
+                               ("element-size", b"getelementptr i32,", b"getelementptr i8,"),
+                               ("array-length", b"[0036 x i32]", b"[0035 x i32]"),
+                               ("load-alignment", b"ptr %cell, align 4", b"ptr %cell, align 8"),
                                ("miss", b"ret i32 -1", b"ret i32 -2")):
             data = result.stdout.replace(old, new, 1)
             if data == result.stdout:
@@ -90,7 +93,7 @@ def run(frontend, backend, lean, llvm):
             changed.append(path)
 
         model = capture([lean / "bin/lake", "-d", ROOT / "lean-kernel", "env", "lean", "--run",
-                         HERE / "BinaryProbe.lean", module, *changed], cwd=ROOT)
+                         HERE / "BinaryProbe.lean", module, "--boundary-dir", work, *changed], cwd=ROOT)
         oracle = capture([lean / "bin/lean", "--run", reference])
         words = [0, 1, 2, 3, 4, 5, 6, 7, 0xFFFFFFFF]
         inputs = list(itertools.product(words, repeat=2))
@@ -98,6 +101,18 @@ def run(frontend, backend, lean, llvm):
         expected = [composition(g, f) if g < 6 and f < 6 else 0xFFFFFFFF for g, f in inputs]
         if native != model or native != oracle or list(map(int, native.splitlines())) != expected:
             raise ValueError("model, ordinal ABI and independent permutation composition differ")
+        boundaries = []
+        for h, w in [(3, 0), (2, 3), (16, 16), (32, 128)]:
+            name = f"{h}x{w}"
+            case = work / name
+            case.mkdir()
+            file = work / (name + ".ll")
+            queries = list(itertools.product([*range(h + 1), 0xFFFFFFFF], [*range(w + 1), 0xFFFFFFFF]))
+            actual, size = execute(case, backend, file, queries)
+            if list(map(int, actual.splitlines())) != [r * w + c if r < h and c < w else 0xFFFFFFFF for r, c in queries]:
+                raise ValueError(f"incorrect binary lookup at shape {name}")
+            boundaries.append({"height": h, "width": w, "checked_pairs": len(queries),
+                               "llvm_bytes": file.stat().st_size, "object_bytes": size})
         swapped = work / "swapped"
         swapped.mkdir()
         original = fixture.read_text()
@@ -139,7 +154,7 @@ def run(frontend, backend, lean, llvm):
                              "matched_pairs": len(inputs)},
                 "reference_sha256": digest(reference), "ordinals_per_axis": words,
                 "in_domain_pairs": len(valid), "foreign_pairs": len(inputs) - len(valid),
-                "generated_lean_c_pairs": len(valid), "results": expected,
+                "generated_lean_c_pairs": len(valid), "results": expected, "boundaries": boundaries,
                 "rejected_by_parser_and_handoff": [p.stem for p in changed],
                 "emitter_comparison": comparison}
 

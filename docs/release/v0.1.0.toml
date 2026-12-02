@@ -274,9 +274,9 @@ note = "The checked Lean/C path executes the four public operations on the closu
 document = ""
 
 [row.dimension.performance]
-state = "planned"
-claims = ["compiler-ir.performance@measurement"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+state = "partial"
+claims = ["compiler-ir.performance@measurement", "compiler-ir.performance@s3-lookup"]
+note = "On Apple M5 the guarded array brought the prepared LLVM/C median time ratio for 4,194,304 pairs from 11.76 to 1.59. The full batch ratio fell from 4.31 to 1.13. The prepared lookup remains slower than C. Linux timing and the other category operations remain open."
 document = ""
 
 [row.dimension.vocabulary]

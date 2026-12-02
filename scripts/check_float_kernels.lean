@@ -2,11 +2,8 @@ import VastitasOracle.BinaryFloat
 
 open VastitasOracle.BinaryFloat
 
-private def mask (f : Flags) : Nat :=
-  f.invalid.toNat + 2*f.divideByZero.toNat + 4*f.overflow.toNat + 8*f.underflow.toNat + 16*f.inexact.toNat
-
-private def scalar {f} (r : Local (Scalar f)) := [r.value.bits.toNat, mask r.flags]
-private def pair {f} (r : Local (Complex f)) := [r.value.re.bits.toNat, r.value.im.bits.toNat, mask r.flags]
+private def scalar {f} (r : Local (Scalar f)) := [r.value.bits.toNat, r.flags.mask]
+private def pair {f} (r : Local (Complex f)) := [r.value.re.bits.toNat, r.value.im.bits.toNat, r.flags.mask]
 
 private def row (f : Format) (x y z w : Nat) : List Nat :=
   let a := fromBits f x

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare Lean's integer/rational model with the native F32/F64 quotient and diagonal adapters."""
 import ctypes as ct
+from itertools import product
 from pathlib import Path
 import random
 import subprocess
@@ -27,6 +28,11 @@ def inputs(width):
     for c in [0, sign, 1, inf, inf + 17]:
         for d in [0, sign, 1, inf, inf + 17]:
             yield width, one, sign + one, c, d
+    # Check every sign and zero choice using a subnormal real component and
+    # the largest finite imaginary component when their magnitudes are nonzero.
+    for real, imag, c, d in product([0, sign, 1, sign + 1],
+                                    [0, sign, inf - 1, sign + inf - 1], [0, sign], [0, sign]):
+        yield width, real, imag, c, d
     # Include midpoint cases with even and odd retained significands and the
     # transition from the largest subnormal to the smallest normal.
     for a, b in [(one, (bias - frac - 1) * unit), (one + 1, (bias - frac - 1) * unit),

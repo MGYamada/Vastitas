@@ -176,7 +176,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         check_package_depths(work, args, check, package_depths)
         return
     if file_counts or library_bytes or entry_bytes or aggregate_bytes:
-        if require_source_program:
+        if require_source_program and not packaged:
             check_public_source_controls(work, args, check)
         check_file_scale(work, args, check, file_counts, library_bytes, entry_bytes, aggregate_bytes, packaged)
         return
@@ -560,15 +560,55 @@ def check_public_source_controls(work, args, check):
     args.lib = []
 
 
+def check_manifest_source_controls(work, args, check, source, program, retained):
+    # Cross the proof-module boundary and use the public reader's BOM, CRLF and inline-table paths.
+    # Multibyte comment lines exercise the byte-offset lookup beyond the inline text threshold.
+    comment = "#" + "λ界a" * 22 + "\r\n"
+    manifest = ("\ufeff# indexed resource\r\n" + "\r\n" * 64 + comment * 15 +
+                'package = { root="main.vast", edition="2026", version="0.1.0", name="boxed_pairs" }')
+    args.manifest_path.write_bytes(manifest.encode())
+    source.write_bytes(b"mod companion;\n" + program)
+    companion = work / "companion.vast"
+    companion.write_text("// sibling module\n")
+    baseline, _ = check("manifest-inline", "official")
+    directory = work / "manifest-inline"
+    candidate = directory / "sealed.ndjson"
+    peer, _ = check("manifest-inline-fast", "fast", candidate=candidate)
+    require((directory / "Manifest1Steps64.lean").is_file() and any(directory.glob("Manifest1Text*.lean")) and
+            baseline["physical_inputs"] == 3 and
+            baseline["integer_result"] == "42" and baseline["certificate"] == peer["certificate"] and
+            (directory / "preview.ll").read_bytes() == retained,
+            "the batched public manifest proof must bind the selected result and complete module")
+    # Replay the same BOM and comment. Only the forged end position changes.
+    first_line = manifest.splitlines(keepends=True)[0]
+    prefix = verify.official.lean_string(first_line)
+    code = ("import VastitasOracle.ManifestCursor\nopen VastitasKernel.ManifestMetadata\n"
+            "set_option maxRecDepth 65536\n"
+            f"def firstLine : String := {prefix}\n"
+            "example : Cursor.step firstLine {} ⟨3⟩ = "
+            f"some (.yield {{}}, ⟨{len(first_line.encode())}⟩) := by with_unfolding_all rfl\n"
+            "example : Cursor.step firstLine {} ⟨3⟩ = some (.yield {}, ⟨3⟩) := by with_unfolding_all rfl\n")
+    reject_lean_control(work, args, "SkippedManifestComment.lean", code,
+                        "unchanged manifest position", "SkippedManifestComment.lean:6:", "rfl")
+    args.manifest_path.write_bytes(manifest.replace("# indexed", "# INDEXED").encode())
+    stale, _ = check("changed-manifest-comment", "fast", candidate=candidate, rejection="declaration environment differs")
+    require(stale["revision_sha256"] != baseline["revision_sha256"] and stale["llvm_sha256"] == baseline["llvm_sha256"],
+            "the physical manifest edit must preserve the emitted LLVM and invalidate the revision")
+    companion.write_text("// indexed\n")
+    check("package-source-trigger", "official", rejection="text without the resource and indexed triggers")
+
+
 def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggregate_bytes, packaged):
     """Vary one physical input dimension and replay each export in both kernels."""
     source = args.source
     if packaged:
         args.source = None
         args.manifest_path = work / "Vastitas.toml"
-        args.manifest_path.write_text('[package]\nname="boxed_pairs"\nversion="0.1.0"\nedition="2026"\nroot="main.vast"\n')
         program = (verify.ROOT / "llvm/fixtures/ComparisonMethod.vast").read_bytes()
         retained = (verify.ROOT / "llvm/src/assembled-comparison.ll").read_bytes()
+        if args.require_source_program:
+            check_manifest_source_controls(work, args, check, source, program, retained)
+        args.manifest_path.write_text('[package]\nname="boxed_pairs"\nversion="0.1.0"\nedition="2026"\nroot="main.vast"\n')
     else:
         program = source.read_bytes()
         retained = (verify.ROOT / "llvm/src/boxed-program.ll").read_bytes()
@@ -1091,13 +1131,13 @@ if __name__ == "__main__":
     parser.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="wall time limit per worker")
     verify.add_memory_argument(parser)
     parser.add_argument("--require-source-program", action="store_true",
-                        help="also check the public decoder for each file in a flat scaling run")
+                        help="also check the public decoder for each file in a flat or single-package entry run")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("positive timeout required")
     if args.require_source_program and not (args.file_counts or args.library_bytes or args.entry_bytes
-                                            or args.source_program_bytes or args.aggregate_bytes):
-        parser.error("--require-source-program requires a flat file or byte scale")
+                                            or args.source_program_bytes or args.aggregate_bytes or args.package_entry_bytes):
+        parser.error("--require-source-program requires a flat file or byte scale or --package-entry-bytes")
     if args.with_entry_comment and not args.file_counts:
         parser.error("--with-entry-comment requires --file-counts")
     if args.file_counts and (args.file_counts != sorted(set(args.file_counts)) or

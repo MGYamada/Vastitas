@@ -1,6 +1,9 @@
-"""Spell physical source text and certify public wire decoding for flat inputs."""
+"""Spell physical source text and certify the public wire decoder for flat and package inputs."""
+
+from functools import cache
 
 from fast_check import official
+import manifest_source
 
 
 BIND_TEXT_CHARS = 40
@@ -119,37 +122,152 @@ end VastitasProof.SourceText
     yield from flush(final=True)
 
 
-def program_modules(files, model_module):
+def manifest_reader(previous, ordinal, text):
+    """Bind cursor characters to the same literal tree as the physical manifest."""
+    size = len(text.encode())
+    if len(text) <= INLINE_TEXT_CHARS:
+        if len(text) <= BIND_TEXT_CHARS:
+            string, proof = official.lean_string(text), "  rfl"
+        else:
+            string, proof = string_literal(text), "  simp only [String.toList_append] <;> rfl"
+        characters = ", ".join(map(char_literal, text))
+        definitions = [
+            f"def chars : List Char := [{characters}]",
+            "theorem spelling : physical.toList = chars := by", f"  change ({string}).toList = _", proof,
+            f"def input := charReader chars {size}",
+            "theorem reader : Reader.ofString physical = input := reader_eq physical spelling (by decide)",
+        ]
+        return previous, definitions, "by decide"
+
+    scope = f"Manifest{ordinal}"
+    lines = []
+    count = 0
+
+    def record(term, width):
+        nonlocal count
+        name = f"piece{count}"
+        count += 1
+        lines.append(f"def {name} : Piece {width} := {term}")
+        return name, width
+
+    @cache
+    def leaf(value):
+        characters = ", ".join(map(char_literal, value))
+        return record(f"Piece.literal {official.lean_string(value)} [{characters}] rfl rfl", len(value.encode()))
+
+    @cache
+    def join(a, b):
+        return record(f"{a[0]}.append {b[0]}", a[1] + b[1])
+
+    def batch():
+        return "\n".join([f"import {previous}", "import VastitasOracle.ManifestCursor", "set_option Elab.async false",
+                           "set_option maxRecDepth 65536", "set_option maxHeartbeats 8000000",
+                           f"namespace VastitasProof.{scope}", "open VastitasOracle.ManifestCursor",
+                           *lines, f"end VastitasProof.{scope}", ""])
+
+    for root in sized_nodes(text, leaf, join):
+        if len(lines) >= TEXT_NODES_PER_MODULE:
+            module = f"{scope}Text{count}"
+            yield module, batch()
+            previous = module
+            lines.clear()
+    if lines:
+        module = f"{scope}Text{count}"
+        yield module, batch()
+        previous = module
+    name, _ = root
+    definitions = [
+        f"theorem physicalPiece : physical = {name}.text := by with_unfolding_all rfl",
+        f"theorem extent : physical.utf8ByteSize = {size} := physicalPiece ▸ {name}.byteSize",
+        f"def input := {name}.reader",
+        f"theorem reader : Reader.ofString physical = input := {name}.reader_eq physical physicalPiece extent",
+    ]
+    return previous, definitions, "by rw [extent]"
+
+
+def program_modules(files, model_module, manifest_paths):
     # Identical file contents share a text proof. File coverage still visits each physical row.
-    texts = {text: i for i, text in enumerate(dict.fromkeys(text for _, _, text in files))}
+    source_texts = dict.fromkeys(text for path, _, text in files if path not in manifest_paths)
+    texts = {text: i for i, text in enumerate(source_texts)}
     previous = model_module
     for previous, body in text_modules(texts):
         yield previous, body
     scan = "singleFlat (by decide) SourceText.sourceQuiet0"
     if len(files) > 1:
-        definitions = ["theorem quietRows0 : ∀ f ∈ expectedFiles0, "
-                       "AssemblyText.mayHaveExactHeaders f.text = false := by simp [expectedFiles0]"]
-        for row, (_, _, text) in enumerate(files, 1):
-            definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, "
-                               f"AssemblyText.mayHaveExactHeaders f.text = false := "
-                               f"quietPush quietRows{row-1} SourceText.sourceQuiet{texts[text]}")
+        condition = "CanSkip Source.raw f" if manifest_paths else "AssemblyText.mayHaveExactHeaders f.text = false"
+        step = "sourcePush" if manifest_paths else "quietPush"
+        definitions = [f"theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"]
+        owner = "Source.raw.root"
+        selected = "none"
+        if manifest_paths:
+            definitions.append(f"theorem manifestRow0 : ManifestIndex.selected expectedFiles0 {owner} = "
+                               "(none, 0) := rfl")
+        for row, (path, _, text) in enumerate(files, 1):
+            if path in manifest_paths:
+                last = "(Or.inr (by decide))"
+            else:
+                checked = f"SourceText.sourceQuiet{texts[text]}"
+                last = f"(Or.inl {checked})" if manifest_paths else checked
+            definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := "
+                               f"{step} quietRows{row-1} {last}")
+            if manifest_paths:
+                if path in manifest_paths:
+                    selected = f"some {row-1}"
+                    rule = f"ManifestIndex.pushOwner manifestRow{row-1} (by with_unfolding_all rfl)"
+                else:
+                    try:
+                        path.decode("utf-8")
+                        different = "by rw [ManifestIndex.fromPath]; simp only [ne_eq, Option.some.injEq]; decide"
+                    except UnicodeDecodeError:
+                        different = "by decide"
+                    rule = f"ManifestIndex.pushOther manifestRow{row-1} ({different})"
+                definitions.append(f"theorem manifestRow{row} : ManifestIndex.selected expectedFiles{row} {owner} = "
+                                   f"({selected}, {row}) := {rule}")
             if row % TEXT_NODES_PER_MODULE == 0 or row == len(files):
                 name = f"QuietFiles{row}"
                 rows = "\n".join(definitions)
                 yield name, f"""import {previous}
 import {model_module}
 namespace VastitasProof
-open VastitasKernel VastitasOracle.CertificatePublicSource
+open VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource
 {rows}
 end VastitasProof
 """
                 previous = name
                 definitions.clear()
-        scan = f"flatLayout (by decide) quietRows{len(files)}"
-    yield "SourceProgram", public_program(previous, model_module, scan)
+        rule = "sourceLayout" if manifest_paths else "flatLayout (by decide)"
+        scan = f"{rule} quietRows{len(files)}"
+    manifest = None
+    for ordinal, (path, _, text) in enumerate(files, 1):
+        if path in manifest_paths:
+            previous, reader, budget_proof = yield from manifest_reader(previous, ordinal, text)
+            for previous, body in manifest_source.modules(previous, manifest_paths[path], ordinal,
+                                                          len(text.encode()), reader, budget_proof):
+                yield previous, body
+            manifest = f"Manifest{ordinal}"
+    yield "SourceProgram", public_program(previous, model_module, scan, manifest, len(files))
 
 
-def public_program(text_module, model_module, scan):
+def public_program(text_module, model_module, scan, manifest, file_count):
+    if manifest:
+        metadata = f"""theorem selectedFile :
+    (Wire.manifestFile? sources (Wire.physicalFileIndex sources) Source.packageResult0.val.id.source).map
+      (·.text) = some {manifest}.physical := by
+  have owner : Source.packageResult0.val.id.source = Source.raw.root := by with_unfolding_all rfl
+  rw [owner]
+  exact VastitasOracle.ManifestIndex.foundText (file := {manifest}.file) manifestRow{file_count}
+    (by with_unfolding_all rfl) (by with_unfolding_all rfl)
+
+theorem selectedMetadata : ManifestMetadata.read? {manifest}.physical =
+    some ⟨Source.packageResult0.val.id.name, Source.packageResult0.val.id.version, currentEdition⟩ :=
+  {manifest}.parsed
+
+theorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none :=
+  singleManifest (pkg := Source.packageResult0.val) rfl selectedFile selectedMetadata"""
+    else:
+        metadata = """theorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none := by
+  have flat : (Source.raw.root == flatPackageId.source) = true := by decide
+  simp [Wire.mismatchedManifest?, flat]"""
     return f"""import {text_module}
 import {model_module}
 set_option autoImplicit false
@@ -170,13 +288,14 @@ theorem exactSites (layout : PhysicalSources.Layout)
   rw (config := {{transparency := .all}}) [checked]
   simp [pure, Except.pure]
 
+{metadata}
+
+theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := by with_unfolding_all rfl
+
 theorem publicSource : (Wire.program wire).isOk = true := by
-  have eqn : Wire.requestFields wire = Wire.requestFields Source.headerWire := by with_unfolding_all rfl
-  have flat : (Source.raw.root == flatPackageId.source) = true := by decide
   apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs
-    (by simp [Wire.mismatchedManifest?, flat])
-    (exactSites sources scanSource)
-  calc Wire.decodeFields wire = Wire.decodeFields Source.headerWire := by unfold Wire.decodeFields; rw [eqn]
+    checkedMetadata (exactSites sources scanSource)
+  calc Wire.decodeFields wire = Wire.decodeFields Source.headerWire := by unfold Wire.decodeFields; rw [sourceHeader]
        _ = _ := Source.fields
 
 def sourceObligation : Prop := (Wire.program wire).isOk = true ∧ obligation

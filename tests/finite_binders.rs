@@ -147,6 +147,15 @@ fn category_identity_uses_the_named_object_and_opposite_owner() {
     assert_eq!(owners, [("C", "hi"), ("C", "lo"), ("R", "lo")]);
     p.write(
         "app/main.vast",
+        &common::checked_replace(
+            &app,
+            "let left = identityAt::<C, Obj::lo>()",
+            "let left: Hom<C, Obj::lo, Obj::lo> = identityAt()",
+        ),
+    );
+    common::expect_code(&p.check_manifest(MANIFEST), "E_TYPE");
+    p.write(
+        "app/main.vast",
         &app.replace("reversed == R::leftId", "reversed == C::leftId"),
     );
     common::expect_code(&p.check_manifest(MANIFEST), "E_TYPE");

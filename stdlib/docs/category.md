@@ -14,7 +14,7 @@ See the [module source](../src/category/mod.vast) and
 | `Iso` | finite schema | A named instance selects a category, two objects and arrows between them in both directions. The forward and inverse arrows compose to the identity of each object. |
 | `NatTrans` | finite schema | An instance selects two functors with the same source and target categories. Its component table supplies one arrow per source object and the naturality square commutes for every source arrow. |
 | `Monad` | finite schema | An instance selects a category, an endofunctor and two natural transformations for its unit and multiplication. Its component tables satisfy both unit laws and associativity. |
-| `identity::<C, X>()` | function | Return the identity of the static object `X` in `Hom<C, X, X>` from the identity table of `C`. |
+| `identity()` | function | Return the identity of the static object `X` in `Hom<C, X, X>` from the identity table of `C`. |
 | `compose(g, f)` | function | Given `f: Hom<C, X, Y>` and `g: Hom<C, Y, Z>`, return `g` after `f` in `Hom<C, X, Z>` for the same category. |
 
 The optional [`monad::kleisli` package](../../monad/docs/kleisli.md) consumes

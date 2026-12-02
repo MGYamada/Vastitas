@@ -20,6 +20,47 @@ the physical file layout. The resulting candidate still needs the source checks 
 `Wire.exactSources` for the public program decoder to return it.
 [Candidate theorem](../../../lean/VastitasOracle/CertificatePackages.lean)
 
+With `--require-source-program`, the proof also establishes that
+`ResourceSource.Wire.program` accepts the captured wire. Both verifiers check
+this assertion and the execution-to-LLVM assertion in the same export.
+This qualification accepts one flat source file whose physical text contains
+neither `resource` nor `indexed`, including in comments. Lean checks the
+public decoder's manifest and exact-source tests on the recovered program.
+Source type checking, authority and lowering still use the public emitter's
+separate publication witness. [Public decoder proof](../../../lean/VastitasOracle/CertificatePublicSource.lean)
+
+The source proof checks the literals in each text chunk and the eight
+characters on each side of an append. This covers occurrences of either word
+that cross the boundary. Long inputs reuse equal chunks and checked joins.
+For `n` characters above the inline threshold the generator visits at most
+`2 * ceil(n / 128) - 1` nodes, and emits at most 128 nodes per Lean module.
+The opt-in regression rejects a stage-only certificate for the same program
+and checks words split between two chunks. A flat conditional returns
+`2^128 + 43` and binds all 2,118 LLVM bytes in the same source proof.
+
+On macOS arm64, the four-function entry produced the same 1,830 LLVM bytes
+at each of these UTF-8 sizes. Its comment repeats a multibyte pattern.
+Both verifiers used the same export. Replay times exclude certificate
+generation. Each worker had a 120-second timeout and Lean used a 1,536 MiB
+allocator limit.
+
+| Entry bytes | Declarations | Certificate bytes | Replay seconds, Official / Fast | Replay peak RSS in MiB, Official / Fast |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 12,798 | 101,784,607 | 8.5 / 5.1 | 490 / 591 |
+| 65,536 | 13,044 | 101,909,531 | 9.1 / 5.4 | 490 / 590 |
+| 1,048,576 | 13,287 | 102,036,199 | 11.0 / 8.8 | 492 / 592 |
+| 16,777,216 | 13,539 | 102,168,248 | 14.2 / 10.7 | 494 / 590 |
+
+At 16 MiB the sealed run occupied 482,948,223 private bytes in Official and
+380,769,604 in Fast. The loader rejected one additional byte with empty stdout.
+Replacing the repeated comment with seeded hexadecimal text (seed 282)
+gave 12,849 declarations at 4 KiB and 15,729 at 64 KiB. At 64 KiB both
+verifiers checked a 107,296,343-byte export and the same 1,830 LLVM bytes.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --source-program-bytes 4096 65536 1048576 16777216
+```
+
 For a conditional, the certificate checks the typed graph, the chosen edge, the full
 integer at the join and the complete printed module. Its subject imports the printer,
 execution model and physical input decoder. The publication theorem also connects

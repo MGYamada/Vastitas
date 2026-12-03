@@ -11,25 +11,50 @@ private def tableName : TableForm → String
   | .dotted => "dotted"
   | .inlineTable => "inlineTable"
 
-private def cursorRow (before s : Cursor) : Except String Lean.Json := do
-  unless s.decls.deps.isEmpty && s.decls.geometry.isNone do
-    throw "manifest proof requires a package without dependency or geometry declarations"
-  let table ← match s.tables.toList with
-    | [] => pure none
-    | [(["package"], form)] => pure (some (tableName form))
-    | _ => throw "manifest proof requires package fields only"
-  let inPackage ← match s.tableField with
-    | .root => pure false
-    | .package => pure true
-    | _ => throw "manifest proof requires a root or package table"
-  let inlinePackage ← match s.inlineTables with
-    | [] => pure false
-    | [.package] => pure true
-    | _ => throw "manifest proof requires package fields only"
-  let mut fields := [("table", Lean.toJson table), ("inPackage", Lean.toJson inPackage),
-    ("inlinePackage", Lean.toJson inlinePackage), ("hasSourceRoot", Lean.toJson s.hasSourceRoot),
-    ("endValue", Lean.toJson s.endValue)]
-  -- The reader assigns each metadata field once. Later transitions refer to that value.
+private def written (v : Written) : Lean.Json :=
+  .arr #[Lean.toJson v.text, Lean.toJson v.start, Lean.toJson v.stop]
+
+private def fieldJson : Field → Lean.Json
+  | .root => "root" | .package => "package" | .name => "name" | .version => "version"
+  | .edition => "edition" | .sourceRoot => "sourceRoot" | .dependencies => "dependencies"
+  | .geometry => "geometry"
+  | .dependency alias => .arr #["dependency", written alias]
+  | .dependencyPath alias => .arr #["dependencyPath", written alias]
+  | .setting name => .arr #["setting", Lean.toJson name]
+  | .role key => .arr #["role", Lean.toJson key]
+
+-- A single path can introduce parent tables followed by its own table.
+private def tableKeys : Field → List (List String)
+  | .package | .name | .version | .edition | .sourceRoot => [["package"]]
+  | .dependencies => [["dependencies"]]
+  | .dependency alias | .dependencyPath alias => [["dependencies"], ["dependencies", alias.text]]
+  | .geometry => [["geometry_compat"]]
+  | .setting name | .role (name :: _) => [["geometry_compat"], ["geometry_compat", name]]
+  | .root | .role [] => []
+
+private def dependency (v : Option Dependency) : Lean.Json :=
+  Lean.toJson (v.map fun d => Lean.Json.arr #[written d.alias, written d.path])
+
+private def cursorRow (before s : Cursor) (field : Option Field) : Lean.Json := Id.run do
+  let mut fields := [("tableField", fieldJson s.tableField), ("inlineTables", Lean.toJson (s.inlineTables.map fieldJson)),
+    ("hasSourceRoot", Lean.toJson s.hasSourceRoot), ("endValue", Lean.toJson s.endValue)]
+  if let some key := field then
+    let mut changes := #[]
+    for path in tableKeys key do
+      if let some form := s.tables.get? path then
+        if (before.tables.get? path).map tableName != some (tableName form) then
+          changes := changes.push (Lean.Json.arr #[Lean.toJson path, Lean.toJson (tableName form)])
+    if !changes.isEmpty then fields := ("tables", .arr changes) :: fields
+    match key with
+    | .dependency alias | .dependencyPath alias =>
+      if let some value := s.decls.deps.get? alias.text then
+        if (before.decls.deps.get? alias.text).map dependency != some (dependency value) then
+          fields := ("dependency", .arr #[Lean.toJson alias.text, dependency value]) :: fields
+    | _ => pure ()
+    let geom := fun (rows : List (List String × Written)) =>
+      Lean.toJson (rows.map fun (path, value) => Lean.Json.arr #[Lean.toJson path, written value])
+    if let some rows := s.decls.geometry then
+      if before.decls.geometry.map geom != some (geom rows) then fields := ("geometry", geom rows) :: fields
   for (key, old, updated) in [("name", before.name, s.name), ("version", before.version, s.version),
       ("edition", before.edition, s.edition)] do
     if old.isNone then
@@ -45,7 +70,7 @@ def main (args : List String) : IO Unit := do
   let mut state : Cursor := {}
   let mut pos := initial
   for _ in [:text.utf8ByteSize + 2] do
-    let some (result, stop) := Cursor.step text state pos | throw (IO.userError "invalid manifest transition")
+    let some ((result, field), stop) := Cursor.stepWithField text state pos | throw (IO.userError "invalid manifest transition")
     match result with
     | .done final =>
       let some doc := Cursor.document? text final stop | throw (IO.userError "incomplete manifest")
@@ -53,7 +78,7 @@ def main (args : List String) : IO Unit := do
         ("version", Lean.toJson doc.metadata.version), ("edition", Lean.toJson doc.metadata.edition)]).compress
       return
     | .yield updated =>
-      let row ← IO.ofExcept (cursorRow state updated)
+      let row := cursorRow state updated field
       out.putStrLn (Lean.Json.mkObj [("stop", Lean.toJson stop.byteIdx), ("cursor", row)]).compress
       pos := stop
       state := updated

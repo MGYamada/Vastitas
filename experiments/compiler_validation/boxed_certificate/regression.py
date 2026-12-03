@@ -97,8 +97,8 @@ def check_snapshot(work):
         require(sealed.read_bytes() == prefix + suffix, "sealed proof depends on the candidate")
 
 
-def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(), library_bytes=(), entry_bytes=(),
-        aggregate_bytes=(), dependency_bytes=(), package_depths=(), packaged=False, with_entry_comment=False,
+def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(), library_bytes=(), entry_bytes=(), manifest_bytes=(),
+        aggregate_bytes=(), dependency_bytes=(), package_depths=(), package_widths=(), packaged=False, with_entry_comment=False,
         require_source_program=False, timeout=120):
     # Both modes consume the same public path, bytes, target and function revision.
     source = work / "main.vast"
@@ -171,6 +171,12 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         return
     if dependency_bytes:
         check_dependency_scale(work, args, check, dependency_bytes)
+        return
+    if manifest_bytes:
+        check_manifest_scale(work, args, check, manifest_bytes)
+        return
+    if package_widths:
+        check_package_widths(work, args, check, package_widths)
         return
     if package_depths:
         check_package_depths(work, args, check, package_depths)
@@ -372,9 +378,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
             "changing the last source chunk must preserve the module and invalidate its certificate")
 
 
-def write_padded_source(path, program, size, *, comment=b"//"):
+def write_padded_source(path, program, size, *, comment=b"//", suffix=b""):
     pattern = "λ界🪐0123456789abcdef".encode()
-    copies, tail = divmod(size - len(program) - len(comment) - 1, len(pattern))
+    copies, tail = divmod(size - len(program) - len(suffix) - len(comment) - 1, len(pattern))
     require(copies >= 0, "qualification source is too small")
     block = pattern * 4096
     with path.open("wb") as stream:
@@ -384,6 +390,7 @@ def write_padded_source(path, program, size, *, comment=b"//"):
         for _ in range(blocks):
             stream.write(block)
         stream.write(pattern * remainder + b"x" * tail + b"\n")
+        stream.write(suffix)
     require(path.stat().st_size == size, "qualification source byte count differs")
 
 
@@ -403,7 +410,7 @@ def dependency_files(work, main, helper, metadata):
 
 def check_file_sample(work, check, metric, size, count, reference, *, inspect_official=None):
     label = f"{metric}-{size}"
-    official, _ = check(label, "official")
+    official, _ = check(label, "official", keep_authority=inspect_official is not None)
     generated = work / label
     if inspect_official is not None:
         inspect_official(generated)
@@ -433,13 +440,31 @@ def reject_oversized_file(work, path, command, args):
         stream.write(b" ")
         stream.flush()
         try:
-            request = [*command, "--llvm-proof-input", "--target-triple", args.target_triple,
-                       "--data-layout", args.data_layout]
-            result = subprocess.run(request, cwd=work, capture_output=True, timeout=args.timeout)
+            for mode in ("--llvm-proof-input", "--llvm-preview"):
+                request = [*command, mode, "--target-triple", args.target_triple, "--data-layout", args.data_layout]
+                result = subprocess.run(request, cwd=work, capture_output=True, timeout=args.timeout)
+                require(result.returncode != 0 and not result.stdout and b"E_LIMIT" in result.stderr,
+                        f"{path.name} {mode}: expected E_LIMIT before publishing any bytes")
         finally:
             stream.truncate(limit)
-    require(result.returncode != 0 and not result.stdout and b"E_LIMIT" in result.stderr,
-            f"{path.name}: expected E_LIMIT before publishing any bytes")
+
+
+MANIFEST_HEADER = b'[package]\n'
+MANIFEST_FIELDS = b'name="boxed_pairs"\nversion="0.1.0"\nedition="2026"\nroot="main.vast"\n'
+
+
+def check_manifest_scale(work, args, check, sizes):
+    args.source.write_bytes((verify.ROOT / "llvm/fixtures/ComparisonMethod.vast").read_bytes())
+    args.source = None
+    args.manifest_path = work / "Vastitas.toml"
+    reference = (verify.ROOT / "llvm/src/assembled-comparison.ll").read_bytes()
+    for size in sizes:
+        write_padded_source(args.manifest_path, MANIFEST_HEADER, size, comment=b"#", suffix=MANIFEST_FIELDS)
+        result = check_file_sample(work, check, "manifest-bytes", size, 2, reference)
+        require(result == "42", "the physical manifest must select the same program")
+        if size == 16 * 1024**2:
+            reject_oversized_file(work, args.manifest_path, [args.frontend, "check", "--manifest-path",
+                                                           args.manifest_path.name], args)
 
 
 def check_dependency_scale(work, args, check, sizes):
@@ -481,6 +506,43 @@ def write_package_chain(work, depth):
     (work / "main.vast").write_text("pub fn main() -> Int { leaf::helper(21) }\n")
 
 
+def write_package_width(work, width):
+    """The root calls one leaf and names every other direct dependency in its manifest."""
+    write_package_chain(work, 2)
+    with (work / "Vastitas.toml").open("a", encoding="utf-8") as root:
+        for index in range(1, width):
+            name = f"sibling{index}"
+            sibling = work / name
+            sibling.mkdir(exist_ok=True)
+            (sibling / "Vastitas.toml").write_text(DEPENDENCY_MANIFEST.replace('"dep"', f'"{name}"'))
+            (sibling / "main.vast").write_text("// Unused sibling.\n")
+            if index == width - 1:
+                root.write(f'[dependencies."{name}"]\npath="{name}"\n')
+            elif index % 2:
+                root.write(f'{name}.path="{name}"\n')
+            else:
+                root.write(f'{name}={{path="{name}"}}\n')
+
+
+def check_package_widths(work, args, check, widths):
+    args.source = None
+    args.manifest_path = work / "Vastitas.toml"
+    command = [args.frontend, "check", "--manifest-path", args.manifest_path.name]
+    target = ["--target-triple", args.target_triple, "--data-layout", args.data_layout]
+    write_package_width(work, 1)
+    reference = subprocess.check_output([*command, "--llvm-preview", *target], cwd=work, timeout=args.timeout)
+    for width in widths:
+        write_package_width(work, width)
+        result = check_file_sample(work, check, "package-width", width, 2 * (width + 1), reference)
+        require(result == "42", "unused dependencies changed the result of the selected leaf")
+    if 2 * (widths[-1] + 1) == verify.MAX_PHYSICAL_INPUTS:
+        write_package_width(work, widths[-1] + 1)
+        for mode in ("--llvm-proof-input", "--llvm-preview"):
+            beyond = subprocess.run([*command, mode, *target], cwd=work, timeout=args.timeout, capture_output=True)
+            require(beyond.returncode != 0 and not beyond.stdout and b"E_LIMIT" in beyond.stderr,
+                    "a dependency exceeding the physical file limit must fail before publication")
+
+
 def check_package_depths(work, args, check, depths):
     args.source = None
     args.manifest_path = work / "Vastitas.toml"
@@ -490,11 +552,29 @@ def check_package_depths(work, args, check, depths):
     reference = subprocess.check_output([*command, "--llvm-preview", *target], cwd=work, timeout=args.timeout)
     for depth in depths:
         write_package_chain(work, depth)
-        inspect = None
-        if depth == depths[-1] and depth > source_decode.INLINE_PACKAGES:
-            inspect = lambda directory: check_empty_package_substitutions(directory, args)
+        leaf = work / "leaf" / "Vastitas.toml"
+        if args.require_source_program:
+            leaf.write_bytes(b"# resource indexed\n" + leaf.read_bytes())
+
+        def inspect(directory):
+            if depth == depths[-1] and depth > source_decode.INLINE_PACKAGES:
+                check_empty_package_substitutions(directory, args)
+            if depth == depths[0] and args.require_source_program:
+                check_manifest_graph_controls(directory, args)
+                original = leaf.read_bytes()
+                try:
+                    leaf.write_bytes(original + b"# changed dependency manifest\n")
+                    stale, _ = check("stale-public-dependency", "fast", candidate=directory / "sealed.ndjson",
+                                     rejection="declaration environment differs")
+                    require(stale["llvm_sha256"] == verify.official.digest(reference),
+                            "editing a dependency comment changed the LLVM bytes")
+                finally:
+                    leaf.write_bytes(original)
+
+        controls = (depth == depths[-1] and depth > source_decode.INLINE_PACKAGES
+                    or depth == depths[0] and args.require_source_program)
         result = check_file_sample(work, check, "package-depth", depth, 2 * depth, reference,
-                                   inspect_official=inspect)
+                                   inspect_official=inspect if controls else None)
         require(result == "42", "expected the result of the shared leaf's helper")
     if depths[-1] == PACKAGE_NESTING:
         write_package_chain(work, PACKAGE_NESTING + 1)
@@ -504,6 +584,36 @@ def check_package_depths(work, args, check, depths):
                 f"E_LIMIT: package dependency nesting exceeds {PACKAGE_NESTING}".encode() in result.stderr,
                 "a too-deep path to an already loaded dependency must fail before publishing proof input")
         print("shared dependency nesting limit enforced", flush=True)
+
+
+def check_manifest_graph_controls(directory, args):
+    body = """import SourceProgram
+open VastitasProof VastitasOracle.CertificatePublicSource
+example : ManifestLookup.byPath Source.packageResult0.val.id.source =
+    ManifestLookup.byPath Source.packageResult1.val.id.source := by with_unfolding_all rfl
+example : MetadataMatches sources Source.packageResult0.val := metadata1
+"""
+    reject_lean_control(directory, args, "WrongManifest.lean", body, "substituted package manifest",
+                        "WrongManifest.lean:4:", "WrongManifest.lean:5:")
+    for trace in sorted(directory.glob("manifest[0-9]*.jsonl")):
+        with trace.open() as stream:
+            start = json.loads(next(stream))
+            for step, line in enumerate(stream, 1):
+                row = json.loads(line)
+                dependency = row.get("cursor", {}).get("dependency")
+                if dependency is not None and dependency[1] is not None:
+                    namespace = "Manifest" + trace.stem.removeprefix("manifest")
+                    body = f"""import SourceProgram
+open VastitasKernel.ManifestMetadata VastitasProof.{namespace}
+def dropped : Cursor := {{s{step} with decls := {{}}}}
+example : Cursor.step physical s{step-1} ⟨{start}⟩ = some (.yield dropped, ⟨{row["stop"]}⟩) := by
+  rw [step{step}]; rfl
+"""
+                    reject_lean_control(directory, args, "DroppedDependency.lean", body,
+                                        "manifest step that drops a dependency", "DroppedDependency.lean:5:", "rfl")
+                    return
+                start = row["stop"]
+    raise ValueError("missing dependency cursor transition")
 
 
 def check_empty_package_substitutions(directory, args):
@@ -590,6 +700,24 @@ def check_manifest_source_controls(work, args, check, source, program, retained)
             "example : Cursor.step firstLine {} ⟨3⟩ = some (.yield {}, ⟨3⟩) := by with_unfolding_all rfl\n")
     reject_lean_control(work, args, "SkippedManifestComment.lean", code,
                         "unchanged manifest position", "SkippedManifestComment.lean:6:", "rfl")
+    ranges = """import VastitasOracle.ManifestCursor
+open VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor
+def left : Piece 4 := Piece.literal "λab" ['λ', 'a', 'b'] rfl rfl
+def right : Piece 4 := Piece.literal "界c" ['界', 'c'] rfl rfl
+def input := (left.append right).reader
+example : input.skip (· != 'c') ⟨2⟩ = ⟨7⟩ := rfl
+example : input.skip (· != 'λ') ⟨0⟩ = ⟨0⟩ := rfl
+example : input.extract ⟨2⟩ ⟨7⟩ = "ab界" := rfl
+example : input.extract ⟨4⟩ ⟨8⟩ = "界c" := rfl
+example : input.extract ⟨7⟩ ⟨2⟩ = "" := rfl
+example : input.extract ⟨1⟩ ⟨3⟩ = "" := rfl
+example : input.extract ⟨2⟩ ⟨5⟩ = (Reader.ofString "λab界c").extract ⟨2⟩ ⟨5⟩ := rfl
+example : input.skip (fun _ => true) ⟨1⟩ = ⟨8⟩ := rfl
+def incomplete := left.withAlphabet ['a', 'b'] (by decide)
+"""
+    diagnostics = reject_lean_control(work, args, "ManifestRanges.lean", ranges, "incomplete manifest alphabet",
+                                      "ManifestRanges.lean:14:", "decide")
+    require(diagnostics.count(": error:") == 1, "a manifest range or UTF-8 boundary control failed")
     args.manifest_path.write_bytes(manifest.replace("# indexed", "# INDEXED").encode())
     stale, _ = check("changed-manifest-comment", "fast", candidate=candidate, rejection="declaration environment differs")
     require(stale["revision_sha256"] != baseline["revision_sha256"] and stale["llvm_sha256"] == baseline["llvm_sha256"],
@@ -750,6 +878,7 @@ def reject_lean_control(directory, args, filename, contents, control, *diagnosti
             f"{control}: expected Lean rejection at {', '.join(diagnostics)} (exit {result.returncode})\n"
             f"{result.stdout[:1200]}{result.stderr[:400]}")
     print(f"{control} rejected by Lean", flush=True)
+    return result.stdout
 
 
 def check_final_library_row(directory, args):
@@ -1120,10 +1249,14 @@ if __name__ == "__main__":
                            help="qualify the total bytes of four flat files with repeated UTF-8 comments")
     selection.add_argument("--package-entry-bytes", type=int, nargs="+", metavar="N",
                            help="qualify the assembled comparison package at increasing entry sizes")
+    selection.add_argument("--manifest-bytes", type=int, nargs="+", metavar="N",
+                           help="check the public source decoder and LLVM in both modes at increasing manifest sizes")
     selection.add_argument("--dependency-file-bytes", type=int, nargs="+", metavar="N",
                            help="qualify a dependency manifest and its external module at each file size")
     selection.add_argument("--package-depths", type=int, nargs="+", metavar="N",
                            help="qualify dependency chains ending in a shared leaf at increasing depths")
+    selection.add_argument("--package-widths", type=int, nargs="+", metavar="N",
+                           help="check the public decoder with N distinct direct dependencies in both modes")
     selection.add_argument("--suite", choices=[*suites, "host"], help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")
@@ -1131,13 +1264,14 @@ if __name__ == "__main__":
     parser.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="wall time limit per worker")
     verify.add_memory_argument(parser)
     parser.add_argument("--require-source-program", action="store_true",
-                        help="also check the public decoder for each file in a flat or single-package entry run")
+                        help="also check the public decoder for each physical file and package in a file or dependency scale run")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("positive timeout required")
     if args.require_source_program and not (args.file_counts or args.library_bytes or args.entry_bytes
-                                            or args.source_program_bytes or args.aggregate_bytes or args.package_entry_bytes):
-        parser.error("--require-source-program requires a flat file or byte scale or --package-entry-bytes")
+                                            or args.source_program_bytes or args.aggregate_bytes or args.package_entry_bytes
+                                            or args.dependency_file_bytes or args.package_depths or args.package_widths or args.manifest_bytes):
+        parser.error("--require-source-program requires a file, byte or package depth scale")
     if args.with_entry_comment and not args.file_counts:
         parser.error("--with-entry-comment requires --file-counts")
     if args.file_counts and (args.file_counts != sorted(set(args.file_counts)) or
@@ -1158,6 +1292,11 @@ if __name__ == "__main__":
         if (args.aggregate_bytes != sorted(set(args.aggregate_bytes)) or
                 args.aggregate_bytes[0] < minimum or args.aggregate_bytes[-1] > 64 * 1024**2):
             parser.error(f"aggregate sizes must increase strictly between {minimum} bytes and 64 MiB")
+    if args.manifest_bytes:
+        minimum = len(MANIFEST_HEADER) + len(MANIFEST_FIELDS) + 2
+        if (args.manifest_bytes != sorted(set(args.manifest_bytes)) or
+                args.manifest_bytes[0] < minimum or args.manifest_bytes[-1] > 16 * 1024**2):
+            parser.error(f"manifest sizes must increase strictly between {minimum} bytes and 16 MiB")
     if args.dependency_file_bytes:
         minimum = max(len(DEPENDENCY_MANIFEST.encode()) + 2, len(DEPENDENCY_UNIT.encode()) + 3)
         if (args.dependency_file_bytes != sorted(set(args.dependency_file_bytes)) or
@@ -1166,17 +1305,23 @@ if __name__ == "__main__":
     if args.declaration_counts and (args.declaration_counts != sorted(set(args.declaration_counts))
                                     or args.declaration_counts[0] < 1):
         parser.error("--declaration-counts requires strictly increasing positive counts")
+    if args.package_widths:
+        maximum = verify.MAX_PHYSICAL_INPUTS // 2 - 1
+        if (args.package_widths != sorted(set(args.package_widths)) or args.package_widths[0] < 1 or
+                args.package_widths[-1] > maximum):
+            parser.error(f"package widths must increase strictly between 1 and {maximum} direct dependencies")
     if args.package_depths and (args.package_depths != sorted(set(args.package_depths)) or
                                 args.package_depths[0] < 2 or args.package_depths[-1] > PACKAGE_NESTING):
         parser.error(f"--package-depths must increase strictly between 2 and {PACKAGE_NESTING}")
     scale = (args.file_counts or args.declaration_counts or args.library_bytes or entry_bytes or
-             args.aggregate_bytes or args.dependency_file_bytes or args.package_depths)
+             args.aggregate_bytes or args.dependency_file_bytes or args.package_depths or args.package_widths or args.manifest_bytes)
     selected = [args.suite or "file-scale"] if args.suite or scale else suites
     for suite in selected:
         with tempfile.TemporaryDirectory(prefix=f"vastitas-{suite}-regression-") as tmp:
             run(Path(tmp), suite, args.frontend.resolve(), args.memory, file_counts=args.file_counts,
                 declaration_counts=args.declaration_counts, library_bytes=args.library_bytes,
-                entry_bytes=entry_bytes, aggregate_bytes=args.aggregate_bytes,
+                entry_bytes=entry_bytes, aggregate_bytes=args.aggregate_bytes, manifest_bytes=args.manifest_bytes,
                 dependency_bytes=args.dependency_file_bytes, packaged=bool(args.package_entry_bytes),
-                package_depths=args.package_depths, with_entry_comment=args.with_entry_comment,
-                require_source_program=bool(args.source_program_bytes or args.require_source_program), timeout=args.timeout)
+                package_depths=args.package_depths, package_widths=args.package_widths, with_entry_comment=args.with_entry_comment,
+                require_source_program=bool(args.source_program_bytes or args.manifest_bytes or args.package_widths or args.require_source_program),
+                timeout=args.timeout)

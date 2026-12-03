@@ -83,6 +83,15 @@ def CanSkip (p : ResourceSource.Program) (f : PhysicalSources.File) : Prop :=
   AssemblyText.mayHaveExactHeaders f.text = false ∨
     (String.fromUTF8? f.path).any (namedManifests p).contains = true
 
+theorem manifestCanSkip {p : ResourceSource.Program} {pkg : ResourceSource.Package}
+    {f : PhysicalSources.File} {n : Nat} (disk : (p.root == flatPackageId.source) = false)
+    (row : p.packages[n]? = some pkg) (path : f.path = pkg.id.source.toUTF8) : CanSkip p f := by
+  apply Or.inr
+  rw [path, ManifestIndex.fromPath]
+  change (namedManifests p).contains pkg.id.source = true
+  simp only [namedManifests, disk, Bool.false_eq_true, ↓reduceIte, Std.TreeSet.contains_ofList]
+  exact List.contains_iff_mem.mpr (List.mem_map.mpr ⟨pkg, List.mem_of_getElem? row, rfl⟩)
+
 private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSources.File) (i : Nat)
     (quiet : ∀ f ∈ fs, CanSkip p f) :
     ExactModelSource.scanFiles ⟨fs.toArray,i⟩ p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
@@ -160,6 +169,35 @@ theorem singleManifest {layout : PhysicalSources.Layout} {p : Program} {pkg : Pa
     | some file =>
       have eqn : file.text = text := by simpa [h] using found
       simp [List.find?, h, eqn, parsed]
+
+open Lean ResourceSource in
+/-- The public package header agrees with its indexed physical manifest. -/
+def MetadataMatches (layout : PhysicalSources.Layout) (pkg : Package) : Prop :=
+  ((Wire.manifestFile? layout (Wire.physicalFileIndex layout) pkg.id.source).bind
+    fun file => ManifestMetadata.read? file.text) = some ⟨pkg.id.name, pkg.id.version, currentEdition⟩
+
+open Lean ResourceSource in
+theorem metadataOfRead {layout : PhysicalSources.Layout} {pkg : Package} {text : String}
+    (found : (Wire.manifestFile? layout (Wire.physicalFileIndex layout) pkg.id.source).map
+      (·.text) = some text)
+    (parsed : ManifestMetadata.read? text = some ⟨pkg.id.name, pkg.id.version, currentEdition⟩) :
+    MetadataMatches layout pkg := by
+  unfold MetadataMatches
+  cases h : Wire.manifestFile? layout (Wire.physicalFileIndex layout) pkg.id.source with
+  | none => simp [h] at found
+  | some file =>
+    have eqn : file.text = text := by simpa [h] using found
+    simpa [eqn] using parsed
+
+open Lean ResourceSource in
+theorem allManifests {layout : PhysicalSources.Layout} {p : Program}
+    (checked : ∀ pkg ∈ p.packages, MetadataMatches layout pkg) : Wire.mismatchedManifest? layout p = none := by
+  unfold Wire.mismatchedManifest?
+  split
+  · rfl
+  · apply List.find?_eq_none.mpr
+    intro pkg member
+    simp [show _ = _ from checked pkg member]
 
 open Lean ResourceSource in
 /-- Replaying the header, identities, operators, physical manifest metadata and exact-source checks

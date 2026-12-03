@@ -4,6 +4,7 @@ from functools import cache
 
 from fast_check import official
 import manifest_source
+from source_decode import INLINE_PACKAGES
 
 
 BIND_TEXT_CHARS = 40
@@ -30,6 +31,8 @@ def string_literal(value):
 INLINE_TEXT_CHARS = 1024
 TEXT_CHARS_PER_LEAF = 128
 TEXT_NODES_PER_MODULE = 128
+# Upper bound on the character set proposed to the kernel for a subtree.
+MANIFEST_ALPHABET_LIMIT = 32
 
 
 def char_literal(c):
@@ -125,7 +128,7 @@ end VastitasProof.SourceText
 def manifest_reader(previous, ordinal, text):
     """Bind cursor characters to the same literal tree as the physical manifest."""
     size = len(text.encode())
-    if len(text) <= INLINE_TEXT_CHARS:
+    if len(text) <= TEXT_CHARS_PER_LEAF:
         if len(text) <= BIND_TEXT_CHARS:
             string, proof = official.lean_string(text), "  rfl"
         else:
@@ -143,21 +146,33 @@ def manifest_reader(previous, ordinal, text):
     lines = []
     count = 0
 
-    def record(term, width):
+    def record(term, width, alphabet, proof):
         nonlocal count
         name = f"piece{count}"
         count += 1
-        lines.append(f"def {name} : Piece {width} := {term}")
-        return name, width
+        if alphabet is None or len(alphabet) > MANIFEST_ALPHABET_LIMIT:
+            lines.append(f"def {name} : Piece {width} := {term}")
+            return name, width, None
+        spelling = "[" + ", ".join(map(char_literal, alphabet)) + "]"
+        lines.extend([
+            f"def {name}Raw : Piece {width} := {term}",
+            f"theorem {name}Alphabet : ∀ c ∈ {name}Raw.chars, c ∈ ({spelling} : List Char) := {proof}",
+            f"def {name} : Piece {width} := {name}Raw.withAlphabet {spelling} {name}Alphabet",
+        ])
+        return name, width, alphabet
 
     @cache
     def leaf(value):
         characters = ", ".join(map(char_literal, value))
-        return record(f"Piece.literal {official.lean_string(value)} [{characters}] rfl rfl", len(value.encode()))
+        return record(f"Piece.literal {official.lean_string(value)} [{characters}] rfl rfl", len(value.encode()),
+                      tuple(sorted(set(value))), "by decide")
 
     @cache
     def join(a, b):
-        return record(f"{a[0]}.append {b[0]}", a[1] + b[1])
+        alphabet = None if a[2] is None or b[2] is None else tuple(sorted(set(a[2]).union(b[2])))
+        proof = (f"alphabetAppend (a := {a[0]}) (b := {b[0]}) "
+                 f"{a[0]}Alphabet {b[0]}Alphabet (by decide) (by decide)")
+        return record(f"{a[0]}.append {b[0]}", a[1] + b[1], alphabet, proof)
 
     def batch():
         return "\n".join([f"import {previous}", "import VastitasOracle.ManifestCursor", "set_option Elab.async false",
@@ -165,7 +180,13 @@ def manifest_reader(previous, ordinal, text):
                            f"namespace VastitasProof.{scope}", "open VastitasOracle.ManifestCursor",
                            *lines, f"end VastitasProof.{scope}", ""])
 
-    for root in sized_nodes(text, leaf, join):
+    # The physical binding uses balanced short literals up to INLINE_TEXT_CHARS,
+    # and sized_nodes above that. Use the same tree so physicalPiece is reflexive.
+    if len(text) <= INLINE_TEXT_CHARS:
+        nodes = [literal_tree(text, leaf, join)]
+    else:
+        nodes = sized_nodes(text, leaf, join)
+    for root in nodes:
         if len(lines) >= TEXT_NODES_PER_MODULE:
             module = f"{scope}Text{count}"
             yield module, batch()
@@ -175,7 +196,7 @@ def manifest_reader(previous, ordinal, text):
         module = f"{scope}Text{count}"
         yield module, batch()
         previous = module
-    name, _ = root
+    name, _, _ = root
     definitions = [
         f"theorem physicalPiece : physical = {name}.text := by with_unfolding_all rfl",
         f"theorem extent : physical.utf8ByteSize = {size} := physicalPiece ▸ {name}.byteSize",
@@ -185,7 +206,34 @@ def manifest_reader(previous, ordinal, text):
     return previous, definitions, "by rw [extent]"
 
 
-def program_modules(files, model_module, manifest_paths):
+def index_modules(previous, manifest_rows):
+    # This search tree only proposes physical row numbers. Covers checks every
+    # physical path against the proposal, including paths belonging to no package.
+    entries = sorted((int.from_bytes(path + b"\x01", "little"), row) for path, row in manifest_rows.items())
+    lines = []
+
+    def build(lo, hi):
+        if lo == hi:
+            return "none"
+        middle = (lo + hi) // 2
+        key, row = entries[middle]
+        left, right = build(lo, middle), build(middle + 1, hi)
+        lines.append(f"def find{middle} (key : Nat) : Option Nat := match compare key 0x{key:x} with "
+                     f"| .lt => {left} | .eq => some {row} | .gt => {right}")
+        return f"find{middle} key"
+
+    root = build(0, len(entries))
+    lines.append("def byPath (owner : String) : Option Nat := "
+                 "let key := VastitasOracle.CertificateManifests.key owner; " + root)
+    for start in range(0, len(lines), TEXT_NODES_PER_MODULE):
+        name = f"ManifestLookup{start}"
+        yield name, "\n".join([f"import {previous}", "import VastitasOracle.CertificateManifests",
+                               "namespace VastitasProof.ManifestLookup", *lines[start:start + TEXT_NODES_PER_MODULE],
+                               "end VastitasProof.ManifestLookup", ""])
+        previous = name
+
+
+def program_modules(files, model_module, manifest_paths, package_paths):
     # Identical file contents share a text proof. File coverage still visits each physical row.
     source_texts = dict.fromkeys(text for path, _, text in files if path not in manifest_paths)
     texts = {text: i for i, text in enumerate(source_texts)}
@@ -193,41 +241,47 @@ def program_modules(files, model_module, manifest_paths):
     for previous, body in text_modules(texts):
         yield previous, body
     scan = "singleFlat (by decide) SourceText.sourceQuiet0"
+    packages = {path: i for i, path in enumerate(package_paths)}
+    manifest_rows = {path: row for row, (path, _, _) in enumerate(files) if path in manifest_paths}
+    if manifest_paths:
+        for previous, body in index_modules(previous, manifest_rows):
+            yield previous, body
     if len(files) > 1:
         condition = "CanSkip Source.raw f" if manifest_paths else "AssemblyText.mayHaveExactHeaders f.text = false"
         step = "sourcePush" if manifest_paths else "quietPush"
         definitions = [f"theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"]
-        owner = "Source.raw.root"
-        selected = "none"
         if manifest_paths:
-            definitions.append(f"theorem manifestRow0 : ManifestIndex.selected expectedFiles0 {owner} = "
-                               "(none, 0) := rfl")
+            definitions.append("theorem fromDisk : (Source.raw.root == flatPackageId.source) = false := by decide")
+            definitions.append("theorem manifestRow0 : ManifestIndex.Covers expectedFiles0 ManifestLookup.byPath := "
+                               "ManifestIndex.coversEmpty _")
         for row, (path, _, text) in enumerate(files, 1):
             if path in manifest_paths:
-                last = "(Or.inr (by decide))"
+                pkg = packages[path]
+                last = (f"(manifestCanSkip (pkg := Source.packageResult{pkg}.val) (n := {pkg}) "
+                        "fromDisk (by with_unfolding_all rfl) (by with_unfolding_all rfl))")
             else:
                 checked = f"SourceText.sourceQuiet{texts[text]}"
                 last = f"(Or.inl {checked})" if manifest_paths else checked
             definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := "
                                f"{step} quietRows{row-1} {last}")
             if manifest_paths:
-                if path in manifest_paths:
-                    selected = f"some {row-1}"
-                    rule = f"ManifestIndex.pushOwner manifestRow{row-1} (by with_unfolding_all rfl)"
-                else:
-                    try:
-                        path.decode("utf-8")
-                        different = "by rw [ManifestIndex.fromPath]; simp only [ne_eq, Option.some.injEq]; decide"
-                    except UnicodeDecodeError:
-                        different = "by decide"
-                    rule = f"ManifestIndex.pushOther manifestRow{row-1} ({different})"
-                definitions.append(f"theorem manifestRow{row} : ManifestIndex.selected expectedFiles{row} {owner} = "
-                                   f"({selected}, {row}) := {rule}")
+                side = "right" if path in manifest_rows else "left"
+                try:
+                    path.decode("utf-8")
+                    read_path = "rw [ManifestIndex.fromPath]; "
+                except UnicodeDecodeError:
+                    read_path = ""
+                definitions.append(f"theorem manifestRow{row} : ManifestIndex.Covers expectedFiles{row} "
+                                   f"ManifestLookup.byPath := ManifestIndex.coversPush manifestRow{row-1} "
+                                   f"(by {side}; {read_path}with_unfolding_all rfl)")
             if row % TEXT_NODES_PER_MODULE == 0 or row == len(files):
                 name = f"QuietFiles{row}"
                 rows = "\n".join(definitions)
                 yield name, f"""import {previous}
 import {model_module}
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+set_option Elab.async false
 namespace VastitasProof
 open VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource
 {rows}
@@ -237,33 +291,40 @@ end VastitasProof
                 definitions.clear()
         rule = "sourceLayout" if manifest_paths else "flatLayout (by decide)"
         scan = f"{rule} quietRows{len(files)}"
-    manifest = None
     for ordinal, (path, _, text) in enumerate(files, 1):
         if path in manifest_paths:
             previous, reader, budget_proof = yield from manifest_reader(previous, ordinal, text)
             for previous, body in manifest_source.modules(previous, manifest_paths[path], ordinal,
                                                           len(text.encode()), reader, budget_proof):
                 yield previous, body
-            manifest = f"Manifest{ordinal}"
-    yield "SourceProgram", public_program(previous, model_module, scan, manifest, len(files))
+            pkg = packages[path]
+            module = f"MatchedManifest{ordinal}"
+            yield module, f"""import {previous}
+import {model_module}
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+set_option Elab.async false
+namespace VastitasProof
+open VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource
+theorem metadata{pkg} : MetadataMatches sources Source.packageResult{pkg}.val := by
+  apply metadataOfRead (text := Manifest{ordinal}.physical)
+  · exact ManifestIndex.coveredText (file := Manifest{ordinal}.file) manifestRow{len(files)}
+      (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
+  · exact Manifest{ordinal}.parsed
+end VastitasProof
+"""
+            previous = module
+    yield "SourceProgram", public_program(previous, model_module, scan, len(packages))
 
 
-def public_program(text_module, model_module, scan, manifest, file_count):
-    if manifest:
-        metadata = f"""theorem selectedFile :
-    (Wire.manifestFile? sources (Wire.physicalFileIndex sources) Source.packageResult0.val.id.source).map
-      (·.text) = some {manifest}.physical := by
-  have owner : Source.packageResult0.val.id.source = Source.raw.root := by with_unfolding_all rfl
-  rw [owner]
-  exact VastitasOracle.ManifestIndex.foundText (file := {manifest}.file) manifestRow{file_count}
-    (by with_unfolding_all rfl) (by with_unfolding_all rfl)
-
-theorem selectedMetadata : ManifestMetadata.read? {manifest}.physical =
-    some ⟨Source.packageResult0.val.id.name, Source.packageResult0.val.id.version, currentEdition⟩ :=
-  {manifest}.parsed
-
-theorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none :=
-  singleManifest (pkg := Source.packageResult0.val) rfl selectedFile selectedMetadata"""
+def public_program(text_module, model_module, scan, package_count):
+    header_proof = "sameHeader" if package_count > INLINE_PACKAGES else "by with_unfolding_all rfl"
+    if package_count:
+        cons = "\n".join(f"  refine List.forall_mem_cons.mpr ⟨metadata{i}, ?_⟩" for i in range(package_count))
+        metadata = f"""theorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none := by
+  apply allManifests
+{cons}
+  simp"""
     else:
         metadata = """theorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none := by
   have flat : (Source.raw.root == flatPackageId.source) = true := by decide
@@ -290,7 +351,7 @@ theorem exactSites (layout : PhysicalSources.Layout)
 
 {metadata}
 
-theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := by with_unfolding_all rfl
+theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := {header_proof}
 
 theorem publicSource : (Wire.program wire).isOk = true := by
   apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs

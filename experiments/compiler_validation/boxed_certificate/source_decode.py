@@ -132,8 +132,16 @@ def package_modules(index, package, *, manifest_identities=False):
                 decoded += f"\nabbrev packageValue{index} := {result}.val"
         body = [*attributes, f"def {row} : Json := {wire}", decoded]
         if manifest_identities:
-            body.append(f"theorem identity{index} : VastitasOracle.CertificatePackages.usesReservedIdentity "
-                        f"packageValue{index} = false := by first | with_unfolding_all rfl | cbv")
+            def source_identity(path):
+                if path.startswith("/"):
+                    return f"(absoluteSource {official.lean_string(path[1:])})"
+                return "(by cbv)"
+
+            deps = package["dependencies"]
+            targets = "".join(f"(dependencyIdentity {source_identity(d['target'])} " for d in deps)
+            body.append(f"open VastitasOracle.CertificatePackages in\n"
+                        f"theorem identity{index} : usesReservedIdentity packageValue{index} = false :=\n"
+                        f"  ownerIdentity _ {source_identity(package['source'])} {targets}rfl{')' * len(deps)}")
         return name, module("\n".join(imports), "\n".join(body))
 
     count = sum(len(m.get(key, [])) for m in package["modules"] for key in DECODERS)

@@ -251,27 +251,27 @@ def containsNulUtf8 (s : String) : Bool := s.contains (Char.ofNat 0)
   funext s
   exact String.contains_char_eq.symm
 
-private def next (s : Cursor) : Parse (ForInStep Cursor) := do
+@[specialize] private def next {α : Type} (yieldAt : Option Field → Cursor → α) (done_ : Cursor → α) (s : Cursor) : Parse α := do
   space
   if s.endValue then
     match s.inlineTables with
     | _ :: rest =>
-      if ← accept '}' then return .yield {s with inlineTables := rest}
+      if ← accept '}' then return yieldAt none {s with inlineTables := rest}
       guard (← accept ',')
     | [] =>
       comment
-      if (← peek).isNone then return .done s
+      if (← peek).isNone then return done_ s
       guard (← newline)
-    return .yield {s with endValue := false}
+    return yieldAt none {s with endValue := false}
   if s.inlineTables.isEmpty then
     comment
-    if (← peek).isNone then return .done s
-    if ← newline then return .yield s
+    if (← peek).isNone then return done_ s
+    if ← newline then return yieldAt none s
     if ← accept '[' then
       let (field, parents) ← path .root s.tables .implicitParent
       guard (← accept ']')
       let some tables := recordTable parents field .header | failure
-      return .yield {s with tableField := field, tables, decls := s.decls.table field, endValue := true}
+      return yieldAt (some field) {s with tableField := field, tables, decls := s.decls.table field, endValue := true}
   let (field, parents) ← path (s.inlineTables.headD s.tableField) s.tables .dotted
   guard (← accept '=')
   space
@@ -279,8 +279,8 @@ private def next (s : Cursor) : Parse (ForInStep Cursor) := do
     let some tables := recordTable parents field .inlineTable | failure
     let s := {s with tables, decls := s.decls.table field}
     space
-    if ← accept '}' then return .yield {s with endValue := true}
-    return .yield {s with inlineTables := field :: s.inlineTables}
+    if ← accept '}' then return yieldAt (some field) {s with endValue := true}
+    return yieldAt (some field) {s with inlineTables := field :: s.inlineTables}
   guard (field != .package)
   let start ← get
   let value ← quoted true
@@ -288,23 +288,30 @@ private def next (s : Cursor) : Parse (ForInStep Cursor) := do
   match field with
   | .name =>
     guard s.name.isNone
-    return .yield {s with name := some value}
+    return yieldAt (some field) {s with name := some value}
   | .version =>
     guard s.version.isNone
-    return .yield {s with version := some value}
+    return yieldAt (some field) {s with version := some value}
   | .edition =>
     guard s.edition.isNone
-    return .yield {s with edition := some value}
+    return yieldAt (some field) {s with edition := some value}
   | .sourceRoot =>
     guard (!s.hasSourceRoot && !value.isEmpty && !containsNul value)
-    return .yield {s with hasSourceRoot := true}
+    return yieldAt (some field) {s with hasSourceRoot := true}
   | field =>
     let some decls := s.decls.leaf field ⟨value, start.byteIdx, (← get).byteIdx⟩ | failure
-    return .yield {s with decls}
+    return yieldAt (some field) {s with decls}
 
 /-- One transition of the manifest reader, including the physical end position. -/
 def Cursor.stepWith (input : Reader) (s : Cursor) (pos : String.Pos.Raw) :=
-  ((next s).run input).run pos
+  ((next (fun _ => ForInStep.yield) ForInStep.done s).run input).run pos
+
+/-- Return the field whose table or value this transition visited. The trace producer
+uses it to propose changes only along that key. Cursor.stepWith checks the proposal. -/
+def Cursor.stepWithField (text : String) (s : Cursor) (pos : String.Pos.Raw) :
+    Option ((ForInStep Cursor × Option Field) × String.Pos.Raw) :=
+  ((next (fun key state => (.yield state, key)) (fun state => (.done state, none)) s).run
+    (Reader.ofString text)).run pos
 
 @[inline] def Cursor.step (text : String) := Cursor.stepWith (Reader.ofString text)
 

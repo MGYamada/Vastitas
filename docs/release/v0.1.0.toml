@@ -300,7 +300,7 @@ document = ""
 [row.dimension.core]
 state = "partial"
 claims = ["compiler-ir.tensor@semantics", "compiler-ir.tensor@public-views"]
-note = "The resource checker validates the ordered bases, grouping and physical scalar. The finite-free alias and LinearMap interpretation remain pending."
+note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The finite-free alias and LinearMap interpretation remain pending."
 document = ""
 
 [row.dimension.midir]

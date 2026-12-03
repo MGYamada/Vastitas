@@ -595,6 +595,8 @@
     {"name": "VastitasOracle.StorageProgram.store_operands", "module": "VastitasOracle.StorageProgram", "kind": "theorem", "statement": "sha256:4f8017a8eeebcf22d302bb656faabf5ccaa89db855dbf494fbfc40f7c7841357"},
     {"name": "VastitasOracle.TensorContraction.matrix_column_reference", "module": "VastitasOracle.TensorContraction", "kind": "theorem", "statement": "sha256:7c1afab6cf136a9b3a275ded4d640beeb1e0bca2d646ed421e9a008168a8f23d"},
     {"name": "VastitasOracle.TensorNumerical.checked_column", "module": "VastitasOracle.TensorNumerical", "kind": "theorem", "statement": "sha256:cb1317f218dc0c4945d85a625f491a806bb0c69a17ff12e46d8d770d8e6f9bb4"},
+    {"name": "VastitasOracle.TensorNumerical.contraction_representation", "module": "VastitasOracle.TensorNumerical", "kind": "theorem", "statement": "sha256:d25a1b8bd4ec5c30969afa0e18be325a9cbc4e9d9c60b016272fddc1781a3dcf"},
+    {"name": "VastitasOracle.TensorNumerical.packing_representation", "module": "VastitasOracle.TensorNumerical", "kind": "theorem", "statement": "sha256:2bc46e0a95987d35bf3e336a8e6433be8e40951446c9d2898c01ccf6bd7321ac"},
     {"name": "VastitasOracle.UnaryFunction.correspondence", "module": "VastitasOracle.UnaryFunction", "kind": "theorem", "statement": "sha256:e462f1cc35f2e076092d40fb3dc542c2ec0751676f99393251e806084abce318"},
     {"name": "VastitasOracle.UnaryFunction.foreign_miss", "module": "VastitasOracle.UnaryFunction", "kind": "theorem", "statement": "sha256:55a65822c9ee53e82871cb5bfce3b0108f495b04a308b99e83856c2901bfd077"}
   ]

@@ -12,7 +12,10 @@ the pure body it returns. The next worker assembles the body and annotations
 in wire order. The inputs suite uses eight helpers followed by an entry with
 two observations. Lean checks both labels and statement positions in the
 returned package and rejects a malformed final label.
-For inputs with more than three packages, each package worker checks its reserved identities.
+For inputs with more than three packages, each package worker checks the owner's
+source and every dependency target against the reserved prefix. For absolute
+paths starting with a slash, a shared theorem rules out the prefix by its
+first character. The worker combines the target proofs in wire order.
 Two further workers assemble the identity checks and resolve operator names on
 the same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
 every package and method body, against the complete request. A separate proof checks
@@ -36,6 +39,11 @@ that the decoded program names that physical file as a package manifest.
 A balanced lookup table proposes one row per package path. The proof checks
 the proposal against every physical file, then uses the public file index to
 select each package's own manifest.
+For requests with more than three packages, the physical header proof also
+replays the public manifest-owner reader on one package row at a time.
+The root row checks each root module span against the physical entry. Lean
+proves that folding these results in wire order gives the same manifest set
+or error as reading the whole header.
 The native TOML reader proposes UTF-8 byte positions and field values.
 Lean checks every transition, the resulting document, and the name, version
 and edition read by the public wire decoder. A transition can change tables
@@ -48,16 +56,34 @@ text into leaves of up to 128 characters. Lean checks each leaf's UTF-8
 width and uses the widths of left subtrees to locate the leaf for a byte
 offset. The index theorem covers every offset, including positions inside
 a multibyte character.
+A manifest cursor scans a matching range across adjacent pieces and extracts
+characters from the pieces that overlap a quoted value or key. Each piece can
+carry a checked alphabet of at most 32 characters. When every character in
+that alphabet matches the reader's predicate, the cursor consumes the matching
+suffix of the piece in one step. Lean checks that every character of the
+piece belongs to the proposed alphabet. Other pieces use their child spans.
 A manifest comment can contain either scan trigger.
 [Manifest cursor proof](../../../lean/VastitasOracle/ManifestCursor.lean)
 
 The package control uses a 2,259-byte manifest with a UTF-8 BOM, CRLF line
 endings, multibyte comments and inline package fields. Its entry imports a sibling module. Official and Fast
-checked one export with 14,250 declarations, result 42 and all 2,382 LLVM
+checked one export with 14,344 declarations, result 42 and all 2,382 LLVM
 bytes. Changing only the manifest comment kept the LLVM bytes and invalidated
 the saved export. A scan trigger in the sibling source failed the source
 qualification. Lean also rejected a proposed cursor transition that skipped a
 comment without advancing the byte position.
+
+A two-package control calls a leaf through the dependency declared in the
+root manifest. The leaf manifest includes both scanner keywords in a comment.
+Official and Fast replayed the same 109,955,621-byte certificate with 13,599
+declarations, result 42 and all 1,127 LLVM bytes. Lean rejected a proof that
+used the other package's manifest and a cursor proposal that dropped a
+dependency. Editing only the leaf manifest comment preserved the LLVM bytes
+and invalidated the saved certificate.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 --require-source-program
+```
 
 With a 77-byte root manifest and a repeated UTF-8 comment in the entry,
 both verifiers checked the same export at 4 KiB, 1 MiB and 16 MiB of entry
@@ -66,8 +92,30 @@ export occupied 126,089,558 bytes and covered all 2,382 LLVM bytes. On macOS
 arm64, Official replay took 15.1 seconds at 611 MiB peak RSS. Fast replay
 took 19.0 seconds at 3,829 MiB peak RSS. The private directories occupied
 539,625,063 and 413,526,712 bytes at seal time. One additional source byte
-failed before publication. These sizes measure the entry file. Large TOML
-manifests and dependency graphs still need public decoder qualifications.
+failed before publication. These sizes measure the entry file.
+
+To measure the manifest itself, the following command keeps the entry fixed
+and puts a repeated UTF-8 comment before the package fields. Both verifiers
+check the public decoder, the result 42 and all 2,382 LLVM bytes.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --manifest-bytes 4096 1048576 16777216
+```
+
+The following measurements used macOS arm64, a 120-second timeout per worker
+and a 1,536 MiB Lean allocator limit. The replay columns report the peak
+resident memory of each external checker.
+
+| Manifest bytes | Declarations | Export bytes | Replay seconds, Official / Fast | Replay peak RSS in MiB, Official / Fast |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 14,342 | 127,002,016 | 12.6 / 13.6 | 566 / 3,565 |
+| 1,048,576 | 14,988 | 127,350,466 | 13.3 / 14.4 | 567 / 3,445 |
+| 16,777,216 | 15,307 | 127,522,315 | 13.5 / 14.6 | 567 / 3,417 |
+
+At 16 MiB the private directories occupied 451,916,504 and 324,385,396 bytes
+at seal time. One additional manifest byte produced `E_LIMIT` with empty
+standard output for both proof input and LLVM preview. Manifests with
+high-entropy text at the limit remain open.
 
 The source proof checks the literals in each text chunk and the eight
 characters on each side of an append. This covers occurrences of either word
@@ -432,7 +480,8 @@ header proof. The layout checker uses a balanced manifest set with logarithmic l
 on a tie. The measurements at the file-count limit use short flat libraries.
 The source-byte limit and large manifest graphs have separate costs.
 
-The dependency-depth sweep calls a helper in a shared leaf package. The root
+The following dependency-depth measurements use the stage certificate. The sweep
+calls a helper in a shared leaf package. The root
 loads that leaf directly and also reaches it through a chain of manifests.
 Each package contributes its manifest and one source file. On macOS arm64,
 Official and Fast replayed the same certificate at 2, 8, 32 and 64 packages. Each
@@ -450,8 +499,7 @@ Each forwarding package has one empty public root. Its proof reuses the
 public module decoder equation and supplies the package's own module row,
 source span, ID and ordered dependencies. Lean rejects the saved witness
 when the span or dependency alias changes. A 65th package on the path to
-the already loaded leaf produced `E_LIMIT` and no proof input. Wider
-dependency graphs remain open.
+the already loaded leaf produced `E_LIMIT` and no proof input.
 
 The certificate assigns each UTF-8 path a base-256 integer. A leading one
 preserves the byte length. Lean checks every assigned integer and proves the

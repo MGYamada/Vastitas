@@ -86,6 +86,35 @@ and invalidated the saved certificate.
 python3 experiments/compiler_validation/boxed_certificate/regression.py --package-depths 2 --require-source-program
 ```
 
+The width test calls one leaf and declares the remaining direct dependencies
+without using them. It compares the whole LLVM module with the one-dependency
+case. The root manifest uses dotted keys, inline tables and a quoted table
+header. The certificate includes canonical package paths, so its size
+depends on the location of the test directory.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --package-widths 8 32
+```
+
+At width 8, Official and Fast verified the same 114,046,521-byte export for
+18 physical files on macOS arm64. It contained 14,918 declarations, result
+42 and all 1,127 LLVM bytes. Official replay took 31.6 seconds at 360 MiB
+peak RSS. Fast replay took 91.7 seconds at 9,947 MiB peak RSS. The default
+worker timeout was 120 seconds.
+
+At width 32, the public decoder proof covered 33 packages and 66 physical
+files on macOS arm64. The 969-character root manifest crossed 100 cursor
+transitions. All source proof modules elaborated under the 1,536 MiB Lean
+limit. The result was 42 and all 1,127 LLVM bytes matched the reference.
+Lean rejected both substituting a different package's manifest and dropping
+a dependency during cursor replay at this width. The sealed export
+contained 17,614 declarations and occupied 124,582,470
+bytes. Neither external checker completed replay within the 120-second
+budget. Official reached 396 MiB peak RSS and nanoda reached 7,923 MiB
+when the workers timed out. A diagnostic replay of the same export with
+a 300-second limit completed in 195.9 seconds in the Official kernel.
+Fast still exceeded a separate 360-second limit at 10.0 GiB peak RSS.
+
 With a 77-byte root manifest and a repeated UTF-8 comment in the entry,
 both verifiers checked the same export at 4 KiB, 1 MiB and 16 MiB of entry
 source. The declaration counts were 14,079, 14,571 and 14,823. At 16 MiB the

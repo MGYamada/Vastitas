@@ -128,7 +128,7 @@ end VastitasProof.SourceText
 def manifest_reader(previous, ordinal, text):
     """Bind cursor characters to the same literal tree as the physical manifest."""
     size = len(text.encode())
-    if len(text) <= INLINE_TEXT_CHARS:
+    if len(text) <= TEXT_CHARS_PER_LEAF:
         if len(text) <= BIND_TEXT_CHARS:
             string, proof = official.lean_string(text), "  rfl"
         else:
@@ -180,7 +180,13 @@ def manifest_reader(previous, ordinal, text):
                            f"namespace VastitasProof.{scope}", "open VastitasOracle.ManifestCursor",
                            *lines, f"end VastitasProof.{scope}", ""])
 
-    for root in sized_nodes(text, leaf, join):
+    # The physical binding uses balanced short literals up to INLINE_TEXT_CHARS,
+    # and sized_nodes above that. Use the same tree so physicalPiece is reflexive.
+    if len(text) <= INLINE_TEXT_CHARS:
+        nodes = [literal_tree(text, leaf, join)]
+    else:
+        nodes = sized_nodes(text, leaf, join)
+    for root in nodes:
         if len(lines) >= TEXT_NODES_PER_MODULE:
             module = f"{scope}Text{count}"
             yield module, batch()

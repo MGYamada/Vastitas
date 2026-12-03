@@ -51,11 +51,12 @@ along one dotted or inline key. The trace proposes those insertions in order
 and retains the byte spans of dependency aliases, paths and geometry fields.
 Each proof module covers up to eight transitions. Later transitions refer
 to the earlier tables and field values.
-For manifests above 1,024 characters the generator divides the physical
-text into leaves of up to 128 characters. Lean checks each leaf's UTF-8
-width and uses the widths of left subtrees to locate the leaf for a byte
-offset. The index theorem covers every offset, including positions inside
-a multibyte character.
+Manifests of up to 128 characters use the checked character list directly.
+From 129 through 1,024 characters the reader reuses the physical string's
+balanced tree of short literals. Larger manifests use leaves of up to 128
+characters. Lean checks each leaf's UTF-8 width and uses the widths of left
+subtrees to locate the leaf for a byte offset. The index theorem covers
+every offset, including positions inside a multibyte character.
 A manifest cursor scans a matching range across adjacent pieces and extracts
 characters from the pieces that overlap a quoted value or key. Each piece can
 carry a checked alphabet of at most 32 characters. When every character in

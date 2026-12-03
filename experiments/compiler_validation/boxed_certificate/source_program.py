@@ -4,6 +4,7 @@ from functools import cache
 
 from fast_check import official
 import manifest_source
+from source_decode import INLINE_PACKAGES
 
 
 BIND_TEXT_CHARS = 40
@@ -30,6 +31,8 @@ def string_literal(value):
 INLINE_TEXT_CHARS = 1024
 TEXT_CHARS_PER_LEAF = 128
 TEXT_NODES_PER_MODULE = 128
+# Upper bound on the character set proposed to the kernel for a subtree.
+MANIFEST_ALPHABET_LIMIT = 32
 
 
 def char_literal(c):
@@ -143,21 +146,33 @@ def manifest_reader(previous, ordinal, text):
     lines = []
     count = 0
 
-    def record(term, width):
+    def record(term, width, alphabet, proof):
         nonlocal count
         name = f"piece{count}"
         count += 1
-        lines.append(f"def {name} : Piece {width} := {term}")
-        return name, width
+        if alphabet is None or len(alphabet) > MANIFEST_ALPHABET_LIMIT:
+            lines.append(f"def {name} : Piece {width} := {term}")
+            return name, width, None
+        spelling = "[" + ", ".join(map(char_literal, alphabet)) + "]"
+        lines.extend([
+            f"def {name}Raw : Piece {width} := {term}",
+            f"theorem {name}Alphabet : ∀ c ∈ {name}Raw.chars, c ∈ ({spelling} : List Char) := {proof}",
+            f"def {name} : Piece {width} := {name}Raw.withAlphabet {spelling} {name}Alphabet",
+        ])
+        return name, width, alphabet
 
     @cache
     def leaf(value):
         characters = ", ".join(map(char_literal, value))
-        return record(f"Piece.literal {official.lean_string(value)} [{characters}] rfl rfl", len(value.encode()))
+        return record(f"Piece.literal {official.lean_string(value)} [{characters}] rfl rfl", len(value.encode()),
+                      tuple(sorted(set(value))), "by decide")
 
     @cache
     def join(a, b):
-        return record(f"{a[0]}.append {b[0]}", a[1] + b[1])
+        alphabet = None if a[2] is None or b[2] is None else tuple(sorted(set(a[2]).union(b[2])))
+        proof = (f"alphabetAppend (a := {a[0]}) (b := {b[0]}) "
+                 f"{a[0]}Alphabet {b[0]}Alphabet (by decide) (by decide)")
+        return record(f"{a[0]}.append {b[0]}", a[1] + b[1], alphabet, proof)
 
     def batch():
         return "\n".join([f"import {previous}", "import VastitasOracle.ManifestCursor", "set_option Elab.async false",
@@ -175,7 +190,7 @@ def manifest_reader(previous, ordinal, text):
         module = f"{scope}Text{count}"
         yield module, batch()
         previous = module
-    name, _ = root
+    name, _, _ = root
     definitions = [
         f"theorem physicalPiece : physical = {name}.text := by with_unfolding_all rfl",
         f"theorem extent : physical.utf8ByteSize = {size} := physicalPiece ▸ {name}.byteSize",
@@ -285,7 +300,6 @@ set_option maxHeartbeats 8000000
 set_option Elab.async false
 namespace VastitasProof
 open VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource
-set_option maxRecDepth 65536
 theorem metadata{pkg} : MetadataMatches sources Source.packageResult{pkg}.val := by
   apply metadataOfRead (text := Manifest{ordinal}.physical)
   · exact ManifestIndex.coveredText (file := Manifest{ordinal}.file) manifestRow{len(files)}
@@ -298,6 +312,7 @@ end VastitasProof
 
 
 def public_program(text_module, model_module, scan, package_count):
+    header_proof = "sameHeader" if package_count > INLINE_PACKAGES else "by with_unfolding_all rfl"
     if package_count:
         cons = "\n".join(f"  refine List.forall_mem_cons.mpr ⟨metadata{i}, ?_⟩" for i in range(package_count))
         metadata = f"""theorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none := by
@@ -330,7 +345,7 @@ theorem exactSites (layout : PhysicalSources.Layout)
 
 {metadata}
 
-theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := by with_unfolding_all rfl
+theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := {header_proof}
 
 theorem publicSource : (Wire.program wire).isOk = true := by
   apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs

@@ -370,7 +370,7 @@ PACKAGE_ROWS_PER_MODULE = 16
 MANIFEST_PROOF = "VastitasOracle.CertificateManifests"
 
 
-def manifest_keys(owners, rows, quote):
+def manifest_keys(owners, rows, quote, root, entry):
     """Bind each UTF-8 label to its full base-256 numeral and track every insertion."""
     labels = dict.fromkeys(chain(owners, (row["path"] for row in rows if isinstance(row["path"], str))))
     indices = {path: i for i, path in enumerate(labels)}
@@ -400,12 +400,26 @@ def manifest_keys(owners, rows, quote):
     definitions.append("def names0 : PhysicalSources.ManifestSet := {}\n"
                        "def keys0 : Std.TreeSet Nat := {}\n"
                        f"theorem tracked0 : {MANIFEST_PROOF}.Tracks names0 keys0 := {MANIFEST_PROOF}.empty")
+    _, base, text = entry
+    read = f"VastitasOracle.CertificatePackages.manifestOwnerStep {quote(root)} {base} {len(text.encode('utf-8'))}"
     for i, owner in enumerate(owners):
         label = indices[owner]
         definitions.append(f"def names{i+1} := names{i}.insert {quote(owner)}\n"
                            f"def keys{i+1} := keys{i}.insert label{label}\n"
                            f"theorem tracked{i+1} : {MANIFEST_PROOF}.Tracks names{i+1} keys{i+1} := "
-                           f"{MANIFEST_PROOF}.insert tracked{i} pathKey{label}")
+                           f"{MANIFEST_PROOF}.insert tracked{i} pathKey{label}\n"
+                           f"theorem manifestInsert{i} : {read} names{i} capturedPackage{i} = .ok names{i+1} := "
+                           "by with_unfolding_all rfl")
+        end = i + 1
+        if end % PACKAGE_ROWS_PER_MODULE == 0 or end == len(owners):
+            start = i // PACKAGE_ROWS_PER_MODULE * PACKAGE_ROWS_PER_MODULE
+            prefix = "".join(f"capturedPackage{j} :: " for j in range(start, end))
+            steps = "".join(f"VastitasOracle.CertificatePackages.manifestCons manifestInsert{j} (" for j in range(start, end))
+            definitions.append(f"def manifestRows{start} (tail : List Json) := {prefix}tail\n"
+                               f"theorem manifestScan{start} {{tail : List Json}} {{last : PhysicalSources.ManifestSet}} "
+                               f"(rest : tail.foldlM ({read}) names{end} = .ok last) :\n"
+                               f"    (manifestRows{start} tail).foldlM ({read}) names{start} = .ok last :=\n"
+                               f"  {steps}rest{')' * (end-start)}")
     return definitions, indices
 
 
@@ -558,11 +572,19 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
         prepare = (f"VastitasOracle.CertificatePackages.flatTableHeader wire table.filename table.entryText "
                    f"rows table.count {size} rfl rfl rfl {entry_extent}.property (by decide) rfl "
                    "(by decide) (by decide)")
-    elif entry_extent:
+    elif entry_extent or key_facts:
         size = len(entry_text.encode("utf-8"))
+        extent = f"{entry_extent}.property" if entry_extent else "(by with_unfolding_all rfl)"
+        checked = "(by with_unfolding_all rfl)"
+        if key_facts:
+            blocks = range(0, len(owners), PACKAGE_ROWS_PER_MODULE)
+            wire_rows = "".join(f"manifestRows{start} (" for start in blocks) + "[]" + ")" * len(blocks)
+            receipts = "".join(f"manifestScan{start} (" for start in blocks) + "by rfl" + ")" * len(blocks)
+            checked = (f"(by rw [VastitasOracle.CertificatePackages.manifestFold (rows := {wire_rows}) "
+                       f"_ _ _ (by with_unfolding_all rfl)]; exact {receipts})")
         prepare = (f"VastitasOracle.CertificatePackages.packageTableHeader wire table.root table.entryText "
-                   f"table.base {size} rows table.manifests rfl rfl rfl rfl {entry_extent}.property "
-                   "(by decide) (by decide) (by decide) (by decide) (by with_unfolding_all rfl)")
+                   f"table.base {size} rows table.manifests rfl rfl rfl rfl {extent} "
+                   f"(by decide) (by decide) (by decide) (by decide) {checked}")
     evidence = "\n".join([
         f"theorem prepared : PhysicalSources.prepare wire = .ok (.inr (table, rows)) := {prepare}",
         statement,
@@ -661,13 +683,23 @@ def authority_modules(revision, model, triple, layout, data, sources):
         if len(text) > INLINE_TEXT_CHARS:
             sized_texts[text] = f"{strings[text]}Sized"
     owners = [p[0] for p in graph.packages]
-    definitions, key_facts = (manifest_keys(owners, revision["input"]["root_source"]["files"], quote)
+    definitions, key_facts = (manifest_keys(owners, revision["input"]["root_source"]["files"], quote, graph.root, files[entry])
                               if len(owners) > INLINE_PACKAGES else ([], {}))
     batches, rows, expected_files, file_evidence = physical_proof(
         revision["input"], sources, quote, physical, sized_texts, key_facts)
-    bindings = "\n".join(
-        f"def {name} : String := " + (sized_texts[value] + ".val" if value in sized_texts else string_literal(value))
-        for value, name in strings.items())
+    # The public wire, physical manifest set and projection of the decoded
+    # package all refer to these paths. Use the decoder's literal spelling
+    # so comparing a wide dependency list need not reduce every joined path.
+    owner_paths = set(owners) if len(owners) > INLINE_PACKAGES else set()
+
+    def binding(value):
+        if value in sized_texts:
+            return sized_texts[value] + ".val"
+        if value in owner_paths:
+            return official.lean_string(value)
+        return string_literal(value)
+
+    bindings = "\n".join(f"def {name} : String := {binding(value)}" for value, name in strings.items())
     dependency = "VastitasOracle.FlowCertificate.Subject" if flow else "VastitasOracle.BoxedCertificate"
 
     def module_source(dependency, body, *extra_imports):

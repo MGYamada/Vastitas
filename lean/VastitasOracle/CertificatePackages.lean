@@ -195,6 +195,57 @@ theorem packageEntryStep (root path text : String) (count base used size : Nat)
   simp [Table.step, keys, off, label, pathBytes_string validPath, miss, ordinary, many,
     afterRoot, pkg, extent, fits, Json.getStr?, Except.toOption, bind, Except.bind, pure, Except.pure]
 
+private def singletonPackage (row : Json) := Json.mkObj [("packages", .arr #[row])]
+
+private theorem singletonRow (row : Json) : JsonDecode.array (singletonPackage row) "packages" = .ok [row] := rfl
+
+/-- Read one package with the public reader, including the physical extent of
+each root module, and insert the source it names into the accumulated set. -/
+def manifestOwnerStep (root : String) (base size : Nat) (names : ManifestSet) (row : Json) :
+    Except String ManifestSet := do
+  let _ ← readManifests (singletonPackage row) root base size
+  return names.insert (← JsonDecode.str row "source")
+
+/-- Reading packages separately preserves the complete result of the public
+header scan, including errors, for every list of rows in wire order. -/
+theorem manifestFold {j : Json} {rows : List Json} (root : String) (base size : Nat)
+    (input : JsonDecode.array j "packages" = .ok rows) :
+    readManifests j root base size = rows.foldlM (manifestOwnerStep root base size) {} := by
+  unfold readManifests
+  rw [input]
+  simp only [bind_pure]
+  change forIn (m := Except String) rows ({} : ManifestSet) _ = _
+  clear input
+  generalize ({} : ManifestSet) = start
+  induction rows generalizing start with
+  | nil => rfl
+  | cons row tail ih =>
+    rw [List.forIn_cons, List.foldlM_cons]
+    unfold manifestOwnerStep readManifests
+    rw [singletonRow]
+    simp only [bind, Except.bind, pure, Except.pure, List.forIn_cons, List.forIn_nil]
+    cases JsonDecode.str row "source" with
+    | error _ => rfl
+    | ok owner =>
+      by_cases same : (owner == root) = true
+      · simp only [same, ↓reduceIte]
+        cases JsonDecode.array row "modules" with
+        | error _ => rfl
+        | ok modules =>
+          dsimp only
+          generalize forIn (m := Except String) modules PUnit.unit _ = scan
+          cases scan with
+          | error _ => rfl
+          | ok _ => exact ih _
+      · simp only [ite_eq_right same]
+        exact ih (start.insert owner)
+
+theorem manifestCons {root : String} {base size : Nat} {row : Json} {tail : List Json}
+    {start next last : ManifestSet} (first : manifestOwnerStep root base size start row = .ok next)
+    (rest : tail.foldlM (manifestOwnerStep root base size) next = .ok last) :
+    (row :: tail).foldlM (manifestOwnerStep root base size) start = .ok last := by
+  simp [List.foldlM_cons, first, bind, Except.bind, rest]
+
 /-- Keep the package graph and span checks bound to the exact length of this entry. -/
 theorem packageTableHeader (wire : Json) (root text : String) (base size : Nat) (rows : Array Json)
     (manifests : ManifestSet)
@@ -313,6 +364,21 @@ theorem fields_of_packages {j : Lean.Json} {file root : String} {legacy : Bool}
 /-- Test this package's source and all of its dependency targets. -/
 def usesReservedIdentity (p : Package) : Bool :=
   reservedSource p.id.source || p.dependencies.any (reservedSource ·.target)
+
+/-- A slash at the start of a physical path excludes the reserved protocol prefix. -/
+theorem absoluteSource (rest : String) : reservedSource ("/" ++ rest) = false := by
+  rw [reservedSource, String.startsWith_string_eq_false_iff, String.toList_append]
+  change ¬ ('v' :: _) <+: '/' :: rest.toList
+  simp
+
+/-- Check each dependency target against the prefix independently. -/
+theorem dependencyIdentity {d : Namespace.Dependency} {ds : List Namespace.Dependency}
+    (target : reservedSource d.target = false) (rest : ds.any (reservedSource ·.target) = false) :
+    (d :: ds).any (reservedSource ·.target) = false := by simp [target, rest]
+
+theorem ownerIdentity (p : Package) (owner : reservedSource p.id.source = false)
+    (deps : p.dependencies.any (reservedSource ·.target) = false) : usesReservedIdentity p = false := by
+  simp [usesReservedIdentity, owner, deps]
 
 /-- Manifest packages identify every owner and dependency using a physical path. -/
 theorem manifestIdentities {root : String} {packages : List Package}

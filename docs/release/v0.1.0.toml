@@ -179,8 +179,8 @@ document = ""
 
 [row.dimension.core]
 state = "complete"
-claims = ["compiler-ir.families@assembly", "compiler-ir.families@public-syntax", "compiler-ir.edition@manifest-source", "compiler-ir.families@revision-replay", "compiler-ir.families@singleton-source", "compiler-ir.edition@namespace-source", "compiler-ir.families@selector-source", "compiler-ir.operators@selected-method"]
-note = "Structured borrow, apply, return and seal lower to the checked edit trace. The checked revision binds the trace and selected method. The defining package and the contribution owner take their names and versions from their physical manifests. Each file-backed package declares its wire dependency aliases and its optional 21-role geometry export in that manifest."
+claims = ["compiler-ir.families@assembly", "compiler-ir.families@public-syntax", "compiler-ir.families@owner-symbol", "compiler-ir.edition@manifest-source", "compiler-ir.families@revision-replay", "compiler-ir.families@singleton-source", "compiler-ir.edition@namespace-source", "compiler-ir.families@selector-source", "compiler-ir.operators@selected-method"]
+note = "Structured borrow, apply, return and seal lower to the checked edit trace. The checked revision binds the trace and selected method. The defining package and the contribution owner take their names and versions from their physical manifests. For any owner, Lean proves that its encoded symbol is a valid ASCII identifier and passes the dispatch name check with the checker state intact. Each file-backed package declares its wire dependency aliases and its optional 21-role geometry export in that manifest."
 document = ""
 
 [row.dimension.midir]
@@ -210,7 +210,7 @@ document = ""
 [row.dimension.native]
 state = "partial"
 claims = ["compiler-ir.backend@native"]
-note = "In the [macOS arm64 run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/assembled-bool.json), the assembled Bool module compiled from 688 checked bytes to a 912-byte object and exited with 42. For the [static selection fixture](https://github.com/MGYamada/Vastitas/blob/main/llvm/fixtures/StaticSelection.vast), the public LLVM preview build returned an executable that exited with 42. Changing the selected body to false gave exit 7. General functions and Linux qualification remain."
+note = "In the [macOS arm64 run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/assembled-bool.json), the assembled Bool module compiled from 688 checked bytes to a 912-byte object and exited with 42. For the [static selection fixture](https://github.com/MGYamada/Vastitas/blob/main/llvm/fixtures/StaticSelection.vast), the public LLVM preview build returned an executable that exited with 42. Changing the selected body to false gave exit 7. On macOS arm64, LLVM 23.1.4 built a manifest entry that calls identity(42) with a grant to a child module. Replaying its captured function revision reproduced all 1,069 LLVM bytes, and the executable returned 42. General functions and Linux qualification remain."
 document = ""
 
 [row.dimension.performance]

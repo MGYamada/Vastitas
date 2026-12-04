@@ -318,6 +318,12 @@ specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.families)"
 example = "Adding a Bool overload to an Int singleton preserves its FunctionId. Reversing the two libraries moves the Int body to a different offset and still selects it. Each change invalidates the earlier revision."
 example_test = "tests/function_revision.rs::adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body"
 
+[property."compiler-ir.families".claim.owner-symbol]
+status = "proved-oracle"
+evidence = ["VastitasOracle.Namespaces.valid_owner_symbol", "VastitasOracle.Namespaces.check_owner_symbol"]
+premises = ["The symbol is produced by Namespace.Owner.symbol. The package, module path, declaration name, span and checker state are arbitrary."]
+note = "For every namespace owner, the compiler encodes the package identity, module path and declaration name as a valid ASCII identifier. The dispatch name check accepts the symbol and returns its incoming checker state."
+
 [property."compiler-ir.families".claim.family]
 status = "tested"
 evidence = [
@@ -385,7 +391,7 @@ evidence = [
   "tests/function_revision_cli.rs::unchanged_llvm_bytes_do_not_authorize_an_edited_library_or_manifest",
   "tests/function_revision.rs::assembled_owners_come_from_their_physical_package_manifests",
 ]
-note = "The optional receipt binds a whole protocol-10 input to its kernel-reconstructed families, selected ordinary or contributed methods and emitted Core symbols. The physical inputs include each loaded manifest, module and flat library. A byte edit in an unused comment invalidates replay even when all LLVM bytes match."
+note = "The optional receipt binds a whole protocol-10 input to its kernel-reconstructed families, selected ordinary or contributed methods and emitted Core symbols. The physical inputs include each loaded manifest, module and flat library. A byte edit in an unused comment invalidates replay even when all LLVM bytes match. Changing a grant to permit delegation also invalidates replay. The native regression checks that preview emits no bytes, build preserves the installed executable, and replay with the updated revision reproduces the LLVM text and object digest."
 
 [property."compiler-ir.families".claim.selector-source]
 status = "proved-oracle"

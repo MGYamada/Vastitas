@@ -1454,6 +1454,93 @@ fn imported_callees_execute_only_with_their_current_source_revision() {
 
 #[cfg(feature = "llvm-native")]
 #[test]
+fn changing_grant_delegation_invalidates_replay_even_when_native_code_is_identical() {
+    use std::{fs, process::Command};
+
+    let s = Scratch::empty("LLVM grant revision");
+    let manifest = "observed/Vastitas.toml";
+    let source = "pub fn identity(x: Int) -> Int { x }
+pub grant share : identity to observed::a { domain (Int); }
+pub mod a {}
+pub fn main() -> Int { identity(42) }
+";
+    s.write_package("observed", source, "");
+    let receipt = s.0.join("revision.json");
+    let installed = s.0.join("program");
+    let capture = || {
+        let result = s
+            .command("check", manifest)
+            .arg("--print-function-revision")
+            .output()
+            .unwrap();
+        success(&result);
+        result.stdout
+    };
+    let build = || {
+        s.command("build", manifest)
+            .args([
+                "--llvm-preview",
+                "--expect-function-revision",
+                "revision.json",
+                "-o",
+                "program",
+            ])
+            .output()
+            .unwrap()
+    };
+
+    let original = capture();
+    fs::write(&receipt, &original).unwrap();
+    success(&build());
+    assert_eq!(Command::new(&installed).status().unwrap().code(), Some(42));
+    let saved = fs::read(&installed).unwrap();
+    let record = common::native_build_record(&installed);
+    let llvm = &record["llvm"];
+    let preview = || {
+        let mut check = s.command("check", manifest);
+        check.args([
+            "--llvm-preview",
+            "--target-triple",
+            llvm["triple"].as_str().unwrap(),
+            "--data-layout",
+            llvm["layout"].as_str().unwrap(),
+            "--expect-function-revision",
+            "revision.json",
+        ]);
+        check.output().unwrap()
+    };
+    let matched = preview();
+    success(&matched);
+    assert_eq!(matched.stdout, llvm["ir"].as_str().unwrap().as_bytes());
+
+    s.write(
+        "observed/main.vast",
+        &source.replace("to observed::a {", "to observed::a delegable {"),
+    );
+    let stale = preview();
+    expect_code(&stale, "E_FUNCTION_REVISION");
+    assert!(stale.stdout.is_empty());
+    expect_code(&build(), "E_FUNCTION_REVISION");
+    assert_eq!(fs::read(&installed).unwrap(), saved);
+
+    let updated = capture();
+    assert_ne!(updated, original);
+    fs::write(&receipt, updated).unwrap();
+    let fresh = preview();
+    success(&fresh);
+    assert_eq!(fresh.stdout, matched.stdout);
+    success(&build());
+    let rebuilt = common::native_build_record(&installed);
+    assert_eq!(rebuilt["llvm"]["ir"], llvm["ir"]);
+    let object_hash = record["link_inputs"]["sha256"]["program.o"]
+        .as_str()
+        .unwrap();
+    assert_eq!(rebuilt["link_inputs"]["sha256"]["program.o"], object_hash);
+    assert_eq!(Command::new(installed).status().unwrap().code(), Some(42));
+}
+
+#[cfg(feature = "llvm-native")]
+#[test]
 fn assembled_method_result_selects_the_native_exit_edge() {
     let s = Scratch::empty("LLVM assembled executable");
     for (argument, status) in [("false", 9), ("true", 58)] {

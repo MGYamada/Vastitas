@@ -1,5 +1,6 @@
 import VastitasKernel.NamespaceChecker
 import VastitasKernel.IndexedSource
+import Init.Data.Nat.ToString
 import Std.Data.HashMap.Lemmas
 import Std.Data.TreeSet.Lemmas
 
@@ -178,6 +179,104 @@ theorem alias_preserves_target (fuel : Nat) (program : Namespace.Program)
     indexed_import_lookup, importFound, accessible, inactive,
     resolved, permitted, bind, Except.bind, pure, Except.pure, StateT.run, StateT.bind, StateT.pure]
 
+
+section
+open Checker.Internal
+
+private def identifierTail (s : String) : Bool :=
+  s.toList.all fun c => (c.isAlphanum && c.toNat < 128) || c == '_'
+
+private theorem tail_append (x y : String) :
+    identifierTail (x ++ y) = (identifierTail x && identifierTail y) := by
+  simp [identifierTail]
+
+private theorem validName_append {x y : String} (first : validName x = true)
+    (rest : identifierTail y = true) : validName (x ++ y) = true := by
+  unfold validName at first ⊢
+  rw [String.toList_append]
+  cases h : x.toList with
+  | nil => simp [h] at first
+  | cons head tail =>
+    simp only [h] at first
+    simpa [List.all_append, identifierTail, ← Bool.and_assoc, first] using And.intro first rest
+
+private theorem decimal_tail (n : Nat) : identifierTail (toString n) = true := by
+  unfold identifierTail
+  rw [Nat.toString_eq_ofList_toDigits, String.toList_ofList, List.all_eq_true]
+  intro c member
+  have digit := Nat.isDigit_of_mem_toDigits (by decide : 0 < 10) (by decide : 10 ≤ 10) member
+  have ascii : c.toNat < 128 := Nat.lt_of_le_of_lt (Char.isDigit_iff_toNat.mp digit).2 (by decide)
+  simp [Char.isAlphanum, digit, ascii]
+
+private theorem intercalate_tail (xs : List String) {sep : String} (separator : identifierTail sep = true)
+    (parts : ∀ s ∈ xs, identifierTail s = true) : identifierTail (sep.intercalate xs) = true := by
+  induction xs with
+  | nil => change identifierTail "" = true; decide
+  | cons x xs ih =>
+    cases h : xs with
+    | nil => simpa [h] using parts x (by simp)
+    | cons y ys =>
+      rw [String.intercalate_cons_of_ne_nil (by simp), ← h, tail_append, tail_append,
+        separator, parts x (by simp), ih (fun s member => parts s (by simp [member]))]
+      rfl
+
+private theorem encoded_tail (s : String) : identifierTail (encode s) = true := by
+  change identifierTail (toString s.length ++ "_" ++ String.intercalate "_" _ ++ "_") = true
+  have sep : identifierTail "_" = true := by decide
+  simp only [tail_append, sep, decimal_tail, Bool.true_and, Bool.and_true]
+  apply intercalate_tail _ sep
+  simp only [List.mem_map, forall_exists_index, Function.comp_apply]
+  rintro _ c ⟨_, rfl⟩
+  exact decimal_tail c.toNat
+
+private def ownerSuffix (o : Owner) :=
+  encode o.scope.package.source ++ encode o.scope.package.name ++ encode o.scope.package.version ++
+    String.intercalate "" (o.scope.path.map encode) ++ "end_" ++ encode o.name
+
+private theorem owner_prefix (o : Owner) : o.symbol = "ns_f_" ++ ownerSuffix o := by
+  simp only [Owner.symbol, ownerSuffix, String.append_assoc]
+
+/-- Every package identity, module path and declaration name yields an ASCII
+identifier accepted by the Core name predicate. -/
+theorem valid_owner_symbol (o : Owner) : validName o.symbol = true := by
+  rw [owner_prefix]
+  apply validName_append (by decide)
+  have path : identifierTail (String.intercalate "" (o.scope.path.map encode)) = true := by
+    apply intercalate_tail _ (by decide)
+    simp [encoded_tail]
+  simp only [ownerSuffix, tail_append, encoded_tail, path,
+    show identifierTail "end_" = true from by decide, Bool.and_true]
+
+private theorem symbol_outside_private_prefix (rest : String) :
+    ("ns_f_" ++ rest).startsWith DispatchChecker.privatePrefix = false := by
+  rw [String.startsWith_string_eq_false_iff, String.toList_append]
+  change ¬ ('_' :: _) <+: 'n' :: _
+  simp
+
+private def firstFive (s : String) := s.toList.take 5
+
+private theorem symbol_outside_names {names : List String}
+    (prefixAbsent : "ns_f_".toList ∉ names.map firstFive) (rest : String) :
+    "ns_f_" ++ rest ∉ names := by
+  have leading : firstFive ("ns_f_" ++ rest) = "ns_f_".toList := by
+    unfold firstFive
+    rw [String.toList_append]
+    rfl
+  intro member
+  exact prefixAbsent (leading ▸ List.mem_map_of_mem (f := firstFive) member)
+
+/-- The ordinary dispatch header check accepts the canonical symbol for every
+owner and returns the incoming checker state. -/
+theorem check_owner_symbol (o : Owner) (span : Span) (state : CheckerState) :
+    (DispatchChecker.checkSourceName o.symbol span).run state = .ok ((), state) := by
+  have valid := valid_owner_symbol o
+  rw [owner_prefix] at valid ⊢
+  have core := symbol_outside_names (names := reserved) (by decide) (ownerSuffix o)
+  have dispatch := symbol_outside_names (names := DispatchChecker.sourceReserved) (by decide) (ownerSuffix o)
+  simp [DispatchChecker.checkSourceName, checkName, valid, core, dispatch, symbol_outside_private_prefix,
+    bind, StateT.bind, pure, StateT.pure, StateT.run, Except.bind, Except.pure]
+
+end
 
 /-- Owner identity contains no source-file placement or import spelling. -/
 theorem same_logical_owner_same_symbol (package : PackageId) (path : List String) (name : String)

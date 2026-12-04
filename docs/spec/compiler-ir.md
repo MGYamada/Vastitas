@@ -10,7 +10,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | --- | --- |
 | [Feasibility before backend admission](#compiler-ir.feasibility) | Tested |
 | [One finite edition and wire route](#compiler-ir.edition) | Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Tested, Proved (oracle), Planned |
-| [One owned static function family](#compiler-ir.families) | Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
+| [One owned static function family](#compiler-ir.families) | Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
 | [Operator spelling preserves family identity](#compiler-ir.operators) | Planned, Proved (oracle), Tested, Proved (oracle) |
 | [Every constructor has an explicit disposition](#compiler-ir.coverage) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Planned, Tested, Tested, Proved (oracle) |
@@ -278,6 +278,12 @@ Every named function has one owned static FunctionId, a complete method set and 
 
 Claims:
 
+- `owner-symbol`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.Namespaces`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/Namespaces.lean): `VastitasOracle.Namespaces.valid_owner_symbol`, `VastitasOracle.Namespaces.check_owner_symbol`
+  - Premises:
+    - The symbol is produced by Namespace.Owner.symbol. The package, module path, declaration name, span and checker state are arbitrary.
+  - Note: For every namespace owner, the compiler encodes the package identity, module path and declaration name as a valid ASCII identifier. The dispatch name check accepts the symbol and returns its incoming checker state.
 - `family`: [Tested](../specifications.md#tested)
   - Evidence:
     - `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
@@ -337,7 +343,7 @@ Claims:
     - `build_rechecks_the_captured_assembly_and_preserves_output_on_mismatch` in [`tests/function_revision_cli.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision_cli.rs)
     - `unchanged_llvm_bytes_do_not_authorize_an_edited_library_or_manifest` in [`tests/function_revision_cli.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision_cli.rs)
     - `assembled_owners_come_from_their_physical_package_manifests` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)
-  - Note: The optional receipt binds a whole protocol-10 input to its kernel-reconstructed families, selected ordinary or contributed methods and emitted Core symbols. The physical inputs include each loaded manifest, module and flat library. A byte edit in an unused comment invalidates replay even when all LLVM bytes match.
+  - Note: The optional receipt binds a whole protocol-10 input to its kernel-reconstructed families, selected ordinary or contributed methods and emitted Core symbols. The physical inputs include each loaded manifest, module and flat library. A byte edit in an unused comment invalidates replay even when all LLVM bytes match. Changing a grant to permit delegation also invalidates replay. The native regression checks that preview emits no bytes, build preserves the installed executable, and replay with the updated revision reproduces the LLVM text and object digest.
 - `selector-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_selector_hierarchy`

@@ -24,7 +24,7 @@ from fast_check import official, require
 from source_decode import INLINE_PACKAGES, declaration_modules, json_object
 import source_program
 from source_program import (BIND_TEXT_CHARS, INLINE_TEXT_CHARS, LITERAL_LEAF_CHARS, TEXT_NODES_PER_MODULE,
-                            UNPACK_CHARS, packed_chars, sized_nodes, string_literal)
+                            UNPACK_CHARS, WINDOW, chars_literal, packed_chars, sized_nodes, string_literal)
 
 ROOT = official.ROOT
 MAX_PHYSICAL_INPUTS = 8192
@@ -312,9 +312,11 @@ def read_sources(wire, source, flat_names):
     return PhysicalInputs(files, entry, graph)
 
 
-def sized_text_batches(texts):
+def sized_text_batches(texts, source_texts):
     """Yield topologically ordered definitions. Reuse equal leaves and joins."""
     leaves, joins = {}, {}
+    scanner = "VastitasOracle.CertificatePublicSource"
+    has_scans = bool(texts.keys() & source_texts.keys())
     lines = [UNPACK_CHARS, """def sizedLiteral (s : String) (cs : List Char) (spelling : s = String.ofList cs) :
     {t : String // t.utf8ByteSize = (cs.map Char.utf8Size).sum} := ⟨s, by
   subst s
@@ -329,32 +331,69 @@ def appendSizedText {m n : Nat}
     (a : {s : String // s.utf8ByteSize = m}) (b : {s : String // s.utf8ByteSize = n}) :
     {s : String // s.utf8ByteSize = m + n} :=
   ⟨a.val ++ b.val, by rw [String.utf8ByteSize_append, a.property, b.property]⟩"""]
+    if has_scans:
+        lines.append(f"""structure CheckedSizedText (n : Nat) (first last : List Char) where
+  sized : {{s : String // s.utf8ByteSize = n}}
+  checked : {scanner}.Checked sized.val first last
 
-    def define(size, term):
+def checkedSizedLiteral (s : String) (cs : List Char) (spelling : s = String.ofList cs)
+    (scanned : {scanner}.clear cs = true) :
+    CheckedSizedText (cs.map Char.utf8Size).sum (cs.take 8) (cs.reverse.take 8) :=
+  ⟨sizedLiteral s cs spelling, {scanner}.leaf spelling scanned⟩
+
+def appendCheckedSizedText {{m n : Nat}} {{af al bf bl : List Char}}
+    (a : CheckedSizedText m af al) (b : CheckedSizedText n bf bl)
+    (boundary : {scanner}.clear (al.reverse ++ bf) = true) :
+    CheckedSizedText (m + n) ((af ++ bf).take 8) ((bl ++ al).take 8) :=
+  ⟨appendSizedText a.sized b.sized, {scanner}.append a.checked b.checked boundary⟩""")
+
+    def define(size, term, first, last):
         name = f"part{len(leaves) + len(joins)}"
-        lines.append(f"def {name} : {{s : String // s.utf8ByteSize = {size}}} := {term}")
-        return name, size
+        if scanning:
+            kind = f"CheckedSizedText {size} {chars_literal(first)} {chars_literal(last[::-1])}"
+            sized = f"{name}.sized"
+        else:
+            kind = f"{{s : String // s.utf8ByteSize = {size}}}"
+            sized = name
+        lines.append(f"def {name} : {kind} := {term}")
+        return name, sized, size, first, last
 
     def leaf(chunk):
         if chunk not in leaves:
-            term = f"sizedLiteral {official.lean_string(chunk)} {packed_chars(chunk)} (by with_unfolding_all rfl)"
-            leaves[chunk] = define(len(chunk.encode("utf-8")), term)
+            literal, characters = official.lean_string(chunk), packed_chars(chunk)
+            args = f"{literal} {characters} (by with_unfolding_all rfl)"
+            if scanning:
+                term = f"checkedSizedLiteral {args} (by decide)"
+            else:
+                term = f"sizedLiteral {args}"
+            leaves[chunk] = define(len(chunk.encode("utf-8")), term, chunk[:WINDOW], chunk[-WINDOW:])
         return leaves[chunk]
 
     def join(left, right):
-        left_name, a = left
-        right_name, b = right
+        left_name, left_sized, a, left_first, left_last = left
+        right_name, right_sized, b, right_first, right_last = right
         key = left_name, right_name
         if key not in joins:
-            joins[key] = define(a + b, f"appendSizedText {left_name} {right_name}")
+            if scanning:
+                term = f"appendCheckedSizedText {left_name} {right_name} (by decide)"
+            else:
+                term = f"appendSizedText {left_sized} {right_sized}"
+            joins[key] = define(a + b, term, (left_first + right_first)[:WINDOW], (left_last + right_last)[-WINDOW:])
         return joins[key]
 
-    for value, name in texts.items():
-        for root, _ in sized_nodes(value, leaf, join):
+    # Visit scanned text first so any chunk also used by a manifest still has
+    # its scan proof. The manifest itself may contain scanner triggers.
+    for value in sorted(texts, key=lambda text: text not in source_texts):
+        scanning = value in source_texts
+        for root, sized, _, _, _ in sized_nodes(value, leaf, join):
             if len(lines) >= TEXT_NODES_PER_MODULE:
                 yield "\n".join(lines)
                 lines.clear()
-        lines.append(f"def {name} := {root}")
+        lines.append(f"def {texts[value]} := {sized}")
+        if scanning:
+            lines.append(f"theorem sourceQuiet{source_texts[value]} : "
+                         f"AssemblyText.mayHaveExactHeaders {texts[value]}.val = false "
+                         f":= {scanner}.noExactHeaders {root}.checked")
         if len(lines) >= TEXT_NODES_PER_MODULE:
             yield "\n".join(lines)
             lines.clear()
@@ -622,7 +661,7 @@ def package_projections(packages, graph_rows, quote):
     return definitions, wire_rows, owners
 
 
-def authority_modules(revision, model, triple, layout, data, sources):
+def authority_modules(revision, model, triple, layout, data, sources, source_texts=None):
     # Only closed data is interpolated. All identifiers and proof syntax are fixed.
     strings = {}
 
@@ -716,10 +755,13 @@ end VastitasProof
 
     # Small packages need a single Lean invocation. At larger sizes each batch
     # imports its predecessor, preserving every checked row in the final export.
-    for index, batch in enumerate(sized_text_batches(sized_texts)):
+    source_texts = source_texts or {}
+    scan_import = ("VastitasOracle.CertificatePublicSource",) if sized_texts.keys() & source_texts.keys() else ()
+    for index, batch in enumerate(sized_text_batches(sized_texts, source_texts)):
         name = f"PhysicalText{index}"
-        yield name, module_source(dependency, batch)
+        yield name, module_source(dependency, batch, *scan_import)
         dependency = name
+        scan_import = ()
     parts = [bindings]
     source_import = ("SourceFields",) if package_definitions else ()
     for start in range(0, len(package_definitions), PACKAGE_ROWS_PER_MODULE):
@@ -905,10 +947,14 @@ def verify(args, work, report):
     check_program = getattr(args, "require_source_program", False)
     package_paths = [os.fsencode(owner) for owner, _, _, _ in sources.graph.packages] if args.manifest_path else []
     manifest_paths = set(package_paths)
+    source_texts = {}
     if check_program:
         for path, _, text in sources.files:
-            require(path in manifest_paths or all(word not in text for word in source_program.TRIGGERS),
+            if path in manifest_paths:
+                continue
+            require(all(word not in text for word in source_program.TRIGGERS),
                     "public source proof requires text without the resource and indexed triggers")
+            source_texts.setdefault(text, len(source_texts))
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"
@@ -926,7 +972,7 @@ def verify(args, work, report):
         digest.update(piece.encode("utf-8"))
     report.update(bytes=len(data), llvm_sha256=official.digest(data), revision_sha256=digest.hexdigest(),
                   functions=len(model["functions"]), integer_result=integer(model["value"]))
-    authority = authority_modules(revision, model, args.target_triple, args.data_layout, data, sources)
+    authority = authority_modules(revision, model, args.target_triple, args.data_layout, data, sources, source_texts)
     for module, source_text in chain(declaration_modules(revision["input"]), authority):
         (work / (module + ".lean")).write_text(source_text)
         phase(module.lower(), [*lean, "-DwarningAsError=true", "-o", module + ".olean", module + ".lean"])
@@ -948,7 +994,7 @@ def verify(args, work, report):
                 trace = work / f"manifest{index}.jsonl"
                 phase(f"manifesttrace{index}", [*lean, "--run", HERE / "ManifestTrace.lean", physical], trace)
                 traces[path] = trace
-        for name, body in source_program.program_modules(sources.files, module, traces, package_paths):
+        for name, body in source_program.program_modules(sources.files, module, traces, package_paths, source_texts):
             (work / (name + ".lean")).write_text(body)
             phase(name.lower(), [*lean, "-DwarningAsError=true", "-o", name + ".olean", name + ".lean"])
         module = "SourceProgram"

@@ -653,8 +653,18 @@ def check_public_source_controls(work, args, check):
     for word in ("resource", "indexed"):
         before = len(word) // 2
         text = "z" * (128 - before) + word + "z" * (128 - len(word) + before)
-        (_, body), = verify.source_program.text_modules([text])
+        (_, body), = verify.source_program.text_modules({text: 0})
         reject_lean_control(work, args, f"Crossing{word}.lean", body, f"{word} crossing the text join", "decide")
+    width = verify.source_program.TEXT_CHARS_PER_LEAF
+    large = "z" * (width - 4) + "resource" + "z" * verify.INLINE_TEXT_CHARS
+    generated, = verify.sized_text_batches({large: "physical"}, {large: 0})
+    reject_lean_control(work, args, "CrossingPhysicalText.lean", f"""import VastitasOracle.CertificatePublicSource
+namespace VastitasProof
+open VastitasKernel
+set_option maxRecDepth 65536
+{generated}
+end VastitasProof
+""", "shared extent and scan witness with a trigger crossing the join", "decide")
     original = args.source
     args.source = work / "branch.vast"
     args.source.write_text("fn choose(flag: Bool, left: Int, right: Int) -> Int {\n"

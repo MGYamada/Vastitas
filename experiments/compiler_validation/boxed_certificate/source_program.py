@@ -34,6 +34,24 @@ TEXT_NODES_PER_MODULE = 128
 # Upper bound on the character set proposed to the kernel for a subtree.
 MANIFEST_ALPHABET_LIMIT = 32
 
+# Keep each character witness as one numeral in the export. Lean checks that
+# unpacking the numeral spells the literal before using it in a source proof.
+UNPACK_CHARS = """def unpackChars (radix : Nat) : Nat → Nat → List Char
+  | 0, _ => []
+  | n + 1, bits => Char.ofNat (bits % radix) :: unpackChars radix n (bits / radix)"""
+
+
+def packed_chars(value):
+    if value.isascii():
+        radix = 256
+        bits = int.from_bytes(value.encode("ascii"), "little")
+    else:
+        radix = 1 << 21
+        bits = 0
+        for c in reversed(value):
+            bits = bits * radix + ord(c)
+    return f"(unpackChars {radix} {len(value)} {bits})"
+
 
 def char_literal(c):
     escaped = "\\'" if c == "'" else official.lean_string(c)[1:-1]
@@ -75,7 +93,7 @@ def text_modules(texts):
 
     def leaf(value):
         if value not in leaves:
-            proof = f"leaf (chars := {chars(value)}) (by rfl) (by decide)"
+            proof = f"leaf (chars := {packed_chars(value)}) (by with_unfolding_all rfl) (by decide)"
             record(value, leaves, official.lean_string(value), proof, value[:WINDOW], value[-WINDOW:])
         return leaves[value]
 
@@ -89,6 +107,8 @@ def text_modules(texts):
 
     def render(imported, lines):
         body = "\n".join(lines)
+        if imported == namespace:
+            body = UNPACK_CHARS + "\n" + body
         return f"""import {imported}
 set_option autoImplicit false
 set_option Elab.async false

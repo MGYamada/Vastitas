@@ -29,7 +29,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
 | [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
 | [The LLVM subset has explicit target and ABI semantics](#compiler-ir.llvm-model) | Planned |
-| [The theorem reaches every emitted LLVM byte](#compiler-ir.llvm-bytes) | Planned, Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested |
+| [The theorem reaches every emitted LLVM byte](#compiler-ir.llvm-bytes) | Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Planned, Proved (oracle) |
 | [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
@@ -1254,13 +1254,17 @@ Claims:
 
 A deterministic Lean-defined printer and bounded parser establish the modeled module's round-trip and correspondence to its complete canonical LLVM .ll byte sequence. A checksum or AST identity alone is insufficient. Before native optimization, the driver rereads the final file, compares all bytes with the verified sequence and supplies the same immutable buffer to the in-process libLLVM parser. A Rust builder, normalization pass or parser result must not alter the verified input. A byte change, target change, parser disagreement or extra instruction fails closed. The external parser and handoff remain labeled host premises and receive adversarial tests.
 
-- Example: Changing one byte after verification prevents native code generation even if a stored hash or theorem name remains unchanged.
-- Not executed: Every current public emitter has a canonical parser. For each output, a candidate buffer parses to its model exactly when the candidate equals the full published UTF-8 payload. General functions and release verification modes remain pending.
+- Example: Appending a byte to a canonical LLVM status module causes the bounded parser to reject it.
+- Run by: [`VastitasPublicTest.LLVM.Regression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/Regression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
 
 Claims:
 
-- `bytes`: [Planned](../specifications.md#planned)
-  - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
+- `bytes`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.Emission`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/Emission.lean): `VastitasOracle.Emission.publication_binding`
+  - Premises:
+    - The public artifact carries its checked request, target header and successful parser witness for the published UTF-8 text.
+  - Note: For every kind of public output, the revision identifies the request and the published text equals the complete canonical print of the selected model. A candidate decodes to that same model exactly when it equals the canonical bytes. Host handoff tests reject changed bytes, target or layout changes and invalid SSA before creating an object. The host parser and machine code have separate qualification. [Linux and macOS qualification](https://github.com/MGYamada/Vastitas/actions/runs/47511629177).
 - `lexical`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.LLVM.Regression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/LLVM/Regression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)

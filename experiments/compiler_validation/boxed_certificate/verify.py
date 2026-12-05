@@ -24,7 +24,7 @@ from fast_check import official, require
 from source_decode import INLINE_PACKAGES, declaration_modules, json_object
 import source_program
 from source_program import (BIND_TEXT_CHARS, INLINE_TEXT_CHARS, LITERAL_LEAF_CHARS, TEXT_NODES_PER_MODULE,
-                            char_literal, sized_nodes, string_literal)
+                            UNPACK_CHARS, packed_chars, sized_nodes, string_literal)
 
 ROOT = official.ROOT
 MAX_PHYSICAL_INPUTS = 8192
@@ -315,7 +315,7 @@ def read_sources(wire, source, flat_names):
 def sized_text_batches(texts):
     """Yield topologically ordered definitions. Reuse equal leaves and joins."""
     leaves, joins = {}, {}
-    lines = ["""def sizedLiteral (s : String) (cs : List Char) (spelling : s = String.ofList cs) :
+    lines = [UNPACK_CHARS, """def sizedLiteral (s : String) (cs : List Char) (spelling : s = String.ofList cs) :
     {t : String // t.utf8ByteSize = (cs.map Char.utf8Size).sum} := ⟨s, by
   subst s
   induction cs with
@@ -337,8 +337,7 @@ def appendSizedText {m n : Nat}
 
     def leaf(chunk):
         if chunk not in leaves:
-            codepoints = ", ".join(map(char_literal, chunk))
-            term = f"sizedLiteral {official.lean_string(chunk)} [{codepoints}] rfl"
+            term = f"sizedLiteral {official.lean_string(chunk)} {packed_chars(chunk)} (by with_unfolding_all rfl)"
             leaves[chunk] = define(len(chunk.encode("utf-8")), term)
         return leaves[chunk]
 

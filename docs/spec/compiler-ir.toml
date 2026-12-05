@@ -1659,12 +1659,14 @@ parser disagreement or extra instruction fails closed. The external parser
 and handoff remain labeled host premises and receive adversarial tests.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.llvm-bytes)"
-example = "Changing one byte after verification prevents native code generation even if a stored hash or theorem name remains unchanged."
-example_not_executed = "Every current public emitter has a canonical parser. For each output, a candidate buffer parses to its model exactly when the candidate equals the full published UTF-8 payload. General functions and release verification modes remain pending."
+example = "Appending a byte to a canonical LLVM status module causes the bounded parser to reject it."
+example_test = "VastitasPublicTest.LLVM.Regression"
 
 [property."compiler-ir.llvm-bytes".claim.bytes]
-status = "planned"
-issue = 753
+status = "proved-oracle"
+evidence = ["VastitasOracle.Emission.publication_binding"]
+premises = ["The public artifact carries its checked request, target header and successful parser witness for the published UTF-8 text."]
+note = "For every kind of public output, the revision identifies the request and the published text equals the complete canonical print of the selected model. A candidate decodes to that same model exactly when it equals the canonical bytes. Host handoff tests reject changed bytes, target or layout changes and invalid SSA before creating an object. The host parser and machine code have separate qualification. [Linux and macOS qualification](https://github.com/MGYamada/Vastitas/actions/runs/47511629177)."
 
 [property."compiler-ir.llvm-bytes".claim.lexical]
 status = "tested"

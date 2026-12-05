@@ -208,15 +208,15 @@ note = "For the assembled comparison on macOS arm64, nanoda checked all 5,936 de
 document = ""
 
 [row.dimension.native]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.backend@native"]
-note = "In the [macOS arm64 run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/assembled-bool.json), the assembled Bool module compiled from 688 checked bytes to a 912-byte object and exited with 42. For the [static selection fixture](https://github.com/MGYamada/Vastitas/blob/main/llvm/fixtures/StaticSelection.vast), the public LLVM preview build returned an executable that exited with 42. Changing the selected body to false gave exit 7. On macOS arm64, LLVM 23.1.4 built a manifest entry that calls identity(42) with a grant to a child module. Replaying its captured function revision reproduced all 1,069 LLVM bytes, and the executable returned 42. General functions and Linux qualification remain."
+note = "In the [macOS arm64 run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/assembled-bool.json), the assembled Bool module compiled from 688 checked bytes to a 912-byte object and exited with 42. The static selection fixture returns 42 or 7 with the corresponding selected body. Both hosts compare ordinary integer operators, nested calls and selected and default pair-returning methods against the Lean/C controls. The manifest grant fixture reproduces all 1,069 bytes on macOS arm64 and returns 42. The [Linux x86-64 suite](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) runs the same grant test and rejects a stale revision even when native code is identical. The [macOS arm64 suite](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) also exercises atomic replacement and the pinned integer runtime."
 document = ""
 
 [row.dimension.performance]
-state = "planned"
+state = "partial"
 claims = ["compiler-ir.performance@measurement"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "Native LLVM and matched C return the same nine results for one public boxed Nat and Int library on Apple M5. At 65,536 inputs the median LLVM/C ratio is 0.998 with reused inputs and 0.978 with input preparation and cleanup. The phase times and all paired samples are recorded. Additional functions and target coverage remain. [Apple M5 record](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/boxed-exact-arithmetic.json)"
 document = ""
 
 [row.dimension.vocabulary]
@@ -268,9 +268,9 @@ note = "Actual source, proof or run evidence is pending; a specification is not 
 document = ""
 
 [row.dimension.native]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.finite-models@execution", "compiler-ir.finite-models@kleisli-run"]
-note = "The checked Lean/C path executes the four public operations on the closure Monad. Two structures on the same endofunctor exercise distinct unit, bind and extend results. The LLVM preview builds the closure executable on macOS arm64 and the noncommuting S3 executable returns 42. The triple extension variant returns 42 with Lean/C, the public LLVM build and the independent llvm-sys object/link path. The [host report](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) records the selected indices, Core and MidIR observations, native status and adversarial byte checks. Both hosts run the closure program with both exit edges. The LLVM native workflow runs the callback and direct forwarding specimens on both hosts. On macOS arm64 they each return 42 or 7 as the imported producer changes, reject the earlier revision and agree with the Lean/C controls. Release verification modes remain open."
+note = "The checked Lean/C path executes the four public operations on the closure Monad. Two structures on the same endofunctor exercise distinct unit, bind and extend results. The triple extension variant returns 42 with Lean/C, the public LLVM build and the independent llvm-sys object/link path. The [macOS arm64 report](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) records selected indices, native status and adversarial byte checks. Both hosts check the noncommuting S3 table with a native C caller and run the callback and direct forwarding specimens. Both specimens compare against Lean/C, return 42 or 7 as the imported producer changes and reject the earlier revision. The [Linux x86-64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) also runs both isomorphism projections, both closure exit edges, and the opposite Monad that reverses S3 products. The [macOS arm64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) uses the same pinned LLVM backend and C controls."
 document = ""
 
 [row.dimension.performance]
@@ -454,9 +454,9 @@ note = "On macOS arm64 the literal main and a closed mixed Nat/Int expression re
 document = ""
 
 [row.dimension.performance]
-state = "planned"
+state = "partial"
 claims = ["compiler-ir.performance@measurement"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "Native LLVM and matched C return the same nine results for one public boxed Nat and Int library on Apple M5. At 65,536 inputs the median LLVM/C ratio is 0.998 with reused inputs and 0.978 with input preparation and cleanup. The phase times and all paired samples are recorded. Additional functions and target coverage remain. [Apple M5 record](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/boxed-exact-arithmetic.json)"
 document = ""
 
 [row.dimension.vocabulary]

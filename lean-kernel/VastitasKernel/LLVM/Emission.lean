@@ -259,4 +259,44 @@ theorem check_literal {json : Json} {header : TargetHeader} {req : Wire.CheckedI
   simp [checkInput, declared, accepted, app, pureEntry, scalarApp, noFamilies, a.onlyCore, literal,
     compiled, checkedText, rendered, parseBytes, supported, bind, Except.bind, Option.bind]
 
+/-- Publish a checked boxed executable after the scalar and finite emitters
+decline the same checked input. -/
+theorem check_exactProgram {json : Json} {header : TargetHeader}
+    {req : Wire.CheckedInput json true} {requireExecutable : Bool}
+    (accepted : Wire.check json true = .ok req) (declared : declaresEntry req.input = true)
+    (pureEntry : req.input.entry.isSome = false)
+    (skipScalar :
+      if req.checked.pureProgram.dispatcher.families.isEmpty then
+        2 ≤ (ExitFunction.core req).functions.length
+      else DispatchFunction.compile req = none)
+    (noFinite : FiniteProgram.compile req header = none)
+    (a : ExactProgram.Artifact req header) (compiled : ExactProgram.compile req header = some a)
+    (text : String) (parsed : ExactProgram.parse text.toUTF8.data.toList = some a.model) :
+    check json header requireExecutable = .ok (.exactProgram a text parsed) := by
+  have noScalar : scalarApp req header = none := by
+    cases families : req.checked.pureProgram.dispatcher.families.isEmpty with
+    | false =>
+      have noDispatch : DispatchFunction.compile req = none := by simpa [families] using skipScalar
+      simp [scalarApp, families, noDispatch, bind, Option.bind]
+    | true =>
+      have multiple : 2 ≤ (ExitFunction.core req).functions.length := by simpa [families] using skipScalar
+      unfold scalarApp
+      simp only [families, pure, Pure.pure]
+      cases functions : (ExitFunction.core req).functions with
+      | nil => simp [functions] at multiple
+      | cons f rest =>
+        cases rest with
+        | nil => simp [functions] at multiple
+        | cons g remaining => rfl
+  have rendered : String.fromUTF8? ⟨(a.model.print).toArray⟩ = some text := by
+    rw [← (ExactProgram.parse_sound parsed).2]
+    change String.fromUTF8? text.toByteArray = some text
+    simp [String.fromUTF8?, text.isValidUTF8]
+    rfl
+  have parseBytes : ExactProgram.parse text.toByteArray.data.toList = some a.model := parsed
+  rw [Wire.check_of_decoded req.decoded] at accepted
+  rw [check_of_decoded req.decoded]
+  simp [checkInput, declared, accepted, app, pureEntry, noScalar, noFinite, compiled,
+    checkedText, rendered, parseBytes, supported, bind, Except.bind, Option.bind, Option.orElse]
+
 end VastitasKernel.LLVM.Emission

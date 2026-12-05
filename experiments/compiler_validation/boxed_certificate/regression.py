@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the live proof using the complete boxed program from the LLVM corpus."""
 from argparse import ArgumentParser, Namespace
+from base64 import b64encode
 from copy import deepcopy
 import filecmp
 import json
@@ -99,7 +100,7 @@ def check_snapshot(work):
 
 def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(), library_bytes=(), entry_bytes=(), manifest_bytes=(),
         aggregate_bytes=(), dependency_bytes=(), package_depths=(), package_widths=(), packaged=False, with_entry_comment=False,
-        require_source_program=False, timeout=120):
+        distinct_aggregate_comments=False, require_source_program=False, timeout=120):
     # Both modes consume the same public path, bytes, target and function revision.
     source = work / "main.vast"
     source.write_bytes((verify.ROOT / "llvm/fixtures/BoxedProgram.vast").read_bytes())
@@ -109,6 +110,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     target = json.loads(verify.official.TARGET_REPORT.read_bytes())["target"]
     args = Namespace(source=source, lib=[], manifest_path=None, frontend=frontend,
                      mode="official", candidate=None, save_candidate=None, timeout=timeout, memory=memory,
+                     distinct_aggregate_comments=distinct_aggregate_comments,
                      require_source_program=require_source_program,
                      target_triple=target["triple"], data_layout=target["layout"])
 
@@ -378,18 +380,27 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
             "changing the last source chunk must preserve the module and invalidate its certificate")
 
 
-def write_padded_source(path, program, size, *, comment=b"//", suffix=b""):
-    pattern = "λ界🪐0123456789abcdef".encode()
-    copies, tail = divmod(size - len(program) - len(suffix) - len(comment) - 1, len(pattern))
-    require(copies >= 0, "qualification source is too small")
-    block = pattern * 4096
+def write_padded_source(path, program, size, *, comment=b"//", suffix=b"", seed=None):
+    payload_size = size - len(program) - len(suffix) - len(comment) - 1
+    require(payload_size >= 0, "qualification source is too small")
     with path.open("wb") as stream:
         stream.write(program)
         stream.write(comment)
-        blocks, remainder = divmod(copies, 4096)
-        for _ in range(blocks):
-            stream.write(block)
-        stream.write(pattern * remainder + b"x" * tail + b"\n")
+        if seed is None:
+            pattern = "λ界🪐0123456789abcdef".encode()
+            copies, tail = divmod(payload_size, len(pattern))
+            blocks, remainder = divmod(copies, 4096)
+            block = pattern * 4096
+            for _ in range(blocks):
+                stream.write(block)
+            stream.write(pattern * remainder + b"x" * tail)
+        else:
+            data = random.Random(seed)
+            for offset in range(0, payload_size, 64 * 1024):
+                chunk_size = min(payload_size - offset, 64 * 1024)
+                chunk = b64encode(data.randbytes((chunk_size * 3 + 3) // 4))
+                stream.write(chunk[:chunk_size])
+        stream.write(b"\n")
         stream.write(suffix)
     require(path.stat().st_size == size, "qualification source byte count differs")
 
@@ -745,12 +756,14 @@ def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggr
             metric, count = ("package-entry-bytes", 2) if packaged else ("entry-bytes", 1)
             write_padded_source(source, program, size)
         elif aggregate_bytes:
-            metric, count = "aggregate-bytes", 4
+            metric = "distinct-aggregate-bytes" if args.distinct_aggregate_comments else "aggregate-bytes"
+            count = 4
             per_file, extra = divmod(size, count)
             args.lib = [work / f"lib{i}.vast" for i in range(1, count)]
             for index, path in enumerate([source, *args.lib]):
                 prefix = program if index == 0 else f"// library {index}\n".encode()
-                write_padded_source(path, prefix, per_file + (index < extra))
+                seed = 1226 + index if args.distinct_aggregate_comments else None
+                write_padded_source(path, prefix, per_file + (index < extra), seed=seed)
         elif library_bytes:
             metric, count = "bytes", 2
             library = work / "library.vast"
@@ -1260,6 +1273,8 @@ if __name__ == "__main__":
     selection.add_argument("--suite", choices=[*suites, "host"], help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")
+    parser.add_argument("--distinct-aggregate-comments", action="store_true",
+                        help="fill the aggregate byte sweep with deterministic nonrepeating ASCII comment chunks")
     parser.add_argument("--frontend", type=Path, default=verify.ROOT / "target/debug/vastitas")
     parser.add_argument("--timeout", type=int, default=120, metavar="SECONDS", help="wall time limit per worker")
     verify.add_memory_argument(parser)
@@ -1274,6 +1289,8 @@ if __name__ == "__main__":
         parser.error("--require-source-program requires a file, byte or package depth scale")
     if args.with_entry_comment and not args.file_counts:
         parser.error("--with-entry-comment requires --file-counts")
+    if args.distinct_aggregate_comments and not args.aggregate_bytes:
+        parser.error("--distinct-aggregate-comments requires --aggregate-bytes")
     if args.file_counts and (args.file_counts != sorted(set(args.file_counts)) or
                              args.file_counts[0] < 1 or args.file_counts[-1] > verify.MAX_PHYSICAL_INPUTS):
         parser.error(f"--file-counts must increase strictly within 1 to {verify.MAX_PHYSICAL_INPUTS}")
@@ -1323,5 +1340,6 @@ if __name__ == "__main__":
                 entry_bytes=entry_bytes, aggregate_bytes=args.aggregate_bytes, manifest_bytes=args.manifest_bytes,
                 dependency_bytes=args.dependency_file_bytes, packaged=bool(args.package_entry_bytes),
                 package_depths=args.package_depths, package_widths=args.package_widths, with_entry_comment=args.with_entry_comment,
+                distinct_aggregate_comments=args.distinct_aggregate_comments,
                 require_source_program=bool(args.source_program_bytes or args.manifest_bytes or args.package_widths or args.require_source_program),
                 timeout=args.timeout)

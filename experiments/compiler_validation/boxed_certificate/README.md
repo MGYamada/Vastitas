@@ -438,10 +438,36 @@ respectively under the 1,536 MiB Lean allocation limit. At sealing the
 private files occupied 454,532,566 and 412,571,548 bytes. The physical
 source reader compares the original file contents in slices of at most
 64 KiB of UTF-8. An additional one-byte file exceeds the aggregate limit.
-The aggregate byte limit for high-entropy text remains open.
 
 ```sh
 python3 experiments/compiler_validation/boxed_certificate/regression.py --aggregate-bytes 65536 16777216 67108864
+```
+
+The distinct-comment sweep fills the files with seeded Base64 text. On macOS
+arm64 the original character-list witnesses passed at 65,536 source bytes.
+Both modes checked one 108,784,087-byte export with 15,829 declarations and
+all 1,830 LLVM bytes. Official replay took 72.5 seconds and Fast replay took
+35.3 seconds. The largest measured worker reached 1,554.3 MiB RSS. The
+64 MiB aggregate limit for distinct text remains open.
+
+With packed character witnesses, Lean checks that every unpacked chunk
+spells its corresponding string literal. For each size, Official and Fast
+replay the same export, preserve the integer result and compare all 1,830
+LLVM bytes with the retained module. Both runs use a 360-second per-worker
+timeout and a 1,536 MiB Lean allocator limit.
+
+| Source bytes | Export bytes | Declarations | Replay (s), Official / Fast | Largest worker RSS (MiB), Official / Fast | Private bytes at sealing, Official / Fast |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 65,536 | 105,039,006 | 15,835 | 62.4 / 44.2 | 1,546.0 / 1,534.0 | 239,156,296 / 134,106,919 |
+| 262,144 | 113,508,388 | 25,051 | 172.5 / 95.7 | 1,557.5 / 1,553.4 | 281,395,841 / 167,877,082 |
+
+At 256 KiB the source-text proof batches took 418.1 seconds in Official
+and 313.5 seconds in Fast. The byte-extent batches took 250.0 and 153.2
+seconds respectively. These are sums of worker wall times. The table
+reports disk usage at sealing and peak RSS of individual workers.
+
+```sh
+python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --distinct-aggregate-comments --aggregate-bytes 65536 262144 --timeout 360
 ```
 
 Official passes that snapshot to Lean 4.35.0’s `leanchecker --from-export`. It starts from an empty kernel environment and checks the reconstructed quotient primitives. Fast passes the same export to nanoda 0.4.19 and requires its exact declaration count. The qualification depends on the frontend, execution of the public Lean checker, the exporter and construction of the concrete subject from their outputs.

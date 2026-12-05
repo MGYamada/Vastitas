@@ -210,6 +210,29 @@ def check (json : Lean.Json) (program : ResourceSource.Program) : Except Diagnos
   FiniteSourceFiles.check layout checked.finiteSites (FiniteSourceFiles.declarations program)
   FiniteSourceFiles.checkRoots layout checked.packageRoots program
 
+/-- Independently checked parts can reconstruct the public source check
+without evaluating the complete wire and file scan again in one proof. -/
+theorem check_of_parts {json : Lean.Json} {program : ResourceSource.Program}
+    {inventory : EditDeclarations} {layout : PhysicalSources.Layout} {checked : SourceChecks}
+    (collected : collect program = .ok inventory)
+    (physical : PhysicalSources.layout json = .ok layout)
+    (scan : ExactModelSource.scanFiles layout program relevant {edits := some inventory} = .ok checked)
+    (itemBoundaries : checked.unexpectedItem = none)
+    (noEditsLeft : checked.edits.any EditDeclarations.isEmpty = true)
+    (manifests : ManifestBindings.check layout program = .ok ())
+    (cells : ResourceCellSource.check layout checked.cells (ResourceCellSource.items program) = .ok ())
+    (products : ResourceProductSource.check layout checked.products (ResourceProductSource.items program) = .ok ())
+    (ownership : ResourceOwnershipSource.check layout checked.ownership (ResourceOwnershipSource.items program) = .ok ())
+    (values : ResourceValueSource.check layout checked.values (ResourceValueSource.items program) = .ok ())
+    (bodies : checkBodies layout checked (sourceMethods program) = .ok ())
+    (declarations : FiniteSourceFiles.check layout checked.finiteSites
+      (FiniteSourceFiles.declarations program) = .ok ())
+    (roots : FiniteSourceFiles.checkRoots layout checked.packageRoots program = .ok ()) :
+    check json program = .ok () := by
+  unfold check
+  simp [collected, physical, scan, itemBoundaries, noEditsLeft, manifests, cells, products,
+    ownership, values, bodies, declarations, roots, Except.mapError, bind, Except.bind]
+
 theorem valid_item_boundaries {json program expected layout checked}
     (accepted : check json program = .ok ()) (collected : collect program = .ok expected)
     (physical : PhysicalSources.layout json = .ok layout)

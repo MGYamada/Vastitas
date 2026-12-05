@@ -529,3 +529,36 @@ The run measures the compiler, object and link phases separately and
 records their child-process peak RSS. It does not measure per-call heap usage
 or control host frequency and scheduling.
 [Switch samples](results/macos-arm64/s3-lookup-timing.json) · [Guarded array samples](results/macos-arm64/s3-array-timing.json) · [Default code generation samples](results/macos-arm64/s3-codegen-timing.json)
+
+## Boxed Nat and Int arithmetic against standalone C
+
+The [boxed library](../../../llvm/fixtures/BoxedArithmetic.vast) subtracts a
+natural constant, divides by an integer and adds the quotient to itself. The
+LLVM export and the C function use the same boxed runtime operations and
+release owned intermediates in the same order. Their input and result
+ownership contracts are identical. The probe checks all nine complete integer
+results before timing, including saturating subtraction, division by zero,
+negative divisors and 129-bit inputs.
+
+With the native LLVM qualification adapter and compiler built, run
+
+```sh
+python3 experiments/compiler_validation/llvm/measure_exact_arithmetic.py \
+  --frontend target/debug/vastitas \
+  --backend /path/to/vastitas-llvm-qualification \
+  --clang /path/to/clang \
+  --lean-prefix /path/to/lean-4.35.0
+```
+
+The report records public checking and emission, object generation and both
+links separately from runtime. Prepared samples reuse the inputs and release
+each result. Full samples also create and release the inputs on every pass.
+Each sample executes 262,144 calls across batches of 64, 4,096 and 65,536 inputs.
+The heap-result counter measures the representation of the returned values.
+`--smoke` checks the integer results without timing batches.
+
+On Apple M5, the LLVM 23.1.4 export and the Apple Clang 21 C control
+agree on all nine cases. For the 65,536-input batch, the median LLVM/C time
+ratio is 0.998 with reused inputs and 0.978 with input preparation and cleanup.
+The [macOS record](results/macos-arm64/boxed-exact-arithmetic.json) retains
+the paired samples, host and tool identities, and compilation phases.

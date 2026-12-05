@@ -89,6 +89,22 @@ def check (layout : PhysicalSources.Layout) (p : Program) : Except Diagnostic Un
   let index := physicalFileIndex layout
   if let some pkg := p.packages.find? (mismatch layout index) then throw (issue layout index pkg)
 
+/-- Replaying every package against its own physical document suffices for
+the manifest binding check. -/
+theorem check_of_corresponds {layout : PhysicalSources.Layout} {p : Program}
+    (checked : ∀ pkg ∈ p.packages, Corresponds layout pkg) : check layout p = .ok () := by
+  have noMismatch : p.packages.find? (mismatch layout (physicalFileIndex layout)) = none := by
+    apply List.find?_eq_none.mpr
+    intro pkg member
+    obtain ⟨file, doc, found, parsed, aliases, geometry⟩ := checked pkg member
+    simp [mismatch, found, parsed, aliases, geometry]
+  unfold check
+  split
+  · rfl
+  · dsimp only
+    rw [noMismatch]
+    rfl
+
 theorem check_sound {layout : PhysicalSources.Layout} {p : Program} (checked : check layout p = .ok ())
     (disk : p.root ≠ flatPackageId.source) {pkg : Package} (member : pkg ∈ p.packages) :
     Corresponds layout pkg := by

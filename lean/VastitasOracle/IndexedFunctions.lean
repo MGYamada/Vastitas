@@ -54,6 +54,47 @@ theorem pass_env {pp : PreparedProgram} (ok : lowerPass pp false = .ok pass) :
   cases h
   rfl
 
+/-- A successful specialization worklist can be replayed with more fuel. The
+return value and the entire compiler state stay equal, including all receipts. -/
+theorem run_work_more_fuel {α : Type} (input : Input) {fuel : Nat} {job : Work α}
+    {output : α × State} (success : runWork input fuel job = .ok output) (extra : Nat) :
+    runWork input (fuel + extra) job = .ok output := by
+  induction fuel generalizing job with
+  | zero => simp [runWork] at success
+  | succ n ih =>
+    rw [Nat.succ_add]
+    cases job with
+    | done value state => exact success
+    | failed diagnostic => exact success
+    | request id targets span state resume =>
+      rw [runWork] at success ⊢
+      exact ih success
+
+/-- Exact lowering, provenance audits and Core typing reconstruct the value
+returned by the ordinary pass. Each equation can be proved in its own module. -/
+theorem check_pass_of_parts {prepared : PreparedProgram} {audit requireMain : Bool}
+    {lowered : Pass} {core : Core.Typing.CheckedModule requireMain}
+    (lower : lowerPass prepared audit = .ok lowered)
+    (forward : validForwardUses prepared.input audit lowered = true)
+    (family : validFamilyUses prepared.input lowered = true)
+    (accepted : validPass prepared.input audit lowered = true)
+    (checked : Core.Typing.checkModule lowered.module requireMain = .ok core) :
+    checkPass prepared audit requireMain =
+      .ok ⟨lowered, lower, accepted, core, IndexedCore.checkModule_input _ _ _ checked, family, forward⟩ := by
+  unfold checkPass
+  split
+  · rename_i _ h
+    simp [lower] at h
+  · rename_i found h
+    cases Except.ok.inj (h.symm.trans lower)
+    simp only [forward, family, accepted, dite_true]
+    split
+    · rename_i _ bad
+      simp [checked] at bad
+    · rename_i returned good
+      cases Except.ok.inj (good.symm.trans checked)
+      rfl
+
 theorem checked_pass {prepared : PreparedProgram} (checked : CheckedPass prepared audit requireMain) :
     lowerPass prepared audit = .ok checked.lowered ∧
     checked.core.module = checked.lowered.module ∧

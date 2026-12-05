@@ -324,6 +324,12 @@ evidence = ["VastitasOracle.Namespaces.valid_owner_symbol", "VastitasOracle.Name
 premises = ["The symbol is produced by Namespace.Owner.symbol. The package, module path, declaration name, span and checker state are arbitrary."]
 note = "For every namespace owner, the compiler encodes the package identity, module path and declaration name as a valid ASCII identifier. The dispatch name check accepts the symbol and returns its incoming checker state."
 
+[property."compiler-ir.families".claim.pass-reconstruction]
+status = "proved-oracle"
+evidence = ["VastitasOracle.IndexedFunctions.run_work_more_fuel", "VastitasOracle.IndexedFunctions.check_pass_of_parts", "VastitasOracle.IndexedAuthority.check_program_of_parts"]
+premises = ["The specialization worklist succeeds at the smaller fuel value. The checked pass uses the exact lowering, forward-use and family-use audits, provenance audit and independent Core typing result. The authority check uses both checked passes, the prepared assembly and the validated reverse compilation."]
+note = "More fuel preserves the worklist result and its entire compiler state. The exact component equations reconstruct the pass returned by the ordinary checker. The executable and all-body passes, the prepared authority and the reverse compilation likewise reconstruct the returned authority stage."
+
 [property."compiler-ir.families".claim.family]
 status = "tested"
 evidence = [

@@ -261,6 +261,22 @@ python3 experiments/compiler_validation/boxed_certificate/verify.py \
 
 Using the same inputs, replace `--save-candidate` with `--candidate` to check an existing export in either mode. Both verifiers regenerate the statement and declaration prefix from the current input and check the exact standard axioms and transitive references. A supplied proof may use any supported proof term in this environment. The verifier reads the input once and passes a private snapshot to its worker.
 
+The [authority revision fixture](../../../llvm/fixtures/authority-revision/Vastitas.toml)
+grants a child module permission to extend the integer identity family. Use
+`--manifest-path llvm/fixtures/authority-revision/Vastitas.toml` in place of
+`--source` and add `--require-source-program`. Generate the export with
+`--mode official --save-candidate`, then replay it with
+`--mode fast --candidate` and the same inputs.
+
+On macOS arm64, both modes checked one 109,411,479-byte export containing
+13,771 declarations. Its certificate covers the two physical files, the
+result 42 and all 1,069 LLVM bytes. Replay of the complete export took 11.90 s
+and 437,272,576 bytes of peak RSS in Lean 4.35.0 and 16.87 s and 3,791,060,992
+bytes in nanoda 0.4.19. The target was `arm64-apple-darwin27.2.0` with layout
+`e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32`.
+The native regression uses the same fixture and checks delegation changes
+against the saved function revision.
+
 To seal an export of `E` bytes, the driver compares the entire supplied prefix
 with its private authority file in 1 MiB chunks. It appends the remaining proof to
 the private file, then publishes a second name for that inode. This pass takes

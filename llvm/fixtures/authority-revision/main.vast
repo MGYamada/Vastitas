@@ -1,0 +1,4 @@
+pub fn identity(x: Int) -> Int { x }
+pub grant share : identity to observed::a { domain (Int); }
+pub mod a {}
+pub fn main() -> Int { identity(42) }

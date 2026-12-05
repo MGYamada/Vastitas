@@ -198,13 +198,13 @@ document = ""
 [row.dimension.official]
 state = "partial"
 claims = ["compiler-ir.stage-validation@soundness", "compiler-ir.stage-validation@pure-cfg", "compiler-ir.llvm-bytes@static-call", "compiler-ir.llvm-bytes@assembled-bool", "compiler-ir.families@static-retention"]
-note = "Opt-to-Exec preserves linked invocation at every depth in the pure fragment. The returned Core agrees with both phases and the parsed LLVM module for direct forwarding and the assembled Bool call. Both Boolean inputs are covered for each retained method. A retained static use has its expected Fn signature and retains every emitted sibling of its target. Lean 4.35.0 replayed the comparison method's certificate for the selected result 42 and all 2,382 bytes. For the manifest fixture with an edit grant, the verified decoder admitted both physical files and the stage certificate established result 42 and all 1,069 LLVM bytes. Lean 4.35.0 replayed 13,771 declarations. General module witnesses, resource calls and cleanup remain."
+note = "Opt-to-Exec preserves linked invocation at every depth in the pure fragment. The returned Core agrees with both phases and the parsed LLVM module for direct forwarding and the assembled Bool call. Both Boolean inputs are covered for each retained method. A retained static use has its expected Fn signature and retains every emitted sibling of its target. Lean 4.35.0 replayed the comparison method's certificate for the selected result 42 and all 2,382 bytes. For the manifest fixture with an edit grant, the verified decoder admitted both physical files and the stage certificate established result 42 and all 1,069 LLVM bytes. Lean 4.35.0 replayed 13,771 declarations. A full-check experiment on the same fixture proves the result of the public LLVM checker in preview and executable mode, including the exact byte reparse. Official replayed its 37,047-declaration export. General module witnesses, resource calls and cleanup remain."
 document = ""
 
 [row.dimension.fast]
 state = "partial"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "For the assembled comparison on macOS arm64, nanoda checked all 5,936 declarations in the same export as Official, including the certificate for the two physical files, revision, three retained functions, integer result and complete LLVM bytes. For the manifest fixture with an edit grant, nanoda checked all 13,771 declarations in the exact Official export, with the same two files, integer result and 1,069 LLVM bytes. Public mode selection for the full static-function profile remains open. [Comparison corpus](https://github.com/MGYamada/Vastitas/blob/main/llvm/docs/README.md#comparisons-on-integer-parameters)"
+note = "For the assembled comparison on macOS arm64, nanoda checked all 5,936 declarations in the same export as Official, including the certificate for the two physical files, revision, three retained functions, integer result and complete LLVM bytes. For the manifest fixture with an edit grant, nanoda checked all 13,771 declarations in the exact Official export, with the same two files, integer result and 1,069 LLVM bytes. Nanoda also replayed all 37,047 declarations in the identical full-check export for the public LLVM checker result. Public mode selection for the full static-function profile remains open. [Comparison corpus](https://github.com/MGYamada/Vastitas/blob/main/llvm/docs/README.md#comparisons-on-integer-parameters)"
 document = ""
 
 [row.dimension.native]
@@ -328,9 +328,9 @@ note = "Actual source, proof or run evidence is pending; a specification is not 
 document = ""
 
 [row.dimension.native]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.tensor@native", "compiler-ir.tensor@storage-native", "compiler-ir.storage@gemm-native"]
-note = "The LLVM and Lean/C builds execute four map representations and a binary32 complex matrix-column contraction. Both result coordinates are 33+6i. On Linux x86-64 the linked rank-three tree passes its cell checks for binary32 and binary64, real and complex. Dynamic shapes have separate Lean/C evidence. [Linux x86-64 native run](https://github.com/MGYamada/Vastitas/actions/runs/46408147228/job/141811749801)"
+note = "The LLVM build and Lean/C comparison exercise all four map representations with OpenBLAS 0.3.34 on Linux x86-64 and macOS arm64. The Linux LLVM build also runs a binary32 complex matrix-column contraction whose two coordinates are 33+6i and the rank-three tree at both precisions and coefficient domains. The separate Lean/C tests cover caller-supplied shapes, padding and empty axes. [Linux LLVM](https://github.com/MGYamada/Vastitas/actions/runs/47546856083/job/145757300198) · [macOS LLVM](https://github.com/MGYamada/Vastitas/actions/runs/47546856083/job/145757300438)"
 document = ""
 
 [row.dimension.performance]
@@ -472,9 +472,9 @@ issues = [752, 763]
 requirement = "Accepted storage plans preserve initialization, aliases, loans, cleanup and failures. Transformations preserve the selected primal and pullback observations."
 
 [row.dimension.source]
-state = "partial"
-claims = ["compiler-ir.edition@admission", "compiler-ir.storage@static-native"]
-note = "Public resource entries with fixed layouts can return a literal or a closed exact integer expression through the storage LLVM preview. Reverse observations and dynamic plans remain pending."
+state = "complete"
+claims = ["compiler-ir.edition@admission", "compiler-ir.storage@static-native", "compiler-ir.storage@resource-source", "compiler-ir.edition@selected-reverse-source"]
+note = "Public resource entries check fixed and runtime layouts, named extent slots, initialization, loans, and branch scopes. The wire checker rejects altered ports, ownership and cleanup metadata. Selected smooth source programs exercise saved and recomputed pullbacks and tapes. Their tests distinguish foreign seeds and noncommuting compositions with the same endpoints."
 document = ""
 
 [row.dimension.core]
@@ -532,9 +532,9 @@ issues = [762, 533, 282, 753, 755, 417, 779]
 requirement = "Packages and normalized flat input use edition 2026 and wire epoch 10. Fast and Official check the full LLVM byte obligations; native execution remains a separate host boundary."
 
 [row.dimension.source]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.edition@manifest", "compiler-ir.edition@admission", "compiler-ir.edition@finite-tables", "compiler-ir.edition@definition-replay", "compiler-ir.edition@indexed-record-replay", "compiler-ir.edition@affine-replay", "compiler-ir.edition@resource-cell-replay", "compiler-ir.edition@resource-product-replay", "compiler-ir.edition@resource-ownership-replay", "compiler-ir.edition@resource-value-replay", "compiler-ir.finite-binders@category-functions", "compiler-ir.realization@affine-wrappers", "compiler-ir.realization@identity-source", "compiler-ir.realization@exact-chart-source"]
-note = "Manifest editions, finite category functions and chart-bound real and complex identity calls at both precisions have public and tampered-wire tests. Physical Affine calls bind the constructor, precision and coordinate dimension in the same edition. The source and wire agree on each finite schema, instance, carrier and ordered row. The kernel also replays the operands of all 54 indexed declaration constructors. Four real packages cover the remaining 19 record forms, and 23 changes to their physical source are rejected. A used indexed family checks its parameter order against the signature of an uncalled function. Finite-indexed functions replay their schema references, signatures and bodies even without an application. Uncalled ordinary singletons also replay against the physical files. Tampered observation sites fail the independent check. A flat main belongs to the entry file even when all wire spans match a library definition."
+note = "The frontend and independent checker exercise one protocol-10 route for edition 2026 packages and normalized flat inputs. Tests enforce the manifest edition and reject retired envelopes and declarations, including declarations in external modules. Finite category functions and chart-bound real and complex identity calls at both precisions have public and tampered-wire tests. Physical Affine calls bind the constructor, precision and coordinate dimension in the same edition. The source and wire agree on each finite schema, instance, carrier and ordered row. The kernel also replays the operands of all 54 indexed declaration constructors. Four real packages cover the remaining 19 record forms, and 23 changes to their physical source are rejected. A used indexed family checks its parameter order against the signature of an uncalled function. Finite-indexed functions replay their schema references, signatures and bodies even without an application. Uncalled ordinary singletons also replay against the physical files. Tampered observation sites fail the independent check. A flat main belongs to the entry file even when all wire spans match a library definition."
 document = ""
 
 [row.dimension.core]

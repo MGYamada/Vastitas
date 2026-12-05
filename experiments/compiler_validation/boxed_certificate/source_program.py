@@ -58,6 +58,15 @@ def char_literal(c):
     return "'" + escaped + "'"
 
 
+def chars_literal(value):
+    return "[" + ", ".join(map(char_literal, value)) + "]"
+
+
+def quiet_name(text, index):
+    scope = "" if len(text) > INLINE_TEXT_CHARS else "SourceText."
+    return f"{scope}sourceQuiet{index}"
+
+
 def sized_nodes(value, leaf, join):
     """Visit the physical text's literal chunks and balanced append nodes in definition order."""
     level = []
@@ -77,18 +86,15 @@ def sized_nodes(value, leaf, join):
 
 
 def text_modules(texts):
-    """Use the physical text's binary append tree and check both sides of every keyword boundary."""
+    """Check the source texts whose physical bindings do not carry extent proofs."""
     namespace = "VastitasOracle.CertificatePublicSource"
     leaves, joins = {}, {}
     pending = []
 
-    def chars(value):
-        return "[" + ", ".join(map(char_literal, value)) + "]"
-
     def record(key, table, term, proof, first, last):
         name = f"piece{len(leaves) + len(joins)}"
         pending.append(f"def {name} : String := {term}\n"
-                       f"theorem {name}Checked : Checked {name} {chars(first)} {chars(last[::-1])} := {proof}")
+                       f"theorem {name}Checked : Checked {name} {chars_literal(first)} {chars_literal(last[::-1])} := {proof}")
         table[key] = name, first, last
 
     def leaf(value):
@@ -131,14 +137,13 @@ end VastitasProof.SourceText
             predecessor = name
             index += 1
 
-    for ordinal, text in enumerate(texts):
+    for text, ordinal in texts.items():
+        if len(text) > INLINE_TEXT_CHARS:
+            continue
         if len(text) <= BIND_TEXT_CHARS:
             root = leaf(text)
-        elif len(text) <= INLINE_TEXT_CHARS:
-            root = literal_tree(text, leaf, join)
         else:
-            for root in sized_nodes(text, leaf, join):
-                yield from flush()
+            root = literal_tree(text, leaf, join)
         pending.append(f"theorem sourceQuiet{ordinal} : VastitasKernel.AssemblyText.mayHaveExactHeaders "
                        f"{root[0]} = false := noExactHeaders {root[0]}Checked")
         yield from flush()
@@ -253,14 +258,11 @@ def index_modules(previous, manifest_rows):
         previous = name
 
 
-def program_modules(files, model_module, manifest_paths, package_paths):
-    # Identical file contents share a text proof. File coverage still visits each physical row.
-    source_texts = dict.fromkeys(text for path, _, text in files if path not in manifest_paths)
-    texts = {text: i for i, text in enumerate(source_texts)}
+def program_modules(files, model_module, manifest_paths, package_paths, texts):
     previous = model_module
     for previous, body in text_modules(texts):
         yield previous, body
-    scan = "singleFlat (by decide) SourceText.sourceQuiet0"
+    scan = f"singleFlat (by decide) {quiet_name(files[0][2], 0)}"
     packages = {path: i for i, path in enumerate(package_paths)}
     manifest_rows = {path: row for row, (path, _, _) in enumerate(files) if path in manifest_paths}
     if manifest_paths:
@@ -280,7 +282,7 @@ def program_modules(files, model_module, manifest_paths, package_paths):
                 last = (f"(manifestCanSkip (pkg := Source.packageResult{pkg}.val) (n := {pkg}) "
                         "fromDisk (by with_unfolding_all rfl) (by with_unfolding_all rfl))")
             else:
-                checked = f"SourceText.sourceQuiet{texts[text]}"
+                checked = quiet_name(text, texts[text])
                 last = f"(Or.inl {checked})" if manifest_paths else checked
             definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := "
                                f"{step} quietRows{row-1} {last}")

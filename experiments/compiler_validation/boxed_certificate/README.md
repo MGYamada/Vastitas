@@ -277,6 +277,15 @@ bytes in nanoda 0.4.19. The target was `arm64-apple-darwin27.2.0` with layout
 The native regression uses the same fixture and checks delegation changes
 against the saved function revision.
 
+A full-check experiment for this fixture proved the result of the public
+LLVM checker in both preview and executable mode. The proof includes
+acceptance of the original wire request, the selected Core and MidIR results
+of 42, and the reparse of all 1,069 LLVM bytes. Local proof modules for this
+experiment produced a sealed 364,702,174-byte export with 37,047 declarations.
+Official Lean replayed it in 231.8 seconds at 1,315 MiB peak RSS. Nanoda
+replayed the same export in 210.5 seconds at 7,453 MiB peak RSS. Both replay
+workers had the same 360-second wall-time limit.
+
 To seal an export of `E` bytes, the driver compares the entire supplied prefix
 with its private authority file in 1 MiB chunks. It appends the remaining proof to
 the private file, then publishes a second name for that inode. This pass takes
@@ -450,7 +459,7 @@ all 1,830 LLVM bytes. Official replay took 72.5 seconds and Fast replay took
 35.3 seconds. The largest measured worker reached 1,554.3 MiB RSS. The
 64 MiB aggregate limit for distinct text remains open.
 
-With packed character witnesses, Lean checks that every unpacked chunk
+With separate packed character witnesses, Lean checks that every unpacked chunk
 spells its corresponding string literal. For each size, Official and Fast
 replay the same export, preserve the integer result and compare all 1,830
 LLVM bytes with the retained module. Both runs use a 360-second per-worker
@@ -465,6 +474,26 @@ At 256 KiB the source-text proof batches took 418.1 seconds in Official
 and 313.5 seconds in Fast. The byte-extent batches took 250.0 and 153.2
 seconds respectively. These are sums of worker wall times. The table
 reports disk usage at sealing and peak RSS of individual workers.
+
+An experimental 1 MiB run used 512-character leaves to generate one
+116,189,251-byte export with 25,051 declarations. Each external checker
+reached the 360-second replay limit on that same sealed export. The largest
+paired success for distinct text remains 256 KiB.
+
+The verifier shares the packed literal spelling proof between the physical
+byte extent and the public source scan. Each checked append proves both the
+combined byte extent and absence of scanner triggers across the join. A Lean
+regression rejects a trigger split across two otherwise clear chunks. With
+8,192 distinct source bytes, both kernels accept the same 102,505,474-byte
+export with 13,029 declarations and the same 1,830 LLVM bytes. Official replay
+takes 12.0 seconds and nanoda takes 7.5 seconds on macOS arm64.
+
+With the same 65,536 source bytes and worker limits as the earlier run, both
+verifiers accept the 104,500,885-byte shared export with 14,821 declarations.
+They compare the same 1,830 LLVM bytes and full integer result. The sum of
+source-text and byte-extent elaboration times falls from 232.9 to 75.9 seconds
+for Official and from 182.9 to 107.1 seconds for Fast. Official replay takes
+34.5 seconds and nanoda takes 44.3 seconds in this run.
 
 ```sh
 python3 experiments/compiler_validation/boxed_certificate/regression.py --require-source-program --distinct-aggregate-comments --aggregate-bytes 65536 262144 --timeout 360

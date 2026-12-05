@@ -69,6 +69,31 @@ fn edition_is_explicit_and_exact_in_root_and_dependency_manifests() {
 }
 
 #[test]
+fn package_modules_report_the_edition_2026_migration_for_retired_functions() {
+    let s = Scratch::empty("retired package functions");
+    s.package("app", "mod old_api; fn main() -> Int { 42 }", "");
+    let path = "app/src/old_api.vast";
+    s.write(path, "pub fn value() -> Int { 42 }");
+    success(&s.check());
+
+    for declaration in [
+        "pub generic f(x) { domain (Int); }",
+        "pub method f(x: Int) -> Int { x }",
+        "pub abstract method f(x: Int) -> Int { domain (Int); }",
+    ] {
+        s.write(path, declaration);
+        let output = s
+            .command("check", "app/Vastitas.toml")
+            .env("VASTITAS_KERNEL", s.0.join("absent kernel"))
+            .output()
+            .unwrap();
+        let message = common::expect_code(&output, "E_PARSE");
+        assert!(message.contains(path), "{message}");
+        assert!(message.contains("edition 2026 uses `fn`"), "{message}");
+    }
+}
+
+#[test]
 fn path_aliases_reexports_and_higher_order_dispatch_execute() {
     let s = Scratch::empty("packages");
     s.package("lib", "mod inner { pub fn add(x, y) domain((Int, Int)); fn add(x: Int, y: Int) -> Int { x + y } pub fn next(x: Int) -> Int { self::add(x, 1) } } pub use inner::next; pub fn invoke(f: Fn<Int, Int>, x: Int) -> Int { f(x) }", "");

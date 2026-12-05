@@ -434,12 +434,26 @@ theorem readMetadataFields {text : String} {n : Nat} {p q : String.Pos.Raw} {fin
   rw [budget, scan]
   exact finish
 
+/-- The same checked transitions also recover the complete manifest document,
+including the dependency paths and optional geometry fields. -/
+theorem readDocument {text : String} {n : Nat} {p q : String.Pos.Raw} {final : Cursor} {doc : Document}
+    (start : Cursor.start? text = some p)
+    (budget : text.utf8ByteSize + 2 = n)
+    (scan : Cursor.scan text n {} p = some (final, q))
+    (finish : Cursor.document? text final q = some doc) :
+    readDocument? text = some doc := by
+  unfold readDocument?
+  rw [start]
+  change Option.bind (Cursor.scan text (text.utf8ByteSize + 2) {} p) _ = _
+  rw [budget, scan]
+  exact finish
+
 theorem readMetadata {text : String} {n : Nat} {p q : String.Pos.Raw} {final : Cursor} {doc : Document}
     (start : Cursor.start? text = some p)
     (budget : text.utf8ByteSize + 2 = n)
     (scan : Cursor.scan text n {} p = some (final, q))
     (finish : Cursor.document? text final q = some doc) :
     read? text = some doc.metadata := by
-  exact readMetadataFields start budget scan (by rw [finish]; rfl)
+  simp only [read?, readDocument start budget scan finish, Option.map_some]
 
 end VastitasOracle.ManifestCursor

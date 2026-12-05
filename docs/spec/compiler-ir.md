@@ -23,7 +23,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
 | [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Planned, Planned, Tested, Proved (oracle), Tested |
-| [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Planned, Tested |
+| [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
@@ -33,7 +33,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Planned, Proved (oracle) |
 | [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
-| [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Tested, Planned |
+| [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Tested, Tested |
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
@@ -1078,8 +1078,12 @@ Claims:
     - The selected Monad declaration belongs to the resolved environment of the accepted protocol 10 input. For the row equation the arguments are Hom arrows in the indicated fibers of its category.
   - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
   - Note: The public theorem derives the two Kleisli unit equations and associativity from the selected category, endofunctor, unit and multiplication. The derived extension triple recovers the selected arrow map and multiplication, and both data round trips preserve the structures. The bind result uses their arrow map, multiplication component and two category compositions. The generic laws give lift's preservation of composition. Both public view kinds recover the exact named Monad, its laws and its table rows in the same revision. For all five canonical templates, successful specialization yields Core with the mathematical result at the selected indices. Bind and compose recover their arrow map, multiplication and both compositions from the same successful specialization.
-- `execution`: [Planned](../specifications.md#planned)
-  - Issue: [#206](https://github.com/MGYamada/Vastitas/issues/206)
+- `execution`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `both_isomorphism_projections_are_executable_in_their_own_hom_fibers` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
+    - `linked_closure_program_preserves_kleisli_calls_and_both_exit_edges` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `kleisli_callback_and_forwarded_operand_execute_both_producer_results` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+  - Note: The two-object groupoid executes both inverse compositions in their selected Hom fibers. The S3 C caller checks 36 valid pairs and 45 rejected pairs in each order against linked LLVM objects. The native Kleisli fixtures exercise both producer results and reject a saved revision after the producer changes. The [Linux x86-64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) and [macOS arm64 job](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) check the public native paths.
 - `kleisli-run`: [Tested](../specifications.md#tested)
   - Evidence:
     - `only_category_exports_the_schema_and_only_kleisli_exports_the_operations` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
@@ -1495,9 +1499,10 @@ Claims:
     - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
   - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: In the LLVM host run of the GEMM coefficient regression, the installed program carries the checked LLVM text and identifies its storage library, OpenBLAS headers and archive. Each explicit OpenBLAS input digest matches an independent read. The LLVM record identifies the static SDK archives in llvm-config order. Each archive contributes its name length, name, file length and bytes to SHA-256. Lengths are unsigned little-endian 64-bit values. Host toolchains and implicitly selected system libraries remain premises.
-- `native`: [Planned](../specifications.md#planned)
-  - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
-  - Note: The [literal](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/exit-status.json) and [folded arithmetic](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/folded-arithmetic.json) entries each yielded 374 checked LLVM bytes and a 512-byte object on macOS arm64 using LLVM 23.1.4 and llvm-sys 231.0.1. The installed processes returned 255 and 10. The feature-enabled CLI regression preserves an earlier executable after link failure or rejected input and rejects overwriting the source. The [complete closure Monad run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) records the linked symbols, actual 4,463 bytes, 2,760-byte object, both exit edges, and four rejected byte edits. The triple extension variant emits 5,326 bytes and a 3,176-byte object, and returns 42 on both native paths. Production verification modes, general executable modules and Linux qualification remain open.
+- `native`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `QualificationRecords.test_static_abi_records_bind_both_hosts_to_the_complete_fixture` in [`experiments/compiler_validation/llvm/test_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/test_records.py)
+  - Note: The [literal](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/exit-status.json) and [folded arithmetic](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/folded-arithmetic.json) entries each yielded 374 checked LLVM bytes and a 512-byte object on macOS arm64 using LLVM 23.1.4 and llvm-sys 231.0.1. The installed processes returned 255 and 10. The public build preserves an earlier executable after link failure or rejected input and rejects overwriting the source. Both [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) execute LLVM objects for boxed arithmetic and selected and default assembly methods. The pair-returning comparison checks full integer results 42 and 2^128 + 43. The [closure Monad run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) also records the linked symbols, 4,463 checked bytes, its 2,760-byte object and both exit edges.
 
 <a id="compiler-ir.distribution"></a>
 

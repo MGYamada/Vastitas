@@ -1459,12 +1459,12 @@ fn changing_grant_delegation_invalidates_replay_even_when_native_code_is_identic
 
     let s = Scratch::empty("LLVM grant revision");
     let manifest = "observed/Vastitas.toml";
-    let source = "pub fn identity(x: Int) -> Int { x }
-pub grant share : identity to observed::a { domain (Int); }
-pub mod a {}
-pub fn main() -> Int { identity(42) }
-";
-    s.write_package("observed", source, "");
+    let source = include_str!("../llvm/fixtures/authority-revision/main.vast");
+    s.write(
+        manifest,
+        include_str!("../llvm/fixtures/authority-revision/Vastitas.toml"),
+    );
+    s.write("observed/main.vast", source);
     let receipt = s.0.join("revision.json");
     let installed = s.0.join("program");
     let capture = || {

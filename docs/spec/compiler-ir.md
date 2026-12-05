@@ -10,7 +10,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | --- | --- |
 | [Feasibility before backend admission](#compiler-ir.feasibility) | Tested |
 | [One finite edition and wire route](#compiler-ir.edition) | Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Tested, Proved (oracle), Planned |
-| [One owned static function family](#compiler-ir.families) | Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
+| [One owned static function family](#compiler-ir.families) | Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
 | [Operator spelling preserves family identity](#compiler-ir.operators) | Planned, Proved (oracle), Tested, Proved (oracle) |
 | [Every constructor has an explicit disposition](#compiler-ir.coverage) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Planned, Tested, Tested, Proved (oracle) |
@@ -284,6 +284,13 @@ Claims:
   - Premises:
     - The symbol is produced by Namespace.Owner.symbol. The package, module path, declaration name, span and checker state are arbitrary.
   - Note: For every namespace owner, the compiler encodes the package identity, module path and declaration name as a valid ASCII identifier. The dispatch name check accepts the symbol and returns its incoming checker state.
+- `pass-reconstruction`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.IndexedFunctions`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedFunctions.lean): `VastitasOracle.IndexedFunctions.run_work_more_fuel`, `VastitasOracle.IndexedFunctions.check_pass_of_parts`
+    - [`VastitasOracle.IndexedAuthority`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedAuthority.lean): `VastitasOracle.IndexedAuthority.check_program_of_parts`
+  - Premises:
+    - The specialization worklist succeeds at the smaller fuel value. The checked pass uses the exact lowering, forward-use and family-use audits, provenance audit and independent Core typing result. The authority check uses both checked passes, the prepared assembly and the validated reverse compilation.
+  - Note: More fuel preserves the worklist result and its entire compiler state. The exact component equations reconstruct the pass returned by the ordinary checker. The executable and all-body passes, the prepared authority and the reverse compilation likewise reconstruct the returned authority stage.
 - `family`: [Tested](../specifications.md#tested)
   - Evidence:
     - `adding_and_reordering_flat_methods_preserves_the_singleton_owner_and_selected_body` in [`tests/function_revision.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/function_revision.rs)

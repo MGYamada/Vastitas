@@ -163,6 +163,47 @@ theorem executable_excludes_unapplied {program : DispatchSource.Program} (checke
   simp only [validKey, definitionFound, Bool.and_eq_true, Bool.false_or, Input.executable, and_assoc] at valid
   exact ⟨key, definition, keyFound, definitionFound, by simpa using valid.2.2⟩
 
+/-- Reconstruct the public authority stage from the audited assembly, both
+checked passes and the validation of reverse sites in executable Core. -/
+theorem check_program_of_parts {program : DispatchSource.Program} {requireMain : Bool}
+    (checked : CheckedProgram program requireMain)
+    (prepared : prepare program = .ok checked.authority)
+    (audit : checkPass checked.compiler true false = .ok checked.audit)
+    (executable : checkPass checked.compiler false requireMain = .ok checked.executable)
+    (reverse : Core.Reverse.compile checked.executable.core = .ok checked.compiled) :
+    AuthoritySource.checkProgram program requireMain = .ok checked := by
+  cases checked with
+  | mk authority dispatcher dispatcherFrom entry lifted liftFrom definitions compiler prepareFrom preparation instances
+    auditPass coverage executablePass compiled =>
+    unfold AuthoritySource.checkProgram
+    rw [prepared]
+    simp only [bind, Except.bind]
+    split
+    · rename_i _ bad
+      cases (bad.symm.trans dispatcherFrom)
+    · rename_i _ good
+      cases Except.ok.inj (good.symm.trans dispatcherFrom)
+      simp only [entry, dite_true]
+      split
+      · rename_i _ bad
+        cases (bad.symm.trans liftFrom)
+      · rename_i _ good
+        cases Except.ok.inj (good.symm.trans liftFrom)
+        simp only [definitions, dite_true]
+        split
+        · rename_i _ bad
+          cases (bad.symm.trans prepareFrom)
+        · rename_i _ good
+          cases Except.ok.inj (good.symm.trans prepareFrom)
+          simp only [preparation, instances, dite_true]
+          dsimp only at audit executable reverse
+          rw [audit]
+          simp only [coverage, dite_true]
+          rw [executable]
+          dsimp only
+          rw [reverse]
+          rfl
+
 theorem pipeline_reconstructed {program : DispatchSource.Program} (checked : CheckedProgram program requireMain) :
     AuthoritySource.supported program = .ok () ∧
     VastitasKernel.Authority.assemble program.source.headers.indexed = .ok checked.authority.headers.assembled ∧

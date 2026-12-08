@@ -44,9 +44,16 @@ fn tensor_column_contraction_requires_the_selected_dual_and_surviving_basis() {
     assert_eq!(args.len(), 34);
     assert_eq!((args[0], args[7], args[14]), ("3", "0", "0"));
     assert!(calls.next().is_none());
+    let foreign = common::checked_replace(
+        COLUMN_PRODUCT,
+        "    space vd = dual(v); basis bvd = derived(bv, vd);",
+        "    space other = linear(super::profiles::ComplexSmooth, 3); basis bo = basis(other);\n\
+             space vd = dual(other); basis bvd = derived(bo, vd);",
+    );
     for source in [
         COLUMN_PRODUCT.replace("view2(ra,bu,bvd)", "view2(ra,bu,bv)"),
         COLUMN_PRODUCT.replace("boundary(a[0])", "boundary(x[0])"),
+        foreign,
     ] {
         s.write("src/real/mod.vast", &source);
         common::expect_code(&command(&s, "check").output().unwrap(), "E_TENSOR_TREE");

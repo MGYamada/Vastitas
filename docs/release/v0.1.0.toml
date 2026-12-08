@@ -100,7 +100,7 @@ number = 689
 title = "Tensor aliases"
 state = "open"
 depends = []
-remaining = "Four public source-to-GEMM paths preserve the allocation precision through calls and execute with both the LLVM preview and Lean/C. The storage adapter exercises 16 orientations per representation. Rank-one tensor columns share coordinates with vector views, and matrix-column contraction checks both the dual and surviving bases. The binary32 complex matrix-column join passes both input conjugation flags as false. An independently constructed storage schedule prints all 3,350 retained LLVM bytes; the public compiler reproduces the module from its tensor source. A fixed rank-three tree also executes LLVM packing, regrouping and GEMM in all four representations on Linux x86-64. The exact finite-free tensor aliases and LinearMap interpretation remain."
+remaining = "Four public source-to-GEMM paths preserve the allocation precision through calls and execute with both the LLVM preview and Lean/C. The storage adapter exercises 16 orientations per representation. Rank-one tensor columns share coordinates with vector views, and matrix-column contraction checks both the dual and surviving bases. The binary32 complex matrix-column join passes both input conjugation flags as false. An independently constructed storage schedule prints all 3,350 retained LLVM bytes; the public compiler reproduces the module from its tensor source. A fixed rank-three tree also executes LLVM packing, regrouping and GEMM in all four representations on Linux x86-64. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. It identifies an accepted rank-two view with the matrix of a linear map through the dual of its source basis, and the exact GEMM target with the matrix product. The public 2 by 3 and 3 by 2 fixture has exact product cells 58, 64, 139 and 154, separate from its numerical observation. The relation to linear affine schemes, with its closed-point and fibre-product negative cases, remains."
 
 [[issue]]
 number = 750
@@ -292,15 +292,15 @@ issues = [689]
 requirement = "Rank 1/2/3 tensor values retain nominal bases and dual roles. A Matrix tensor and a LinearMap require distinct interpretations; GEMM covers all four representations."
 
 [row.dimension.source]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.edition@admission", "compiler-ir.tensor@public-views"]
-note = "The public checker accepts rank-one columns and four matrix representations. Cross-domain views, mixed-precision products and wrong contraction endpoints fail. Exact tensor aliases remain pending."
+note = "The public checker accepts rank-one columns, rank-two tensor views, the rank-three tree and four matrix representations. A rank-two tensor view and a map view may share one loan, but only the map is a GEMM operand. Cross-domain views, mixed-precision products, the dual of another space of the same dimension and wrong contraction endpoints fail."
 document = ""
 
 [row.dimension.core]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.tensor@semantics", "compiler-ir.tensor@public-views"]
-note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The finite-free alias and LinearMap interpretation remain pending."
+note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis."
 document = ""
 
 [row.dimension.midir]

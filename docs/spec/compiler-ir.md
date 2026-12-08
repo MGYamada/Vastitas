@@ -22,7 +22,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Realization binds mathematical and numerical identities](#compiler-ir.realization) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (bridge), Proved (oracle), Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle) |
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
-| [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Planned, Tested, Tested, Proved (oracle), Tested |
+| [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Proved (bridge), Tested, Tested, Proved (oracle), Tested |
 | [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
@@ -955,12 +955,17 @@ Claims:
 The admitted rank-1, rank-2 and rank-3 finite-free Tensor model owns the meaning of Vector and Matrix aliases. A matrix tensor and a linear-map view retain their distinct dual, basis and endpoint obligations. Contraction must preserve the use of every port and its checked mathematical role; ports do not establish disjoint memory. Numerical realization is explicit. GEMM uses the pinned sequential LP64 OpenBLAS adapter for all four representations: sgemm, dgemm, cgemm and zgemm. The interleaved complex layouts have 8-byte or 16-byte elements. Pure programs link no OpenBLAS. Packing, copies, allocation, retained bytes, versions and invalidation remain explicit costs.
 
 - Example: A 2 by 3 map followed by a 3 by 2 map requires matching nominal intermediate bases, not only matching dimensions.
-- Not executed: The exact finite-free tensor aliases are pending. The public LLVM and Lean/C storage cases exercise fixed-layout GEMM in all four representations.
+- Not executed: The finite-free tensor model is a Bridge proof and runs no program. The public LLVM and Lean/C storage cases exercise fixed-layout GEMM in all four representations.
 
 Claims:
 
-- `semantics`: [Planned](../specifications.md#planned)
-  - Issue: [#689](https://github.com/MGYamada/Vastitas/issues/689)
+- `semantics`: [Proved (bridge)](../specifications.md#proved-bridge)
+  - Evidence:
+    - [`VastitasBridge.LinearAlgebra.FiniteFreeTensor`](https://github.com/MGYamada/Vastitas/blob/main/lean-bridge/VastitasBridge/LinearAlgebra/FiniteFreeTensor.lean): `VastitasBridge.FiniteFreeTensor.vector_unit`, `VastitasBridge.FiniteFreeTensor.coordinates_tmul`, `VastitasBridge.FiniteFreeTensor.coordinates_assoc`, `VastitasBridge.FiniteFreeTensor.identity_coordinates_nondecomposable`, `VastitasBridge.FiniteFreeTensor.dualTensorToMap_tmul`, `VastitasBridge.FiniteFreeTensor.checked_matrix_coordinates`, `VastitasBridge.FiniteFreeTensor.gemm_coordinates`, `VastitasBridge.FiniteFreeTensor.gemm_fixture_integer_cells`
+  - Premises:
+    - The coefficients form a commutative ring, and each factor is a free module with a finite ordered basis chosen in Mathlib. For the storage view, the checker returned a rank-two CheckedView whose axes are the target basis and then the source basis, with the canonical matrix grouping.
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib)
+  - Note: The tensor unit leaves rank-one coordinates unchanged. Rank-two coordinates use the ordered product basis, and the associator rebrackets rank-three coordinates. The integral 2 by 2 identity array is not a pure tensor. A target vector tensored with a source covector evaluates as a linear map. A rank-two tensor becomes a map only through the dual of a chosen source basis, so the view depends on that basis. For an accepted rank-two view, physical cell (i, j) is tensor coordinate (i, j) and entry (i, j) of that map. The matrix of alpha (A after B) plus beta C is alpha times the product of the matrices of A and B plus beta times the matrix of C. The integer cells of the public real GEMM fixture multiply to 58, 64, 139 and 154. The Bridge relates none of these values to OpenBLAS bits.
 - `native`: [Tested](../specifications.md#tested)
   - Evidence:
     - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
@@ -972,7 +977,8 @@ Claims:
     - `rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
     - `cached_tensor_operands_keep_their_coefficient_and_component_width` in [`tests/tensor_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tensor_source.rs)
     - `tensor_column_contraction_requires_the_selected_dual_and_surviving_basis` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
-  - Note: Public resource functions construct maps and rank-one tensor columns from live allocations. Replaying a wire request with a different precision or coefficient domain fails before emission. Matrix-column contraction checks the dual basis on the contracted axis and the basis of the surviving port.
+    - `rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+  - Note: Public resource functions construct maps and rank-one tensor columns from live allocations. Replaying a wire request with a different precision or coefficient domain fails before emission. A rank-two tensor view and a map view may share the cells of one loan, but GEMM rejects the tensor as an operand (`E_NUMERICAL_TYPE`). Matrix-column contraction checks the dual basis on the contracted axis and the basis of the surviving port. The dual of another space of the same dimension fails (`E_TENSOR_TREE`).
 - `coordinate-storage`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.TensorNumerical`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/TensorNumerical.lean): `VastitasOracle.TensorNumerical.checked_column`, `VastitasOracle.TensorNumerical.packing_representation`, `VastitasOracle.TensorNumerical.contraction_representation`

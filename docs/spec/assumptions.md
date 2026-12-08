@@ -9,7 +9,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 | [Rust frontend parsing](#assumption.rust-frontend) | 81 |
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 4 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
-| [mathlib](#assumption.mathlib) | 17 |
+| [mathlib](#assumption.mathlib) | 18 |
 | [Promotion fixture reflection](#assumption.promotion-reflection) | 7 |
 
 <a id="assumption.rust-frontend"></a>
@@ -140,6 +140,7 @@ mathlib, at the commit that `lean-bridge/lake-manifest.json` pins, defines the m
 Cited by:
 
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`coordinate-interpretation`)
+- [`compiler-ir.tensor`](compiler-ir.md#compiler-ir.tensor) (`semantics`)
 - [`evidence.nondegenerate`](metric-evidence.md#evidence.nondegenerate) (`bridge`)
 - [`evidence.riemannian`](metric-evidence.md#evidence.riemannian) (`bridge`)
 - [`reverse-core.backward.saved`](reverse-core.md#reverse-core.backward.saved) (`bridge`)

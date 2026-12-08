@@ -119,7 +119,11 @@ jobs:
             Mathlib.Algebra.Order.Star.Real \
             Mathlib.Analysis.Calculus.Deriv.Pow \
             Mathlib.LinearAlgebra.Matrix.Charpoly.Basic \
-            Mathlib.LinearAlgebra.Matrix.Charpoly.Eigs
+            Mathlib.LinearAlgebra.Matrix.Charpoly.Eigs \
+            Mathlib.LinearAlgebra.Contraction \
+            Mathlib.LinearAlgebra.Matrix.Notation \
+            Mathlib.LinearAlgebra.StdBasis \
+            Mathlib.LinearAlgebra.TensorProduct.Basis
       - name: Build the mathematical bridge
         working-directory: lean-bridge
         run: lake build

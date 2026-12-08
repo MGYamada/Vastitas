@@ -22,9 +22,9 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Realization binds mathematical and numerical identities](#compiler-ir.realization) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (bridge), Proved (oracle), Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle) |
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
-| [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Proved (bridge), Tested, Tested, Proved (oracle), Tested |
+| [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Proved (bridge), Proved (bridge), Tested, Tested, Proved (oracle), Tested |
 | [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
-| [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
+| [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Tested, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
 | [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
@@ -952,7 +952,7 @@ Claims:
 - Subject: `finite tensor and numerical profiles`
 - Rule: [Compiler IR v1](../spec/compiler-ir.md#compiler-ir.tensor)
 
-The admitted rank-1, rank-2 and rank-3 finite-free Tensor model owns the meaning of Vector and Matrix aliases. A matrix tensor and a linear-map view retain their distinct dual, basis and endpoint obligations. Contraction must preserve the use of every port and its checked mathematical role; ports do not establish disjoint memory. Numerical realization is explicit. GEMM uses the pinned sequential LP64 OpenBLAS adapter for all four representations: sgemm, dgemm, cgemm and zgemm. The interleaved complex layouts have 8-byte or 16-byte elements. Pure programs link no OpenBLAS. Packing, copies, allocation, retained bytes, versions and invalidation remain explicit costs.
+The admitted rank-1, rank-2 and rank-3 finite-free Tensor model owns the meaning of Vector and Matrix aliases. A matrix tensor and a linear-map view retain their distinct dual, basis and endpoint obligations. The linear affine scheme of a tensor value W is Spec Sym(W^∨); its points over a commutative algebra S are the tensors in W ⊗ S. It is not the fibre product of the factor affine spaces, and a closed point need not be a tensor value. Contraction must preserve the use of every port and its checked mathematical role; ports do not establish disjoint memory. Numerical realization is explicit. GEMM uses the pinned sequential LP64 OpenBLAS adapter for all four representations: sgemm, dgemm, cgemm and zgemm. The interleaved complex layouts have 8-byte or 16-byte elements. Pure programs link no OpenBLAS. Packing, copies, allocation, retained bytes, versions and invalidation remain explicit costs.
 
 - Example: A 2 by 3 map followed by a 3 by 2 map requires matching nominal intermediate bases, not only matching dimensions.
 - Not executed: The finite-free tensor model is a Bridge proof and runs no program. The public LLVM and Lean/C storage cases exercise fixed-layout GEMM in all four representations.
@@ -966,6 +966,13 @@ Claims:
     - The coefficients form a commutative ring, and each factor is a free module with a finite ordered basis chosen in Mathlib. For the storage view, the checker returned a rank-two CheckedView whose axes are the target basis and then the source basis, with the canonical matrix grouping.
   - Assumes: [mathlib](assumptions.md#assumption.mathlib)
   - Note: The tensor unit leaves rank-one coordinates unchanged. Rank-two coordinates use the ordered product basis, and the associator rebrackets rank-three coordinates. The integral 2 by 2 identity array is not a pure tensor. A target vector tensored with a source covector evaluates as a linear map. A rank-two tensor becomes a map only through the dual of a chosen source basis, so the view depends on that basis. For an accepted rank-two view, physical cell (i, j) is tensor coordinate (i, j) and entry (i, j) of that map. The matrix of alpha (A after B) plus beta C is alpha times the product of the matrices of A and B plus beta times the matrix of C. The integer cells of the public real GEMM fixture multiply to 58, 64, 139 and 154. The Bridge relates none of these values to OpenBLAS bits.
+- `affine-scheme`: [Proved (bridge)](../specifications.md#proved-bridge)
+  - Evidence:
+    - [`VastitasBridge.LinearAlgebra.TensorAffine`](https://github.com/MGYamada/Vastitas/blob/main/lean-bridge/VastitasBridge/LinearAlgebra/TensorAffine.lean): `VastitasBridge.TensorAffine.points_symm_tmul`, `VastitasBridge.TensorAffine.rationalPoints_symm`, `VastitasBridge.TensorAffine.closed_point_maximal`, `VastitasBridge.TensorAffine.closed_point_not_rational`, `VastitasBridge.TensorAffine.linear_tensor_dimension`, `VastitasBridge.TensorAffine.fibre_product_dimension`, `VastitasBridge.TensorAffine.fibre_product_not_linear_tensor`, `VastitasBridge.TensorAffine.cube_fibre_product_not_linear_tensor`
+  - Premises:
+    - W is a finite free module over a commutative ring R, and S is a commutative R-algebra. The dimension statements take a field K and the standard bases of K^l, K^m and K^n.
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib)
+  - Note: Algebra maps from Sym(W^∨) to S correspond to tensors in W ⊗ S, and the point of w ⊗ s sends a covector f to f(w) s. The R-points are the values in W. In the coordinate ring R[X] of the real line, (X^2 + 1) is a maximal ideal with no real point. The coordinate ring of the fibre product of A^l, A^m and A^n has Krull dimension l + m + n, and that of V(K^l ⊗ K^m ⊗ K^n) has dimension lmn. The two rings are not isomorphic when these differ, as for l = m = n = 2.
 - `native`: [Tested](../specifications.md#tested)
   - Evidence:
     - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
@@ -1165,8 +1172,13 @@ The finite public forms are indexed finite carrier declarations, indexed table d
 
 Claims:
 
-- `admission`: [Planned](../specifications.md#planned)
-  - Issue: [#756](https://github.com/MGYamada/Vastitas/issues/756)
+- `admission`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `law_work_is_bounded_before_the_laws_are_enumerated` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
+  - Note: Public checking rejects type and const parameters, computed or runtime static arguments, binder-quantified function types, finite templates used as Fn values and results that would choose a model. The kernel rejects the same forms in forged requests in both modes. The 4096th finite specialization is accepted and the next call site fails with E_LIMIT. Category law work is compared with the elaboration budget at its exact boundary before any law is enumerated.
 - `concrete-lookup`: [Tested](../specifications.md#tested)
   - Evidence:
     - `concrete_hom_checks_category_and_endpoints_on_the_native_path` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)

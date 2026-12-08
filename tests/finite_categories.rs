@@ -190,3 +190,55 @@ fn main() -> Int { if keep(C::up) == C::up { 42 } else { 1 } }",
         assert_wire_rejected(&kernel(&wire, mode), "E_TYPE");
     }
 }
+
+/// Two objects, their identities and `parallel` arrows from `a` to `b`. The
+/// law check costs composable pairs times arrows, 2(m+1)(m+2) for m parallel
+/// arrows, against the 1,000,000-unit elaboration budget.
+fn parallel_arrows(parallel: usize) -> String {
+    let arrows = (0..parallel).map(|i| format!("f{i};")).collect::<String>();
+    let ends = |obj: &str| {
+        (0..parallel)
+            .map(|i| format!("(f{i}) => {obj};"))
+            .collect::<String>()
+    };
+    let comp = (0..parallel)
+        .map(|i| format!("(f{i}, lo) => f{i}; (hi, f{i}) => f{i};"))
+        .collect::<String>();
+    format!(
+        "indexed finite Obj {{ a; b; }}
+indexed finite Arr {{ lo; hi; {arrows} }}
+indexed table s(Arr) -> Obj {{ (lo) => a; (hi) => b; {} }}
+indexed table t(Arr) -> Obj {{ (lo) => a; (hi) => b; {} }}
+indexed table ids(Obj) -> Arr {{ (a) => lo; (b) => hi; }}
+indexed table comp(Arr, Arr) -> Arr where composable(s, t) {{ (lo, lo) => lo; (hi, hi) => hi; {comp} }}
+indexed schema Small = finite_category;
+indexed instance C : Small = finite_graph(Obj, Arr, s, t, ids, comp);
+fn main() -> Int {{ 0 }}",
+        ends("a"),
+        ends("b"),
+    )
+}
+
+#[test]
+fn law_work_is_bounded_before_the_laws_are_enumerated() {
+    let p = Scratch::empty("finite category law budget");
+    // 705 parallel arrows cost 2 * 706 * 707 = 998,284 units; 706 cost
+    // 2 * 707 * 708 = 1,001,112. With 2,000 arrows even the composable pairs
+    // exceed the budget, so the table check stops before forming them.
+    p.write_package("app", &parallel_arrows(705), "");
+    let wire = p.captured("app/Vastitas.toml", 10);
+    assert_eq!(kernel(&wire, "check")["ok"], true);
+    for (parallel, reason) in [
+        (706, "finite category law checks exceed the bounded profile"),
+        (1998, "finite composability check exceeds the profile"),
+    ] {
+        p.write_package("app", &parallel_arrows(parallel), "");
+        let wire = p.captured("app/Vastitas.toml", 10);
+        for mode in ["check", "emit"] {
+            let result = kernel(&wire, mode);
+            assert_wire_rejected(&result, "E_LIMIT");
+            let message = result["diagnostics"][0]["message"].as_str().unwrap();
+            assert!(message.contains(reason), "{parallel}: {result}");
+        }
+    }
+}

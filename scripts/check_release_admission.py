@@ -71,7 +71,7 @@ ROW_OBLIGATIONS = {
     },
     'tensor': {
         'source': ('compiler-ir.edition@admission', 'compiler-ir.tensor@public-views'),
-        'core': ('compiler-ir.tensor@semantics', 'compiler-ir.tensor@public-views'),
+        'core': ('compiler-ir.tensor@semantics', 'compiler-ir.tensor@affine-scheme', 'compiler-ir.tensor@public-views'),
         'midir': ('compiler-ir.midir@representation', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi',
                   'compiler-ir.storage@physical-opcodes'),
         'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@gemm-abi',
@@ -156,7 +156,8 @@ def obligations(row, dimension):
 
 def required_status(dimension, claim):
     if (dimension, claim) in {('official', 'compiler-ir.realization@coordinate-interpretation'),
-                              ('core', 'compiler-ir.tensor@semantics')}:
+                              ('core', 'compiler-ir.tensor@semantics'),
+                              ('core', 'compiler-ir.tensor@affine-scheme')}:
         return 'proved-bridge'
     if (claim in {'compiler-ir.coverage@literal-lowering', 'compiler-ir.coverage@finite-lowering',
                   'compiler-ir.coverage@binding-lowering', 'compiler-ir.coverage@static-call-lowering',

@@ -123,7 +123,15 @@ jobs:
             Mathlib.LinearAlgebra.Contraction \
             Mathlib.LinearAlgebra.Matrix.Notation \
             Mathlib.LinearAlgebra.StdBasis \
-            Mathlib.LinearAlgebra.TensorProduct.Basis
+            Mathlib.LinearAlgebra.TensorProduct.Basis \
+            Mathlib.Algebra.Polynomial.SpecificDegree \
+            Mathlib.Basic.Real.Basic \
+            Mathlib.LinearAlgebra.Dual.Lemmas \
+            Mathlib.LinearAlgebra.SymmetricAlgebra.Basis \
+            Mathlib.RingTheory.KrullDimension.Field \
+            Mathlib.RingTheory.KrullDimension.Polynomial \
+            Mathlib.RingTheory.PrincipalIdealDomain \
+            Mathlib.RingTheory.TensorProduct.MvPolynomial
       - name: Build the mathematical bridge
         working-directory: lean-bridge
         run: lake build

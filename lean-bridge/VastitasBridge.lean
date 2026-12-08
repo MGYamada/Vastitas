@@ -27,6 +27,7 @@ import VastitasBridge.Differential.Accepted
 import VastitasBridge.Differential.AcceptedFrames
 import VastitasBridge.Differential.ReverseCore
 import VastitasBridge.LinearAlgebra.FiniteFreeTensor
+import VastitasBridge.LinearAlgebra.TensorAffine
 import VastitasBridge.Spectral.Prerequisites
 import VastitasBridge.Spectral.Algebra
 import VastitasBridge.Spectral.Accepted

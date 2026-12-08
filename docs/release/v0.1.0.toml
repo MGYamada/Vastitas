@@ -51,7 +51,7 @@ number = 756
 title = "Finite carriers and named instances"
 state = "open"
 depends = [462, 762]
-remaining = "Public finite carriers, total tables, composable-pair tables and named category instances are checked. Concrete Hom, total lookup and dependent composition run on the checked Lean backend. Category functions specialize over their model and endpoints. The identity function reads the selected object’s identity row, including for a named opposite. A named functor selects its source, target and both nominal tables for ordinary functions. Its arrow lookup takes a Hom value in its source and returns the arrow between the mapped endpoints in its target. Natural transformations and selected Monads supply checked component projections. More finite-indexed operations and whole-module correspondence remain."
+remaining = "Public finite carriers, total tables, composable-pair tables and named category instances are checked. Concrete Hom, total lookup and dependent composition run on the checked Lean backend. Category functions specialize over their model and endpoints. The identity function reads the selected object’s identity row, including for a named opposite. A named functor selects its source, target and both nominal tables for ordinary functions. Its arrow lookup takes a Hom value in its source and returns the arrow between the mapped endpoints in its target. Natural transformations and selected Monads supply checked component projections. The binder profile rejects general type and const parameters, higher-rank forms and runtime model selection at both the CLI and the kernel. More finite-indexed operations and whole-module correspondence remain."
 
 [[issue]]
 number = 199
@@ -98,9 +98,9 @@ remaining = "The canonical protected realize, interpret, point and run operation
 [[issue]]
 number = 689
 title = "Tensor aliases"
-state = "open"
+state = "complete"
 depends = []
-remaining = "Four public source-to-GEMM paths preserve the allocation precision through calls and execute with both the LLVM preview and Lean/C. The storage adapter exercises 16 orientations per representation. Rank-one tensor columns share coordinates with vector views, and matrix-column contraction checks both the dual and surviving bases. The binary32 complex matrix-column join passes both input conjugation flags as false. An independently constructed storage schedule prints all 3,350 retained LLVM bytes; the public compiler reproduces the module from its tensor source. A fixed rank-three tree also executes LLVM packing, regrouping and GEMM in all four representations on Linux x86-64. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. It identifies an accepted rank-two view with the matrix of a linear map through the dual of its source basis, and the exact GEMM target with the matrix product. The public 2 by 3 and 3 by 2 fixture has exact product cells 58, 64, 139 and 154, separate from its numerical observation. The relation to linear affine schemes, with its closed-point and fibre-product negative cases, remains."
+remaining = "The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis, and the exact GEMM target is the matrix product. The points of the linear affine scheme of a value W over S are the tensors in W ⊗ S. A closed point of the real line with no real point and the dimension count lmn against l + m + n keep that scheme apart from closed points and fibre products. Public sources check rank-one columns, rank-two views and rank-three trees; same-size wrong pairings fail. The 2 by 3 and 3 by 2 fixture has the exact cells 58, 64, 139 and 154 and a separate OpenBLAS observation in all four representations. The MidIR, Official, Fast and performance cells of the tensor row stay open under #750, #752, #282 and #753."
 
 [[issue]]
 number = 750
@@ -238,9 +238,9 @@ note = "Public S3 and two-object category instances pass, and bad sparse composi
 document = ""
 
 [row.dimension.core]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.finite-binders@admission", "compiler-ir.finite-binders@concrete-lookup", "compiler-ir.finite-binders@category-functions", "compiler-ir.finite-binders@monad-functions"]
-note = "Core substitutions retain the selected model and endpoints for category-indexed functions. Lean proves that the instantiated identity is the exact table entry with the selected object at both Hom endpoints. The resolved functor declaration names both categories and both tables. The Monad declaration preserves the category, endofunctor and both transformation identities. Each specialized operation records the selected Monad and the category of its object arguments."
+note = "Core substitutions retain the selected model and endpoints for category-indexed functions. Lean proves that the instantiated identity is the exact table entry with the selected object at both Hom endpoints. The resolved functor declaration names both categories and both tables. The Monad declaration preserves the category, endofunctor and both transformation identities. Each specialized operation records the selected Monad and the category of its object arguments. Type and const parameters, computed or runtime static arguments, higher-rank forms and template function values fail in public checking and in forged kernel requests. Specializations, category law work and composable pairs reject at their budgets."
 document = ""
 
 [row.dimension.midir]
@@ -299,8 +299,8 @@ document = ""
 
 [row.dimension.core]
 state = "complete"
-claims = ["compiler-ir.tensor@semantics", "compiler-ir.tensor@public-views"]
-note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis."
+claims = ["compiler-ir.tensor@semantics", "compiler-ir.tensor@public-views", "compiler-ir.tensor@affine-scheme"]
+note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis. The points of the linear affine scheme of a value W over S are the tensors in W ⊗ S."
 document = ""
 
 [row.dimension.midir]

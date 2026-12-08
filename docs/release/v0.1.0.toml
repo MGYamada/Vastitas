@@ -98,9 +98,9 @@ remaining = "The canonical protected realize, interpret, point and run operation
 [[issue]]
 number = 689
 title = "Tensor aliases"
-state = "open"
+state = "complete"
 depends = []
-remaining = "Four public source-to-GEMM paths preserve the allocation precision through calls and execute with both the LLVM preview and Lean/C. The storage adapter exercises 16 orientations per representation. Rank-one tensor columns share coordinates with vector views, and matrix-column contraction checks both the dual and surviving bases. The binary32 complex matrix-column join passes both input conjugation flags as false. An independently constructed storage schedule prints all 3,350 retained LLVM bytes; the public compiler reproduces the module from its tensor source. A fixed rank-three tree also executes LLVM packing, regrouping and GEMM in all four representations on Linux x86-64. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. It identifies an accepted rank-two view with the matrix of a linear map through the dual of its source basis, and the exact GEMM target with the matrix product. The public 2 by 3 and 3 by 2 fixture has exact product cells 58, 64, 139 and 154, separate from its numerical observation. The relation to linear affine schemes, with its closed-point and fibre-product negative cases, remains."
+remaining = "The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis, and the exact GEMM target is the matrix product. The points of the linear affine scheme of a value W over S are the tensors in W ⊗ S. A closed point of the real line with no real point and the dimension count lmn against l + m + n keep that scheme apart from closed points and fibre products. Public sources check rank-one columns, rank-two views and rank-three trees; same-size wrong pairings fail. The 2 by 3 and 3 by 2 fixture has the exact cells 58, 64, 139 and 154 and a separate OpenBLAS observation in all four representations. The MidIR, Official, Fast and performance cells of the tensor row stay open under #750, #752, #282 and #753."
 
 [[issue]]
 number = 750
@@ -299,8 +299,8 @@ document = ""
 
 [row.dimension.core]
 state = "complete"
-claims = ["compiler-ir.tensor@semantics", "compiler-ir.tensor@public-views"]
-note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis."
+claims = ["compiler-ir.tensor@semantics", "compiler-ir.tensor@public-views", "compiler-ir.tensor@affine-scheme"]
+note = "The resource checker validates the ordered bases, grouping and physical scalar. Rank-three packing preserves the input and output representations. All three tensor contraction ports agree with the scalar selected by GEMM. The Bridge proves the finite-free coordinates of rank-one, rank-two and rank-three values, the tensor unit, associativity and a nondecomposable value. An accepted rank-two view is the matrix of a linear map only through the dual of its source basis. The points of the linear affine scheme of a value W over S are the tensors in W ⊗ S."
 document = ""
 
 [row.dimension.midir]

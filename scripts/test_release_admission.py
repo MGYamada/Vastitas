@@ -228,10 +228,11 @@ class AdmissionTests(unittest.TestCase):
         for ref in admission.obligations('tensor', 'core'):
             self.claims[ref][2].status = admission.required_status('core', ref)
         self.assertEqual(self.errors(), [])
-        semantics = 'compiler-ir.tensor@semantics'
-        for weaker in ('tested', 'proved-oracle', 'assumed', 'planned'):
-            self.claims[semantics][2].status = weaker
-            self.assertTrue(any(semantics in e and 'proved-bridge' in e for e in self.errors()), weaker)
+        for meaning in ('compiler-ir.tensor@semantics', 'compiler-ir.tensor@affine-scheme'):
+            for weaker in ('tested', 'proved-oracle', 'assumed', 'planned'):
+                self.claims[meaning][2].status = weaker
+                self.assertTrue(any(meaning in e and 'proved-bridge' in e for e in self.errors()), weaker)
+            self.claims[meaning][2].status = 'proved-bridge'
 
     def test_names_cannot_be_completed_by_an_arbitrary_document(self):
         (self.root / 'docs/other.md').write_text('# Public type names\n')

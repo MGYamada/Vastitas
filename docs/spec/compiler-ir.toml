@@ -1221,7 +1221,10 @@ subject = "finite tensor and numerical profiles"
 statement = """
 The admitted rank-1, rank-2 and rank-3 finite-free Tensor model owns the
 meaning of Vector and Matrix aliases. A matrix tensor and a linear-map view
-retain their distinct dual, basis and endpoint obligations. Contraction must
+retain their distinct dual, basis and endpoint obligations. The linear affine
+scheme of a tensor value W is Spec Sym(W^∨); its points over a commutative
+algebra S are the tensors in W ⊗ S. It is not the fibre product of the factor
+affine spaces, and a closed point need not be a tensor value. Contraction must
 preserve the use of every port and its checked mathematical role; ports do
 not establish disjoint memory. Numerical realization is explicit. GEMM uses
 the pinned sequential LP64 OpenBLAS adapter for all four representations:
@@ -1248,6 +1251,22 @@ evidence = [
 premises = ["The coefficients form a commutative ring, and each factor is a free module with a finite ordered basis chosen in Mathlib. For the storage view, the checker returned a rank-two CheckedView whose axes are the target basis and then the source basis, with the canonical matrix grouping."]
 assumes = ["mathlib"]
 note = "The tensor unit leaves rank-one coordinates unchanged. Rank-two coordinates use the ordered product basis, and the associator rebrackets rank-three coordinates. The integral 2 by 2 identity array is not a pure tensor. A target vector tensored with a source covector evaluates as a linear map. A rank-two tensor becomes a map only through the dual of a chosen source basis, so the view depends on that basis. For an accepted rank-two view, physical cell (i, j) is tensor coordinate (i, j) and entry (i, j) of that map. The matrix of alpha (A after B) plus beta C is alpha times the product of the matrices of A and B plus beta times the matrix of C. The integer cells of the public real GEMM fixture multiply to 58, 64, 139 and 154. The Bridge relates none of these values to OpenBLAS bits."
+
+[property."compiler-ir.tensor".claim.affine-scheme]
+status = "proved-bridge"
+evidence = [
+  "VastitasBridge.TensorAffine.points_symm_tmul",
+  "VastitasBridge.TensorAffine.rationalPoints_symm",
+  "VastitasBridge.TensorAffine.closed_point_maximal",
+  "VastitasBridge.TensorAffine.closed_point_not_rational",
+  "VastitasBridge.TensorAffine.linear_tensor_dimension",
+  "VastitasBridge.TensorAffine.fibre_product_dimension",
+  "VastitasBridge.TensorAffine.fibre_product_not_linear_tensor",
+  "VastitasBridge.TensorAffine.cube_fibre_product_not_linear_tensor",
+]
+premises = ["W is a finite free module over a commutative ring R, and S is a commutative R-algebra. The dimension statements take a field K and the standard bases of K^l, K^m and K^n."]
+assumes = ["mathlib"]
+note = "Algebra maps from Sym(W^∨) to S correspond to tensors in W ⊗ S, and the point of w ⊗ s sends a covector f to f(w) s. The R-points are the values in W. In the coordinate ring R[X] of the real line, (X^2 + 1) is a maximal ideal with no real point. The coordinate ring of the fibre product of A^l, A^m and A^n has Krull dimension l + m + n, and that of V(K^l ⊗ K^m ⊗ K^n) has dimension lmn. The two rings are not isomorphic when these differ, as for l = m = n = 2."
 
 [property."compiler-ir.tensor".claim.native]
 status = "tested"

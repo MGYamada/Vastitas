@@ -11,6 +11,7 @@
     "VastitasBridge.Differential.Metric",
     "VastitasBridge.Differential.ReverseCore",
     "VastitasBridge.LinearAlgebra.FiniteFreeTensor",
+    "VastitasBridge.LinearAlgebra.TensorAffine",
     "VastitasBridge.Spectral.Accepted",
     "VastitasBridge.Spectral.Algebra",
     "VastitasBridge.Spectral.Average",
@@ -92,6 +93,14 @@
     {"name": "VastitasBridge.Spectral.toMv_tCoefficient", "module": "VastitasBridge.Spectral.Algebra", "kind": "theorem", "statement": "sha256:81c3fc39a29cb51c188da9117d3e9e1156bf4c1cb13bd7c068162e764fc22a6d"},
     {"name": "VastitasBridge.Spectral.toMv_tracePower", "module": "VastitasBridge.Spectral.Algebra", "kind": "theorem", "statement": "sha256:7b6b8f9efc326fb2648406817c8ed805870b448cbd2ee5621f5e1ec8b5791e7d"},
     {"name": "VastitasBridge.Spectral.tracePower_fderiv_dk", "module": "VastitasBridge.Spectral.Accepted", "kind": "theorem", "statement": "sha256:6dea0e1df939b6f4c4a61464525005db1f36dda8d50a3134b9538d536921697b"},
-    {"name": "VastitasBridge.Spectral.unit_witness_localization", "module": "VastitasBridge.Spectral.Algebra", "kind": "theorem", "statement": "sha256:20f579acfdd809c9208272bbd7b02c9e54b117eef7399e9dc12c99b99242d9f6"}
+    {"name": "VastitasBridge.Spectral.unit_witness_localization", "module": "VastitasBridge.Spectral.Algebra", "kind": "theorem", "statement": "sha256:20f579acfdd809c9208272bbd7b02c9e54b117eef7399e9dc12c99b99242d9f6"},
+    {"name": "VastitasBridge.TensorAffine.closed_point_maximal", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:3368f58f63145576ab28aa895a3984a88556ec9b25887042c789b51cc640f58c"},
+    {"name": "VastitasBridge.TensorAffine.closed_point_not_rational", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:2d32820bea16348a712a71469c86ad76e95a7ef609386fa24f49e8c7b1f651b0"},
+    {"name": "VastitasBridge.TensorAffine.cube_fibre_product_not_linear_tensor", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:e2af1d8c4dbd82ebbfd264a5096c892074cbe36b2cec14ae29a9c7526d148823"},
+    {"name": "VastitasBridge.TensorAffine.fibre_product_dimension", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:eebe2c5def34c715c13fc151be922101d15d88c8235bf2eb1192f937dff7901d"},
+    {"name": "VastitasBridge.TensorAffine.fibre_product_not_linear_tensor", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:df567ff857d5e5943f8ae6553daf2e8ae56492b77d870a810000f7f92b085536"},
+    {"name": "VastitasBridge.TensorAffine.linear_tensor_dimension", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:72c4f727e0bee74e8e582034a899114fa628966ce370b920f30c24b79d8e2c5d"},
+    {"name": "VastitasBridge.TensorAffine.points_symm_tmul", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:4130327c6b21a214aeb2a07fd15cbcbe2315b072747674ec9926deb0326d232a"},
+    {"name": "VastitasBridge.TensorAffine.rationalPoints_symm", "module": "VastitasBridge.LinearAlgebra.TensorAffine", "kind": "theorem", "statement": "sha256:f039410eda4c330f8414cda344e24b5c16ae94e4f44d1dc3893bf29dd3d11150"}
   ]
 }

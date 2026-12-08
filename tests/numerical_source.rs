@@ -1181,6 +1181,29 @@ fn public_maps_check_domain_and_precision_before_emitting_gemm() {
 }
 
 #[test]
+fn rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority() {
+    let source = common::checked_replace(
+        REAL,
+        "    map left = view(input_a, bv, bw);",
+        "    tensor entries = view2(input_a, bw, bv);\n    map left = view(input_a, bv, bw);",
+    );
+    let example = fixture(&source);
+    success(&command(&example, "check").output().unwrap());
+
+    let invalid = common::checked_replace(
+        &source,
+        "gemm(left, right, destination, overwrite, NativeFast);",
+        "gemm(entries, right, destination, overwrite, NativeFast);",
+    );
+    example.write("src/real/mod.vast", &invalid);
+    let error = common::expect_code(
+        &command(&example, "check").output().unwrap(),
+        "E_NUMERICAL_TYPE",
+    );
+    assert!(error.contains("GEMM operands must be explicit typed map views"));
+}
+
+#[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn numerical_inputs_build_execute_nested_real_complex_products() {
     let options = common::numerical_build_options(None);

@@ -111,7 +111,8 @@ ROW_OBLIGATIONS = {
         'native': ('compiler-ir.runtime@linkage', 'compiler-ir.backend@native', 'compiler-ir.feasibility@qualification'),
     },
     'resources': {
-        'source': ('compiler-ir.edition@admission', 'compiler-ir.storage@static-native'),
+        'source': ('compiler-ir.edition@admission', 'compiler-ir.storage@static-native',
+                   'compiler-ir.storage@resource-source', 'compiler-ir.edition@selected-reverse-source'),
         'core': ('compiler-ir.storage@refinement', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@erased-unit'),
         'midir': ('compiler-ir.midir@representation', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@physical-opcodes'),
         'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.storage@static-effects', 'compiler-ir.storage@physical-opcodes'),

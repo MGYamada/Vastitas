@@ -9,20 +9,20 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | Property | Claims |
 | --- | --- |
 | [Feasibility before backend admission](#compiler-ir.feasibility) | Tested |
-| [One finite edition and wire route](#compiler-ir.edition) | Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Tested, Proved (oracle), Planned |
+| [One finite edition and wire route](#compiler-ir.edition) | Tested, Tested, Tested, Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Tested, Tested, Proved (oracle), Planned |
 | [One owned static function family](#compiler-ir.families) | Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
 | [Operator spelling preserves family identity](#compiler-ir.operators) | Planned, Proved (oracle), Tested, Proved (oracle) |
 | [Every constructor has an explicit disposition](#compiler-ir.coverage) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Planned, Tested, Tested, Proved (oracle) |
 | [Closed opcodes have independent meanings](#compiler-ir.registry) | Planned, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle) |
 | [Semantics are independent of validators](#compiler-ir.semantics) | Planned |
-| [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
+| [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [One foreign Lean runtime preserves exact arithmetic](#compiler-ir.runtime) | Planned |
 | [Floating carriers stay in the resource layer](#compiler-ir.float-carrier) | Planned, Tested, Proved (oracle) |
 | [Realization binds mathematical and numerical identities](#compiler-ir.realization) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (bridge), Proved (oracle), Planned, Tested, Proved (oracle), Tested, Tested, Proved (oracle) |
 | [NativeFast preserves calls and reports unavailable flags](#compiler-ir.native-fast) | Planned, Tested |
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
-| [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Planned, Planned, Tested, Proved (oracle), Tested |
+| [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Planned, Tested, Tested, Proved (oracle), Tested |
 | [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
@@ -78,13 +78,40 @@ Claims:
 
 The finite public profile requires package edition 2026 and the single wire schema epoch 10. Flat input and --lib input normalize to that package envelope with protected synthesized identities and original source spans. The bundled frontend and independent Lean checker must agree on that schema. Retired versions 2 through 9, an alternate flat decoder, a missing or different edition and unsupported finite grammar forms must fail closed. The existing wire cutover and manifest-edition gate do not establish the remaining finite grammar or source-to-Core correspondence obligations. The general edition grammar and Lean-native frontend remain outside this finite profile.
 
-- Example: A package and an equivalent flat input retain their original diagnostic locations through the same checked envelope.
-- Not executed: The complete finite edition and source-correspondence migration is pending.
+- Example: A flat entry with or without --lib has the same protected root span. The kernel rejects a request that moves that span.
+- Run by: `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
 
 Claims:
 
-- `admission`: [Planned](../specifications.md#planned)
-  - Issue: [#762](https://github.com/MGYamada/Vastitas/issues/762)
+- `admission`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
+    - `package_modules_report_the_edition_2026_migration_for_retired_functions` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
+    - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
+    - `flat_and_library_inputs_share_the_synthetic_module_origin` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
+    - `every_version_below_the_epoch_fails_closed` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
+    - `unedited_package_families_bind_domains_contracts_visibility_and_bodies` in [`tests/edit_method_bodies.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_method_bodies.rs)
+    - `nested_loans_and_transfer_preserve_function_identity_and_installed_methods` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
+    - `physical_dependency_files_reject_omitted_edits_and_retired_declarations` in [`tests/edit_authority.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/edit_authority.rs)
+    - `affine_forms_are_accepted_in_the_current_envelope` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
+    - `morphism_declarations_reject_relation_variance_base_and_type_errors` in [`tests/affine_geometry.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/affine_geometry.rs)
+    - `affine_wrappers_run_the_same_identity_bytes_at_all_four_representations` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `realization_rejects_wrong_chart_graph_precision_policy_or_live_point` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
+    - `edition_2026_storage_requires_an_explicit_supported_representation` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `concrete_hom_rejects_wrong_endpoints_raw_tags_and_identical_graph_clones` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
+    - `object_and_arrow_projections_cross_distinct_nominal_categories` in [`tests/finite_functors.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_functors.rs)
+    - `conjugation_in_s3_distinguishes_both_sides_of_the_naturality_equation` in [`tests/finite_natural_transformations.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_natural_transformations.rs)
+    - `the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence` in [`tests/finite_iso.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_iso.rs)
+    - `opposite_monad_reverses_s3_products_and_preserves_the_category_owner` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
+  - Note: The package and flat frontends use the same protocol-10 source envelope. The public path admits static families and contracts, named edit authority, finite models and their associated paths, bounded affine declarations and all four chart representations. The frontend diagnoses retired declarations and invalid manifest editions. The independent checker rejects retired envelopes, altered physical declarations, foreign Hom endpoints and incorrect chart or representation choices.
+- `selected-reverse-source`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `acceptance_sites_compile_to_generated_backward_functions` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
+    - `the_wire_cannot_name_the_compiled_declarations` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
+    - `a_branch_chooses_the_map_of_a_reverse_pass` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
+    - `each_pullback_binding_compiles_to_its_own_residual_policy` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `mutated_cotangent_observations_change_the_native_result` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+  - Note: The public source admits saved and recomputed pullbacks and an explicit tape for selected smooth maps. Both policies retain their own residual arguments. The wire rejects names reserved for generated functions and declarations. Source regressions distinguish the chosen map, the seed's base point and the pullbacks of two compositions with the same endpoints and different order.
 - `manifest`: [Tested](../specifications.md#tested)
   - Evidence:
     - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
@@ -668,6 +695,18 @@ Claims:
     - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
     - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
   - Note: Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM and Lean/C builds exercise the four standard-chart identity representations, nested literal resource branches, failure reporting and literal process status.
+- `resource-source`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `resource_source_enforces_move_borrow_initialization_and_name_scopes` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `moves_and_borrowed_views_replay_in_both_resource_branches` in [`tests/resource_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/resource_source.rs)
+    - `checker_preserves_runtime_call_identity_permissions_and_static_separation` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+    - `source_rejects_implicit_layouts_inline_extent_arithmetic_and_duplicate_coefficients` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+    - `kernel_rejects_forged_runtime_metadata` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+    - `runtime_ownership_checks_physical_slots_layout_and_cleanup` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+    - `runtime_function_ports_replay_paths_extents_access_and_initialization` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+    - `runtime_spaces_and_views_replay_their_physical_extent_and_endpoints` in [`tests/runtime_shape_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/runtime_shape_source.rs)
+  - Note: The public checker validates ownership, loans and their scopes in both resource branches. The runtime-shape route admits values in named extent slots, explicit layouts and checked function ports. The independent wire checker rejects altered capacities, layout slots, bases, map endpoints, access, initialization and cleanup operands.
 - `gemm-abi`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.StorageProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageProgram.lean): `VastitasOracle.StorageProgram.gemm_representation`
@@ -922,8 +961,11 @@ Claims:
 
 - `semantics`: [Planned](../specifications.md#planned)
   - Issue: [#689](https://github.com/MGYamada/Vastitas/issues/689)
-- `native`: [Planned](../specifications.md#planned)
-  - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
+- `native`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `four_representations_execute_through_forwarded_public_maps` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
+    - `tensor_column_contraction_executes_without_implicit_conjugation` in [`tests/tree_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/tree_source.rs)
+  - Note: The LLVM 23.1.4 build runs the forwarded 2 by 3 and 3 by 2 map product with pinned OpenBLAS 0.3.34 on Linux x86-64 and macOS arm64. The tests cover overwrite and accumulation at both precisions and in both coefficient domains. On Linux x86-64 the matrix-column test observes both complex output cells. The rank-three tree checks the physical packing order and executes at all four representations.
 - `public-views`: [Tested](../specifications.md#tested)
   - Evidence:
     - `public_maps_check_domain_and_precision_before_emitting_gemm` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)

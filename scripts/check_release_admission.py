@@ -155,7 +155,8 @@ def obligations(row, dimension):
 
 
 def required_status(dimension, claim):
-    if dimension == 'official' and claim == 'compiler-ir.realization@coordinate-interpretation':
+    if (dimension, claim) in {('official', 'compiler-ir.realization@coordinate-interpretation'),
+                              ('core', 'compiler-ir.tensor@semantics')}:
         return 'proved-bridge'
     if (claim in {'compiler-ir.coverage@literal-lowering', 'compiler-ir.coverage@finite-lowering',
                   'compiler-ir.coverage@binding-lowering', 'compiler-ir.coverage@static-call-lowering',

@@ -222,6 +222,17 @@ class AdmissionTests(unittest.TestCase):
         self.claims[regression][2].status = 'proved-oracle'
         self.assertTrue(self.errors())
 
+    def test_tensor_meaning_needs_the_bridge_proof(self):
+        cell = next(row for row in self.data['row'] if row['id'] == 'tensor')['dimension']['core']
+        cell['state'] = 'complete'
+        for ref in admission.obligations('tensor', 'core'):
+            self.claims[ref][2].status = admission.required_status('core', ref)
+        self.assertEqual(self.errors(), [])
+        semantics = 'compiler-ir.tensor@semantics'
+        for weaker in ('tested', 'proved-oracle', 'assumed', 'planned'):
+            self.claims[semantics][2].status = weaker
+            self.assertTrue(any(semantics in e and 'proved-bridge' in e for e in self.errors()), weaker)
+
     def test_names_cannot_be_completed_by_an_arbitrary_document(self):
         (self.root / 'docs/other.md').write_text('# Public type names\n')
         self.data['row'][-1]['dimension']['vocabulary'].update(

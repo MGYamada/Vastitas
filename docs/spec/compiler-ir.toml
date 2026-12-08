@@ -1562,8 +1562,14 @@ example = "The projected composition table takes Hom(C,Y,Z) and Hom(C,X,Y) and r
 example_test = "tests/finite_binders.rs::inferred_and_explicit_indices_select_the_same_nominal_specialization"
 
 [property."compiler-ir.finite-binders".claim.admission]
-status = "planned"
-issue = 756
+status = "tested"
+evidence = [
+  "tests/finite_binders.rs::the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders",
+  "tests/finite_binders.rs::inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints",
+  "tests/finite_binders.rs::finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site",
+  "tests/finite_categories.rs::law_work_is_bounded_before_the_laws_are_enumerated",
+]
+note = "Public checking rejects type and const parameters, computed or runtime static arguments, binder-quantified function types, finite templates used as Fn values and results that would choose a model. The kernel rejects the same forms in forged requests in both modes. The 4096th finite specialization is accepted and the next call site fails with E_LIMIT. Category law work is compared with the elaboration budget at its exact boundary before any law is enumerated."
 
 [property."compiler-ir.finite-binders".claim.concrete-lookup]
 status = "tested"

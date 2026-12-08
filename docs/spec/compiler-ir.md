@@ -24,7 +24,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Floating observation does not permit a compiler quotient](#compiler-ir.numeric-order) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Planned |
 | [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Proved (bridge), Proved (bridge), Tested, Tested, Proved (oracle), Tested |
 | [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
-| [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Planned, Tested, Tested, Tested, Proved (oracle) |
+| [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Tested, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
 | [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
@@ -1172,8 +1172,13 @@ The finite public forms are indexed finite carrier declarations, indexed table d
 
 Claims:
 
-- `admission`: [Planned](../specifications.md#planned)
-  - Issue: [#756](https://github.com/MGYamada/Vastitas/issues/756)
+- `admission`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site` in [`tests/finite_binders.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_binders.rs)
+    - `law_work_is_bounded_before_the_laws_are_enumerated` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)
+  - Note: Public checking rejects type and const parameters, computed or runtime static arguments, binder-quantified function types, finite templates used as Fn values and results that would choose a model. The kernel rejects the same forms in forged requests in both modes. The 4096th finite specialization is accepted and the next call site fails with E_LIMIT. Category law work is compared with the elaboration budget at its exact boundary before any law is enumerated.
 - `concrete-lookup`: [Tested](../specifications.md#tested)
   - Evidence:
     - `concrete_hom_checks_category_and_endpoints_on_the_native_path` in [`tests/finite_categories.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_categories.rs)

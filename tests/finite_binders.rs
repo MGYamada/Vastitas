@@ -418,3 +418,334 @@ fn discovering_repeated_static_calls_keeps_each_functions_own_let_budget() {
     );
     common::success(&p.check_manifest(MANIFEST));
 }
+
+/// The first `finite_call` of `name` in `value`, in source order.
+fn finite_call<'a>(value: &'a mut Value, name: &str) -> Option<&'a mut Value> {
+    let found = value.get("kind").is_some_and(|k| k == "finite_call")
+        && value
+            .pointer("/callee/path")
+            .and_then(|p| p.as_array()?.last())
+            == Some(&json!(name));
+    if found {
+        return Some(value);
+    }
+    match value {
+        Value::Object(fields) => fields.values_mut().find_map(|v| finite_call(v, name)),
+        Value::Array(items) => items.iter_mut().find_map(|v| finite_call(v, name)),
+        _ => None,
+    }
+}
+
+/// Replaces `slot`, keeping its source span on every new node.
+fn forge(slot: &mut Value, mut with: Value) {
+    fn spanned(value: &mut Value, span: &Value) {
+        match value {
+            Value::Object(fields) => {
+                fields.entry("span").or_insert_with(|| span.clone());
+                fields
+                    .iter_mut()
+                    .filter(|(key, _)| *key != "span")
+                    .for_each(|(_, v)| spanned(v, span));
+            }
+            Value::Array(items) => items.iter_mut().for_each(|v| spanned(v, span)),
+            _ => {}
+        }
+    }
+    spanned(&mut with, &slot["span"]);
+    *slot = with;
+}
+
+#[test]
+fn the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders() {
+    let p = Scratch::empty("finite binder profile");
+    let ops = |extra: &str| {
+        format!(
+            "{OPS}
+            pub indexed finite Tag {{ a; }}
+            pub fn pick<M: Small>(b: Bool) -> Bool {{ b }}
+            pub fn plain(b: Bool) -> Bool {{ b }}
+            pub fn run(g: Fn<Bool, Bool>, b: Bool) -> Bool {{ g(b) }}
+            {extra}"
+        )
+    };
+    let combine = |indices: &str| {
+        format!(
+            "fn main() -> Int {{ if ops::combine::<{indices}>(C::rightId, C::up) == C::up {{ 0 }} else {{ 1 }} }}"
+        )
+    };
+    // Each excluded form fails public checking: general type parameters,
+    // computed static arguments, binder-quantified or template function values,
+    // and models chosen by runtime values or by an expected result.
+    for (extra, main, code) in [
+        (
+            "pub fn ident<T: Type>(x: Int) -> Int { x }",
+            String::new(),
+            "E_TYPE",
+        ),
+        ("pub fn ident<T>(x: T) -> T { x }", String::new(), "E_PARSE"),
+        (
+            "pub fn ident<M: Tag>(b: Bool) -> Bool { b }",
+            String::new(),
+            "E_CATEGORY",
+        ),
+        (
+            "pub fn width<const N: Nat>(x: Int) -> Int { x }",
+            String::new(),
+            "E_PARSE",
+        ),
+        (
+            "",
+            combine("C, Obj::lo, Obj::hi, Obj::hi + Obj::lo"),
+            "E_PARSE",
+        ),
+        ("", combine("C, Obj::lo, Obj::hi, ids(Obj::hi)"), "E_PARSE"),
+        (
+            "pub fn twice(g: Fn<M: Small>(Bool) -> Bool, b: Bool) -> Bool { b }",
+            String::new(),
+            "E_UNSUPPORTED",
+        ),
+        (
+            "pub fn twice(g: fn<M: Small>(Bool) -> Bool, b: Bool) -> Bool { b }",
+            String::new(),
+            "E_PARSE",
+        ),
+        (
+            "",
+            "fn main() -> Int { if ops::run(ops::pick, true) { 0 } else { 1 } }".into(),
+            "E_TYPE",
+        ),
+        (
+            "",
+            "fn main() -> Int { let f = ops::combine; 0 }".into(),
+            "E_TYPE",
+        ),
+        (
+            "",
+            combine("if true { C } else { C }, Obj::lo, Obj::hi, Obj::hi"),
+            "E_PARSE",
+        ),
+        ("", "fn main() -> Int { let m = C; 0 }".into(), "E_TYPE"),
+        (
+            "pub fn named<M: Small>(b: Bool) -> Bool { let m = M; b }",
+            String::new(),
+            "E_NAME",
+        ),
+        (
+            "",
+            "fn main() -> Int { let b: Bool = ops::pick(true); if b { 0 } else { 1 } }".into(),
+            "E_TYPE",
+        ),
+    ] {
+        p.write_package("ops", &ops(extra), "");
+        let main = if main.is_empty() {
+            "fn main() -> Int { 0 }".into()
+        } else {
+            main
+        };
+        p.write_package("app", &chain(&main), DEP);
+        let stderr = common::expect_code(&p.check_manifest(MANIFEST), code);
+        assert!(!stderr.contains("panicked"), "{extra} {main}: {stderr}");
+    }
+
+    // The kernel rejects the same forms in a frontend-independent request.
+    p.write_package("ops", &ops(""), "");
+    p.write_package(
+        "app",
+        &chain(
+            "fn main() -> Int {
+                let b = true;
+                let f: Fn<Bool, Bool> = ops::plain;
+                let picked = f(b) && ops::pick::<C>(b);
+                if picked && ops::combine::<C, Obj::lo, Obj::hi, Obj::hi>(C::rightId, C::up) == C::up { 42 } else { 1 }
+            }",
+        ),
+        DEP,
+    );
+    let wire = p.captured(MANIFEST, CURRENT_PROTOCOL);
+    for mode in ["check", "emit"] {
+        assert_eq!(kernel(&wire, mode)["ok"], true, "{mode}");
+    }
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit, &str); 14] = [
+        (
+            "type binder",
+            |w| template(w, "pick")["finite_binders"][0] = json!({"kind": "type", "name": "M"}),
+            "E_PROTOCOL",
+        ),
+        (
+            "Type schema",
+            |w| {
+                forge(
+                    &mut template(w, "pick")["finite_binders"][0]["schema"],
+                    json!({"path": ["Type"]}),
+                )
+            },
+            "E_NAME",
+        ),
+        (
+            "carrier schema",
+            |w| {
+                forge(
+                    &mut template(w, "pick")["finite_binders"][0]["schema"],
+                    json!({"path": ["Tag"]}),
+                )
+            },
+            "E_CATEGORY",
+        ),
+        (
+            "binder as a value type",
+            |w| template(w, "pick")["params"][0]["ty"]["name"] = json!("M"),
+            "E_PROTOCOL",
+        ),
+        (
+            "literal index",
+            |w| {
+                forge(
+                    &mut finite_call(w, "pick").unwrap()["indices"][0],
+                    json!({"kind": "integer", "value": "1"}),
+                )
+            },
+            "E_PROTOCOL",
+        ),
+        (
+            "table as model",
+            |w| {
+                forge(
+                    &mut finite_call(w, "pick").unwrap()["indices"][0],
+                    json!({"path": ["ids"]}),
+                )
+            },
+            "E_TYPE",
+        ),
+        (
+            "table as object",
+            |w| {
+                forge(
+                    &mut finite_call(w, "combine").unwrap()["indices"][3],
+                    json!({"path": ["ids"]}),
+                )
+            },
+            "E_TYPE",
+        ),
+        (
+            "arrow as object",
+            |w| {
+                forge(
+                    &mut finite_call(w, "combine").unwrap()["indices"][3],
+                    json!({"path": ["Arr", "up"]}),
+                )
+            },
+            "E_TYPE",
+        ),
+        (
+            "runtime model",
+            |w| {
+                forge(
+                    &mut finite_call(w, "pick").unwrap()["indices"][0],
+                    json!({"path": ["b"]}),
+                )
+            },
+            "E_NAME",
+        ),
+        (
+            "runtime object",
+            |w| {
+                forge(
+                    &mut finite_call(w, "combine").unwrap()["indices"][3],
+                    json!({"path": ["b"]}),
+                )
+            },
+            "E_TYPE",
+        ),
+        (
+            "branch model",
+            |w| {
+                forge(
+                    &mut finite_call(w, "pick").unwrap()["indices"][0],
+                    json!({
+            "kind": "if", "condition": {"kind": "variable", "name": "b"},
+            "then_branch": {"statements": [], "result": {"kind": "variable", "name": "C"}},
+            "else_branch": {"statements": [], "result": {"kind": "variable", "name": "C"}}}),
+                )
+            },
+            "E_PROTOCOL",
+        ),
+        (
+            "template as Fn value",
+            |w| {
+                let main = template(w, "main");
+                main["body"]["statements"][1]["value"]["name"] = json!("ops::pick");
+            },
+            "E_TYPE",
+        ),
+        (
+            "Fn value gains a binder",
+            |w| {
+                let binders = template(w, "pick")["finite_binders"].clone();
+                template(w, "plain")["finite_binders"] = binders;
+            },
+            "E_TYPE",
+        ),
+        (
+            "extra index",
+            |w| {
+                let call = finite_call(w, "pick").unwrap();
+                let first = call["indices"][0].clone();
+                call["indices"].as_array_mut().unwrap().push(first);
+            },
+            "E_ARITY",
+        ),
+    ];
+    for (name, edit, code) in cases {
+        let mut forged = wire.clone();
+        edit(&mut forged);
+        for mode in ["check", "emit"] {
+            let response = kernel(&forged, mode);
+            assert_eq!(
+                response["diagnostics"][0]["code"], code,
+                "{name} {mode}: {response}"
+            );
+            assert_wire_rejected(&response, code);
+        }
+    }
+}
+
+#[test]
+fn finite_fn_specializations_admit_the_limit_and_reject_the_next_call_site() {
+    let p = Scratch::empty("finite specialization limit");
+    // Each template has one call site, so the program has exactly `count`
+    // finite specializations. Helpers keep every body under its let budget.
+    let program = |count: usize| {
+        let templates = (0..count)
+            .map(|i| format!("fn p{i}<M: Small>(b: Bool) -> Bool {{ b }}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let helpers = (0..count.div_ceil(64))
+            .map(|h| {
+                let lets = (h * 64..count.min(h * 64 + 64))
+                    .map(|i| format!("let r{i} = p{i}::<C>(b);"))
+                    .collect::<String>();
+                format!("fn h{h}(b: Bool) -> Bool {{ {lets} b }}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let calls = (0..count.div_ceil(64))
+            .map(|h| format!("h{h}(true)"))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        CHAIN.replace(
+            "fn main() -> Int { 0 }",
+            &format!(
+                "{templates}\n{helpers}\nfn main() -> Int {{ if {calls} {{ 0 }} else {{ 1 }} }}"
+            ),
+        )
+    };
+    p.write_package("app", &program(4096), "");
+    common::success(&p.check_manifest(MANIFEST));
+    p.write_package("app", &program(4097), "");
+    let stderr = common::expect_code(&p.check_manifest(MANIFEST), "E_LIMIT");
+    assert!(
+        stderr.contains("finite fn specialization limit exceeded"),
+        "{stderr}"
+    );
+}

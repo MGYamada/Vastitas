@@ -51,7 +51,7 @@ number = 756
 title = "Finite carriers and named instances"
 state = "open"
 depends = [462, 762]
-remaining = "Public finite carriers, total tables, composable-pair tables and named category instances are checked. Concrete Hom, total lookup and dependent composition run on the checked Lean backend. Category functions specialize over their model and endpoints. The identity function reads the selected object’s identity row, including for a named opposite. A named functor selects its source, target and both nominal tables for ordinary functions. Its arrow lookup takes a Hom value in its source and returns the arrow between the mapped endpoints in its target. Natural transformations and selected Monads supply checked component projections. More finite-indexed operations and whole-module correspondence remain."
+remaining = "Public finite carriers, total tables, composable-pair tables and named category instances are checked. Concrete Hom, total lookup and dependent composition run on the checked Lean backend. Category functions specialize over their model and endpoints. The identity function reads the selected object’s identity row, including for a named opposite. A named functor selects its source, target and both nominal tables for ordinary functions. Its arrow lookup takes a Hom value in its source and returns the arrow between the mapped endpoints in its target. Natural transformations and selected Monads supply checked component projections. The binder profile rejects general type and const parameters, higher-rank forms and runtime model selection at both the CLI and the kernel. More finite-indexed operations and whole-module correspondence remain."
 
 [[issue]]
 number = 199
@@ -238,9 +238,9 @@ note = "Public S3 and two-object category instances pass, and bad sparse composi
 document = ""
 
 [row.dimension.core]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.finite-binders@admission", "compiler-ir.finite-binders@concrete-lookup", "compiler-ir.finite-binders@category-functions", "compiler-ir.finite-binders@monad-functions"]
-note = "Core substitutions retain the selected model and endpoints for category-indexed functions. Lean proves that the instantiated identity is the exact table entry with the selected object at both Hom endpoints. The resolved functor declaration names both categories and both tables. The Monad declaration preserves the category, endofunctor and both transformation identities. Each specialized operation records the selected Monad and the category of its object arguments."
+note = "Core substitutions retain the selected model and endpoints for category-indexed functions. Lean proves that the instantiated identity is the exact table entry with the selected object at both Hom endpoints. The resolved functor declaration names both categories and both tables. The Monad declaration preserves the category, endofunctor and both transformation identities. Each specialized operation records the selected Monad and the category of its object arguments. Type and const parameters, computed or runtime static arguments, higher-rank forms and template function values fail in public checking and in forged kernel requests. Specializations, category law work and composable pairs reject at their budgets."
 document = ""
 
 [row.dimension.midir]

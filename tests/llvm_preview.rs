@@ -1092,7 +1092,9 @@ fn linked_closure_program_preserves_kleisli_calls_and_both_exit_edges() {
         let symbols = forged["pure"]["symbols"].as_array_mut().unwrap();
         let mut operations = Vec::new();
         for symbol in symbols {
-            if symbol["id"]["package"]["name"] == "vastitas_monad" {
+            if symbol["id"]["package"]["name"] == "vastitas_monad"
+                && symbol["specialization"]["finite_indices"].is_array()
+            {
                 assert_eq!(symbol["id"]["module"], serde_json::json!(["kleisli"]));
                 operations.push(symbol["id"]["name"].as_str().unwrap().to_owned());
                 let monad = &mut symbol["specialization"]["finite_indices"][0]["monad"]["name"];

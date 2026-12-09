@@ -1,6 +1,6 @@
 # `monad::kleisli`
 
-Each function uses a named instance of the finite [`std::category::Monad` schema](../../stdlib/docs/category.md)
+The finite adapter uses a named instance of the finite [`std::category::Monad` schema](../../stdlib/docs/category.md)
 and the object indices of its category. In the signatures below, `T X` denotes
 the selected functor's action on `X`. The functions take arrows as ordinary
 arguments and return arrows of the same category. See the
@@ -15,6 +15,7 @@ arguments and return arrows of the same category. See the
 | `bind(p, f)` | function | Given `p` from `S` to `T X` and `f` from `X` to `T Y`, return the composite of `p`, then `T f`, then the multiplication at `Y`. |
 | `compose(g, f)` | function | Compose Kleisli arrows in the order `f` then `g`. |
 | `lift(f)` | function | Follow an ordinary arrow `f` with the unit at its target. |
+| `maybe` | reference module | Construct and sequence partial rational computations. [API](kleisli/maybe.md) |
 
 The [closure Monad example](../../examples/packages/finite-kleisli/src/main.vast)
 declares both views of the closure on the two-object chain. The call
@@ -43,3 +44,6 @@ from `f` first. [Direct forwarding fixture](../../llvm/fixtures/kleisli-forward/
 A view selects the named Monad instance, including its unit and
 multiplication. Two structures with the same functor can therefore have
 different extensions. [Operational adapter contract](https://github.com/MGYamada/Vastitas/issues/206)
+
+The [Maybe reference adapter](safediv.md) specializes the general construction
+to partial functions on rational numbers.

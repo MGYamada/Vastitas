@@ -105,6 +105,12 @@ name = "reverseExampleFixture"
 path = "../tests/fixtures/reverse-example.wire.json"
 text = true
 
+# The wire of a reverse program whose sites keep their pullbacks in MidIR (#750).
+[[input_file]]
+name = "reverseMidIRFixture"
+path = "../tests/fixtures/reverse-midir.wire.json"
+text = true
+
 # Independent Python-reference cross-check for the frame runtime (Stage 4, #759).
 [[input_file]]
 name = "frameFixture"
@@ -122,9 +128,9 @@ name = "VastitasAlgebraTest"
 leanOptions = { autoImplicit = false }
 roots = ["VastitasAlgebraTest.BasisRegression", "VastitasAlgebraTest.SmoothReferenceRegression",
   "VastitasAlgebraTest.ReverseExampleRegression", "VastitasAlgebraTest.FrameReferenceRegression",
-  "VastitasAlgebraTest.SpectralReferenceRegression"]
+  "VastitasAlgebraTest.SpectralReferenceRegression", "VastitasAlgebraTest.ReverseMidIRRegression"]
 needs = ["compilerLimits", "algebraFixture", "smoothFixture", "reverseExampleFixture", "frameFixture",
-  "spectralFixture"]
+  "spectralFixture", "reverseMidIRFixture"]
 
 [[input_file]]
 name = "storageFixture"

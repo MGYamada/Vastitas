@@ -75,7 +75,7 @@ private def update (i : Nat) (f : Block .optimization → Block .optimization) :
 #eval check "distinct specializations may share a family; duplicate keys, symbols and stale entries fail" (Id.run do
   let first := fn graph
   let second := { first with coreId := 1, specialization := ⟨1, []⟩ }
-  let m := Module.mk .null env #[first, second] none
+  let m := Module.mk .null env #[first, second] none []
   let distinct := { second with id := ⟨owner "other"⟩ }
   return m.execute.isSome &&
     ({ m with functions := #[first, { second with specialization := first.specialization }] }).execute.isNone &&
@@ -90,7 +90,7 @@ private def update (i : Nat) (f : Block .optimization → Block .optimization) :
     { leaf with
       coreId := 1, specialization := ⟨1,[]⟩, id := ⟨owner "forward"⟩
       blocks := #[⟨#[.finite bit], #[⟨.call target,[⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩] }
-  let module (target : CallTarget) := Module.mk .null env #[leaf,caller target] none
+  let module (target : CallTarget) := Module.mk .null env #[leaf,caller target] none []
   let target := leaf.target
   let probe := {leaf with specialization := ⟨0,[.probe 7]⟩}
   return (module target).execute.isSome &&
@@ -98,7 +98,7 @@ private def update (i : Nat) (f : Block .optimization → Block .optimization) :
     (module {target with family := ⟨owner "wrong"⟩}).execute.isNone &&
     (module {target with key := ⟨9,[]⟩}).execute.isNone &&
     (module {target with key := ⟨0,[.concrete 8]⟩}).execute.isNone &&
-    (Module.mk .null env #[probe, caller probe.target] none).execute.isNone &&
+    (Module.mk .null env #[probe, caller probe.target] none []).execute.isNone &&
     (module {target with params := [.finite other]}).execute.isNone &&
     (module {target with result := .finite other}).execute.isNone &&
     ({module target with functions := #[caller target,leaf]}).execute.isNone)
@@ -188,7 +188,7 @@ private def bare (statements : List Storage.Statement) :
     List (List Storage.Statement × List StorageNominal.Placed) :=
   statements.map ([·], [])
 private def planModule (statements : List Storage.Statement) : Module .optimization :=
-  ⟨.null, env, #[optimization storageMain (bare statements) 42], some 0⟩
+  ⟨.null, env, #[optimization storageMain (bare statements) 42], some 0, []⟩
 private def physical : List StorageEffects.Op :=
   ((StorageEffects.lower plan).map fun l => StorageEffects.operations l.exe).getD []
 private def executed : Option (Function .execution) :=

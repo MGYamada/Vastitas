@@ -179,7 +179,7 @@ same nominal carrier. Run the exact checked Core and both linked phases. -/
     let [leaf,forward] := checked.module.functions | return false
     let some first := VastitasKernel.MidIR.lowerFunction env ⟨0,[]⟩ leaf | return false
     let some call := VastitasKernel.MidIR.lowerFunction env ⟨1,[]⟩ forward #[first.target] | return false
-    let opt := VastitasKernel.MidIR.Module.mk .null env #[first,call] none
+    let opt := VastitasKernel.MidIR.Module.mk .null env #[first,call] none []
     let some exe := opt.execute | return false
     let values := [Value.finiteTag carrier "red", Value.finiteTag carrier "green"]
     let expected := some (Value.finiteTag carrier (if swap then "green" else "red"))
@@ -196,7 +196,7 @@ number cannot authorize a duplicate key or let a call substitute its sibling. -/
   let first : VastitasKernel.MidIR.Function .optimization :=
     ⟨⟨owner "pick"⟩,0,⟨4,[]⟩,#[.bool],.bool,#[⟨#[.bool],#[],.ret ⟨0⟩ ⟨0,0⟩⟩]⟩
   let second := { first with coreId := 1, specialization := ⟨3,[]⟩ }
-  let module := VastitasKernel.MidIR.Module.mk .null [] #[first,second] none
+  let module := VastitasKernel.MidIR.Module.mk .null [] #[first,second] none []
   unless VastitasKernel.MidIR.validSymbols module do return false
   let duplicate := { second with specialization := first.specialization }
   if VastitasKernel.MidIR.validSymbols { module with functions := #[first,duplicate] } then return false

@@ -127,7 +127,7 @@ def mainSteps (m : Module .execution) : Option (List StorageEffects.Op × Int) :
 def Module.execute (m : Module .optimization) : Option (Module .execution) := do
   guard (validModule m)
   let [main] := m.functions.toList | none
-  let out : Module .execution := ⟨m.revision, m.env, #[← StorageFunction.execute m.env main], m.entry⟩
+  let out : Module .execution := ⟨m.revision, m.env, #[← StorageFunction.execute m.env main], m.entry, m.primitives⟩
   guard (validModule out)
   return out
 

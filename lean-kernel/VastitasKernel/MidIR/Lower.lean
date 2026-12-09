@@ -61,6 +61,13 @@ private def lowerTerm (resolve : Nat → Option CallTarget) (ctx : List (Nat × 
     guard (annotation.reference.isNone && Ty.ofCore annotation.type == some target.result)
     let refs ← lowerArguments resolve ctx arguments
     emit (.call target) refs
+  | .primitive declaration arguments result => do
+    -- The module checks the call against the declared primitive.
+    guard result.reference.isNone
+    let type ← liftM (Ty.ofCore result.type)
+    let operands ← liftM (arguments.mapM fun argument => Ty.ofCore argument.result.type)
+    let refs ← lowerArguments resolve ctx arguments
+    emit (.primitive declaration operands type) refs
   | .finiteTag c tag => emit (.finiteTag c tag) []
   | .unit => emit .unit []
   | .boolean b => emit (.boolean b) []
@@ -690,6 +697,15 @@ theorem lower_parameter_branch (env : Environment) (key : FunctionSource.Compile
       with_unfolding_all rfl
   rw [valid]
   rfl
+
+/-- Mark the call of each generated backward function as the pullback of its
+compiled reverse site. No other operation changes. -/
+def linkPullbacks {p : Phase} (entries : List Core.Reverse.Entry) (f : Function p) : Function p :=
+  { f with blocks := f.blocks.map fun b => { b with ops := b.ops.map fun op => match op.code with
+      | .call target => match entries.find? (·.function == target.symbol) with
+        | some entry => ⟨.pullback entry target, op.args⟩
+        | none => op
+      | _ => op } }
 
 /-- Full modules keep the original dense Core symbol numbers. -/
 def lowerFunction (env : Environment) (origin : FunctionSource.Compiler.Key)

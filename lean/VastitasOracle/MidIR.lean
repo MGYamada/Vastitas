@@ -94,6 +94,10 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     let [a, b] := args | none
     Evaluation.compareValues k t a b
   | .storage .. => none
+  -- Primitive values, such as smooth maps and covectors, are outside this
+  -- denotation. A pullback calls the generated backward function of its site.
+  | .primitive .. => none
+  | .pullback _ target => resolve target args
 
 /-- Resolving a tag to an ordinal in its checked nominal sort preserves its
 logical value, including the endpoints of a Hom sort. Covers every operand
@@ -111,6 +115,8 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | lookupTag s => cases h; rfl
   | call target => cases h; rfl
   | storage s m => cases h
+  | primitive declaration operands result => cases h; rfl
+  | pullback entry target => cases h; rfl
   | finiteTag c t =>
     cases hc : FiniteSort.tags env c with
     | none => simp [Opcode.execute, hc] at h

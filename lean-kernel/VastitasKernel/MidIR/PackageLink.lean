@@ -299,7 +299,7 @@ def compile {json main} (req : Request json main) : Option (Artifact req) := do
   let ⟨functions,bodies⟩ ← takeChecked (lowerFunctions req originals)
   let rev := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) checked
   guard (ResourceSource.FunctionRevision.boundedDerived rev)
-  let opt := Module.mk rev m.declarations.indexed functions (some entry)
+  let opt := Module.mk rev m.declarations.indexed functions (some entry) m.declarations.primitives
   let ⟨originalEntry⟩ ← certify (m.main = some sourceEntry)
   let ⟨entryMap⟩ ← certify (originals[entry]? = some sourceEntry)
   let ⟨allRoots⟩ ← certify (rootCovered m req.input.root originals = true)

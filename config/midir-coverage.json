@@ -2,8 +2,8 @@
   "schema_version": 2,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "20fe6c982112b70e7a343f8006e44a7b0f8a0d9c",
-    "schema_sha256": "2bd0081b1425e5d17926a11905119f9e8859bd504dc91af1646e7f513e759cee"
+    "base_commit": "316f263f384f2a23f1fe891a15c89133896f8f9d",
+    "schema_sha256": "e37040861ebae6624ee8a3aa3ca5486626c77e9ca91a17d550e1ee0d7784831d"
   },
   "schema": {
     "sources": [
@@ -1327,7 +1327,7 @@
         "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
         "kind": "structure",
         "header": "structure Module ( p : Phase )",
-        "fields": "revision : Lean . Json env : Environment functions : Array ( Function p ) entry : Option Nat"
+        "fields": "revision : Lean . Json env : Environment functions : Array ( Function p ) entry : Option Nat primitives : List Core . NamedPrimitive : = [ ]"
       },
       {
         "id": "VastitasKernel.MidIR.Op",
@@ -1401,6 +1401,14 @@
           {
             "id": "VastitasKernel.MidIR.Opcode.storage",
             "signature": "storage ( statements : List Storage . Statement ) ( meanings : List StorageNominal . Placed ) : Opcode . optimization"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.primitive",
+            "signature": "primitive { p } ( declaration : DeclId ) ( operands : List Ty ) ( result : Ty ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.pullback",
+            "signature": "pullback { p } ( entry : Core . Reverse . Entry ) ( target : CallTarget ) : Opcode p"
           }
         ]
       },
@@ -1658,6 +1666,10 @@
           {
             "id": "VastitasKernel.MidIR.Ty.finite",
             "signature": "finite ( carrier : FiniteSort )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.indexed",
+            "signature": "indexed ( application : Application )"
           }
         ]
       },
@@ -4890,7 +4902,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "76a0463f3408a5a4d05647999dee5f2220ca858794f43b556359ab9ad1f9c222"
+          "sha256": "cbb6e4888b588695a41a15b0de901c35aef606544b0a58bca71ec9969c9002b9"
         },
         {
           "source": "lean-kernel/native/diagonal.c",
@@ -6783,6 +6795,22 @@
       "evidence": []
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.primitive",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.Opcode.primitive",
+      "reason": "A call of a declared primitive of the checked Core module, such as a smooth map or covector operation; the module checks the call against the declaration. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.pullback",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.Opcode.pullback",
+      "reason": "The call of the generated backward function that reverse compilation selected for one site, with the site's maps, objects, residual policy and seed. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.storage",
       "disposition": "pending",
       "owner": "#751",
@@ -7124,6 +7152,14 @@
       "owner": "#750",
       "planned_opcode": "midir.MidIR.Ty.finite",
       "reason": "MidIR type, control-flow or phase information in the finite fragment; its preservation in every accepted module remains pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.indexed",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.Ty.indexed",
+      "reason": "A value of an indexed family with its family and nominal object indices. Registry and preservation evidence remain pending.",
       "evidence": []
     },
     {

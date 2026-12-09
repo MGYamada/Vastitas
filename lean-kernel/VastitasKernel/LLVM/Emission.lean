@@ -180,6 +180,23 @@ private def library {json} (req : Wire.CheckedInput json false) (header : Target
     return .forwarding a s parsed
   | _ => none
 
+/-- Both MidIR phases of the checked module behind a preview output: the
+optimization module from the checked lowering and the execution module that
+the emitter translated. -/
+def Output.midir {json : Json} {header : TargetHeader} :
+    Output json header → MidIR.Module .optimization × MidIR.Module .execution
+  | .storage a .. => (a.optimized, a.executed)
+  | .exactProgram a .. => (a.linked.opt, a.linked.exe)
+  | .exactFlow a .. => (a.linked.opt, a.linked.exe)
+  | .exactLibrary a .. => (a.opt, a.exe)
+  | .lookup a .. => (a.opt, a.exe)
+  | .binary a .. => (a.opt, a.exe)
+  | .forwarding a .. => (a.opt, a.exe)
+  | .executable a .. => (a.opt, a.exe)
+  | .folded a .. => (a.opt, a.exe)
+  | .dispatch a .. => (a.opt, a.exe)
+  | .finite a .. => (a.linked.opt, a.linked.exe)
+
 private def supported {α : Type} (o : Option α) : Except Diagnostic α :=
   o.elim (.error {code := "E_UNSUPPORTED", message :=
     "checked module is outside the LLVM preview (closed exact integer main, assembled Bool branch, closed finite program, static storage program, boxed integer program or library, unary or binary table lookup, or static forwarder)"}) .ok

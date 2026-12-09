@@ -129,3 +129,35 @@ fn an_unbuilt_oracle_is_rejected_before_any_proof_worker() {
         assert!(output.stdout.is_empty());
     }
 }
+
+#[test]
+fn source_texts_with_decoder_triggers_fail_closed_before_any_proof() {
+    let s = Scratch::empty("verification mode triggers");
+    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
+    for (name, text) in [
+        (
+            "comment.vast",
+            "// a resource\nfn main() -> Int { helper(2) }",
+        ),
+        (
+            "name.vast",
+            "fn reindexed(x: Int) -> Int { helper(x) }\nfn main() -> Int { reindexed(2) }",
+        ),
+    ] {
+        s.write(name, text);
+        for mode in ["--mode=fast", "--mode=official"] {
+            let output = s
+                .cli()
+                .args(["check", name, "--lib", "lib.vast", mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_VERIFY");
+            assert!(
+                stderr.contains("outside the certified source fragment"),
+                "{name}: {stderr}"
+            );
+            assert!(output.stdout.is_empty());
+        }
+    }
+}

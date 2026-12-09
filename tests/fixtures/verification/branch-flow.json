@@ -97,5 +97,20 @@
   "module": "SourceProgram",
   "goal": "sourceObligation",
   "text": "import SourceProgram\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\ntheorem checked : sourceObligation := ⟨publicSource, by\n  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩⟩\n#print axioms checked\nend VastitasProof\n"
- }
+ },
+ "manifest_traces": [],
+ "program_modules": [
+  [
+   "SourceText0",
+   "import VastitasOracle.CertificatePublicSource\nset_option autoImplicit false\nset_option Elab.async false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof.SourceText\nopen VastitasOracle.CertificatePublicSource\ndef unpackChars (radix : Nat) : Nat → Nat → List Char\n  | 0, _ => []\n  | n + 1, bits => Char.ofNat (bits % radix) :: unpackChars radix n (bits / radix)\ndef piece0 : String := \"// first physical library\\u000a\"\ntheorem piece0Checked : Checked piece0 ['/', '/', ' ', 'f', 'i', 'r', 's', 't'] ['\\u000a', 'y', 'r', 'a', 'r', 'b', 'i', 'l'] := leaf (chars := (unpackChars 256 26 16831714357988739808231991158109342161383862115486423230459695)) (by with_unfolding_all rfl) (by decide)\ntheorem sourceQuiet1 : VastitasKernel.AssemblyText.mayHaveExactHeaders piece0 = false := noExactHeaders piece0Checked\nend VastitasProof.SourceText\n"
+  ],
+  [
+   "QuietFiles2",
+   "import SourceText0\nimport FlowPrinting\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nset_option Elab.async false\nnamespace VastitasProof\nopen VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource\ntheorem quietRows0 : ∀ f ∈ expectedFiles0, AssemblyText.mayHaveExactHeaders f.text = false := by simp [expectedFiles0]\ntheorem quietRows1 : ∀ f ∈ expectedFiles1, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows0 sourceQuiet0\ntheorem quietRows2 : ∀ f ∈ expectedFiles2, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows1 SourceText.sourceQuiet1\nend VastitasProof\n"
+  ],
+  [
+   "SourceProgram",
+   "import QuietFiles2\nimport FlowPrinting\nset_option autoImplicit false\nset_option Elab.async false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\nopen Lean VastitasKernel ResourceSource VastitasOracle.CertificatePublicSource\n\ntheorem scanSource : ExactModelSource.scanFiles sources Source.raw AssemblyText.mayHaveExactHeaders {} = .ok {} :=\n  flatLayout (by decide) quietRows2\n\nattribute [local irreducible] ExactModelSource.scanFiles in\ntheorem exactSites (layout : PhysicalSources.Layout)\n    (checked : ExactModelSource.scanFiles layout Source.raw AssemblyText.mayHaveExactHeaders {} = .ok {}) :\n    ExactModelSource.check layout Source.raw = .ok () := by\n  conv => lhs; whnf\n  rw (config := {transparency := .all}) [checked]\n  simp [pure, Except.pure]\n\ntheorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none := by\n  have flat : (Source.raw.root == flatPackageId.source) = true := by decide\n  simp [Wire.mismatchedManifest?, flat]\n\ntheorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := by with_unfolding_all rfl\n\ntheorem publicSource : (Wire.program wire).isOk = true := by\n  apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs\n    checkedMetadata (exactSites sources scanSource)\n  calc Wire.decodeFields wire = Wire.decodeFields Source.headerWire := by unfold Wire.decodeFields; rw [sourceHeader]\n       _ = _ := Source.fields\n\ndef sourceObligation : Prop := (Wire.program wire).isOk = true ∧ obligation\nend VastitasProof\n"
+  ]
+ ]
 }

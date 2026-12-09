@@ -604,8 +604,10 @@ Both modes build the boxed stage certificate of
 [Closed finite LLVM executables](#closed-finite-llvm-executables) inside the
 driver, for one boxed integer or boxed control-flow program. The certificate
 binds the physical files, the function revision, the integer result and every
-LLVM byte. The driver exports it with the standard Lean environment and seals
-the export. Fast replays the sealed export with the pinned `nanoda_bin` and
+LLVM byte. The driver adds the proof that the public wire program decoder
+accepts the physical files and manifests, with every manifest cursor step
+checked in Lean. It exports the result with the standard Lean environment and
+seals the export. Fast replays the sealed export with the pinned `nanoda_bin` and
 reports `official_kernel_checked: false`. Official replays it with
 `leanchecker --from-export` and reports `official_kernel_checked: true`.
 A rejected replay is an error in either mode, and neither mode falls back to
@@ -616,8 +618,8 @@ The driver's verifier is a port of the qualification verifier under
 generated Lean module with the reference text, and CI requires the receipts
 of both modes to seal the same certificate for the same revision as the
 reference. The built proof oracle is a premise of both modes, as it is of the
-qualification. `build --mode`, the source-program proof of the driver and
-Fast as the default mode are not part of this route.
+qualification. `build --mode` and Fast as the default mode are not part of
+this route.
 
 ## Independent internal Lean export audit (v0.1.0 gate)
 

@@ -58,6 +58,40 @@ def check_method_selection(work, source, check, label, fixture, apply, functions
     (work / f"{label}-default" / "sealed.ndjson").unlink()
 
 
+def check_public_mode(work, frontend, args, reference, mode):
+    """Run the public driver's verifier (#282) and compare it with the reference.
+
+    The driver always adds the public source-program proof, so the reference
+    must be a --require-source-program run of the same input."""
+    verifier = "Lean 4.35.0 leanchecker" if mode == "official" else "nanoda 0.4.19"
+    target = ["--target-triple", args.target_triple, "--data-layout", args.data_layout, f"--mode={mode}"]
+    if args.manifest_path:
+        command = [frontend, "check", "--manifest-path", args.manifest_path.name, *target]
+    else:
+        command = [frontend, "check", args.source.name, *target]
+    receipt = json.loads(subprocess.check_output(command, cwd=work, timeout=1800))
+    traced = sum(p["phase"].startswith("manifesttrace") for p in receipt["phases"])
+    require(receipt["status"] == "passed" and receipt["mode"] == mode and receipt["verifier"] == verifier
+            and receipt["official_kernel_checked"] is (mode == "official")
+            and receipt["public_source_program_checked"] is True and reference["public_source_program_checked"]
+            and (traced > 0 if args.manifest_path else traced == 0)
+            and all(receipt[key] == reference[key] for key in (
+                "bytes", "llvm_sha256", "revision_sha256", "certificate", "exported_declarations",
+                "functions", "integer_result", "physical_inputs")),
+            f"public --mode={mode} differs from the reference verifier")
+    print(f"public --mode={mode} passed ({receipt['exported_declarations']} exported declarations)", flush=True)
+
+
+def public_reference(work, args, check, label):
+    args.require_source_program = True
+    try:
+        reference, _ = check(label, "fast")
+    finally:
+        args.require_source_program = False
+    (work / label / "sealed.ndjson").unlink()
+    return reference
+
+
 def check_snapshot(work):
     """Exercise a prefix boundary inside a chunk and an existing destination."""
     with tempfile.TemporaryDirectory(dir=work) as tmp:
@@ -198,6 +232,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
                                       'edition = "2026"\nroot = "main.vast"\n')
         if suite == "host":
             check_method_selection(work, source, check, *BOOL_COMPARISON)
+            # The public driver traces the package manifest for its source proof.
+            reference = public_reference(work, args, check, "public-package-reference")
+            check_public_mode(work, frontend, args, reference, "fast")
             return
         source.write_bytes((verify.ROOT / "llvm/fixtures/BoxedPairs.vast").read_bytes())
         checked, _ = check("pairs", "official")
@@ -258,19 +295,12 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     require(official["official_replay"] and "checked_declarations" in generated, "missing named verifier")
     require(filecmp.cmp(work / "official/sealed.ndjson", work / "fast/sealed.ndjson", shallow=False),
             "both workers must receive the identical complete export")
-    # The public driver ports this verifier (#282). Each mode's receipt names
-    # its checker and seals the same certificate for the same revision.
-    for mode, verifier in (("official", "Lean 4.35.0 leanchecker"), ("fast", "nanoda 0.4.19")):
-        receipt = json.loads(subprocess.check_output(
-            [frontend, "check", source.name, f"--mode={mode}", "--target-triple", args.target_triple,
-             "--data-layout", args.data_layout], cwd=work, timeout=1800))
-        require(receipt["status"] == "passed" and receipt["mode"] == mode and receipt["verifier"] == verifier
-                and receipt["official_kernel_checked"] is (mode == "official")
-                and all(receipt[key] == generated[key] for key in (
-                    "bytes", "llvm_sha256", "revision_sha256", "certificate", "exported_declarations",
-                    "functions", "integer_result")),
-                f"public --mode={mode} differs from the reference verifier")
-        print(f"public --mode={mode} passed ({receipt['exported_declarations']} exported declarations)", flush=True)
+    # The public driver ports this verifier (#282), always with the public
+    # source-program proof. Each mode's receipt names its checker and seals the
+    # same certificate for the same revision as the reference.
+    reference = public_reference(work, args, check, "public-reference")
+    for mode in ("official", "fast"):
+        check_public_mode(work, frontend, args, reference, mode)
 
     (work / "official/sealed.ndjson").unlink()
     (work / "fast/sealed.ndjson").unlink()

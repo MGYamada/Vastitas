@@ -11,6 +11,7 @@
 mod decode;
 mod export;
 mod generate;
+mod source_program;
 mod toolchain;
 mod worker;
 
@@ -18,6 +19,7 @@ use decode::{Json, parse_json};
 use export::{Export, ProofSuffix};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -66,6 +68,17 @@ const MEMORY_MIB: u32 = 6144;
 const REASON_CHARS: usize = 1200;
 /// The script that recovers the checked model from the public publication.
 const CAPTURE: &str = include_str!("Capture.lean");
+/// The script that proposes the cursor transitions of each package manifest.
+const MANIFEST_TRACE: &str = include_str!("ManifestTrace.lean");
+/// The oracle modules that the generated proofs import, with their imports.
+const ORACLE_MODULES: [&str; 4] = [
+    "VastitasOracle.BoxedCertificate",
+    "VastitasOracle.FlowCertificate",
+    "VastitasOracle.CertificatePublicSource",
+    "VastitasOracle.ManifestCursor",
+];
+/// The goal of a certificate that includes the public source-program proof.
+const SOURCE_GOAL: &str = "VastitasProof.sourceObligation";
 const LEANCHECKER_SUCCESS: &str = "Lean default kernel accepts the solution\n";
 
 /// Verifies the publication that `publication` writes and prints the receipt
@@ -103,20 +116,17 @@ fn oracle_root() -> Result<PathBuf, Error> {
         "cannot locate the proof oracle {}",
         root.display()
     )))?;
-    let built = ["BoxedCertificate", "FlowCertificate"]
-        .iter()
-        .all(|module| {
-            root.join(format!(
-                ".lake/build/lib/lean/VastitasOracle/{module}.olean"
-            ))
+    let built = ORACLE_MODULES.iter().all(|module| {
+        let path = module.replace('.', "/");
+        root.join(format!(".lake/build/lib/lean/{path}.olean"))
             .is_file()
-        });
+    });
     if !built {
         return Err(Error::Rejected(format!(
-            "the proof oracle {} is not built; run `lake -d {} build \
-             VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate`",
+            "the proof oracle {} is not built; run `lake -d {} build {}`",
             root.display(),
-            root.display()
+            root.display(),
+            ORACLE_MODULES.join(" ")
         )));
     }
     Ok(root)
@@ -259,6 +269,12 @@ fn rejected(error: String) -> Error {
     Error::Rejected(error)
 }
 
+impl From<String> for Error {
+    fn from(error: String) -> Self {
+        Error::Rejected(error)
+    }
+}
+
 /// The stages of `verify()` in `verify.py`, without its candidate options.
 fn verify(
     invocation: &Invocation,
@@ -329,6 +345,24 @@ fn verify(
     }
     .map_err(rejected)?;
     report.set("physical_inputs", sources.files.len())?;
+    // The source-program proof covers every text outside the package
+    // manifests. A text with a scan trigger is outside its certified fragment.
+    let manifest = invocation.manifest.is_some();
+    let texts = generate::source_texts(&sources, manifest).map_err(|error| {
+        Error::Rejected(format!(
+            "the program is outside the certified source fragment: {error}"
+        ))
+    })?;
+    let package_paths: Vec<Vec<u8>> = if manifest {
+        sources
+            .graph
+            .packages
+            .iter()
+            .map(|package| package.path.as_bytes().to_vec())
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let oracle = oracle_root()?;
     let prefix = match invocation.mode {
@@ -395,7 +429,7 @@ fn verify(
             invocation.layout,
             data,
             &sources,
-            &[],
+            &texts,
         )
         .map_err(rejected)?,
     );
@@ -424,14 +458,66 @@ fn verify(
     } else {
         ("Authority", generate::PROOF)
     };
-    let goal = generate::GOAL;
+
+    // The public wire program decoder accepts the physical files and
+    // manifests. Each manifest's cursor proposals are checked in Lean.
+    let manifests: HashSet<&[u8]> = package_paths.iter().map(Vec::as_slice).collect();
+    let mut traces = BTreeMap::new();
+    for (index, file) in sources.files.iter().enumerate() {
+        if !manifests.contains(file.name.as_slice()) {
+            continue;
+        }
+        let script = work.join("ManifestTrace.lean");
+        if !script.exists() {
+            fs::write(&script, MANIFEST_TRACE)
+                .map_err(io_error("cannot write the manifest trace script"))?;
+        }
+        let physical = work.join(format!("manifest{}.toml", index + 1));
+        fs::write(&physical, &file.text).map_err(io_error("cannot write a manifest copy"))?;
+        let trace = work.join(format!("manifest{}.jsonl", index + 1));
+        let mut command = workers.lean.clone();
+        command.extend([
+            "--run".into(),
+            script.into_os_string(),
+            physical.into_os_string(),
+        ]);
+        workers.phase(
+            report,
+            &format!("manifesttrace{}", index + 1),
+            &command,
+            Some(&trace),
+        )?;
+        traces.insert(file.name.clone(), trace);
+    }
+    source_program::program_modules(
+        &sources.files,
+        module,
+        &traces,
+        &package_paths,
+        &texts,
+        &mut |name: String, text: String| {
+            workers
+                .compile(report, &name.to_lowercase(), &name, &text)
+                .map(drop)
+        },
+    )?;
+    roots.extend([
+        "And.intro".into(),
+        "VastitasProof.publicSource".into(),
+        SOURCE_GOAL.into(),
+    ]);
+    let (module, proof, goal) = (
+        "SourceProgram",
+        format!("⟨publicSource, {proof}⟩"),
+        SOURCE_GOAL,
+    );
     let short_goal = goal.rsplit('.').next().unwrap_or(goal);
     let axioms = workers
         .compile(
             report,
             "proof",
             "Certificate",
-            &generate::certificate(proof, module, short_goal),
+            &generate::certificate(&proof, module, short_goal),
         )?
         .unwrap_or_default();
     require(certified_axioms(&axioms), "unexpected proof axioms")?;
@@ -529,7 +615,7 @@ fn verify(
             report.set("checked_declarations", count)?;
         }
     }
-    report.set("public_source_program_checked", false)?;
+    report.set("public_source_program_checked", true)?;
     Ok(())
 }
 

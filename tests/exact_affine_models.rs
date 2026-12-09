@@ -7,6 +7,14 @@ const SOURCE: &str = include_str!("fixtures/exact-affine-model.vast");
 const MANIFEST: &str = "app/Vastitas.toml";
 
 #[test]
+fn rational_coordinates_execute_totalized_real_and_complex_inverse() {
+    let p = Scratch::empty("coordinate meadow");
+    let source = include_str!("../examples/packages/coordinate-meadow/src/main.vast");
+    p.write_package("app", source, "");
+    assert_eq!(p.check_build_and_run(MANIFEST), exits(0));
+}
+
+#[test]
 fn exact_affines_select_named_carriers_and_meadows_in_the_public_revision() {
     let p = Scratch::empty("exact affine model");
     p.write_package("app", SOURCE, "");

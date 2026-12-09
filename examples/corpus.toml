@@ -1305,6 +1305,12 @@ expect = "reject"
 diagnostic = "E_TYPE"
 
 [[case]]
+id = "package.coordinate-meadow"
+kind = "package"
+path = "packages/coordinate-meadow/Vastitas.toml"
+expect = "accept"
+
+[[case]]
 id = "package.finite-category"
 kind = "package"
 path = "packages/finite-category/Vastitas.toml"

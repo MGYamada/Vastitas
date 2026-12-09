@@ -608,6 +608,39 @@ fn a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runti
     );
 }
 
+/// The wire of `tests/emit_corpus/reverse-midir`, a program whose `main`
+/// observes nothing, with the checkout root written as `/vastitas`.
+/// `VastitasAlgebraTest.ReverseMidIRRegression` lowers it to MidIR, where each
+/// compiled site keeps the pullback of its generated backward function.
+const MIDIR_WIRE: &str = "tests/fixtures/reverse-midir.wire.json";
+const MIDIR_MANIFEST: &str = "tests/emit_corpus/reverse-midir/Vastitas.toml";
+const MIDIR_MAIN_MANIFEST: &str = include_str!("emit_corpus/reverse-midir/Vastitas.toml");
+const MIDIR_MAIN: &str = include_str!("emit_corpus/reverse-midir/main.vast");
+
+#[test]
+fn the_midir_pullback_wire_fixture_is_current_and_its_program_passes() {
+    let manifest = root().join(MIDIR_MANIFEST);
+    let request = wire(&manifest);
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&request)
+            .unwrap()
+            .replace(root().to_str().unwrap(), "/vastitas")
+    );
+    let path = root().join(MIDIR_WIRE);
+    if regenerate_fixture("VASTITAS_UPDATE_EMIT_FIXTURES") {
+        std::fs::write(&path, &text).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        text,
+        "regenerate with VASTITAS_UPDATE_EMIT_FIXTURES=1 cargo test --test reverse_core"
+    );
+    // Every site compiles, and the native program reads every expected covector.
+    assert_eq!(sites(&request), 5);
+    assert_eq!(run(&package(MIDIR_MAIN_MANIFEST, MIDIR_MAIN)), exits(0));
+}
+
 /// The wire of the acceptance example, with the checkout root written as
 /// `/vastitas`. `VastitasAlgebraTest.ReverseExampleRegression` runs it through
 /// the public checker and evaluates `main` before and after the compilation.

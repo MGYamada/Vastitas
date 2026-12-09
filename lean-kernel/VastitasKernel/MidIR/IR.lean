@@ -1,6 +1,7 @@
 import VastitasKernel.IndexedCore
 import VastitasKernel.FunctionId
 import VastitasKernel.IndexedFunctionState
+import VastitasKernel.IndexedReverse
 import VastitasKernel.MidIR.StorageCall
 import VastitasKernel.MidIR.StorageNominal
 
@@ -13,7 +14,10 @@ references occupy separate namespaces. The optimization phase keeps each
 checked logical storage statement, or the slice of one numerical operation, as
 an ordered effect with its nominal operations; the execution phase replaces
 them with physical calls, each ending its block in an `invoke` whose normal and
-failure edges carry the token. -/
+failure edges carry the token. Values of an indexed family keep the family and
+its nominal object indices. A primitive operation names its declaration, and a
+reverse site keeps its compiled site with the selected generated backward
+function. -/
 namespace VastitasKernel.MidIR
 
 open Indexed
@@ -29,11 +33,16 @@ inductive Ty where
   | int
   | pair (element : PairElem)
   | finite (carrier : FiniteSort)
+  /-- A value of an indexed family, such as a smooth map or a covector, with
+  its family and nominal object indices. Equal dimensions never make two
+  applications equal. -/
+  | indexed (application : Application)
   deriving BEq, ReflBEq, LawfulBEq, DecidableEq, Repr
 
 def Ty.valid (env : Environment) : Ty → Bool
   | .unit | .bool | .nat | .int | .pair _ => true
   | .finite c => (FiniteSort.tags env c).isSome
+  | .indexed application => validApplication env application
 
 def Ty.ofCore : Core.DataType → Option Ty
   | .pure .unit => some .unit
@@ -42,6 +51,17 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure .int => some .int
   | .pure (.pair e) => some (.pair e)
   | .finite c => some (.finite c)
+  | .indexed application => some (.indexed application)
+  | _ => none
+
+/-- The operand type of a primitive call. Object values, which carry a local
+reference, have no MidIR type. -/
+def Ty.valueType? : Ty → Option ValueType
+  | .nat => some .natural
+  | .bool => some .boolean
+  | .int => some .integer
+  | .pair .int => some .integerPair
+  | .indexed application => some (.indexed application)
   | _ => none
 
 /-- Only these same-kind arithmetic operations have an exact runtime ABI.
@@ -147,6 +167,18 @@ def CallTarget.ofCore (f : Core.Function) (key : FunctionSource.Compiler.Key) : 
     Ty.ofCore p.result.type
   return ⟨⟨f.definition⟩, f.id, key, params, ← Ty.ofCore f.returnType⟩
 
+/-- The target fits the generated backward function of a compiled reverse
+site: its symbol and owner, and the parameters and result that the site
+determines (the opaque maps, the points that its residual policy passes, and
+the seed). -/
+def CallTarget.pullsBack (target : CallTarget) (entry : Core.Reverse.Entry) : Bool :=
+  target.symbol == entry.function &&
+    target.family == ⟨Core.Reverse.functionOwner entry.scope entry.index⟩ &&
+    (Core.Reverse.functionParameters entry.site).mapM (fun p => do
+      guard p.result.reference.isNone
+      Ty.ofCore p.result.type) == some target.params &&
+    target.result == .indexed ⟨entry.site.cotangent, [.object (.global entry.site.input)]⟩
+
 /-- A negative source literal is elaborated as a negation of an Int literal.
 Both spellings preserve an unbounded Int. No run-time operation is folded. -/
 inductive IntLiteral where
@@ -173,7 +205,11 @@ boundary. Equality compares values of one nominal type. A `storage` operation
 is one logical statement of a plan accepted by the kernel storage checker, or
 the whole slice of one numerical operation, with the nominal operation of each
 numerical instruction slice in it at an address relative to the effect. Its
-slot holds Unit, and its position is its place in the effect order. -/
+slot holds Unit, and its position is its place in the effect order. A
+`primitive` operation applies a declared primitive of the module; the module
+checks the call against the declaration. A `pullback` is the call of the
+generated backward function that reverse compilation selected for one site,
+with the site: its maps, objects, residual policy and seed. -/
 inductive Opcode : Phase → Type where
   | unit {p} : Opcode p
   | boolean {p} (value : Bool) : Opcode p
@@ -190,6 +226,8 @@ inductive Opcode : Phase → Type where
   | compare {p} (kind : Comparison) (type : Ty) : Opcode p
   | call {p} (target : CallTarget) : Opcode p
   | storage (statements : List Storage.Statement) (meanings : List StorageNominal.Placed) : Opcode .optimization
+  | primitive {p} (declaration : DeclId) (operands : List Ty) (result : Ty) : Opcode p
+  | pullback {p} (entry : Core.Reverse.Entry) (target : CallTarget) : Opcode p
   deriving DecidableEq
 
 namespace Opcode
@@ -211,6 +249,8 @@ def tag : Opcode p → String
   | .compare k _ => k.tag
   | .call _ => "static.call.v1"
   | .storage .. => "storage.statement.v1"
+  | .primitive .. => "indexed.primitive.v1"
+  | .pullback .. => "reverse.pullback.v1"
 
 def operands : Opcode p → List Ty
   | .lookupTag s | .lookupOrdinal s => s.inputs.map Ty.finite
@@ -218,7 +258,8 @@ def operands : Opcode p → List Ty
   | .boolNot => [.bool]
   | .compare _ t => [t, t]
   | .exactOp op => op.operands
-  | .call t => t.params
+  | .call t | .pullback _ t => t.params
+  | .primitive _ operands _ => operands
   | _ => []
 
 def result : Opcode p → Ty
@@ -229,8 +270,9 @@ def result : Opcode p → Ty
   | .natural _ => .nat
   | .exactOp op => op.result
   | .integer _ => .int
-  | .call t => t.result
+  | .call t | .pullback _ t => t.result
   | .storage .. => .unit
+  | .primitive _ _ result => result
 
 def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .boolAnd | .boolOr | .boolNot => true
@@ -245,6 +287,8 @@ def valid (env : Environment) : Opcode p → Bool
   -- Each numerical instruction has one lawful operation at its exact cells.
   -- Only the storage checker, on the whole plan, decides the statement.
   | .storage statements meanings => StorageNominal.valid statements meanings
+  | .primitive _ operands result => operands.all (·.valid env) && result.valid env
+  | .pullback entry t => t.params.all (·.valid env) && t.result.valid env && t.pullsBack entry
 
 /-- Resolve the ordinal from the exact carrier declaration, in declared order.
 A storage statement has no per-operation execution form: only the checked
@@ -266,6 +310,8 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
     let n := tags.idxOf tag
     if tags[n]? = some tag then return .finiteOrdinal c n else none
   | .storage .. => none
+  | .primitive declaration operands result => some (.primitive declaration operands result)
+  | .pullback entry t => some (.pullback entry t)
 
 end Opcode
 
@@ -338,5 +384,8 @@ structure Module (p : Phase) where
   env : Environment
   functions : Array (Function p)
   entry : Option Nat
+  /-- The declared primitives of the checked Core module. Each primitive
+  operation names one of them. -/
+  primitives : List Core.NamedPrimitive := []
 
 end VastitasKernel.MidIR

@@ -574,7 +574,7 @@ Four ground literals, finite tags, finite lookups, explicit Nat-to-Int conversio
 Variable references, scopes, typed ascriptions, let bindings and conditionals have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
-The storage registry also covers allocation, release, cell operations, copy, GEMM and diagonal calls. CI compares each origin, opcode or alternatives, and theorem with the compiled Lean registry. The other 606 rows await review. Whole-module acceptance remains a separate obligation
+The storage registry also covers allocation, release, cell operations, copy, GEMM and diagonal calls. CI compares each origin, opcode or alternatives, and theorem with the compiled Lean registry. The other 609 rows await review. Whole-module acceptance remains a separate obligation
 for every row. The release coverage check enforces that distinction.
 """
 
@@ -688,7 +688,7 @@ carry no acceptance authority.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.midir)"
 example = "An SSA branch whose incoming value has a different nominal endpoint is rejected even when both values have the same storage size."
-example_not_executed = "The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Each numerical storage effect keeps the nominal operation that its checker receipt certified, and validation rejects a basis mismatch of equal dimension. Selected pullbacks, versioned dumps and module-wide validation are pending."
+example_not_executed = "The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Each numerical storage effect keeps the nominal operation that its checker receipt certified, and validation rejects a basis mismatch of equal dimension. Each compiled reverse site keeps the pullback of its generated backward function, with its maps, objects, residual policy and seed, and validation rejects another site, caller or policy and an object of equal dimension. Versioned dumps and module-wide validation are pending."
 
 [property."compiler-ir.midir".claim.representation]
 status = "planned"

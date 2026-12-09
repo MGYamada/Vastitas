@@ -1,0 +1,4156 @@
+{
+  "file": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+  "packages": [
+    {
+      "dependencies": [],
+      "edition": "2026",
+      "modules": [
+        {
+          "functions": [
+            {
+              "body": {
+                "result": {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [],
+                          "callee": "g",
+                          "kind": "call",
+                          "span": {
+                            "column": 22,
+                            "end": 2195,
+                            "line": 35,
+                            "start": 2192
+                          }
+                        },
+                        {
+                          "args": [],
+                          "callee": "f",
+                          "kind": "call",
+                          "span": {
+                            "column": 27,
+                            "end": 2200,
+                            "line": 35,
+                            "start": 2197
+                          }
+                        }
+                      ],
+                      "callee": "compose",
+                      "kind": "call",
+                      "span": {
+                        "column": 14,
+                        "end": 2201,
+                        "line": 35,
+                        "start": 2184
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "x",
+                      "span": {
+                        "column": 33,
+                        "end": 2204,
+                        "line": 35,
+                        "start": 2203
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "seed",
+                      "span": {
+                        "column": 36,
+                        "end": 2210,
+                        "line": 35,
+                        "start": 2206
+                      }
+                    }
+                  ],
+                  "callee": "pullback",
+                  "kind": "call",
+                  "span": {
+                    "column": 5,
+                    "end": 2211,
+                    "line": 35,
+                    "start": 2175
+                  }
+                },
+                "span": {
+                  "column": 76,
+                  "end": 2213,
+                  "line": 34,
+                  "start": 2169
+                },
+                "statements": []
+              },
+              "name": "stepwise",
+              "params": [
+                {
+                  "name": "x",
+                  "span": {
+                    "column": 13,
+                    "end": 2125,
+                    "line": 34,
+                    "start": 2106
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Pt"
+                          ],
+                          "span": {
+                            "column": 23,
+                            "end": 2118,
+                            "line": 34,
+                            "start": 2116
+                          }
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 27,
+                            "end": 2124,
+                            "line": 34,
+                            "start": 2120
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Smooth"
+                      ],
+                      "span": {
+                        "column": 16,
+                        "end": 2115,
+                        "line": 34,
+                        "start": 2109
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                },
+                {
+                  "name": "seed",
+                  "span": {
+                    "column": 34,
+                    "end": 2148,
+                    "line": 34,
+                    "start": 2127
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 50,
+                            "end": 2147,
+                            "line": 34,
+                            "start": 2143
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Cotangent"
+                      ],
+                      "span": {
+                        "column": 40,
+                        "end": 2142,
+                        "line": 34,
+                        "start": 2133
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "arguments": [
+                  {
+                    "kind": "name",
+                    "reference": {
+                      "path": [
+                        "Line"
+                      ],
+                      "span": {
+                        "column": 70,
+                        "end": 2167,
+                        "line": 34,
+                        "start": 2163
+                      }
+                    }
+                  }
+                ],
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 60,
+                    "end": 2162,
+                    "line": 34,
+                    "start": 2153
+                  }
+                },
+                "kind": "indexed_apply"
+              },
+              "span": {
+                "column": 1,
+                "end": 2213,
+                "line": 34,
+                "start": 2094
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "args": [
+                    {
+                      "kind": "variable",
+                      "name": "m",
+                      "span": {
+                        "column": 14,
+                        "end": 2447,
+                        "line": 41,
+                        "start": 2446
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "x",
+                      "span": {
+                        "column": 17,
+                        "end": 2450,
+                        "line": 41,
+                        "start": 2449
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "seed",
+                      "span": {
+                        "column": 20,
+                        "end": 2456,
+                        "line": 41,
+                        "start": 2452
+                      }
+                    }
+                  ],
+                  "callee": "pullback",
+                  "kind": "call",
+                  "span": {
+                    "column": 5,
+                    "end": 2457,
+                    "line": 41,
+                    "start": 2437
+                  }
+                },
+                "span": {
+                  "column": 83,
+                  "end": 2459,
+                  "line": 39,
+                  "start": 2358
+                },
+                "statements": [
+                  {
+                    "annotation": {
+                      "arguments": [
+                        {
+                          "kind": "name",
+                          "reference": {
+                            "path": [
+                              "Line"
+                            ],
+                            "span": {
+                              "column": 19,
+                              "end": 2382,
+                              "line": 40,
+                              "start": 2378
+                            }
+                          }
+                        },
+                        {
+                          "kind": "name",
+                          "reference": {
+                            "path": [
+                              "Line"
+                            ],
+                            "span": {
+                              "column": 25,
+                              "end": 2388,
+                              "line": 40,
+                              "start": 2384
+                            }
+                          }
+                        }
+                      ],
+                      "family": {
+                        "path": [
+                          "Smooth"
+                        ],
+                        "span": {
+                          "column": 12,
+                          "end": 2377,
+                          "line": 40,
+                          "start": 2371
+                        }
+                      },
+                      "kind": "indexed_apply"
+                    },
+                    "kind": "let",
+                    "name": "m",
+                    "span": {
+                      "column": 5,
+                      "end": 2432,
+                      "line": 40,
+                      "start": 2364
+                    },
+                    "value": {
+                      "condition": {
+                        "kind": "variable",
+                        "name": "c",
+                        "span": {
+                          "column": 36,
+                          "end": 2396,
+                          "line": 40,
+                          "start": 2395
+                        }
+                      },
+                      "else_branch": {
+                        "result": {
+                          "args": [],
+                          "callee": "h",
+                          "kind": "call",
+                          "span": {
+                            "column": 67,
+                            "end": 2429,
+                            "line": 40,
+                            "start": 2426
+                          }
+                        },
+                        "span": {
+                          "column": 65,
+                          "end": 2431,
+                          "line": 40,
+                          "start": 2424
+                        },
+                        "statements": []
+                      },
+                      "kind": "if",
+                      "span": {
+                        "column": 33,
+                        "end": 2431,
+                        "line": 40,
+                        "start": 2392
+                      },
+                      "then_branch": {
+                        "result": {
+                          "args": [
+                            {
+                              "args": [],
+                              "callee": "g",
+                              "kind": "call",
+                              "span": {
+                                "column": 48,
+                                "end": 2410,
+                                "line": 40,
+                                "start": 2407
+                              }
+                            },
+                            {
+                              "args": [],
+                              "callee": "f",
+                              "kind": "call",
+                              "span": {
+                                "column": 53,
+                                "end": 2415,
+                                "line": 40,
+                                "start": 2412
+                              }
+                            }
+                          ],
+                          "callee": "compose",
+                          "kind": "call",
+                          "span": {
+                            "column": 40,
+                            "end": 2416,
+                            "line": 40,
+                            "start": 2399
+                          }
+                        },
+                        "span": {
+                          "column": 38,
+                          "end": 2418,
+                          "line": 40,
+                          "start": 2397
+                        },
+                        "statements": []
+                      }
+                    }
+                  }
+                ]
+              },
+              "name": "chosen",
+              "params": [
+                {
+                  "name": "c",
+                  "span": {
+                    "column": 11,
+                    "end": 2293,
+                    "line": 39,
+                    "start": 2286
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Bool"
+                  }
+                },
+                {
+                  "name": "x",
+                  "span": {
+                    "column": 20,
+                    "end": 2314,
+                    "line": 39,
+                    "start": 2295
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Pt"
+                          ],
+                          "span": {
+                            "column": 30,
+                            "end": 2307,
+                            "line": 39,
+                            "start": 2305
+                          }
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 34,
+                            "end": 2313,
+                            "line": 39,
+                            "start": 2309
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Smooth"
+                      ],
+                      "span": {
+                        "column": 23,
+                        "end": 2304,
+                        "line": 39,
+                        "start": 2298
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                },
+                {
+                  "name": "seed",
+                  "span": {
+                    "column": 41,
+                    "end": 2337,
+                    "line": 39,
+                    "start": 2316
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 57,
+                            "end": 2336,
+                            "line": 39,
+                            "start": 2332
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Cotangent"
+                      ],
+                      "span": {
+                        "column": 47,
+                        "end": 2331,
+                        "line": 39,
+                        "start": 2322
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "arguments": [
+                  {
+                    "kind": "name",
+                    "reference": {
+                      "path": [
+                        "Line"
+                      ],
+                      "span": {
+                        "column": 77,
+                        "end": 2356,
+                        "line": 39,
+                        "start": 2352
+                      }
+                    }
+                  }
+                ],
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 67,
+                    "end": 2351,
+                    "line": 39,
+                    "start": 2342
+                  }
+                },
+                "kind": "indexed_apply"
+              },
+              "span": {
+                "column": 1,
+                "end": 2459,
+                "line": 39,
+                "start": 2276
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "args": [
+                    {
+                      "condition": {
+                        "kind": "variable",
+                        "name": "c",
+                        "span": {
+                          "column": 28,
+                          "end": 2637,
+                          "line": 46,
+                          "start": 2636
+                        }
+                      },
+                      "else_branch": {
+                        "result": {
+                          "args": [],
+                          "callee": "h",
+                          "kind": "call",
+                          "span": {
+                            "column": 59,
+                            "end": 2670,
+                            "line": 46,
+                            "start": 2667
+                          }
+                        },
+                        "span": {
+                          "column": 57,
+                          "end": 2672,
+                          "line": 46,
+                          "start": 2665
+                        },
+                        "statements": []
+                      },
+                      "kind": "if",
+                      "span": {
+                        "column": 25,
+                        "end": 2672,
+                        "line": 46,
+                        "start": 2633
+                      },
+                      "then_branch": {
+                        "result": {
+                          "args": [
+                            {
+                              "args": [],
+                              "callee": "g",
+                              "kind": "call",
+                              "span": {
+                                "column": 40,
+                                "end": 2651,
+                                "line": 46,
+                                "start": 2648
+                              }
+                            },
+                            {
+                              "args": [],
+                              "callee": "f",
+                              "kind": "call",
+                              "span": {
+                                "column": 45,
+                                "end": 2656,
+                                "line": 46,
+                                "start": 2653
+                              }
+                            }
+                          ],
+                          "callee": "compose",
+                          "kind": "call",
+                          "span": {
+                            "column": 32,
+                            "end": 2657,
+                            "line": 46,
+                            "start": 2640
+                          }
+                        },
+                        "span": {
+                          "column": 30,
+                          "end": 2659,
+                          "line": 46,
+                          "start": 2638
+                        },
+                        "statements": []
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "x",
+                      "span": {
+                        "column": 66,
+                        "end": 2675,
+                        "line": 46,
+                        "start": 2674
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "seed",
+                      "span": {
+                        "column": 69,
+                        "end": 2681,
+                        "line": 46,
+                        "start": 2677
+                      }
+                    }
+                  ],
+                  "callee": "pullback_recomputed",
+                  "kind": "call",
+                  "span": {
+                    "column": 5,
+                    "end": 2682,
+                    "line": 46,
+                    "start": 2613
+                  }
+                },
+                "span": {
+                  "column": 87,
+                  "end": 2684,
+                  "line": 45,
+                  "start": 2607
+                },
+                "statements": []
+              },
+              "name": "recomputed",
+              "params": [
+                {
+                  "name": "c",
+                  "span": {
+                    "column": 15,
+                    "end": 2542,
+                    "line": 45,
+                    "start": 2535
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Bool"
+                  }
+                },
+                {
+                  "name": "x",
+                  "span": {
+                    "column": 24,
+                    "end": 2563,
+                    "line": 45,
+                    "start": 2544
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Pt"
+                          ],
+                          "span": {
+                            "column": 34,
+                            "end": 2556,
+                            "line": 45,
+                            "start": 2554
+                          }
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 38,
+                            "end": 2562,
+                            "line": 45,
+                            "start": 2558
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Smooth"
+                      ],
+                      "span": {
+                        "column": 27,
+                        "end": 2553,
+                        "line": 45,
+                        "start": 2547
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                },
+                {
+                  "name": "seed",
+                  "span": {
+                    "column": 45,
+                    "end": 2586,
+                    "line": 45,
+                    "start": 2565
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 61,
+                            "end": 2585,
+                            "line": 45,
+                            "start": 2581
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Cotangent"
+                      ],
+                      "span": {
+                        "column": 51,
+                        "end": 2580,
+                        "line": 45,
+                        "start": 2571
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "arguments": [
+                  {
+                    "kind": "name",
+                    "reference": {
+                      "path": [
+                        "Line"
+                      ],
+                      "span": {
+                        "column": 81,
+                        "end": 2605,
+                        "line": 45,
+                        "start": 2601
+                      }
+                    }
+                  }
+                ],
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 71,
+                    "end": 2600,
+                    "line": 45,
+                    "start": 2591
+                  }
+                },
+                "kind": "indexed_apply"
+              },
+              "span": {
+                "column": 1,
+                "end": 2684,
+                "line": 45,
+                "start": 2521
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "args": [],
+                          "callee": "sq",
+                          "kind": "call",
+                          "span": {
+                            "column": 22,
+                            "end": 2860,
+                            "line": 51,
+                            "start": 2856
+                          }
+                        },
+                        {
+                          "condition": {
+                            "kind": "variable",
+                            "name": "c",
+                            "span": {
+                              "column": 31,
+                              "end": 2866,
+                              "line": 51,
+                              "start": 2865
+                            }
+                          },
+                          "else_branch": {
+                            "result": {
+                              "args": [],
+                              "callee": "h",
+                              "kind": "call",
+                              "span": {
+                                "column": 62,
+                                "end": 2899,
+                                "line": 51,
+                                "start": 2896
+                              }
+                            },
+                            "span": {
+                              "column": 60,
+                              "end": 2901,
+                              "line": 51,
+                              "start": 2894
+                            },
+                            "statements": []
+                          },
+                          "kind": "if",
+                          "span": {
+                            "column": 28,
+                            "end": 2901,
+                            "line": 51,
+                            "start": 2862
+                          },
+                          "then_branch": {
+                            "result": {
+                              "args": [
+                                {
+                                  "args": [],
+                                  "callee": "g",
+                                  "kind": "call",
+                                  "span": {
+                                    "column": 43,
+                                    "end": 2880,
+                                    "line": 51,
+                                    "start": 2877
+                                  }
+                                },
+                                {
+                                  "args": [],
+                                  "callee": "f",
+                                  "kind": "call",
+                                  "span": {
+                                    "column": 48,
+                                    "end": 2885,
+                                    "line": 51,
+                                    "start": 2882
+                                  }
+                                }
+                              ],
+                              "callee": "compose",
+                              "kind": "call",
+                              "span": {
+                                "column": 35,
+                                "end": 2886,
+                                "line": 51,
+                                "start": 2869
+                              }
+                            },
+                            "span": {
+                              "column": 33,
+                              "end": 2888,
+                              "line": 51,
+                              "start": 2867
+                            },
+                            "statements": []
+                          }
+                        }
+                      ],
+                      "callee": "compose",
+                      "kind": "call",
+                      "span": {
+                        "column": 14,
+                        "end": 2902,
+                        "line": 51,
+                        "start": 2848
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "x",
+                      "span": {
+                        "column": 70,
+                        "end": 2905,
+                        "line": 51,
+                        "start": 2904
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "seed",
+                      "span": {
+                        "column": 73,
+                        "end": 2911,
+                        "line": 51,
+                        "start": 2907
+                      }
+                    }
+                  ],
+                  "callee": "pullback",
+                  "kind": "call",
+                  "span": {
+                    "column": 5,
+                    "end": 2912,
+                    "line": 51,
+                    "start": 2839
+                  }
+                },
+                "span": {
+                  "column": 84,
+                  "end": 2914,
+                  "line": 50,
+                  "start": 2833
+                },
+                "statements": []
+              },
+              "name": "squared",
+              "params": [
+                {
+                  "name": "c",
+                  "span": {
+                    "column": 12,
+                    "end": 2768,
+                    "line": 50,
+                    "start": 2761
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Bool"
+                  }
+                },
+                {
+                  "name": "x",
+                  "span": {
+                    "column": 21,
+                    "end": 2789,
+                    "line": 50,
+                    "start": 2770
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Pt"
+                          ],
+                          "span": {
+                            "column": 31,
+                            "end": 2782,
+                            "line": 50,
+                            "start": 2780
+                          }
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 35,
+                            "end": 2788,
+                            "line": 50,
+                            "start": 2784
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Smooth"
+                      ],
+                      "span": {
+                        "column": 24,
+                        "end": 2779,
+                        "line": 50,
+                        "start": 2773
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                },
+                {
+                  "name": "seed",
+                  "span": {
+                    "column": 42,
+                    "end": 2812,
+                    "line": 50,
+                    "start": 2791
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 58,
+                            "end": 2811,
+                            "line": 50,
+                            "start": 2807
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Cotangent"
+                      ],
+                      "span": {
+                        "column": 48,
+                        "end": 2806,
+                        "line": 50,
+                        "start": 2797
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "arguments": [
+                  {
+                    "kind": "name",
+                    "reference": {
+                      "path": [
+                        "Line"
+                      ],
+                      "span": {
+                        "column": 78,
+                        "end": 2831,
+                        "line": 50,
+                        "start": 2827
+                      }
+                    }
+                  }
+                ],
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 68,
+                    "end": 2826,
+                    "line": 50,
+                    "start": 2817
+                  }
+                },
+                "kind": "indexed_apply"
+              },
+              "span": {
+                "column": 1,
+                "end": 2914,
+                "line": 50,
+                "start": 2750
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "args": [
+                    {
+                      "condition": {
+                        "kind": "variable",
+                        "name": "c",
+                        "span": {
+                          "column": 21,
+                          "end": 3036,
+                          "line": 56,
+                          "start": 3035
+                        }
+                      },
+                      "else_branch": {
+                        "result": {
+                          "args": [],
+                          "callee": "h",
+                          "kind": "call",
+                          "span": {
+                            "column": 52,
+                            "end": 3069,
+                            "line": 56,
+                            "start": 3066
+                          }
+                        },
+                        "span": {
+                          "column": 50,
+                          "end": 3071,
+                          "line": 56,
+                          "start": 3064
+                        },
+                        "statements": []
+                      },
+                      "kind": "if",
+                      "span": {
+                        "column": 18,
+                        "end": 3071,
+                        "line": 56,
+                        "start": 3032
+                      },
+                      "then_branch": {
+                        "result": {
+                          "args": [
+                            {
+                              "args": [],
+                              "callee": "g",
+                              "kind": "call",
+                              "span": {
+                                "column": 33,
+                                "end": 3050,
+                                "line": 56,
+                                "start": 3047
+                              }
+                            },
+                            {
+                              "args": [],
+                              "callee": "f",
+                              "kind": "call",
+                              "span": {
+                                "column": 38,
+                                "end": 3055,
+                                "line": 56,
+                                "start": 3052
+                              }
+                            }
+                          ],
+                          "callee": "compose",
+                          "kind": "call",
+                          "span": {
+                            "column": 25,
+                            "end": 3056,
+                            "line": 56,
+                            "start": 3039
+                          }
+                        },
+                        "span": {
+                          "column": 23,
+                          "end": 3058,
+                          "line": 56,
+                          "start": 3037
+                        },
+                        "statements": []
+                      }
+                    },
+                    {
+                      "kind": "variable",
+                      "name": "x",
+                      "span": {
+                        "column": 59,
+                        "end": 3074,
+                        "line": 56,
+                        "start": 3073
+                      }
+                    }
+                  ],
+                  "callee": "differential",
+                  "kind": "call",
+                  "span": {
+                    "column": 5,
+                    "end": 3075,
+                    "line": 56,
+                    "start": 3019
+                  }
+                },
+                "span": {
+                  "column": 59,
+                  "end": 3077,
+                  "line": 55,
+                  "start": 3013
+                },
+                "statements": []
+              },
+              "name": "slope",
+              "params": [
+                {
+                  "name": "c",
+                  "span": {
+                    "column": 10,
+                    "end": 2971,
+                    "line": 55,
+                    "start": 2964
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Bool"
+                  }
+                },
+                {
+                  "name": "x",
+                  "span": {
+                    "column": 19,
+                    "end": 2992,
+                    "line": 55,
+                    "start": 2973
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Pt"
+                          ],
+                          "span": {
+                            "column": 29,
+                            "end": 2985,
+                            "line": 55,
+                            "start": 2983
+                          }
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 33,
+                            "end": 2991,
+                            "line": 55,
+                            "start": 2987
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Smooth"
+                      ],
+                      "span": {
+                        "column": 22,
+                        "end": 2982,
+                        "line": 55,
+                        "start": 2976
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "arguments": [
+                  {
+                    "kind": "name",
+                    "reference": {
+                      "path": [
+                        "Line"
+                      ],
+                      "span": {
+                        "column": 53,
+                        "end": 3011,
+                        "line": 55,
+                        "start": 3007
+                      }
+                    }
+                  }
+                ],
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 43,
+                    "end": 3006,
+                    "line": 55,
+                    "start": 2997
+                  }
+                },
+                "kind": "indexed_apply"
+              },
+              "span": {
+                "column": 1,
+                "end": 3077,
+                "line": 55,
+                "start": 2955
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "condition": {
+                    "kind": "variable",
+                    "name": "ok",
+                    "span": {
+                      "column": 45,
+                      "end": 3125,
+                      "line": 59,
+                      "start": 3123
+                    }
+                  },
+                  "else_branch": {
+                    "result": {
+                      "kind": "variable",
+                      "name": "code",
+                      "span": {
+                        "column": 61,
+                        "end": 3143,
+                        "line": 59,
+                        "start": 3139
+                      }
+                    },
+                    "span": {
+                      "column": 59,
+                      "end": 3145,
+                      "line": 59,
+                      "start": 3137
+                    },
+                    "statements": []
+                  },
+                  "kind": "if",
+                  "span": {
+                    "column": 42,
+                    "end": 3145,
+                    "line": 59,
+                    "start": 3120
+                  },
+                  "then_branch": {
+                    "result": {
+                      "kind": "integer",
+                      "span": {
+                        "column": 50,
+                        "end": 3129,
+                        "line": 59,
+                        "start": 3128
+                      },
+                      "value": "0"
+                    },
+                    "span": {
+                      "column": 48,
+                      "end": 3131,
+                      "line": 59,
+                      "start": 3126
+                    },
+                    "statements": []
+                  }
+                },
+                "span": {
+                  "column": 40,
+                  "end": 3147,
+                  "line": 59,
+                  "start": 3118
+                },
+                "statements": []
+              },
+              "name": "verdict",
+              "params": [
+                {
+                  "name": "ok",
+                  "span": {
+                    "column": 12,
+                    "end": 3098,
+                    "line": 59,
+                    "start": 3090
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Bool"
+                  }
+                },
+                {
+                  "name": "code",
+                  "span": {
+                    "column": 22,
+                    "end": 3109,
+                    "line": 59,
+                    "start": 3100
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Int"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "kind": "named",
+                "name": "Int"
+              },
+              "span": {
+                "column": 1,
+                "end": 3147,
+                "line": 59,
+                "start": 3079
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "kind": "binary",
+                  "left": {
+                    "kind": "binary",
+                    "left": {
+                      "args": [
+                        {
+                          "kind": "variable",
+                          "name": "value",
+                          "span": {
+                            "column": 15,
+                            "end": 3294,
+                            "line": 63,
+                            "start": 3289
+                          }
+                        },
+                        {
+                          "kind": "variable",
+                          "name": "x",
+                          "span": {
+                            "column": 22,
+                            "end": 3297,
+                            "line": 63,
+                            "start": 3296
+                          }
+                        }
+                      ],
+                      "callee": "lies_over",
+                      "kind": "call",
+                      "span": {
+                        "column": 5,
+                        "end": 3298,
+                        "line": 63,
+                        "start": 3279
+                      }
+                    },
+                    "op": "&&",
+                    "right": {
+                      "kind": "binary",
+                      "left": {
+                        "args": [
+                          {
+                            "args": [
+                              {
+                                "kind": "variable",
+                                "name": "value",
+                                "span": {
+                                  "column": 42,
+                                  "end": 3321,
+                                  "line": 63,
+                                  "start": 3316
+                                }
+                              }
+                            ],
+                            "callee": "dt",
+                            "kind": "call",
+                            "span": {
+                              "column": 39,
+                              "end": 3322,
+                              "line": 63,
+                              "start": 3313
+                            }
+                          }
+                        ],
+                        "callee": "pair_first",
+                        "kind": "call",
+                        "span": {
+                          "column": 28,
+                          "end": 3323,
+                          "line": 63,
+                          "start": 3302
+                        }
+                      },
+                      "op": "==",
+                      "right": {
+                        "kind": "variable",
+                        "name": "n",
+                        "span": {
+                          "column": 53,
+                          "end": 3328,
+                          "line": 63,
+                          "start": 3327
+                        }
+                      },
+                      "span": {
+                        "column": 28,
+                        "end": 3328,
+                        "line": 63,
+                        "start": 3302
+                      }
+                    },
+                    "span": {
+                      "column": 5,
+                      "end": 3328,
+                      "line": 63,
+                      "start": 3279
+                    }
+                  },
+                  "op": "&&",
+                  "right": {
+                    "kind": "binary",
+                    "left": {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "kind": "variable",
+                              "name": "value",
+                              "span": {
+                                "column": 73,
+                                "end": 3352,
+                                "line": 63,
+                                "start": 3347
+                              }
+                            }
+                          ],
+                          "callee": "dt",
+                          "kind": "call",
+                          "span": {
+                            "column": 70,
+                            "end": 3353,
+                            "line": 63,
+                            "start": 3344
+                          }
+                        }
+                      ],
+                      "callee": "pair_second",
+                      "kind": "call",
+                      "span": {
+                        "column": 58,
+                        "end": 3354,
+                        "line": 63,
+                        "start": 3332
+                      }
+                    },
+                    "op": "==",
+                    "right": {
+                      "kind": "integer",
+                      "span": {
+                        "column": 84,
+                        "end": 3359,
+                        "line": 63,
+                        "start": 3358
+                      },
+                      "value": "1"
+                    },
+                    "span": {
+                      "column": 58,
+                      "end": 3359,
+                      "line": 63,
+                      "start": 3332
+                    }
+                  },
+                  "span": {
+                    "column": 5,
+                    "end": 3359,
+                    "line": 63,
+                    "start": 3279
+                  }
+                },
+                "span": {
+                  "column": 71,
+                  "end": 3361,
+                  "line": 62,
+                  "start": 3273
+                },
+                "statements": []
+              },
+              "name": "reads",
+              "params": [
+                {
+                  "name": "value",
+                  "span": {
+                    "column": 10,
+                    "end": 3234,
+                    "line": 62,
+                    "start": 3212
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 27,
+                            "end": 3233,
+                            "line": 62,
+                            "start": 3229
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Cotangent"
+                      ],
+                      "span": {
+                        "column": 17,
+                        "end": 3228,
+                        "line": 62,
+                        "start": 3219
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                },
+                {
+                  "name": "x",
+                  "span": {
+                    "column": 34,
+                    "end": 3255,
+                    "line": 62,
+                    "start": 3236
+                  },
+                  "ty": {
+                    "arguments": [
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Pt"
+                          ],
+                          "span": {
+                            "column": 44,
+                            "end": 3248,
+                            "line": 62,
+                            "start": 3246
+                          }
+                        }
+                      },
+                      {
+                        "kind": "name",
+                        "reference": {
+                          "path": [
+                            "Line"
+                          ],
+                          "span": {
+                            "column": 48,
+                            "end": 3254,
+                            "line": 62,
+                            "start": 3250
+                          }
+                        }
+                      }
+                    ],
+                    "family": {
+                      "path": [
+                        "Smooth"
+                      ],
+                      "span": {
+                        "column": 37,
+                        "end": 3245,
+                        "line": 62,
+                        "start": 3239
+                      }
+                    },
+                    "kind": "indexed_apply"
+                  }
+                },
+                {
+                  "name": "n",
+                  "span": {
+                    "column": 55,
+                    "end": 3263,
+                    "line": 62,
+                    "start": 3257
+                  },
+                  "ty": {
+                    "kind": "named",
+                    "name": "Int"
+                  }
+                }
+              ],
+              "public": false,
+              "return_type": {
+                "kind": "named",
+                "name": "Bool"
+              },
+              "span": {
+                "column": 1,
+                "end": 3361,
+                "line": 62,
+                "start": 3203
+              }
+            },
+            {
+              "body": {
+                "result": {
+                  "condition": {
+                    "kind": "binary",
+                    "left": {
+                      "kind": "variable",
+                      "name": "failures",
+                      "span": {
+                        "column": 8,
+                        "end": 4387,
+                        "line": 84,
+                        "start": 4379
+                      }
+                    },
+                    "op": "==",
+                    "right": {
+                      "kind": "integer",
+                      "span": {
+                        "column": 20,
+                        "end": 4392,
+                        "line": 84,
+                        "start": 4391
+                      },
+                      "value": "0"
+                    },
+                    "span": {
+                      "column": 8,
+                      "end": 4392,
+                      "line": 84,
+                      "start": 4379
+                    }
+                  },
+                  "else_branch": {
+                    "result": {
+                      "kind": "integer",
+                      "span": {
+                        "column": 35,
+                        "end": 4407,
+                        "line": 84,
+                        "start": 4406
+                      },
+                      "value": "1"
+                    },
+                    "span": {
+                      "column": 33,
+                      "end": 4409,
+                      "line": 84,
+                      "start": 4404
+                    },
+                    "statements": []
+                  },
+                  "kind": "if",
+                  "span": {
+                    "column": 5,
+                    "end": 4409,
+                    "line": 84,
+                    "start": 4376
+                  },
+                  "then_branch": {
+                    "result": {
+                      "kind": "integer",
+                      "span": {
+                        "column": 24,
+                        "end": 4396,
+                        "line": 84,
+                        "start": 4395
+                      },
+                      "value": "0"
+                    },
+                    "span": {
+                      "column": 22,
+                      "end": 4398,
+                      "line": 84,
+                      "start": 4393
+                    },
+                    "statements": []
+                  }
+                },
+                "span": {
+                  "column": 18,
+                  "end": 4411,
+                  "line": 66,
+                  "start": 3380
+                },
+                "statements": [
+                  {
+                    "annotation": {
+                      "arguments": [
+                        {
+                          "kind": "name",
+                          "reference": {
+                            "path": [
+                              "Pt"
+                            ],
+                            "span": {
+                              "column": 19,
+                              "end": 3402,
+                              "line": 67,
+                              "start": 3400
+                            }
+                          }
+                        },
+                        {
+                          "kind": "name",
+                          "reference": {
+                            "path": [
+                              "Line"
+                            ],
+                            "span": {
+                              "column": 23,
+                              "end": 3408,
+                              "line": 67,
+                              "start": 3404
+                            }
+                          }
+                        }
+                      ],
+                      "family": {
+                        "path": [
+                          "Smooth"
+                        ],
+                        "span": {
+                          "column": 12,
+                          "end": 3399,
+                          "line": 67,
+                          "start": 3393
+                        }
+                      },
+                      "kind": "indexed_apply"
+                    },
+                    "kind": "let",
+                    "name": "x",
+                    "span": {
+                      "column": 5,
+                      "end": 3423,
+                      "line": 67,
+                      "start": 3386
+                    },
+                    "value": {
+                      "args": [
+                        {
+                          "kind": "integer",
+                          "span": {
+                            "column": 39,
+                            "end": 3421,
+                            "line": 67,
+                            "start": 3420
+                          },
+                          "value": "3"
+                        }
+                      ],
+                      "callee": "line_at",
+                      "kind": "call",
+                      "span": {
+                        "column": 31,
+                        "end": 3422,
+                        "line": 67,
+                        "start": 3412
+                      }
+                    }
+                  },
+                  {
+                    "annotation": {
+                      "arguments": [
+                        {
+                          "kind": "name",
+                          "reference": {
+                            "path": [
+                              "Line"
+                            ],
+                            "span": {
+                              "column": 25,
+                              "end": 3490,
+                              "line": 69,
+                              "start": 3486
+                            }
+                          }
+                        }
+                      ],
+                      "family": {
+                        "path": [
+                          "Cotangent"
+                        ],
+                        "span": {
+                          "column": 15,
+                          "end": 3485,
+                          "line": 69,
+                          "start": 3476
+                        }
+                      },
+                      "kind": "indexed_apply"
+                    },
+                    "kind": "let",
+                    "name": "seed",
+                    "span": {
+                      "column": 5,
+                      "end": 3516,
+                      "line": 69,
+                      "start": 3466
+                    },
+                    "value": {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "kind": "integer",
+                              "span": {
+                                "column": 47,
+                                "end": 3510,
+                                "line": 69,
+                                "start": 3508
+                              },
+                              "value": "18"
+                            }
+                          ],
+                          "callee": "line_at",
+                          "kind": "call",
+                          "span": {
+                            "column": 39,
+                            "end": 3511,
+                            "line": 69,
+                            "start": 3500
+                          }
+                        },
+                        {
+                          "kind": "integer",
+                          "span": {
+                            "column": 52,
+                            "end": 3514,
+                            "line": 69,
+                            "start": 3513
+                          },
+                          "value": "1"
+                        }
+                      ],
+                      "callee": "dline",
+                      "kind": "call",
+                      "span": {
+                        "column": 33,
+                        "end": 3515,
+                        "line": 69,
+                        "start": 3494
+                      }
+                    }
+                  },
+                  {
+                    "annotation": {
+                      "arguments": [
+                        {
+                          "kind": "name",
+                          "reference": {
+                            "path": [
+                              "Line"
+                            ],
+                            "span": {
+                              "column": 26,
+                              "end": 3546,
+                              "line": 70,
+                              "start": 3542
+                            }
+                          }
+                        }
+                      ],
+                      "family": {
+                        "path": [
+                          "Cotangent"
+                        ],
+                        "span": {
+                          "column": 16,
+                          "end": 3541,
+                          "line": 70,
+                          "start": 3532
+                        }
+                      },
+                      "kind": "indexed_apply"
+                    },
+                    "kind": "let",
+                    "name": "outer",
+                    "span": {
+                      "column": 5,
+                      "end": 3573,
+                      "line": 70,
+                      "start": 3521
+                    },
+                    "value": {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "kind": "integer",
+                              "span": {
+                                "column": 48,
+                                "end": 3567,
+                                "line": 70,
+                                "start": 3564
+                              },
+                              "value": "324"
+                            }
+                          ],
+                          "callee": "line_at",
+                          "kind": "call",
+                          "span": {
+                            "column": 40,
+                            "end": 3568,
+                            "line": 70,
+                            "start": 3556
+                          }
+                        },
+                        {
+                          "kind": "integer",
+                          "span": {
+                            "column": 54,
+                            "end": 3571,
+                            "line": 70,
+                            "start": 3570
+                          },
+                          "value": "1"
+                        }
+                      ],
+                      "callee": "dline",
+                      "kind": "call",
+                      "span": {
+                        "column": 34,
+                        "end": 3572,
+                        "line": 70,
+                        "start": 3550
+                      }
+                    }
+                  },
+                  {
+                    "annotation": null,
+                    "kind": "let",
+                    "name": "failures",
+                    "span": {
+                      "column": 5,
+                      "end": 4371,
+                      "line": 71,
+                      "start": 3578
+                    },
+                    "value": {
+                      "kind": "binary",
+                      "left": {
+                        "kind": "binary",
+                        "left": {
+                          "kind": "binary",
+                          "left": {
+                            "kind": "binary",
+                            "left": {
+                              "kind": "binary",
+                              "left": {
+                                "kind": "binary",
+                                "left": {
+                                  "kind": "binary",
+                                  "left": {
+                                    "kind": "binary",
+                                    "left": {
+                                      "kind": "binary",
+                                      "left": {
+                                        "kind": "binary",
+                                        "left": {
+                                          "args": [
+                                            {
+                                              "args": [
+                                                {
+                                                  "args": [
+                                                    {
+                                                      "kind": "boolean",
+                                                      "span": {
+                                                        "column": 41,
+                                                        "end": 3618,
+                                                        "line": 71,
+                                                        "start": 3614
+                                                      },
+                                                      "value": true
+                                                    },
+                                                    {
+                                                      "kind": "variable",
+                                                      "name": "x",
+                                                      "span": {
+                                                        "column": 47,
+                                                        "end": 3621,
+                                                        "line": 71,
+                                                        "start": 3620
+                                                      }
+                                                    },
+                                                    {
+                                                      "kind": "variable",
+                                                      "name": "seed",
+                                                      "span": {
+                                                        "column": 50,
+                                                        "end": 3627,
+                                                        "line": 71,
+                                                        "start": 3623
+                                                      }
+                                                    }
+                                                  ],
+                                                  "callee": "chosen",
+                                                  "kind": "call",
+                                                  "span": {
+                                                    "column": 34,
+                                                    "end": 3628,
+                                                    "line": 71,
+                                                    "start": 3607
+                                                  }
+                                                },
+                                                {
+                                                  "kind": "variable",
+                                                  "name": "x",
+                                                  "span": {
+                                                    "column": 57,
+                                                    "end": 3631,
+                                                    "line": 71,
+                                                    "start": 3630
+                                                  }
+                                                },
+                                                {
+                                                  "kind": "integer",
+                                                  "span": {
+                                                    "column": 60,
+                                                    "end": 3635,
+                                                    "line": 71,
+                                                    "start": 3633
+                                                  },
+                                                  "value": "12"
+                                                }
+                                              ],
+                                              "callee": "reads",
+                                              "kind": "call",
+                                              "span": {
+                                                "column": 28,
+                                                "end": 3636,
+                                                "line": 71,
+                                                "start": 3601
+                                              }
+                                            },
+                                            {
+                                              "kind": "integer",
+                                              "span": {
+                                                "column": 65,
+                                                "end": 3639,
+                                                "line": 71,
+                                                "start": 3638
+                                              },
+                                              "value": "1"
+                                            }
+                                          ],
+                                          "callee": "verdict",
+                                          "kind": "call",
+                                          "span": {
+                                            "column": 20,
+                                            "end": 3640,
+                                            "line": 71,
+                                            "start": 3593
+                                          }
+                                        },
+                                        "op": "+",
+                                        "right": {
+                                          "args": [
+                                            {
+                                              "args": [
+                                                {
+                                                  "args": [
+                                                    {
+                                                      "kind": "boolean",
+                                                      "span": {
+                                                        "column": 31,
+                                                        "end": 3676,
+                                                        "line": 72,
+                                                        "start": 3671
+                                                      },
+                                                      "value": false
+                                                    },
+                                                    {
+                                                      "kind": "variable",
+                                                      "name": "x",
+                                                      "span": {
+                                                        "column": 38,
+                                                        "end": 3679,
+                                                        "line": 72,
+                                                        "start": 3678
+                                                      }
+                                                    },
+                                                    {
+                                                      "kind": "variable",
+                                                      "name": "seed",
+                                                      "span": {
+                                                        "column": 41,
+                                                        "end": 3685,
+                                                        "line": 72,
+                                                        "start": 3681
+                                                      }
+                                                    }
+                                                  ],
+                                                  "callee": "chosen",
+                                                  "kind": "call",
+                                                  "span": {
+                                                    "column": 24,
+                                                    "end": 3686,
+                                                    "line": 72,
+                                                    "start": 3664
+                                                  }
+                                                },
+                                                {
+                                                  "kind": "variable",
+                                                  "name": "x",
+                                                  "span": {
+                                                    "column": 48,
+                                                    "end": 3689,
+                                                    "line": 72,
+                                                    "start": 3688
+                                                  }
+                                                },
+                                                {
+                                                  "kind": "integer",
+                                                  "span": {
+                                                    "column": 51,
+                                                    "end": 3692,
+                                                    "line": 72,
+                                                    "start": 3691
+                                                  },
+                                                  "value": "6"
+                                                }
+                                              ],
+                                              "callee": "reads",
+                                              "kind": "call",
+                                              "span": {
+                                                "column": 18,
+                                                "end": 3693,
+                                                "line": 72,
+                                                "start": 3658
+                                              }
+                                            },
+                                            {
+                                              "kind": "integer",
+                                              "span": {
+                                                "column": 55,
+                                                "end": 3696,
+                                                "line": 72,
+                                                "start": 3695
+                                              },
+                                              "value": "2"
+                                            }
+                                          ],
+                                          "callee": "verdict",
+                                          "kind": "call",
+                                          "span": {
+                                            "column": 10,
+                                            "end": 3697,
+                                            "line": 72,
+                                            "start": 3650
+                                          }
+                                        },
+                                        "span": {
+                                          "column": 20,
+                                          "end": 3697,
+                                          "line": 71,
+                                          "start": 3593
+                                        }
+                                      },
+                                      "op": "+",
+                                      "right": {
+                                        "args": [
+                                          {
+                                            "args": [
+                                              {
+                                                "args": [
+                                                  {
+                                                    "kind": "boolean",
+                                                    "span": {
+                                                      "column": 35,
+                                                      "end": 3736,
+                                                      "line": 73,
+                                                      "start": 3732
+                                                    },
+                                                    "value": true
+                                                  },
+                                                  {
+                                                    "kind": "variable",
+                                                    "name": "x",
+                                                    "span": {
+                                                      "column": 41,
+                                                      "end": 3739,
+                                                      "line": 73,
+                                                      "start": 3738
+                                                    }
+                                                  },
+                                                  {
+                                                    "kind": "variable",
+                                                    "name": "seed",
+                                                    "span": {
+                                                      "column": 44,
+                                                      "end": 3745,
+                                                      "line": 73,
+                                                      "start": 3741
+                                                    }
+                                                  }
+                                                ],
+                                                "callee": "recomputed",
+                                                "kind": "call",
+                                                "span": {
+                                                  "column": 24,
+                                                  "end": 3746,
+                                                  "line": 73,
+                                                  "start": 3721
+                                                }
+                                              },
+                                              {
+                                                "kind": "variable",
+                                                "name": "x",
+                                                "span": {
+                                                  "column": 51,
+                                                  "end": 3749,
+                                                  "line": 73,
+                                                  "start": 3748
+                                                }
+                                              },
+                                              {
+                                                "kind": "integer",
+                                                "span": {
+                                                  "column": 54,
+                                                  "end": 3753,
+                                                  "line": 73,
+                                                  "start": 3751
+                                                },
+                                                "value": "12"
+                                              }
+                                            ],
+                                            "callee": "reads",
+                                            "kind": "call",
+                                            "span": {
+                                              "column": 18,
+                                              "end": 3754,
+                                              "line": 73,
+                                              "start": 3715
+                                            }
+                                          },
+                                          {
+                                            "kind": "integer",
+                                            "span": {
+                                              "column": 59,
+                                              "end": 3757,
+                                              "line": 73,
+                                              "start": 3756
+                                            },
+                                            "value": "4"
+                                          }
+                                        ],
+                                        "callee": "verdict",
+                                        "kind": "call",
+                                        "span": {
+                                          "column": 10,
+                                          "end": 3758,
+                                          "line": 73,
+                                          "start": 3707
+                                        }
+                                      },
+                                      "span": {
+                                        "column": 20,
+                                        "end": 3758,
+                                        "line": 71,
+                                        "start": 3593
+                                      }
+                                    },
+                                    "op": "+",
+                                    "right": {
+                                      "args": [
+                                        {
+                                          "args": [
+                                            {
+                                              "args": [
+                                                {
+                                                  "kind": "boolean",
+                                                  "span": {
+                                                    "column": 35,
+                                                    "end": 3798,
+                                                    "line": 74,
+                                                    "start": 3793
+                                                  },
+                                                  "value": false
+                                                },
+                                                {
+                                                  "kind": "variable",
+                                                  "name": "x",
+                                                  "span": {
+                                                    "column": 42,
+                                                    "end": 3801,
+                                                    "line": 74,
+                                                    "start": 3800
+                                                  }
+                                                },
+                                                {
+                                                  "kind": "variable",
+                                                  "name": "seed",
+                                                  "span": {
+                                                    "column": 45,
+                                                    "end": 3807,
+                                                    "line": 74,
+                                                    "start": 3803
+                                                  }
+                                                }
+                                              ],
+                                              "callee": "recomputed",
+                                              "kind": "call",
+                                              "span": {
+                                                "column": 24,
+                                                "end": 3808,
+                                                "line": 74,
+                                                "start": 3782
+                                              }
+                                            },
+                                            {
+                                              "kind": "variable",
+                                              "name": "x",
+                                              "span": {
+                                                "column": 52,
+                                                "end": 3811,
+                                                "line": 74,
+                                                "start": 3810
+                                              }
+                                            },
+                                            {
+                                              "kind": "integer",
+                                              "span": {
+                                                "column": 55,
+                                                "end": 3814,
+                                                "line": 74,
+                                                "start": 3813
+                                              },
+                                              "value": "6"
+                                            }
+                                          ],
+                                          "callee": "reads",
+                                          "kind": "call",
+                                          "span": {
+                                            "column": 18,
+                                            "end": 3815,
+                                            "line": 74,
+                                            "start": 3776
+                                          }
+                                        },
+                                        {
+                                          "kind": "integer",
+                                          "span": {
+                                            "column": 59,
+                                            "end": 3818,
+                                            "line": 74,
+                                            "start": 3817
+                                          },
+                                          "value": "8"
+                                        }
+                                      ],
+                                      "callee": "verdict",
+                                      "kind": "call",
+                                      "span": {
+                                        "column": 10,
+                                        "end": 3819,
+                                        "line": 74,
+                                        "start": 3768
+                                      }
+                                    },
+                                    "span": {
+                                      "column": 20,
+                                      "end": 3819,
+                                      "line": 71,
+                                      "start": 3593
+                                    }
+                                  },
+                                  "op": "+",
+                                  "right": {
+                                    "args": [
+                                      {
+                                        "args": [
+                                          {
+                                            "args": [
+                                              {
+                                                "kind": "boolean",
+                                                "span": {
+                                                  "column": 32,
+                                                  "end": 3922,
+                                                  "line": 76,
+                                                  "start": 3918
+                                                },
+                                                "value": true
+                                              },
+                                              {
+                                                "kind": "variable",
+                                                "name": "x",
+                                                "span": {
+                                                  "column": 38,
+                                                  "end": 3925,
+                                                  "line": 76,
+                                                  "start": 3924
+                                                }
+                                              },
+                                              {
+                                                "kind": "variable",
+                                                "name": "outer",
+                                                "span": {
+                                                  "column": 41,
+                                                  "end": 3932,
+                                                  "line": 76,
+                                                  "start": 3927
+                                                }
+                                              }
+                                            ],
+                                            "callee": "squared",
+                                            "kind": "call",
+                                            "span": {
+                                              "column": 24,
+                                              "end": 3933,
+                                              "line": 76,
+                                              "start": 3910
+                                            }
+                                          },
+                                          {
+                                            "kind": "variable",
+                                            "name": "x",
+                                            "span": {
+                                              "column": 49,
+                                              "end": 3936,
+                                              "line": 76,
+                                              "start": 3935
+                                            }
+                                          },
+                                          {
+                                            "kind": "integer",
+                                            "span": {
+                                              "column": 52,
+                                              "end": 3941,
+                                              "line": 76,
+                                              "start": 3938
+                                            },
+                                            "value": "432"
+                                          }
+                                        ],
+                                        "callee": "reads",
+                                        "kind": "call",
+                                        "span": {
+                                          "column": 18,
+                                          "end": 3942,
+                                          "line": 76,
+                                          "start": 3904
+                                        }
+                                      },
+                                      {
+                                        "kind": "integer",
+                                        "span": {
+                                          "column": 58,
+                                          "end": 3946,
+                                          "line": 76,
+                                          "start": 3944
+                                        },
+                                        "value": "16"
+                                      }
+                                    ],
+                                    "callee": "verdict",
+                                    "kind": "call",
+                                    "span": {
+                                      "column": 10,
+                                      "end": 3947,
+                                      "line": 76,
+                                      "start": 3896
+                                    }
+                                  },
+                                  "span": {
+                                    "column": 20,
+                                    "end": 3947,
+                                    "line": 71,
+                                    "start": 3593
+                                  }
+                                },
+                                "op": "+",
+                                "right": {
+                                  "args": [
+                                    {
+                                      "args": [
+                                        {
+                                          "args": [
+                                            {
+                                              "kind": "boolean",
+                                              "span": {
+                                                "column": 32,
+                                                "end": 3984,
+                                                "line": 77,
+                                                "start": 3979
+                                              },
+                                              "value": false
+                                            },
+                                            {
+                                              "kind": "variable",
+                                              "name": "x",
+                                              "span": {
+                                                "column": 39,
+                                                "end": 3987,
+                                                "line": 77,
+                                                "start": 3986
+                                              }
+                                            },
+                                            {
+                                              "kind": "variable",
+                                              "name": "outer",
+                                              "span": {
+                                                "column": 42,
+                                                "end": 3994,
+                                                "line": 77,
+                                                "start": 3989
+                                              }
+                                            }
+                                          ],
+                                          "callee": "squared",
+                                          "kind": "call",
+                                          "span": {
+                                            "column": 24,
+                                            "end": 3995,
+                                            "line": 77,
+                                            "start": 3971
+                                          }
+                                        },
+                                        {
+                                          "kind": "variable",
+                                          "name": "x",
+                                          "span": {
+                                            "column": 50,
+                                            "end": 3998,
+                                            "line": 77,
+                                            "start": 3997
+                                          }
+                                        },
+                                        {
+                                          "kind": "integer",
+                                          "span": {
+                                            "column": 53,
+                                            "end": 4003,
+                                            "line": 77,
+                                            "start": 4000
+                                          },
+                                          "value": "216"
+                                        }
+                                      ],
+                                      "callee": "reads",
+                                      "kind": "call",
+                                      "span": {
+                                        "column": 18,
+                                        "end": 4004,
+                                        "line": 77,
+                                        "start": 3965
+                                      }
+                                    },
+                                    {
+                                      "kind": "integer",
+                                      "span": {
+                                        "column": 59,
+                                        "end": 4008,
+                                        "line": 77,
+                                        "start": 4006
+                                      },
+                                      "value": "32"
+                                    }
+                                  ],
+                                  "callee": "verdict",
+                                  "kind": "call",
+                                  "span": {
+                                    "column": 10,
+                                    "end": 4009,
+                                    "line": 77,
+                                    "start": 3957
+                                  }
+                                },
+                                "span": {
+                                  "column": 20,
+                                  "end": 4009,
+                                  "line": 71,
+                                  "start": 3593
+                                }
+                              },
+                              "op": "+",
+                              "right": {
+                                "args": [
+                                  {
+                                    "args": [
+                                      {
+                                        "args": [
+                                          {
+                                            "kind": "boolean",
+                                            "span": {
+                                              "column": 30,
+                                              "end": 4043,
+                                              "line": 78,
+                                              "start": 4039
+                                            },
+                                            "value": true
+                                          },
+                                          {
+                                            "kind": "variable",
+                                            "name": "x",
+                                            "span": {
+                                              "column": 36,
+                                              "end": 4046,
+                                              "line": 78,
+                                              "start": 4045
+                                            }
+                                          }
+                                        ],
+                                        "callee": "slope",
+                                        "kind": "call",
+                                        "span": {
+                                          "column": 24,
+                                          "end": 4047,
+                                          "line": 78,
+                                          "start": 4033
+                                        }
+                                      },
+                                      {
+                                        "kind": "variable",
+                                        "name": "x",
+                                        "span": {
+                                          "column": 40,
+                                          "end": 4050,
+                                          "line": 78,
+                                          "start": 4049
+                                        }
+                                      },
+                                      {
+                                        "kind": "integer",
+                                        "span": {
+                                          "column": 43,
+                                          "end": 4054,
+                                          "line": 78,
+                                          "start": 4052
+                                        },
+                                        "value": "12"
+                                      }
+                                    ],
+                                    "callee": "reads",
+                                    "kind": "call",
+                                    "span": {
+                                      "column": 18,
+                                      "end": 4055,
+                                      "line": 78,
+                                      "start": 4027
+                                    }
+                                  },
+                                  {
+                                    "kind": "integer",
+                                    "span": {
+                                      "column": 48,
+                                      "end": 4059,
+                                      "line": 78,
+                                      "start": 4057
+                                    },
+                                    "value": "64"
+                                  }
+                                ],
+                                "callee": "verdict",
+                                "kind": "call",
+                                "span": {
+                                  "column": 10,
+                                  "end": 4060,
+                                  "line": 78,
+                                  "start": 4019
+                                }
+                              },
+                              "span": {
+                                "column": 20,
+                                "end": 4060,
+                                "line": 71,
+                                "start": 3593
+                              }
+                            },
+                            "op": "+",
+                            "right": {
+                              "args": [
+                                {
+                                  "args": [
+                                    {
+                                      "args": [
+                                        {
+                                          "kind": "boolean",
+                                          "span": {
+                                            "column": 30,
+                                            "end": 4095,
+                                            "line": 79,
+                                            "start": 4090
+                                          },
+                                          "value": false
+                                        },
+                                        {
+                                          "kind": "variable",
+                                          "name": "x",
+                                          "span": {
+                                            "column": 37,
+                                            "end": 4098,
+                                            "line": 79,
+                                            "start": 4097
+                                          }
+                                        }
+                                      ],
+                                      "callee": "slope",
+                                      "kind": "call",
+                                      "span": {
+                                        "column": 24,
+                                        "end": 4099,
+                                        "line": 79,
+                                        "start": 4084
+                                      }
+                                    },
+                                    {
+                                      "kind": "variable",
+                                      "name": "x",
+                                      "span": {
+                                        "column": 41,
+                                        "end": 4102,
+                                        "line": 79,
+                                        "start": 4101
+                                      }
+                                    },
+                                    {
+                                      "kind": "integer",
+                                      "span": {
+                                        "column": 44,
+                                        "end": 4105,
+                                        "line": 79,
+                                        "start": 4104
+                                      },
+                                      "value": "6"
+                                    }
+                                  ],
+                                  "callee": "reads",
+                                  "kind": "call",
+                                  "span": {
+                                    "column": 18,
+                                    "end": 4106,
+                                    "line": 79,
+                                    "start": 4078
+                                  }
+                                },
+                                {
+                                  "kind": "integer",
+                                  "span": {
+                                    "column": 48,
+                                    "end": 4111,
+                                    "line": 79,
+                                    "start": 4108
+                                  },
+                                  "value": "128"
+                                }
+                              ],
+                              "callee": "verdict",
+                              "kind": "call",
+                              "span": {
+                                "column": 10,
+                                "end": 4112,
+                                "line": 79,
+                                "start": 4070
+                              }
+                            },
+                            "span": {
+                              "column": 20,
+                              "end": 4112,
+                              "line": 71,
+                              "start": 3593
+                            }
+                          },
+                          "op": "+",
+                          "right": {
+                            "args": [
+                              {
+                                "kind": "unary",
+                                "op": "!",
+                                "operand": {
+                                  "args": [
+                                    {
+                                      "args": [
+                                        {
+                                          "kind": "boolean",
+                                          "span": {
+                                            "column": 36,
+                                            "end": 4199,
+                                            "line": 81,
+                                            "start": 4195
+                                          },
+                                          "value": true
+                                        },
+                                        {
+                                          "kind": "variable",
+                                          "name": "x",
+                                          "span": {
+                                            "column": 42,
+                                            "end": 4202,
+                                            "line": 81,
+                                            "start": 4201
+                                          }
+                                        },
+                                        {
+                                          "args": [
+                                            {
+                                              "args": [
+                                                {
+                                                  "kind": "integer",
+                                                  "span": {
+                                                    "column": 59,
+                                                    "end": 4220,
+                                                    "line": 81,
+                                                    "start": 4218
+                                                  },
+                                                  "value": "17"
+                                                }
+                                              ],
+                                              "callee": "line_at",
+                                              "kind": "call",
+                                              "span": {
+                                                "column": 51,
+                                                "end": 4221,
+                                                "line": 81,
+                                                "start": 4210
+                                              }
+                                            },
+                                            {
+                                              "kind": "integer",
+                                              "span": {
+                                                "column": 64,
+                                                "end": 4224,
+                                                "line": 81,
+                                                "start": 4223
+                                              },
+                                              "value": "1"
+                                            }
+                                          ],
+                                          "callee": "dline",
+                                          "kind": "call",
+                                          "span": {
+                                            "column": 45,
+                                            "end": 4225,
+                                            "line": 81,
+                                            "start": 4204
+                                          }
+                                        }
+                                      ],
+                                      "callee": "chosen",
+                                      "kind": "call",
+                                      "span": {
+                                        "column": 29,
+                                        "end": 4226,
+                                        "line": 81,
+                                        "start": 4188
+                                      }
+                                    },
+                                    {
+                                      "kind": "variable",
+                                      "name": "x",
+                                      "span": {
+                                        "column": 69,
+                                        "end": 4229,
+                                        "line": 81,
+                                        "start": 4228
+                                      }
+                                    }
+                                  ],
+                                  "callee": "lies_over",
+                                  "kind": "call",
+                                  "span": {
+                                    "column": 19,
+                                    "end": 4230,
+                                    "line": 81,
+                                    "start": 4178
+                                  }
+                                },
+                                "span": {
+                                  "column": 18,
+                                  "end": 4230,
+                                  "line": 81,
+                                  "start": 4177
+                                }
+                              },
+                              {
+                                "kind": "integer",
+                                "span": {
+                                  "column": 73,
+                                  "end": 4235,
+                                  "line": 81,
+                                  "start": 4232
+                                },
+                                "value": "256"
+                              }
+                            ],
+                            "callee": "verdict",
+                            "kind": "call",
+                            "span": {
+                              "column": 10,
+                              "end": 4236,
+                              "line": 81,
+                              "start": 4169
+                            }
+                          },
+                          "span": {
+                            "column": 20,
+                            "end": 4236,
+                            "line": 71,
+                            "start": 3593
+                          }
+                        },
+                        "op": "+",
+                        "right": {
+                          "args": [
+                            {
+                              "kind": "unary",
+                              "op": "!",
+                              "operand": {
+                                "args": [
+                                  {
+                                    "args": [
+                                      {
+                                        "kind": "boolean",
+                                        "span": {
+                                          "column": 36,
+                                          "end": 4277,
+                                          "line": 82,
+                                          "start": 4272
+                                        },
+                                        "value": false
+                                      },
+                                      {
+                                        "kind": "variable",
+                                        "name": "x",
+                                        "span": {
+                                          "column": 43,
+                                          "end": 4280,
+                                          "line": 82,
+                                          "start": 4279
+                                        }
+                                      },
+                                      {
+                                        "args": [
+                                          {
+                                            "args": [
+                                              {
+                                                "kind": "integer",
+                                                "span": {
+                                                  "column": 60,
+                                                  "end": 4298,
+                                                  "line": 82,
+                                                  "start": 4296
+                                                },
+                                                "value": "17"
+                                              }
+                                            ],
+                                            "callee": "line_at",
+                                            "kind": "call",
+                                            "span": {
+                                              "column": 52,
+                                              "end": 4299,
+                                              "line": 82,
+                                              "start": 4288
+                                            }
+                                          },
+                                          {
+                                            "kind": "integer",
+                                            "span": {
+                                              "column": 65,
+                                              "end": 4302,
+                                              "line": 82,
+                                              "start": 4301
+                                            },
+                                            "value": "1"
+                                          }
+                                        ],
+                                        "callee": "dline",
+                                        "kind": "call",
+                                        "span": {
+                                          "column": 46,
+                                          "end": 4303,
+                                          "line": 82,
+                                          "start": 4282
+                                        }
+                                      }
+                                    ],
+                                    "callee": "chosen",
+                                    "kind": "call",
+                                    "span": {
+                                      "column": 29,
+                                      "end": 4304,
+                                      "line": 82,
+                                      "start": 4265
+                                    }
+                                  },
+                                  {
+                                    "kind": "variable",
+                                    "name": "x",
+                                    "span": {
+                                      "column": 70,
+                                      "end": 4307,
+                                      "line": 82,
+                                      "start": 4306
+                                    }
+                                  }
+                                ],
+                                "callee": "lies_over",
+                                "kind": "call",
+                                "span": {
+                                  "column": 19,
+                                  "end": 4308,
+                                  "line": 82,
+                                  "start": 4255
+                                }
+                              },
+                              "span": {
+                                "column": 18,
+                                "end": 4308,
+                                "line": 82,
+                                "start": 4254
+                              }
+                            },
+                            {
+                              "kind": "integer",
+                              "span": {
+                                "column": 74,
+                                "end": 4313,
+                                "line": 82,
+                                "start": 4310
+                              },
+                              "value": "512"
+                            }
+                          ],
+                          "callee": "verdict",
+                          "kind": "call",
+                          "span": {
+                            "column": 10,
+                            "end": 4314,
+                            "line": 82,
+                            "start": 4246
+                          }
+                        },
+                        "span": {
+                          "column": 20,
+                          "end": 4314,
+                          "line": 71,
+                          "start": 3593
+                        }
+                      },
+                      "op": "+",
+                      "right": {
+                        "args": [
+                          {
+                            "args": [
+                              {
+                                "args": [
+                                  {
+                                    "kind": "variable",
+                                    "name": "x",
+                                    "span": {
+                                      "column": 33,
+                                      "end": 4348,
+                                      "line": 83,
+                                      "start": 4347
+                                    }
+                                  },
+                                  {
+                                    "kind": "variable",
+                                    "name": "seed",
+                                    "span": {
+                                      "column": 36,
+                                      "end": 4354,
+                                      "line": 83,
+                                      "start": 4350
+                                    }
+                                  }
+                                ],
+                                "callee": "stepwise",
+                                "kind": "call",
+                                "span": {
+                                  "column": 24,
+                                  "end": 4355,
+                                  "line": 83,
+                                  "start": 4338
+                                }
+                              },
+                              {
+                                "kind": "variable",
+                                "name": "x",
+                                "span": {
+                                  "column": 43,
+                                  "end": 4358,
+                                  "line": 83,
+                                  "start": 4357
+                                }
+                              },
+                              {
+                                "kind": "integer",
+                                "span": {
+                                  "column": 46,
+                                  "end": 4362,
+                                  "line": 83,
+                                  "start": 4360
+                                },
+                                "value": "12"
+                              }
+                            ],
+                            "callee": "reads",
+                            "kind": "call",
+                            "span": {
+                              "column": 18,
+                              "end": 4363,
+                              "line": 83,
+                              "start": 4332
+                            }
+                          },
+                          {
+                            "kind": "integer",
+                            "span": {
+                              "column": 51,
+                              "end": 4369,
+                              "line": 83,
+                              "start": 4365
+                            },
+                            "value": "1024"
+                          }
+                        ],
+                        "callee": "verdict",
+                        "kind": "call",
+                        "span": {
+                          "column": 10,
+                          "end": 4370,
+                          "line": 83,
+                          "start": 4324
+                        }
+                      },
+                      "span": {
+                        "column": 20,
+                        "end": 4370,
+                        "line": 71,
+                        "start": 3593
+                      }
+                    }
+                  }
+                ]
+              },
+              "name": "main",
+              "params": [],
+              "public": false,
+              "return_type": {
+                "kind": "named",
+                "name": "Int"
+              },
+              "span": {
+                "column": 1,
+                "end": 4411,
+                "line": 66,
+                "start": 3363
+              }
+            }
+          ],
+          "generics": [],
+          "imports": [],
+          "indexed_declarations": [
+            {
+              "kind": "marker",
+              "name": "CInfReal",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 565,
+                "line": 7,
+                "start": 541
+              }
+            },
+            {
+              "capabilities": [],
+              "kind": "implementation",
+              "marker": {
+                "path": [
+                  "CInfReal"
+                ],
+                "span": {
+                  "column": 32,
+                  "end": 605,
+                  "line": 8,
+                  "start": 597
+                }
+              },
+              "name": "SmoothR",
+              "public": false,
+              "representation": "smooth_affine",
+              "span": {
+                "column": 1,
+                "end": 637,
+                "line": 8,
+                "start": 566
+              }
+            },
+            {
+              "domain": [
+                {
+                  "path": [
+                    "SmoothR"
+                  ],
+                  "span": {
+                    "column": 55,
+                    "end": 699,
+                    "line": 9,
+                    "start": 692
+                  }
+                }
+              ],
+              "kind": "classification",
+              "name": "CInfAffine",
+              "parents": [],
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 704,
+                "line": 9,
+                "start": 638
+              }
+            },
+            {
+              "constraints": [
+                {
+                  "kind": "canonical",
+                  "object": 0
+                },
+                {
+                  "kind": "canonical",
+                  "object": 1
+                }
+              ],
+              "kind": "family",
+              "name": "Smooth",
+              "parameters": [
+                {
+                  "domain": {
+                    "path": [
+                      "CInfAffine"
+                    ],
+                    "span": {
+                      "column": 30,
+                      "end": 744,
+                      "line": 10,
+                      "start": 734
+                    }
+                  },
+                  "kind": "object"
+                },
+                {
+                  "domain": {
+                    "path": [
+                      "CInfAffine"
+                    ],
+                    "span": {
+                      "column": 50,
+                      "end": 764,
+                      "line": 10,
+                      "start": 754
+                    }
+                  },
+                  "kind": "object"
+                }
+              ],
+              "public": false,
+              "representation": "smooth",
+              "span": {
+                "column": 1,
+                "end": 820,
+                "line": 10,
+                "start": 705
+              }
+            },
+            {
+              "constraints": [
+                {
+                  "kind": "canonical",
+                  "object": 0
+                }
+              ],
+              "kind": "family",
+              "name": "Cotangent",
+              "parameters": [
+                {
+                  "domain": {
+                    "path": [
+                      "CInfAffine"
+                    ],
+                    "span": {
+                      "column": 33,
+                      "end": 863,
+                      "line": 12,
+                      "start": 853
+                    }
+                  },
+                  "kind": "object"
+                }
+              ],
+              "public": false,
+              "representation": "cotangent",
+              "span": {
+                "column": 1,
+                "end": 904,
+                "line": 12,
+                "start": 821
+              }
+            },
+            {
+              "coordinates": [],
+              "dimension": "0",
+              "implementation": {
+                "path": [
+                  "SmoothR"
+                ],
+                "span": {
+                  "column": 19,
+                  "end": 930,
+                  "line": 13,
+                  "start": 923
+                }
+              },
+              "kind": "smooth_affine",
+              "name": "Pt",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 946,
+                "line": 13,
+                "start": 905
+              }
+            },
+            {
+              "coordinates": [
+                "t"
+              ],
+              "dimension": "1",
+              "implementation": {
+                "path": [
+                  "SmoothR"
+                ],
+                "span": {
+                  "column": 21,
+                  "end": 974,
+                  "line": 14,
+                  "start": 967
+                }
+              },
+              "kind": "smooth_affine",
+              "name": "Line",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 991,
+                "line": 14,
+                "start": 947
+              }
+            },
+            {
+              "coordinates": [
+                "x",
+                "y"
+              ],
+              "dimension": "2",
+              "implementation": {
+                "path": [
+                  "SmoothR"
+                ],
+                "span": {
+                  "column": 22,
+                  "end": 1020,
+                  "line": 15,
+                  "start": 1013
+                }
+              },
+              "kind": "smooth_affine",
+              "name": "Plane",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1040,
+                "line": 15,
+                "start": 992
+              }
+            },
+            {
+              "coordinates": [
+                "s"
+              ],
+              "dimension": "1",
+              "implementation": {
+                "path": [
+                  "SmoothR"
+                ],
+                "span": {
+                  "column": 21,
+                  "end": 1207,
+                  "line": 18,
+                  "start": 1200
+                }
+              },
+              "kind": "smooth_affine",
+              "name": "Time",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1224,
+                "line": 18,
+                "start": 1180
+              }
+            },
+            {
+              "binding": {
+                "family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 44,
+                    "end": 1274,
+                    "line": 19,
+                    "start": 1268
+                  }
+                },
+                "op": "smooth_compose"
+              },
+              "kind": "primitive",
+              "name": "compose",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1276,
+                "line": 19,
+                "start": 1225
+              }
+            },
+            {
+              "binding": {
+                "family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 46,
+                    "end": 1328,
+                    "line": 20,
+                    "start": 1322
+                  }
+                },
+                "object": {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 54,
+                    "end": 1334,
+                    "line": 20,
+                    "start": 1330
+                  }
+                },
+                "op": "smooth_int_point",
+                "point": {
+                  "path": [
+                    "Pt"
+                  ],
+                  "span": {
+                    "column": 60,
+                    "end": 1338,
+                    "line": 20,
+                    "start": 1336
+                  }
+                }
+              },
+              "kind": "primitive",
+              "name": "line_at",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1340,
+                "line": 20,
+                "start": 1277
+              }
+            },
+            {
+              "binding": {
+                "cotangent": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 57,
+                    "end": 1406,
+                    "line": 21,
+                    "start": 1397
+                  }
+                },
+                "map_family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 49,
+                    "end": 1395,
+                    "line": 21,
+                    "start": 1389
+                  }
+                },
+                "mode": "saved",
+                "op": "cotangent_pullback"
+              },
+              "kind": "primitive",
+              "name": "pullback",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1415,
+                "line": 21,
+                "start": 1341
+              }
+            },
+            {
+              "binding": {
+                "cotangent": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 68,
+                    "end": 1492,
+                    "line": 22,
+                    "start": 1483
+                  }
+                },
+                "map_family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 60,
+                    "end": 1481,
+                    "line": 22,
+                    "start": 1475
+                  }
+                },
+                "mode": "recomputed",
+                "op": "cotangent_pullback"
+              },
+              "kind": "primitive",
+              "name": "pullback_recomputed",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1506,
+                "line": 22,
+                "start": 1416
+              }
+            },
+            {
+              "binding": {
+                "cotangent": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 55,
+                    "end": 1570,
+                    "line": 23,
+                    "start": 1561
+                  }
+                },
+                "line": {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 66,
+                    "end": 1576,
+                    "line": 23,
+                    "start": 1572
+                  }
+                },
+                "map_family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 47,
+                    "end": 1559,
+                    "line": 23,
+                    "start": 1553
+                  }
+                },
+                "op": "differential"
+              },
+              "kind": "primitive",
+              "name": "differential",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1578,
+                "line": 23,
+                "start": 1507
+              }
+            },
+            {
+              "binding": {
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 40,
+                    "end": 1627,
+                    "line": 24,
+                    "start": 1618
+                  }
+                },
+                "map_family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 51,
+                    "end": 1635,
+                    "line": 24,
+                    "start": 1629
+                  }
+                },
+                "op": "fiber_at"
+              },
+              "kind": "primitive",
+              "name": "lies_over",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1637,
+                "line": 24,
+                "start": 1579
+              }
+            },
+            {
+              "binding": {
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 40,
+                    "end": 1686,
+                    "line": 25,
+                    "start": 1677
+                  }
+                },
+                "map_family": {
+                  "path": [
+                    "Smooth"
+                  ],
+                  "span": {
+                    "column": 51,
+                    "end": 1694,
+                    "line": 25,
+                    "start": 1688
+                  }
+                },
+                "object": {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 59,
+                    "end": 1700,
+                    "line": 25,
+                    "start": 1696
+                  }
+                },
+                "op": "fiber_vector"
+              },
+              "kind": "primitive",
+              "name": "dline",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1702,
+                "line": 25,
+                "start": 1638
+              }
+            },
+            {
+              "binding": {
+                "coordinate": "t",
+                "family": {
+                  "path": [
+                    "Cotangent"
+                  ],
+                  "span": {
+                    "column": 40,
+                    "end": 1751,
+                    "line": 26,
+                    "start": 1742
+                  }
+                },
+                "object": {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 51,
+                    "end": 1757,
+                    "line": 26,
+                    "start": 1753
+                  }
+                },
+                "op": "fiber_component"
+              },
+              "kind": "primitive",
+              "name": "dt",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1762,
+                "line": 26,
+                "start": 1703
+              }
+            },
+            {
+              "definition": {
+                "images": [
+                  {
+                    "image": {
+                      "name": "t",
+                      "op": "coordinate"
+                    },
+                    "name": "x"
+                  },
+                  {
+                    "image": {
+                      "base": {
+                        "name": "t",
+                        "op": "coordinate"
+                      },
+                      "exponent": "2",
+                      "op": "pow"
+                    },
+                    "name": "y"
+                  }
+                ],
+                "kind": "pullback"
+              },
+              "family": {
+                "path": [
+                  "Smooth"
+                ],
+                "span": {
+                  "column": 21,
+                  "end": 1790,
+                  "line": 28,
+                  "start": 1784
+                }
+              },
+              "indices": [
+                {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 28,
+                    "end": 1795,
+                    "line": 28,
+                    "start": 1791
+                  }
+                },
+                {
+                  "path": [
+                    "Plane"
+                  ],
+                  "span": {
+                    "column": 34,
+                    "end": 1802,
+                    "line": 28,
+                    "start": 1797
+                  }
+                }
+              ],
+              "kind": "morphism",
+              "name": "f",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1833,
+                "line": 28,
+                "start": 1764
+              }
+            },
+            {
+              "definition": {
+                "images": [
+                  {
+                    "image": {
+                      "op": "sum",
+                      "terms": [
+                        {
+                          "base": {
+                            "name": "x",
+                            "op": "coordinate"
+                          },
+                          "exponent": "2",
+                          "op": "pow"
+                        },
+                        {
+                          "name": "y",
+                          "op": "coordinate"
+                        }
+                      ]
+                    },
+                    "name": "t"
+                  }
+                ],
+                "kind": "pullback"
+              },
+              "family": {
+                "path": [
+                  "Smooth"
+                ],
+                "span": {
+                  "column": 21,
+                  "end": 1860,
+                  "line": 29,
+                  "start": 1854
+                }
+              },
+              "indices": [
+                {
+                  "path": [
+                    "Plane"
+                  ],
+                  "span": {
+                    "column": 28,
+                    "end": 1866,
+                    "line": 29,
+                    "start": 1861
+                  }
+                },
+                {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 35,
+                    "end": 1872,
+                    "line": 29,
+                    "start": 1868
+                  }
+                }
+              ],
+              "kind": "morphism",
+              "name": "g",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1899,
+                "line": 29,
+                "start": 1834
+              }
+            },
+            {
+              "definition": {
+                "images": [
+                  {
+                    "image": {
+                      "factors": [
+                        {
+                          "op": "natural",
+                          "value": "6"
+                        },
+                        {
+                          "name": "t",
+                          "op": "coordinate"
+                        }
+                      ],
+                      "op": "product"
+                    },
+                    "name": "t"
+                  }
+                ],
+                "kind": "pullback"
+              },
+              "family": {
+                "path": [
+                  "Smooth"
+                ],
+                "span": {
+                  "column": 21,
+                  "end": 1926,
+                  "line": 30,
+                  "start": 1920
+                }
+              },
+              "indices": [
+                {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 28,
+                    "end": 1931,
+                    "line": 30,
+                    "start": 1927
+                  }
+                },
+                {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 34,
+                    "end": 1937,
+                    "line": 30,
+                    "start": 1933
+                  }
+                }
+              ],
+              "kind": "morphism",
+              "name": "h",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 1960,
+                "line": 30,
+                "start": 1900
+              }
+            },
+            {
+              "definition": {
+                "images": [
+                  {
+                    "image": {
+                      "base": {
+                        "name": "t",
+                        "op": "coordinate"
+                      },
+                      "exponent": "2",
+                      "op": "pow"
+                    },
+                    "name": "t"
+                  }
+                ],
+                "kind": "pullback"
+              },
+              "family": {
+                "path": [
+                  "Smooth"
+                ],
+                "span": {
+                  "column": 22,
+                  "end": 1988,
+                  "line": 31,
+                  "start": 1982
+                }
+              },
+              "indices": [
+                {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 29,
+                    "end": 1993,
+                    "line": 31,
+                    "start": 1989
+                  }
+                },
+                {
+                  "path": [
+                    "Line"
+                  ],
+                  "span": {
+                    "column": 35,
+                    "end": 1999,
+                    "line": 31,
+                    "start": 1995
+                  }
+                }
+              ],
+              "kind": "morphism",
+              "name": "sq",
+              "public": false,
+              "span": {
+                "column": 1,
+                "end": 2022,
+                "line": 31,
+                "start": 1961
+              }
+            }
+          ],
+          "methods": [],
+          "path": [],
+          "public": true,
+          "span": {
+            "column": 1,
+            "end": 548,
+            "line": 7,
+            "start": 541
+          }
+        }
+      ],
+      "name": "reverse_midir",
+      "source": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+      "version": "0.1.0"
+    }
+  ],
+  "root": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+  "root_source": {
+    "files": [
+      {
+        "offset": 0,
+        "path": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+        "text": "[package]\nedition = \"2026\"\nname = \"reverse_midir\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n"
+      },
+      {
+        "offset": 88,
+        "path": "/vastitas/tests/emit_corpus/reverse-midir/main.vast"
+      }
+    ],
+    "offset": 88,
+    "text": "// MidIR keeps the pullback of each compiled reverse site (#750). Every site of\n// this program compiles to a generated backward function: two declared maps,\n// a map that a branch chooses, both residual policies and a differential.\n// The optimization phase links each site to its generated function\n// (VastitasAlgebraTest.ReverseMidIRRegression). `main` observes nothing: its\n// exit status is 0 only when every pullback reads its expected covector.\nindexed marker CInfReal;\nindexed implementation SmoothR(CInfReal, smooth_affine) capabilities();\nindexed classification CInfAffine { parents(); domain(SmoothR); };\nindexed family Smooth(object(CInfAffine), object(CInfAffine))\n    = smooth constraints(canonical(0), canonical(1));\nindexed family Cotangent(object(CInfAffine)) = cotangent constraints(canonical(0));\nindexed affine Pt(SmoothR) = Affine(0)[];\nindexed affine Line(SmoothR) = Affine(1)[t];\nindexed affine Plane(SmoothR) = Affine(2)[x, y];\n// A line that no function uses: it has the dimension of Line and no other\n// relation to it (VastitasAlgebraTest.ReverseMidIRRegression).\nindexed affine Time(SmoothR) = Affine(1)[s];\nindexed primitive compose = smooth_compose(Smooth);\nindexed primitive line_at = smooth_int_point(Smooth, Line, Pt);\nindexed primitive pullback = cotangent_pullback(Smooth, Cotangent, saved);\nindexed primitive pullback_recomputed = cotangent_pullback(Smooth, Cotangent, recomputed);\nindexed primitive differential = differential(Smooth, Cotangent, Line);\nindexed primitive lies_over = fiber_at(Cotangent, Smooth);\nindexed primitive dline = fiber_vector(Cotangent, Smooth, Line);\nindexed primitive dt = fiber_component(Cotangent, Line, t);\n\nindexed morphism f: Smooth<Line, Plane> = pullback(x -> t, y -> t^2);\nindexed morphism g: Smooth<Plane, Line> = pullback(t -> x^2 + y);\nindexed morphism h: Smooth<Line, Line> = pullback(t -> 6*t);\nindexed morphism sq: Smooth<Line, Line> = pullback(t -> t^2);\n\n// Two declared maps: each step is pulled back by its Jacobian table.\nfn stepwise(x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {\n    pullback(compose(g(), f()), x, seed)\n}\n\n// The map is bound by a `let` whose definition is a branch.\nfn chosen(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {\n    let m: Smooth<Line, Line> = if c { compose(g(), f()) } else { h() };\n    pullback(m, x, seed)\n}\n\n// The branch is the map operand of a recomputing pullback.\nfn recomputed(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {\n    pullback_recomputed(if c { compose(g(), f()) } else { h() }, x, seed)\n}\n\n// sq after the chosen map: a declared step after a chosen one.\nfn squared(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {\n    pullback(compose(sq(), if c { compose(g(), f()) } else { h() }), x, seed)\n}\n\n// The differential of the chosen map.\nfn slope(c: Bool, x: Smooth<Pt, Line>) -> Cotangent<Line> {\n    differential(if c { compose(g(), f()) } else { h() }, x)\n}\n\nfn verdict(ok: Bool, code: Int) -> Int { if ok { 0 } else { code } }\n\n// A covector on the line reads n / 1 at the point x.\nfn reads(value: Cotangent<Line>, x: Smooth<Pt, Line>, n: Int) -> Bool {\n    lies_over(value, x) && pair_first(dt(value)) == n && pair_second(dt(value)) == 1\n}\n\nfn main() -> Int {\n    let x: Smooth<Pt, Line> = line_at(3);\n    // dt at 18, and at sq(18) = 324.\n    let seed: Cotangent<Line> = dline(line_at(18), 1);\n    let outer: Cotangent<Line> = dline(line_at(324), 1);\n    let failures = verdict(reads(chosen(true, x, seed), x, 12), 1)\n       + verdict(reads(chosen(false, x, seed), x, 6), 2)\n       + verdict(reads(recomputed(true, x, seed), x, 12), 4)\n       + verdict(reads(recomputed(false, x, seed), x, 6), 8)\n       // sq'(18) = 36: 36 times 12 is 432, and 36 times 6 is 216.\n       + verdict(reads(squared(true, x, outer), x, 432), 16)\n       + verdict(reads(squared(false, x, outer), x, 216), 32)\n       + verdict(reads(slope(true, x), x, 12), 64)\n       + verdict(reads(slope(false, x), x, 6), 128)\n       // A seed at 17 fails along either map.\n       + verdict(!lies_over(chosen(true, x, dline(line_at(17), 1)), x), 256)\n       + verdict(!lies_over(chosen(false, x, dline(line_at(17), 1)), x), 512)\n       + verdict(reads(stepwise(x, seed), x, 12), 1024);\n    if failures == 0 { 0 } else { 1 }\n}\n"
+  },
+  "version": 10
+}

@@ -61,24 +61,61 @@ def pureTerminators {p : Phase} (f : Function p) : Bool :=
     | .invoke .. | .fail _ => false
     | .ret .. | .jump _ | .branch .. => true
 
+/-- The callee of a pullback runs no call: a pullback may name a later
+function without forming a cycle. -/
+def Function.leaf (f : Function p) : Bool :=
+  f.blocks.all fun b => b.ops.all fun op => match op.code with
+    | .call _ | .pullback .. => false
+    | _ => true
+
+/-- A primitive operation applies a declaration of the module, and its operand
+and result types form a call of that declaration. -/
+def Module.validPrimitive (m : Module p) (declaration : Indexed.DeclId) (operands : List Ty) (result : Ty) :
+    Bool := Id.run do
+  let some named := m.primitives.find? (·.id == declaration) | return false
+  let some arguments := operands.mapM Ty.valueType? | return false
+  let some output := result.valueType? | return false
+  return Indexed.validPrimitiveCall m.env named.binding [] 0 arguments output
+
 /-- Every Core symbol and specialization is unique. Distinct checked methods
 can share the family FunctionId. Calls must match the full target, including
-that family, its specialization key, and ABI. -/
+that family, its specialization key, and ABI. The generated backward function
+of a reverse site is reached only through the pullback of that site, in the
+function that holds it. It takes that function's specialization and runs no
+call. Every primitive operation is a call of a declared primitive. -/
 def validSymbols (m : Module p) : Bool := Id.run do
   if let some id := m.entry then
     let some main := m.functions[id]? | return false
     unless main.id.owner.name == "main" && main.id.owner.scope.path.isEmpty &&
         main.params.isEmpty && main.result == .int do return false
-  let mut keys : Std.HashSet Indexed.FunctionSource.Compiler.Key := {}
-  for (f, i) in m.functions.toList.zipIdx do
-    unless f.coreId == i && (f.specialization.targets.all fun t => !t.isProbe) &&
-        !keys.contains f.specialization do return false
+  -- The generated function of each pullback, with the specialization of its caller.
+  let mut generated : Std.HashMap Nat Indexed.FunctionSource.Compiler.Key := {}
+  for f in m.functions do
     for block in f.blocks do
       for op in block.ops do
-        if let .call target := op.code then
+        if let .pullback entry target := op.code then
           let some callee := m.functions[target.symbol]? | return false
-          unless target.symbol < i && decide (callee.target = target) do return false
-    keys := keys.insert f.specialization
+          unless entry.caller == f.coreId && decide (callee.target = target) && callee.leaf &&
+              !generated.contains target.symbol do return false
+          generated := generated.insert target.symbol f.specialization
+  let mut keys : Std.HashSet Indexed.FunctionSource.Compiler.Key := {}
+  for (f, i) in m.functions.toList.zipIdx do
+    unless f.coreId == i && (f.specialization.targets.all fun t => !t.isProbe) do return false
+    match generated[i]? with
+    | some key => unless f.specialization == key do return false
+    | none =>
+      if keys.contains f.specialization then return false
+      keys := keys.insert f.specialization
+    for block in f.blocks do
+      for op in block.ops do
+        match op.code with
+        | .call target =>
+          let some callee := m.functions[target.symbol]? | return false
+          unless target.symbol < i && decide (callee.target = target) &&
+              !generated.contains target.symbol do return false
+        | .primitive declaration operands result =>
+          unless m.validPrimitive declaration operands result do return false
+        | _ => pure ()
   return true
 
 def Op.execute (env : Indexed.Environment) (op : Op .optimization) : Option (Op .execution) := do

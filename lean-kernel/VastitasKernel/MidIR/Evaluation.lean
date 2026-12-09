@@ -76,6 +76,10 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     compareValues k t a b
   -- Storage effects have no pure value; the storage model interprets them.
   | .storage .. => none
+  -- Primitive values, such as smooth maps and covectors, are outside the pure
+  -- evaluator. A pullback calls its generated backward function.
+  | .primitive .. => none
+  | .pullback _ target => resolve target args
 
 structure SemanticOp where
   args : List Ref

@@ -392,7 +392,8 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate \
+              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
           else
             lake -d lean build VastitasOracle
           fi
@@ -455,7 +456,8 @@ jobs:
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
           cargo build --locked --bin vastitas
       - name: Replay the selected and default Boolean methods on macOS in both modes
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"

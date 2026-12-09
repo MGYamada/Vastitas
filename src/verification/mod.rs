@@ -70,6 +70,13 @@ const REASON_CHARS: usize = 1200;
 const CAPTURE: &str = include_str!("Capture.lean");
 /// The script that proposes the cursor transitions of each package manifest.
 const MANIFEST_TRACE: &str = include_str!("ManifestTrace.lean");
+/// The oracle modules that the generated proofs import, with their imports.
+const ORACLE_MODULES: [&str; 4] = [
+    "VastitasOracle.BoxedCertificate",
+    "VastitasOracle.FlowCertificate",
+    "VastitasOracle.CertificatePublicSource",
+    "VastitasOracle.ManifestCursor",
+];
 /// The goal of a certificate that includes the public source-program proof.
 const SOURCE_GOAL: &str = "VastitasProof.sourceObligation";
 const LEANCHECKER_SUCCESS: &str = "Lean default kernel accepts the solution\n";
@@ -109,20 +116,17 @@ fn oracle_root() -> Result<PathBuf, Error> {
         "cannot locate the proof oracle {}",
         root.display()
     )))?;
-    let built = ["BoxedCertificate", "FlowCertificate"]
-        .iter()
-        .all(|module| {
-            root.join(format!(
-                ".lake/build/lib/lean/VastitasOracle/{module}.olean"
-            ))
+    let built = ORACLE_MODULES.iter().all(|module| {
+        let path = module.replace('.', "/");
+        root.join(format!(".lake/build/lib/lean/{path}.olean"))
             .is_file()
-        });
+    });
     if !built {
         return Err(Error::Rejected(format!(
-            "the proof oracle {} is not built; run `lake -d {} build \
-             VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate`",
+            "the proof oracle {} is not built; run `lake -d {} build {}`",
             root.display(),
-            root.display()
+            root.display(),
+            ORACLE_MODULES.join(" ")
         )));
     }
     Ok(root)

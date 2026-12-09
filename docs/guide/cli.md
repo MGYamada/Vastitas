@@ -261,7 +261,7 @@ A mode needs three things that `check` alone does not:
   [`audit-lean`](#audit-lean) does;
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
-  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate`.
+  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
   The package on crates.io does not contain it;
 - the built [kernel root](#the-kernel-and-its-build-identity), whose library
   the proof imports.

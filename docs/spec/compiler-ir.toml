@@ -1888,7 +1888,7 @@ a third compiler mode. A failed verifier must not silently change modes.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.verification-modes)"
 example = "An export unsupported by nanoda is rejected in Fast and requires an explicit Official invocation."
-example_not_executed = "The public check --mode=fast and check --mode=official run the boxed verifier with the public source-program proof in the driver and reject other programs before any proof. build --mode and Fast as the default remain pending."
+example_not_executed = "The public check --mode=fast and check --mode=official run the boxed verifier with the public source-program proof in the driver and reject other programs before any proof. build --llvm-preview --mode proves the module that it links, for the host target, and installs nothing when the replay fails. Fast as the default remains pending (#991)."
 
 [property."compiler-ir.verification-modes".claim.modes]
 status = "planned"

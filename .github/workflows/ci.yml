@@ -461,6 +461,8 @@ jobs:
           cargo build --locked --bin vastitas
       - name: Replay the selected and default Boolean methods on macOS in both modes
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
+      - name: Prove one boxed program through the public CLI in both modes
+        run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
       - name: Retain macOS compiler proof qualification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -285,3 +285,56 @@ fn source_texts_with_decoder_triggers_fail_closed_before_any_proof() {
         }
     }
 }
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof job of CI runs it.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_prove_the_same_obligations_and_name_their_checker() {
+    let s = Scratch::empty("verification mode replay");
+    s.write(
+        "main.vast",
+        include_str!("../llvm/fixtures/BoxedProgram.vast"),
+    );
+    let receipt = |mode| {
+        let output = s
+            .cli()
+            .args(["check", "main.vast", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        common::success(&output);
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let fast = receipt("--mode=fast");
+    let official = receipt("--mode=official");
+    for (receipt, mode, verifier, official_kernel) in [
+        (&fast, "fast", "nanoda 0.4.19", false),
+        (&official, "official", "Lean 4.35.0 leanchecker", true),
+    ] {
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["mode"], mode);
+        assert_eq!(receipt["verifier"], verifier);
+        assert_eq!(receipt["official_kernel_checked"], official_kernel);
+        assert_eq!(receipt["official_replay"], official_kernel);
+        assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(
+            receipt["integer_result"],
+            "-226854911280625642308916404954512140972"
+        );
+    }
+    // The two modes seal the same certificate for the same module, revision
+    // and physical input; only the checker that replays it differs.
+    for field in [
+        "llvm_sha256",
+        "revision_sha256",
+        "certificate",
+        "bytes",
+        "functions",
+        "exported_declarations",
+        "physical_inputs",
+    ] {
+        assert!(!fast[field].is_null(), "{field}");
+        assert_eq!(fast[field], official[field], "{field}");
+    }
+}

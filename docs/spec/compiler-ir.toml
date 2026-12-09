@@ -731,11 +731,28 @@ unsupported attribute or unproved transformation must fail closed.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.registry)"
 example = "A tensor operation with a plausible shape but an unregistered dual or basis combination is rejected."
-example_not_executed = "The closed registry and its source-to-opcode evidence are pending."
+example_not_executed = "Registry-checked admission of the pending coverage rows, including this tensor example, is pending."
 
 [property."compiler-ir.registry".claim.opcodes]
-status = "planned"
-issue = 751
+status = "tested"
+evidence = [
+  "VastitasAlgebraTest.MidIRRegistryRegression",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_repository_registry_covers_every_construct_and_ledger_opcode",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_unversioned_duplicate_or_unknown_vocabulary_fails",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_phases_follow_the_lowering",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_every_lowered_ledger_opcode_is_registered",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_runtime_symbols_must_be_defined_by_the_c_runtime",
+  "scripts/test_check_midir_coverage.py::RegistryTests::test_compiled_registry_must_equal_the_reviewed_copy",
+]
+note = """
+The registry has one entry for each of the 39 opcode tags, 5 terminators, 12 storage calls and 9 nominal storage operations.
+Each entry records its versioned tag, family, legal phases, effect, typing rule and lowering to the execution phase.
+Kernel theorems check every opcode against its entry: its tag, its phase, its typing rule and its phase conversion.
+The dump reader admits each operation in exactly its registered phases.
+The boxed emitter calls exactly the registered runtime symbols, and the C runtime defines them and the twelve storage symbols.
+The oracle names checked theorems for each tag. CI compares the compiled registry with config/midir-registry.json.
+Every lowered opcode of the coverage ledger is registered. The registry grants no admission, and the pending coverage rows remain.
+"""
 
 [property."compiler-ir.registry".claim.boolean-logic]
 status = "proved-oracle"

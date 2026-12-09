@@ -25,6 +25,9 @@ objects. A larger module has no dump. -/
 def maxBytes : Nat := 64 * 1024 * 1024
 def maxDepth : Nat := 512
 
+/-- The most digits of the exponent of a number in a dump. -/
+def maxExponentDigits : Nat := 4
+
 /-- A rational is its reduced numerator and positive denominator. -/
 instance : ToJson Rat := ⟨fun q => Json.mkObj [("num", toJson q.num), ("den", toJson q.den)]⟩
 instance : FromJson Rat := ⟨fun json => do
@@ -289,17 +292,49 @@ def depthWithin (text : String) (limit : Nat) : Bool := Id.run do
     else if b == 93 || b == 125 then depth := depth - 1
   return true
 
+/-- Every number of a JSON text has at most a negative exponent of at most
+`maxExponentDigits` digits. The JSON parser multiplies a mantissa out by a
+nonnegative exponent before any later check could reject the text, as
+`WireScan` explains. A canonical dump writes only integers and the negative
+exponents of the decimal fractions of its revision. An exponent follows a
+digit, so the letters of `true` and `false` and the text of strings are no
+exponent. -/
+def exponentsWithin (text : String) : Bool := Id.run do
+  let bytes := text.toUTF8
+  let isDigit (b : UInt8) := 48 ≤ b && b ≤ 57
+  let mut inString := false
+  let mut escaped := false
+  let mut previous : UInt8 := 0
+  for i in [0:bytes.size] do
+    let b := bytes[i]!
+    if inString then
+      if escaped then escaped := false
+      else if b == 92 then escaped := true
+      else if b == 34 then inString := false
+    else if b == 34 then inString := true
+    else if (b == 101 || b == 69) && isDigit previous then
+      unless bytes[i + 1]? == some 45 do return false
+      let mut digits := 0
+      for j in [i + 2:i + 3 + maxExponentDigits] do
+        match bytes[j]? with
+        | some d => if isDigit d then digits := digits + 1 else break
+        | none => break
+      unless 0 < digits && digits ≤ maxExponentDigits do return false
+    previous := b
+  return true
+
 /-- The canonical dump of a module of a kind, or `none` beyond the bounds. -/
 def print {p : Phase} (kind : Kind) (m : Module p) : Option String :=
   let text := (Json.mkObj [("format", format), ("version", version), ("phase", phaseName p),
     ("kind", toJson kind), ("module", toJson m)]).compress
   if text.utf8ByteSize ≤ maxBytes && depthWithin text maxDepth then some text else none
 
-/-- Read a dump of phase `p`. The text must be within the bounds, name this
-format, version and phase, decode to a module that passes the check of its
-kind again, and be exactly the canonical print of that module. -/
+/-- Read a dump of phase `p`. The text must be within the bounds of size,
+nesting and exponents before it is parsed. It must name this format, version
+and phase, decode to a module that passes the check of its kind again, and be
+exactly the canonical print of that module. -/
 def parse (p : Phase) (text : String) : Option (Kind × Module p) := do
-  guard (text.utf8ByteSize ≤ maxBytes && depthWithin text maxDepth)
+  guard (text.utf8ByteSize ≤ maxBytes && depthWithin text maxDepth && exponentsWithin text)
   let json ← (Json.parse text).toOption
   guard (json.getObjValD "format" == toJson format && json.getObjValD "version" == toJson version &&
     json.getObjValD "phase" == toJson (phaseName p))

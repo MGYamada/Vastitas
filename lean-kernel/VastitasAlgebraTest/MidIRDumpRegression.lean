@@ -14,7 +14,8 @@ either phase prints to one canonical document that reads back as the same
 module of the same kind. A reader rejects another phase, kind, format or
 version, any text that is not the canonical print, an operation of the other
 phase, a module that fails its kind's check, a rational that is not reduced, a
-word beyond 32 bits and a nesting beyond the bound. `tests/midir_dump.rs`
+word beyond 32 bits, a nesting beyond the bound and a number with a
+nonnegative exponent, before the parser multiplies it out. `tests/midir_dump.rs`
 round-trips the modules of every program that the LLVM preview accepts through
 the kernel action `midir-dump`. This is an executable regression, not a proof. -/
 namespace VastitasAlgebraTest.MidIRDumpRegression
@@ -125,5 +126,10 @@ private def storageModule (statements : List (List Storage.Statement × List Sto
   check "brackets in strings do not nest" (Dump.depthWithin ("[\"" ++ nested 600 ++ "\\\"\"]") 1)
   check "a nesting beyond the bound is not parsed" (rejected .optimization
     (some ("{\"module\":" ++ nested (Dump.maxDepth + 1) ++ "}")))
+  check "a nonnegative exponent is not parsed" (["1e1000000000", "1E5", "1e+5", "2.5e0"].all fun n =>
+    !Dump.exponentsWithin s!"\{\"version\":{n}}" && rejected .optimization (some s!"\{\"version\":{n}}"))
+  check "a negative exponent within the bound" (Dump.exponentsWithin "[1.5e-3,7e-1234]" &&
+    !Dump.exponentsWithin "[7e-12345]" && !Dump.exponentsWithin "[7e-]" && !Dump.exponentsWithin "[7e]")
+  check "letters of literals and strings are no exponent" (Dump.exponentsWithin "[true,false,null,\"1e9\",\"9E\\\"1\"]")
 
 end VastitasAlgebraTest.MidIRDumpRegression

@@ -48,7 +48,10 @@ names the phase and its `module` is the complete module. Its `kind` is
 `program` for a lowered program and `storage` for a storage program. A dump
 holds at most 64 MiB and nests at most 512 arrays and objects. A larger
 module is an error (`E_LIMIT`). The kernel reads each dump back before it
-answers. The reader rejects another phase, kind, format or version and any
+answers. Before it parses a text, the reader rejects a number with a
+nonnegative exponent or an exponent of more than four digits. A canonical
+dump writes integers and only the negative exponents of decimal fractions.
+The reader rejects another phase, kind, format or version and any
 text that is not the canonical print of the module that it decodes. The
 module must pass the validation of its kind again and equal the printed
 module (`E_INTERNAL_DUMP` otherwise). A dump carries no acceptance authority.

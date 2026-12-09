@@ -18,6 +18,8 @@ import tomllib
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
+# The public driver runs the same capture script (src/verification).
+CAPTURE = HERE.parents[2] / "src/verification/Capture.lean"
 sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
 from fast_check import official, require
@@ -964,7 +966,7 @@ def verify(args, work, report):
     data = llvm["ir"].encode("utf-8")
     (work / "preview.ll").write_bytes(data)
     namespace = "FlowCertificate" if graph == "flow" else "BoxedCertificate"
-    model = json.loads(phase("capture", [*lean, "--run", HERE / "Capture.lean", proof_input,
+    model = json.loads(phase("capture", [*lean, "--run", CAPTURE, proof_input,
                                          args.target_triple, args.data_layout, graph]), object_pairs_hook=fast.unique_fields)
     require(model["kind"] == graph and model["ir"].encode("utf-8") == data, "captured model and public LLVM bytes differ")
     digest = hashlib.sha256()

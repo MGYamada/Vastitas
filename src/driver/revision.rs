@@ -94,13 +94,23 @@ pub(super) fn print_proof_input(
     llvm: &Value,
     fields: Option<&str>,
 ) -> Result<(), String> {
+    write_proof_input(&mut std::io::stdout().lock(), request, llvm, fields)
+}
+
+/// Writes the proof input that `check --llvm-proof-input` prints to `out`.
+pub(super) fn write_proof_input(
+    out: &mut dyn Write,
+    request: &[u8],
+    llvm: &Value,
+    fields: Option<&str>,
+) -> Result<(), String> {
     let fields: std::collections::BTreeMap<&str, &RawValue> =
         serde_json::from_str(fields.ok_or("E_PROTOCOL: missing LLVM revision fields")?)
             .map_err(|_| "E_PROTOCOL: invalid LLVM revision fields")?;
     if fields.contains_key("input") || !fields.contains_key("schema") {
         return Err("E_PROTOCOL: invalid factored LLVM revision".into());
     }
-    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    let mut out = std::io::BufWriter::new(out);
     let write = || -> std::io::Result<()> {
         out.write_all(br#"{"llvm":"#)?;
         serde_json::to_writer(&mut out, llvm)?;

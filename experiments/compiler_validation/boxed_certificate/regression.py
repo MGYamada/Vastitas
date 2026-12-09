@@ -258,6 +258,19 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     require(official["official_replay"] and "checked_declarations" in generated, "missing named verifier")
     require(filecmp.cmp(work / "official/sealed.ndjson", work / "fast/sealed.ndjson", shallow=False),
             "both workers must receive the identical complete export")
+    # The public driver ports this verifier (#282). Each mode's receipt names
+    # its checker and seals the same certificate for the same revision.
+    for mode, verifier in (("official", "Lean 4.35.0 leanchecker"), ("fast", "nanoda 0.4.19")):
+        receipt = json.loads(subprocess.check_output(
+            [frontend, "check", source.name, f"--mode={mode}", "--target-triple", args.target_triple,
+             "--data-layout", args.data_layout], cwd=work, timeout=1800))
+        require(receipt["status"] == "passed" and receipt["mode"] == mode and receipt["verifier"] == verifier
+                and receipt["official_kernel_checked"] is (mode == "official")
+                and all(receipt[key] == generated[key] for key in (
+                    "bytes", "llvm_sha256", "revision_sha256", "certificate", "exported_declarations",
+                    "functions", "integer_result")),
+                f"public --mode={mode} differs from the reference verifier")
+        print(f"public --mode={mode} passed ({receipt['exported_declarations']} exported declarations)", flush=True)
 
     (work / "official/sealed.ndjson").unlink()
     (work / "fast/sealed.ndjson").unlink()
@@ -273,7 +286,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     publication["revision"]["schema"] = "changed-schema"
     changed = work / "changed-revision.json"
     changed.write_text(json.dumps(publication))
-    result = run_proof_worker([*lean, "--run", verify.HERE / "Capture.lean", changed,
+    result = run_proof_worker([*lean, "--run", verify.CAPTURE, changed,
                                args.target_triple, args.data_layout, "program"],
                               cwd=producer, env=env, timeout=args.timeout, capture_output=True, text=True)
     require(result.returncode != 0 and "different complete function revision" in result.stderr,

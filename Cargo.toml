@@ -9,7 +9,7 @@ repository = "https://github.com/MGYamada/Vastitas"
 readme = "README.md"
 include = [
     "/src/", "/build.rs", "/Cargo.lock", "/README.md", "/LICENSE",
-    "/config/nanoda-internal-audit.json", "/rust-toolchain.toml", "/lean-toolchain",
+    "/config/nanoda-internal-audit.json", "/config/lean-4.35.0-standard-axioms.ndjson", "/rust-toolchain.toml", "/lean-toolchain",
     "/lean-kernel/", "!**/.lake/", "/tests/", "/examples/",
     "/stdlib/src/", "/stdlib/Vastitas.toml", "/stdlib/README.md", "/stdlib/docs/",
     "/scripts/build_stdlib_package.py",

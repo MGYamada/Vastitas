@@ -17,6 +17,7 @@ vastitas check --manifest-path Vastitas.toml
 vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]
 vastitas check --manifest-path Vastitas.toml --llvm-preview --target-triple TRIPLE --data-layout LAYOUT
 vastitas check --manifest-path Vastitas.toml --llvm-proof-input --target-triple TRIPLE --data-layout LAYOUT
+vastitas check --manifest-path Vastitas.toml --mode=fast|official --target-triple TRIPLE --data-layout LAYOUT
 vastitas build --manifest-path Vastitas.toml --llvm-preview -o OUTPUT [--native-cc COMPILER]
 vastitas audit-lean LEAN4EXPORT.ndjson
 vastitas --help
@@ -27,7 +28,7 @@ vastitas --version
 
 | Command | What it does | What it writes on success |
 | --- | --- | --- |
-| `check` | Checks a program. The program need not have an entry point | The line `checked INPUT`, the JSON receipt with `--print-function-revision`, the complete LLVM assembly with `--llvm-preview`, or proof input JSON with `--llvm-proof-input`, on standard output |
+| `check` | Checks a program. The program need not have an entry point | The line `checked INPUT`, the JSON receipt with `--print-function-revision`, the complete LLVM assembly with `--llvm-preview`, proof input JSON with `--llvm-proof-input`, or the [verification receipt](#verification-modes) with `--mode`, on standard output |
 | `build` | Checks a program in the same way and then builds an executable from its entry point | The file `OUTPUT`, and the line `built OUTPUT` on standard output |
 | `audit-lean` | Rechecks an exported Lean proof with a second checker. It checks no program. [`audit-lean`](#audit-lean) describes it | A report of four lines on standard output |
 | `--help`, `-h` | Prints the usage. `vastitas` without arguments does the same, and so do `check`, `build` and `audit-lean` with `--help` or `-h` as their only argument | The usage on standard output |
@@ -59,7 +60,8 @@ Rules:
 | `--expect-function-revision FILE` | `check`, `build` | Require the current kernel to reconstruct the revision in this file |
 | `--llvm-preview` | `check`, `build` | Select the finite LLVM backend described below |
 | `--llvm-proof-input` | `check` | Write the LLVM report and full function revision for one emission as JSON |
-| `--target-triple TRIPLE`, `--data-layout LAYOUT` | `check --llvm-preview`, `check --llvm-proof-input` | Supply both fields of the LLVM module header |
+| `--mode=fast`, `--mode=official` | `check` | Prove the LLVM module of the program and replay the proof with the checker of the mode. [Verification modes](#verification-modes) describes them. `--mode fast` and `--mode official` are the same options |
+| `--target-triple TRIPLE`, `--data-layout LAYOUT` | `check --llvm-preview`, `check --llvm-proof-input`, `check --mode` | Supply both fields of the LLVM module header |
 | `--native-cc COMPILER` | `build` | The compiler and linker of a numerical build, or the host linker of an LLVM build |
 
 For example, capture the revision of an assembly and require it when building:
@@ -212,6 +214,64 @@ reads the two provider headers and the static OpenBLAS archive from that prefix,
 compiles the fixed numerical adapter, and links it with the checked object.
 Other LLVM entries reject the prefix. The host determines the build target.
 
+## Verification modes
+
+`check --mode=fast` and `check --mode=official` prove that the LLVM module of
+a program is the module of its checked model. Then they replay that proof
+with an independent checker. Both modes take `--target-triple` and
+`--data-layout`. Neither combines with `--llvm-preview`, `--llvm-proof-input`,
+`--print-function-revision` or `--expect-function-revision`, and `build` does
+not accept `--mode`. Without `--mode`, `check` proves nothing beyond its
+ordinary checks.
+
+The two modes prove the same obligations. They cover the protocol input, the
+function revision, the typed instruction graph, the integer result and every
+byte of the LLVM module. The proof also covers the source files and manifests,
+which the command reads again from disk. The modes differ only in the checker
+that replays the sealed export of the proof:
+
+| Mode | Checker | `official_kernel_checked` |
+| --- | --- | --- |
+| `fast` | `nanoda_bin` 0.4.19 of the pinned Lean 4.35.0 toolchain | `false` |
+| `official` | `leanchecker --from-export` of the pinned Lean 4.35.0 toolchain, the official Lean kernel | `true` |
+
+Rules:
+
+- A mode certifies only a program whose LLVM module is a boxed integer program
+  or a boxed control-flow program. Any other program is an error (`E_VERIFY`)
+  before any proof starts.
+- A failure in either mode is an error (`E_VERIFY`). The command never retries
+  in the other mode.
+- The proof axioms must be among `propext`, `Classical.choice` and
+  `Quot.sound`. The export must contain the standard Lean environment of
+  those axioms, byte for byte.
+
+A mode needs three things that `check` alone does not:
+
+- the pinned Lean 4.35.0 toolchain under `ELAN_HOME` (default `~/.elan`),
+  with `lean` and `leanexport`, and `leanchecker` for `official` or
+  `nanoda_bin` for `fast`. The command checks their identity as
+  [`audit-lean`](#audit-lean) does;
+- the built proof oracle, the directory `lean/` next to the sources of the
+  compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
+  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate`.
+  The package on crates.io does not contain it;
+- the built [kernel root](#the-kernel-and-its-build-identity), whose library
+  the proof imports.
+
+The proof runs in a private [temporary directory](#temporary-files). Every
+step is a separate Lean process, and one user runs one such process at a time.
+Each process may run for 120 seconds of wall time, and each Lean elaboration
+may use 1536 MiB of memory. A proof export beyond 1 GiB is an error
+(`E_VERIFY`). A small program needs about 160 MB of temporary files and about
+40 seconds.
+
+On success, `check` writes the receipt as one JSON object. It names the mode,
+the checker (`verifier`) and `official_kernel_checked`, and gives the SHA-256
+of the LLVM bytes, of the revision and of the sealed certificate. It also
+gives the number of exported declarations, and the time and peak memory of
+each Lean process.
+
 ## Inputs
 
 `check` and `build` read the entry file and the libraries of the command, or
@@ -293,8 +353,9 @@ signal interrupts it.
 | `VASTITAS_KERNEL_ROOT` | `check`, `build` | The [kernel root](#the-kernel-and-its-build-identity) |
 | `VASTITAS_KERNEL` | `check`, `build` | The kernel executable. The variable serves work on the compiler |
 | `PATH` | `build` | Where `build` finds `lean`, `lake` and, for a runtime, `cc` |
-| `TMPDIR` | `build`, `audit-lean` | The directory in which the command makes its [temporary directory](#temporary-files) |
-| `ELAN_HOME`, `HOME` | `audit-lean` | Where `audit-lean` finds the pinned Lean toolchain |
+| `TMPDIR` | `build`, `check --mode`, `audit-lean` | The directory in which the command makes its [temporary directory](#temporary-files) |
+| `ELAN_HOME`, `HOME` | `check --mode`, `audit-lean` | Where the command finds the pinned Lean toolchain |
+| `VASTITAS_ORACLE_ROOT` | `check --mode` | The built proof oracle of the [verification modes](#verification-modes) |
 
 The default `build` starts `lean` and `lake` with the environment of the command. A
 variable that selects another Lean toolchain, such as `ELAN_TOOLCHAIN`,
@@ -463,7 +524,8 @@ products under `.lake`, the OpenBLAS directory or a file that changes while
 ## Temporary files
 
 `build` writes the generated program and its Lake project to a temporary
-directory. `audit-lean` writes the configuration of its checker to one.
+directory. `audit-lean` writes the configuration of its checker to one, and
+`check --mode` writes the files of its proof to one.
 
 Rules:
 
@@ -496,6 +558,8 @@ Rules:
   the exit status of the signal.
 - The compiler passes the signal to the programs that it started and waits
   for them to end. It ends a program that does not end within a second.
+  The proof processes of `check --mode` are the exception: the compiler ends
+  them at once, because their files are temporary.
 - The compiler removes its temporary directory and its staging file. An
   existing `OUTPUT` stays as it was.
 - `SIGKILL` and a crash of the machine leave no time for this. A temporary

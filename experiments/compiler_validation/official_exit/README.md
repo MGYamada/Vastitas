@@ -275,7 +275,7 @@ requires a fresh Official replay and review of the resulting export.
 `printed-bytes` requests only the checked LLVM parser result. Each profile has
 a distinct theorem and acceptance terminus.
 
-The [standard axiom pin](standard-axioms.ndjson) is the complete 225-record
+The [standard axiom pin](../../../config/lean-4.35.0-standard-axioms.ndjson) is the complete 225-record
 closure exported from Lean 4.35.0 `Init` for `propext`, `Classical.choice`,
 and `Quot.sound`, in that order. The 16 declarations in the pin include these three statements
 with their original implicit binders and universe parameters.

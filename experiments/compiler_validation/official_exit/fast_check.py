@@ -15,7 +15,7 @@ import run as official
 
 
 HERE = Path(__file__).resolve().parent
-STANDARD = HERE / "standard-axioms.ndjson"
+STANDARD = HERE.parents[2] / "config/lean-4.35.0-standard-axioms.ndjson"
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 TARGETS = {
     "public-artifact": ("FastSubject", "VastitasQualification.ExitAdmission.boundArtifact"),

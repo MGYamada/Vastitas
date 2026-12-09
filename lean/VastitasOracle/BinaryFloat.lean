@@ -97,6 +97,10 @@ private def finiteValue (a : Scalar f) : Rat :=
 def denote? (a : Scalar f) : Option Rat :=
   if isInf a || isNaN a then none else some (finiteValue a)
 
+theorem finite_of_denote {a : Scalar f} {q : Rat} (h : denote? a = some q) :
+    isNaN a = false ∧ isInf a = false := by
+  cases hn : isNaN a <;> cases hi : isInf a <;> simp_all [denote?]
+
 /-- Quantize on adjacent representable values. The quotient parity resolves
 exact midpoints. Test tininess after rounding, including the boundary where a
 subnormal input rounds to the smallest normal. -/
@@ -427,6 +431,21 @@ private theorem magnitude_negate (a : Scalar f) : magnitude (negate a) = magnitu
   cases f <;> simp [negate, signed, fromBits, magnitude, signBit, Format.width, BitVec.toNat_ofNat]
   all_goals split <;> omega
 
+/-- Flipping the sign bit realizes exact negation on finite values, and
+preserves the exceptional domain of the partial decoder. -/
+theorem denote_negate (a : Scalar f) : denote? (negate a) = (denote? a).map Neg.neg := by
+  have signed_sign (s : Bool) (n : Nat) (bound : n < signBit f) :
+      negative (signed f s n) = s := by
+    cases f <;> cases s <;> simp [negative, signed, fromBits, signBit, Format.width] at * <;> omega
+  have pos : 0 < signBit f := by cases f <;> decide
+  have sign := signed_sign (!negative a) (magnitude a) (Nat.mod_lt _ pos)
+  change negative (negate a) = !negative a at sign
+  simp only [denote?, isInf, isNaN, magnitude_negate]
+  split <;> rename_i h
+  · simp only [h, ite_true, Option.map_none]
+  · simp only [h, finiteValue, magnitude_negate, sign]
+    cases negative a <;> simp
+
 private theorem negate_related {a b : Scalar f} (h : RelatedInputs a b) :
     RelatedInputs (negate a) (negate b) := by
   obtain ⟨ha, hb, eq | ⟨za, zb⟩⟩ := h
@@ -520,6 +539,10 @@ theorem observe_eq_iff (a b : Scalar f) : observe a = observe b ↔
 
 private theorem zero_test (f : Format) (s : Bool) : isZero (zero f s) = true := by
   cases f <;> cases s <;> decide
+
+theorem denote_zero (f : Format) (s : Bool) : denote? (zero f s) = some 0 := by
+  obtain ⟨hn, hi, hv⟩ := zero_facts (zero_test f s)
+  simp [denote?, hn, hi, hv]
 
 private theorem zero_sign (f : Format) (s : Bool) : negative (zero f s) = s := by
   cases f <;> cases s <;> decide

@@ -1,0 +1,45 @@
+indexed carrier Cauchy = cauchy_qq;
+indexed carrier Pairs = complex_pairs(Cauchy);
+indexed meadow RR = real_meadow(Cauchy);
+indexed meadow CC = complex_meadow(Pairs, RR);
+
+// Rational coordinates are numerator/denominator pairs with a nonzero denominator.
+// Equality is by cross multiplication. A reciprocal at zero returns 0/1.
+fn reciprocal(x: Pair<Int>) -> Pair<Int> {
+    if pair_first(x) == 0 {
+        pair(0, 1)
+    } else {
+        pair(pair_second(x), pair_first(x))
+    }
+}
+
+fn product(x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    pair(pair_first(x) * pair_first(y), pair_second(x) * pair_second(y))
+}
+
+fn sum(x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    pair(pair_first(x) * pair_second(y) + pair_first(y) * pair_second(x),
+         pair_second(x) * pair_second(y))
+}
+
+fn same(x: Pair<Int>, y: Pair<Int>) -> Bool {
+    pair_first(x) * pair_second(y) == pair_first(y) * pair_second(x)
+}
+
+// For z = x + iy, multiply the two components of its conjugate by inv(normSq z).
+fn inverse_norm(x: Pair<Int>, y: Pair<Int>) -> Pair<Int> {
+    reciprocal(sum(product(x, x), product(y, y)))
+}
+
+fn main() -> Int {
+    let x = pair(3, 2);
+    let y = pair(4, 2);
+    let s = inverse_norm(x, y);
+    let r = product(x, s);
+    let i = product(pair(-pair_first(y), pair_second(y)), s);
+    let z = pair(0, 1);
+    if same(reciprocal(pair(-2, 3)), pair(-3, 2))
+        && same(product(x, reciprocal(z)), z)
+        && same(r, pair(6, 25)) && same(i, pair(-8, 25))
+        && same(inverse_norm(z, z), z) { 0 } else { 1 }
+}

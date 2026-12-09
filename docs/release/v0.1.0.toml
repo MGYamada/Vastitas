@@ -107,7 +107,7 @@ number = 750
 title = "Phase-indexed MidIR"
 state = "open"
 depends = []
-remaining = "The inventory tracks 650 constructors. The compiled registry names all twelve static storage calls and their operand theorems. For Unit, Bool, Nat and Int literals, the actual builder appends a nullary instruction and returns its SSA slot. Both phase denotations agree with the Core evaluator. CI compares thirty-six instruction rows and five structural mappings with the compiled Lean proofs, including the physical operands of rank-three packing and regrouping. Conditional lowering connects both checked arms to one typed join. The linked parameter selection theorem returns the full integer at each call depth. Variable references, scopes, ascriptions and let bindings preserve the builder state transitions and Core evaluation under the stated slot premises. For a typed local initialized from a parameter and returned directly, both whole MidIR functions match the direct return. An ordinary function and both methods of an assembled family produce identical LLVM bytes under that change. The previous function revision fails replay. Finite tags resolve in their declared carrier or Hom fiber. Lookup instructions preserve the table and ordered operands. Explicit Nat-to-Int conversion consumes the operand’s SSA reference. The retained method returns the same unbounded integer in Core and both MidIR invokers for every natural. For static calls, the builder retains argument order and the selected target. Both phase invokers preserve the call under the callee-body premise, which is discharged for the two-parameter Int subtraction shape. The ordered pair constructor and field projection cover both integer types. A linked projection method agrees with Core for every input. Unary operators cover Boolean negation, boxed integer negation and exact signed literals. Linked parameter negation agrees in Core and both MidIR invokers. The binary constructor preserves the actual operand evaluation order and every admitted integer, Boolean and finite signature across both phases. The registry also gives a separate proved opcode set for each of the twelve binary operators. The other 609 constructors await local mapping and release disposition. The typed pure MidIR fragment distinguishes Unit from Bool, preserves arbitrary-size Int literals and checks direct calls by symbol, family, specialization and nominal ABI. A static storage schedule is a function of the same MidIR Module. Its optimization function keeps each checked logical statement, or the whole slice of one numerical operation, as an ordered effect. Each numerical instruction carries the nominal operation that its checker receipt certified. MidIR validation re-checks that operation's law, so a basis mismatch of equal dimension is rejected. A program with compiled reverse sites lowers to the same Module: values of an indexed family keep their family and object indices, primitive operations are checked against their declarations, and each site keeps the pullback of its generated backward function. Validation rejects a pullback that names another site, caller, residual policy or an object of equal dimension. Its execution function ends each physical call’s block in an invoke whose success and failure edges carry the effect token. The LLVM storage module reads its calls back from that function. Nested literal branches retain both arms of the ownership plan. Scalar-slot conditions and full accepted-module coverage remain."
+remaining = "The inventory tracks 650 constructors. The compiled registry names all twelve static storage calls and their operand theorems. For Unit, Bool, Nat and Int literals, the actual builder appends a nullary instruction and returns its SSA slot. Both phase denotations agree with the Core evaluator. CI compares thirty-six instruction rows and five structural mappings with the compiled Lean proofs, including the physical operands of rank-three packing and regrouping. Conditional lowering connects both checked arms to one typed join. The linked parameter selection theorem returns the full integer at each call depth. Variable references, scopes, ascriptions and let bindings preserve the builder state transitions and Core evaluation under the stated slot premises. For a typed local initialized from a parameter and returned directly, both whole MidIR functions match the direct return. An ordinary function and both methods of an assembled family produce identical LLVM bytes under that change. The previous function revision fails replay. Finite tags resolve in their declared carrier or Hom fiber. Lookup instructions preserve the table and ordered operands. Explicit Nat-to-Int conversion consumes the operand’s SSA reference. The retained method returns the same unbounded integer in Core and both MidIR invokers for every natural. For static calls, the builder retains argument order and the selected target. Both phase invokers preserve the call under the callee-body premise, which is discharged for the two-parameter Int subtraction shape. The ordered pair constructor and field projection cover both integer types. A linked projection method agrees with Core for every input. Unary operators cover Boolean negation, boxed integer negation and exact signed literals. Linked parameter negation agrees in Core and both MidIR invokers. The binary constructor preserves the actual operand evaluation order and every admitted integer, Boolean and finite signature across both phases. The registry also gives a separate proved opcode set for each of the twelve binary operators. The other 609 constructors await local mapping and release disposition. The typed pure MidIR fragment distinguishes Unit from Bool, preserves arbitrary-size Int literals and checks direct calls by symbol, family, specialization and nominal ABI. A static storage schedule is a function of the same MidIR Module. Its optimization function keeps each checked logical statement, or the whole slice of one numerical operation, as an ordered effect. Each numerical instruction carries the nominal operation that its checker receipt certified. MidIR validation re-checks that operation's law, so a basis mismatch of equal dimension is rejected. A program with compiled reverse sites lowers to the same Module: values of an indexed family keep their family and object indices, primitive operations are checked against their declarations, and each site keeps the pullback of its generated backward function. Validation rejects a pullback that names another site, caller, residual policy or an object of equal dimension. Its execution function ends each physical call’s block in an invoke whose success and failure edges carry the effect token. The LLVM storage module reads its calls back from that function. Nested literal branches retain both arms of the ownership plan. Both phases of each module that the LLVM preview accepts print to a bounded, versioned canonical dump that reads back in the kernel as the same module, valid again; no emitter reads a dump. A module does not yet record its admission profile, target triple, data layout, ABI or numerical policy. Scalar-slot conditions and full accepted-module coverage remain."
 
 [[issue]]
 number = 751
@@ -184,9 +184,9 @@ note = "Structured borrow, apply, return and seal lower to the checked edit trac
 document = ""
 
 [row.dimension.midir]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.midir@representation", "compiler-ir.midir@pure-cfg", "compiler-ir.midir@direct-call"]
-note = "Typed pure modules check direct calls by owner, symbol, concrete target arguments and nominal ABI. A retained caller keeps the emitted siblings of its static references. Unit and Bool have different MidIR types. General method and resource lowering remain."
+note = "Typed pure modules check direct calls by owner, symbol, concrete target arguments and nominal ABI. A retained caller keeps the emitted siblings of its static references. Unit and Bool have different MidIR types. Both phases of each module that the LLVM preview accepts read back from their bounded, versioned dump as the same module. General method and resource lowering stay with the registry (#751)."
 document = ""
 
 [row.dimension.llvm]
@@ -244,9 +244,9 @@ note = "Core substitutions retain the selected model and endpoints for category-
 document = ""
 
 [row.dimension.midir]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.midir@representation", "compiler-ir.midir@finite-lookup"]
-note = "The finite op carries the full ordered argument sorts and the category of a composition. The operation semantics agree with Core at any arity. Package linkage retains both MidIR phases with the same function revision, all concrete root bodies and their callees. The closure entry observations agree on the full mathematical integer. Broader category coverage remains."
+note = "The finite op carries the full ordered argument sorts and the category of a composition. The operation semantics agree with Core at any arity. Package linkage retains both MidIR phases with the same function revision, all concrete root bodies and their callees. The closure entry observations agree on the full mathematical integer. Both phases of the category, functor, Kleisli, monad and natural-transformation examples read back from their bounded, versioned dumps. Broader category coverage stays with the registry (#751)."
 document = ""
 
 [row.dimension.llvm]
@@ -304,9 +304,9 @@ note = "The resource checker validates the ordered bases, grouping and physical 
 document = ""
 
 [row.dimension.midir]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.midir@representation", "compiler-ir.storage@static-effects", "compiler-ir.storage@gemm-abi", "compiler-ir.storage@physical-opcodes"]
-note = "The logical matrix-column contraction lowers to a fixed-layout GEMM. Its physical operands retain the common element type and both conjugation flags. For rank-three packing and regrouping, the physical instructions retain both storage views, the three dimensions and the grouping codes."
+note = "The logical matrix-column contraction lowers to a fixed-layout GEMM. Its physical operands retain the common element type and both conjugation flags. For rank-three packing and regrouping, the physical instructions retain both storage views, the three dimensions and the grouping codes. Both phases of the packing, cached-packing, contraction-tree and network examples read back from their bounded, versioned dumps with their nominal contractions."
 document = ""
 
 [row.dimension.llvm]
@@ -364,9 +364,9 @@ note = "The checked identity records its subject, chart, graph and NativeFast pr
 document = ""
 
 [row.dimension.midir]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.midir@representation", "compiler-ir.storage@static-effects", "compiler-ir.storage@gemm-abi", "compiler-ir.storage@diagonal-abi"]
-note = "The checked static plan fixes both effect orders and the physical operands for identity copies and GEMM in all four representations. Diagonal calls carry the common representation, the ordered weight tables and their uniform flags. Dynamic branches and runtime dimensions remain open."
+note = "The checked static plan fixes both effect orders and the physical operands for identity copies and GEMM in all four representations. Diagonal calls carry the common representation, the ordered weight tables and their uniform flags. Both phases of the numerical examples read back from their bounded, versioned dumps with their nominal products, evaluations, adjoints and pairings. Dynamic branches and runtime dimensions remain open."
 document = ""
 
 [row.dimension.llvm]
@@ -484,9 +484,9 @@ note = "The terminal Core fragment evaluates to the literal or folded integer at
 document = ""
 
 [row.dimension.midir]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.midir@representation", "compiler-ir.storage@static-effects", "compiler-ir.storage@physical-opcodes"]
-note = "Both phases are functions of the one MidIR Module representation and retain the checked literal branch structure. Numerical effects of the optimization phase keep their receipts' nominal operations. Each edge supplies the producer’s output token to its target, including the first-error cleanup edge. Physical allocation identities and call arguments remain distinct across alternative arms."
+note = "Both phases are functions of the one MidIR Module representation and retain the checked literal branch structure. Numerical effects of the optimization phase keep their receipts' nominal operations. Each edge supplies the producer’s output token to its target, including the first-error cleanup edge. Physical allocation identities and call arguments remain distinct across alternative arms. Both phases of the storage examples, including the failed expectation, read back from their bounded, versioned dumps."
 document = ""
 
 [row.dimension.llvm]
@@ -544,9 +544,9 @@ note = "Lean checks the physical finite declarations against the accepted input,
 document = ""
 
 [row.dimension.midir]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.midir@representation", "compiler-ir.midir@direct-call", "compiler-ir.llvm-bytes@finite-entry"]
-note = "For a closed finite executable, resolving the physical declarations reproduces the entire finite part of its linked execution environment. The same entries occur in returned Core and optimization MidIR. In the boxed profile the linked optimization and execution modules retain the resolved indexed definitions under the same revision. The ordered-calls program executes its selected two-operand method in both phases. In the finite profile, Lean proves that each retained function has the parameter ABI and complete leading phi lists dictated by both MidIR phases. A nested source conditional joins a selected method’s Boolean result before choosing an integer. Other accepted function and storage profiles still require composition."
+note = "For a closed finite executable, resolving the physical declarations reproduces the entire finite part of its linked execution environment. The same entries occur in returned Core and optimization MidIR. In the boxed profile the linked optimization and execution modules retain the resolved indexed definitions under the same revision. The ordered-calls program executes its selected two-operand method in both phases. In the finite profile, Lean proves that each retained function has the parameter ABI and complete leading phi lists dictated by both MidIR phases. A nested source conditional joins a selected method’s Boolean result before choosing an integer. Each preview module dumps both phases, and each dump reads back as the same module without acceptance authority. Other accepted function and storage profiles still require composition."
 document = ""
 
 [row.dimension.llvm]

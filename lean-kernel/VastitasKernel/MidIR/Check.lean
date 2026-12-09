@@ -118,6 +118,12 @@ def validSymbols (m : Module p) : Bool := Id.run do
         | _ => pure ()
   return true
 
+/-- Module-wide validation in the module's phase: valid symbols, calls,
+pullbacks and primitives, and every function valid against the module's
+declarations. -/
+def Module.valid (m : Module p) : Bool :=
+  validSymbols m && m.functions.all (validFunction m.env)
+
 def Op.execute (env : Indexed.Environment) (op : Op .optimization) : Option (Op .execution) := do
   return ⟨← op.code.execute env, op.args⟩
 

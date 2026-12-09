@@ -285,7 +285,7 @@ These codes report rules on runtime extents that the compiler decides.
 
 | Code | Reports | Rules |
 | --- | --- | --- |
-| `E_LIMIT` | A program beyond a limit of the compiler, including an `indexed` declaration beyond a limit on its implementations, parameters, cases or fields, a constant frame beyond the bounds of its entries, a base dimension, an exponent or an entry of a physical interpretation beyond its limit, and a free module beyond its rank or a trace power or the exponent of a branch beyond its power | [Limits](../language/limits.md) · [Appendix D](limits.md) · [Indexed declarations](../indexed-source.md) · [Frame declarations](../language/frames.md#frame-declarations) · [Physical dimensions](../language/physical-dimensions.md) |
+| `E_LIMIT` | A program beyond a limit of the compiler, including an `indexed` declaration beyond a limit on its implementations, parameters, cases or fields, a constant frame beyond the bounds of its entries, a base dimension, an exponent or an entry of a physical interpretation beyond its limit, and a free module beyond its rank or a trace power or the exponent of a branch beyond its power. The kernel action `midir-dump` also reports a MidIR dump beyond 64 MiB or 512 levels of nesting | [Limits](../language/limits.md) · [Appendix D](limits.md) · [Indexed declarations](../indexed-source.md) · [Frame declarations](../language/frames.md#frame-declarations) · [Physical dimensions](../language/physical-dimensions.md) |
 
 Other codes report the limits of their constructs, as
 [Kinds of limits](../language/limits.md#kinds-of-limits) says:
@@ -344,6 +344,7 @@ Codes of a check that the kernel repeats on its own result:
 | Code | Reports |
 | --- | --- |
 | `E_INTERNAL_AUTHORITY` | An assembly whose states or steps fail the audit of edit authority |
+| `E_INTERNAL_DUMP` | A [MidIR dump](../protocol.md#requests-decoders-and-checkers) that does not read back as the module that the kernel printed |
 | `E_INTERNAL_DISPATCH` | A dispatch table or a selection that differs from the methods of the program |
 | `E_INTERNAL_FUNCTION` | A specialized instance, a lifted lambda or a static target that fails its audit |
 | `E_INTERNAL_GRAPH` | An order of the functions that is no order of their calls |

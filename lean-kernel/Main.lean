@@ -3,27 +3,30 @@ import VastitasKernel.ResourceProtocol
 import VastitasKernel.LLVM.Emission
 import VastitasKernel.WireScan
 import VastitasKernel.BuildIdentity
+import VastitasKernel.MidIR.Dump
 
 open VastitasKernel
 
 private inductive Action where
   | check | emit | revision
   | llvm (header : LLVM.TargetHeader) (requireExecutable proofInput : Bool)
+  | midir (header : LLVM.TargetHeader)
 
 private def action : List String → Except Diagnostic Action
   | [] | ["check"] => .ok .check
   | ["emit"] => .ok .emit
   | ["function-revision"] => .ok .revision
   | [mode, triple, layout] => do
-    unless mode == "llvm-check" || mode == "llvm-build" || mode == "llvm-proof-input" do
+    unless mode == "llvm-check" || mode == "llvm-build" || mode == "llvm-proof-input" || mode == "midir-dump" do
       throw {code := "E_ARGUMENT", message := "unknown kernel action"}
     let some t := LLVM.checkTargetText .triple triple.toUTF8.data.toList
       | throw {code := "E_ARGUMENT", message := "invalid LLVM target triple"}
     let some l := LLVM.checkTargetText .dataLayout layout.toUTF8.data.toList
       | throw {code := "E_ARGUMENT", message := "invalid LLVM data layout"}
+    if mode == "midir-dump" then return .midir ⟨t,l⟩
     return .llvm ⟨t,l⟩ (mode == "llvm-build") (mode == "llvm-proof-input")
   | _ => .error {code := "E_ARGUMENT", message :=
-      "usage: vastitas-kernel [check|emit|function-revision] or [llvm-check|llvm-build|llvm-proof-input] TRIPLE LAYOUT"}
+      "usage: vastitas-kernel [check|emit|function-revision] or [llvm-check|llvm-build|llvm-proof-input|midir-dump] TRIPLE LAYOUT"}
 
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then
@@ -60,6 +63,21 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
             | return failureJson {code := "E_PROTOCOL", message := "invalid LLVM artifact revision"}
           return response.setObjVal! "function_revision" fields
         return acknowledge response
+    | .midir header =>
+      -- The dumps of the modules behind the checked preview output. Each one
+      -- reads back as the same module; neither carries acceptance authority.
+      match LLVM.Emission.check json header false with
+      | .error d => return failureJson d
+      | .ok output =>
+        let (opt, exe) := output.midir
+        let kind : MidIR.Dump.Kind := if let .storage .. := output then .storage else .program
+        let (some _, some _) := (MidIR.Dump.print kind opt, MidIR.Dump.print kind exe)
+          | return failureJson {code := "E_LIMIT", message :=
+              s!"MidIR dump exceeds its {MidIR.Dump.maxBytes}-byte or {MidIR.Dump.maxDepth}-level bound"}
+        let (some optimization, some execution) := (MidIR.Dump.roundTrips kind opt, MidIR.Dump.roundTrips kind exe)
+          | return failureJson {code := "E_INTERNAL_DUMP", message := "a MidIR dump does not read back as its module"}
+        return acknowledge <| (successJson none).setObjVal! "midir"
+          (Lean.Json.mkObj [("optimization", optimization), ("execution", execution)])
     | .emit =>
       match ResourceSource.Wire.emit json with
       | .error diagnostic => return failureJson diagnostic

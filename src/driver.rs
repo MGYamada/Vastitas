@@ -26,7 +26,7 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 const USAGE: &str = concat!(
     "vastitas ",
     env!("CARGO_PKG_VERSION"),
-    "\n\nUsage:\n  vastitas check INPUT.vast [--lib LIBRARY.vast]...\n  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT\n  vastitas check --manifest-path Vastitas.toml\n  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]\n  vastitas audit-lean LEAN4EXPORT.ndjson\n\n--lib adds explicitly selected source libraries to the same checked compilation unit.\nManifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.\nNumerical builds use bundled sequential LP64 OpenBLAS 0.3.34 or an explicit --openblas-prefix.\n--native-cc explicitly selects the compiler/linker for numerical builds (for example cc on Linux).\ncheck --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.\ncheck --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.\ncheck --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.\ncheck --mode=fast|official with the same target proves the LLVM module and replays the proof with nanoda or the official Lean kernel.\nbuild --llvm-preview -o OUTPUT uses the native target and requires the llvm-native feature.\nBuild the backend first: lake -d lean-kernel build vastitas-kernel\n"
+    "\n\nUsage:\n  vastitas check INPUT.vast [--lib LIBRARY.vast]...\n  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT\n  vastitas check --manifest-path Vastitas.toml\n  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]\n  vastitas audit-lean LEAN4EXPORT.ndjson\n\n--lib adds explicitly selected source libraries to the same checked compilation unit.\nManifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.\nNumerical builds use bundled sequential LP64 OpenBLAS 0.3.34 or an explicit --openblas-prefix.\n--native-cc explicitly selects the compiler/linker for numerical builds (for example cc on Linux).\ncheck --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.\ncheck --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.\ncheck --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.\ncheck --mode=fast|official with the same target proves the LLVM module and replays the proof with nanoda or the official Lean kernel.\nbuild --llvm-preview -o OUTPUT uses the native target and requires the llvm-native feature.\nbuild --llvm-preview --mode=fast|official proves the linked LLVM module the same way before it installs OUTPUT.\nBuild the backend first: lake -d lean-kernel build vastitas-kernel\n"
 );
 
 struct Options {
@@ -65,11 +65,6 @@ fn options(args: &[OsString]) -> Result<Options, String> {
     while let Some(arg) = remaining.next() {
         let mode_value = arg.to_str().and_then(|a| a.strip_prefix("--mode="));
         if arg == "--mode" || mode_value.is_some() {
-            if mode != "check" {
-                return Err(format!(
-                    "E_USAGE: build does not accept --mode yet; verify the program with check --mode\n{USAGE}"
-                ));
-            }
             let value = match mode_value {
                 Some(value) => value,
                 None => remaining
@@ -178,12 +173,22 @@ fn options(args: &[OsString]) -> Result<Options, String> {
         return Err(usage());
     }
     if verification.is_some() {
-        // Verification proves the publication of `--llvm-proof-input` for
-        // the same target; the two flags and revision options exclude it.
-        if llvm_mode.is_some() || print_revision || expected_revision.is_some() {
+        if mode == "check" {
+            // Verification proves the publication of `--llvm-proof-input` for
+            // the same target; the two flags and revision options exclude it.
+            if llvm_mode.is_some() || print_revision || expected_revision.is_some() {
+                return Err(usage());
+            }
+            llvm_mode = Some("llvm-proof-input");
+        } else if llvm_mode != Some("llvm-build") {
+            // `build --mode` proves the LLVM bytes that it links.
+            return Err(format!(
+                "E_USAGE: build --mode requires --llvm-preview\n{USAGE}"
+            ));
+        } else if expected_revision.is_some() {
+            // The proof input is the original request, without an expectation.
             return Err(usage());
         }
-        llvm_mode = Some("llvm-proof-input");
     }
     let llvm_target = match (llvm_mode, triple, layout) {
         (Some("llvm-check" | "llvm-proof-input"), Some(triple), Some(layout))
@@ -344,31 +349,28 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     }
     if let Some(target) = llvm_target {
         let artifact = llvm::checked_bytes(&response, &target, output.is_some())?;
+        // Prove the publication of an emission and print the receipt.
+        let verify = |selected, llvm: &Value, revision: Option<&str>| {
+            let kernel = match &root {
+                Some(root) => root.clone(),
+                None => kernel_root()?,
+            };
+            crate::verification::run(
+                &crate::verification::Invocation {
+                    mode: selected,
+                    manifest: manifest_path.as_deref(),
+                    input: flat_input.as_deref(),
+                    libraries: &flat_libraries,
+                    triple: &target.triple,
+                    layout: &target.layout,
+                    kernel: &kernel,
+                },
+                |out| revision::write_proof_input(out, &request, llvm, revision),
+            )
+        };
         if mode == "llvm-proof-input" {
             if let Some(selected) = verification {
-                let kernel = match &root {
-                    Some(root) => root.clone(),
-                    None => kernel_root()?,
-                };
-                return crate::verification::run(
-                    &crate::verification::Invocation {
-                        mode: selected,
-                        manifest: manifest_path.as_deref(),
-                        input: flat_input.as_deref(),
-                        libraries: &flat_libraries,
-                        triple: &target.triple,
-                        layout: &target.layout,
-                        kernel: &kernel,
-                    },
-                    |out| {
-                        revision::write_proof_input(
-                            out,
-                            &request,
-                            &response["llvm"],
-                            printed_revision.as_deref(),
-                        )
-                    },
-                );
+                return verify(selected, &response["llvm"], printed_revision.as_deref());
             }
             return revision::print_proof_input(
                 &request,
@@ -377,6 +379,26 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
             );
         }
         if let Some(output) = output {
+            // No executable is installed unless its LLVM bytes are proved. The
+            // proof input of the same request and target carries the module
+            // that `llvm-build` emitted, with the function revision.
+            if let Some(selected) = verification {
+                let (proof, revision) = invoke_kernel(
+                    &executable,
+                    "llvm-proof-input",
+                    Some(&target),
+                    &request,
+                    &sources,
+                    root.as_deref(),
+                    shape,
+                )?;
+                if proof["llvm"] != response["llvm"] {
+                    return Err("E_PROTOCOL: the proof input does not carry the built LLVM \
+                                module"
+                        .into());
+                }
+                verify(selected, &proof["llvm"], revision.as_deref())?;
+            }
             llvm::build(
                 &artifact,
                 &output,

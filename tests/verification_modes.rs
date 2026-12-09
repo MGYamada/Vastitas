@@ -1,6 +1,7 @@
-//! Public `check --mode=fast|official` (#282): the flag grammar and the
-//! fail-closed boundary of the certified fragment. Replays of accepted
-//! programs run in the compiler proof qualification jobs.
+//! Public `check --mode=fast|official` and `build --llvm-preview --mode`
+//! (#282): the flag grammar and the fail-closed boundary of the certified
+//! fragment. The check replays of accepted programs run in the compiler proof
+//! qualification jobs; the native build replays run in the LLVM workflow.
 mod common;
 use common::{Scratch, expect_code};
 
@@ -69,14 +70,137 @@ fn mode_flags_require_check_a_target_and_one_known_verifier() {
             TARGET[3],
         ],
         vec!["build", "main.vast", "--mode=fast", "-o", "main"],
+        vec![
+            "build",
+            "main.vast",
+            "--mode=official",
+            "--llvm-preview",
+            "--expect-function-revision",
+            "functions.json",
+            "-o",
+            "main",
+        ],
+        vec![
+            "build",
+            "main.vast",
+            "--mode=fast",
+            "--llvm-preview",
+            TARGET[0],
+            TARGET[1],
+            "-o",
+            "main",
+        ],
     ] {
         let stderr = expect_code(&run(&args), "E_USAGE");
-        if args[0] == "build" {
+        if args[0] == "build" && args.len() == 5 {
             assert!(
-                stderr.contains("build does not accept --mode yet"),
+                stderr.contains("build --mode requires --llvm-preview"),
                 "{stderr}"
             );
         }
+        assert!(!s.0.join("main").exists());
+    }
+}
+
+#[cfg(not(feature = "llvm-native"))]
+#[test]
+fn build_modes_need_the_native_llvm_backend() {
+    let s = Scratch::empty("verification mode build");
+    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
+    s.write("main.vast", "fn main() -> Int { helper(2) }");
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args([
+                "build",
+                "main.vast",
+                "--lib",
+                "lib.vast",
+                "--llvm-preview",
+                mode,
+            ])
+            .args(["-o", "main"])
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_BUILD");
+        assert!(stderr.contains("--features llvm-native"), "{stderr}");
+        assert!(output.stdout.is_empty() && !s.0.join("main").exists());
+    }
+}
+
+#[cfg(feature = "llvm-native")]
+#[test]
+fn build_modes_install_nothing_outside_the_certified_fragment() {
+    let s = Scratch::empty("verification mode native fragment");
+    s.write("main.vast", "fn main() -> Int { 2 + 3 }");
+    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
+    s.write("library.vast", "fn main() -> Int { helper(2) }\n// indexed");
+    for mode in ["--mode=fast", "--mode=official"] {
+        for (input, expected) in [
+            (&["main.vast"][..], "outside the certified boxed fragment"),
+            (
+                &["library.vast", "--lib", "lib.vast"],
+                "outside the certified source fragment",
+            ),
+        ] {
+            let output = s
+                .cli()
+                .arg("build")
+                .args(input)
+                .args(["--llvm-preview", mode, "-o", "program"])
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_VERIFY");
+            assert!(stderr.contains(expected), "{stderr}");
+            assert!(output.stdout.is_empty() && !s.0.join("program").exists());
+        }
+    }
+}
+
+/// Needs the pinned Lean toolchain, the built proof oracle and LLVM 23.1.
+#[cfg(feature = "llvm-native")]
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn build_modes_prove_the_linked_llvm_bytes_before_installing() {
+    let s = Scratch::empty("verification mode native build");
+    let source = include_str!("../llvm/fixtures/BoxedProgram.vast");
+    s.write_package("app", source, "");
+    for (mode, verifier) in [
+        ("--mode=fast", "nanoda 0.4.19"),
+        ("--mode=official", "Lean 4.35.0 leanchecker"),
+    ] {
+        let output = s
+            .cli()
+            .args(["build", "--manifest-path", "app/Vastitas.toml"])
+            .args(["--llvm-preview", mode, "-o", "program"])
+            .output()
+            .unwrap();
+        common::success(&output);
+        // The receipt precedes the line that names the installed executable.
+        let stdout = std::str::from_utf8(&output.stdout).unwrap();
+        let (receipt, built) = stdout.trim_end().rsplit_once('\n').unwrap();
+        assert!(
+            built.starts_with("built ") && built.ends_with("program"),
+            "{stdout}"
+        );
+        let receipt: serde_json::Value = serde_json::from_str(receipt).unwrap();
+        assert_eq!(receipt["status"], "passed");
+        assert_eq!(receipt["verifier"], verifier);
+        assert_eq!(
+            receipt["official_kernel_checked"],
+            mode == "--mode=official"
+        );
+        assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(
+            receipt["integer_result"],
+            "-226854911280625642308916404954512140972"
+        );
+        let path = s.0.join("program");
+        assert_eq!(
+            std::process::Command::new(&path).status().unwrap().code(),
+            Some(84)
+        );
+        std::fs::remove_file(path).unwrap();
     }
 }
 

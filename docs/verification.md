@@ -595,8 +595,8 @@ CI audits declarations from the actual project modules against Lean's standard l
 
 ## Public verification modes
 
-This section states no theorem. It describes the route of
-`check --mode=fast` and `check --mode=official`, which
+This section states no theorem. It describes the route of `--mode=fast` and
+`--mode=official` in `check` and `build --llvm-preview`, which
 [Verification modes](guide/cli.md#verification-modes) in Appendix A
 specifies.
 
@@ -618,8 +618,13 @@ The driver's verifier is a port of the qualification verifier under
 generated Lean module with the reference text, and CI requires the receipts
 of both modes to seal the same certificate for the same revision as the
 reference. The built proof oracle is a premise of both modes, as it is of the
-qualification. `build --mode` and Fast as the default mode are not part of
-this route.
+qualification.
+
+`build --llvm-preview --mode` runs the same route for the target of the host
+before it links. Its second kernel call writes the proof input of the same
+request, and the driver requires that call to return the module of the
+build's own call. A rejected replay installs nothing. Fast as the default mode
+is not part of this route.
 
 ## Independent internal Lean export audit (v0.1.0 gate)
 

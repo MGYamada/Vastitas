@@ -103,7 +103,7 @@ Only the command `vastitas audit-lean` reports these codes.
 
 ### Verification modes
 
-Only `check --mode` reports this code.
+Only `check --mode` and `build --mode` report this code.
 [Verification modes](../guide/cli.md#verification-modes) gives its rules.
 
 | Code | Reports |

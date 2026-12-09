@@ -1,4 +1,5 @@
 import VastitasOracle.BinaryFloat
+import VastitasOracle.FloatProfileRegression
 import VastitasOracle.ComplexQuotient
 import VastitasOracle.SafeFloat
 import VastitasOracle.HodgeFinite

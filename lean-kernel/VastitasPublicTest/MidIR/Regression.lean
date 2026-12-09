@@ -1,5 +1,6 @@
 import VastitasPublicTest.SingletonFixtures
 import VastitasKernel.MidIR.PackageLink
+import VastitasKernel.MidIR.StorageFunction
 import VastitasKernel.RegressionRequest
 import VastitasKernel.RegressionSupport
 
@@ -171,5 +172,87 @@ private def request (value : Bool) : Json :=
   return ma.revision != mb.revision && ma.revision == ea.revision &&
     ma.functions.size == 1 && f.id.owner.name == "choice" &&
     f.specialization.definition == 0 && f.specialization.targets.isEmpty)
+
+/-! Storage schedules are functions of the same MidIR. -/
+section StorageFunctions
+open StorageFunction
+
+private def storageMain : StorageFunction.Identity := ⟨⟨owner "main"⟩, 0, ⟨0, []⟩⟩
+private def plan : List Storage.Statement :=
+  [.action (.allocate 17 .f32 2),
+   .branch false [.action (.allocate 18 .f64 1), .action (.drop 18)] [],
+   .action (.drop 17)]
+private def planModule (statements : List Storage.Statement) : Module .optimization :=
+  ⟨.null, env, #[optimization storageMain statements 42], some 0⟩
+private def physical : List StorageEffects.Op :=
+  ((StorageEffects.lower plan).map fun l => StorageEffects.operations l.exe).getD []
+private def executed : Option (Function .execution) :=
+  (StorageFunction.Module.execute (planModule plan)).bind (·.functions[0]?)
+private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution → Block .execution) :=
+  { f with blocks := f.blocks.modify i g }
+
+#eval check "the optimization phase keeps each checked logical statement in order" (Id.run do
+  let opt := optimization storageMain plan 42
+  return statements opt == some (plan, 42) && validFunction env opt &&
+    opt.blocks.size == 1 && opt.blocks.all (·.ops.size == plan.length + 1) &&
+    (opt.blocks[0]?.any fun b => (b.ops.toList.take plan.length).map (·.code.tag) ==
+      List.replicate plan.length "storage.statement.v1"))
+
+#eval check "the execution phase gives each physical call an invoke block and reads back the same steps" (Id.run do
+  let some f := executed | return false
+  let n := physical.length
+  let invokes := f.blocks.toList.filter fun b => match b.term with | .invoke .. => true | _ => false
+  let fails := f.blocks.toList.filter fun b => match b.term with | .fail _ => true | _ => false
+  return physical.length == 6 && steps f == some (physical, 42) &&
+    invokes.length == (physical.filterMap StorageEffects.Op.call?).length && fails.length == 1 &&
+    f.blocks.size == n + 2 && validFunction env f && !pureTerminators f &&
+    StorageFunction.Identity.of f == storageMain)
+
+#eval check "the storage checker decides the phase transition" (Id.run do
+  let doubled := plan ++ [.action (.drop 17)]
+  let reordered := [.action (.drop 17), .action (.allocate 17 .f32 2)]
+  return (StorageFunction.Module.execute (planModule doubled)).isNone &&
+    (StorageFunction.Module.execute (planModule reordered)).isNone &&
+    ((optimization storageMain plan 42).execute env).isNone)
+
+#eval check "invoke and fail are execution-phase terminators" (Id.run do
+  let some f := executed | return false
+  let some b := f.blocks[0]? | return false
+  let opt := optimization storageMain plan 42
+  let inOpt (term : Terminator) := validFunction env
+    { opt with blocks := opt.blocks.modify 0 fun b => { b with term } }
+  return !inOpt b.term && !inOpt (.fail ⟨0⟩) &&
+    (match b.term with | .invoke .. => true | _ => false))
+
+#eval check "each invoke needs a valid call, distinct successors and the block's token" (Id.run do
+  let some f := executed | return false
+  let some (Terminator.invoke call normal failure) := f.blocks[0]?.map (·.term) | return false
+  let failedAt := f.blocks.size - 1
+  let bad (term : Terminator) := !validFunction env (withBlock f 0 fun b => { b with term })
+  return validFunction env f &&
+    bad (.invoke ⟨call.target, call.arguments ++ [0], call.diagonals⟩ normal failure) &&
+    bad (.invoke call normal normal) &&
+    bad (.invoke call normal { failure with token := ⟨1⟩ }) &&
+    bad (.invoke call { normal with token := ⟨1⟩ } failure) &&
+    !validFunction env (withBlock f failedAt fun b => { b with term := .fail ⟨0⟩ }))
+
+#eval check "read-back accepts only the canonical execution function" (Id.run do
+  let some f := executed | return false
+  let some (Terminator.invoke call normal failure) := f.blocks[0]?.map (·.term) | return false
+  let exitAt := physical.length
+  let swapped := withBlock f 0 fun b => { b with term := .invoke call normal { failure with dest := exitAt } }
+  let renumbered := withBlock f exitAt fun b => { b with ops := #[⟨.integer 43, []⟩] }
+  return steps swapped == none && steps renumbered == some (physical, 43) &&
+    steps { f with result := .bool } == none && steps { f with blocks := f.blocks.pop } == none)
+
+#eval check "a storage module is exactly one entry named main" (Id.run do
+  let m := planModule plan
+  let opt := optimization storageMain plan 42
+  return validModule m && !validModule { m with entry := none } &&
+    !validModule { m with functions := #[opt, opt] } &&
+    !validModule { m with functions := #[{ opt with id := ⟨owner "other"⟩ }] } &&
+    (StorageFunction.Module.execute { m with functions := #[{ opt with id := ⟨owner "other"⟩ }] }).isNone)
+
+end StorageFunctions
 
 end VastitasKernel.MidIR.Regression

@@ -74,6 +74,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .compare k t => do
     let [a, b] := args | none
     compareValues k t a b
+  -- Storage effects have no pure value; the storage model interprets them.
+  | .storage _ => none
 
 structure SemanticOp where
   args : List Ref
@@ -106,6 +108,7 @@ def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :
         | .branch choice yes no => do
           let .boolean b ← values[choice]? | none
           pure (if b then yes else no)
+        | .invoke .. | .fail _ => none
       go fuel edge.dest values (← edge.args.mapM (values[·]?))
   go blocks.size 0 {} args
 

@@ -114,6 +114,7 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
     let b ← f.blocks[i]?
     let (reads,edges) := match b.term with
       | .ret _ r => ([r],[]) | .jump e => ([],[e]) | .branch r y n => ([r],[y,n])
+      | .invoke _ y n => ([],[y,n]) | .fail _ => ([],[])
     let mut refs := b.ops.toList.flatMap (·.args) ++ reads
     for e in edges do
       guard (i < e.dest)
@@ -166,10 +167,11 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     | .ret _ r => Exit.ret <$> localSlot r
     | .jump e => Exit.jump <$> edge e
     | .branch r y n => do return .branch (← localSlot r) (← edge y) (← edge n)
+    | .invoke .. | .fail _ => none
   return ⟨params, ops, ← term⟩
 
 def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) : Option Func := do
-  guard (validFunction env f)
+  guard (validFunction env f && pureTerminators f)
   let extra ← captures f
   guard (extra[0]? == some [])
   let blocks ← f.blocks.zipIdx.mapM fun (b,i) => translateBlock f extra b i

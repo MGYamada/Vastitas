@@ -89,12 +89,14 @@ def lookupImage (env : Environment) (site : FiniteLookup) (name : String) : Opti
       | some f => some ⟨plan,h,rows,d,f,t⟩
 
 def predEdges (t : MidIR.Terminator) : List MidIR.Edge :=
-  match t with | .ret .. => [] | .jump e => [e] | .branch _ y n => [y,n]
+  match t with | .ret .. | .fail _ => [] | .jump e => [e] | .branch _ y n | .invoke _ y n => [y,n]
 
 def exitOf (output : Width) : MidIR.Terminator → Exit
   | .ret _ r => .ret ⟨output,value r⟩
   | .jump e => .jump (label e.dest)
   | .branch c y n => .branch (value c) (label y.dest) (label n.dest)
+  -- `translateFn` rejects storage terminators before any block is emitted.
+  | .invoke .. | .fail _ => .jump "unreachable"
 
 def operation (env : Environment) (entry : Bool) (fi : Nat) (dst : MidIR.Ref)
     (op : MidIR.Op .execution) : Option (Instr × Option Func) := do
@@ -178,7 +180,7 @@ def emitBlocks (env : Environment) (isEntry : Bool) (fi : Nat) (output : Width) 
 
 def translateFn (env : Environment) (entry : Nat) (f : MidIR.Function .execution) :
     Option FunctionImage := do
-  guard (MidIR.validFunction env f)
+  guard (MidIR.validFunction env f && MidIR.pureTerminators f)
   let output ← widthOf f.result
   let isEntry := f.coreId == entry
   guard (!f.params.contains .int && (isEntry || f.result != .int))

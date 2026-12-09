@@ -37,6 +37,12 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run 
       | .branch condition yes no =>
         if read condition != some .bool || yes.dest == no.dest then return false
         pure [yes, no]
+      | .invoke call normal failure =>
+        if p != .execution || !call.valid || normal.dest == failure.dest then return false
+        pure [normal, failure]
+      | .fail token =>
+        if p != .execution || token.block != i then return false
+        pure []
     let nextDom := dom.insert i
     for edge in edges do
       let some target := f.blocks[edge.dest]? | return false
@@ -47,6 +53,13 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run 
         | some earlier => earlier.inter nextDom
       incoming := incoming.set! edge.dest (some merged)
   return true
+
+/-- No block performs a storage call or takes the first-error exit. The
+backends for pure modules require this; a storage schedule has its own. -/
+def pureTerminators {p : Phase} (f : Function p) : Bool :=
+  f.blocks.all fun b => match b.term with
+    | .invoke .. | .fail _ => false
+    | .ret .. | .jump _ | .branch .. => true
 
 /-- Every Core symbol and specialization is unique. Distinct checked methods
 can share the family FunctionId. Calls must match the full target, including

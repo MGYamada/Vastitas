@@ -18,7 +18,8 @@ def predecessors (dst : Nat) (rows : List (BlockInput × Nat)) :=
   rows.flatMap fun (b,i) => match b.2 with
     | .ret .. => []
     | .jump e => reaching dst i [e]
-    | .branch _ yes no => reaching dst i [yes,no]
+    | .branch _ yes no | .invoke _ yes no => reaching dst i [yes,no]
+    | .fail _ => []
 
 private def bucket (a : Incoming) (dst : Nat) := (a[dst]?.getD #[]).toList
 

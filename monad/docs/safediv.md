@@ -1,9 +1,14 @@
 # `monad::safediv`
 
 `div(a, b)` performs checked rational division. Its arguments and result use
-the `monad::kleisli::maybe` reference representation of `Maybe<QQ>`. A
-successful division returns the exact quotient. A zero divisor or a failed
-input returns the sole error, `DivisionByZero`.
+the [`monad::kleisli::maybe`](kleisli/maybe.md) reference representation of
+`Maybe<QQ>`. A successful division returns the exact quotient. A zero divisor
+or a failed input returns the sole error, `DivisionByZero`. See the
+[module source](../src/safediv/mod.vast).
+
+| Name | Kind | Contract |
+| --- | --- | --- |
+| `div(a, b)` | function | When both inputs succeed and `b` is nonzero, return the unreduced quotient `(a.n * b.d, a.d * b.n)`. Otherwise return `(0, 0)`. |
 
 | Mathematical value | Reference coordinates (`Pair<Int>`) |
 | --- | --- |

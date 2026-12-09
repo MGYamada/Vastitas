@@ -8,5 +8,4 @@ its arrow types and operations from a named, checked
 | Name | Kind | Contract |
 | --- | --- | --- |
 | `kleisli` | module | Apply the unit, bind, composition and lift of the selected Monad. [API and example](kleisli.md) |
-| `kleisli::maybe` | reference module | Construct and sequence partial rational computations. [Reference representation](safediv.md) |
 | `safediv` | reference module | Divide exact rationals with a single recoverable error. [API and example](safediv.md) |

@@ -15,6 +15,7 @@ arguments and return arrows of the same category. See the
 | `bind(p, f)` | function | Given `p` from `S` to `T X` and `f` from `X` to `T Y`, return the composite of `p`, then `T f`, then the multiplication at `Y`. |
 | `compose(g, f)` | function | Compose Kleisli arrows in the order `f` then `g`. |
 | `lift(f)` | function | Follow an ordinary arrow `f` with the unit at its target. |
+| `maybe` | reference module | Construct and sequence partial rational computations. [API](kleisli/maybe.md) |
 
 The [closure Monad example](../../examples/packages/finite-kleisli/src/main.vast)
 declares both views of the closure on the two-object chain. The call

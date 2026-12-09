@@ -227,8 +227,10 @@ ordinary checks.
 The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
 byte of the LLVM module. The proof also covers the source files and manifests,
-which the command reads again from disk. The modes differ only in the checker
-that replays the sealed export of the proof:
+which the command reads again from disk: the public decoder of the wire
+program accepts them, and a Lean proof checks every step of the manifest
+reader. The modes differ only in the checker that replays the sealed export
+of the proof:
 
 | Mode | Checker | `official_kernel_checked` |
 | --- | --- | --- |
@@ -240,6 +242,11 @@ Rules:
 - A mode certifies only a program whose LLVM module is a boxed integer program
   or a boxed control-flow program. Any other program is an error (`E_VERIFY`)
   before any proof starts.
+- A mode certifies only source files whose text contains neither `resource`
+  nor `indexed`, in code, names or comments alike. These words start the
+  decoders of resource functions and indexed declarations, which the proof
+  does not cover. Another source file is an error (`E_VERIFY`) before any proof
+  starts. The text of a manifest may contain them.
 - A failure in either mode is an error (`E_VERIFY`). The command never retries
   in the other mode.
 - The proof axioms must be among `propext`, `Classical.choice` and
@@ -267,7 +274,8 @@ may use 6144 MiB of memory. A proof export beyond 1 GiB is an error
 40 seconds.
 
 On success, `check` writes the receipt as one JSON object. It names the mode,
-the checker (`verifier`) and `official_kernel_checked`, and gives the SHA-256
+the checker (`verifier`), `official_kernel_checked` and
+`public_source_program_checked`, and gives the SHA-256
 of the LLVM bytes, of the revision and of the sealed certificate. It also
 gives the number of exported declarations, and the time and peak memory of
 each Lean process.

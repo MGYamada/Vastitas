@@ -1,0 +1,1383 @@
+{
+ "generator": "experiments/compiler_validation/boxed_certificate/dump_modules.py",
+ "manifest": false,
+ "source": "main.vast",
+ "root": null,
+ "flat_names": [
+  "main.vast",
+  "l000.vast",
+  "l001.vast",
+  "l002.vast",
+  "l003.vast",
+  "l004.vast",
+  "l005.vast",
+  "l006.vast",
+  "l007.vast",
+  "l008.vast",
+  "l009.vast",
+  "l010.vast",
+  "l011.vast",
+  "l012.vast",
+  "l013.vast",
+  "l014.vast",
+  "l015.vast",
+  "l016.vast",
+  "l017.vast",
+  "l018.vast",
+  "l019.vast",
+  "l020.vast",
+  "l021.vast",
+  "l022.vast",
+  "l023.vast",
+  "l024.vast",
+  "l025.vast",
+  "l026.vast",
+  "l027.vast",
+  "l028.vast",
+  "l029.vast",
+  "l030.vast",
+  "l031.vast",
+  "l032.vast",
+  "l033.vast",
+  "l034.vast",
+  "l035.vast",
+  "l036.vast",
+  "l037.vast",
+  "l038.vast",
+  "l039.vast",
+  "l040.vast",
+  "l041.vast",
+  "l042.vast",
+  "l043.vast",
+  "l044.vast",
+  "l045.vast",
+  "l046.vast",
+  "l047.vast",
+  "l048.vast",
+  "l049.vast",
+  "l050.vast",
+  "l051.vast",
+  "l052.vast",
+  "l053.vast",
+  "l054.vast",
+  "l055.vast",
+  "l056.vast",
+  "l057.vast",
+  "l058.vast",
+  "l059.vast",
+  "l060.vast",
+  "l061.vast",
+  "l062.vast",
+  "l063.vast",
+  "l064.vast",
+  "l065.vast",
+  "l066.vast",
+  "l067.vast",
+  "l068.vast",
+  "l069.vast",
+  "l070.vast",
+  "l071.vast",
+  "l072.vast",
+  "l073.vast",
+  "l074.vast",
+  "l075.vast",
+  "l076.vast",
+  "l077.vast",
+  "l078.vast",
+  "l079.vast",
+  "l080.vast",
+  "l081.vast",
+  "l082.vast",
+  "l083.vast",
+  "l084.vast",
+  "l085.vast",
+  "l086.vast",
+  "l087.vast",
+  "l088.vast",
+  "l089.vast",
+  "l090.vast",
+  "l091.vast",
+  "l092.vast",
+  "l093.vast",
+  "l094.vast",
+  "l095.vast",
+  "l096.vast",
+  "l097.vast",
+  "l098.vast",
+  "l099.vast",
+  "l100.vast",
+  "l101.vast",
+  "l102.vast",
+  "l103.vast",
+  "l104.vast",
+  "l105.vast",
+  "l106.vast",
+  "l107.vast",
+  "l108.vast",
+  "l109.vast",
+  "l110.vast",
+  "l111.vast",
+  "l112.vast",
+  "l113.vast",
+  "l114.vast",
+  "l115.vast",
+  "l116.vast",
+  "l117.vast",
+  "l118.vast",
+  "l119.vast",
+  "l120.vast",
+  "l121.vast",
+  "l122.vast",
+  "l123.vast",
+  "l124.vast",
+  "l125.vast",
+  "l126.vast",
+  "l127.vast"
+ ],
+ "target_triple": "arm64-apple-macosx14.0.0",
+ "data_layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+ "require_source_program": true,
+ "publication": "{\"llvm\":{\"ir\":\"target triple = \\\"\\\\61\\\\72\\\\6D\\\\36\\\\34\\\\2D\\\\61\\\\70\\\\70\\\\6C\\\\65\\\\2D\\\\6D\\\\61\\\\63\\\\6F\\\\73\\\\78\\\\31\\\\34\\\\2E\\\\30\\\\2E\\\\30\\\"\\ntarget datalayout = \\\"\\\\65\\\\2D\\\\6D\\\\3A\\\\6F\\\\2D\\\\70\\\\32\\\\37\\\\30\\\\3A\\\\33\\\\32\\\\3A\\\\33\\\\32\\\\2D\\\\70\\\\32\\\\37\\\\31\\\\3A\\\\33\\\\32\\\\3A\\\\33\\\\32\\\\2D\\\\70\\\\32\\\\37\\\\32\\\\3A\\\\36\\\\34\\\\3A\\\\36\\\\34\\\\2D\\\\69\\\\36\\\\34\\\\3A\\\\36\\\\34\\\\2D\\\\69\\\\31\\\\32\\\\38\\\\3A\\\\31\\\\32\\\\38\\\\2D\\\\6E\\\\33\\\\32\\\\3A\\\\36\\\\34\\\\2D\\\\53\\\\31\\\\32\\\\38\\\\2D\\\\46\\\\6E\\\\33\\\\32\\\"\\n\\ndeclare void @vastitas_initialize_v1()\\ndeclare i32 @vastitas_exit_status_v1(ptr)\\ndeclare void @vastitas_retain_v1(ptr)\\ndeclare void @vastitas_release_v1(ptr)\\ndeclare ptr @vastitas_int_add_v1(ptr, ptr)\\ndeclare ptr @vastitas_int_nat_div_v1(ptr, ptr)\\ndeclare ptr @vastitas_int_decimal_v1(ptr)\\ndeclare ptr @vastitas_nat_decimal_v1(ptr)\\n; boxed (Int) -> Int\\ndefine internal ptr @vq_f0(ptr %v0) {\\nentry:\\n  call void @vastitas_retain_v1(ptr %v0)\\n  ret ptr %v0\\n}\\n; boxed (Int) -> Int\\ndefine internal ptr @vq_f1(ptr %v0) {\\nentry:\\n  %v1 = call ptr @vq_f0(ptr %v0)\\n  %v2 = call ptr @vastitas_int_add_v1(ptr %v1, ptr %v0)\\n  call void @vastitas_release_v1(ptr %v1)\\n  ret ptr %v2\\n}\\n; boxed (Int, Nat) -> Int\\ndefine internal ptr @vq_f2(ptr %v0, ptr %v1) {\\nentry:\\n  %v2 = call ptr @vastitas_int_nat_div_v1(ptr %v0, ptr %v1)\\n  ret ptr %v2\\n}\\n; boxed () -> Int\\n@c3_0 = private constant [41 x i8] c\\\"-340282366920938463463374607431768211457\\\\00\\\"\\n@c3_2 = private constant [2 x i8] c\\\"3\\\\00\\\"\\ndefine internal ptr @vq_f3() {\\nentry:\\n  %v0 = call ptr @vastitas_int_decimal_v1(ptr @c3_0)\\n  %v1 = call ptr @vq_f1(ptr %v0)\\n  %v2 = call ptr @vastitas_nat_decimal_v1(ptr @c3_2)\\n  %v3 = call ptr @vq_f2(ptr %v1, ptr %v2)\\n  call void @vastitas_release_v1(ptr %v2)\\n  call void @vastitas_release_v1(ptr %v1)\\n  call void @vastitas_release_v1(ptr %v0)\\n  ret ptr %v3\\n}\\ndefine i32 @main() {\\nentry:\\n  call void @vastitas_initialize_v1()\\n  %result = call ptr @vq_f3()\\n  %status = call i32 @vastitas_exit_status_v1(ptr %result)\\n  ret i32 %status\\n}\\n\",\"kind\":\"boxed-exact-program\",\"layout\":\"e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32\",\"native_generated\":false,\"official_kernel_checked\":false,\"triple\":\"arm64-apple-macosx14.0.0\",\"verification_endpoint\":\"modeled-llvm-bytes\",\"verifier\":\"compiled-lean-checker\"},\"revision\":{\"input\":{\"version\":10,\"file\":\"main.vast\",\"root\":\"vastitas:compat:flat\",\"root_source\":{\"offset\":0,\"text\":\"fn keep(x: Int) -> Int { x }\\n\\nfn twice(x: Int) -> Int { keep(x) + x }\\n\\nfn quotient(a: Int, b: Nat) -> Int { std::operator::div(a, b) }\\n\\nfn main() -> Int {\\n    quotient(twice(-340282366920938463463374607431768211457), 3)\\n}\\n\",\"files\":[{\"path\":\"main.vast\",\"offset\":0},{\"path\":\"l000.vast\",\"offset\":223,\"text\":\"//\\n\"},{\"path\":\"l001.vast\",\"offset\":227,\"text\":\"//\\n\"},{\"path\":\"l002.vast\",\"offset\":231,\"text\":\"//\\n\"},{\"path\":\"l003.vast\",\"offset\":235,\"text\":\"//\\n\"},{\"path\":\"l004.vast\",\"offset\":239,\"text\":\"//\\n\"},{\"path\":\"l005.vast\",\"offset\":243,\"text\":\"//\\n\"},{\"path\":\"l006.vast\",\"offset\":247,\"text\":\"//\\n\"},{\"path\":\"l007.vast\",\"offset\":251,\"text\":\"//\\n\"},{\"path\":\"l008.vast\",\"offset\":255,\"text\":\"//\\n\"},{\"path\":\"l009.vast\",\"offset\":259,\"text\":\"//\\n\"},{\"path\":\"l010.vast\",\"offset\":263,\"text\":\"//\\n\"},{\"path\":\"l011.vast\",\"offset\":267,\"text\":\"//\\n\"},{\"path\":\"l012.vast\",\"offset\":271,\"text\":\"//\\n\"},{\"path\":\"l013.vast\",\"offset\":275,\"text\":\"//\\n\"},{\"path\":\"l014.vast\",\"offset\":279,\"text\":\"//\\n\"},{\"path\":\"l015.vast\",\"offset\":283,\"text\":\"//\\n\"},{\"path\":\"l016.vast\",\"offset\":287,\"text\":\"//\\n\"},{\"path\":\"l017.vast\",\"offset\":291,\"text\":\"//\\n\"},{\"path\":\"l018.vast\",\"offset\":295,\"text\":\"//\\n\"},{\"path\":\"l019.vast\",\"offset\":299,\"text\":\"//\\n\"},{\"path\":\"l020.vast\",\"offset\":303,\"text\":\"//\\n\"},{\"path\":\"l021.vast\",\"offset\":307,\"text\":\"//\\n\"},{\"path\":\"l022.vast\",\"offset\":311,\"text\":\"//\\n\"},{\"path\":\"l023.vast\",\"offset\":315,\"text\":\"//\\n\"},{\"path\":\"l024.vast\",\"offset\":319,\"text\":\"//\\n\"},{\"path\":\"l025.vast\",\"offset\":323,\"text\":\"//\\n\"},{\"path\":\"l026.vast\",\"offset\":327,\"text\":\"//\\n\"},{\"path\":\"l027.vast\",\"offset\":331,\"text\":\"//\\n\"},{\"path\":\"l028.vast\",\"offset\":335,\"text\":\"//\\n\"},{\"path\":\"l029.vast\",\"offset\":339,\"text\":\"//\\n\"},{\"path\":\"l030.vast\",\"offset\":343,\"text\":\"//\\n\"},{\"path\":\"l031.vast\",\"offset\":347,\"text\":\"//\\n\"},{\"path\":\"l032.vast\",\"offset\":351,\"text\":\"//\\n\"},{\"path\":\"l033.vast\",\"offset\":355,\"text\":\"//\\n\"},{\"path\":\"l034.vast\",\"offset\":359,\"text\":\"//\\n\"},{\"path\":\"l035.vast\",\"offset\":363,\"text\":\"//\\n\"},{\"path\":\"l036.vast\",\"offset\":367,\"text\":\"//\\n\"},{\"path\":\"l037.vast\",\"offset\":371,\"text\":\"//\\n\"},{\"path\":\"l038.vast\",\"offset\":375,\"text\":\"//\\n\"},{\"path\":\"l039.vast\",\"offset\":379,\"text\":\"//\\n\"},{\"path\":\"l040.vast\",\"offset\":383,\"text\":\"//\\n\"},{\"path\":\"l041.vast\",\"offset\":387,\"text\":\"//\\n\"},{\"path\":\"l042.vast\",\"offset\":391,\"text\":\"//\\n\"},{\"path\":\"l043.vast\",\"offset\":395,\"text\":\"//\\n\"},{\"path\":\"l044.vast\",\"offset\":399,\"text\":\"//\\n\"},{\"path\":\"l045.vast\",\"offset\":403,\"text\":\"//\\n\"},{\"path\":\"l046.vast\",\"offset\":407,\"text\":\"//\\n\"},{\"path\":\"l047.vast\",\"offset\":411,\"text\":\"//\\n\"},{\"path\":\"l048.vast\",\"offset\":415,\"text\":\"//\\n\"},{\"path\":\"l049.vast\",\"offset\":419,\"text\":\"//\\n\"},{\"path\":\"l050.vast\",\"offset\":423,\"text\":\"//\\n\"},{\"path\":\"l051.vast\",\"offset\":427,\"text\":\"//\\n\"},{\"path\":\"l052.vast\",\"offset\":431,\"text\":\"//\\n\"},{\"path\":\"l053.vast\",\"offset\":435,\"text\":\"//\\n\"},{\"path\":\"l054.vast\",\"offset\":439,\"text\":\"//\\n\"},{\"path\":\"l055.vast\",\"offset\":443,\"text\":\"//\\n\"},{\"path\":\"l056.vast\",\"offset\":447,\"text\":\"//\\n\"},{\"path\":\"l057.vast\",\"offset\":451,\"text\":\"//\\n\"},{\"path\":\"l058.vast\",\"offset\":455,\"text\":\"//\\n\"},{\"path\":\"l059.vast\",\"offset\":459,\"text\":\"//\\n\"},{\"path\":\"l060.vast\",\"offset\":463,\"text\":\"//\\n\"},{\"path\":\"l061.vast\",\"offset\":467,\"text\":\"//\\n\"},{\"path\":\"l062.vast\",\"offset\":471,\"text\":\"//\\n\"},{\"path\":\"l063.vast\",\"offset\":475,\"text\":\"//\\n\"},{\"path\":\"l064.vast\",\"offset\":479,\"text\":\"//\\n\"},{\"path\":\"l065.vast\",\"offset\":483,\"text\":\"//\\n\"},{\"path\":\"l066.vast\",\"offset\":487,\"text\":\"//\\n\"},{\"path\":\"l067.vast\",\"offset\":491,\"text\":\"//\\n\"},{\"path\":\"l068.vast\",\"offset\":495,\"text\":\"//\\n\"},{\"path\":\"l069.vast\",\"offset\":499,\"text\":\"//\\n\"},{\"path\":\"l070.vast\",\"offset\":503,\"text\":\"//\\n\"},{\"path\":\"l071.vast\",\"offset\":507,\"text\":\"//\\n\"},{\"path\":\"l072.vast\",\"offset\":511,\"text\":\"//\\n\"},{\"path\":\"l073.vast\",\"offset\":515,\"text\":\"//\\n\"},{\"path\":\"l074.vast\",\"offset\":519,\"text\":\"//\\n\"},{\"path\":\"l075.vast\",\"offset\":523,\"text\":\"//\\n\"},{\"path\":\"l076.vast\",\"offset\":527,\"text\":\"//\\n\"},{\"path\":\"l077.vast\",\"offset\":531,\"text\":\"//\\n\"},{\"path\":\"l078.vast\",\"offset\":535,\"text\":\"//\\n\"},{\"path\":\"l079.vast\",\"offset\":539,\"text\":\"//\\n\"},{\"path\":\"l080.vast\",\"offset\":543,\"text\":\"//\\n\"},{\"path\":\"l081.vast\",\"offset\":547,\"text\":\"//\\n\"},{\"path\":\"l082.vast\",\"offset\":551,\"text\":\"//\\n\"},{\"path\":\"l083.vast\",\"offset\":555,\"text\":\"//\\n\"},{\"path\":\"l084.vast\",\"offset\":559,\"text\":\"//\\n\"},{\"path\":\"l085.vast\",\"offset\":563,\"text\":\"//\\n\"},{\"path\":\"l086.vast\",\"offset\":567,\"text\":\"//\\n\"},{\"path\":\"l087.vast\",\"offset\":571,\"text\":\"//\\n\"},{\"path\":\"l088.vast\",\"offset\":575,\"text\":\"//\\n\"},{\"path\":\"l089.vast\",\"offset\":579,\"text\":\"//\\n\"},{\"path\":\"l090.vast\",\"offset\":583,\"text\":\"//\\n\"},{\"path\":\"l091.vast\",\"offset\":587,\"text\":\"//\\n\"},{\"path\":\"l092.vast\",\"offset\":591,\"text\":\"//\\n\"},{\"path\":\"l093.vast\",\"offset\":595,\"text\":\"//\\n\"},{\"path\":\"l094.vast\",\"offset\":599,\"text\":\"//\\n\"},{\"path\":\"l095.vast\",\"offset\":603,\"text\":\"//\\n\"},{\"path\":\"l096.vast\",\"offset\":607,\"text\":\"//\\n\"},{\"path\":\"l097.vast\",\"offset\":611,\"text\":\"//\\n\"},{\"path\":\"l098.vast\",\"offset\":615,\"text\":\"//\\n\"},{\"path\":\"l099.vast\",\"offset\":619,\"text\":\"//\\n\"},{\"path\":\"l100.vast\",\"offset\":623,\"text\":\"//\\n\"},{\"path\":\"l101.vast\",\"offset\":627,\"text\":\"//\\n\"},{\"path\":\"l102.vast\",\"offset\":631,\"text\":\"//\\n\"},{\"path\":\"l103.vast\",\"offset\":635,\"text\":\"//\\n\"},{\"path\":\"l104.vast\",\"offset\":639,\"text\":\"//\\n\"},{\"path\":\"l105.vast\",\"offset\":643,\"text\":\"//\\n\"},{\"path\":\"l106.vast\",\"offset\":647,\"text\":\"//\\n\"},{\"path\":\"l107.vast\",\"offset\":651,\"text\":\"//\\n\"},{\"path\":\"l108.vast\",\"offset\":655,\"text\":\"//\\n\"},{\"path\":\"l109.vast\",\"offset\":659,\"text\":\"//\\n\"},{\"path\":\"l110.vast\",\"offset\":663,\"text\":\"//\\n\"},{\"path\":\"l111.vast\",\"offset\":667,\"text\":\"//\\n\"},{\"path\":\"l112.vast\",\"offset\":671,\"text\":\"//\\n\"},{\"path\":\"l113.vast\",\"offset\":675,\"text\":\"//\\n\"},{\"path\":\"l114.vast\",\"offset\":679,\"text\":\"//\\n\"},{\"path\":\"l115.vast\",\"offset\":683,\"text\":\"//\\n\"},{\"path\":\"l116.vast\",\"offset\":687,\"text\":\"//\\n\"},{\"path\":\"l117.vast\",\"offset\":691,\"text\":\"//\\n\"},{\"path\":\"l118.vast\",\"offset\":695,\"text\":\"//\\n\"},{\"path\":\"l119.vast\",\"offset\":699,\"text\":\"//\\n\"},{\"path\":\"l120.vast\",\"offset\":703,\"text\":\"//\\n\"},{\"path\":\"l121.vast\",\"offset\":707,\"text\":\"//\\n\"},{\"path\":\"l122.vast\",\"offset\":711,\"text\":\"//\\n\"},{\"path\":\"l123.vast\",\"offset\":715,\"text\":\"//\\n\"},{\"path\":\"l124.vast\",\"offset\":719,\"text\":\"//\\n\"},{\"path\":\"l125.vast\",\"offset\":723,\"text\":\"//\\n\"},{\"path\":\"l126.vast\",\"offset\":727,\"text\":\"//\\n\"},{\"path\":\"l127.vast\",\"offset\":731,\"text\":\"//\\n\"}]},\"packages\":[{\"source\":\"vastitas:compat:flat\",\"name\":\"legacy_flat\",\"version\":\"1.0.0\",\"edition\":\"2026\",\"dependencies\":[],\"modules\":[{\"path\":[],\"public\":true,\"imports\":[],\"functions\":[{\"name\":\"keep\",\"params\":[{\"name\":\"x\",\"ty\":{\"kind\":\"named\",\"name\":\"Int\"},\"span\":{\"start\":8,\"end\":14,\"line\":1,\"column\":9}}],\"return_type\":{\"kind\":\"named\",\"name\":\"Int\"},\"body\":{\"statements\":[],\"result\":{\"kind\":\"variable\",\"name\":\"x\",\"span\":{\"start\":25,\"end\":26,\"line\":1,\"column\":26}},\"span\":{\"start\":23,\"end\":28,\"line\":1,\"column\":24}},\"span\":{\"start\":0,\"end\":28,\"line\":1,\"column\":1},\"public\":true},{\"name\":\"twice\",\"params\":[{\"name\":\"x\",\"ty\":{\"kind\":\"named\",\"name\":\"Int\"},\"span\":{\"start\":39,\"end\":45,\"line\":3,\"column\":10}}],\"return_type\":{\"kind\":\"named\",\"name\":\"Int\"},\"body\":{\"statements\":[],\"result\":{\"kind\":\"binary\",\"op\":\"+\",\"left\":{\"kind\":\"call\",\"callee\":\"keep\",\"args\":[{\"kind\":\"variable\",\"name\":\"x\",\"span\":{\"start\":61,\"end\":62,\"line\":3,\"column\":32}}],\"span\":{\"start\":56,\"end\":63,\"line\":3,\"column\":27}},\"right\":{\"kind\":\"variable\",\"name\":\"x\",\"span\":{\"start\":66,\"end\":67,\"line\":3,\"column\":37}},\"span\":{\"start\":56,\"end\":67,\"line\":3,\"column\":27}},\"span\":{\"start\":54,\"end\":69,\"line\":3,\"column\":25}},\"span\":{\"start\":30,\"end\":69,\"line\":3,\"column\":1},\"public\":true},{\"name\":\"quotient\",\"params\":[{\"name\":\"a\",\"ty\":{\"kind\":\"named\",\"name\":\"Int\"},\"span\":{\"start\":83,\"end\":89,\"line\":5,\"column\":13}},{\"name\":\"b\",\"ty\":{\"kind\":\"named\",\"name\":\"Nat\"},\"span\":{\"start\":91,\"end\":97,\"line\":5,\"column\":21}}],\"return_type\":{\"kind\":\"named\",\"name\":\"Int\"},\"body\":{\"statements\":[],\"result\":{\"kind\":\"call\",\"callee\":\"std::operator::div\",\"args\":[{\"kind\":\"variable\",\"name\":\"a\",\"span\":{\"start\":127,\"end\":128,\"line\":5,\"column\":57}},{\"kind\":\"variable\",\"name\":\"b\",\"span\":{\"start\":130,\"end\":131,\"line\":5,\"column\":60}}],\"span\":{\"start\":108,\"end\":132,\"line\":5,\"column\":38}},\"span\":{\"start\":106,\"end\":134,\"line\":5,\"column\":36}},\"span\":{\"start\":71,\"end\":134,\"line\":5,\"column\":1},\"public\":true},{\"name\":\"main\",\"params\":[],\"return_type\":{\"kind\":\"named\",\"name\":\"Int\"},\"body\":{\"statements\":[],\"result\":{\"kind\":\"call\",\"callee\":\"quotient\",\"args\":[{\"kind\":\"call\",\"callee\":\"twice\",\"args\":[{\"kind\":\"unary\",\"op\":\"-\",\"operand\":{\"kind\":\"integer\",\"value\":\"340282366920938463463374607431768211457\",\"span\":{\"start\":175,\"end\":214,\"line\":8,\"column\":21}},\"span\":{\"start\":174,\"end\":214,\"line\":8,\"column\":20}}],\"span\":{\"start\":168,\"end\":215,\"line\":8,\"column\":14}},{\"kind\":\"integer\",\"value\":\"3\",\"span\":{\"start\":217,\"end\":218,\"line\":8,\"column\":63}}],\"span\":{\"start\":159,\"end\":219,\"line\":8,\"column\":5}},\"span\":{\"start\":153,\"end\":221,\"line\":7,\"column\":18}},\"span\":{\"start\":136,\"end\":221,\"line\":7,\"column\":1},\"public\":true}],\"generics\":[],\"methods\":[],\"span\":{\"start\":0,\"end\":0,\"line\":1,\"column\":1}}]}],\"legacy_geometry\":true},\"families\":[{\"definition\":0,\"id\":{\"module\":[],\"name\":\"keep\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}}},{\"definition\":1,\"id\":{\"module\":[],\"name\":\"twice\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}}},{\"definition\":2,\"id\":{\"module\":[],\"name\":\"quotient\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}}},{\"definition\":3,\"id\":{\"module\":[],\"name\":\"main\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}}}],\"pure\":{\"calls\":[{\"caller\":3,\"caller_targets\":[],\"core\":2,\"definition\":2,\"targets\":[]},{\"caller\":3,\"caller_targets\":[],\"core\":1,\"definition\":1,\"targets\":[]},{\"caller\":1,\"caller_targets\":[],\"core\":0,\"definition\":0,\"targets\":[]}],\"dispatch_calls\":[],\"operator_sites\":[{\"core\":1,\"id\":{\"module\":[\"operator\"],\"name\":\"add\",\"package\":{\"name\":\"std\",\"source\":\"vastitas:compat:operators\",\"version\":\"2026.0.0\"}},\"key\":[\"Int\",\"Int\"],\"method\":{\"ordinal\":1,\"result\":\"Int\"}},{\"core\":2,\"id\":{\"module\":[\"operator\"],\"name\":\"div\",\"package\":{\"name\":\"std\",\"source\":\"vastitas:compat:operators\",\"version\":\"2026.0.0\"}},\"key\":[\"Int\",\"Nat\"],\"method\":{\"ordinal\":2,\"result\":\"Int\"}},{\"core\":3,\"id\":{\"module\":[\"operator\"],\"name\":\"neg\",\"package\":{\"name\":\"std\",\"source\":\"vastitas:compat:operators\",\"version\":\"2026.0.0\"}},\"key\":[\"Int\"],\"method\":{\"ordinal\":0,\"result\":\"Int\"}}],\"static_uses\":[],\"symbols\":[{\"core\":0,\"id\":{\"module\":[],\"name\":\"keep\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}},\"specialization\":{\"definition\":0,\"targets\":[]}},{\"core\":1,\"id\":{\"module\":[],\"name\":\"twice\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}},\"specialization\":{\"definition\":1,\"targets\":[]}},{\"core\":2,\"id\":{\"module\":[],\"name\":\"quotient\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}},\"specialization\":{\"definition\":2,\"targets\":[]}},{\"core\":3,\"id\":{\"module\":[],\"name\":\"main\",\"package\":{\"name\":\"legacy_flat\",\"source\":\"vastitas:compat:flat\",\"version\":\"1.0.0\"}},\"specialization\":{\"definition\":3,\"targets\":[]}}]},\"resource_values\":null,\"schema\":1}}\n",
+ "model": "{\"entry\":3,\"functions\":[{\"ops\":[],\"params\":[\"Int\"],\"result\":\"Int\",\"slot\":0},{\"ops\":[[\"invoke\",0,[0]],[\"apply\",\"int_add\",[1,0]]],\"params\":[\"Int\"],\"result\":\"Int\",\"slot\":2},{\"ops\":[[\"apply\",\"int_nat_div\",[0,1]]],\"params\":[\"Int\",\"Nat\"],\"result\":\"Int\",\"slot\":2},{\"ops\":[[\"int\",\"-340282366920938463463374607431768211457\"],[\"invoke\",1,[0]],[\"nat\",\"3\"],[\"invoke\",2,[1,2]]],\"params\":[],\"result\":\"Int\",\"slot\":3}],\"ir\":\"target triple = \\\"\\\\61\\\\72\\\\6D\\\\36\\\\34\\\\2D\\\\61\\\\70\\\\70\\\\6C\\\\65\\\\2D\\\\6D\\\\61\\\\63\\\\6F\\\\73\\\\78\\\\31\\\\34\\\\2E\\\\30\\\\2E\\\\30\\\"\\ntarget datalayout = \\\"\\\\65\\\\2D\\\\6D\\\\3A\\\\6F\\\\2D\\\\70\\\\32\\\\37\\\\30\\\\3A\\\\33\\\\32\\\\3A\\\\33\\\\32\\\\2D\\\\70\\\\32\\\\37\\\\31\\\\3A\\\\33\\\\32\\\\3A\\\\33\\\\32\\\\2D\\\\70\\\\32\\\\37\\\\32\\\\3A\\\\36\\\\34\\\\3A\\\\36\\\\34\\\\2D\\\\69\\\\36\\\\34\\\\3A\\\\36\\\\34\\\\2D\\\\69\\\\31\\\\32\\\\38\\\\3A\\\\31\\\\32\\\\38\\\\2D\\\\6E\\\\33\\\\32\\\\3A\\\\36\\\\34\\\\2D\\\\53\\\\31\\\\32\\\\38\\\\2D\\\\46\\\\6E\\\\33\\\\32\\\"\\n\\ndeclare void @vastitas_initialize_v1()\\ndeclare i32 @vastitas_exit_status_v1(ptr)\\ndeclare void @vastitas_retain_v1(ptr)\\ndeclare void @vastitas_release_v1(ptr)\\ndeclare ptr @vastitas_int_add_v1(ptr, ptr)\\ndeclare ptr @vastitas_int_nat_div_v1(ptr, ptr)\\ndeclare ptr @vastitas_int_decimal_v1(ptr)\\ndeclare ptr @vastitas_nat_decimal_v1(ptr)\\n; boxed (Int) -> Int\\ndefine internal ptr @vq_f0(ptr %v0) {\\nentry:\\n  call void @vastitas_retain_v1(ptr %v0)\\n  ret ptr %v0\\n}\\n; boxed (Int) -> Int\\ndefine internal ptr @vq_f1(ptr %v0) {\\nentry:\\n  %v1 = call ptr @vq_f0(ptr %v0)\\n  %v2 = call ptr @vastitas_int_add_v1(ptr %v1, ptr %v0)\\n  call void @vastitas_release_v1(ptr %v1)\\n  ret ptr %v2\\n}\\n; boxed (Int, Nat) -> Int\\ndefine internal ptr @vq_f2(ptr %v0, ptr %v1) {\\nentry:\\n  %v2 = call ptr @vastitas_int_nat_div_v1(ptr %v0, ptr %v1)\\n  ret ptr %v2\\n}\\n; boxed () -> Int\\n@c3_0 = private constant [41 x i8] c\\\"-340282366920938463463374607431768211457\\\\00\\\"\\n@c3_2 = private constant [2 x i8] c\\\"3\\\\00\\\"\\ndefine internal ptr @vq_f3() {\\nentry:\\n  %v0 = call ptr @vastitas_int_decimal_v1(ptr @c3_0)\\n  %v1 = call ptr @vq_f1(ptr %v0)\\n  %v2 = call ptr @vastitas_nat_decimal_v1(ptr @c3_2)\\n  %v3 = call ptr @vq_f2(ptr %v1, ptr %v2)\\n  call void @vastitas_release_v1(ptr %v2)\\n  call void @vastitas_release_v1(ptr %v1)\\n  call void @vastitas_release_v1(ptr %v0)\\n  ret ptr %v3\\n}\\ndefine i32 @main() {\\nentry:\\n  call void @vastitas_initialize_v1()\\n  %result = call ptr @vq_f3()\\n  %status = call i32 @vastitas_exit_status_v1(ptr %result)\\n  ret i32 %status\\n}\\n\",\"kind\":\"program\",\"value\":\"-226854911280625642308916404954512140972\"}\n",
+ "files": [
+  {
+   "path": "main.vast",
+   "text": "fn keep(x: Int) -> Int { x }\n\nfn twice(x: Int) -> Int { keep(x) + x }\n\nfn quotient(a: Int, b: Nat) -> Int { std::operator::div(a, b) }\n\nfn main() -> Int {\n    quotient(twice(-340282366920938463463374607431768211457), 3)\n}\n"
+  },
+  {
+   "path": "l000.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l001.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l002.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l003.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l004.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l005.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l006.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l007.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l008.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l009.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l010.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l011.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l012.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l013.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l014.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l015.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l016.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l017.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l018.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l019.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l020.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l021.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l022.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l023.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l024.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l025.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l026.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l027.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l028.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l029.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l030.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l031.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l032.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l033.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l034.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l035.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l036.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l037.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l038.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l039.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l040.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l041.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l042.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l043.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l044.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l045.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l046.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l047.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l048.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l049.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l050.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l051.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l052.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l053.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l054.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l055.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l056.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l057.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l058.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l059.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l060.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l061.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l062.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l063.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l064.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l065.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l066.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l067.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l068.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l069.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l070.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l071.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l072.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l073.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l074.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l075.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l076.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l077.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l078.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l079.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l080.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l081.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l082.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l083.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l084.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l085.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l086.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l087.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l088.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l089.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l090.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l091.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l092.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l093.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l094.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l095.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l096.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l097.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l098.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l099.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l100.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l101.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l102.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l103.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l104.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l105.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l106.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l107.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l108.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l109.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l110.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l111.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l112.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l113.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l114.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l115.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l116.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l117.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l118.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l119.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l120.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l121.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l122.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l123.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l124.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l125.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l126.vast",
+   "text": "//\n"
+  },
+  {
+   "path": "l127.vast",
+   "text": "//\n"
+  }
+ ],
+ "physical_inputs": {
+  "files": [
+   {
+    "name": "main.vast",
+    "offset": 0,
+    "text": "fn keep(x: Int) -> Int { x }\n\nfn twice(x: Int) -> Int { keep(x) + x }\n\nfn quotient(a: Int, b: Nat) -> Int { std::operator::div(a, b) }\n\nfn main() -> Int {\n    quotient(twice(-340282366920938463463374607431768211457), 3)\n}\n"
+   },
+   {
+    "name": "l000.vast",
+    "offset": 223,
+    "text": "//\n"
+   },
+   {
+    "name": "l001.vast",
+    "offset": 227,
+    "text": "//\n"
+   },
+   {
+    "name": "l002.vast",
+    "offset": 231,
+    "text": "//\n"
+   },
+   {
+    "name": "l003.vast",
+    "offset": 235,
+    "text": "//\n"
+   },
+   {
+    "name": "l004.vast",
+    "offset": 239,
+    "text": "//\n"
+   },
+   {
+    "name": "l005.vast",
+    "offset": 243,
+    "text": "//\n"
+   },
+   {
+    "name": "l006.vast",
+    "offset": 247,
+    "text": "//\n"
+   },
+   {
+    "name": "l007.vast",
+    "offset": 251,
+    "text": "//\n"
+   },
+   {
+    "name": "l008.vast",
+    "offset": 255,
+    "text": "//\n"
+   },
+   {
+    "name": "l009.vast",
+    "offset": 259,
+    "text": "//\n"
+   },
+   {
+    "name": "l010.vast",
+    "offset": 263,
+    "text": "//\n"
+   },
+   {
+    "name": "l011.vast",
+    "offset": 267,
+    "text": "//\n"
+   },
+   {
+    "name": "l012.vast",
+    "offset": 271,
+    "text": "//\n"
+   },
+   {
+    "name": "l013.vast",
+    "offset": 275,
+    "text": "//\n"
+   },
+   {
+    "name": "l014.vast",
+    "offset": 279,
+    "text": "//\n"
+   },
+   {
+    "name": "l015.vast",
+    "offset": 283,
+    "text": "//\n"
+   },
+   {
+    "name": "l016.vast",
+    "offset": 287,
+    "text": "//\n"
+   },
+   {
+    "name": "l017.vast",
+    "offset": 291,
+    "text": "//\n"
+   },
+   {
+    "name": "l018.vast",
+    "offset": 295,
+    "text": "//\n"
+   },
+   {
+    "name": "l019.vast",
+    "offset": 299,
+    "text": "//\n"
+   },
+   {
+    "name": "l020.vast",
+    "offset": 303,
+    "text": "//\n"
+   },
+   {
+    "name": "l021.vast",
+    "offset": 307,
+    "text": "//\n"
+   },
+   {
+    "name": "l022.vast",
+    "offset": 311,
+    "text": "//\n"
+   },
+   {
+    "name": "l023.vast",
+    "offset": 315,
+    "text": "//\n"
+   },
+   {
+    "name": "l024.vast",
+    "offset": 319,
+    "text": "//\n"
+   },
+   {
+    "name": "l025.vast",
+    "offset": 323,
+    "text": "//\n"
+   },
+   {
+    "name": "l026.vast",
+    "offset": 327,
+    "text": "//\n"
+   },
+   {
+    "name": "l027.vast",
+    "offset": 331,
+    "text": "//\n"
+   },
+   {
+    "name": "l028.vast",
+    "offset": 335,
+    "text": "//\n"
+   },
+   {
+    "name": "l029.vast",
+    "offset": 339,
+    "text": "//\n"
+   },
+   {
+    "name": "l030.vast",
+    "offset": 343,
+    "text": "//\n"
+   },
+   {
+    "name": "l031.vast",
+    "offset": 347,
+    "text": "//\n"
+   },
+   {
+    "name": "l032.vast",
+    "offset": 351,
+    "text": "//\n"
+   },
+   {
+    "name": "l033.vast",
+    "offset": 355,
+    "text": "//\n"
+   },
+   {
+    "name": "l034.vast",
+    "offset": 359,
+    "text": "//\n"
+   },
+   {
+    "name": "l035.vast",
+    "offset": 363,
+    "text": "//\n"
+   },
+   {
+    "name": "l036.vast",
+    "offset": 367,
+    "text": "//\n"
+   },
+   {
+    "name": "l037.vast",
+    "offset": 371,
+    "text": "//\n"
+   },
+   {
+    "name": "l038.vast",
+    "offset": 375,
+    "text": "//\n"
+   },
+   {
+    "name": "l039.vast",
+    "offset": 379,
+    "text": "//\n"
+   },
+   {
+    "name": "l040.vast",
+    "offset": 383,
+    "text": "//\n"
+   },
+   {
+    "name": "l041.vast",
+    "offset": 387,
+    "text": "//\n"
+   },
+   {
+    "name": "l042.vast",
+    "offset": 391,
+    "text": "//\n"
+   },
+   {
+    "name": "l043.vast",
+    "offset": 395,
+    "text": "//\n"
+   },
+   {
+    "name": "l044.vast",
+    "offset": 399,
+    "text": "//\n"
+   },
+   {
+    "name": "l045.vast",
+    "offset": 403,
+    "text": "//\n"
+   },
+   {
+    "name": "l046.vast",
+    "offset": 407,
+    "text": "//\n"
+   },
+   {
+    "name": "l047.vast",
+    "offset": 411,
+    "text": "//\n"
+   },
+   {
+    "name": "l048.vast",
+    "offset": 415,
+    "text": "//\n"
+   },
+   {
+    "name": "l049.vast",
+    "offset": 419,
+    "text": "//\n"
+   },
+   {
+    "name": "l050.vast",
+    "offset": 423,
+    "text": "//\n"
+   },
+   {
+    "name": "l051.vast",
+    "offset": 427,
+    "text": "//\n"
+   },
+   {
+    "name": "l052.vast",
+    "offset": 431,
+    "text": "//\n"
+   },
+   {
+    "name": "l053.vast",
+    "offset": 435,
+    "text": "//\n"
+   },
+   {
+    "name": "l054.vast",
+    "offset": 439,
+    "text": "//\n"
+   },
+   {
+    "name": "l055.vast",
+    "offset": 443,
+    "text": "//\n"
+   },
+   {
+    "name": "l056.vast",
+    "offset": 447,
+    "text": "//\n"
+   },
+   {
+    "name": "l057.vast",
+    "offset": 451,
+    "text": "//\n"
+   },
+   {
+    "name": "l058.vast",
+    "offset": 455,
+    "text": "//\n"
+   },
+   {
+    "name": "l059.vast",
+    "offset": 459,
+    "text": "//\n"
+   },
+   {
+    "name": "l060.vast",
+    "offset": 463,
+    "text": "//\n"
+   },
+   {
+    "name": "l061.vast",
+    "offset": 467,
+    "text": "//\n"
+   },
+   {
+    "name": "l062.vast",
+    "offset": 471,
+    "text": "//\n"
+   },
+   {
+    "name": "l063.vast",
+    "offset": 475,
+    "text": "//\n"
+   },
+   {
+    "name": "l064.vast",
+    "offset": 479,
+    "text": "//\n"
+   },
+   {
+    "name": "l065.vast",
+    "offset": 483,
+    "text": "//\n"
+   },
+   {
+    "name": "l066.vast",
+    "offset": 487,
+    "text": "//\n"
+   },
+   {
+    "name": "l067.vast",
+    "offset": 491,
+    "text": "//\n"
+   },
+   {
+    "name": "l068.vast",
+    "offset": 495,
+    "text": "//\n"
+   },
+   {
+    "name": "l069.vast",
+    "offset": 499,
+    "text": "//\n"
+   },
+   {
+    "name": "l070.vast",
+    "offset": 503,
+    "text": "//\n"
+   },
+   {
+    "name": "l071.vast",
+    "offset": 507,
+    "text": "//\n"
+   },
+   {
+    "name": "l072.vast",
+    "offset": 511,
+    "text": "//\n"
+   },
+   {
+    "name": "l073.vast",
+    "offset": 515,
+    "text": "//\n"
+   },
+   {
+    "name": "l074.vast",
+    "offset": 519,
+    "text": "//\n"
+   },
+   {
+    "name": "l075.vast",
+    "offset": 523,
+    "text": "//\n"
+   },
+   {
+    "name": "l076.vast",
+    "offset": 527,
+    "text": "//\n"
+   },
+   {
+    "name": "l077.vast",
+    "offset": 531,
+    "text": "//\n"
+   },
+   {
+    "name": "l078.vast",
+    "offset": 535,
+    "text": "//\n"
+   },
+   {
+    "name": "l079.vast",
+    "offset": 539,
+    "text": "//\n"
+   },
+   {
+    "name": "l080.vast",
+    "offset": 543,
+    "text": "//\n"
+   },
+   {
+    "name": "l081.vast",
+    "offset": 547,
+    "text": "//\n"
+   },
+   {
+    "name": "l082.vast",
+    "offset": 551,
+    "text": "//\n"
+   },
+   {
+    "name": "l083.vast",
+    "offset": 555,
+    "text": "//\n"
+   },
+   {
+    "name": "l084.vast",
+    "offset": 559,
+    "text": "//\n"
+   },
+   {
+    "name": "l085.vast",
+    "offset": 563,
+    "text": "//\n"
+   },
+   {
+    "name": "l086.vast",
+    "offset": 567,
+    "text": "//\n"
+   },
+   {
+    "name": "l087.vast",
+    "offset": 571,
+    "text": "//\n"
+   },
+   {
+    "name": "l088.vast",
+    "offset": 575,
+    "text": "//\n"
+   },
+   {
+    "name": "l089.vast",
+    "offset": 579,
+    "text": "//\n"
+   },
+   {
+    "name": "l090.vast",
+    "offset": 583,
+    "text": "//\n"
+   },
+   {
+    "name": "l091.vast",
+    "offset": 587,
+    "text": "//\n"
+   },
+   {
+    "name": "l092.vast",
+    "offset": 591,
+    "text": "//\n"
+   },
+   {
+    "name": "l093.vast",
+    "offset": 595,
+    "text": "//\n"
+   },
+   {
+    "name": "l094.vast",
+    "offset": 599,
+    "text": "//\n"
+   },
+   {
+    "name": "l095.vast",
+    "offset": 603,
+    "text": "//\n"
+   },
+   {
+    "name": "l096.vast",
+    "offset": 607,
+    "text": "//\n"
+   },
+   {
+    "name": "l097.vast",
+    "offset": 611,
+    "text": "//\n"
+   },
+   {
+    "name": "l098.vast",
+    "offset": 615,
+    "text": "//\n"
+   },
+   {
+    "name": "l099.vast",
+    "offset": 619,
+    "text": "//\n"
+   },
+   {
+    "name": "l100.vast",
+    "offset": 623,
+    "text": "//\n"
+   },
+   {
+    "name": "l101.vast",
+    "offset": 627,
+    "text": "//\n"
+   },
+   {
+    "name": "l102.vast",
+    "offset": 631,
+    "text": "//\n"
+   },
+   {
+    "name": "l103.vast",
+    "offset": 635,
+    "text": "//\n"
+   },
+   {
+    "name": "l104.vast",
+    "offset": 639,
+    "text": "//\n"
+   },
+   {
+    "name": "l105.vast",
+    "offset": 643,
+    "text": "//\n"
+   },
+   {
+    "name": "l106.vast",
+    "offset": 647,
+    "text": "//\n"
+   },
+   {
+    "name": "l107.vast",
+    "offset": 651,
+    "text": "//\n"
+   },
+   {
+    "name": "l108.vast",
+    "offset": 655,
+    "text": "//\n"
+   },
+   {
+    "name": "l109.vast",
+    "offset": 659,
+    "text": "//\n"
+   },
+   {
+    "name": "l110.vast",
+    "offset": 663,
+    "text": "//\n"
+   },
+   {
+    "name": "l111.vast",
+    "offset": 667,
+    "text": "//\n"
+   },
+   {
+    "name": "l112.vast",
+    "offset": 671,
+    "text": "//\n"
+   },
+   {
+    "name": "l113.vast",
+    "offset": 675,
+    "text": "//\n"
+   },
+   {
+    "name": "l114.vast",
+    "offset": 679,
+    "text": "//\n"
+   },
+   {
+    "name": "l115.vast",
+    "offset": 683,
+    "text": "//\n"
+   },
+   {
+    "name": "l116.vast",
+    "offset": 687,
+    "text": "//\n"
+   },
+   {
+    "name": "l117.vast",
+    "offset": 691,
+    "text": "//\n"
+   },
+   {
+    "name": "l118.vast",
+    "offset": 695,
+    "text": "//\n"
+   },
+   {
+    "name": "l119.vast",
+    "offset": 699,
+    "text": "//\n"
+   },
+   {
+    "name": "l120.vast",
+    "offset": 703,
+    "text": "//\n"
+   },
+   {
+    "name": "l121.vast",
+    "offset": 707,
+    "text": "//\n"
+   },
+   {
+    "name": "l122.vast",
+    "offset": 711,
+    "text": "//\n"
+   },
+   {
+    "name": "l123.vast",
+    "offset": 715,
+    "text": "//\n"
+   },
+   {
+    "name": "l124.vast",
+    "offset": 719,
+    "text": "//\n"
+   },
+   {
+    "name": "l125.vast",
+    "offset": 723,
+    "text": "//\n"
+   },
+   {
+    "name": "l126.vast",
+    "offset": 727,
+    "text": "//\n"
+   },
+   {
+    "name": "l127.vast",
+    "offset": 731,
+    "text": "//\n"
+   }
+  ],
+  "entry": 0,
+  "graph": {
+   "file": "main.vast",
+   "root": "vastitas:compat:flat",
+   "legacy_geometry": true,
+   "packages": [
+    [
+     "vastitas:compat:flat",
+     "legacy_flat",
+     "1.0.0",
+     []
+    ]
+   ]
+  }
+ },
+ "source_texts": [
+  "fn keep(x: Int) -> Int { x }\n\nfn twice(x: Int) -> Int { keep(x) + x }\n\nfn quotient(a: Int, b: Nat) -> Int { std::operator::div(a, b) }\n\nfn main() -> Int {\n    quotient(twice(-340282366920938463463374607431768211457), 3)\n}\n",
+  "//\n"
+ ],
+ "modules": [
+  [
+   "SourcePackage0",
+   "import VastitasOracle.CertificatePackages\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof.Source\nopen Lean VastitasKernel VastitasKernel.ResourceSource\ndef packageRow0 : Json := (Json.mkObj [(\"dependencies\", .arr #[]), (\"edition\", .str \"2026\"), (\"modules\", .arr #[(Json.mkObj [(\"functions\", .arr #[(Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (26 : Int))), (\"end\", (toJson (26 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (25 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (24 : Int))), (\"end\", (toJson (28 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (23 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"keep\"), (\"params\", .arr #[(Json.mkObj [(\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (9 : Int))), (\"end\", (toJson (14 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (8 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")]))])]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (28 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (0 : Int)))]))]), (Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"kind\", .str \"binary\"), (\"left\", (Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (32 : Int))), (\"end\", (toJson (62 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (61 : Int)))]))])]), (\"callee\", .str \"keep\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (27 : Int))), (\"end\", (toJson (63 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (56 : Int)))]))])), (\"op\", .str \"+\"), (\"right\", (Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (37 : Int))), (\"end\", (toJson (67 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (66 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (27 : Int))), (\"end\", (toJson (67 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (56 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (25 : Int))), (\"end\", (toJson (69 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (54 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"twice\"), (\"params\", .arr #[(Json.mkObj [(\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (10 : Int))), (\"end\", (toJson (45 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (39 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")]))])]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (69 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (30 : Int)))]))]), (Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"a\"), (\"span\", (Json.mkObj [(\"column\", (toJson (57 : Int))), (\"end\", (toJson (128 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (127 : Int)))]))]), (Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"b\"), (\"span\", (Json.mkObj [(\"column\", (toJson (60 : Int))), (\"end\", (toJson (131 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (130 : Int)))]))])]), (\"callee\", .str \"std::operator::div\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (38 : Int))), (\"end\", (toJson (132 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (108 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (36 : Int))), (\"end\", (toJson (134 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (106 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"quotient\"), (\"params\", .arr #[(Json.mkObj [(\"name\", .str \"a\"), (\"span\", (Json.mkObj [(\"column\", (toJson (13 : Int))), (\"end\", (toJson (89 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (83 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")]))]), (Json.mkObj [(\"name\", .str \"b\"), (\"span\", (Json.mkObj [(\"column\", (toJson (21 : Int))), (\"end\", (toJson (97 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (91 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Nat\")]))])]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (134 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (71 : Int)))]))]), (Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"kind\", .str \"unary\"), (\"op\", .str \"-\"), (\"operand\", (Json.mkObj [(\"kind\", .str \"integer\"), (\"span\", (Json.mkObj [(\"column\", (toJson (21 : Int))), (\"end\", (toJson (214 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (175 : Int)))])), (\"value\", .str \"340282366920938463463374607431768211457\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (20 : Int))), (\"end\", (toJson (214 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (174 : Int)))]))])]), (\"callee\", .str \"twice\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (14 : Int))), (\"end\", (toJson (215 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (168 : Int)))]))]), (Json.mkObj [(\"kind\", .str \"integer\"), (\"span\", (Json.mkObj [(\"column\", (toJson (63 : Int))), (\"end\", (toJson (218 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (217 : Int)))])), (\"value\", .str \"3\")])]), (\"callee\", .str \"quotient\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (5 : Int))), (\"end\", (toJson (219 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (159 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (18 : Int))), (\"end\", (toJson (221 : Int))), (\"line\", (toJson (7 : Int))), (\"start\", (toJson (153 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"main\"), (\"params\", .arr #[]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (221 : Int))), (\"line\", (toJson (7 : Int))), (\"start\", (toJson (136 : Int)))]))])]), (\"generics\", .arr #[]), (\"imports\", .arr #[]), (\"methods\", .arr #[]), (\"path\", .arr #[]), (\"public\", .bool true), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (0 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (0 : Int)))]))])]), (\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")])\ndef packageResult0 : { p : Package // Wire.package packageRow0 = .ok p } := by\n  have decoded := Eq.refl (Wire.package packageRow0)\n  conv at decoded => rhs; cbv\n  exact ⟨_, decoded⟩\nend VastitasProof.Source\n"
+  ],
+  [
+   "SourceFields",
+   "import VastitasOracle.CertificatePackages\nimport SourcePackage0\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof.Source\nopen Lean VastitasKernel VastitasKernel.ResourceSource\ndef headerWire : Json := (Json.mkObj [(\"file\", .str \"main.vast\"), (\"legacy_geometry\", .bool true), (\"packages\", .arr #[packageRow0]), (\"root\", .str \"vastitas:compat:flat\"), (\"root_source\", .null), (\"version\", (toJson (10 : Int)))])\ndef raw : Program := {file := \"main.vast\", root := \"vastitas:compat:flat\", legacyGeometry := true, packages := [packageResult0.val]}\ntheorem fields : Wire.decodeFields headerWire = .ok raw :=\n  VastitasOracle.CertificatePackages.fields_of_packages (rows := [packageRow0])\n    (by with_unfolding_all rfl) (VastitasOracle.CertificatePackages.map_row packageResult0.property (by rfl))\nend VastitasProof.Source\n"
+  ],
+  [
+   "SourceIdentities",
+   "import SourceFields\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof.Source\nopen Lean VastitasKernel VastitasKernel.ResourceSource\ntheorem identities : (Wire.reservedIdentities raw.root raw.packages).isOk = true := by cbv\nend VastitasProof.Source\n"
+  ],
+  [
+   "SourceOperators",
+   "import SourceIdentities\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof.Source\nopen Lean VastitasKernel VastitasKernel.ResourceSource\ntheorem operators : (Wire.operatorNames raw).isOk = true := by cbv\ntheorem decoded : (Wire.sourceCandidate headerWire).isOk = true :=\n  VastitasOracle.CertificatePackages.candidate_of_stages fields identities operators\nend VastitasProof.Source\n"
+  ],
+  [
+   "PhysicalBatch0",
+   "import VastitasOracle.BoxedCertificate\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\nopen Lean VastitasKernel VastitasKernel.LLVM VastitasOracle.BoxedCertificate\ndef text0 : String := ((((\"fn keep(x: In\" ++ \"t) -> Int { x \") ++ (\"}\\u000a\\u000afn twice(x:\" ++ \" Int) -> Int {\")) ++ ((\" keep(x) + x }\" ++ \"\\u000a\\u000afn quotient(\") ++ (\"a: Int, b: Nat\" ++ \") -> Int { std\"))) ++ (((\"::operator::d\" ++ \"iv(a, b) }\\u000a\\u000afn\") ++ (\" main() -> Int\" ++ \" {\\u000a    quotien\")) ++ ((\"t(twice(-34028\" ++ \"23669209384634\") ++ (\"63374607431768\" ++ \"211457), 3)\\u000a}\\u000a\"))))\ndef text1 : String := ((\"e-m:o-p270:32:32-\" ++ \"p271:32:32-p272:64\") ++ (\":64-i64:64-i128:12\" ++ \"8-n32:64-S128-Fn32\"))\ndef expectedFiles0 : Array PhysicalSources.File := #[]\ndef manifestNames : PhysicalSources.ManifestSet := ([] : List String).foldl (fun s n => s.insert n) {}\ndef table : PhysicalSources.Table := ⟨\"main.vast\", \"vastitas:compat:flat\", 0, text0, 129, manifestNames⟩\ndef cursor0 : PhysicalSources.Cursor := {missing := table.manifests}\ndef expectedFiles1 := expectedFiles0.push ⟨\"main.vast\".toUTF8, 0, text0⟩\ndef row0 : Json := (Json.mkObj [(\"offset\", (toJson (0 : Int))), (\"path\", .str \"main.vast\")])\ndef cursor1 : PhysicalSources.Cursor := ⟨expectedFiles1, 223, 222, some 0, table.manifests⟩\ntheorem rowStep0 : table.step cursor0 row0 = .ok cursor1 := by with_unfolding_all rfl\ndef expectedFiles2 := expectedFiles1.push ⟨\"l000.vast\".toUTF8, 223, \"//\\u000a\"⟩\ntheorem fileExtent1 : \"//\\u000a\".utf8ByteSize = 3 := by with_unfolding_all rfl\ndef row1 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 223 \"l000.vast\" \"//\\u000a\"\ndef cursor2 : PhysicalSources.Cursor := ⟨expectedFiles2, 227, 225, some 0, table.manifests⟩\ntheorem rowStep1 : table.step cursor1 row1 = .ok cursor2 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l000.vast\" \"//\\u000a\" table.count table.base 223 222 3 expectedFiles1 cursor1.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles3 := expectedFiles2.push ⟨\"l001.vast\".toUTF8, 227, \"//\\u000a\"⟩\ndef row2 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 227 \"l001.vast\" \"//\\u000a\"\ndef cursor3 : PhysicalSources.Cursor := ⟨expectedFiles3, 231, 228, some 0, table.manifests⟩\ntheorem rowStep2 : table.step cursor2 row2 = .ok cursor3 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l001.vast\" \"//\\u000a\" table.count table.base 227 225 3 expectedFiles2 cursor2.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles4 := expectedFiles3.push ⟨\"l002.vast\".toUTF8, 231, \"//\\u000a\"⟩\ndef row3 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 231 \"l002.vast\" \"//\\u000a\"\ndef cursor4 : PhysicalSources.Cursor := ⟨expectedFiles4, 235, 231, some 0, table.manifests⟩\ntheorem rowStep3 : table.step cursor3 row3 = .ok cursor4 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l002.vast\" \"//\\u000a\" table.count table.base 231 228 3 expectedFiles3 cursor3.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles5 := expectedFiles4.push ⟨\"l003.vast\".toUTF8, 235, \"//\\u000a\"⟩\ndef row4 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 235 \"l003.vast\" \"//\\u000a\"\ndef cursor5 : PhysicalSources.Cursor := ⟨expectedFiles5, 239, 234, some 0, table.manifests⟩\ntheorem rowStep4 : table.step cursor4 row4 = .ok cursor5 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l003.vast\" \"//\\u000a\" table.count table.base 235 231 3 expectedFiles4 cursor4.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles6 := expectedFiles5.push ⟨\"l004.vast\".toUTF8, 239, \"//\\u000a\"⟩\ndef row5 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 239 \"l004.vast\" \"//\\u000a\"\ndef cursor6 : PhysicalSources.Cursor := ⟨expectedFiles6, 243, 237, some 0, table.manifests⟩\ntheorem rowStep5 : table.step cursor5 row5 = .ok cursor6 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l004.vast\" \"//\\u000a\" table.count table.base 239 234 3 expectedFiles5 cursor5.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles7 := expectedFiles6.push ⟨\"l005.vast\".toUTF8, 243, \"//\\u000a\"⟩\ndef row6 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 243 \"l005.vast\" \"//\\u000a\"\ndef cursor7 : PhysicalSources.Cursor := ⟨expectedFiles7, 247, 240, some 0, table.manifests⟩\ntheorem rowStep6 : table.step cursor6 row6 = .ok cursor7 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l005.vast\" \"//\\u000a\" table.count table.base 243 237 3 expectedFiles6 cursor6.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles8 := expectedFiles7.push ⟨\"l006.vast\".toUTF8, 247, \"//\\u000a\"⟩\ndef row7 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 247 \"l006.vast\" \"//\\u000a\"\ndef cursor8 : PhysicalSources.Cursor := ⟨expectedFiles8, 251, 243, some 0, table.manifests⟩\ntheorem rowStep7 : table.step cursor7 row7 = .ok cursor8 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l006.vast\" \"//\\u000a\" table.count table.base 247 240 3 expectedFiles7 cursor7.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles9 := expectedFiles8.push ⟨\"l007.vast\".toUTF8, 251, \"//\\u000a\"⟩\ndef row8 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 251 \"l007.vast\" \"//\\u000a\"\ndef cursor9 : PhysicalSources.Cursor := ⟨expectedFiles9, 255, 246, some 0, table.manifests⟩\ntheorem rowStep8 : table.step cursor8 row8 = .ok cursor9 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l007.vast\" \"//\\u000a\" table.count table.base 251 243 3 expectedFiles8 cursor8.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles10 := expectedFiles9.push ⟨\"l008.vast\".toUTF8, 255, \"//\\u000a\"⟩\ndef row9 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 255 \"l008.vast\" \"//\\u000a\"\ndef cursor10 : PhysicalSources.Cursor := ⟨expectedFiles10, 259, 249, some 0, table.manifests⟩\ntheorem rowStep9 : table.step cursor9 row9 = .ok cursor10 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l008.vast\" \"//\\u000a\" table.count table.base 255 246 3 expectedFiles9 cursor9.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles11 := expectedFiles10.push ⟨\"l009.vast\".toUTF8, 259, \"//\\u000a\"⟩\ndef row10 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 259 \"l009.vast\" \"//\\u000a\"\ndef cursor11 : PhysicalSources.Cursor := ⟨expectedFiles11, 263, 252, some 0, table.manifests⟩\ntheorem rowStep10 : table.step cursor10 row10 = .ok cursor11 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l009.vast\" \"//\\u000a\" table.count table.base 259 249 3 expectedFiles10 cursor10.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles12 := expectedFiles11.push ⟨\"l010.vast\".toUTF8, 263, \"//\\u000a\"⟩\ndef row11 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 263 \"l010.vast\" \"//\\u000a\"\ndef cursor12 : PhysicalSources.Cursor := ⟨expectedFiles12, 267, 255, some 0, table.manifests⟩\ntheorem rowStep11 : table.step cursor11 row11 = .ok cursor12 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l010.vast\" \"//\\u000a\" table.count table.base 263 252 3 expectedFiles11 cursor11.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles13 := expectedFiles12.push ⟨\"l011.vast\".toUTF8, 267, \"//\\u000a\"⟩\ndef row12 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 267 \"l011.vast\" \"//\\u000a\"\ndef cursor13 : PhysicalSources.Cursor := ⟨expectedFiles13, 271, 258, some 0, table.manifests⟩\ntheorem rowStep12 : table.step cursor12 row12 = .ok cursor13 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l011.vast\" \"//\\u000a\" table.count table.base 267 255 3 expectedFiles12 cursor12.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles14 := expectedFiles13.push ⟨\"l012.vast\".toUTF8, 271, \"//\\u000a\"⟩\ndef row13 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 271 \"l012.vast\" \"//\\u000a\"\ndef cursor14 : PhysicalSources.Cursor := ⟨expectedFiles14, 275, 261, some 0, table.manifests⟩\ntheorem rowStep13 : table.step cursor13 row13 = .ok cursor14 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l012.vast\" \"//\\u000a\" table.count table.base 271 258 3 expectedFiles13 cursor13.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles15 := expectedFiles14.push ⟨\"l013.vast\".toUTF8, 275, \"//\\u000a\"⟩\ndef row14 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 275 \"l013.vast\" \"//\\u000a\"\ndef cursor15 : PhysicalSources.Cursor := ⟨expectedFiles15, 279, 264, some 0, table.manifests⟩\ntheorem rowStep14 : table.step cursor14 row14 = .ok cursor15 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l013.vast\" \"//\\u000a\" table.count table.base 275 261 3 expectedFiles14 cursor14.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles16 := expectedFiles15.push ⟨\"l014.vast\".toUTF8, 279, \"//\\u000a\"⟩\ndef row15 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 279 \"l014.vast\" \"//\\u000a\"\ndef cursor16 : PhysicalSources.Cursor := ⟨expectedFiles16, 283, 267, some 0, table.manifests⟩\ntheorem rowStep15 : table.step cursor15 row15 = .ok cursor16 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l014.vast\" \"//\\u000a\" table.count table.base 279 264 3 expectedFiles15 cursor15.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles17 := expectedFiles16.push ⟨\"l015.vast\".toUTF8, 283, \"//\\u000a\"⟩\ndef row16 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 283 \"l015.vast\" \"//\\u000a\"\ndef cursor17 : PhysicalSources.Cursor := ⟨expectedFiles17, 287, 270, some 0, table.manifests⟩\ntheorem rowStep16 : table.step cursor16 row16 = .ok cursor17 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l015.vast\" \"//\\u000a\" table.count table.base 283 267 3 expectedFiles16 cursor16.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles18 := expectedFiles17.push ⟨\"l016.vast\".toUTF8, 287, \"//\\u000a\"⟩\ndef row17 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 287 \"l016.vast\" \"//\\u000a\"\ndef cursor18 : PhysicalSources.Cursor := ⟨expectedFiles18, 291, 273, some 0, table.manifests⟩\ntheorem rowStep17 : table.step cursor17 row17 = .ok cursor18 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l016.vast\" \"//\\u000a\" table.count table.base 287 270 3 expectedFiles17 cursor17.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles19 := expectedFiles18.push ⟨\"l017.vast\".toUTF8, 291, \"//\\u000a\"⟩\ndef row18 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 291 \"l017.vast\" \"//\\u000a\"\ndef cursor19 : PhysicalSources.Cursor := ⟨expectedFiles19, 295, 276, some 0, table.manifests⟩\ntheorem rowStep18 : table.step cursor18 row18 = .ok cursor19 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l017.vast\" \"//\\u000a\" table.count table.base 291 273 3 expectedFiles18 cursor18.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles20 := expectedFiles19.push ⟨\"l018.vast\".toUTF8, 295, \"//\\u000a\"⟩\ndef row19 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 295 \"l018.vast\" \"//\\u000a\"\ndef cursor20 : PhysicalSources.Cursor := ⟨expectedFiles20, 299, 279, some 0, table.manifests⟩\ntheorem rowStep19 : table.step cursor19 row19 = .ok cursor20 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l018.vast\" \"//\\u000a\" table.count table.base 295 276 3 expectedFiles19 cursor19.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles21 := expectedFiles20.push ⟨\"l019.vast\".toUTF8, 299, \"//\\u000a\"⟩\ndef row20 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 299 \"l019.vast\" \"//\\u000a\"\ndef cursor21 : PhysicalSources.Cursor := ⟨expectedFiles21, 303, 282, some 0, table.manifests⟩\ntheorem rowStep20 : table.step cursor20 row20 = .ok cursor21 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l019.vast\" \"//\\u000a\" table.count table.base 299 279 3 expectedFiles20 cursor20.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles22 := expectedFiles21.push ⟨\"l020.vast\".toUTF8, 303, \"//\\u000a\"⟩\ndef row21 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 303 \"l020.vast\" \"//\\u000a\"\ndef cursor22 : PhysicalSources.Cursor := ⟨expectedFiles22, 307, 285, some 0, table.manifests⟩\ntheorem rowStep21 : table.step cursor21 row21 = .ok cursor22 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l020.vast\" \"//\\u000a\" table.count table.base 303 282 3 expectedFiles21 cursor21.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles23 := expectedFiles22.push ⟨\"l021.vast\".toUTF8, 307, \"//\\u000a\"⟩\ndef row22 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 307 \"l021.vast\" \"//\\u000a\"\ndef cursor23 : PhysicalSources.Cursor := ⟨expectedFiles23, 311, 288, some 0, table.manifests⟩\ntheorem rowStep22 : table.step cursor22 row22 = .ok cursor23 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l021.vast\" \"//\\u000a\" table.count table.base 307 285 3 expectedFiles22 cursor22.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles24 := expectedFiles23.push ⟨\"l022.vast\".toUTF8, 311, \"//\\u000a\"⟩\ndef row23 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 311 \"l022.vast\" \"//\\u000a\"\ndef cursor24 : PhysicalSources.Cursor := ⟨expectedFiles24, 315, 291, some 0, table.manifests⟩\ntheorem rowStep23 : table.step cursor23 row23 = .ok cursor24 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l022.vast\" \"//\\u000a\" table.count table.base 311 288 3 expectedFiles23 cursor23.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles25 := expectedFiles24.push ⟨\"l023.vast\".toUTF8, 315, \"//\\u000a\"⟩\ndef row24 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 315 \"l023.vast\" \"//\\u000a\"\ndef cursor25 : PhysicalSources.Cursor := ⟨expectedFiles25, 319, 294, some 0, table.manifests⟩\ntheorem rowStep24 : table.step cursor24 row24 = .ok cursor25 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l023.vast\" \"//\\u000a\" table.count table.base 315 291 3 expectedFiles24 cursor24.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles26 := expectedFiles25.push ⟨\"l024.vast\".toUTF8, 319, \"//\\u000a\"⟩\ndef row25 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 319 \"l024.vast\" \"//\\u000a\"\ndef cursor26 : PhysicalSources.Cursor := ⟨expectedFiles26, 323, 297, some 0, table.manifests⟩\ntheorem rowStep25 : table.step cursor25 row25 = .ok cursor26 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l024.vast\" \"//\\u000a\" table.count table.base 319 294 3 expectedFiles25 cursor25.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles27 := expectedFiles26.push ⟨\"l025.vast\".toUTF8, 323, \"//\\u000a\"⟩\ndef row26 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 323 \"l025.vast\" \"//\\u000a\"\ndef cursor27 : PhysicalSources.Cursor := ⟨expectedFiles27, 327, 300, some 0, table.manifests⟩\ntheorem rowStep26 : table.step cursor26 row26 = .ok cursor27 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l025.vast\" \"//\\u000a\" table.count table.base 323 297 3 expectedFiles26 cursor26.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles28 := expectedFiles27.push ⟨\"l026.vast\".toUTF8, 327, \"//\\u000a\"⟩\ndef row27 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 327 \"l026.vast\" \"//\\u000a\"\ndef cursor28 : PhysicalSources.Cursor := ⟨expectedFiles28, 331, 303, some 0, table.manifests⟩\ntheorem rowStep27 : table.step cursor27 row27 = .ok cursor28 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l026.vast\" \"//\\u000a\" table.count table.base 327 300 3 expectedFiles27 cursor27.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles29 := expectedFiles28.push ⟨\"l027.vast\".toUTF8, 331, \"//\\u000a\"⟩\ndef row28 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 331 \"l027.vast\" \"//\\u000a\"\ndef cursor29 : PhysicalSources.Cursor := ⟨expectedFiles29, 335, 306, some 0, table.manifests⟩\ntheorem rowStep28 : table.step cursor28 row28 = .ok cursor29 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l027.vast\" \"//\\u000a\" table.count table.base 331 303 3 expectedFiles28 cursor28.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles30 := expectedFiles29.push ⟨\"l028.vast\".toUTF8, 335, \"//\\u000a\"⟩\ndef row29 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 335 \"l028.vast\" \"//\\u000a\"\ndef cursor30 : PhysicalSources.Cursor := ⟨expectedFiles30, 339, 309, some 0, table.manifests⟩\ntheorem rowStep29 : table.step cursor29 row29 = .ok cursor30 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l028.vast\" \"//\\u000a\" table.count table.base 335 306 3 expectedFiles29 cursor29.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles31 := expectedFiles30.push ⟨\"l029.vast\".toUTF8, 339, \"//\\u000a\"⟩\ndef row30 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 339 \"l029.vast\" \"//\\u000a\"\ndef cursor31 : PhysicalSources.Cursor := ⟨expectedFiles31, 343, 312, some 0, table.manifests⟩\ntheorem rowStep30 : table.step cursor30 row30 = .ok cursor31 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l029.vast\" \"//\\u000a\" table.count table.base 339 309 3 expectedFiles30 cursor30.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles32 := expectedFiles31.push ⟨\"l030.vast\".toUTF8, 343, \"//\\u000a\"⟩\ndef row31 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 343 \"l030.vast\" \"//\\u000a\"\ndef cursor32 : PhysicalSources.Cursor := ⟨expectedFiles32, 347, 315, some 0, table.manifests⟩\ntheorem rowStep31 : table.step cursor31 row31 = .ok cursor32 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l030.vast\" \"//\\u000a\" table.count table.base 343 312 3 expectedFiles31 cursor31.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles33 := expectedFiles32.push ⟨\"l031.vast\".toUTF8, 347, \"//\\u000a\"⟩\ndef row32 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 347 \"l031.vast\" \"//\\u000a\"\ndef cursor33 : PhysicalSources.Cursor := ⟨expectedFiles33, 351, 318, some 0, table.manifests⟩\ntheorem rowStep32 : table.step cursor32 row32 = .ok cursor33 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l031.vast\" \"//\\u000a\" table.count table.base 347 315 3 expectedFiles32 cursor32.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles34 := expectedFiles33.push ⟨\"l032.vast\".toUTF8, 351, \"//\\u000a\"⟩\ndef row33 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 351 \"l032.vast\" \"//\\u000a\"\ndef cursor34 : PhysicalSources.Cursor := ⟨expectedFiles34, 355, 321, some 0, table.manifests⟩\ntheorem rowStep33 : table.step cursor33 row33 = .ok cursor34 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l032.vast\" \"//\\u000a\" table.count table.base 351 318 3 expectedFiles33 cursor33.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles35 := expectedFiles34.push ⟨\"l033.vast\".toUTF8, 355, \"//\\u000a\"⟩\ndef row34 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 355 \"l033.vast\" \"//\\u000a\"\ndef cursor35 : PhysicalSources.Cursor := ⟨expectedFiles35, 359, 324, some 0, table.manifests⟩\ntheorem rowStep34 : table.step cursor34 row34 = .ok cursor35 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l033.vast\" \"//\\u000a\" table.count table.base 355 321 3 expectedFiles34 cursor34.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles36 := expectedFiles35.push ⟨\"l034.vast\".toUTF8, 359, \"//\\u000a\"⟩\ndef row35 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 359 \"l034.vast\" \"//\\u000a\"\ndef cursor36 : PhysicalSources.Cursor := ⟨expectedFiles36, 363, 327, some 0, table.manifests⟩\ntheorem rowStep35 : table.step cursor35 row35 = .ok cursor36 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l034.vast\" \"//\\u000a\" table.count table.base 359 324 3 expectedFiles35 cursor35.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles37 := expectedFiles36.push ⟨\"l035.vast\".toUTF8, 363, \"//\\u000a\"⟩\ndef row36 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 363 \"l035.vast\" \"//\\u000a\"\ndef cursor37 : PhysicalSources.Cursor := ⟨expectedFiles37, 367, 330, some 0, table.manifests⟩\ntheorem rowStep36 : table.step cursor36 row36 = .ok cursor37 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l035.vast\" \"//\\u000a\" table.count table.base 363 327 3 expectedFiles36 cursor36.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles38 := expectedFiles37.push ⟨\"l036.vast\".toUTF8, 367, \"//\\u000a\"⟩\ndef row37 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 367 \"l036.vast\" \"//\\u000a\"\ndef cursor38 : PhysicalSources.Cursor := ⟨expectedFiles38, 371, 333, some 0, table.manifests⟩\ntheorem rowStep37 : table.step cursor37 row37 = .ok cursor38 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l036.vast\" \"//\\u000a\" table.count table.base 367 330 3 expectedFiles37 cursor37.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles39 := expectedFiles38.push ⟨\"l037.vast\".toUTF8, 371, \"//\\u000a\"⟩\ndef row38 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 371 \"l037.vast\" \"//\\u000a\"\ndef cursor39 : PhysicalSources.Cursor := ⟨expectedFiles39, 375, 336, some 0, table.manifests⟩\ntheorem rowStep38 : table.step cursor38 row38 = .ok cursor39 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l037.vast\" \"//\\u000a\" table.count table.base 371 333 3 expectedFiles38 cursor38.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles40 := expectedFiles39.push ⟨\"l038.vast\".toUTF8, 375, \"//\\u000a\"⟩\ndef row39 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 375 \"l038.vast\" \"//\\u000a\"\ndef cursor40 : PhysicalSources.Cursor := ⟨expectedFiles40, 379, 339, some 0, table.manifests⟩\ntheorem rowStep39 : table.step cursor39 row39 = .ok cursor40 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l038.vast\" \"//\\u000a\" table.count table.base 375 336 3 expectedFiles39 cursor39.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles41 := expectedFiles40.push ⟨\"l039.vast\".toUTF8, 379, \"//\\u000a\"⟩\ndef row40 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 379 \"l039.vast\" \"//\\u000a\"\ndef cursor41 : PhysicalSources.Cursor := ⟨expectedFiles41, 383, 342, some 0, table.manifests⟩\ntheorem rowStep40 : table.step cursor40 row40 = .ok cursor41 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l039.vast\" \"//\\u000a\" table.count table.base 379 339 3 expectedFiles40 cursor40.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles42 := expectedFiles41.push ⟨\"l040.vast\".toUTF8, 383, \"//\\u000a\"⟩\ndef row41 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 383 \"l040.vast\" \"//\\u000a\"\ndef cursor42 : PhysicalSources.Cursor := ⟨expectedFiles42, 387, 345, some 0, table.manifests⟩\ntheorem rowStep41 : table.step cursor41 row41 = .ok cursor42 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l040.vast\" \"//\\u000a\" table.count table.base 383 342 3 expectedFiles41 cursor41.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles43 := expectedFiles42.push ⟨\"l041.vast\".toUTF8, 387, \"//\\u000a\"⟩\ndef row42 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 387 \"l041.vast\" \"//\\u000a\"\ndef cursor43 : PhysicalSources.Cursor := ⟨expectedFiles43, 391, 348, some 0, table.manifests⟩\ntheorem rowStep42 : table.step cursor42 row42 = .ok cursor43 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l041.vast\" \"//\\u000a\" table.count table.base 387 345 3 expectedFiles42 cursor42.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles44 := expectedFiles43.push ⟨\"l042.vast\".toUTF8, 391, \"//\\u000a\"⟩\ndef row43 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 391 \"l042.vast\" \"//\\u000a\"\ndef cursor44 : PhysicalSources.Cursor := ⟨expectedFiles44, 395, 351, some 0, table.manifests⟩\ntheorem rowStep43 : table.step cursor43 row43 = .ok cursor44 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l042.vast\" \"//\\u000a\" table.count table.base 391 348 3 expectedFiles43 cursor43.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles45 := expectedFiles44.push ⟨\"l043.vast\".toUTF8, 395, \"//\\u000a\"⟩\ndef row44 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 395 \"l043.vast\" \"//\\u000a\"\ndef cursor45 : PhysicalSources.Cursor := ⟨expectedFiles45, 399, 354, some 0, table.manifests⟩\ntheorem rowStep44 : table.step cursor44 row44 = .ok cursor45 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l043.vast\" \"//\\u000a\" table.count table.base 395 351 3 expectedFiles44 cursor44.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles46 := expectedFiles45.push ⟨\"l044.vast\".toUTF8, 399, \"//\\u000a\"⟩\ndef row45 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 399 \"l044.vast\" \"//\\u000a\"\ndef cursor46 : PhysicalSources.Cursor := ⟨expectedFiles46, 403, 357, some 0, table.manifests⟩\ntheorem rowStep45 : table.step cursor45 row45 = .ok cursor46 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l044.vast\" \"//\\u000a\" table.count table.base 399 354 3 expectedFiles45 cursor45.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles47 := expectedFiles46.push ⟨\"l045.vast\".toUTF8, 403, \"//\\u000a\"⟩\ndef row46 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 403 \"l045.vast\" \"//\\u000a\"\ndef cursor47 : PhysicalSources.Cursor := ⟨expectedFiles47, 407, 360, some 0, table.manifests⟩\ntheorem rowStep46 : table.step cursor46 row46 = .ok cursor47 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l045.vast\" \"//\\u000a\" table.count table.base 403 357 3 expectedFiles46 cursor46.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles48 := expectedFiles47.push ⟨\"l046.vast\".toUTF8, 407, \"//\\u000a\"⟩\ndef row47 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 407 \"l046.vast\" \"//\\u000a\"\ndef cursor48 : PhysicalSources.Cursor := ⟨expectedFiles48, 411, 363, some 0, table.manifests⟩\ntheorem rowStep47 : table.step cursor47 row47 = .ok cursor48 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l046.vast\" \"//\\u000a\" table.count table.base 407 360 3 expectedFiles47 cursor47.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles49 := expectedFiles48.push ⟨\"l047.vast\".toUTF8, 411, \"//\\u000a\"⟩\ndef row48 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 411 \"l047.vast\" \"//\\u000a\"\ndef cursor49 : PhysicalSources.Cursor := ⟨expectedFiles49, 415, 366, some 0, table.manifests⟩\ntheorem rowStep48 : table.step cursor48 row48 = .ok cursor49 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l047.vast\" \"//\\u000a\" table.count table.base 411 363 3 expectedFiles48 cursor48.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles50 := expectedFiles49.push ⟨\"l048.vast\".toUTF8, 415, \"//\\u000a\"⟩\ndef row49 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 415 \"l048.vast\" \"//\\u000a\"\ndef cursor50 : PhysicalSources.Cursor := ⟨expectedFiles50, 419, 369, some 0, table.manifests⟩\ntheorem rowStep49 : table.step cursor49 row49 = .ok cursor50 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l048.vast\" \"//\\u000a\" table.count table.base 415 366 3 expectedFiles49 cursor49.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles51 := expectedFiles50.push ⟨\"l049.vast\".toUTF8, 419, \"//\\u000a\"⟩\ndef row50 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 419 \"l049.vast\" \"//\\u000a\"\ndef cursor51 : PhysicalSources.Cursor := ⟨expectedFiles51, 423, 372, some 0, table.manifests⟩\ntheorem rowStep50 : table.step cursor50 row50 = .ok cursor51 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l049.vast\" \"//\\u000a\" table.count table.base 419 369 3 expectedFiles50 cursor50.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles52 := expectedFiles51.push ⟨\"l050.vast\".toUTF8, 423, \"//\\u000a\"⟩\ndef row51 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 423 \"l050.vast\" \"//\\u000a\"\ndef cursor52 : PhysicalSources.Cursor := ⟨expectedFiles52, 427, 375, some 0, table.manifests⟩\ntheorem rowStep51 : table.step cursor51 row51 = .ok cursor52 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l050.vast\" \"//\\u000a\" table.count table.base 423 372 3 expectedFiles51 cursor51.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles53 := expectedFiles52.push ⟨\"l051.vast\".toUTF8, 427, \"//\\u000a\"⟩\ndef row52 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 427 \"l051.vast\" \"//\\u000a\"\ndef cursor53 : PhysicalSources.Cursor := ⟨expectedFiles53, 431, 378, some 0, table.manifests⟩\ntheorem rowStep52 : table.step cursor52 row52 = .ok cursor53 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l051.vast\" \"//\\u000a\" table.count table.base 427 375 3 expectedFiles52 cursor52.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles54 := expectedFiles53.push ⟨\"l052.vast\".toUTF8, 431, \"//\\u000a\"⟩\ndef row53 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 431 \"l052.vast\" \"//\\u000a\"\ndef cursor54 : PhysicalSources.Cursor := ⟨expectedFiles54, 435, 381, some 0, table.manifests⟩\ntheorem rowStep53 : table.step cursor53 row53 = .ok cursor54 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l052.vast\" \"//\\u000a\" table.count table.base 431 378 3 expectedFiles53 cursor53.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles55 := expectedFiles54.push ⟨\"l053.vast\".toUTF8, 435, \"//\\u000a\"⟩\ndef row54 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 435 \"l053.vast\" \"//\\u000a\"\ndef cursor55 : PhysicalSources.Cursor := ⟨expectedFiles55, 439, 384, some 0, table.manifests⟩\ntheorem rowStep54 : table.step cursor54 row54 = .ok cursor55 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l053.vast\" \"//\\u000a\" table.count table.base 435 381 3 expectedFiles54 cursor54.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles56 := expectedFiles55.push ⟨\"l054.vast\".toUTF8, 439, \"//\\u000a\"⟩\ndef row55 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 439 \"l054.vast\" \"//\\u000a\"\ndef cursor56 : PhysicalSources.Cursor := ⟨expectedFiles56, 443, 387, some 0, table.manifests⟩\ntheorem rowStep55 : table.step cursor55 row55 = .ok cursor56 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l054.vast\" \"//\\u000a\" table.count table.base 439 384 3 expectedFiles55 cursor55.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles57 := expectedFiles56.push ⟨\"l055.vast\".toUTF8, 443, \"//\\u000a\"⟩\ndef row56 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 443 \"l055.vast\" \"//\\u000a\"\ndef cursor57 : PhysicalSources.Cursor := ⟨expectedFiles57, 447, 390, some 0, table.manifests⟩\ntheorem rowStep56 : table.step cursor56 row56 = .ok cursor57 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l055.vast\" \"//\\u000a\" table.count table.base 443 387 3 expectedFiles56 cursor56.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles58 := expectedFiles57.push ⟨\"l056.vast\".toUTF8, 447, \"//\\u000a\"⟩\ndef row57 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 447 \"l056.vast\" \"//\\u000a\"\ndef cursor58 : PhysicalSources.Cursor := ⟨expectedFiles58, 451, 393, some 0, table.manifests⟩\ntheorem rowStep57 : table.step cursor57 row57 = .ok cursor58 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l056.vast\" \"//\\u000a\" table.count table.base 447 390 3 expectedFiles57 cursor57.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles59 := expectedFiles58.push ⟨\"l057.vast\".toUTF8, 451, \"//\\u000a\"⟩\ndef row58 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 451 \"l057.vast\" \"//\\u000a\"\ndef cursor59 : PhysicalSources.Cursor := ⟨expectedFiles59, 455, 396, some 0, table.manifests⟩\ntheorem rowStep58 : table.step cursor58 row58 = .ok cursor59 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l057.vast\" \"//\\u000a\" table.count table.base 451 393 3 expectedFiles58 cursor58.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles60 := expectedFiles59.push ⟨\"l058.vast\".toUTF8, 455, \"//\\u000a\"⟩\ndef row59 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 455 \"l058.vast\" \"//\\u000a\"\ndef cursor60 : PhysicalSources.Cursor := ⟨expectedFiles60, 459, 399, some 0, table.manifests⟩\ntheorem rowStep59 : table.step cursor59 row59 = .ok cursor60 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l058.vast\" \"//\\u000a\" table.count table.base 455 396 3 expectedFiles59 cursor59.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles61 := expectedFiles60.push ⟨\"l059.vast\".toUTF8, 459, \"//\\u000a\"⟩\ndef row60 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 459 \"l059.vast\" \"//\\u000a\"\ndef cursor61 : PhysicalSources.Cursor := ⟨expectedFiles61, 463, 402, some 0, table.manifests⟩\ntheorem rowStep60 : table.step cursor60 row60 = .ok cursor61 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l059.vast\" \"//\\u000a\" table.count table.base 459 399 3 expectedFiles60 cursor60.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles62 := expectedFiles61.push ⟨\"l060.vast\".toUTF8, 463, \"//\\u000a\"⟩\ndef row61 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 463 \"l060.vast\" \"//\\u000a\"\ndef cursor62 : PhysicalSources.Cursor := ⟨expectedFiles62, 467, 405, some 0, table.manifests⟩\ntheorem rowStep61 : table.step cursor61 row61 = .ok cursor62 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l060.vast\" \"//\\u000a\" table.count table.base 463 402 3 expectedFiles61 cursor61.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles63 := expectedFiles62.push ⟨\"l061.vast\".toUTF8, 467, \"//\\u000a\"⟩\ndef row62 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 467 \"l061.vast\" \"//\\u000a\"\ndef cursor63 : PhysicalSources.Cursor := ⟨expectedFiles63, 471, 408, some 0, table.manifests⟩\ntheorem rowStep62 : table.step cursor62 row62 = .ok cursor63 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l061.vast\" \"//\\u000a\" table.count table.base 467 405 3 expectedFiles62 cursor62.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles64 := expectedFiles63.push ⟨\"l062.vast\".toUTF8, 471, \"//\\u000a\"⟩\ndef row63 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 471 \"l062.vast\" \"//\\u000a\"\ndef cursor64 : PhysicalSources.Cursor := ⟨expectedFiles64, 475, 411, some 0, table.manifests⟩\ntheorem rowStep63 : table.step cursor63 row63 = .ok cursor64 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l062.vast\" \"//\\u000a\" table.count table.base 471 408 3 expectedFiles63 cursor63.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles65 := expectedFiles64.push ⟨\"l063.vast\".toUTF8, 475, \"//\\u000a\"⟩\ndef row64 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 475 \"l063.vast\" \"//\\u000a\"\ndef cursor65 : PhysicalSources.Cursor := ⟨expectedFiles65, 479, 414, some 0, table.manifests⟩\ntheorem rowStep64 : table.step cursor64 row64 = .ok cursor65 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l063.vast\" \"//\\u000a\" table.count table.base 475 411 3 expectedFiles64 cursor64.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles66 := expectedFiles65.push ⟨\"l064.vast\".toUTF8, 479, \"//\\u000a\"⟩\ndef row65 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 479 \"l064.vast\" \"//\\u000a\"\ndef cursor66 : PhysicalSources.Cursor := ⟨expectedFiles66, 483, 417, some 0, table.manifests⟩\ntheorem rowStep65 : table.step cursor65 row65 = .ok cursor66 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l064.vast\" \"//\\u000a\" table.count table.base 479 414 3 expectedFiles65 cursor65.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles67 := expectedFiles66.push ⟨\"l065.vast\".toUTF8, 483, \"//\\u000a\"⟩\ndef row66 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 483 \"l065.vast\" \"//\\u000a\"\ndef cursor67 : PhysicalSources.Cursor := ⟨expectedFiles67, 487, 420, some 0, table.manifests⟩\ntheorem rowStep66 : table.step cursor66 row66 = .ok cursor67 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l065.vast\" \"//\\u000a\" table.count table.base 483 417 3 expectedFiles66 cursor66.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles68 := expectedFiles67.push ⟨\"l066.vast\".toUTF8, 487, \"//\\u000a\"⟩\ndef row67 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 487 \"l066.vast\" \"//\\u000a\"\ndef cursor68 : PhysicalSources.Cursor := ⟨expectedFiles68, 491, 423, some 0, table.manifests⟩\ntheorem rowStep67 : table.step cursor67 row67 = .ok cursor68 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l066.vast\" \"//\\u000a\" table.count table.base 487 420 3 expectedFiles67 cursor67.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles69 := expectedFiles68.push ⟨\"l067.vast\".toUTF8, 491, \"//\\u000a\"⟩\ndef row68 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 491 \"l067.vast\" \"//\\u000a\"\ndef cursor69 : PhysicalSources.Cursor := ⟨expectedFiles69, 495, 426, some 0, table.manifests⟩\ntheorem rowStep68 : table.step cursor68 row68 = .ok cursor69 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l067.vast\" \"//\\u000a\" table.count table.base 491 423 3 expectedFiles68 cursor68.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles70 := expectedFiles69.push ⟨\"l068.vast\".toUTF8, 495, \"//\\u000a\"⟩\ndef row69 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 495 \"l068.vast\" \"//\\u000a\"\ndef cursor70 : PhysicalSources.Cursor := ⟨expectedFiles70, 499, 429, some 0, table.manifests⟩\ntheorem rowStep69 : table.step cursor69 row69 = .ok cursor70 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l068.vast\" \"//\\u000a\" table.count table.base 495 426 3 expectedFiles69 cursor69.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles71 := expectedFiles70.push ⟨\"l069.vast\".toUTF8, 499, \"//\\u000a\"⟩\ndef row70 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 499 \"l069.vast\" \"//\\u000a\"\ndef cursor71 : PhysicalSources.Cursor := ⟨expectedFiles71, 503, 432, some 0, table.manifests⟩\ntheorem rowStep70 : table.step cursor70 row70 = .ok cursor71 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l069.vast\" \"//\\u000a\" table.count table.base 499 429 3 expectedFiles70 cursor70.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles72 := expectedFiles71.push ⟨\"l070.vast\".toUTF8, 503, \"//\\u000a\"⟩\ndef row71 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 503 \"l070.vast\" \"//\\u000a\"\ndef cursor72 : PhysicalSources.Cursor := ⟨expectedFiles72, 507, 435, some 0, table.manifests⟩\ntheorem rowStep71 : table.step cursor71 row71 = .ok cursor72 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l070.vast\" \"//\\u000a\" table.count table.base 503 432 3 expectedFiles71 cursor71.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles73 := expectedFiles72.push ⟨\"l071.vast\".toUTF8, 507, \"//\\u000a\"⟩\ndef row72 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 507 \"l071.vast\" \"//\\u000a\"\ndef cursor73 : PhysicalSources.Cursor := ⟨expectedFiles73, 511, 438, some 0, table.manifests⟩\ntheorem rowStep72 : table.step cursor72 row72 = .ok cursor73 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l071.vast\" \"//\\u000a\" table.count table.base 507 435 3 expectedFiles72 cursor72.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles74 := expectedFiles73.push ⟨\"l072.vast\".toUTF8, 511, \"//\\u000a\"⟩\ndef row73 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 511 \"l072.vast\" \"//\\u000a\"\ndef cursor74 : PhysicalSources.Cursor := ⟨expectedFiles74, 515, 441, some 0, table.manifests⟩\ntheorem rowStep73 : table.step cursor73 row73 = .ok cursor74 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l072.vast\" \"//\\u000a\" table.count table.base 511 438 3 expectedFiles73 cursor73.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles75 := expectedFiles74.push ⟨\"l073.vast\".toUTF8, 515, \"//\\u000a\"⟩\ndef row74 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 515 \"l073.vast\" \"//\\u000a\"\ndef cursor75 : PhysicalSources.Cursor := ⟨expectedFiles75, 519, 444, some 0, table.manifests⟩\ntheorem rowStep74 : table.step cursor74 row74 = .ok cursor75 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l073.vast\" \"//\\u000a\" table.count table.base 515 441 3 expectedFiles74 cursor74.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles76 := expectedFiles75.push ⟨\"l074.vast\".toUTF8, 519, \"//\\u000a\"⟩\ndef row75 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 519 \"l074.vast\" \"//\\u000a\"\ndef cursor76 : PhysicalSources.Cursor := ⟨expectedFiles76, 523, 447, some 0, table.manifests⟩\ntheorem rowStep75 : table.step cursor75 row75 = .ok cursor76 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l074.vast\" \"//\\u000a\" table.count table.base 519 444 3 expectedFiles75 cursor75.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles77 := expectedFiles76.push ⟨\"l075.vast\".toUTF8, 523, \"//\\u000a\"⟩\ndef row76 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 523 \"l075.vast\" \"//\\u000a\"\ndef cursor77 : PhysicalSources.Cursor := ⟨expectedFiles77, 527, 450, some 0, table.manifests⟩\ntheorem rowStep76 : table.step cursor76 row76 = .ok cursor77 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l075.vast\" \"//\\u000a\" table.count table.base 523 447 3 expectedFiles76 cursor76.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles78 := expectedFiles77.push ⟨\"l076.vast\".toUTF8, 527, \"//\\u000a\"⟩\ndef row77 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 527 \"l076.vast\" \"//\\u000a\"\ndef cursor78 : PhysicalSources.Cursor := ⟨expectedFiles78, 531, 453, some 0, table.manifests⟩\ntheorem rowStep77 : table.step cursor77 row77 = .ok cursor78 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l076.vast\" \"//\\u000a\" table.count table.base 527 450 3 expectedFiles77 cursor77.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles79 := expectedFiles78.push ⟨\"l077.vast\".toUTF8, 531, \"//\\u000a\"⟩\ndef row78 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 531 \"l077.vast\" \"//\\u000a\"\ndef cursor79 : PhysicalSources.Cursor := ⟨expectedFiles79, 535, 456, some 0, table.manifests⟩\ntheorem rowStep78 : table.step cursor78 row78 = .ok cursor79 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l077.vast\" \"//\\u000a\" table.count table.base 531 453 3 expectedFiles78 cursor78.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles80 := expectedFiles79.push ⟨\"l078.vast\".toUTF8, 535, \"//\\u000a\"⟩\ndef row79 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 535 \"l078.vast\" \"//\\u000a\"\ndef cursor80 : PhysicalSources.Cursor := ⟨expectedFiles80, 539, 459, some 0, table.manifests⟩\ntheorem rowStep79 : table.step cursor79 row79 = .ok cursor80 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l078.vast\" \"//\\u000a\" table.count table.base 535 456 3 expectedFiles79 cursor79.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles81 := expectedFiles80.push ⟨\"l079.vast\".toUTF8, 539, \"//\\u000a\"⟩\ndef row80 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 539 \"l079.vast\" \"//\\u000a\"\ndef cursor81 : PhysicalSources.Cursor := ⟨expectedFiles81, 543, 462, some 0, table.manifests⟩\ntheorem rowStep80 : table.step cursor80 row80 = .ok cursor81 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l079.vast\" \"//\\u000a\" table.count table.base 539 459 3 expectedFiles80 cursor80.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles82 := expectedFiles81.push ⟨\"l080.vast\".toUTF8, 543, \"//\\u000a\"⟩\ndef row81 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 543 \"l080.vast\" \"//\\u000a\"\ndef cursor82 : PhysicalSources.Cursor := ⟨expectedFiles82, 547, 465, some 0, table.manifests⟩\ntheorem rowStep81 : table.step cursor81 row81 = .ok cursor82 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l080.vast\" \"//\\u000a\" table.count table.base 543 462 3 expectedFiles81 cursor81.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles83 := expectedFiles82.push ⟨\"l081.vast\".toUTF8, 547, \"//\\u000a\"⟩\ndef row82 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 547 \"l081.vast\" \"//\\u000a\"\ndef cursor83 : PhysicalSources.Cursor := ⟨expectedFiles83, 551, 468, some 0, table.manifests⟩\ntheorem rowStep82 : table.step cursor82 row82 = .ok cursor83 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l081.vast\" \"//\\u000a\" table.count table.base 547 465 3 expectedFiles82 cursor82.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles84 := expectedFiles83.push ⟨\"l082.vast\".toUTF8, 551, \"//\\u000a\"⟩\ndef row83 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 551 \"l082.vast\" \"//\\u000a\"\ndef cursor84 : PhysicalSources.Cursor := ⟨expectedFiles84, 555, 471, some 0, table.manifests⟩\ntheorem rowStep83 : table.step cursor83 row83 = .ok cursor84 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l082.vast\" \"//\\u000a\" table.count table.base 551 468 3 expectedFiles83 cursor83.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles85 := expectedFiles84.push ⟨\"l083.vast\".toUTF8, 555, \"//\\u000a\"⟩\ndef row84 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 555 \"l083.vast\" \"//\\u000a\"\ndef cursor85 : PhysicalSources.Cursor := ⟨expectedFiles85, 559, 474, some 0, table.manifests⟩\ntheorem rowStep84 : table.step cursor84 row84 = .ok cursor85 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l083.vast\" \"//\\u000a\" table.count table.base 555 471 3 expectedFiles84 cursor84.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles86 := expectedFiles85.push ⟨\"l084.vast\".toUTF8, 559, \"//\\u000a\"⟩\ndef row85 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 559 \"l084.vast\" \"//\\u000a\"\ndef cursor86 : PhysicalSources.Cursor := ⟨expectedFiles86, 563, 477, some 0, table.manifests⟩\ntheorem rowStep85 : table.step cursor85 row85 = .ok cursor86 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l084.vast\" \"//\\u000a\" table.count table.base 559 474 3 expectedFiles85 cursor85.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles87 := expectedFiles86.push ⟨\"l085.vast\".toUTF8, 563, \"//\\u000a\"⟩\ndef row86 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 563 \"l085.vast\" \"//\\u000a\"\ndef cursor87 : PhysicalSources.Cursor := ⟨expectedFiles87, 567, 480, some 0, table.manifests⟩\ntheorem rowStep86 : table.step cursor86 row86 = .ok cursor87 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l085.vast\" \"//\\u000a\" table.count table.base 563 477 3 expectedFiles86 cursor86.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles88 := expectedFiles87.push ⟨\"l086.vast\".toUTF8, 567, \"//\\u000a\"⟩\ndef row87 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 567 \"l086.vast\" \"//\\u000a\"\ndef cursor88 : PhysicalSources.Cursor := ⟨expectedFiles88, 571, 483, some 0, table.manifests⟩\ntheorem rowStep87 : table.step cursor87 row87 = .ok cursor88 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l086.vast\" \"//\\u000a\" table.count table.base 567 480 3 expectedFiles87 cursor87.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles89 := expectedFiles88.push ⟨\"l087.vast\".toUTF8, 571, \"//\\u000a\"⟩\ndef row88 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 571 \"l087.vast\" \"//\\u000a\"\ndef cursor89 : PhysicalSources.Cursor := ⟨expectedFiles89, 575, 486, some 0, table.manifests⟩\ntheorem rowStep88 : table.step cursor88 row88 = .ok cursor89 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l087.vast\" \"//\\u000a\" table.count table.base 571 483 3 expectedFiles88 cursor88.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles90 := expectedFiles89.push ⟨\"l088.vast\".toUTF8, 575, \"//\\u000a\"⟩\ndef row89 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 575 \"l088.vast\" \"//\\u000a\"\ndef cursor90 : PhysicalSources.Cursor := ⟨expectedFiles90, 579, 489, some 0, table.manifests⟩\ntheorem rowStep89 : table.step cursor89 row89 = .ok cursor90 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l088.vast\" \"//\\u000a\" table.count table.base 575 486 3 expectedFiles89 cursor89.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles91 := expectedFiles90.push ⟨\"l089.vast\".toUTF8, 579, \"//\\u000a\"⟩\ndef row90 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 579 \"l089.vast\" \"//\\u000a\"\ndef cursor91 : PhysicalSources.Cursor := ⟨expectedFiles91, 583, 492, some 0, table.manifests⟩\ntheorem rowStep90 : table.step cursor90 row90 = .ok cursor91 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l089.vast\" \"//\\u000a\" table.count table.base 579 489 3 expectedFiles90 cursor90.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles92 := expectedFiles91.push ⟨\"l090.vast\".toUTF8, 583, \"//\\u000a\"⟩\ndef row91 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 583 \"l090.vast\" \"//\\u000a\"\ndef cursor92 : PhysicalSources.Cursor := ⟨expectedFiles92, 587, 495, some 0, table.manifests⟩\ntheorem rowStep91 : table.step cursor91 row91 = .ok cursor92 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l090.vast\" \"//\\u000a\" table.count table.base 583 492 3 expectedFiles91 cursor91.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles93 := expectedFiles92.push ⟨\"l091.vast\".toUTF8, 587, \"//\\u000a\"⟩\ndef row92 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 587 \"l091.vast\" \"//\\u000a\"\ndef cursor93 : PhysicalSources.Cursor := ⟨expectedFiles93, 591, 498, some 0, table.manifests⟩\ntheorem rowStep92 : table.step cursor92 row92 = .ok cursor93 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l091.vast\" \"//\\u000a\" table.count table.base 587 495 3 expectedFiles92 cursor92.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles94 := expectedFiles93.push ⟨\"l092.vast\".toUTF8, 591, \"//\\u000a\"⟩\ndef row93 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 591 \"l092.vast\" \"//\\u000a\"\ndef cursor94 : PhysicalSources.Cursor := ⟨expectedFiles94, 595, 501, some 0, table.manifests⟩\ntheorem rowStep93 : table.step cursor93 row93 = .ok cursor94 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l092.vast\" \"//\\u000a\" table.count table.base 591 498 3 expectedFiles93 cursor93.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles95 := expectedFiles94.push ⟨\"l093.vast\".toUTF8, 595, \"//\\u000a\"⟩\ndef row94 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 595 \"l093.vast\" \"//\\u000a\"\ndef cursor95 : PhysicalSources.Cursor := ⟨expectedFiles95, 599, 504, some 0, table.manifests⟩\ntheorem rowStep94 : table.step cursor94 row94 = .ok cursor95 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l093.vast\" \"//\\u000a\" table.count table.base 595 501 3 expectedFiles94 cursor94.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles96 := expectedFiles95.push ⟨\"l094.vast\".toUTF8, 599, \"//\\u000a\"⟩\ndef row95 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 599 \"l094.vast\" \"//\\u000a\"\ndef cursor96 : PhysicalSources.Cursor := ⟨expectedFiles96, 603, 507, some 0, table.manifests⟩\ntheorem rowStep95 : table.step cursor95 row95 = .ok cursor96 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l094.vast\" \"//\\u000a\" table.count table.base 599 504 3 expectedFiles95 cursor95.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles97 := expectedFiles96.push ⟨\"l095.vast\".toUTF8, 603, \"//\\u000a\"⟩\ndef row96 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 603 \"l095.vast\" \"//\\u000a\"\ndef cursor97 : PhysicalSources.Cursor := ⟨expectedFiles97, 607, 510, some 0, table.manifests⟩\ntheorem rowStep96 : table.step cursor96 row96 = .ok cursor97 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l095.vast\" \"//\\u000a\" table.count table.base 603 507 3 expectedFiles96 cursor96.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles98 := expectedFiles97.push ⟨\"l096.vast\".toUTF8, 607, \"//\\u000a\"⟩\ndef row97 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 607 \"l096.vast\" \"//\\u000a\"\ndef cursor98 : PhysicalSources.Cursor := ⟨expectedFiles98, 611, 513, some 0, table.manifests⟩\ntheorem rowStep97 : table.step cursor97 row97 = .ok cursor98 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l096.vast\" \"//\\u000a\" table.count table.base 607 510 3 expectedFiles97 cursor97.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles99 := expectedFiles98.push ⟨\"l097.vast\".toUTF8, 611, \"//\\u000a\"⟩\ndef row98 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 611 \"l097.vast\" \"//\\u000a\"\ndef cursor99 : PhysicalSources.Cursor := ⟨expectedFiles99, 615, 516, some 0, table.manifests⟩\ntheorem rowStep98 : table.step cursor98 row98 = .ok cursor99 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l097.vast\" \"//\\u000a\" table.count table.base 611 513 3 expectedFiles98 cursor98.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles100 := expectedFiles99.push ⟨\"l098.vast\".toUTF8, 615, \"//\\u000a\"⟩\ndef row99 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 615 \"l098.vast\" \"//\\u000a\"\ndef cursor100 : PhysicalSources.Cursor := ⟨expectedFiles100, 619, 519, some 0, table.manifests⟩\ntheorem rowStep99 : table.step cursor99 row99 = .ok cursor100 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l098.vast\" \"//\\u000a\" table.count table.base 615 516 3 expectedFiles99 cursor99.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles101 := expectedFiles100.push ⟨\"l099.vast\".toUTF8, 619, \"//\\u000a\"⟩\ndef row100 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 619 \"l099.vast\" \"//\\u000a\"\ndef cursor101 : PhysicalSources.Cursor := ⟨expectedFiles101, 623, 522, some 0, table.manifests⟩\ntheorem rowStep100 : table.step cursor100 row100 = .ok cursor101 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l099.vast\" \"//\\u000a\" table.count table.base 619 519 3 expectedFiles100 cursor100.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles102 := expectedFiles101.push ⟨\"l100.vast\".toUTF8, 623, \"//\\u000a\"⟩\ndef row101 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 623 \"l100.vast\" \"//\\u000a\"\ndef cursor102 : PhysicalSources.Cursor := ⟨expectedFiles102, 627, 525, some 0, table.manifests⟩\ntheorem rowStep101 : table.step cursor101 row101 = .ok cursor102 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l100.vast\" \"//\\u000a\" table.count table.base 623 522 3 expectedFiles101 cursor101.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles103 := expectedFiles102.push ⟨\"l101.vast\".toUTF8, 627, \"//\\u000a\"⟩\ndef row102 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 627 \"l101.vast\" \"//\\u000a\"\ndef cursor103 : PhysicalSources.Cursor := ⟨expectedFiles103, 631, 528, some 0, table.manifests⟩\ntheorem rowStep102 : table.step cursor102 row102 = .ok cursor103 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l101.vast\" \"//\\u000a\" table.count table.base 627 525 3 expectedFiles102 cursor102.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles104 := expectedFiles103.push ⟨\"l102.vast\".toUTF8, 631, \"//\\u000a\"⟩\ndef row103 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 631 \"l102.vast\" \"//\\u000a\"\ndef cursor104 : PhysicalSources.Cursor := ⟨expectedFiles104, 635, 531, some 0, table.manifests⟩\ntheorem rowStep103 : table.step cursor103 row103 = .ok cursor104 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l102.vast\" \"//\\u000a\" table.count table.base 631 528 3 expectedFiles103 cursor103.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles105 := expectedFiles104.push ⟨\"l103.vast\".toUTF8, 635, \"//\\u000a\"⟩\ndef row104 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 635 \"l103.vast\" \"//\\u000a\"\ndef cursor105 : PhysicalSources.Cursor := ⟨expectedFiles105, 639, 534, some 0, table.manifests⟩\ntheorem rowStep104 : table.step cursor104 row104 = .ok cursor105 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l103.vast\" \"//\\u000a\" table.count table.base 635 531 3 expectedFiles104 cursor104.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles106 := expectedFiles105.push ⟨\"l104.vast\".toUTF8, 639, \"//\\u000a\"⟩\ndef row105 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 639 \"l104.vast\" \"//\\u000a\"\ndef cursor106 : PhysicalSources.Cursor := ⟨expectedFiles106, 643, 537, some 0, table.manifests⟩\ntheorem rowStep105 : table.step cursor105 row105 = .ok cursor106 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l104.vast\" \"//\\u000a\" table.count table.base 639 534 3 expectedFiles105 cursor105.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles107 := expectedFiles106.push ⟨\"l105.vast\".toUTF8, 643, \"//\\u000a\"⟩\ndef row106 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 643 \"l105.vast\" \"//\\u000a\"\ndef cursor107 : PhysicalSources.Cursor := ⟨expectedFiles107, 647, 540, some 0, table.manifests⟩\ntheorem rowStep106 : table.step cursor106 row106 = .ok cursor107 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l105.vast\" \"//\\u000a\" table.count table.base 643 537 3 expectedFiles106 cursor106.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles108 := expectedFiles107.push ⟨\"l106.vast\".toUTF8, 647, \"//\\u000a\"⟩\ndef row107 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 647 \"l106.vast\" \"//\\u000a\"\ndef cursor108 : PhysicalSources.Cursor := ⟨expectedFiles108, 651, 543, some 0, table.manifests⟩\ntheorem rowStep107 : table.step cursor107 row107 = .ok cursor108 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l106.vast\" \"//\\u000a\" table.count table.base 647 540 3 expectedFiles107 cursor107.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles109 := expectedFiles108.push ⟨\"l107.vast\".toUTF8, 651, \"//\\u000a\"⟩\ndef row108 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 651 \"l107.vast\" \"//\\u000a\"\ndef cursor109 : PhysicalSources.Cursor := ⟨expectedFiles109, 655, 546, some 0, table.manifests⟩\ntheorem rowStep108 : table.step cursor108 row108 = .ok cursor109 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l107.vast\" \"//\\u000a\" table.count table.base 651 543 3 expectedFiles108 cursor108.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles110 := expectedFiles109.push ⟨\"l108.vast\".toUTF8, 655, \"//\\u000a\"⟩\ndef row109 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 655 \"l108.vast\" \"//\\u000a\"\ndef cursor110 : PhysicalSources.Cursor := ⟨expectedFiles110, 659, 549, some 0, table.manifests⟩\ntheorem rowStep109 : table.step cursor109 row109 = .ok cursor110 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l108.vast\" \"//\\u000a\" table.count table.base 655 546 3 expectedFiles109 cursor109.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles111 := expectedFiles110.push ⟨\"l109.vast\".toUTF8, 659, \"//\\u000a\"⟩\ndef row110 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 659 \"l109.vast\" \"//\\u000a\"\ndef cursor111 : PhysicalSources.Cursor := ⟨expectedFiles111, 663, 552, some 0, table.manifests⟩\ntheorem rowStep110 : table.step cursor110 row110 = .ok cursor111 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l109.vast\" \"//\\u000a\" table.count table.base 659 549 3 expectedFiles110 cursor110.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles112 := expectedFiles111.push ⟨\"l110.vast\".toUTF8, 663, \"//\\u000a\"⟩\ndef row111 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 663 \"l110.vast\" \"//\\u000a\"\ndef cursor112 : PhysicalSources.Cursor := ⟨expectedFiles112, 667, 555, some 0, table.manifests⟩\ntheorem rowStep111 : table.step cursor111 row111 = .ok cursor112 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l110.vast\" \"//\\u000a\" table.count table.base 663 552 3 expectedFiles111 cursor111.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles113 := expectedFiles112.push ⟨\"l111.vast\".toUTF8, 667, \"//\\u000a\"⟩\ndef row112 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 667 \"l111.vast\" \"//\\u000a\"\ndef cursor113 : PhysicalSources.Cursor := ⟨expectedFiles113, 671, 558, some 0, table.manifests⟩\ntheorem rowStep112 : table.step cursor112 row112 = .ok cursor113 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l111.vast\" \"//\\u000a\" table.count table.base 667 555 3 expectedFiles112 cursor112.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles114 := expectedFiles113.push ⟨\"l112.vast\".toUTF8, 671, \"//\\u000a\"⟩\ndef row113 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 671 \"l112.vast\" \"//\\u000a\"\ndef cursor114 : PhysicalSources.Cursor := ⟨expectedFiles114, 675, 561, some 0, table.manifests⟩\ntheorem rowStep113 : table.step cursor113 row113 = .ok cursor114 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l112.vast\" \"//\\u000a\" table.count table.base 671 558 3 expectedFiles113 cursor113.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles115 := expectedFiles114.push ⟨\"l113.vast\".toUTF8, 675, \"//\\u000a\"⟩\ndef row114 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 675 \"l113.vast\" \"//\\u000a\"\ndef cursor115 : PhysicalSources.Cursor := ⟨expectedFiles115, 679, 564, some 0, table.manifests⟩\ntheorem rowStep114 : table.step cursor114 row114 = .ok cursor115 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l113.vast\" \"//\\u000a\" table.count table.base 675 561 3 expectedFiles114 cursor114.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles116 := expectedFiles115.push ⟨\"l114.vast\".toUTF8, 679, \"//\\u000a\"⟩\ndef row115 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 679 \"l114.vast\" \"//\\u000a\"\ndef cursor116 : PhysicalSources.Cursor := ⟨expectedFiles116, 683, 567, some 0, table.manifests⟩\ntheorem rowStep115 : table.step cursor115 row115 = .ok cursor116 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l114.vast\" \"//\\u000a\" table.count table.base 679 564 3 expectedFiles115 cursor115.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles117 := expectedFiles116.push ⟨\"l115.vast\".toUTF8, 683, \"//\\u000a\"⟩\ndef row116 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 683 \"l115.vast\" \"//\\u000a\"\ndef cursor117 : PhysicalSources.Cursor := ⟨expectedFiles117, 687, 570, some 0, table.manifests⟩\ntheorem rowStep116 : table.step cursor116 row116 = .ok cursor117 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l115.vast\" \"//\\u000a\" table.count table.base 683 567 3 expectedFiles116 cursor116.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles118 := expectedFiles117.push ⟨\"l116.vast\".toUTF8, 687, \"//\\u000a\"⟩\ndef row117 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 687 \"l116.vast\" \"//\\u000a\"\ndef cursor118 : PhysicalSources.Cursor := ⟨expectedFiles118, 691, 573, some 0, table.manifests⟩\ntheorem rowStep117 : table.step cursor117 row117 = .ok cursor118 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l116.vast\" \"//\\u000a\" table.count table.base 687 570 3 expectedFiles117 cursor117.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles119 := expectedFiles118.push ⟨\"l117.vast\".toUTF8, 691, \"//\\u000a\"⟩\ndef row118 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 691 \"l117.vast\" \"//\\u000a\"\ndef cursor119 : PhysicalSources.Cursor := ⟨expectedFiles119, 695, 576, some 0, table.manifests⟩\ntheorem rowStep118 : table.step cursor118 row118 = .ok cursor119 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l117.vast\" \"//\\u000a\" table.count table.base 691 573 3 expectedFiles118 cursor118.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles120 := expectedFiles119.push ⟨\"l118.vast\".toUTF8, 695, \"//\\u000a\"⟩\ndef row119 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 695 \"l118.vast\" \"//\\u000a\"\ndef cursor120 : PhysicalSources.Cursor := ⟨expectedFiles120, 699, 579, some 0, table.manifests⟩\ntheorem rowStep119 : table.step cursor119 row119 = .ok cursor120 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l118.vast\" \"//\\u000a\" table.count table.base 695 576 3 expectedFiles119 cursor119.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles121 := expectedFiles120.push ⟨\"l119.vast\".toUTF8, 699, \"//\\u000a\"⟩\ndef row120 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 699 \"l119.vast\" \"//\\u000a\"\ndef cursor121 : PhysicalSources.Cursor := ⟨expectedFiles121, 703, 582, some 0, table.manifests⟩\ntheorem rowStep120 : table.step cursor120 row120 = .ok cursor121 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l119.vast\" \"//\\u000a\" table.count table.base 699 579 3 expectedFiles120 cursor120.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles122 := expectedFiles121.push ⟨\"l120.vast\".toUTF8, 703, \"//\\u000a\"⟩\ndef row121 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 703 \"l120.vast\" \"//\\u000a\"\ndef cursor122 : PhysicalSources.Cursor := ⟨expectedFiles122, 707, 585, some 0, table.manifests⟩\ntheorem rowStep121 : table.step cursor121 row121 = .ok cursor122 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l120.vast\" \"//\\u000a\" table.count table.base 703 582 3 expectedFiles121 cursor121.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles123 := expectedFiles122.push ⟨\"l121.vast\".toUTF8, 707, \"//\\u000a\"⟩\ndef row122 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 707 \"l121.vast\" \"//\\u000a\"\ndef cursor123 : PhysicalSources.Cursor := ⟨expectedFiles123, 711, 588, some 0, table.manifests⟩\ntheorem rowStep122 : table.step cursor122 row122 = .ok cursor123 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l121.vast\" \"//\\u000a\" table.count table.base 707 585 3 expectedFiles122 cursor122.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles124 := expectedFiles123.push ⟨\"l122.vast\".toUTF8, 711, \"//\\u000a\"⟩\ndef row123 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 711 \"l122.vast\" \"//\\u000a\"\ndef cursor124 : PhysicalSources.Cursor := ⟨expectedFiles124, 715, 591, some 0, table.manifests⟩\ntheorem rowStep123 : table.step cursor123 row123 = .ok cursor124 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l122.vast\" \"//\\u000a\" table.count table.base 711 588 3 expectedFiles123 cursor123.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles125 := expectedFiles124.push ⟨\"l123.vast\".toUTF8, 715, \"//\\u000a\"⟩\ndef row124 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 715 \"l123.vast\" \"//\\u000a\"\ndef cursor125 : PhysicalSources.Cursor := ⟨expectedFiles125, 719, 594, some 0, table.manifests⟩\ntheorem rowStep124 : table.step cursor124 row124 = .ok cursor125 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l123.vast\" \"//\\u000a\" table.count table.base 715 591 3 expectedFiles124 cursor124.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles126 := expectedFiles125.push ⟨\"l124.vast\".toUTF8, 719, \"//\\u000a\"⟩\ndef row125 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 719 \"l124.vast\" \"//\\u000a\"\ndef cursor126 : PhysicalSources.Cursor := ⟨expectedFiles126, 723, 597, some 0, table.manifests⟩\ntheorem rowStep125 : table.step cursor125 row125 = .ok cursor126 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l124.vast\" \"//\\u000a\" table.count table.base 719 594 3 expectedFiles125 cursor125.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles127 := expectedFiles126.push ⟨\"l125.vast\".toUTF8, 723, \"//\\u000a\"⟩\ndef row126 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 723 \"l125.vast\" \"//\\u000a\"\ndef cursor127 : PhysicalSources.Cursor := ⟨expectedFiles127, 727, 600, some 0, table.manifests⟩\ntheorem rowStep126 : table.step cursor126 row126 = .ok cursor127 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l125.vast\" \"//\\u000a\" table.count table.base 723 597 3 expectedFiles126 cursor126.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef expectedFiles128 := expectedFiles127.push ⟨\"l126.vast\".toUTF8, 727, \"//\\u000a\"⟩\ndef row127 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 727 \"l126.vast\" \"//\\u000a\"\ndef cursor128 : PhysicalSources.Cursor := ⟨expectedFiles128, 731, 603, some 0, table.manifests⟩\ntheorem rowStep127 : table.step cursor127 row127 = .ok cursor128 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l126.vast\" \"//\\u000a\" table.count table.base 727 600 3 expectedFiles127 cursor127.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef rowsFrom0 (tail : List Json) := row0 :: row1 :: row2 :: row3 :: row4 :: row5 :: row6 :: row7 :: row8 :: row9 :: row10 :: row11 :: row12 :: row13 :: row14 :: row15 :: row16 :: row17 :: row18 :: row19 :: row20 :: row21 :: row22 :: row23 :: row24 :: row25 :: row26 :: row27 :: row28 :: row29 :: row30 :: row31 :: row32 :: row33 :: row34 :: row35 :: row36 :: row37 :: row38 :: row39 :: row40 :: row41 :: row42 :: row43 :: row44 :: row45 :: row46 :: row47 :: row48 :: row49 :: row50 :: row51 :: row52 :: row53 :: row54 :: row55 :: row56 :: row57 :: row58 :: row59 :: row60 :: row61 :: row62 :: row63 :: row64 :: row65 :: row66 :: row67 :: row68 :: row69 :: row70 :: row71 :: row72 :: row73 :: row74 :: row75 :: row76 :: row77 :: row78 :: row79 :: row80 :: row81 :: row82 :: row83 :: row84 :: row85 :: row86 :: row87 :: row88 :: row89 :: row90 :: row91 :: row92 :: row93 :: row94 :: row95 :: row96 :: row97 :: row98 :: row99 :: row100 :: row101 :: row102 :: row103 :: row104 :: row105 :: row106 :: row107 :: row108 :: row109 :: row110 :: row111 :: row112 :: row113 :: row114 :: row115 :: row116 :: row117 :: row118 :: row119 :: row120 :: row121 :: row122 :: row123 :: row124 :: row125 :: row126 :: row127 :: tail\ntheorem scanFrom0 {tail : List Json} {last : PhysicalSources.Cursor}\n    (h : tail.foldlM table.step cursor128 = .ok last) :\n    (rowsFrom0 tail).foldlM table.step cursor0 = .ok last :=\n  VastitasOracle.CertificatePackages.prepend_row rowStep0 (VastitasOracle.CertificatePackages.prepend_row rowStep1 (VastitasOracle.CertificatePackages.prepend_row rowStep2 (VastitasOracle.CertificatePackages.prepend_row rowStep3 (VastitasOracle.CertificatePackages.prepend_row rowStep4 (VastitasOracle.CertificatePackages.prepend_row rowStep5 (VastitasOracle.CertificatePackages.prepend_row rowStep6 (VastitasOracle.CertificatePackages.prepend_row rowStep7 (VastitasOracle.CertificatePackages.prepend_row rowStep8 (VastitasOracle.CertificatePackages.prepend_row rowStep9 (VastitasOracle.CertificatePackages.prepend_row rowStep10 (VastitasOracle.CertificatePackages.prepend_row rowStep11 (VastitasOracle.CertificatePackages.prepend_row rowStep12 (VastitasOracle.CertificatePackages.prepend_row rowStep13 (VastitasOracle.CertificatePackages.prepend_row rowStep14 (VastitasOracle.CertificatePackages.prepend_row rowStep15 (VastitasOracle.CertificatePackages.prepend_row rowStep16 (VastitasOracle.CertificatePackages.prepend_row rowStep17 (VastitasOracle.CertificatePackages.prepend_row rowStep18 (VastitasOracle.CertificatePackages.prepend_row rowStep19 (VastitasOracle.CertificatePackages.prepend_row rowStep20 (VastitasOracle.CertificatePackages.prepend_row rowStep21 (VastitasOracle.CertificatePackages.prepend_row rowStep22 (VastitasOracle.CertificatePackages.prepend_row rowStep23 (VastitasOracle.CertificatePackages.prepend_row rowStep24 (VastitasOracle.CertificatePackages.prepend_row rowStep25 (VastitasOracle.CertificatePackages.prepend_row rowStep26 (VastitasOracle.CertificatePackages.prepend_row rowStep27 (VastitasOracle.CertificatePackages.prepend_row rowStep28 (VastitasOracle.CertificatePackages.prepend_row rowStep29 (VastitasOracle.CertificatePackages.prepend_row rowStep30 (VastitasOracle.CertificatePackages.prepend_row rowStep31 (VastitasOracle.CertificatePackages.prepend_row rowStep32 (VastitasOracle.CertificatePackages.prepend_row rowStep33 (VastitasOracle.CertificatePackages.prepend_row rowStep34 (VastitasOracle.CertificatePackages.prepend_row rowStep35 (VastitasOracle.CertificatePackages.prepend_row rowStep36 (VastitasOracle.CertificatePackages.prepend_row rowStep37 (VastitasOracle.CertificatePackages.prepend_row rowStep38 (VastitasOracle.CertificatePackages.prepend_row rowStep39 (VastitasOracle.CertificatePackages.prepend_row rowStep40 (VastitasOracle.CertificatePackages.prepend_row rowStep41 (VastitasOracle.CertificatePackages.prepend_row rowStep42 (VastitasOracle.CertificatePackages.prepend_row rowStep43 (VastitasOracle.CertificatePackages.prepend_row rowStep44 (VastitasOracle.CertificatePackages.prepend_row rowStep45 (VastitasOracle.CertificatePackages.prepend_row rowStep46 (VastitasOracle.CertificatePackages.prepend_row rowStep47 (VastitasOracle.CertificatePackages.prepend_row rowStep48 (VastitasOracle.CertificatePackages.prepend_row rowStep49 (VastitasOracle.CertificatePackages.prepend_row rowStep50 (VastitasOracle.CertificatePackages.prepend_row rowStep51 (VastitasOracle.CertificatePackages.prepend_row rowStep52 (VastitasOracle.CertificatePackages.prepend_row rowStep53 (VastitasOracle.CertificatePackages.prepend_row rowStep54 (VastitasOracle.CertificatePackages.prepend_row rowStep55 (VastitasOracle.CertificatePackages.prepend_row rowStep56 (VastitasOracle.CertificatePackages.prepend_row rowStep57 (VastitasOracle.CertificatePackages.prepend_row rowStep58 (VastitasOracle.CertificatePackages.prepend_row rowStep59 (VastitasOracle.CertificatePackages.prepend_row rowStep60 (VastitasOracle.CertificatePackages.prepend_row rowStep61 (VastitasOracle.CertificatePackages.prepend_row rowStep62 (VastitasOracle.CertificatePackages.prepend_row rowStep63 (VastitasOracle.CertificatePackages.prepend_row rowStep64 (VastitasOracle.CertificatePackages.prepend_row rowStep65 (VastitasOracle.CertificatePackages.prepend_row rowStep66 (VastitasOracle.CertificatePackages.prepend_row rowStep67 (VastitasOracle.CertificatePackages.prepend_row rowStep68 (VastitasOracle.CertificatePackages.prepend_row rowStep69 (VastitasOracle.CertificatePackages.prepend_row rowStep70 (VastitasOracle.CertificatePackages.prepend_row rowStep71 (VastitasOracle.CertificatePackages.prepend_row rowStep72 (VastitasOracle.CertificatePackages.prepend_row rowStep73 (VastitasOracle.CertificatePackages.prepend_row rowStep74 (VastitasOracle.CertificatePackages.prepend_row rowStep75 (VastitasOracle.CertificatePackages.prepend_row rowStep76 (VastitasOracle.CertificatePackages.prepend_row rowStep77 (VastitasOracle.CertificatePackages.prepend_row rowStep78 (VastitasOracle.CertificatePackages.prepend_row rowStep79 (VastitasOracle.CertificatePackages.prepend_row rowStep80 (VastitasOracle.CertificatePackages.prepend_row rowStep81 (VastitasOracle.CertificatePackages.prepend_row rowStep82 (VastitasOracle.CertificatePackages.prepend_row rowStep83 (VastitasOracle.CertificatePackages.prepend_row rowStep84 (VastitasOracle.CertificatePackages.prepend_row rowStep85 (VastitasOracle.CertificatePackages.prepend_row rowStep86 (VastitasOracle.CertificatePackages.prepend_row rowStep87 (VastitasOracle.CertificatePackages.prepend_row rowStep88 (VastitasOracle.CertificatePackages.prepend_row rowStep89 (VastitasOracle.CertificatePackages.prepend_row rowStep90 (VastitasOracle.CertificatePackages.prepend_row rowStep91 (VastitasOracle.CertificatePackages.prepend_row rowStep92 (VastitasOracle.CertificatePackages.prepend_row rowStep93 (VastitasOracle.CertificatePackages.prepend_row rowStep94 (VastitasOracle.CertificatePackages.prepend_row rowStep95 (VastitasOracle.CertificatePackages.prepend_row rowStep96 (VastitasOracle.CertificatePackages.prepend_row rowStep97 (VastitasOracle.CertificatePackages.prepend_row rowStep98 (VastitasOracle.CertificatePackages.prepend_row rowStep99 (VastitasOracle.CertificatePackages.prepend_row rowStep100 (VastitasOracle.CertificatePackages.prepend_row rowStep101 (VastitasOracle.CertificatePackages.prepend_row rowStep102 (VastitasOracle.CertificatePackages.prepend_row rowStep103 (VastitasOracle.CertificatePackages.prepend_row rowStep104 (VastitasOracle.CertificatePackages.prepend_row rowStep105 (VastitasOracle.CertificatePackages.prepend_row rowStep106 (VastitasOracle.CertificatePackages.prepend_row rowStep107 (VastitasOracle.CertificatePackages.prepend_row rowStep108 (VastitasOracle.CertificatePackages.prepend_row rowStep109 (VastitasOracle.CertificatePackages.prepend_row rowStep110 (VastitasOracle.CertificatePackages.prepend_row rowStep111 (VastitasOracle.CertificatePackages.prepend_row rowStep112 (VastitasOracle.CertificatePackages.prepend_row rowStep113 (VastitasOracle.CertificatePackages.prepend_row rowStep114 (VastitasOracle.CertificatePackages.prepend_row rowStep115 (VastitasOracle.CertificatePackages.prepend_row rowStep116 (VastitasOracle.CertificatePackages.prepend_row rowStep117 (VastitasOracle.CertificatePackages.prepend_row rowStep118 (VastitasOracle.CertificatePackages.prepend_row rowStep119 (VastitasOracle.CertificatePackages.prepend_row rowStep120 (VastitasOracle.CertificatePackages.prepend_row rowStep121 (VastitasOracle.CertificatePackages.prepend_row rowStep122 (VastitasOracle.CertificatePackages.prepend_row rowStep123 (VastitasOracle.CertificatePackages.prepend_row rowStep124 (VastitasOracle.CertificatePackages.prepend_row rowStep125 (VastitasOracle.CertificatePackages.prepend_row rowStep126 (VastitasOracle.CertificatePackages.prepend_row rowStep127 (h))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))\nend VastitasProof\n"
+  ],
+  [
+   "PhysicalBatch1",
+   "import PhysicalBatch0\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\nopen Lean VastitasKernel VastitasKernel.LLVM VastitasOracle.BoxedCertificate\ndef expectedFiles129 := expectedFiles128.push ⟨\"l127.vast\".toUTF8, 731, \"//\\u000a\"⟩\ndef row128 : Json := VastitasOracle.CertificatePackages.flatLibraryRow 731 \"l127.vast\" \"//\\u000a\"\ndef cursor129 : PhysicalSources.Cursor := ⟨expectedFiles129, 735, 606, some 0, table.manifests⟩\ntheorem rowStep128 : table.step cursor128 row128 = .ok cursor129 := VastitasOracle.CertificatePackages.flatLibraryStep table.filename table.entryText \"l127.vast\" \"//\\u000a\" table.count table.base 731 603 3 expectedFiles128 cursor128.entry fileExtent1 rfl rfl (by with_unfolding_all rfl) rfl\ndef rowsFrom128 (tail : List Json) := row128 :: tail\ntheorem scanFrom128 {tail : List Json} {last : PhysicalSources.Cursor}\n    (h : tail.foldlM table.step cursor129 = .ok last) :\n    (rowsFrom128 tail).foldlM table.step cursor128 = .ok last :=\n  VastitasOracle.CertificatePackages.prepend_row rowStep128 (h)\nend VastitasProof\n"
+  ],
+  [
+   "Authority",
+   "import PhysicalBatch1\nimport SourceOperators\nset_option Elab.async false\nset_option autoImplicit false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\nopen Lean VastitasKernel VastitasKernel.LLVM VastitasOracle.BoxedCertificate\ndef rows : Array Json := (rowsFrom0 (rowsFrom128 ([]))).toArray\ndef wire : Json := (Json.mkObj [(\"file\", .str \"main.vast\"), (\"legacy_geometry\", .bool true), (\"packages\", .arr #[(Json.mkObj [(\"dependencies\", .arr #[]), (\"edition\", .str \"2026\"), (\"modules\", .arr #[(Json.mkObj [(\"functions\", .arr #[(Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (26 : Int))), (\"end\", (toJson (26 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (25 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (24 : Int))), (\"end\", (toJson (28 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (23 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"keep\"), (\"params\", .arr #[(Json.mkObj [(\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (9 : Int))), (\"end\", (toJson (14 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (8 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")]))])]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (28 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (0 : Int)))]))]), (Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"kind\", .str \"binary\"), (\"left\", (Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (32 : Int))), (\"end\", (toJson (62 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (61 : Int)))]))])]), (\"callee\", .str \"keep\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (27 : Int))), (\"end\", (toJson (63 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (56 : Int)))]))])), (\"op\", .str \"+\"), (\"right\", (Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (37 : Int))), (\"end\", (toJson (67 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (66 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (27 : Int))), (\"end\", (toJson (67 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (56 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (25 : Int))), (\"end\", (toJson (69 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (54 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"twice\"), (\"params\", .arr #[(Json.mkObj [(\"name\", .str \"x\"), (\"span\", (Json.mkObj [(\"column\", (toJson (10 : Int))), (\"end\", (toJson (45 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (39 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")]))])]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (69 : Int))), (\"line\", (toJson (3 : Int))), (\"start\", (toJson (30 : Int)))]))]), (Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"a\"), (\"span\", (Json.mkObj [(\"column\", (toJson (57 : Int))), (\"end\", (toJson (128 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (127 : Int)))]))]), (Json.mkObj [(\"kind\", .str \"variable\"), (\"name\", .str \"b\"), (\"span\", (Json.mkObj [(\"column\", (toJson (60 : Int))), (\"end\", (toJson (131 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (130 : Int)))]))])]), (\"callee\", .str \"std::operator::div\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (38 : Int))), (\"end\", (toJson (132 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (108 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (36 : Int))), (\"end\", (toJson (134 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (106 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"quotient\"), (\"params\", .arr #[(Json.mkObj [(\"name\", .str \"a\"), (\"span\", (Json.mkObj [(\"column\", (toJson (13 : Int))), (\"end\", (toJson (89 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (83 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")]))]), (Json.mkObj [(\"name\", .str \"b\"), (\"span\", (Json.mkObj [(\"column\", (toJson (21 : Int))), (\"end\", (toJson (97 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (91 : Int)))])), (\"ty\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Nat\")]))])]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (134 : Int))), (\"line\", (toJson (5 : Int))), (\"start\", (toJson (71 : Int)))]))]), (Json.mkObj [(\"body\", (Json.mkObj [(\"result\", (Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"args\", .arr #[(Json.mkObj [(\"kind\", .str \"unary\"), (\"op\", .str \"-\"), (\"operand\", (Json.mkObj [(\"kind\", .str \"integer\"), (\"span\", (Json.mkObj [(\"column\", (toJson (21 : Int))), (\"end\", (toJson (214 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (175 : Int)))])), (\"value\", .str \"340282366920938463463374607431768211457\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (20 : Int))), (\"end\", (toJson (214 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (174 : Int)))]))])]), (\"callee\", .str \"twice\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (14 : Int))), (\"end\", (toJson (215 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (168 : Int)))]))]), (Json.mkObj [(\"kind\", .str \"integer\"), (\"span\", (Json.mkObj [(\"column\", (toJson (63 : Int))), (\"end\", (toJson (218 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (217 : Int)))])), (\"value\", .str \"3\")])]), (\"callee\", .str \"quotient\"), (\"kind\", .str \"call\"), (\"span\", (Json.mkObj [(\"column\", (toJson (5 : Int))), (\"end\", (toJson (219 : Int))), (\"line\", (toJson (8 : Int))), (\"start\", (toJson (159 : Int)))]))])), (\"span\", (Json.mkObj [(\"column\", (toJson (18 : Int))), (\"end\", (toJson (221 : Int))), (\"line\", (toJson (7 : Int))), (\"start\", (toJson (153 : Int)))])), (\"statements\", .arr #[])])), (\"name\", .str \"main\"), (\"params\", .arr #[]), (\"public\", .bool true), (\"return_type\", (Json.mkObj [(\"kind\", .str \"named\"), (\"name\", .str \"Int\")])), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (221 : Int))), (\"line\", (toJson (7 : Int))), (\"start\", (toJson (136 : Int)))]))])]), (\"generics\", .arr #[]), (\"imports\", .arr #[]), (\"methods\", .arr #[]), (\"path\", .arr #[]), (\"public\", .bool true), (\"span\", (Json.mkObj [(\"column\", (toJson (1 : Int))), (\"end\", (toJson (0 : Int))), (\"line\", (toJson (1 : Int))), (\"start\", (toJson (0 : Int)))]))])]), (\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")])]), (\"root\", .str \"vastitas:compat:flat\"), (\"root_source\", (Json.mkObj [(\"files\", .arr rows), (\"offset\", (toJson (0 : Int))), (\"text\", .str text0)])), (\"version\", (toJson (10 : Int)))])\ndef revision : Json := Json.mkObj [(\"families\", .arr #[(Json.mkObj [(\"definition\", (toJson (0 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"keep\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))]))]), (Json.mkObj [(\"definition\", (toJson (1 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"twice\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))]))]), (Json.mkObj [(\"definition\", (toJson (2 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"quotient\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))]))]), (Json.mkObj [(\"definition\", (toJson (3 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"main\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))]))])]), (\"input\", wire), (\"pure\", (Json.mkObj [(\"calls\", .arr #[(Json.mkObj [(\"caller\", (toJson (3 : Int))), (\"caller_targets\", .arr #[]), (\"core\", (toJson (2 : Int))), (\"definition\", (toJson (2 : Int))), (\"targets\", .arr #[])]), (Json.mkObj [(\"caller\", (toJson (3 : Int))), (\"caller_targets\", .arr #[]), (\"core\", (toJson (1 : Int))), (\"definition\", (toJson (1 : Int))), (\"targets\", .arr #[])]), (Json.mkObj [(\"caller\", (toJson (1 : Int))), (\"caller_targets\", .arr #[]), (\"core\", (toJson (0 : Int))), (\"definition\", (toJson (0 : Int))), (\"targets\", .arr #[])])]), (\"dispatch_calls\", .arr #[]), (\"operator_sites\", .arr #[(Json.mkObj [(\"core\", (toJson (1 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[.str \"operator\"]), (\"name\", .str \"add\"), (\"package\", (Json.mkObj [(\"name\", .str \"std\"), (\"source\", .str \"vastitas:compat:operators\"), (\"version\", .str \"2026.0.0\")]))])), (\"key\", .arr #[.str \"Int\", .str \"Int\"]), (\"method\", (Json.mkObj [(\"ordinal\", (toJson (1 : Int))), (\"result\", .str \"Int\")]))]), (Json.mkObj [(\"core\", (toJson (2 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[.str \"operator\"]), (\"name\", .str \"div\"), (\"package\", (Json.mkObj [(\"name\", .str \"std\"), (\"source\", .str \"vastitas:compat:operators\"), (\"version\", .str \"2026.0.0\")]))])), (\"key\", .arr #[.str \"Int\", .str \"Nat\"]), (\"method\", (Json.mkObj [(\"ordinal\", (toJson (2 : Int))), (\"result\", .str \"Int\")]))]), (Json.mkObj [(\"core\", (toJson (3 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[.str \"operator\"]), (\"name\", .str \"neg\"), (\"package\", (Json.mkObj [(\"name\", .str \"std\"), (\"source\", .str \"vastitas:compat:operators\"), (\"version\", .str \"2026.0.0\")]))])), (\"key\", .arr #[.str \"Int\"]), (\"method\", (Json.mkObj [(\"ordinal\", (toJson (0 : Int))), (\"result\", .str \"Int\")]))])]), (\"static_uses\", .arr #[]), (\"symbols\", .arr #[(Json.mkObj [(\"core\", (toJson (0 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"keep\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))])), (\"specialization\", (Json.mkObj [(\"definition\", (toJson (0 : Int))), (\"targets\", .arr #[])]))]), (Json.mkObj [(\"core\", (toJson (1 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"twice\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))])), (\"specialization\", (Json.mkObj [(\"definition\", (toJson (1 : Int))), (\"targets\", .arr #[])]))]), (Json.mkObj [(\"core\", (toJson (2 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"quotient\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))])), (\"specialization\", (Json.mkObj [(\"definition\", (toJson (2 : Int))), (\"targets\", .arr #[])]))]), (Json.mkObj [(\"core\", (toJson (3 : Int))), (\"id\", (Json.mkObj [(\"module\", .arr #[]), (\"name\", .str \"main\"), (\"package\", (Json.mkObj [(\"name\", .str \"legacy_flat\"), (\"source\", .str \"vastitas:compat:flat\"), (\"version\", .str \"1.0.0\")]))])), (\"specialization\", (Json.mkObj [(\"definition\", (toJson (3 : Int))), (\"targets\", .arr #[])]))])])])), (\"resource_values\", .null), (\"schema\", (toJson (1 : Int)))]\ndef sources : PhysicalSources.Layout := ⟨expectedFiles129, 0⟩\ndef packages : VastitasOracle.CertificatePackages.Graph := ⟨\"main.vast\", \"vastitas:compat:flat\", true, [(⟨\"vastitas:compat:flat\", \"legacy_flat\", \"1.0.0\"⟩, [])]⟩\ndef header : TargetHeader := ⟨⟨\"arm64-apple-macosx14.0.0\".toUTF8.data.toList, by decide⟩,\n  ⟨text1.toUTF8.data.toList, by decide⟩⟩\ndef code : VastitasKernel.LLVM.ExactProgram.Code := ⟨header, #[⟨[.int], .int, [], 0⟩, ⟨[.int], .int, [.invoke 0 [0], .primitive (.apply (.int .add) [1, 0])], 2⟩, ⟨[.int, .nat], .int, [.primitive (.apply .intNatDiv [0, 1])], 2⟩, ⟨[], .int, [.primitive (.int (-340282366920938463463374607431768211457)), .invoke 1 [0], .primitive (.nat (3)), .invoke 2 [1, 2]], 3⟩], 3⟩\ndef headerBytes : List UInt8 := [116, 97, 114, 103, 101, 116, 32, 116, 114, 105, 112, 108, 101, 32, 61, 32, 34, 92, 54, 49, 92, 55, 50, 92, 54, 68, 92, 51, 54, 92, 51, 52, 92, 50, 68, 92, 54, 49, 92, 55, 48, 92, 55, 48, 92, 54, 67, 92, 54, 53, 92, 50, 68, 92, 54, 68, 92, 54, 49, 92, 54, 51, 92, 54, 70, 92, 55, 51, 92, 55, 56, 92, 51, 49, 92, 51, 52, 92, 50, 69, 92, 51, 48, 92, 50, 69, 92, 51, 48, 34, 10, 116, 97, 114, 103, 101, 116, 32, 100, 97, 116, 97, 108, 97, 121, 111, 117, 116, 32, 61, 32, 34, 92, 54, 53, 92, 50, 68, 92, 54, 68, 92, 51, 65, 92, 54, 70, 92, 50, 68, 92, 55, 48, 92, 51, 50, 92, 51, 55, 92, 51, 48, 92, 51, 65, 92, 51, 51, 92, 51, 50, 92, 51, 65, 92, 51, 51, 92, 51, 50, 92, 50, 68, 92, 55, 48, 92, 51, 50, 92, 51, 55, 92, 51, 49, 92, 51, 65, 92, 51, 51, 92, 51, 50, 92, 51, 65, 92, 51, 51, 92, 51, 50, 92, 50, 68, 92, 55, 48, 92, 51, 50, 92, 51, 55, 92, 51, 50, 92, 51, 65, 92, 51, 54, 92, 51, 52, 92, 51, 65, 92, 51, 54, 92, 51, 52, 92, 50, 68, 92, 54, 57, 92, 51, 54, 92, 51, 52, 92, 51, 65, 92, 51, 54, 92, 51, 52, 92, 50, 68, 92, 54, 57, 92, 51, 49, 92, 51, 50, 92, 51, 56, 92, 51, 65, 92, 51, 49, 92, 51, 50, 92, 51, 56, 92, 50, 68, 92, 54, 69, 92, 51, 51, 92, 51, 50, 92, 51, 65, 92, 51, 54, 92, 51, 52, 92, 50, 68, 92, 53, 51, 92, 51, 49, 92, 51, 50, 92, 51, 56, 92, 50, 68, 92, 52, 54, 92, 54, 69, 92, 51, 51, 92, 51, 50, 34, 10]\ndef lines : List String := [\"declare void @vastitas_initialize_v1()\", \"declare i32 @vastitas_exit_status_v1(ptr)\", \"declare void @vastitas_retain_v1(ptr)\", \"declare void @vastitas_release_v1(ptr)\", \"declare ptr @vastitas_int_add_v1(ptr, ptr)\", \"declare ptr @vastitas_int_nat_div_v1(ptr, ptr)\", \"declare ptr @vastitas_int_decimal_v1(ptr)\", \"declare ptr @vastitas_nat_decimal_v1(ptr)\", \"; boxed (Int) -> Int\", \"define internal ptr @vq_f0(ptr %v0) {\", \"entry:\", \"  call void @vastitas_retain_v1(ptr %v0)\", \"  ret ptr %v0\", \"}\", \"; boxed (Int) -> Int\", \"define internal ptr @vq_f1(ptr %v0) {\", \"entry:\", \"  %v1 = call ptr @vq_f0(ptr %v0)\", \"  %v2 = call ptr @vastitas_int_add_v1(ptr %v1, ptr %v0)\", \"  call void @vastitas_release_v1(ptr %v1)\", \"  ret ptr %v2\", \"}\", \"; boxed (Int, Nat) -> Int\", \"define internal ptr @vq_f2(ptr %v0, ptr %v1) {\", \"entry:\", \"  %v2 = call ptr @vastitas_int_nat_div_v1(ptr %v0, ptr %v1)\", \"  ret ptr %v2\", \"}\", \"; boxed () -> Int\", \"@c3_0 = private constant [41 x i8] c\\\"-340282366920938463463374607431768211457\\\\00\\\"\", \"@c3_2 = private constant [2 x i8] c\\\"3\\\\00\\\"\", \"define internal ptr @vq_f3() {\", \"entry:\", \"  %v0 = call ptr @vastitas_int_decimal_v1(ptr @c3_0)\", \"  %v1 = call ptr @vq_f1(ptr %v0)\", \"  %v2 = call ptr @vastitas_nat_decimal_v1(ptr @c3_2)\", \"  %v3 = call ptr @vq_f2(ptr %v1, ptr %v2)\", \"  call void @vastitas_release_v1(ptr %v2)\", \"  call void @vastitas_release_v1(ptr %v1)\", \"  call void @vastitas_release_v1(ptr %v0)\", \"  ret ptr %v3\", \"}\", \"define i32 @main() {\", \"entry:\", \"  call void @vastitas_initialize_v1()\", \"  %result = call ptr @vq_f3()\", \"  %status = call i32 @vastitas_exit_status_v1(ptr %result)\", \"  ret i32 %status\", \"}\"]\ndef subject : Subject := ⟨wire, revision, sources, packages, header, code,\n  headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList, -226854911280625642308916404954512140972⟩\ntheorem prepared : PhysicalSources.prepare wire = .ok (.inr (table, rows)) := by with_unfolding_all rfl\ntheorem physicalInputs : PhysicalSources.layout wire = .ok sources := by\n  apply VastitasOracle.CertificatePackages.table_layout prepared (last := cursor129)\n  · exact scanFrom0 (scanFrom128 (by rfl))\n  · rfl\n\ntheorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by\n  rw [VastitasOracle.CertificatePackages.candidate_of_header (b := Source.headerWire) (by with_unfolding_all rfl : ResourceSource.Wire.requestFields wire = _)]\n  exact Source.decoded\ntheorem packageOwners : VastitasOracle.CertificatePackages.read wire = .ok packages := by with_unfolding_all rfl\ndef obligation : Prop := Valid subject\n\nend VastitasProof\n"
+  ]
+ ],
+ "flow_modules": [],
+ "certificate": {
+  "proof": "⟨publicSource, by\n  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩\n  exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl rfl⟩",
+  "module": "SourceProgram",
+  "goal": "sourceObligation",
+  "text": "import SourceProgram\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\ntheorem checked : sourceObligation := ⟨publicSource, by\n  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩\n  exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl rfl⟩\n#print axioms checked\nend VastitasProof\n"
+ },
+ "manifest_traces": [],
+ "program_modules": [
+  [
+   "SourceText0",
+   "import VastitasOracle.CertificatePublicSource\nset_option autoImplicit false\nset_option Elab.async false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof.SourceText\nopen VastitasOracle.CertificatePublicSource\ndef unpackChars (radix : Nat) : Nat → Nat → List Char\n  | 0, _ => []\n  | n + 1, bits => Char.ofNat (bits % radix) :: unpackChars radix n (bits / radix)\ndef piece0 : String := \"fn keep(x: In\"\ntheorem piece0Checked : Checked piece0 ['f', 'n', ' ', 'k', 'e', 'e', 'p', '('] ['n', 'I', ' ', ':', 'x', '(', 'p', 'e'] := leaf (chars := (unpackChars 256 13 8737729244026042229170074840678)) (by with_unfolding_all rfl) (by decide)\ndef piece1 : String := \"t) -> Int { x \"\ntheorem piece1Checked : Checked piece1 ['t', ')', ' ', '-', '>', ' ', 'I', 'n'] [' ', 'x', ' ', '{', ' ', 't', 'n', 'I'] := leaf (chars := (unpackChars 256 14 658554539190018766401972840966516)) (by with_unfolding_all rfl) (by decide)\ndef piece2 : String := piece0 ++ piece1\ntheorem piece2Checked : Checked piece2 ['f', 'n', ' ', 'k', 'e', 'e', 'p', '('] [' ', 'x', ' ', '{', ' ', 't', 'n', 'I'] := append piece0Checked piece1Checked (by decide)\ndef piece3 : String := \"}\\u000a\\u000afn twice(x:\"\ntheorem piece3Checked : Checked piece3 ['}', '\\u000a', '\\u000a', 'f', 'n', ' ', 't', 'w'] [':', 'x', '(', 'e', 'c', 'i', 'w', 't'] := leaf (chars := (unpackChars 256 14 1185899638484869037452742206556797)) (by with_unfolding_all rfl) (by decide)\ndef piece4 : String := \" Int) -> Int {\"\ntheorem piece4Checked : Checked piece4 [' ', 'I', 'n', 't', ')', ' ', '-', '>'] ['{', ' ', 't', 'n', 'I', ' ', '>', '-'] := leaf (chars := (unpackChars 256 14 2497307716037918883918096135768352)) (by with_unfolding_all rfl) (by decide)\ndef piece5 : String := piece3 ++ piece4\ntheorem piece5Checked : Checked piece5 ['}', '\\u000a', '\\u000a', 'f', 'n', ' ', 't', 'w'] ['{', ' ', 't', 'n', 'I', ' ', '>', '-'] := append piece3Checked piece4Checked (by decide)\ndef piece6 : String := piece2 ++ piece5\ntheorem piece6Checked : Checked piece6 ['f', 'n', ' ', 'k', 'e', 'e', 'p', '('] ['{', ' ', 't', 'n', 'I', ' ', '>', '-'] := append piece2Checked piece5Checked (by decide)\ndef piece7 : String := \" keep(x) + x }\"\ntheorem piece7Checked : Checked piece7 [' ', 'k', 'e', 'e', 'p', '(', 'x', ')'] ['}', ' ', 'x', ' ', '+', ' ', ')', 'x'] := leaf (chars := (unpackChars 256 14 2537873678747375093629349794245408)) (by with_unfolding_all rfl) (by decide)\ndef piece8 : String := \"\\u000a\\u000afn quotient(\"\ntheorem piece8Checked : Checked piece8 ['\\u000a', '\\u000a', 'f', 'n', ' ', 'q', 'u', 'o'] ['(', 't', 'n', 'e', 'i', 't', 'o', 'u'] := leaf (chars := (unpackChars 256 14 820521016948305943617605166565898)) (by with_unfolding_all rfl) (by decide)\ndef piece9 : String := piece7 ++ piece8\ntheorem piece9Checked : Checked piece9 [' ', 'k', 'e', 'e', 'p', '(', 'x', ')'] ['(', 't', 'n', 'e', 'i', 't', 'o', 'u'] := append piece7Checked piece8Checked (by decide)\ndef piece10 : String := \"a: Int, b: Nat\"\ntheorem piece10Checked : Checked piece10 ['a', ':', ' ', 'I', 'n', 't', ',', ' '] ['t', 'a', 'N', ' ', ':', 'b', ' ', ','] := leaf (chars := (unpackChars 256 14 2360468824579577057789537205369441)) (by with_unfolding_all rfl) (by decide)\ndef piece11 : String := \") -> Int { std\"\ntheorem piece11Checked : Checked piece11 [')', ' ', '-', '>', ' ', 'I', 'n', 't'] ['d', 't', 's', ' ', '{', ' ', 't', 'n'] := leaf (chars := (unpackChars 256 14 2037467057260027150833496902934569)) (by with_unfolding_all rfl) (by decide)\ndef piece12 : String := piece10 ++ piece11\ntheorem piece12Checked : Checked piece12 ['a', ':', ' ', 'I', 'n', 't', ',', ' '] ['d', 't', 's', ' ', '{', ' ', 't', 'n'] := append piece10Checked piece11Checked (by decide)\ndef piece13 : String := piece9 ++ piece12\ntheorem piece13Checked : Checked piece13 [' ', 'k', 'e', 'e', 'p', '(', 'x', ')'] ['d', 't', 's', ' ', '{', ' ', 't', 'n'] := append piece9Checked piece12Checked (by decide)\ndef piece14 : String := piece6 ++ piece13\ntheorem piece14Checked : Checked piece14 ['f', 'n', ' ', 'k', 'e', 'e', 'p', '('] ['d', 't', 's', ' ', '{', ' ', 't', 'n'] := append piece6Checked piece13Checked (by decide)\ndef piece15 : String := \"::operator::d\"\ntheorem piece15Checked : Checked piece15 [':', ':', 'o', 'p', 'e', 'r', 'a', 't'] ['d', ':', ':', 'r', 'o', 't', 'a', 'r'] := leaf (chars := (unpackChars 256 13 7940837040099363170915024058938)) (by with_unfolding_all rfl) (by decide)\ndef piece16 : String := \"iv(a, b) }\\u000a\\u000afn\"\ntheorem piece16Checked : Checked piece16 ['i', 'v', '(', 'a', ',', ' ', 'b', ')'] ['n', 'f', '\\u000a', '\\u000a', '}', ' ', ')', 'b'] := leaf (chars := (unpackChars 256 14 2239149436508384206816060730013289)) (by with_unfolding_all rfl) (by decide)\ndef piece17 : String := piece15 ++ piece16\ntheorem piece17Checked : Checked piece17 [':', ':', 'o', 'p', 'e', 'r', 'a', 't'] ['n', 'f', '\\u000a', '\\u000a', '}', ' ', ')', 'b'] := append piece15Checked piece16Checked (by decide)\ndef piece18 : String := \" main() -> Int\"\ntheorem piece18Checked : Checked piece18 [' ', 'm', 'a', 'i', 'n', '(', ')', ' '] ['t', 'n', 'I', ' ', '>', '-', ' ', ')'] := leaf (chars := (unpackChars 256 14 2361497243285125175020494354738464)) (by with_unfolding_all rfl) (by decide)\ndef piece19 : String := \" {\\u000a    quotien\"\ntheorem piece19Checked : Checked piece19 [' ', '{', '\\u000a', ' ', ' ', ' ', ' ', 'q'] ['n', 'e', 'i', 't', 'o', 'u', 'q', ' '] := leaf (chars := (unpackChars 256 14 2239099737503399861466148473830176)) (by with_unfolding_all rfl) (by decide)\ndef piece20 : String := piece18 ++ piece19\ntheorem piece20Checked : Checked piece20 [' ', 'm', 'a', 'i', 'n', '(', ')', ' '] ['n', 'e', 'i', 't', 'o', 'u', 'q', ' '] := append piece18Checked piece19Checked (by decide)\ndef piece21 : String := piece17 ++ piece20\ntheorem piece21Checked : Checked piece21 [':', ':', 'o', 'p', 'e', 'r', 'a', 't'] ['n', 'e', 'i', 't', 'o', 'u', 'q', ' '] := append piece17Checked piece20Checked (by decide)\ndef piece22 : String := \"t(twice(-34028\"\ntheorem piece22Checked : Checked piece22 ['t', '(', 't', 'w', 'i', 'c', 'e', '('] ['8', '2', '0', '4', '3', '-', '(', 'e'] := leaf (chars := (unpackChars 256 14 1139791264316494510096446771177588)) (by with_unfolding_all rfl) (by decide)\ndef piece23 : String := \"23669209384634\"\ntheorem piece23Checked : Checked piece23 ['2', '3', '6', '6', '9', '2', '0', '9'] ['4', '3', '6', '4', '8', '3', '9', '0'] := leaf (chars := (unpackChars 256 14 1058742710998184743694295698387762)) (by with_unfolding_all rfl) (by decide)\ndef piece24 : String := piece22 ++ piece23\ntheorem piece24Checked : Checked piece24 ['t', '(', 't', 'w', 'i', 'c', 'e', '('] ['4', '3', '6', '4', '8', '3', '9', '0'] := append piece22Checked piece23Checked (by decide)\ndef piece25 : String := \"63374607431768\"\ntheorem piece25Checked : Checked piece25 ['6', '3', '3', '7', '4', '6', '0', '7'] ['8', '6', '7', '1', '3', '4', '7', '0'] := leaf (chars := (unpackChars 256 14 1140110339734973051122960531927862)) (by with_unfolding_all rfl) (by decide)\ndef piece26 : String := \"211457), 3)\\u000a}\\u000a\"\ntheorem piece26Checked : Checked piece26 ['2', '1', '1', '4', '5', '7', ')', ','] ['\\u000a', '}', '\\u000a', ')', '3', ' ', ',', ')'] := leaf (chars := (unpackChars 256 14 212730761008290732661172891365682)) (by with_unfolding_all rfl) (by decide)\ndef piece27 : String := piece25 ++ piece26\ntheorem piece27Checked : Checked piece27 ['6', '3', '3', '7', '4', '6', '0', '7'] ['\\u000a', '}', '\\u000a', ')', '3', ' ', ',', ')'] := append piece25Checked piece26Checked (by decide)\ndef piece28 : String := piece24 ++ piece27\ntheorem piece28Checked : Checked piece28 ['t', '(', 't', 'w', 'i', 'c', 'e', '('] ['\\u000a', '}', '\\u000a', ')', '3', ' ', ',', ')'] := append piece24Checked piece27Checked (by decide)\ndef piece29 : String := piece21 ++ piece28\ntheorem piece29Checked : Checked piece29 [':', ':', 'o', 'p', 'e', 'r', 'a', 't'] ['\\u000a', '}', '\\u000a', ')', '3', ' ', ',', ')'] := append piece21Checked piece28Checked (by decide)\ndef piece30 : String := piece14 ++ piece29\ntheorem piece30Checked : Checked piece30 ['f', 'n', ' ', 'k', 'e', 'e', 'p', '('] ['\\u000a', '}', '\\u000a', ')', '3', ' ', ',', ')'] := append piece14Checked piece29Checked (by decide)\ntheorem sourceQuiet0 : VastitasKernel.AssemblyText.mayHaveExactHeaders piece30 = false := noExactHeaders piece30Checked\ndef piece31 : String := \"//\\u000a\"\ntheorem piece31Checked : Checked piece31 ['/', '/', '\\u000a'] ['\\u000a', '/', '/'] := leaf (chars := (unpackChars 256 3 667439)) (by with_unfolding_all rfl) (by decide)\ntheorem sourceQuiet1 : VastitasKernel.AssemblyText.mayHaveExactHeaders piece31 = false := noExactHeaders piece31Checked\nend VastitasProof.SourceText\n"
+  ],
+  [
+   "QuietFiles128",
+   "import SourceText0\nimport Authority\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nset_option Elab.async false\nnamespace VastitasProof\nopen VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource\ntheorem quietRows0 : ∀ f ∈ expectedFiles0, AssemblyText.mayHaveExactHeaders f.text = false := by simp [expectedFiles0]\ntheorem quietRows1 : ∀ f ∈ expectedFiles1, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows0 SourceText.sourceQuiet0\ntheorem quietRows2 : ∀ f ∈ expectedFiles2, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows1 SourceText.sourceQuiet1\ntheorem quietRows3 : ∀ f ∈ expectedFiles3, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows2 SourceText.sourceQuiet1\ntheorem quietRows4 : ∀ f ∈ expectedFiles4, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows3 SourceText.sourceQuiet1\ntheorem quietRows5 : ∀ f ∈ expectedFiles5, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows4 SourceText.sourceQuiet1\ntheorem quietRows6 : ∀ f ∈ expectedFiles6, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows5 SourceText.sourceQuiet1\ntheorem quietRows7 : ∀ f ∈ expectedFiles7, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows6 SourceText.sourceQuiet1\ntheorem quietRows8 : ∀ f ∈ expectedFiles8, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows7 SourceText.sourceQuiet1\ntheorem quietRows9 : ∀ f ∈ expectedFiles9, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows8 SourceText.sourceQuiet1\ntheorem quietRows10 : ∀ f ∈ expectedFiles10, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows9 SourceText.sourceQuiet1\ntheorem quietRows11 : ∀ f ∈ expectedFiles11, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows10 SourceText.sourceQuiet1\ntheorem quietRows12 : ∀ f ∈ expectedFiles12, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows11 SourceText.sourceQuiet1\ntheorem quietRows13 : ∀ f ∈ expectedFiles13, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows12 SourceText.sourceQuiet1\ntheorem quietRows14 : ∀ f ∈ expectedFiles14, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows13 SourceText.sourceQuiet1\ntheorem quietRows15 : ∀ f ∈ expectedFiles15, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows14 SourceText.sourceQuiet1\ntheorem quietRows16 : ∀ f ∈ expectedFiles16, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows15 SourceText.sourceQuiet1\ntheorem quietRows17 : ∀ f ∈ expectedFiles17, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows16 SourceText.sourceQuiet1\ntheorem quietRows18 : ∀ f ∈ expectedFiles18, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows17 SourceText.sourceQuiet1\ntheorem quietRows19 : ∀ f ∈ expectedFiles19, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows18 SourceText.sourceQuiet1\ntheorem quietRows20 : ∀ f ∈ expectedFiles20, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows19 SourceText.sourceQuiet1\ntheorem quietRows21 : ∀ f ∈ expectedFiles21, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows20 SourceText.sourceQuiet1\ntheorem quietRows22 : ∀ f ∈ expectedFiles22, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows21 SourceText.sourceQuiet1\ntheorem quietRows23 : ∀ f ∈ expectedFiles23, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows22 SourceText.sourceQuiet1\ntheorem quietRows24 : ∀ f ∈ expectedFiles24, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows23 SourceText.sourceQuiet1\ntheorem quietRows25 : ∀ f ∈ expectedFiles25, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows24 SourceText.sourceQuiet1\ntheorem quietRows26 : ∀ f ∈ expectedFiles26, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows25 SourceText.sourceQuiet1\ntheorem quietRows27 : ∀ f ∈ expectedFiles27, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows26 SourceText.sourceQuiet1\ntheorem quietRows28 : ∀ f ∈ expectedFiles28, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows27 SourceText.sourceQuiet1\ntheorem quietRows29 : ∀ f ∈ expectedFiles29, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows28 SourceText.sourceQuiet1\ntheorem quietRows30 : ∀ f ∈ expectedFiles30, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows29 SourceText.sourceQuiet1\ntheorem quietRows31 : ∀ f ∈ expectedFiles31, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows30 SourceText.sourceQuiet1\ntheorem quietRows32 : ∀ f ∈ expectedFiles32, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows31 SourceText.sourceQuiet1\ntheorem quietRows33 : ∀ f ∈ expectedFiles33, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows32 SourceText.sourceQuiet1\ntheorem quietRows34 : ∀ f ∈ expectedFiles34, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows33 SourceText.sourceQuiet1\ntheorem quietRows35 : ∀ f ∈ expectedFiles35, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows34 SourceText.sourceQuiet1\ntheorem quietRows36 : ∀ f ∈ expectedFiles36, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows35 SourceText.sourceQuiet1\ntheorem quietRows37 : ∀ f ∈ expectedFiles37, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows36 SourceText.sourceQuiet1\ntheorem quietRows38 : ∀ f ∈ expectedFiles38, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows37 SourceText.sourceQuiet1\ntheorem quietRows39 : ∀ f ∈ expectedFiles39, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows38 SourceText.sourceQuiet1\ntheorem quietRows40 : ∀ f ∈ expectedFiles40, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows39 SourceText.sourceQuiet1\ntheorem quietRows41 : ∀ f ∈ expectedFiles41, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows40 SourceText.sourceQuiet1\ntheorem quietRows42 : ∀ f ∈ expectedFiles42, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows41 SourceText.sourceQuiet1\ntheorem quietRows43 : ∀ f ∈ expectedFiles43, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows42 SourceText.sourceQuiet1\ntheorem quietRows44 : ∀ f ∈ expectedFiles44, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows43 SourceText.sourceQuiet1\ntheorem quietRows45 : ∀ f ∈ expectedFiles45, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows44 SourceText.sourceQuiet1\ntheorem quietRows46 : ∀ f ∈ expectedFiles46, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows45 SourceText.sourceQuiet1\ntheorem quietRows47 : ∀ f ∈ expectedFiles47, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows46 SourceText.sourceQuiet1\ntheorem quietRows48 : ∀ f ∈ expectedFiles48, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows47 SourceText.sourceQuiet1\ntheorem quietRows49 : ∀ f ∈ expectedFiles49, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows48 SourceText.sourceQuiet1\ntheorem quietRows50 : ∀ f ∈ expectedFiles50, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows49 SourceText.sourceQuiet1\ntheorem quietRows51 : ∀ f ∈ expectedFiles51, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows50 SourceText.sourceQuiet1\ntheorem quietRows52 : ∀ f ∈ expectedFiles52, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows51 SourceText.sourceQuiet1\ntheorem quietRows53 : ∀ f ∈ expectedFiles53, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows52 SourceText.sourceQuiet1\ntheorem quietRows54 : ∀ f ∈ expectedFiles54, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows53 SourceText.sourceQuiet1\ntheorem quietRows55 : ∀ f ∈ expectedFiles55, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows54 SourceText.sourceQuiet1\ntheorem quietRows56 : ∀ f ∈ expectedFiles56, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows55 SourceText.sourceQuiet1\ntheorem quietRows57 : ∀ f ∈ expectedFiles57, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows56 SourceText.sourceQuiet1\ntheorem quietRows58 : ∀ f ∈ expectedFiles58, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows57 SourceText.sourceQuiet1\ntheorem quietRows59 : ∀ f ∈ expectedFiles59, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows58 SourceText.sourceQuiet1\ntheorem quietRows60 : ∀ f ∈ expectedFiles60, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows59 SourceText.sourceQuiet1\ntheorem quietRows61 : ∀ f ∈ expectedFiles61, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows60 SourceText.sourceQuiet1\ntheorem quietRows62 : ∀ f ∈ expectedFiles62, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows61 SourceText.sourceQuiet1\ntheorem quietRows63 : ∀ f ∈ expectedFiles63, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows62 SourceText.sourceQuiet1\ntheorem quietRows64 : ∀ f ∈ expectedFiles64, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows63 SourceText.sourceQuiet1\ntheorem quietRows65 : ∀ f ∈ expectedFiles65, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows64 SourceText.sourceQuiet1\ntheorem quietRows66 : ∀ f ∈ expectedFiles66, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows65 SourceText.sourceQuiet1\ntheorem quietRows67 : ∀ f ∈ expectedFiles67, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows66 SourceText.sourceQuiet1\ntheorem quietRows68 : ∀ f ∈ expectedFiles68, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows67 SourceText.sourceQuiet1\ntheorem quietRows69 : ∀ f ∈ expectedFiles69, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows68 SourceText.sourceQuiet1\ntheorem quietRows70 : ∀ f ∈ expectedFiles70, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows69 SourceText.sourceQuiet1\ntheorem quietRows71 : ∀ f ∈ expectedFiles71, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows70 SourceText.sourceQuiet1\ntheorem quietRows72 : ∀ f ∈ expectedFiles72, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows71 SourceText.sourceQuiet1\ntheorem quietRows73 : ∀ f ∈ expectedFiles73, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows72 SourceText.sourceQuiet1\ntheorem quietRows74 : ∀ f ∈ expectedFiles74, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows73 SourceText.sourceQuiet1\ntheorem quietRows75 : ∀ f ∈ expectedFiles75, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows74 SourceText.sourceQuiet1\ntheorem quietRows76 : ∀ f ∈ expectedFiles76, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows75 SourceText.sourceQuiet1\ntheorem quietRows77 : ∀ f ∈ expectedFiles77, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows76 SourceText.sourceQuiet1\ntheorem quietRows78 : ∀ f ∈ expectedFiles78, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows77 SourceText.sourceQuiet1\ntheorem quietRows79 : ∀ f ∈ expectedFiles79, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows78 SourceText.sourceQuiet1\ntheorem quietRows80 : ∀ f ∈ expectedFiles80, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows79 SourceText.sourceQuiet1\ntheorem quietRows81 : ∀ f ∈ expectedFiles81, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows80 SourceText.sourceQuiet1\ntheorem quietRows82 : ∀ f ∈ expectedFiles82, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows81 SourceText.sourceQuiet1\ntheorem quietRows83 : ∀ f ∈ expectedFiles83, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows82 SourceText.sourceQuiet1\ntheorem quietRows84 : ∀ f ∈ expectedFiles84, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows83 SourceText.sourceQuiet1\ntheorem quietRows85 : ∀ f ∈ expectedFiles85, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows84 SourceText.sourceQuiet1\ntheorem quietRows86 : ∀ f ∈ expectedFiles86, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows85 SourceText.sourceQuiet1\ntheorem quietRows87 : ∀ f ∈ expectedFiles87, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows86 SourceText.sourceQuiet1\ntheorem quietRows88 : ∀ f ∈ expectedFiles88, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows87 SourceText.sourceQuiet1\ntheorem quietRows89 : ∀ f ∈ expectedFiles89, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows88 SourceText.sourceQuiet1\ntheorem quietRows90 : ∀ f ∈ expectedFiles90, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows89 SourceText.sourceQuiet1\ntheorem quietRows91 : ∀ f ∈ expectedFiles91, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows90 SourceText.sourceQuiet1\ntheorem quietRows92 : ∀ f ∈ expectedFiles92, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows91 SourceText.sourceQuiet1\ntheorem quietRows93 : ∀ f ∈ expectedFiles93, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows92 SourceText.sourceQuiet1\ntheorem quietRows94 : ∀ f ∈ expectedFiles94, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows93 SourceText.sourceQuiet1\ntheorem quietRows95 : ∀ f ∈ expectedFiles95, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows94 SourceText.sourceQuiet1\ntheorem quietRows96 : ∀ f ∈ expectedFiles96, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows95 SourceText.sourceQuiet1\ntheorem quietRows97 : ∀ f ∈ expectedFiles97, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows96 SourceText.sourceQuiet1\ntheorem quietRows98 : ∀ f ∈ expectedFiles98, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows97 SourceText.sourceQuiet1\ntheorem quietRows99 : ∀ f ∈ expectedFiles99, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows98 SourceText.sourceQuiet1\ntheorem quietRows100 : ∀ f ∈ expectedFiles100, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows99 SourceText.sourceQuiet1\ntheorem quietRows101 : ∀ f ∈ expectedFiles101, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows100 SourceText.sourceQuiet1\ntheorem quietRows102 : ∀ f ∈ expectedFiles102, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows101 SourceText.sourceQuiet1\ntheorem quietRows103 : ∀ f ∈ expectedFiles103, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows102 SourceText.sourceQuiet1\ntheorem quietRows104 : ∀ f ∈ expectedFiles104, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows103 SourceText.sourceQuiet1\ntheorem quietRows105 : ∀ f ∈ expectedFiles105, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows104 SourceText.sourceQuiet1\ntheorem quietRows106 : ∀ f ∈ expectedFiles106, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows105 SourceText.sourceQuiet1\ntheorem quietRows107 : ∀ f ∈ expectedFiles107, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows106 SourceText.sourceQuiet1\ntheorem quietRows108 : ∀ f ∈ expectedFiles108, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows107 SourceText.sourceQuiet1\ntheorem quietRows109 : ∀ f ∈ expectedFiles109, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows108 SourceText.sourceQuiet1\ntheorem quietRows110 : ∀ f ∈ expectedFiles110, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows109 SourceText.sourceQuiet1\ntheorem quietRows111 : ∀ f ∈ expectedFiles111, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows110 SourceText.sourceQuiet1\ntheorem quietRows112 : ∀ f ∈ expectedFiles112, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows111 SourceText.sourceQuiet1\ntheorem quietRows113 : ∀ f ∈ expectedFiles113, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows112 SourceText.sourceQuiet1\ntheorem quietRows114 : ∀ f ∈ expectedFiles114, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows113 SourceText.sourceQuiet1\ntheorem quietRows115 : ∀ f ∈ expectedFiles115, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows114 SourceText.sourceQuiet1\ntheorem quietRows116 : ∀ f ∈ expectedFiles116, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows115 SourceText.sourceQuiet1\ntheorem quietRows117 : ∀ f ∈ expectedFiles117, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows116 SourceText.sourceQuiet1\ntheorem quietRows118 : ∀ f ∈ expectedFiles118, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows117 SourceText.sourceQuiet1\ntheorem quietRows119 : ∀ f ∈ expectedFiles119, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows118 SourceText.sourceQuiet1\ntheorem quietRows120 : ∀ f ∈ expectedFiles120, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows119 SourceText.sourceQuiet1\ntheorem quietRows121 : ∀ f ∈ expectedFiles121, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows120 SourceText.sourceQuiet1\ntheorem quietRows122 : ∀ f ∈ expectedFiles122, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows121 SourceText.sourceQuiet1\ntheorem quietRows123 : ∀ f ∈ expectedFiles123, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows122 SourceText.sourceQuiet1\ntheorem quietRows124 : ∀ f ∈ expectedFiles124, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows123 SourceText.sourceQuiet1\ntheorem quietRows125 : ∀ f ∈ expectedFiles125, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows124 SourceText.sourceQuiet1\ntheorem quietRows126 : ∀ f ∈ expectedFiles126, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows125 SourceText.sourceQuiet1\ntheorem quietRows127 : ∀ f ∈ expectedFiles127, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows126 SourceText.sourceQuiet1\ntheorem quietRows128 : ∀ f ∈ expectedFiles128, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows127 SourceText.sourceQuiet1\nend VastitasProof\n"
+  ],
+  [
+   "QuietFiles129",
+   "import QuietFiles128\nimport Authority\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nset_option Elab.async false\nnamespace VastitasProof\nopen VastitasKernel VastitasOracle VastitasOracle.CertificatePublicSource\ntheorem quietRows129 : ∀ f ∈ expectedFiles129, AssemblyText.mayHaveExactHeaders f.text = false := quietPush quietRows128 SourceText.sourceQuiet1\nend VastitasProof\n"
+  ],
+  [
+   "SourceProgram",
+   "import QuietFiles129\nimport Authority\nset_option autoImplicit false\nset_option Elab.async false\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\nopen Lean VastitasKernel ResourceSource VastitasOracle.CertificatePublicSource\n\ntheorem scanSource : ExactModelSource.scanFiles sources Source.raw AssemblyText.mayHaveExactHeaders {} = .ok {} :=\n  flatLayout (by decide) quietRows129\n\nattribute [local irreducible] ExactModelSource.scanFiles in\ntheorem exactSites (layout : PhysicalSources.Layout)\n    (checked : ExactModelSource.scanFiles layout Source.raw AssemblyText.mayHaveExactHeaders {} = .ok {}) :\n    ExactModelSource.check layout Source.raw = .ok () := by\n  conv => lhs; whnf\n  rw (config := {transparency := .all}) [checked]\n  simp [pure, Except.pure]\n\ntheorem checkedMetadata : Wire.mismatchedManifest? sources Source.raw = none := by\n  have flat : (Source.raw.root == flatPackageId.source) = true := by decide\n  simp [Wire.mismatchedManifest?, flat]\n\ntheorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.headerWire := by with_unfolding_all rfl\n\ntheorem publicSource : (Wire.program wire).isOk = true := by\n  apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs\n    checkedMetadata (exactSites sources scanSource)\n  calc Wire.decodeFields wire = Wire.decodeFields Source.headerWire := by unfold Wire.decodeFields; rw [sourceHeader]\n       _ = _ := Source.fields\n\ndef sourceObligation : Prop := (Wire.program wire).isOk = true ∧ obligation\nend VastitasProof\n"
+  ]
+ ]
+}

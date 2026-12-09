@@ -1,14 +1,20 @@
 # Verification generator fixtures
 
-The unit tests of `src/verification/generate.rs` and `decode.rs` compare
-the Rust Lean-module generators with these outputs of the Python reference,
-byte for byte. Each file was written by
+The unit tests of `src/verification/generate.rs`, `decode.rs` and
+`source_program.rs` compare the Rust Lean-module generators with these
+outputs of the Python reference, byte for byte. Each file was written by
 `experiments/compiler_validation/boxed_certificate/dump_modules.py`, which
 runs only the generation half of `verify.py`. Its `files` array holds the
 physical sources. Package fixtures name absolute paths, so their sources
 were written under `/tmp/vastitas-verification-fixture/<name>` (resolved
 to `/private/tmp` on macOS). The tests check the physical layout in a copy
 of each package and generate from the recorded paths.
+
+A `--require-source-program` run also records `manifest_traces`, the path
+and `ManifestTrace.lean` output of each package manifest in file order, and
+`program_modules`, the modules of the public source-program proof. The tests
+write each trace to a file and compare the modules of
+`source_program::program_modules`.
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`
 and `T=arm64-apple-macosx14.0.0`, each file came from the command below,
@@ -18,12 +24,18 @@ directory shown:
 ```sh
 D=experiments/compiler_validation/boxed_certificate/dump_modules.py
 O=tests/fixtures/verification
+P=/tmp/vastitas-verification-fixture
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/boxed-program.json
 python3 $D --source <dir>/main.vast --lib <dir>/library.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/branch-flow.json
-python3 $D --manifest-path /tmp/vastitas-verification-fixture/dependency/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-dependency.json
-python3 $D --manifest-path /tmp/vastitas-verification-fixture/width/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-width.json
-python3 $D --manifest-path /tmp/vastitas-verification-fixture/rows/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-rows.json
+python3 $D --manifest-path $P/dependency/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-dependency.json
+python3 $D --manifest-path $P/width/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-width.json
+python3 $D --manifest-path $P/rows/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-rows.json
 python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-declarations.json
+for name in source-package source-dependency source-width; do
+  python3 $D --manifest-path $P/$name/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
+done
+python3 $D --source <dir>/main.vast $(for i in $(seq -f %03g 0 127); do echo --lib <dir>/l$i.vast; done) --require-source-program --target-triple $T --data-layout "$L" --output $O/source-files.json
+python3 $D --source <dir>/main.vast --lib <dir>/short0.vast --lib <dir>/short1.vast --lib <dir>/long.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/source-texts.json
 ```
 
 `boxed-program` is `llvm/fixtures/BoxedProgram.vast` after a long
@@ -34,3 +46,25 @@ come from `dependency_files` and `write_package_width` in `regression.py`. `pack
 functions, a BOM and CRLF manifest and a long entry. `observed-declarations`
 uses `show!`, which is outside the boxed fragment, so it records only the
 declaration modules.
+
+The source-program fixtures cover these cases:
+
+- `source-package` is one package whose entry starts with `mod companion;`
+  before `llvm/fixtures/ComparisonMethod.vast`. Its manifest has a BOM, CRLF
+  lines, a comment line of more than 32 distinct characters and an inline
+  package table. It is longer than `INLINE_TEXT_CHARS`, so its pieces fill
+  two `Manifest1Text` modules, and its 57 cursor steps fill seven
+  `Manifest1Steps` modules and the reader.
+- `source-dependency` comes from `dependency_files` in `regression.py`. A
+  comment takes the dependency manifest beyond `TEXT_CHARS_PER_LEAF`, so it
+  uses the balanced piece tree. The root manifest stays within it, and its
+  16 cursor steps end with a full `Manifest1Steps16` module.
+- `source-width` comes from `write_package_width` with width 4. It has five
+  packages, more than `INLINE_PACKAGES`, and each form of a dependency table.
+- `source-files` is `llvm/fixtures/BoxedProgram.vast` with 128 libraries
+  `l000.vast` to `l127.vast` that each hold `//`. Its 129 rows split the
+  `QuietFiles` modules.
+- `source-texts` is `llvm/fixtures/BoxedProgram.vast` with two short
+  libraries and one library longer than `INLINE_TEXT_CHARS`. The short
+  libraries have quotes, a backslash, a tab, an apostrophe and multibyte
+  characters, and their pieces split the `SourceText` modules.

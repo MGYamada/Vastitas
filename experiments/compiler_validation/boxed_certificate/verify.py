@@ -20,6 +20,7 @@ from typing import NamedTuple
 HERE = Path(__file__).resolve().parent
 # The public driver runs the same capture script (src/verification).
 CAPTURE = HERE.parents[2] / "src/verification/Capture.lean"
+MANIFEST_TRACE = HERE.parents[2] / "src/verification/ManifestTrace.lean"
 sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
 from fast_check import official, require
@@ -994,7 +995,7 @@ def verify(args, work, report):
                 physical = work / f"manifest{index}.toml"
                 physical.write_bytes(text.encode("utf-8"))
                 trace = work / f"manifest{index}.jsonl"
-                phase(f"manifesttrace{index}", [*lean, "--run", HERE / "ManifestTrace.lean", physical], trace)
+                phase(f"manifesttrace{index}", [*lean, "--run", MANIFEST_TRACE, physical], trace)
                 traces[path] = trace
         for name, body in source_program.program_modules(sources.files, module, traces, package_paths, source_texts):
             (work / (name + ".lean")).write_text(body)

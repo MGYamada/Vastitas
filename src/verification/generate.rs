@@ -70,7 +70,7 @@ pub(crate) const UNPACK_CHARS: &str = "def unpackChars (radix : Nat) : Nat → N
 const ROWS_PER_MODULE: usize = 128;
 const PACKAGE_ROWS_PER_MODULE: usize = 16;
 const MANIFEST_PROOF: &str = "VastitasOracle.CertificateManifests";
-const SCANNER: &str = "VastitasOracle.CertificatePublicSource";
+pub(super) const SCANNER: &str = "VastitasOracle.CertificatePublicSource";
 const FLAT_OWNER: &str = "vastitas:compat:flat";
 
 fn require(condition: bool, message: &str) -> Result<(), String> {
@@ -264,11 +264,13 @@ pub(crate) fn flow_block(block: &Json) -> Result<String, String> {
 
 // --- source_program.py helpers ----------------------------------------------
 
-fn literal_tree(
+/// `literal_tree`: balanced halves down to leaves of at most
+/// [`LITERAL_LEAF_CHARS`] characters, visiting the left subtree first.
+pub(super) fn literal_tree<N>(
     value: &[char],
-    leaf: &mut dyn FnMut(&[char]) -> String,
-    join: &dyn Fn(String, String) -> String,
-) -> String {
+    leaf: &mut dyn FnMut(&[char]) -> N,
+    join: &mut dyn FnMut(N, N) -> N,
+) -> N {
     if value.len() <= LITERAL_LEAF_CHARS {
         return leaf(value);
     }
@@ -285,7 +287,7 @@ pub(crate) fn string_literal(value: &str) -> String {
     literal_tree(
         &chars,
         &mut |part| lean_string(&part.iter().collect::<String>()),
-        &|a, b| format!("({a} ++ {b})"),
+        &mut |a, b| format!("({a} ++ {b})"),
     )
 }
 
@@ -1049,13 +1051,6 @@ pub(crate) fn read_sources_in(
 
 /// The ordered source texts of `--require-source-program`: every physical
 /// text except package manifests, each once, free of the scan triggers.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the public source-program proof of #282 uses it next"
-    )
-)]
 pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Vec<String>, String> {
     let manifests: HashSet<&[u8]> = if manifest {
         inputs
@@ -1152,11 +1147,11 @@ struct SizedText<'a> {
     scanning: bool,
 }
 
-fn head(chars: &[char]) -> Vec<char> {
+pub(super) fn head(chars: &[char]) -> Vec<char> {
     chars[..chars.len().min(WINDOW)].to_vec()
 }
 
-fn tail(chars: &[char]) -> Vec<char> {
+pub(super) fn tail(chars: &[char]) -> Vec<char> {
     chars[chars.len().saturating_sub(WINDOW)..].to_vec()
 }
 
@@ -2445,7 +2440,7 @@ end VastitasProof
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::decode::{declaration_modules, parse_json};
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2454,10 +2449,10 @@ mod tests {
     const PACKAGE_FIXTURES: [&str; 3] = ["package-dependency", "package-width", "package-rows"];
 
     /// A private directory removed when the test ends.
-    struct Scratch(PathBuf);
+    pub(crate) struct Scratch(pub(crate) PathBuf);
 
     impl Scratch {
-        fn new(label: &str) -> Self {
+        pub(crate) fn new(label: &str) -> Self {
             static NEXT: AtomicUsize = AtomicUsize::new(0);
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
@@ -2476,7 +2471,7 @@ mod tests {
         }
     }
 
-    fn fixture(name: &str) -> Json {
+    pub(crate) fn fixture(name: &str) -> Json {
         let path = format!(
             "{}/tests/fixtures/verification/{name}.json",
             env!("CARGO_MANIFEST_DIR")
@@ -2484,11 +2479,11 @@ mod tests {
         parse_json(&fs::read_to_string(path).unwrap()).unwrap()
     }
 
-    fn text(value: &Json) -> String {
+    pub(crate) fn text(value: &Json) -> String {
         value.as_str().unwrap().to_owned()
     }
 
-    fn file_name(value: &Json) -> Vec<u8> {
+    pub(crate) fn file_name(value: &Json) -> Vec<u8> {
         match value {
             Json::Str(name) => name.as_bytes().to_vec(),
             Json::Arr(items) => items.iter().map(|b| b.as_u64().unwrap() as u8).collect(),
@@ -2497,7 +2492,7 @@ mod tests {
     }
 
     /// The `read_sources` result that the reference recorded.
-    fn recorded_inputs(fixture: &Json) -> PhysicalInputs {
+    pub(crate) fn recorded_inputs(fixture: &Json) -> PhysicalInputs {
         let inputs = fixture.field("physical_inputs").unwrap();
         let graph = inputs.field("graph").unwrap();
         PhysicalInputs {
@@ -2542,7 +2537,7 @@ mod tests {
         }
     }
 
-    fn write_files(fixture: &Json, dir: &Path) {
+    pub(crate) fn write_files(fixture: &Json, dir: &Path) {
         for file in fixture.array_field("files").unwrap() {
             let path = dir.join(file.str_field("path").unwrap());
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2550,7 +2545,11 @@ mod tests {
         }
     }
 
-    fn assert_same(generated: &[(String, String)], expected: &[(String, String)], label: &str) {
+    pub(crate) fn assert_same(
+        generated: &[(String, String)],
+        expected: &[(String, String)],
+        label: &str,
+    ) {
         let names =
             |modules: &[(String, String)]| modules.iter().map(|m| m.0.clone()).collect::<Vec<_>>();
         assert_eq!(names(generated), names(expected), "{label}: module names");
@@ -2571,7 +2570,7 @@ mod tests {
         }
     }
 
-    fn pairs(value: &Json) -> Vec<(String, String)> {
+    pub(crate) fn pairs(value: &Json) -> Vec<(String, String)> {
         value
             .as_array()
             .unwrap()
@@ -2587,7 +2586,7 @@ mod tests {
 
     /// Generates every module from the recorded inputs and compares it with
     /// the reference's text.
-    fn check_generation(name: &str, fixture: &Json, inputs: &PhysicalInputs) {
+    pub(crate) fn check_generation(name: &str, fixture: &Json, inputs: &PhysicalInputs) {
         let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
         let model = parse_json(fixture.str_field("model").unwrap()).unwrap();
         let revision = publication.field("revision").unwrap();
@@ -2668,7 +2667,7 @@ mod tests {
         );
     }
 
-    fn flat_inputs(fixture: &Json, dir: &Path) -> Result<PhysicalInputs, String> {
+    pub(crate) fn flat_inputs(fixture: &Json, dir: &Path) -> Result<PhysicalInputs, String> {
         let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
         let wire = publication
             .field("revision")
@@ -2707,7 +2706,7 @@ mod tests {
         (publication, manifest)
     }
 
-    fn package_inputs(fixture: &Json, dir: &Path) -> Result<PhysicalInputs, String> {
+    pub(crate) fn package_inputs(fixture: &Json, dir: &Path) -> Result<PhysicalInputs, String> {
         let (publication, manifest) = relocated(fixture, dir);
         let wire = publication
             .field("revision")
@@ -2717,7 +2716,7 @@ mod tests {
         read_sources(wire, &manifest, None)
     }
 
-    fn moved(inputs: PhysicalInputs, from: &str, to: &str) -> PhysicalInputs {
+    pub(crate) fn moved(inputs: PhysicalInputs, from: &str, to: &str) -> PhysicalInputs {
         let swap = |text: &str| text.replace(from, to);
         PhysicalInputs {
             files: inputs

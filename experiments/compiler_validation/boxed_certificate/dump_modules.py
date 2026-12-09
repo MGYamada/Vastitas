@@ -3,7 +3,9 @@
 
 Development only. This runs the generation half of verify.py: the public
 --llvm-proof-input publication, read_sources, Capture.lean, the declaration and
-authority modules, the flow helpers and the certificate. Nothing is elaborated
+authority modules, the flow helpers and the certificate. With
+--require-source-program it also runs ManifestTrace.lean on each package
+manifest and generates the public source-program modules. Nothing is elaborated
 or checked. The JSON fixture records the inputs those generators consumed and
 the module texts they returned, for the Rust verifier's differential tests.
 """
@@ -98,7 +100,26 @@ def dump(args, work):
     if graph == "flow":
         verify.flow_helpers(model, work, lean, record)
         module, proof = "FlowPrinting", verify.FLOW_PROOF
+    source_proof = {}
     if args.require_source_program:
+        # The source-program phase of verify(): one cursor trace per manifest.
+        traces, recorded = {}, []
+        for index, (path, _, text) in enumerate(sources.files, 1):
+            if path in manifest_paths:
+                physical = work / f"manifest{index}.toml"
+                physical.write_bytes(text.encode("utf-8"))
+                trace = work / f"manifest{index}.jsonl"
+                with trace.open("wb") as stream:
+                    result = subprocess.run([*lean, "--run", verify.MANIFEST_TRACE, physical], cwd=work, env=env,
+                                            stdout=stream, stderr=subprocess.PIPE, timeout=args.timeout)
+                require(result.returncode == 0, "manifest trace failed: " + result.stderr.decode(errors="replace")[:1200])
+                traces[path] = trace
+                recorded.append([physical_name(path), trace.read_bytes().decode("utf-8")])
+        source_proof = {
+            "manifest_traces": recorded,
+            "program_modules": [[name, text] for name, text in source_program.program_modules(
+                sources.files, module, traces, package_paths, source_texts)],
+        }
         module, goal, proof = "SourceProgram", "VastitasProof.sourceObligation", "⟨publicSource, " + proof + "⟩"
     goal = goal.rsplit(".", 1)[1]
     # Physical files to recreate, relative to the directory of the named source.
@@ -135,6 +156,7 @@ def dump(args, work):
         "flow_modules": flow,
         "certificate": {"proof": proof, "module": module, "goal": goal,
                         "text": verify.certificate(proof, module, goal)},
+        **source_proof,
     }
 
 

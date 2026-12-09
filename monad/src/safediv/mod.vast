@@ -1,0 +1,11 @@
+use super::kleisli::maybe::none;
+
+// Divide two Maybe<QQ> values. Guard both inputs and the divisor before
+// forming the exact quotient (a.num * b.den) / (a.den * b.num).
+pub fn div(a: Pair<Int>, b: Pair<Int>) -> Pair<Int> {
+    if pair_second(a) == 0 || pair_second(b) == 0 || pair_first(b) == 0 {
+        none()
+    } else {
+        pair(pair_first(a) * pair_second(b), pair_second(a) * pair_first(b))
+    }
+}

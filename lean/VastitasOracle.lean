@@ -1,6 +1,7 @@
 import VastitasOracle.BinaryFloat
 import VastitasOracle.ComplexQuotient
 import VastitasOracle.SafeFloat
+import VastitasOracle.SafeDiv
 import VastitasOracle.HodgeFinite
 import VastitasOracle.Core
 import VastitasOracle.ExactOperators

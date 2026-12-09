@@ -1,0 +1,15 @@
+// Maybe<QQ> reference carrier. A nonzero denominator represents Just(n/d).
+pub fn none() -> Pair<Int> { pair(0, 0) }
+
+pub fn fraction(n: Int, d: Int) -> Pair<Int> {
+    if d == 0 { none() } else { pair(n, d) }
+}
+
+// A static Fn can deliver both result coordinates to an observer. This
+// lets a continuation compute a single rational result on the public Core.
+pub fn bind(n: Int, d: Int,
+    next: Fn<(Int, Int, Fn<(Int, Int), Int>), Int>,
+    observe: Fn<(Int, Int), Int>
+) -> Int {
+    if d == 0 { observe(0, 0) } else { next(n, d, observe) }
+}

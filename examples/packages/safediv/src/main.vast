@@ -1,0 +1,41 @@
+use monad::kleisli::maybe::bind;
+use monad::kleisli::maybe::fraction;
+use monad::safediv::div as checked_div;
+
+fn halve(n: Int, d: Int, observe: Fn<(Int, Int), Int>) -> Int {
+    let q = checked_div(pair(n, d), fraction(2, 1));
+    observe(pair_first(q), pair_second(q))
+}
+
+fn constant(n: Int, d: Int, observe: Fn<(Int, Int), Int>) -> Int {
+    observe(-15, 16)
+}
+
+fn check_half(n: Int, d: Int) -> Int {
+    if d == 0 { 7 } else { if n * 16 == -15 * d { 42 } else { 1 } }
+}
+
+fn represents(q: Pair<Int>, n: Int, d: Int) -> Bool {
+    pair_second(q) != 0 && pair_first(q) * d == n * pair_second(q)
+}
+
+fn failed(q: Pair<Int>) -> Bool { pair_second(q) == 0 && pair_first(q) == 0 }
+
+fn main() -> Int {
+    let zero = fraction(0, 1);
+    let a = fraction(-3, 4);
+    let b = fraction(2, 5);
+    let q = checked_div(a, b);
+    let error = checked_div(a, zero);
+    let composed = bind(pair_first(q), pair_second(q), halve, check_half);
+    let skipped = bind(pair_first(error), pair_second(error), constant, check_half);
+    let big = 123456789012345678901234567890123456789;
+    let scaled = checked_div(fraction(3 * big, -4 * big), fraction(-2, -5));
+
+    if represents(q, -15, 8) && represents(scaled, -15, 8)
+        && represents(checked_div(q, b), -75, 16) && represents(checked_div(zero, b), 0, 1)
+        && composed == 42 && skipped == 7 && failed(error) && failed(checked_div(zero, zero))
+        && failed(checked_div(error, b)) && failed(checked_div(a, pair(19, 0)))
+        && 1 / 0 == 0
+    { 0 } else { 1 }
+}

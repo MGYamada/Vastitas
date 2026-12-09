@@ -1,4 +1,4 @@
-import VastitasOracle.KleisliTriple
+import VastitasOracle.KleisliCategory
 import VastitasOracle.FiniteOpposite
 import VastitasOracle.FiniteMonadSelection
 import VastitasOracle.ResourceSource
@@ -226,6 +226,9 @@ theorem bind_row {w x y : Obj m} (p : Hom c w (T c x)) (f : Hom c x (T c y)) :
   simp only [mu_row c y, map_row c f, Option.bind_eq_bind, Option.bind_some,
     comp_row c (mu c y) (map c f), comp_row c (comp c (mu c y) (map c f)) p,
     Kleisli.bind, Kleisli.extend, data]
+
+/-- The same category construction specializes to the selected finite tables. -/
+def kleisliCategory : Kleisli.Category (Obj m) := Kleisli.category (data c) (lawful c)
 
 structure Equations (c : Context checked s m) : Prop where
   rightUnit : ∀ {w x : Obj m} (p : Hom c w (T c x)), Kleisli.bind (data c) p (Kleisli.unit (data c) x) = p

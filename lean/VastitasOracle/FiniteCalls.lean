@@ -99,6 +99,7 @@ def expectedExit (output : Width) : MidIR.Terminator → Exit
   | .ret _ r => .ret ⟨output, .reg (refName r)⟩
   | .jump e => .jump s!"b{e.dest}"
   | .branch c y n => .branch (.reg (refName c)) s!"b{y.dest}" s!"b{n.dest}"
+  | .invoke .. | .fail _ => .jump "unreachable"
 
 private theorem exit_matches (output : Width) (t : MidIR.Terminator) :
     exitOf output t = expectedExit output t := by cases t <;> rfl

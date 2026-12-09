@@ -135,6 +135,7 @@ theorem execute_calls {env f g} (h : Function.execute env f = some g) :
     cases Option.some.inj last
     cases code <;> simp only [Opcode.execute, bind, Option.bind_eq_some_iff,
       Option.some.injEq, Option.pure_def] at made <;> try (subst dest; rfl)
+    all_goals try (cases made; done)
     obtain ⟨tags, _, step⟩ := made
     split at step <;> cases step
     rfl

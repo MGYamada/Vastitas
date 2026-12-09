@@ -2,8 +2,8 @@
   "schema_version": 2,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "967e766622508956768f1a7c363089840b7a7834",
-    "schema_sha256": "6a7e4a48cc54a04637f7288ca580cfaa42bdbfc3bbb88788287c375c8e8a39da"
+    "base_commit": "dec06a92fc01bbd3c15629c3af244fd1054ba74b",
+    "schema_sha256": "c615ee1b7ddd1fc0d967c6e4b68440b98bad226cf9f97e0eac6f7e6eca3ad4f2"
   },
   "schema": {
     "sources": [
@@ -1395,6 +1395,10 @@
           {
             "id": "VastitasKernel.MidIR.Opcode.call",
             "signature": "call { p } ( target : CallTarget ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.storage",
+            "signature": "storage ( statement : Storage . Statement ) : Opcode . optimization"
           }
         ]
       },
@@ -1438,6 +1442,14 @@
           {
             "id": "VastitasKernel.MidIR.Terminator.branch",
             "signature": "branch ( condition : Ref ) ( yes no : Edge )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Terminator.invoke",
+            "signature": "invoke ( call : StorageEffects . Call ) ( normal failure : Edge )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Terminator.fail",
+            "signature": "fail ( token : Token )"
           }
         ]
       },
@@ -6602,6 +6614,14 @@
       "evidence": []
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.storage",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.storage.statement.v1",
+      "reason": "An optimization-phase effect that keeps one checked logical storage statement in plan order. The storage checker's translation of the whole plan yields the execution-phase invoke blocks. Registry and release-wide preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.unit",
       "disposition": "pending",
       "owner": "#751",
@@ -6631,6 +6651,22 @@
       "owner": "#750",
       "planned_opcode": "midir.MidIR.Terminator.branch",
       "reason": "MidIR type, control-flow or phase information in the finite fragment; its preservation in every accepted module remains pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Terminator.fail",
+      "disposition": "pending",
+      "owner": "#750",
+      "planned_opcode": "midir.MidIR.Terminator.fail",
+      "reason": "The execution-phase first-error exit of a storage function: it releases the arena and returns status 1. Its preservation in every accepted module remains pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Terminator.invoke",
+      "disposition": "pending",
+      "owner": "#750",
+      "planned_opcode": "midir.MidIR.Terminator.invoke",
+      "reason": "An execution-phase physical storage call whose normal and first-error edges carry the block's effect token. The storage program reads its LLVM call graph back from these blocks. Its preservation in every accepted module remains pending.",
       "evidence": []
     },
     {

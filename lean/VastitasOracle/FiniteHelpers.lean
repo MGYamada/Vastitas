@@ -153,6 +153,7 @@ private theorem locate_execute {env x y} (dst : MidIR.Ref) (h : MidIR.Op.execute
   simp only [MidIR.Op.execute, bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
   obtain ⟨target, converted, rfl⟩ := h
   cases code <;> simp only [MidIR.Opcode.execute, Option.some.injEq] at converted
+  all_goals try (cases converted; done)
   all_goals try (subst target; rfl)
   simp only [bind, Option.bind_eq_some_iff] at converted
   obtain ⟨tags, _, matched⟩ := converted

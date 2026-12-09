@@ -1,6 +1,7 @@
 import VastitasKernel.LLVM.StorageModule
 import VastitasKernel.LLVM.ExitFunction
 import VastitasKernel.MidIR.PackageLink
+import VastitasKernel.MidIR.StorageFunction
 
 set_option autoImplicit false
 
@@ -112,10 +113,27 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
   effects : StorageEffects.Lowered (req.checked.execution entry selected).checked.statements
   revision : Lean.Json
   revisionFrom : revision = FunctionRevision.artifact (Wire.revisionInput json) req.checked
+  /-- The MidIR function keeps the entry's owner, the selected Core symbol of
+  its terminal value and that symbol's specialization. -/
+  identity : StorageFunction.Identity
+  identityFrom : identity.id = ⟨owner⟩ ∧ identity.coreId = target.function ∧
+    req.checked.values.executable.lowered.origins[target.function]? = some identity.specialization
+  optimized : MidIR.Module .optimization
+  optimizedFrom : optimized = ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
+    #[StorageFunction.optimization identity (req.checked.execution entry selected).checked.statements result], some 0⟩
+  executed : MidIR.Module .execution
+  phase : StorageFunction.Module.execute optimized = some executed
+  readBack : StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result)
 
+/-- The LLVM module emits the physical steps read back from the execution
+MidIR function. -/
 def Artifact.model {json main} {req : Wire.CheckedInput json main} {header}
     (a : Artifact req header) : StorageModule.Code :=
-  ⟨header, StorageEffects.operations a.effects.exe, ExitMain.statusOf a.result⟩
+  ⟨header, ((StorageFunction.mainSteps a.executed).map Prod.fst).getD [], ExitMain.statusOf a.result⟩
+
+theorem Artifact.model_steps {json main} {req : Wire.CheckedInput json main} {header}
+    (a : Artifact req header) : a.model.steps = StorageEffects.operations a.effects.exe := by
+  simp [Artifact.model, a.readBack]
 
 def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (Artifact req header) := do
@@ -139,8 +157,14 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
   let effects ← StorageEffects.lower exec.statements
   let revision := FunctionRevision.artifact (Wire.revisionInput json) req.checked
   guard (FunctionRevision.boundedDerived revision)
+  let ⟨specialization, keyAt⟩ ← getChecked req.checked.values.executable.lowered.origins[target.function]?
+  let identity : StorageFunction.Identity := ⟨⟨owner⟩, target.function, specialization⟩
+  let optimized : MidIR.Module .optimization := ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
+    #[StorageFunction.optimization identity exec.statements result], some 0⟩
+  let ⟨executed, phase⟩ ← getChecked (StorageFunction.Module.execute optimized)
+  let ⟨readBack⟩ ← confirm (StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result))
   return ⟨entry, selected, owner, ownerAt, namedMain, resultSlot, fragment, whole, returned,
     function, functionAt, entryResult, target, checkedTarget, signature, coverage, observations, core, exactCore, coreSignature,
-    result, terminal, effects, revision, rfl⟩
+    result, terminal, effects, revision, rfl, identity, ⟨rfl, rfl, keyAt⟩, optimized, rfl, executed, phase, readBack⟩
 
 end VastitasKernel.LLVM.StorageProgram

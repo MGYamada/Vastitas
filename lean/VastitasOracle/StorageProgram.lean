@@ -55,6 +55,7 @@ theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInpu
     (∃ bound, ∀ fuel ≥ bound, Core.Semantics.eval req.checked.values.compiled.core.module fuel
       (fun _ => none) a.core.body = some (.integer a.result)) ∧ a.model.status.toNat = (a.result % 256).toNat := by
   have same := a.effects.original.symm
+  rw [a.model_steps]
   refine ⟨StorageModule.parse_sound parsed,rfl,a.revisionFrom,same,a.effects.checked.logicalOrder,
     a.effects.checked.physicalOrder,?_,a.effects.checked.physicalGraph,
     a.effects.checked.abi,a.effects.checked.fromInstructions,a.effects.checked.fromGraph,
@@ -117,7 +118,8 @@ theorem selected_run {json main header} {req : ResourceSource.Wire.CheckedInput 
     (a : LLVM.StorageProgram.Artifact req header) (nonempty : a.model.steps.isEmpty = false)
     {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool) :
     a.model.run (some state) invoke = runCalls invoke a.model.status state a.effects.checked.trace := by
-  have selected : path a.model.steps.toArray = some a.effects.checked.trace := a.effects.checked.fromGraph
+  have selected : path a.model.steps.toArray = some a.effects.checked.trace := by
+    rw [a.model_steps]; exact a.effects.checked.fromGraph
   simp [StorageModule.Code.run, nonempty, selected]
 
 /-- The hosted storage ABI takes a handle and the five fields of its physical view. -/

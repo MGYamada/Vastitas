@@ -688,7 +688,7 @@ carry no acceptance authority.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.midir)"
 example = "An SSA branch whose incoming value has a different nominal endpoint is rejected even when both values have the same storage size."
-example_not_executed = "The pure Bool and nominal tag fragment below exercises typed branches and joins. Module-wide validation is pending."
+example_not_executed = "The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Nominal tensor attributes, selected pullbacks, versioned dumps and module-wide validation are pending."
 
 [property."compiler-ir.midir".claim.representation]
 status = "planned"

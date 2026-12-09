@@ -1,12 +1,17 @@
 import VastitasKernel.IndexedCore
 import VastitasKernel.FunctionId
 import VastitasKernel.IndexedFunctionState
+import VastitasKernel.MidIR.StorageCall
 
 set_option autoImplicit false
 
-/-! The first, exact fragment of MidIR v1. It has no effectful instruction.
-Each block receives an ordering token; exactly the taken edge, or the return,
-forwards it. Values and token references occupy separate namespaces. -/
+/-! MidIR v1: one phase-indexed representation of modules, functions, blocks,
+operations and terminators. Each block receives an ordering token; exactly the
+taken edge, the return or the first-error exit forwards it. Values and token
+references occupy separate namespaces. The optimization phase keeps each
+checked logical storage statement as an ordered effect; the execution phase
+replaces them with physical calls, each ending its block in an `invoke` whose
+normal and failure edges carry the token. -/
 namespace VastitasKernel.MidIR
 
 open Indexed
@@ -160,8 +165,11 @@ def IntLiteral.inspect : (term : Core.Term) → Option { l : IntLiteral // term 
     if h : r = ⟨.pure .int, none⟩ then some ⟨.negated n, by subst r; rfl⟩ else none
   | _ => none
 
-/-- The opcode constructor fixes its legal phases. These operations are
-pure. Exact arithmetic has a boxed runtime ABI at the LLVM boundary. Equality compares values of one nominal type. -/
+/-- The opcode constructor fixes its legal phases. All operations except
+`storage` are pure. Exact arithmetic has a boxed runtime ABI at the LLVM
+boundary. Equality compares values of one nominal type. A `storage` operation
+is one logical statement of a plan accepted by the kernel storage checker. Its
+slot holds Unit, and its position is its place in the effect order. -/
 inductive Opcode : Phase → Type where
   | unit {p} : Opcode p
   | boolean {p} (value : Bool) : Opcode p
@@ -177,6 +185,7 @@ inductive Opcode : Phase → Type where
   | boolNot {p} : Opcode p
   | compare {p} (kind : Comparison) (type : Ty) : Opcode p
   | call {p} (target : CallTarget) : Opcode p
+  | storage (statement : Storage.Statement) : Opcode .optimization
   deriving DecidableEq
 
 namespace Opcode
@@ -197,6 +206,7 @@ def tag : Opcode p → String
   | .boolNot => "bool.not.v1"
   | .compare k _ => k.tag
   | .call _ => "static.call.v1"
+  | .storage _ => "storage.statement.v1"
 
 def operands : Opcode p → List Ty
   | .lookupTag s | .lookupOrdinal s => s.inputs.map Ty.finite
@@ -216,6 +226,7 @@ def result : Opcode p → Ty
   | .exactOp op => op.result
   | .integer _ => .int
   | .call t => t.result
+  | .storage _ => .unit
 
 def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .boolAnd | .boolOr | .boolNot => true
@@ -227,8 +238,12 @@ def valid (env : Environment) : Opcode p → Bool
   | .compare .eq t | .compare .ne t => t.valid env
   | .compare _ _ => false
   | .call t => t.params.all (·.valid env) && t.result.valid env
+  -- Only the storage checker, on the whole plan, decides a statement.
+  | .storage _ => true
 
-/-- Resolve the ordinal from the exact carrier declaration, in declared order. -/
+/-- Resolve the ordinal from the exact carrier declaration, in declared order.
+A storage statement has no per-operation execution form: only the checked
+translation of its whole plan yields the physical calls. -/
 def execute (env : Environment) : Opcode .optimization → Option (Opcode .execution)
   | .unit => some .unit
   | .boolean b => some (.boolean b)
@@ -245,6 +260,7 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
     let tags ← FiniteSort.tags env c
     let n := tags.idxOf tag
     if tags[n]? = some tag then return .finiteOrdinal c n else none
+  | .storage _ => none
 
 end Opcode
 
@@ -272,10 +288,15 @@ structure Edge where
   args : List Ref
   deriving Repr, DecidableEq
 
+/-- `invoke` and `fail` occur only in the execution phase. An invoke performs
+one physical storage call; a nonzero status takes the failure edge, which leads
+to the block whose `fail` releases the arena and exits with status 1. -/
 inductive Terminator where
   | ret (token : Token) (value : Ref)
   | jump (edge : Edge)
   | branch (condition : Ref) (yes no : Edge)
+  | invoke (call : StorageEffects.Call) (normal failure : Edge)
+  | fail (token : Token)
   deriving Repr, DecidableEq
 
 structure Block (p : Phase) where

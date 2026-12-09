@@ -2,6 +2,7 @@ import VastitasKernel.LLVM.StorageModule
 import VastitasKernel.LLVM.ExitFunction
 import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.MidIR.StorageFunction
+import VastitasKernel.MidIR.StorageOrigins
 
 set_option autoImplicit false
 
@@ -118,9 +119,14 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
   identity : StorageFunction.Identity
   identityFrom : identity.id = ⟨owner⟩ ∧ identity.coreId = target.function ∧
     req.checked.values.executable.lowered.origins[target.function]? = some identity.specialization
+  /-- The checked plan grouped into MidIR effects, with the nominal operations
+  of the checker's receipts placed at their instruction slices. -/
+  effectsOf : List (List Storage.Statement × List StorageNominal.Placed)
+  grouped : StorageNominal.group (req.checked.execution entry selected).checked.statements
+    (StorageNominal.ofContext (req.checked.execution entry selected).checked.context) = some effectsOf
   optimized : MidIR.Module .optimization
   optimizedFrom : optimized = ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
-    #[StorageFunction.optimization identity (req.checked.execution entry selected).checked.statements result], some 0⟩
+    #[StorageFunction.optimization identity effectsOf result], some 0⟩
   executed : MidIR.Module .execution
   phase : StorageFunction.Module.execute optimized = some executed
   readBack : StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result)
@@ -159,12 +165,15 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
   guard (FunctionRevision.boundedDerived revision)
   let ⟨specialization, keyAt⟩ ← getChecked req.checked.values.executable.lowered.origins[target.function]?
   let identity : StorageFunction.Identity := ⟨⟨owner⟩, target.function, specialization⟩
+  let ⟨effectsOf, grouped⟩ ← getChecked
+    (StorageNominal.group exec.statements (StorageNominal.ofContext exec.context))
   let optimized : MidIR.Module .optimization := ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
-    #[StorageFunction.optimization identity exec.statements result], some 0⟩
+    #[StorageFunction.optimization identity effectsOf result], some 0⟩
   let ⟨executed, phase⟩ ← getChecked (StorageFunction.Module.execute optimized)
   let ⟨readBack⟩ ← confirm (StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result))
   return ⟨entry, selected, owner, ownerAt, namedMain, resultSlot, fragment, whole, returned,
     function, functionAt, entryResult, target, checkedTarget, signature, coverage, observations, core, exactCore, coreSignature,
-    result, terminal, effects, revision, rfl, identity, ⟨rfl, rfl, keyAt⟩, optimized, rfl, executed, phase, readBack⟩
+    result, terminal, effects, revision, rfl, identity, ⟨rfl, rfl, keyAt⟩, effectsOf, grouped, optimized, rfl,
+    executed, phase, readBack⟩
 
 end VastitasKernel.LLVM.StorageProgram

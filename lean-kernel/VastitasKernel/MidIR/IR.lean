@@ -2,6 +2,7 @@ import VastitasKernel.IndexedCore
 import VastitasKernel.FunctionId
 import VastitasKernel.IndexedFunctionState
 import VastitasKernel.MidIR.StorageCall
+import VastitasKernel.MidIR.StorageNominal
 
 set_option autoImplicit false
 
@@ -9,9 +10,10 @@ set_option autoImplicit false
 operations and terminators. Each block receives an ordering token; exactly the
 taken edge, the return or the first-error exit forwards it. Values and token
 references occupy separate namespaces. The optimization phase keeps each
-checked logical storage statement as an ordered effect; the execution phase
-replaces them with physical calls, each ending its block in an `invoke` whose
-normal and failure edges carry the token. -/
+checked logical storage statement, or the slice of one numerical operation, as
+an ordered effect with its nominal operations; the execution phase replaces
+them with physical calls, each ending its block in an `invoke` whose normal and
+failure edges carry the token. -/
 namespace VastitasKernel.MidIR
 
 open Indexed
@@ -168,7 +170,9 @@ def IntLiteral.inspect : (term : Core.Term) → Option { l : IntLiteral // term 
 /-- The opcode constructor fixes its legal phases. All operations except
 `storage` are pure. Exact arithmetic has a boxed runtime ABI at the LLVM
 boundary. Equality compares values of one nominal type. A `storage` operation
-is one logical statement of a plan accepted by the kernel storage checker. Its
+is one logical statement of a plan accepted by the kernel storage checker, or
+the whole slice of one numerical operation, with the nominal operation of each
+numerical instruction slice in it at an address relative to the effect. Its
 slot holds Unit, and its position is its place in the effect order. -/
 inductive Opcode : Phase → Type where
   | unit {p} : Opcode p
@@ -185,7 +189,7 @@ inductive Opcode : Phase → Type where
   | boolNot {p} : Opcode p
   | compare {p} (kind : Comparison) (type : Ty) : Opcode p
   | call {p} (target : CallTarget) : Opcode p
-  | storage (statement : Storage.Statement) : Opcode .optimization
+  | storage (statements : List Storage.Statement) (meanings : List StorageNominal.Placed) : Opcode .optimization
   deriving DecidableEq
 
 namespace Opcode
@@ -206,7 +210,7 @@ def tag : Opcode p → String
   | .boolNot => "bool.not.v1"
   | .compare k _ => k.tag
   | .call _ => "static.call.v1"
-  | .storage _ => "storage.statement.v1"
+  | .storage .. => "storage.statement.v1"
 
 def operands : Opcode p → List Ty
   | .lookupTag s | .lookupOrdinal s => s.inputs.map Ty.finite
@@ -226,7 +230,7 @@ def result : Opcode p → Ty
   | .exactOp op => op.result
   | .integer _ => .int
   | .call t => t.result
-  | .storage _ => .unit
+  | .storage .. => .unit
 
 def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .boolAnd | .boolOr | .boolNot => true
@@ -238,8 +242,9 @@ def valid (env : Environment) : Opcode p → Bool
   | .compare .eq t | .compare .ne t => t.valid env
   | .compare _ _ => false
   | .call t => t.params.all (·.valid env) && t.result.valid env
-  -- Only the storage checker, on the whole plan, decides a statement.
-  | .storage _ => true
+  -- Each numerical instruction has one lawful operation at its exact cells.
+  -- Only the storage checker, on the whole plan, decides the statement.
+  | .storage statements meanings => StorageNominal.valid statements meanings
 
 /-- Resolve the ordinal from the exact carrier declaration, in declared order.
 A storage statement has no per-operation execution form: only the checked
@@ -260,7 +265,7 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
     let tags ← FiniteSort.tags env c
     let n := tags.idxOf tag
     if tags[n]? = some tag then return .finiteOrdinal c n else none
-  | .storage _ => none
+  | .storage .. => none
 
 end Opcode
 

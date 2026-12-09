@@ -29,6 +29,8 @@ SOURCE_NAMES = (
     "NumericalCoverage", "StorageShapeExpr", "StorageShapes",
     "StorageShapeNumerical", "StorageShapeFunctions", "StorageValueFlow",
     "TensorNumerical", "TensorNetwork", "TensorTree", "AffineRealizationProfile", "ResourceSource", "MidIR/IR",
+    # The physical storage calls of `invoke` and the nominal operations of storage effects.
+    "MidIR/StorageCall", "MidIR/StorageNominal",
 )
 SOURCES = tuple(f"lean-kernel/VastitasKernel/{name}.lean" for name in SOURCE_NAMES)
 NAME = r"(?:[A-Za-z_][A-Za-z_0-9']*|«[^»\n]+»)(?:\.(?:[A-Za-z_][A-Za-z_0-9']*|«[^»\n]+»))*"

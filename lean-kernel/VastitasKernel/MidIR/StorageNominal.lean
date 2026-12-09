@@ -20,12 +20,20 @@ the loans, layouts and transitions. -/
 namespace VastitasKernel.MidIR.StorageNominal
 open Storage
 
-/-- One step of a contraction tree that emits code. The tree's metadata steps
-emit nothing and are omitted. -/
+/-- One step of a contraction tree that emits code: an explicit preparation
+borrow or release, a regroup, or a one-axis contraction. Steps that only bind
+views emit nothing and are omitted. -/
 inductive TreeStep where
+  | prepare (action : Action)
   | regroup (input output : Tensor.View)
   | contraction (left right output : Tensor.View) (leftAxis rightAxis : Nat)
   deriving Repr, DecidableEq
+
+/-- The one action a tree step emits, as the tree checker emits it. -/
+def TreeStep.action : TreeStep → Action
+  | .prepare action => action
+  | .regroup input output => Tensor.regroupAction input output
+  | .contraction left right output _ _ => .gemm (Tensor.contractionRequest left right output .nativeFast)
 
 /-- One numerical operation, one constructor per checker family. Each keeps
 the nominal operands of its receipt and the loan names and coefficients its
@@ -64,7 +72,12 @@ def Meaning.code : Meaning → List Statement
       leftChild layout diagonal policy))]
   | .run _ input output => [.action (.copy input output)]
 
+/-- A preparation step may only borrow or release; data writes are checked
+regroups and contractions. -/
 def TreeStep.lawful : TreeStep → Bool
+  | .prepare action => match action with
+    | .borrow .. | .release _ => true
+    | _ => false
   | .regroup input output =>
     decide (output.axes = input.axes) && (input.axes.length == 2 || input.axes.length == 3)
   | .contraction left right output leftAxis rightAxis =>
@@ -81,8 +94,9 @@ def realizes (metric : Numerical.Metric) (diagonal : Diagonal) : Bool :=
   | .error _ => false
 
 /-- The nominal law of each family, as its checker states it: composable maps,
-dual or metric-conjugate pairs, contracted dual axes, adjoint endpoints and
-exact metric realizations. A dimension-only match never satisfies it. A
+dual or metric-conjugate pairs, contracted dual axes, tree steps that emit
+exactly the tree's slice, adjoint endpoints and exact metric realizations. A
+dimension-only match never satisfies it. A
 realization run's plan is its nominal identity; its point validity needs the
 resource state and stays with the checker. -/
 def Meaning.lawful : Meaning → Bool
@@ -97,7 +111,9 @@ def Meaning.lawful : Meaning → Bool
   | .contraction left right output _ | .cached _ left right output _ =>
     decide (Tensor.ContractionAxes left right output) && left.grouping == Tensor.packed &&
       right.grouping == Tensor.matrix && output.grouping == Tensor.boundary
-  | .tree steps _ => steps.all TreeStep.lawful
+  -- The slice is exactly the steps' actions in order, so every GEMM of a tree
+  -- is the contraction of a lawful step.
+  | .tree steps actions => steps.all TreeStep.lawful && decide (actions = steps.map TreeStep.action)
   | .adjoint input output source target sourceDiagonal targetDiagonal _ =>
     decide (source.basis = input.source) && decide (target.basis = input.target) &&
       decide (source.involution = target.involution) && decide (output.source = input.target) &&

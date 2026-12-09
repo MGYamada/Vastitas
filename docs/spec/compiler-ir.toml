@@ -574,7 +574,7 @@ Four ground literals, finite tags, finite lookups, explicit Nat-to-Int conversio
 Variable references, scopes, typed ascriptions, let bindings and conditionals have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
-The storage registry also covers allocation, release, cell operations, copy, GEMM and diagonal calls. CI compares each origin, opcode or alternatives, and theorem with the compiled Lean registry. The other 605 rows await review. Whole-module acceptance remains a separate obligation
+The storage registry also covers allocation, release, cell operations, copy, GEMM and diagonal calls. CI compares each origin, opcode or alternatives, and theorem with the compiled Lean registry. The other 606 rows await review. Whole-module acceptance remains a separate obligation
 for every row. The release coverage check enforces that distinction.
 """
 

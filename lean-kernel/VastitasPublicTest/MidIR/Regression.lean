@@ -323,6 +323,28 @@ private def at0 (m : Meaning) : List Placed := [(([], 0), m)]
   let primal := contraction (basis 8 3)
   return dual.lawful && valid dual.code (at0 dual) && !primal.lawful && !valid primal.code (at0 primal))
 
+#eval check "every action of a contraction tree is a lawful step" (Id.run do
+  let a := basis 5 2
+  let c := basis 7 2
+  let view (name : Nat) (axes : List Storage.Numerical.Basis) (grouping : Storage.Tensor.Grouping) : Storage.Tensor.View :=
+    ⟨axes, grouping, loan name, .binary64⟩
+  let join (d : Storage.Numerical.Basis) : TreeStep :=
+    .contraction (view 41 [a, d] (Storage.Tensor.leftGrouping 2 1)) (view 42 [v, c] (Storage.Tensor.rightGrouping 2 0))
+      (view 43 [a, c] (Storage.Tensor.resultGrouping 2 2)) 1 0
+  let borrow : Storage.Action := .borrow 44 (.loan 40) (loan 40).layout .read
+  let steps := [TreeStep.prepare borrow, join (dualOf 8 v), .prepare (.release 44)]
+  let tree (steps : List TreeStep) (actions : List Storage.Action) : Meaning := .tree steps actions
+  let lawful := tree steps (steps.map TreeStep.action)
+  let gemm := (maps.request .overwrite .nativeFast)
+  -- A tree without steps cannot cover a GEMM, nor a step cover another action.
+  let bare := tree [] [.gemm gemm]
+  return lawful.lawful && valid lawful.code (at0 lawful) &&
+    !bare.lawful && !valid [gemmOf maps] (at0 bare) &&
+    !(tree steps (steps.map TreeStep.action ++ [.gemm gemm])).lawful &&
+    !(tree steps ((steps.map TreeStep.action).reverse)).lawful &&
+    !(tree [join (basis 8 3)] [(join (basis 8 3)).action]).lawful &&
+    !(tree [.prepare (.drop 40)] [.drop 40]).lawful)
+
 /-- A cached contraction is a slice of two statements. -/
 private def cachedOf (d : Storage.Numerical.Basis) : Meaning :=
   let view (name : Nat) (axes : List Storage.Numerical.Basis) (grouping : Storage.Tensor.Grouping) : Storage.Tensor.View :=

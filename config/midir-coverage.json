@@ -2,8 +2,8 @@
   "schema_version": 2,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "09afa272c91caa48df86b99e16ea3f9cefa50deb",
-    "schema_sha256": "49aa452fe39a3cfda6f51d4f5f4af1fb2035c9e1803edce33eb8527a1a3696ff"
+    "base_commit": "20fe6c982112b70e7a343f8006e44a7b0f8a0d9c",
+    "schema_sha256": "2bd0081b1425e5d17926a11905119f9e8859bd504dc91af1646e7f513e759cee"
   },
   "schema": {
     "sources": [
@@ -1580,6 +1580,10 @@
         "kind": "inductive",
         "header": "inductive TreeStep",
         "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.TreeStep.prepare",
+            "signature": "prepare ( action : Action )"
+          },
           {
             "id": "VastitasKernel.MidIR.StorageNominal.TreeStep.regroup",
             "signature": "regroup ( input output : Tensor . View )"
@@ -7048,6 +7052,14 @@
       "owner": "#751",
       "planned_opcode": "midir.MidIR.StorageNominal.TreeStep.contraction",
       "reason": "One emitted step of a contraction tree's nominal operation, re-checked for its axes and groupings. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.TreeStep.prepare",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.TreeStep.prepare",
+      "reason": "An explicit preparation borrow or release of a contraction tree, the only action a tree step may emit besides its checked regroups and contractions. Registry and preservation evidence remain pending.",
       "evidence": []
     },
     {

@@ -220,8 +220,9 @@ Other LLVM entries reject the prefix. The host determines the build target.
 a program is the module of its checked model. Then they replay that proof
 with an independent checker. Both modes take `--target-triple` and
 `--data-layout`. Neither combines with `--llvm-preview`, `--llvm-proof-input`,
-`--print-function-revision` or `--expect-function-revision`. Without `--mode`,
-`check` proves nothing beyond its ordinary checks.
+`--print-function-revision` or `--expect-function-revision`. The modes are
+opt-in: without `--mode`, `check` and `build` prove nothing beyond their
+ordinary checks.
 
 `build --llvm-preview --mode=fast` and `build --llvm-preview --mode=official`
 prove the LLVM module that the build links, for the target of the host, in

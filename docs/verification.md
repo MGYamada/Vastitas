@@ -623,8 +623,8 @@ qualification.
 `build --llvm-preview --mode` runs the same route for the target of the host
 before it links. Its second kernel call writes the proof input of the same
 request, and the driver requires that call to return the module of the
-build's own call. A rejected replay installs nothing. Fast as the default mode
-is not part of this route.
+build's own call. A rejected replay installs nothing. In v0.1.0 both modes
+are opt-in, and a command without `--mode` makes no verification claim.
 
 ## Independent internal Lean export audit (v0.1.0 gate)
 

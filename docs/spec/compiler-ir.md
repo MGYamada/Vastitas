@@ -30,7 +30,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
 | [The LLVM subset has explicit target and ABI semantics](#compiler-ir.llvm-model) | Planned |
 | [The theorem reaches every emitted LLVM byte](#compiler-ir.llvm-bytes) | Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested |
-| [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Planned, Proved (oracle) |
+| [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Tested, Proved (oracle) |
 | [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
 | [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Tested, Tested |
@@ -1454,15 +1454,21 @@ Claims:
 - Subject: `compiler verification modes`
 - Rule: [Compiler IR v1](../spec/compiler-ir.md#compiler-ir.verification-modes)
 
-The two compiler modes are --mode=fast and --mode=official, with fast as the default. Both retain the same source, identity, ownership, stage and complete LLVM-byte obligations. Fast audits input-bound exported Lean evidence with the pinned toolchain's out-of-process nanoda_bin and reports verifier=nanoda and official_kernel_checked=false. Official checks those obligations with the pinned official Lean kernel and reports official_kernel_checked=true only after successful artifact and environment binding. Official reduction uses kernel-checked proof terms, not native_decide, bv_decide, ofReduceBool or an unproved axiom. Constitutional CI uses the official kernel only and is not a third compiler mode. A failed verifier must not silently change modes.
+The two compiler modes are --mode=fast and --mode=official. In v0.1.0 both are opt-in: without --mode, check and build make no verification claim, and each mode rejects a program outside its certified fragment before any proof. Both retain the same source, identity, ownership, stage and complete LLVM-byte obligations. Fast audits input-bound exported Lean evidence with the pinned toolchain's out-of-process nanoda_bin and reports verifier=nanoda and official_kernel_checked=false. Official checks those obligations with the pinned official Lean kernel and reports official_kernel_checked=true only after successful artifact and environment binding. Official reduction uses kernel-checked proof terms, not native_decide, bv_decide, ofReduceBool or an unproved axiom. Constitutional CI uses the official kernel only and is not a third compiler mode. A failed verifier must not silently change modes.
 
 - Example: An export unsupported by nanoda is rejected in Fast and requires an explicit Official invocation.
-- Not executed: The public check --mode=fast and check --mode=official run the boxed verifier with the public source-program proof in the driver and reject other programs before any proof. build --llvm-preview --mode proves the module that it links, for the host target, and installs nothing when the replay fails. Fast as the default remains pending (#991).
+- Not executed: The public check --mode=fast and check --mode=official run the boxed verifier with the public source-program proof in the driver and reject other programs before any proof. build --llvm-preview --mode proves the module that it links, for the host target, and installs nothing when the replay fails. Fast as the default is planned for a release after v0.1.0 (#991).
 
 Claims:
 
-- `modes`: [Planned](../specifications.md#planned)
-  - Issue: [#282](https://github.com/MGYamada/Vastitas/issues/282)
+- `modes`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `both_modes_prove_the_same_obligations_and_name_their_checker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `mode_flags_require_check_a_target_and_one_known_verifier` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `both_modes_fail_closed_outside_the_certified_fragment` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `source_texts_with_decoder_triggers_fail_closed_before_any_proof` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+  - Note: For one boxed integer program, check --mode=fast and check --mode=official seal the same certificate for the same LLVM bytes, revision and physical input. Fast reports nanoda 0.4.19 and official_kernel_checked=false; Official reports the Lean 4.35.0 leanchecker and official_kernel_checked=true. Programs outside the boxed integer and boxed control-flow fragment, source texts with a decoder trigger and an unbuilt oracle fail with E_VERIFY before any proof, and neither mode falls back to the other. CI also requires the receipts to match the reference verifier and runs build --llvm-preview in both modes on Linux x86-64. Certificates for the other profiles are separate per-row requirements.
 - `boxed-stage`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.Emission`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/Emission.lean): `VastitasOracle.Emission.revision_input`, `VastitasOracle.Emission.derived_revision_lookup`

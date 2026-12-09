@@ -1,6 +1,7 @@
 import VastitasPublicTest.SingletonFixtures
 import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.MidIR.StorageFunction
+import VastitasKernel.MidIR.StorageOrigins
 import VastitasKernel.RegressionRequest
 import VastitasKernel.RegressionSupport
 
@@ -182,8 +183,12 @@ private def plan : List Storage.Statement :=
   [.action (.allocate 17 .f32 2),
    .branch false [.action (.allocate 18 .f64 1), .action (.drop 18)] [],
    .action (.drop 17)]
+/-- A plan without numerical instructions has no placed operations. -/
+private def bare (statements : List Storage.Statement) :
+    List (List Storage.Statement × List StorageNominal.Placed) :=
+  statements.map ([·], [])
 private def planModule (statements : List Storage.Statement) : Module .optimization :=
-  ⟨.null, env, #[optimization storageMain statements 42], some 0⟩
+  ⟨.null, env, #[optimization storageMain (bare statements) 42], some 0⟩
 private def physical : List StorageEffects.Op :=
   ((StorageEffects.lower plan).map fun l => StorageEffects.operations l.exe).getD []
 private def executed : Option (Function .execution) :=
@@ -192,8 +197,8 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
   { f with blocks := f.blocks.modify i g }
 
 #eval check "the optimization phase keeps each checked logical statement in order" (Id.run do
-  let opt := optimization storageMain plan 42
-  return statements opt == some (plan, 42) && validFunction env opt &&
+  let opt := optimization storageMain (bare plan) 42
+  return statements opt == some (bare plan, 42) && validFunction env opt &&
     opt.blocks.size == 1 && opt.blocks.all (·.ops.size == plan.length + 1) &&
     (opt.blocks[0]?.any fun b => (b.ops.toList.take plan.length).map (·.code.tag) ==
       List.replicate plan.length "storage.statement.v1"))
@@ -213,12 +218,12 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
   let reordered := [.action (.drop 17), .action (.allocate 17 .f32 2)]
   return (StorageFunction.Module.execute (planModule doubled)).isNone &&
     (StorageFunction.Module.execute (planModule reordered)).isNone &&
-    ((optimization storageMain plan 42).execute env).isNone)
+    ((optimization storageMain (bare plan) 42).execute env).isNone)
 
 #eval check "invoke and fail are execution-phase terminators" (Id.run do
   let some f := executed | return false
   let some b := f.blocks[0]? | return false
-  let opt := optimization storageMain plan 42
+  let opt := optimization storageMain (bare plan) 42
   let inOpt (term : Terminator) := validFunction env
     { opt with blocks := opt.blocks.modify 0 fun b => { b with term } }
   return !inOpt b.term && !inOpt (.fail ⟨0⟩) &&
@@ -247,12 +252,114 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
 
 #eval check "a storage module is exactly one entry named main" (Id.run do
   let m := planModule plan
-  let opt := optimization storageMain plan 42
+  let opt := optimization storageMain (bare plan) 42
   return validModule m && !validModule { m with entry := none } &&
     !validModule { m with functions := #[opt, opt] } &&
     !validModule { m with functions := #[{ opt with id := ⟨owner "other"⟩ }] } &&
     (StorageFunction.Module.execute { m with functions := #[{ opt with id := ⟨owner "other"⟩ }] }).isNone)
 
 end StorageFunctions
+
+section StorageNominals
+open StorageNominal
+open Storage (Statement)
+
+/-- A primal basis of a fresh space; bases with equal dimensions remain distinct
+when their brands differ. -/
+private def basis (brand dimension : Nat) : Storage.Numerical.Basis :=
+  ⟨{ (default : Storage.Numerical.Space) with brand, dimension }, brand + 100, none⟩
+private def dualOf (brand : Nat) (primal : Storage.Numerical.Basis) : Storage.Numerical.Basis :=
+  ⟨{ primal.space with brand, origin := .dual primal.space.brand }, brand + 100, some primal.brand⟩
+private def loan (name : Nat) : Storage.Loan := { (default : Storage.Loan) with name }
+private def mapView (name : Nat) (source target : Storage.Numerical.Basis) : Storage.Numerical.MapView :=
+  { source, target, loan := loan name, precision := .binary64 }
+private def u := basis 1 2
+private def v := basis 2 3
+private def w := basis 3 2
+/-- Same dimension as `v`, another nominal basis. -/
+private def v' := basis 4 3
+private def maps : Storage.Numerical.Product := { left := mapView 31 v w, right := mapView 32 u v, output := mapView 33 u w }
+private def gemmOf (p : Storage.Numerical.Product) : Statement := .action (.gemm (p.request .overwrite .nativeFast))
+private def productOf (p : Storage.Numerical.Product) : Meaning := .product p .overwrite .nativeFast
+private def at0 (m : Meaning) : List Placed := [(([], 0), m)]
+
+#eval check "a product keeps the nominal bases of its maps at its instruction" (Id.run do
+  return (productOf maps).lawful && valid [gemmOf maps] (at0 (productOf maps)) &&
+    (productOf maps).code == [gemmOf maps])
+
+#eval check "equal dimensions never satisfy a nominal law" (Id.run do
+  let crossed := { maps with right := mapView 32 u v' }
+  let rebranded := { maps with right := mapView 32 u { v with brand := 99 } }
+  let conjugated := { maps with output := { maps.output with conjugate := true } }
+  return v.space.dimension == v'.space.dimension &&
+    !valid [gemmOf crossed] (at0 (productOf crossed)) &&
+    !valid [gemmOf rebranded] (at0 (productOf rebranded)) &&
+    !valid [gemmOf conjugated] (at0 (productOf conjugated)))
+
+#eval check "each numerical instruction has exactly one operation at its exact cells" (Id.run do
+  let m := productOf maps
+  let other := { maps with output := mapView 34 u w }
+  return !valid [gemmOf maps] [] && !valid [gemmOf maps] (at0 m ++ at0 m) &&
+    !valid [gemmOf maps] [(([], 1), m)] && !valid [gemmOf maps] (at0 (productOf other)) &&
+    !valid [gemmOf maps] (at0 (.product maps .accumulate .nativeFast)) &&
+    !valid [.action (.drop 33)] (at0 m) && valid [.action (.drop 33)] [])
+
+#eval check "operations inside a literal branch keep their arm" (Id.run do
+  let m := productOf maps
+  let branch : Statement := .branch false [gemmOf maps] [.action (.drop 33)]
+  return valid [branch] [(([(0, true)], 0), m)] && !valid [branch] [(([(0, false)], 0), m)] &&
+    !valid [branch] [] && !valid [branch] (at0 m))
+
+#eval check "a contraction needs a dual pair, not an equal dimension" (Id.run do
+  let a := basis 5 2
+  let b := basis 6 2
+  let c := basis 7 2
+  let view (name : Nat) (axes : List Storage.Numerical.Basis) (grouping : Storage.Tensor.Grouping) : Storage.Tensor.View :=
+    ⟨axes, grouping, loan name, .binary64⟩
+  let contraction (d : Storage.Numerical.Basis) : Meaning :=
+    .contraction (view 41 [a, d, b] Storage.Tensor.packed) (view 42 [v, c] Storage.Tensor.matrix)
+      (view 43 [a, b, c] Storage.Tensor.boundary) .nativeFast
+  let dual := contraction (dualOf 8 v)
+  let primal := contraction (basis 8 3)
+  return dual.lawful && valid dual.code (at0 dual) && !primal.lawful && !valid primal.code (at0 primal))
+
+/-- A cached contraction is a slice of two statements. -/
+private def cachedOf (d : Storage.Numerical.Basis) : Meaning :=
+  let view (name : Nat) (axes : List Storage.Numerical.Basis) (grouping : Storage.Tensor.Grouping) : Storage.Tensor.View :=
+    ⟨axes, grouping, loan name, .binary64⟩
+  .cached 50 (view 41 [u, d, w] Storage.Tensor.packed) (view 42 [v, basis 9 2] Storage.Tensor.matrix)
+    (view 43 [u, w, basis 9 2] Storage.Tensor.boundary) .nativeFast
+
+#eval check "a numerical slice of several statements is one effect" (Id.run do
+  let m := cachedOf (dualOf 8 v)
+  let before : Statement := .action (.drop 60)
+  let after : Statement := .action (.drop 61)
+  return m.lawful && m.code.length == 2 &&
+    group ([before] ++ m.code ++ [after]) [(([], 1), m)] == some [([before], []), (m.code, at0 m), ([after], [])] &&
+    valid m.code (at0 m) && !valid m.code [] && !valid (m.code ++ [after]) (at0 m) &&
+    !valid m.code [(([], 1), productOf maps)] &&
+    !valid m.code (at0 (cachedOf (basis 8 3))))
+
+#eval check "plan addresses go to the effect that holds them" (Id.run do
+  let m := productOf maps
+  let s0 : Statement := .action (.drop 1)
+  let s1 := gemmOf maps
+  let s2 : Statement := .branch true [] [.action (.drop 2)]
+  let cached := cachedOf (dualOf 8 v)
+  return group [s0, s1, s2] [(([], 1), m), (([(0, false), (2, true)], 4), m)] ==
+      some [([s0], []), ([s1], at0 m), ([s2], [(([(0, false), (0, true)], 4), m)])] &&
+    group [s0] [(([], 1), m)] == none && group [s0] [(([(5, true)], 0), m)] == none &&
+    group (cached.code ++ [s0]) [(([], 0), cached), (([], 1), m)] == none &&
+    group [s0, s1] [(([], 1), m), (([], 1), m)] == none &&
+    group (cached.code.take 1) [(([], 0), cached)] == none && group [] [] == some [])
+
+#eval check "validation and the phase transition reject an operation at the wrong instruction" (Id.run do
+  let misplaced := (plan.head?.toList.map fun s => ([s], at0 (productOf maps))) ++ bare plan.tail
+  let opt := StorageFunction.optimization storageMain misplaced 42
+  return !validFunction env opt && (StorageFunction.execute env opt).isNone &&
+    (StorageFunction.execute env (StorageFunction.optimization storageMain (bare plan) 42)).isSome &&
+    StorageFunction.statements opt == some (misplaced, 42))
+
+end StorageNominals
 
 end VastitasKernel.MidIR.Regression

@@ -1854,3 +1854,33 @@ fn storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_deci
             .unwrap(),
     );
 }
+
+/// Each numerical family reaches the LLVM storage path only as a lawful MidIR
+/// effect built from its checker receipt. Products, evaluations, packed and
+/// cached contractions, a contraction tree, a network and diagonal adjoints
+/// and pairings keep their numerical calls.
+#[test]
+fn numerical_examples_become_lawful_midir_storage_effects() {
+    for (package, call, count) in [
+        ("numerical/numerical", "gemm", 4),
+        ("numerical/gemm-coefficients", "gemm", 2),
+        ("numerical/linear-transforms", "gemm", 3),
+        ("numerical/vector-evaluation", "gemm", 2),
+        ("numerical/tensor-packing", "gemm", 2),
+        ("numerical/cached-tensor-packing", "gemm", 4),
+        ("numerical/contraction-tree", "gemm", 4),
+        ("numerical/finite_network", "gemm", 2),
+        ("numerical/diagonal-metrics", "diagonal_adjoint", 2),
+        ("numerical/diagonal-metrics", "diagonal_pair", 4),
+    ] {
+        let manifest = common::root().join(format!("examples/packages/{package}/Vastitas.toml"));
+        let output = common::manifest_command("check", &manifest)
+            .args(TARGET)
+            .output()
+            .unwrap();
+        success(&output);
+        let ir = std::str::from_utf8(&output.stdout).unwrap();
+        let calls = ir.matches(&format!("call i32 @vq_storage_{call}(")).count();
+        assert_eq!(calls, count, "{package}: {call}");
+    }
+}

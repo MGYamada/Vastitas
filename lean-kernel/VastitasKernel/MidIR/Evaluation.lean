@@ -75,7 +75,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     let [a, b] := args | none
     compareValues k t a b
   -- Storage effects have no pure value; the storage model interprets them.
-  | .storage _ => none
+  | .storage .. => none
 
 structure SemanticOp where
   args : List Ref

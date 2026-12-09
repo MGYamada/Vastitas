@@ -2,8 +2,8 @@
   "schema_version": 2,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "dec06a92fc01bbd3c15629c3af244fd1054ba74b",
-    "schema_sha256": "c615ee1b7ddd1fc0d967c6e4b68440b98bad226cf9f97e0eac6f7e6eca3ad4f2"
+    "base_commit": "09afa272c91caa48df86b99e16ea3f9cefa50deb",
+    "schema_sha256": "49aa452fe39a3cfda6f51d4f5f4af1fb2035c9e1803edce33eb8527a1a3696ff"
   },
   "schema": {
     "sources": [
@@ -35,7 +35,9 @@
       "lean-kernel/VastitasKernel/TensorTree.lean",
       "lean-kernel/VastitasKernel/AffineRealizationProfile.lean",
       "lean-kernel/VastitasKernel/ResourceSource.lean",
-      "lean-kernel/VastitasKernel/MidIR/IR.lean"
+      "lean-kernel/VastitasKernel/MidIR/IR.lean",
+      "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+      "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean"
     ],
     "declarations": [
       {
@@ -1398,7 +1400,7 @@
           },
           {
             "id": "VastitasKernel.MidIR.Opcode.storage",
-            "signature": "storage ( statement : Storage . Statement ) : Opcode . optimization"
+            "signature": "storage ( statements : List Storage . Statement ) ( meanings : List StorageNominal . Placed ) : Opcode . optimization"
           }
         ]
       },
@@ -1424,6 +1426,169 @@
         "kind": "structure",
         "header": "structure Ref",
         "fields": "block : Nat slot : Nat"
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageEffects.Call",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "structure",
+        "header": "structure Call",
+        "fields": "target : Callee arguments : List Nat diagonals : List Diagonal : = [ ]"
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageEffects.Callee",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "inductive",
+        "header": "inductive Callee",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.allocate",
+            "signature": "allocate"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.drop",
+            "signature": "drop"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.fill",
+            "signature": "fill"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.store",
+            "signature": "store"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.expect",
+            "signature": "expect"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.copy",
+            "signature": "copy"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.gemm",
+            "signature": "gemm"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.pack3",
+            "signature": "pack3"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.regroup3",
+            "signature": "regroup3"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.diagonalScale",
+            "signature": "diagonalScale"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.diagonalAdjoint",
+            "signature": "diagonalAdjoint"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Callee.diagonalPair",
+            "signature": "diagonalPair"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageEffects.Operand",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "inductive",
+        "header": "inductive Operand",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.allocation",
+            "signature": "allocation"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.extent",
+            "signature": "extent"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.flag",
+            "signature": "flag"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.scalar",
+            "signature": "scalar"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.bits",
+            "signature": "bits"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.coefficientKind",
+            "signature": "coefficientKind"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.dimension",
+            "signature": "dimension"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Operand.grouping",
+            "signature": "grouping"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageNominal.Meaning",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean",
+        "kind": "inductive",
+        "header": "inductive Meaning",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.product",
+            "signature": "product ( product : Numerical . Product ) ( mode : GemmMode ) ( policy : NumericalPolicy )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.network",
+            "signature": "network ( product : Numerical . Product ) ( policy : NumericalPolicy )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.evaluation",
+            "signature": "evaluation ( left right : Numerical . VectorView ) ( operation : Numerical . Evaluation ) ( metric : Option Numerical . Metric ) ( leftChild rightChild output : Symbol ) ( mode : GemmMode ) ( policy : NumericalPolicy ) ( alpha beta : Option Coefficient )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.contraction",
+            "signature": "contraction ( left right output : Tensor . View ) ( policy : NumericalPolicy )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.cached",
+            "signature": "cached ( cache : Symbol ) ( left right output : Tensor . View ) ( policy : NumericalPolicy )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.tree",
+            "signature": "tree ( steps : List TreeStep ) ( code : List Action )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.adjoint",
+            "signature": "adjoint ( input output : Numerical . MapView ) ( source target : Numerical . Metric ) ( sourceDiagonal targetDiagonal : Diagonal ) ( policy : NumericalPolicy )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.pairing",
+            "signature": "pairing ( left right : Numerical . VectorView ) ( metric : Numerical . Metric ) ( output scratch writeLoan readLoan leftChild : Symbol ) ( layout : Layout ) ( diagonal : Diagonal ) ( policy : NumericalPolicy )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.Meaning.run",
+            "signature": "run ( plan : Realization . Plan ) ( input output : Symbol )"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageNominal.TreeStep",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean",
+        "kind": "inductive",
+        "header": "inductive TreeStep",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.TreeStep.regroup",
+            "signature": "regroup ( input output : Tensor . View )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageNominal.TreeStep.contraction",
+            "signature": "contraction ( left right output : Tensor . View ) ( leftAxis rightAxis : Nat )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.MidIR.Terminator",
@@ -6618,7 +6783,7 @@
       "disposition": "pending",
       "owner": "#751",
       "planned_opcode": "midir.storage.statement.v1",
-      "reason": "An optimization-phase effect that keeps one checked logical storage statement in plan order. The storage checker's translation of the whole plan yields the execution-phase invoke blocks. Registry and release-wide preservation evidence remain pending.",
+      "reason": "An optimization-phase effect that keeps one checked logical storage statement, or the whole slice of one numerical operation, in plan order, with the nominal operation of each numerical instruction in it. The storage checker's translation of the whole plan yields the execution-phase invoke blocks. Registry and release-wide preservation evidence remain pending.",
       "evidence": []
     },
     {
@@ -6643,6 +6808,254 @@
       "owner": "#750",
       "planned_opcode": "midir.MidIR.Phase.optimization",
       "reason": "MidIR type, control-flow or phase information in the finite fragment; its preservation in every accepted module remains pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.allocate",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.allocate",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.copy",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.copy",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.diagonalAdjoint",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.diagonalAdjoint",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.diagonalPair",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.diagonalPair",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.diagonalScale",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.diagonalScale",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.drop",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.drop",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.expect",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.expect",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.fill",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.fill",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.gemm",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.gemm",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.pack3",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.pack3",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.regroup3",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.regroup3",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Callee.store",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Callee.store",
+      "reason": "A physical callee of an execution-phase invoke under the fixed synchronous storage ABI. Its operand signature is checked with every call. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.allocation",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.allocation",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.bits",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.bits",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.coefficientKind",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.coefficientKind",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.dimension",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.dimension",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.extent",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.extent",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.flag",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.flag",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.grouping",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.grouping",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Operand.scalar",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageEffects.Operand.scalar",
+      "reason": "An operand class of the fixed synchronous storage ABI, with its range checked for every invoke argument. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.adjoint",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.adjoint",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.cached",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.cached",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.contraction",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.contraction",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.evaluation",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.evaluation",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.network",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.network",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.pairing",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.pairing",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.product",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.product",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.run",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.run",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.Meaning.tree",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.Meaning.tree",
+      "reason": "The optimization-phase nominal operation of one numerical checker family, built from its receipt. MidIR validation re-checks its nominal law and its exact instruction slice. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.TreeStep.contraction",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.TreeStep.contraction",
+      "reason": "One emitted step of a contraction tree's nominal operation, re-checked for its axes and groupings. Registry and preservation evidence remain pending.",
+      "evidence": []
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageNominal.TreeStep.regroup",
+      "disposition": "pending",
+      "owner": "#751",
+      "planned_opcode": "midir.MidIR.StorageNominal.TreeStep.regroup",
+      "reason": "One emitted step of a contraction tree's nominal operation, re-checked for its axes and groupings. Registry and preservation evidence remain pending.",
       "evidence": []
     },
     {

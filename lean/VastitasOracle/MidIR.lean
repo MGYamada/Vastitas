@@ -93,7 +93,7 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .compare k t => do
     let [a, b] := args | none
     Evaluation.compareValues k t a b
-  | .storage _ => none
+  | .storage .. => none
 
 /-- Resolving a tag to an ordinal in its checked nominal sort preserves its
 logical value, including the endpoints of a Hom sort. Covers every operand
@@ -110,7 +110,7 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | compare k t => cases h; rfl
   | lookupTag s => cases h; rfl
   | call target => cases h; rfl
-  | storage s => cases h
+  | storage s m => cases h
   | finiteTag c t =>
     cases hc : FiniteSort.tags env c with
     | none => simp [Opcode.execute, hc] at h

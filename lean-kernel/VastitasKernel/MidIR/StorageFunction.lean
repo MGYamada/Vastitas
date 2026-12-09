@@ -4,8 +4,9 @@ import VastitasKernel.MidIR.Check
 set_option autoImplicit false
 
 /-! A static storage schedule as a function of the one MidIR representation.
-The optimization function keeps every checked logical statement, in order, as
-an effect operation of its entry block. The execution function gives each
+The optimization function keeps the checked plan, in order, as effect
+operations of its entry block: each statement, or the slice of one numerical
+operation, with its nominal operations. The execution function gives each
 physical call its own block ending in an `invoke`, whose normal and failure
 edges carry the effect token; a first error reaches the single `fail` block.
 Only the storage checker's translation (`StorageEffects.lower`) relates the two
@@ -22,10 +23,11 @@ structure Identity where
 
 def Identity.of {p : Phase} (f : Function p) : Identity := ⟨f.id, f.coreId, f.specialization⟩
 
-/-- One effect operation per logical statement, then the returned integer. -/
-def optimization (who : Identity) (statements : List Storage.Statement) (result : Int) :
-    Function .optimization :=
-  let effects := statements.map fun s => (⟨.storage s, []⟩ : Op .optimization)
+/-- One effect operation per grouped statement list with its placed numerical
+operations, then the returned integer. -/
+def optimization (who : Identity) (statements : List (List Storage.Statement × List StorageNominal.Placed))
+    (result : Int) : Function .optimization :=
+  let effects := statements.map fun (s, meanings) => (⟨.storage s meanings, []⟩ : Op .optimization)
   ⟨who.id, who.coreId, who.specialization, #[], .int,
     #[⟨#[], (effects ++ [(⟨.integer result, []⟩ : Op .optimization)]).toArray,
       .ret ⟨0⟩ ⟨0, statements.length⟩⟩]⟩
@@ -83,25 +85,27 @@ theorem steps_blocks {f : Function .execution} {decoded : List StorageEffects.Op
   obtain ⟨⟨s, same⟩, _, rfl⟩ := h
   exact same.symm
 
-/-- Read the logical statements and result of an optimization function, again
-only in the canonical form. -/
-def statements (f : Function .optimization) : Option (List Storage.Statement × Int) := do
+/-- Read the grouped logical statements, their placed operations and the
+result of an optimization function, again only in the canonical form. -/
+def statements (f : Function .optimization) :
+    Option (List (List Storage.Statement × List StorageNominal.Placed) × Int) := do
   guard (f.params.isEmpty && f.result == .int)
   let #[entry] := f.blocks | none
   let some ⟨.integer result, []⟩ := entry.ops.back? | none
   let decoded ← entry.ops.pop.toList.mapM fun op => match op with
-    | ⟨.storage s, []⟩ => some s
+    | ⟨.storage s meanings, []⟩ => some (s, meanings)
     | _ => none
   guard ((optimization (Identity.of f) decoded result).blocks = f.blocks)
   return (decoded, result)
 
 /-- The phase transition of a storage function: the kernel storage checker
 lowers the exact logical plan, and its physical graph becomes the execution
-blocks. The identity, parameters and result are unchanged. -/
+blocks. Validation first re-checks every numerical operation. The identity,
+parameters and result are unchanged. -/
 def execute (env : Indexed.Environment) (f : Function .optimization) : Option (Function .execution) := do
   guard (validFunction env f)
-  let (plan, result) ← statements f
-  let lowered ← StorageEffects.lower plan
+  let (effects, result) ← statements f
+  let lowered ← StorageEffects.lower (effects.flatMap Prod.fst)
   let out := execution (Identity.of f) (operations lowered.exe) result
   guard (validFunction env out)
   return out

@@ -688,11 +688,17 @@ carry no acceptance authority.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.midir)"
 example = "An SSA branch whose incoming value has a different nominal endpoint is rejected even when both values have the same storage size."
-example_not_executed = "The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Each numerical storage effect keeps the nominal operation that its checker receipt certified, and validation rejects a basis mismatch of equal dimension. Each compiled reverse site keeps the pullback of its generated backward function, with its maps, objects, residual policy and seed, and validation rejects another site, caller or policy and an object of equal dimension. Versioned dumps and module-wide validation are pending."
+example_not_executed = "The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Each numerical storage effect keeps the nominal operation that its checker receipt certified, and validation rejects a basis mismatch of equal dimension. Each compiled reverse site keeps the pullback of its generated backward function, with its maps, objects, residual policy and seed, and validation rejects another site, caller or policy and an object of equal dimension. The kernel action `midir-dump` prints both phases of each module that the LLVM preview accepts as bounded, versioned canonical JSON. Each dump reads back in the kernel as the same module, which passes its kind's validation again. No emitter reads a dump."
 
 [property."compiler-ir.midir".claim.representation]
-status = "planned"
-issue = 750
+status = "tested"
+evidence = ["VastitasPublicTest.MidIR.Regression", "VastitasAlgebraTest.ReverseMidIRRegression",
+  "VastitasAlgebraTest.MidIRDumpRegression",
+  "tests/midir_dump.rs::preview_programs_dump_both_midir_phases_and_read_back",
+  "tests/midir_dump.rs::a_dump_accepts_exactly_what_the_llvm_preview_accepts",
+  "tests/llvm_preview.rs::numerical_examples_become_lawful_midir_storage_effects",
+  "tests/reverse_core.rs::the_midir_pullback_wire_fixture_is_current_and_its_program_passes"]
+note = "Pure, finite, storage and reverse modules share the one phase-indexed representation. Regressions reject invalid dominance, absent blocks, duplicate keys and symbols, incompatible joins, stale tokens, a nominal mismatch of equal dimension and a pullback of another site. Each of the 22 example programs that the LLVM preview accepts dumps both phases. Each dump reads back as the same module, valid again. A reader rejects another phase, kind, version or format, a noncanonical text, an operation of the other phase, a nesting or size beyond the bound and a nonnegative number exponent before it parses. A dump carries no acceptance authority: `midir-dump` fails exactly as `llvm-check` does. Lowering of every accepted Core constructor remains with the registry (#751)."
 
 [property."compiler-ir.midir".claim.pure-cfg]
 status = "tested"
@@ -2198,7 +2204,7 @@ plans. Proof-only data may be erased after the checks that use it.
 """
 specified_in = "[Planned LLVM compiler path](development/architecture.md#planned-llvm-compiler-path)"
 example = "A join checks its block arguments and preserves the move and initialization obligations of both branches."
-example_not_executed = "The phase-indexed constructors and their validator are pending."
+example_not_executed = "The phase-indexed constructors, their validators and the bounded dump are tested under compiler-ir.midir. A module does not yet record its admission profile, target triple, data layout, ABI or numerical policy."
 
 [property."compiler-ir.midir.phases".claim.representation]
 status = "planned"

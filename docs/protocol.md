@@ -37,6 +37,26 @@ Without a root entry, the kernel still checks the library's source and Core.
 A supported library can return LLVM text from `llvm-check`, while
 `llvm-build` reports `E_MAIN` for the missing entry.
 
+The kernel action `midir-dump` takes the same target triple and data layout.
+It checks the request as `llvm-check` does and returns the same diagnostic
+for a program that the preview rejects. Its success response holds a `midir`
+object. The strings `optimization` and `execution` of that object are the
+canonical dumps of the two [MidIR](spec/compiler-ir.md#compiler-ir.midir)
+phases of the module behind the preview artifact. A dump is compact JSON with
+sorted keys. Its `format` is `vastitas-midir`, its `version` is 1, its `phase`
+names the phase and its `module` is the complete module. Its `kind` is
+`program` for a lowered program and `storage` for a storage program. A dump
+holds at most 64 MiB and nests at most 512 arrays and objects. A larger
+module is an error (`E_LIMIT`). The kernel reads each dump back before it
+answers. Before it parses a text, the reader rejects a number with a
+nonnegative exponent or an exponent of more than four digits. A canonical
+dump writes integers and only the negative exponents of decimal fractions.
+The reader rejects another phase, kind, format or version and any
+text that is not the canonical print of the module that it decodes. The
+module must pass the validation of its kind again and equal the printed
+module (`E_INTERNAL_DUMP` otherwise). A dump carries no acceptance authority.
+No emitter reads one, and a dump is no request of the wire protocol.
+
 The wire has one **schema epoch**, protocol 10: the one version that the
 driver writes and the kernel accepts. The kernel holds it in
 `currentProtocol` of `lean-kernel/VastitasKernel/Protocol.lean`. The driver's

@@ -128,7 +128,8 @@ name = "VastitasAlgebraTest"
 leanOptions = { autoImplicit = false }
 roots = ["VastitasAlgebraTest.BasisRegression", "VastitasAlgebraTest.SmoothReferenceRegression",
   "VastitasAlgebraTest.ReverseExampleRegression", "VastitasAlgebraTest.FrameReferenceRegression",
-  "VastitasAlgebraTest.SpectralReferenceRegression", "VastitasAlgebraTest.ReverseMidIRRegression"]
+  "VastitasAlgebraTest.SpectralReferenceRegression", "VastitasAlgebraTest.ReverseMidIRRegression",
+  "VastitasAlgebraTest.MidIRDumpRegression"]
 needs = ["compilerLimits", "algebraFixture", "smoothFixture", "reverseExampleFixture", "frameFixture",
   "spectralFixture", "reverseMidIRFixture"]
 

@@ -373,6 +373,7 @@ structure Function (p : Phase) where
   params : Array Ty
   result : Ty
   blocks : Array (Block p)
+  deriving DecidableEq
 
 def Function.target {p : Phase} (f : Function p) : CallTarget :=
   ⟨f.id, f.coreId, f.specialization, f.params.toList, f.result⟩

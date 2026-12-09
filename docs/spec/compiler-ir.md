@@ -13,7 +13,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [One owned static function family](#compiler-ir.families) | Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Tested, Proved (oracle) |
 | [Operator spelling preserves family identity](#compiler-ir.operators) | Planned, Proved (oracle), Tested, Proved (oracle) |
 | [Every constructor has an explicit disposition](#compiler-ir.coverage) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
-| [One phase-indexed typed MidIR](#compiler-ir.midir) | Planned, Tested, Tested, Proved (oracle) |
+| [One phase-indexed typed MidIR](#compiler-ir.midir) | Tested, Tested, Tested, Proved (oracle) |
 | [Closed opcodes have independent meanings](#compiler-ir.registry) | Planned, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle) |
 | [Semantics are independent of validators](#compiler-ir.semantics) | Planned |
 | [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
@@ -563,12 +563,20 @@ Claims:
 MidIR has optimization and execution phases of the same Lean-defined Module, Function, Block, Op and Terminator representation. Typed SSA values and block arguments retain nominal model, basis and endpoint indices, FunctionId, selected method, assembly revision and specialization identity. The optimization phase retains mathematical operations and selected pullback information. The execution phase fixes the checked layouts, call ABI and resource schedule. Ordered effects are explicit; control-flow edges preserve block argument types and effect-token flow. Phase-specific well-formedness checks reject invalid dominance, missing blocks, duplicate definitions and incompatible joins. Bounded versioned dumps round-trip deterministically but carry no acceptance authority.
 
 - Example: An SSA branch whose incoming value has a different nominal endpoint is rejected even when both values have the same storage size.
-- Not executed: The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Each numerical storage effect keeps the nominal operation that its checker receipt certified, and validation rejects a basis mismatch of equal dimension. Each compiled reverse site keeps the pullback of its generated backward function, with its maps, objects, residual policy and seed, and validation rejects another site, caller or policy and an object of equal dimension. Versioned dumps and module-wide validation are pending.
+- Not executed: The pure Bool and nominal tag fragment below exercises typed branches and joins. Static storage schedules use the same Module representation with invoke and fail terminators. Each numerical storage effect keeps the nominal operation that its checker receipt certified, and validation rejects a basis mismatch of equal dimension. Each compiled reverse site keeps the pullback of its generated backward function, with its maps, objects, residual policy and seed, and validation rejects another site, caller or policy and an object of equal dimension. The kernel action `midir-dump` prints both phases of each module that the LLVM preview accepts as bounded, versioned canonical JSON. Each dump reads back in the kernel as the same module, which passes its kind's validation again. No emitter reads a dump.
 
 Claims:
 
-- `representation`: [Planned](../specifications.md#planned)
-  - Issue: [#750](https://github.com/MGYamada/Vastitas/issues/750)
+- `representation`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - [`VastitasPublicTest.MidIR.Regression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/MidIR/Regression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
+    - [`VastitasAlgebraTest.ReverseMidIRRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/ReverseMidIRRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
+    - [`VastitasAlgebraTest.MidIRDumpRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/MidIRDumpRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
+    - `preview_programs_dump_both_midir_phases_and_read_back` in [`tests/midir_dump.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_dump.rs)
+    - `a_dump_accepts_exactly_what_the_llvm_preview_accepts` in [`tests/midir_dump.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/midir_dump.rs)
+    - `numerical_examples_become_lawful_midir_storage_effects` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
+    - `the_midir_pullback_wire_fixture_is_current_and_its_program_passes` in [`tests/reverse_core.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/reverse_core.rs)
+  - Note: Pure, finite, storage and reverse modules share the one phase-indexed representation. Regressions reject invalid dominance, absent blocks, duplicate keys and symbols, incompatible joins, stale tokens, a nominal mismatch of equal dimension and a pullback of another site. Each of the 22 example programs that the LLVM preview accepts dumps both phases. Each dump reads back as the same module, valid again. A reader rejects another phase, kind, version or format, a noncanonical text, an operation of the other phase, a nesting or size beyond the bound and a nonnegative number exponent before it parses. A dump carries no acceptance authority: `midir-dump` fails exactly as `llvm-check` does. Lowering of every accepted Core constructor remains with the registry (#751).
 - `pure-cfg`: [Tested](../specifications.md#tested)
   - Evidence:
     - [`VastitasPublicTest.MidIR.Regression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/MidIR/Regression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
@@ -1685,7 +1693,7 @@ Claims:
 A v1 module records its phase, admission profile, source and dependency revisions, target triple, data layout, ABI and numerical policy. The Lean representation has functions, typed SSA block parameters, operations and terminators. It retains selected body, method and assembly identities, nominal types and endpoints, and explicit control and effect ordering. Verify CFG targets, argument types, dominance and symbol resolution on actual artifacts. Optimization retains the source-selected algorithm and the mathematical facts needed for rewrites. Execution makes guards, layouts, cleanup and ABI choices explicit. Typed dumps round-trip as bounded untrusted candidates. The ownership authority is the kernel storage checker over the accepted plan. MidIR validators preserve initialization, aliases, permissions and ownership by refinement. Witnesses for allocation, alias or release changes relate both plans. Proof-only data may be erased after the checks that use it.
 
 - Example: A join checks its block arguments and preserves the move and initialization obligations of both branches.
-- Not executed: The phase-indexed constructors and their validator are pending.
+- Not executed: The phase-indexed constructors, their validators and the bounded dump are tested under compiler-ir.midir. A module does not yet record its admission profile, target triple, data layout, ABI or numerical policy.
 
 Claims:
 

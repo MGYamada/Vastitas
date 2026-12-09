@@ -58,8 +58,10 @@ pub(crate) struct Invocation<'a> {
 
 /// Wall seconds of each proof worker.
 const TIMEOUT: Duration = Duration::from_secs(120);
-/// The Lean memory limit (`-M`) of each capture or elaboration worker.
-const MEMORY_MIB: u32 = 1536;
+/// The Lean memory limit (`-M`) of each capture or elaboration worker. The
+/// Linux qualification jobs run the reference verifier with the same limit;
+/// a source package module exceeds 1536 MiB there.
+const MEMORY_MIB: u32 = 6144;
 /// Characters of worker diagnostics kept in a rejection.
 const REASON_CHARS: usize = 1200;
 /// The script that recovers the checked model from the public publication.

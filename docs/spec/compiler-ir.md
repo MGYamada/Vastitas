@@ -1457,7 +1457,7 @@ Claims:
 The two compiler modes are --mode=fast and --mode=official, with fast as the default. Both retain the same source, identity, ownership, stage and complete LLVM-byte obligations. Fast audits input-bound exported Lean evidence with the pinned toolchain's out-of-process nanoda_bin and reports verifier=nanoda and official_kernel_checked=false. Official checks those obligations with the pinned official Lean kernel and reports official_kernel_checked=true only after successful artifact and environment binding. Official reduction uses kernel-checked proof terms, not native_decide, bv_decide, ofReduceBool or an unproved axiom. Constitutional CI uses the official kernel only and is not a third compiler mode. A failed verifier must not silently change modes.
 
 - Example: An export unsupported by nanoda is rejected in Fast and requires an explicit Official invocation.
-- Not executed: The standalone signed-literal and live boxed-program qualifications exercise the verifier workers. General per-build verification and public mode selection remain pending.
+- Not executed: The public check --mode=fast and check --mode=official run the boxed verifier in the driver and reject other programs before any proof. build --mode, the source-program proof through the driver and Fast as the default remain pending.
 
 Claims:
 

@@ -101,6 +101,15 @@ Only the command `vastitas audit-lean` reports these codes.
 | `E_LEAN_AUDIT_CHECKER` | A pinned Lean toolchain or a checker `nanoda_bin` that is missing or has another version |
 | `E_LEAN_AUDIT_POLICY` | A policy of the audit that the command cannot use. The policy is part of the compiler, so this code reports a defect of the compiler |
 
+### Verification modes
+
+Only `check --mode` reports this code.
+[Verification modes](../guide/cli.md#verification-modes) gives its rules.
+
+| Code | Reports |
+| --- | --- |
+| `E_VERIFY` | A program outside the certified fragment, a missing toolchain or proof oracle, a proof step that fails or exceeds its time or memory, and a checker that rejects the export |
+
 ## Kernel
 
 The kernel reports one diagnostic for a program that it rejects, with the

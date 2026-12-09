@@ -373,6 +373,7 @@ the component that reports them, with the sections that give each code.
 | Protocol | `E_PROTOCOL`, `E_ARGUMENT`, `E_CODEGEN`, the codes that begin with `E_INTERNAL_`, and the other codes of [Requests and audits](../appendix/diagnostics.md#requests-and-audits) in Appendix B. Among them are `E_RESOURCE_STATE`, `E_RESOURCE_FUNCTION`, `E_RUNTIME_ESCAPE`, `E_NUMERICAL_ORIGIN` and `E_DISPATCH_HIERARCHY`, whose prefixes are those of other classes | A request of the [wire protocol](../appendix/glossary.md#wire-protocol) that breaks a rule of the protocol, and a failed audit of the checker's own result | [Wire protocols](../protocol.md), [Verification boundaries](../verification.md) |
 | Input and output | `E_USAGE`, `E_INPUT`, `E_MANIFEST`, `E_LIBRARY`, `E_OUTPUT`, `E_INTERRUPTED` | A command line, an input file, a manifest or an output path that the compiler cannot use, and an interrupted run | [Source text](lexical-structure.md#source-text), [Modules](modules.md), [Programs](programs.md), [Packages](../packages.md), [Appendix A](../guide/cli.md) |
 | Build | `E_BACKEND`, `E_BUILD` | A kernel or a native build that is missing, does not match the compiler or fails | [Appendix A](../guide/cli.md) |
+| Verification | `E_VERIFY` | A program that a verification mode cannot certify, and a proof or a checker that fails | [Verification modes](../guide/cli.md#verification-modes) |
 
 Rules:
 

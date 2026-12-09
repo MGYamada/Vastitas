@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// Upstream nanoda configuration, completed with `export_file_path` at run time.
-const POLICY: &str = include_str!("../config/nanoda-internal-audit.json");
+pub(crate) const POLICY: &str = include_str!("../config/nanoda-internal-audit.json");
 
 /// The pinned official Lean toolchain, its release identity, and the checker
 /// version that release distributes. A toolchain bump updates all four together;

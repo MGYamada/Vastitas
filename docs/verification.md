@@ -593,6 +593,32 @@ The proofs contain no `sorry`, `admit`, or project-specific unproved axioms.
 CI audits declarations from the actual project modules against Lean's standard logical axioms
 (`propext`, `Classical.choice`, and `Quot.sound`).
 
+## Public verification modes
+
+This section states no theorem. It describes the route of
+`check --mode=fast` and `check --mode=official`, which
+[Verification modes](guide/cli.md#verification-modes) in Appendix A
+specifies.
+
+Both modes build the boxed stage certificate of
+[Closed finite LLVM executables](#closed-finite-llvm-executables) inside the
+driver, for one boxed integer or boxed control-flow program. The certificate
+binds the physical files, the function revision, the integer result and every
+LLVM byte. The driver exports it with the standard Lean environment and seals
+the export. Fast replays the sealed export with the pinned `nanoda_bin` and
+reports `official_kernel_checked: false`. Official replays it with
+`leanchecker --from-export` and reports `official_kernel_checked: true`.
+A rejected replay is an error in either mode, and neither mode falls back to
+the other.
+
+The driver's verifier is a port of the qualification verifier under
+`experiments/compiler_validation/boxed_certificate`. Unit tests compare every
+generated Lean module with the reference text, and CI requires the receipts
+of both modes to seal the same certificate for the same revision as the
+reference. The built proof oracle is a premise of both modes, as it is of the
+qualification. `build --mode`, the source-program proof of the driver and
+Fast as the default mode are not part of this route.
+
 ## Independent internal Lean export audit (v0.1.0 gate)
 
 This section states no theorem. It describes the command

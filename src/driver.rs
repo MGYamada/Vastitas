@@ -26,12 +26,13 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 const USAGE: &str = concat!(
     "vastitas ",
     env!("CARGO_PKG_VERSION"),
-    "\n\nUsage:\n  vastitas check INPUT.vast [--lib LIBRARY.vast]...\n  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT\n  vastitas check --manifest-path Vastitas.toml\n  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]\n  vastitas audit-lean LEAN4EXPORT.ndjson\n\n--lib adds explicitly selected source libraries to the same checked compilation unit.\nManifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.\nNumerical builds use bundled sequential LP64 OpenBLAS 0.3.34 or an explicit --openblas-prefix.\n--native-cc explicitly selects the compiler/linker for numerical builds (for example cc on Linux).\ncheck --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.\ncheck --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.\ncheck --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.\nbuild --llvm-preview -o OUTPUT uses the native target and requires the llvm-native feature.\nBuild the backend first: lake -d lean-kernel build vastitas-kernel\n"
+    "\n\nUsage:\n  vastitas check INPUT.vast [--lib LIBRARY.vast]...\n  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT\n  vastitas check --manifest-path Vastitas.toml\n  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]\n  vastitas audit-lean LEAN4EXPORT.ndjson\n\n--lib adds explicitly selected source libraries to the same checked compilation unit.\nManifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.\nNumerical builds use bundled sequential LP64 OpenBLAS 0.3.34 or an explicit --openblas-prefix.\n--native-cc explicitly selects the compiler/linker for numerical builds (for example cc on Linux).\ncheck --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.\ncheck --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.\ncheck --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.\ncheck --mode=fast|official with the same target proves the LLVM module and replays the proof with nanoda or the official Lean kernel.\nbuild --llvm-preview -o OUTPUT uses the native target and requires the llvm-native feature.\nBuild the backend first: lake -d lean-kernel build vastitas-kernel\n"
 );
 
 struct Options {
     mode: &'static str,
     llvm_target: Option<llvm::Target>,
+    verification: Option<crate::verification::Mode>,
     expected_revision: Option<PathBuf>,
     input: Option<PathBuf>,
     manifest: Option<PathBuf>,
@@ -59,9 +60,28 @@ fn options(args: &[OsString]) -> Result<Options, String> {
     let mut manifest = None;
     let mut openblas = None;
     let mut native_cc = None;
+    let mut verification = None;
     let mut remaining = args.iter().skip(1);
     while let Some(arg) = remaining.next() {
-        if arg == "--print-function-revision" {
+        let mode_value = arg.to_str().and_then(|a| a.strip_prefix("--mode="));
+        if arg == "--mode" || mode_value.is_some() {
+            if mode != "check" {
+                return Err(format!(
+                    "E_USAGE: build does not accept --mode yet; verify the program with check --mode\n{USAGE}"
+                ));
+            }
+            let value = match mode_value {
+                Some(value) => value,
+                None => remaining
+                    .next()
+                    .and_then(|v| v.to_str())
+                    .ok_or_else(usage)?,
+            };
+            let selected = crate::verification::Mode::parse(value).ok_or_else(usage)?;
+            if verification.replace(selected).is_some() {
+                return Err(usage());
+            }
+        } else if arg == "--print-function-revision" {
             if mode != "check" || print_revision {
                 return Err(usage());
             }
@@ -157,6 +177,14 @@ fn options(args: &[OsString]) -> Result<Options, String> {
     if llvm_mode == Some("llvm-proof-input") && expected_revision.is_some() {
         return Err(usage());
     }
+    if verification.is_some() {
+        // Verification proves the publication of `--llvm-proof-input` for
+        // the same target; the two flags and revision options exclude it.
+        if llvm_mode.is_some() || print_revision || expected_revision.is_some() {
+            return Err(usage());
+        }
+        llvm_mode = Some("llvm-proof-input");
+    }
     let llvm_target = match (llvm_mode, triple, layout) {
         (Some("llvm-check" | "llvm-proof-input"), Some(triple), Some(layout))
             if !print_revision =>
@@ -168,6 +196,7 @@ fn options(args: &[OsString]) -> Result<Options, String> {
     };
     Ok(Options {
         llvm_target,
+        verification,
         mode: llvm_mode.unwrap_or(if print_revision {
             "function-revision"
         } else {
@@ -208,6 +237,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let Options {
         mode,
         llvm_target,
+        verification,
         expected_revision,
         input,
         manifest,
@@ -221,6 +251,9 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
         probe_output_directory(output)?;
     }
     let display_input = manifest.as_ref().or(input.as_ref()).unwrap().clone();
+    // Verification rereads the same physical inputs to bind them to the proof.
+    let (manifest_path, flat_input, flat_libraries) =
+        (manifest.clone(), input.clone(), libraries.clone());
     let (mut sources, mut request, shape) = if let Some(manifest) = manifest {
         let (sources, module) = crate::packages::load(&manifest, output.as_deref())?;
         let request = kernel_request(&module, &sources, "packages")?;
@@ -312,6 +345,31 @@ pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
     if let Some(target) = llvm_target {
         let artifact = llvm::checked_bytes(&response, &target, output.is_some())?;
         if mode == "llvm-proof-input" {
+            if let Some(selected) = verification {
+                let kernel = match &root {
+                    Some(root) => root.clone(),
+                    None => kernel_root()?,
+                };
+                return crate::verification::run(
+                    &crate::verification::Invocation {
+                        mode: selected,
+                        manifest: manifest_path.as_deref(),
+                        input: flat_input.as_deref(),
+                        libraries: &flat_libraries,
+                        triple: &target.triple,
+                        layout: &target.layout,
+                        kernel: &kernel,
+                    },
+                    |out| {
+                        revision::write_proof_input(
+                            out,
+                            &request,
+                            &response["llvm"],
+                            printed_revision.as_deref(),
+                        )
+                    },
+                );
+            }
             return revision::print_proof_input(
                 &request,
                 &response["llvm"],

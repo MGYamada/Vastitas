@@ -268,7 +268,14 @@ jobs:
       - uses: ./.github/actions/setup-openblas
       - name: Install native uninitialized-memory checker
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y valgrind
+        run: |
+          # A hosted runner sometimes starts with an incomplete package index,
+          # so valgrind is missing until a later update.
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y valgrind; then exit 0; fi
+            sleep $((attempt * 15))
+          done
+          exit 1
       - name: Adapter, sanitizer, ABI and uninitialized-memory tests
         run: |
           if [ "$RUNNER_OS" = Linux ]; then

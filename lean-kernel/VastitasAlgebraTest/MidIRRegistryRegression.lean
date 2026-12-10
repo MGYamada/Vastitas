@@ -1,0 +1,64 @@
+import VastitasKernel.MidIR.Registry
+import VastitasKernel.MidIR.Dump
+import VastitasKernel.LLVM.ExactLibrary
+
+set_option autoImplicit false
+
+/-! The closed MidIR registry (#751) against the dump reader and the boxed
+emitter.
+
+The dump reader admits an operation in exactly the phases its registry entry
+lists, so a dump cannot move an operation into a phase the registry excludes.
+The boxed emitter calls exactly the registered runtime symbol of each exact
+constant, operation and Nat/Int comparison. `scripts/check_midir_coverage.py`
+checks that the C runtime defines every registered symbol and that the
+compiled registry equals the reviewed `config/midir-registry.json`. Tags that
+no constructor carries are not found. -/
+namespace VastitasAlgebraTest.MidIRRegistryRegression
+open VastitasKernel VastitasKernel.MidIR VastitasKernel.Indexed
+
+private def sortTy : PairElem → MidIR.Ty | .nat => .nat | .int => .int
+
+/-- The dump reader accepts an operation in a phase exactly when the registry
+lists that phase. -/
+theorem dump_phases {q : Phase} (op : Opcode q) (p : Phase) :
+    (Dump.opcode p (Dump.data op)).isSome = true ↔ p ∈ op.entry.phases := by
+  cases op <;> cases p <;> simp [Dump.data, Dump.opcode, Opcode.entry, Registry.both]
+
+/-- The boxed emitter names the registered symbol of every exact operation. -/
+theorem exact_symbols (op : ExactOp) (args : List Nat) :
+    LLVM.ExactLibrary.symbol (LLVM.ExactLibrary.Step.callee (.apply op args)) =
+      "@" ++ (Registry.runtimeSymbol (.exactOp op)).getD "" := by
+  cases op with
+  | nat a | int a => cases a <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name, Arithmetic.name]
+  | pair e => cases e <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name]
+  | project e b => cases e <;> cases b <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name]
+  | _ => simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, ExactOp.name]
+
+/-- The boxed emitter names the registered predicate of every Nat/Int comparison. -/
+theorem comparison_symbols (sort : PairElem) (k : Comparison) (a b : Nat) :
+    LLVM.ExactLibrary.symbol (LLVM.ExactLibrary.Step.callee (.compare sort k a b)) =
+      "@" ++ (Registry.runtimeSymbol (.compare k (sortTy sort))).getD "" := by
+  cases sort <;> cases k <;>
+    simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol, LLVM.ExactLibrary.predicateName, Registry.Comparison.short, sortTy]
+
+/-- Decimal constants call the registered parsers of the boxed runtime. -/
+theorem decimal_symbols (n : Nat) (i : Int) :
+    LLVM.ExactLibrary.symbol (LLVM.ExactLibrary.Step.callee (.nat n)) =
+      "@" ++ (Registry.runtimeSymbol (.natural n)).getD "" ∧
+    LLVM.ExactLibrary.symbol (LLVM.ExactLibrary.Step.callee (.int i)) =
+      "@" ++ (Registry.runtimeSymbol (.integer i)).getD "" := by
+  constructor <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol]
+
+/-- Every tag that the registry lists is found as itself, and a tag that no
+constructor carries, or one without its version, is not. -/
+example : Registry.all.all (fun e => (Registry.find e.tag).isSome == Registry.opcodes.contains e) = true := by
+  decide
+example : Registry.find "nat_pow.v1" = none ∧ Registry.find "nat_add" = none ∧
+    Registry.find "storage.gemm.v1" = none := by decide
+
+/-- Storage calls and nominal storage operations occur only in their phase. -/
+example : Registry.callees.all (·.phases == [.execution]) = true ∧
+    Registry.meanings.all (·.phases == [.optimization]) = true := by decide
+
+end VastitasAlgebraTest.MidIRRegistryRegression

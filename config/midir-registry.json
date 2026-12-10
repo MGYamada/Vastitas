@@ -1,0 +1,1386 @@
+{
+  "schema_version": 1,
+  "scope": "closed MidIR registry; no compiler admission",
+  "entries": [
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.unit_from_core",
+        "VastitasOracle.MidIR.literal_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "Unit",
+        "rule": "fixed"
+      },
+      "tag": "unit.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.literal_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "Bool",
+        "rule": "fixed"
+      },
+      "tag": "bool.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.literal_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.literal_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat",
+          "Nat"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat_add.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat",
+          "Nat"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat_sub.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat",
+          "Nat"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat_mul.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat",
+          "Nat"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat_div.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int",
+          "Int"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_add.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int",
+          "Int"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_sub.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int",
+          "Int"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_mul.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int",
+          "Int"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_div.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat",
+          "Int"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "nat_int_div.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_binary_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int",
+          "Nat"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_nat_div.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.exact_unary_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_neg.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.nat_to_int_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "nat_to_int.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pair_from_core",
+        "VastitasOracle.MidIR.pair_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Nat",
+          "Nat"
+        ],
+        "result": "Pair<Nat>",
+        "rule": "fixed"
+      },
+      "tag": "nat_pair.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pair_from_core",
+        "VastitasOracle.MidIR.pair_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Int",
+          "Int"
+        ],
+        "result": "Pair<Int>",
+        "rule": "fixed"
+      },
+      "tag": "int_pair.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pair_projections",
+        "VastitasOracle.MidIR.projection_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Pair<Nat>"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat_pair_first.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pair_projections",
+        "VastitasOracle.MidIR.projection_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Pair<Nat>"
+        ],
+        "result": "Nat",
+        "rule": "fixed"
+      },
+      "tag": "nat_pair_second.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pair_projections",
+        "VastitasOracle.MidIR.projection_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Pair<Int>"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_pair_first.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pair_projections",
+        "VastitasOracle.MidIR.projection_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Pair<Int>"
+        ],
+        "result": "Int",
+        "rule": "fixed"
+      },
+      "tag": "int_pair_second.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.finite_tag_constructor_coverage",
+        "VastitasOracle.MidIR.finite_tag_missing_rejected",
+        "VastitasOracle.MidIR.execute_denote_with"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "resolve",
+        "target": "finite.ordinal.v1"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "carrier"
+      },
+      "tag": "finite.tag.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.execute_denote_with"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "carrier"
+      },
+      "tag": "finite.ordinal.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.lookup_from_core",
+        "VastitasOracle.MidIR.finite_lookup_constructor_coverage",
+        "VastitasOracle.MidIR.finite_lookup_wrong_sort"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "resolve",
+        "target": "finite.lookup.ordinal.v1"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "lookup"
+      },
+      "tag": "finite.lookup.tag.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.lookup_from_core",
+        "VastitasOracle.MidIR.execute_denote_with"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "lookup"
+      },
+      "tag": "finite.lookup.ordinal.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.boolAnd_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Bool",
+          "Bool"
+        ],
+        "result": "Bool",
+        "rule": "fixed"
+      },
+      "tag": "bool.and.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.boolOr_from_core",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Bool",
+          "Bool"
+        ],
+        "result": "Bool",
+        "rule": "fixed"
+      },
+      "tag": "bool.or.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.boolNot_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "Bool"
+        ],
+        "result": "Bool",
+        "rule": "fixed"
+      },
+      "tag": "bool.not.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_signature_selected",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "comparison"
+      },
+      "tag": "exact.eq.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_signature_selected",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "comparison"
+      },
+      "tag": "exact.ne.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_signature_selected",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "comparison"
+      },
+      "tag": "exact.lt.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_signature_selected",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "comparison"
+      },
+      "tag": "exact.le.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_signature_selected",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "comparison"
+      },
+      "tag": "exact.gt.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.selected_binary",
+        "VastitasOracle.MidIR.binary_signature_selected",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "comparison"
+      },
+      "tag": "exact.ge.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.static_call_constructor_coverage",
+        "VastitasOracle.MidIR.runWith_call",
+        "VastitasOracle.MidIR.static_call_wrong_target"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "target"
+      },
+      "tag": "static.call.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence",
+        "VastitasOracle.StorageProgram.block_transfers",
+        "VastitasOracle.NumericalCoverage.coverage"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "Unit",
+        "rule": "fixed"
+      },
+      "tag": "storage.statement.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.IndexedEvaluation.primitive",
+        "VastitasOracle.IndexedCore.typed_primitive_contract",
+        "VastitasOracle.MidIR.execute_denote_with"
+      ],
+      "family": "indexed",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "declared"
+      },
+      "tag": "indexed.primitive.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.SmoothReverseCompiled.EntryWellFormed.saved_pullback",
+        "VastitasOracle.MidIR.execute_denote_with"
+      ],
+      "family": "reverse",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "target"
+      },
+      "tag": "reverse.pullback.v1"
+    },
+    {
+      "effect": "transfer",
+      "evidence": [
+        "VastitasOracle.MidIR.execute_run_with",
+        "VastitasOracle.MidIR.checked_runWith"
+      ],
+      "family": "control",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "edges"
+      },
+      "tag": "control.ret.v1"
+    },
+    {
+      "effect": "transfer",
+      "evidence": [
+        "VastitasOracle.MidIR.branch_constructor_coverage",
+        "VastitasOracle.MidIR.execute_run_with"
+      ],
+      "family": "control",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "edges"
+      },
+      "tag": "control.jump.v1"
+    },
+    {
+      "effect": "transfer",
+      "evidence": [
+        "VastitasOracle.MidIR.branch_constructor_coverage",
+        "VastitasOracle.MidIR.runWith_callBranch"
+      ],
+      "family": "control",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "edges"
+      },
+      "tag": "control.branch.v1"
+    },
+    {
+      "effect": "transfer",
+      "evidence": [
+        "VastitasOracle.StorageProgram.block_transfers",
+        "VastitasOracle.StorageProgram.acquired_run"
+      ],
+      "family": "control",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "control.invoke.v1"
+    },
+    {
+      "effect": "transfer",
+      "evidence": [
+        "VastitasOracle.StorageProgram.stop_on_failure",
+        "VastitasOracle.StorageProgram.selected_cleanup"
+      ],
+      "family": "control",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "edges"
+      },
+      "tag": "control.fail.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.allocate_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.allocate.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.drop_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.drop.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.fill_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.fill.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.store_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.store.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.expect_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.expect.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.copy_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.copy.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.gemm_representation",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.gemm.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.pack3_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "tensor",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.pack3.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.regroup3_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "tensor",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.regroup3.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.diagonal_scale_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.diagonal_scale.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.diagonal_adjoint_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.diagonal_adjoint.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageProgram.diagonal_pair_operands",
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "image"
+      },
+      "phases": [
+        "execution"
+      ],
+      "signature": {
+        "rule": "words"
+      },
+      "tag": "storage.diagonal_pair.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.product.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "tensor",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.network.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.evaluation.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "tensor",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.contraction.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "tensor",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.cached.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "tensor",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.tree.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.adjoint.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.pairing.v1"
+    },
+    {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasKernel.MidIR.StorageNominal.ofOrigin_code",
+        "VastitasOracle.NumericalCoverage.coverage",
+        "VastitasOracle.NumericalCoverage.full_slice"
+      ],
+      "family": "numerical",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "receipt"
+      },
+      "tag": "nominal.run.v1"
+    }
+  ],
+  "runtime_symbols": [
+    "vastitas_nat_decimal_v1",
+    "vastitas_int_decimal_v1",
+    "vastitas_nat_add_v1",
+    "vastitas_nat_sub_v1",
+    "vastitas_nat_mul_v1",
+    "vastitas_nat_div_v1",
+    "vastitas_int_add_v1",
+    "vastitas_int_sub_v1",
+    "vastitas_int_mul_v1",
+    "vastitas_int_div_v1",
+    "vastitas_nat_int_div_v1",
+    "vastitas_int_nat_div_v1",
+    "vastitas_int_neg_v1",
+    "vastitas_nat_to_int_v1",
+    "vastitas_nat_pair_v1",
+    "vastitas_int_pair_v1",
+    "vastitas_nat_pair_first_v1",
+    "vastitas_nat_pair_second_v1",
+    "vastitas_int_pair_first_v1",
+    "vastitas_int_pair_second_v1",
+    "vastitas_nat_eq_v1",
+    "vastitas_nat_ne_v1",
+    "vastitas_nat_lt_v1",
+    "vastitas_nat_le_v1",
+    "vastitas_nat_gt_v1",
+    "vastitas_nat_ge_v1",
+    "vastitas_int_eq_v1",
+    "vastitas_int_ne_v1",
+    "vastitas_int_lt_v1",
+    "vastitas_int_le_v1",
+    "vastitas_int_gt_v1",
+    "vastitas_int_ge_v1"
+  ],
+  "storage_symbols": [
+    "vq_storage_allocate",
+    "vq_storage_drop",
+    "vq_storage_fill",
+    "vq_storage_store",
+    "vq_storage_expect",
+    "vq_storage_copy",
+    "vq_storage_gemm",
+    "vq_storage_pack3",
+    "vq_storage_regroup3",
+    "vq_storage_diagonal_scale",
+    "vq_storage_diagonal_adjoint",
+    "vq_storage_diagonal_pair"
+  ]
+}

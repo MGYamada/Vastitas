@@ -21,6 +21,7 @@ from check_boundaries import lean_imports
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = "config/midir-coverage.json"
+REGISTRY = "config/midir-registry.json"
 # Adding a source here is a reviewable scope change, never a wildcard admission.
 SOURCE_NAMES = (
     "Core", "Indexed", "IndexedCore", "FiniteSort", "FiniteLookup", "FiniteLookupLayout", "Storage", "StorageLayout", "StorageCodegen",
@@ -87,7 +88,7 @@ EXACT_MAPPINGS = {
     CONVERSION_ORIGIN: ("Nat-to-Int conversion", "midir.nat_to_int.v1", CONVERSION_THEOREM),
     **{
         "VastitasKernel.Storage.Native.Instruction." + constructor: (
-            constructor, "midir.storage." + symbol, "VastitasOracle.StorageProgram." + theorem)
+            constructor, "midir.storage." + symbol + ".v1", "VastitasOracle.StorageProgram." + theorem)
         for constructor, symbol, theorem in [
             ("allocate", "allocate", "allocate_operands"),
             ("drop", "drop", "drop_operands"),
@@ -113,6 +114,20 @@ STRUCTURAL_THEOREMS = {
 
 class CoverageError(ValueError):
     """The inventory or evidence is incomplete or has drifted."""
+
+
+# The closed registry of #751. Its vocabulary is fixed here; the compiled Lean
+# registry and the reviewed copy must agree entry by entry.
+REGISTRY_FAMILIES = {"pure", "control", "memory", "tensor", "numerical", "reverse", "indexed"}
+REGISTRY_EFFECTS = {"value", "ordered", "transfer"}
+REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "edges", "words", "receipt"}
+REGISTRY_LOWERINGS = {"same", "resolve", "plan", "image"}
+REGISTRY_PHASES = ("optimization", "execution")
+REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")
+THEOREM = re.compile(r"Vastitas[A-Za-z]*(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
+SYMBOL = re.compile(r"[a-z][a-z0-9_]*\Z")
+RUNTIME_SOURCES = {"runtime_symbols": ("llvm/runtime/exact.c",),
+                   "storage_symbols": ("llvm/runtime/storage.c", "llvm/runtime/gemm.c")}
 
 
 def digest(value):
@@ -522,6 +537,88 @@ def validate(ledger, actual, require_complete=False):
     return counts
 
 
+def validate_registry(registry, ledger, root=ROOT):
+    """Check the reviewed registry, its use by the ledger and its runtime symbols without Lean."""
+    if (set(registry) != {"schema_version", "scope", "entries", "runtime_symbols", "storage_symbols"}
+            or type(registry["schema_version"]) is not int or registry["schema_version"] != 1):
+        raise CoverageError("unsupported MidIR registry schema")
+    if registry["scope"] != "closed MidIR registry; no compiler admission":
+        raise CoverageError("MidIR registry must not claim compiler admission")
+    entries, tags = registry["entries"], set()
+    if not isinstance(entries, list) or not entries:
+        raise CoverageError("empty MidIR registry")
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"tag", "family", "phases", "effect", "signature", "lowering", "evidence"}:
+            raise CoverageError("incomplete MidIR registry entry")
+        tag = entry["tag"]
+        if not isinstance(tag, str) or not REGISTRY_TAG.fullmatch(tag) or tag in tags:
+            raise CoverageError(f"invalid or duplicate registry tag: {tag}")
+        tags.add(tag)
+        phases = entry["phases"]
+        if (entry["family"] not in REGISTRY_FAMILIES or entry["effect"] not in REGISTRY_EFFECTS
+                or not isinstance(phases, list) or not phases or phases != [p for p in REGISTRY_PHASES if p in phases]):
+            raise CoverageError(f"invalid family, effect or phases for {tag}")
+        signature, lowering = entry["signature"], entry["lowering"]
+        if not isinstance(signature, dict) or signature.get("rule") not in REGISTRY_SIGNATURES:
+            raise CoverageError(f"unknown typing rule for {tag}")
+        if set(signature) != ({"rule", "operands", "result"} if signature["rule"] == "fixed" else {"rule"}):
+            raise CoverageError(f"malformed typing rule for {tag}")
+        if not isinstance(lowering, dict) or lowering.get("rule") not in REGISTRY_LOWERINGS:
+            raise CoverageError(f"unknown lowering for {tag}")
+        if set(lowering) != ({"rule", "target"} if lowering["rule"] == "resolve" else {"rule"}):
+            raise CoverageError(f"malformed lowering for {tag}")
+        evidence = entry["evidence"]
+        if (not isinstance(evidence, list) or not evidence or len(set(evidence)) != len(evidence)
+                or not all(isinstance(name, str) and THEOREM.fullmatch(name) for name in evidence)):
+            raise CoverageError(f"registry entry without checked evidence: {tag}")
+    by_tag = {entry["tag"]: entry for entry in entries}
+    for entry in entries:
+        rule, phases = entry["lowering"]["rule"], entry["phases"]
+        if rule == "resolve":
+            target = by_tag.get(entry["lowering"]["target"])
+            if (phases != ["optimization"] or target is None or target["phases"] != ["execution"]
+                    or target["lowering"]["rule"] != "image"):
+                raise CoverageError(f"resolved entry needs an execution-only image: {entry['tag']}")
+        elif rule == "plan" and phases != ["optimization"]:
+            raise CoverageError(f"a planned storage entry is optimization-only: {entry['tag']}")
+        elif rule == "image" and phases != ["execution"]:
+            raise CoverageError(f"an image entry is execution-only: {entry['tag']}")
+        elif rule == "same" and phases != list(REGISTRY_PHASES):
+            raise CoverageError(f"an unchanged entry occurs in both phases: {entry['tag']}")
+    for item in ledger["coverage"]:
+        if item["disposition"] in {"lowered", "admitted"}:
+            opcodes = item["planned_opcode"] if isinstance(item["planned_opcode"], list) else [item["planned_opcode"]]
+            unknown = [op for op in opcodes if not isinstance(op, str) or op.removeprefix("midir.") not in tags]
+            if unknown:
+                raise CoverageError(f"ledger opcode is not registered: {item['origin']}: {unknown}")
+    for field, sources in RUNTIME_SOURCES.items():
+        symbols = registry[field]
+        if (not isinstance(symbols, list) or not symbols or len(set(symbols)) != len(symbols)
+                or not all(isinstance(name, str) and SYMBOL.fullmatch(name) for name in symbols)):
+            raise CoverageError(f"invalid {field}")
+        text = "".join((root / source).read_text() for source in sources)
+        missing = [name for name in symbols if not re.search(rf"\b{name}\s*\(", text)]
+        if missing:
+            raise CoverageError(f"runtime does not define {field}: {', '.join(missing)}")
+    return len(entries)
+
+
+def check_registry(registry, report):
+    """The compiled Lean registry, its evidence and its symbols must equal the reviewed copy."""
+    if not isinstance(report, dict) or set(report) != {"lowerings", "registry", "runtime_symbols", "storage_symbols"}:
+        raise CoverageError("invalid compiled registry report")
+    for field in ("runtime_symbols", "storage_symbols"):
+        if report[field] != registry[field]:
+            raise CoverageError(f"compiled {field} differ from the reviewed registry")
+    compiled = report["registry"]
+    if not isinstance(compiled, list) or [e.get("tag") if isinstance(e, dict) else None for e in compiled] != [
+            e["tag"] for e in registry["entries"]]:
+        raise CoverageError("compiled registry tags differ from the reviewed registry")
+    changed = [e["tag"] for e, c in zip(registry["entries"], compiled) if e != c]
+    if changed:
+        raise CoverageError("compiled registry entries differ: " + ", ".join(changed))
+
+
 def check_lowerings(ledger, rows):
     """Resolve every local mapping against the proved registry in the built Oracle."""
     expected = {}
@@ -562,9 +659,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--ledger", type=Path, default=None)
+    parser.add_argument("--registry", type=Path, default=None)
     parser.add_argument("--inventory", action="store_true", help="print a fresh pending candidate; never overwrite a reviewed ledger")
     parser.add_argument("--require-complete", action="store_true", help="fail while any planned lowering remains pending")
-    parser.add_argument("--check-lowerings", action="store_true", help="compare every local mapping with the compiled Lean registry")
+    parser.add_argument("--check-lowerings", action="store_true", help="compare every local mapping and the reviewed registry with the compiled Lean registry")
     args = parser.parse_args()
     try:
         root = args.root.resolve()
@@ -576,13 +674,17 @@ def main():
             ledger = json.loads(path.read_text(), object_pairs_hook=unique_json)
             actual = inventory(root)
             counts = validate(ledger, actual, args.require_complete)
+            registry = json.loads((args.registry or root / REGISTRY).read_text(), object_pairs_hook=unique_json)
+            entries = validate_registry(registry, ledger, root)
             if args.check_lowerings or args.require_complete:
                 command = ["lake", "-d", "lean", "env", "lean", "-DwarningAsError=true",
                            "--run", "scripts/export_midir_lowerings.lean"]
-                report = subprocess.check_output(command, cwd=root, text=True)
-                check_lowerings(ledger, json.loads(report, object_pairs_hook=unique_json))
+                report = json.loads(subprocess.check_output(command, cwd=root, text=True), object_pairs_hook=unique_json)
+                check_registry(registry, report)
+                check_lowerings(ledger, report["lowerings"])
             print(json.dumps({"status": "covered", "compiler_admission": False,
                               "schema_sha256": digest(actual), "dispositions": counts,
+                              "registry_entries": entries,
                               "runtime_modules": len(actual["runtime"]["modules"])}))
     except (CoverageError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"MidIR coverage error: {error}", file=sys.stderr)

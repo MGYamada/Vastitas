@@ -7,6 +7,7 @@ import VastitasOracle.BindingCoverage
 import VastitasOracle.BranchCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.StorageProgram
+import VastitasOracle.MidIRRegistry
 import Lean.Data.Json
 
 open Lean VastitasKernel.Indexed VastitasKernel.MidIR
@@ -42,7 +43,7 @@ private def storageRow (callee : StorageEffects.Callee) : Json :=
     | .diagonalScale => (``VastitasKernel.Storage.Native.Instruction.diagonalScale, ``VastitasOracle.StorageProgram.diagonal_scale_operands)
     | .diagonalAdjoint => (``VastitasKernel.Storage.Native.Instruction.diagonalAdjoint, ``VastitasOracle.StorageProgram.diagonal_adjoint_operands)
     | .diagonalPair => (``VastitasKernel.Storage.Native.Instruction.diagonalPair, ``VastitasOracle.StorageProgram.diagonal_pair_operands)
-  row (origin, "storage." ++ callee.name) proof
+  row (origin, (Registry.calleeEntry callee).tag) proof
 
 /-- Keep the constructor name and value together. The coverage checker compares
 the exported rows to the independently enumerated source constructors. -/
@@ -53,6 +54,28 @@ private def binaryOperators : List (Name × VastitasKernel.BinaryOp) := [
   (``VastitasKernel.BinaryOp.lt, .lt), (``VastitasKernel.BinaryOp.le, .le),
   (``VastitasKernel.BinaryOp.gt, .gt), (``VastitasKernel.BinaryOp.ge, .ge),
   (``VastitasKernel.BinaryOp.and, .and), (``VastitasKernel.BinaryOp.or, .or)]
+
+
+private def phaseName : Phase → String
+  | .optimization => "optimization" | .execution => "execution"
+
+private def tyName : Ty → String
+  | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .int => "Int"
+  | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .finite _ => "finite" | .indexed _ => "indexed"
+
+/-- One registry entry with the checked theorems that the oracle names for it. -/
+private def entryJson (e : Registry.Entry) (evidence : List Name) : Json :=
+  let signature := match e.signature with
+    | .fixed operands result => Json.mkObj [("rule", toJson "fixed"),
+        ("operands", toJson (operands.map tyName)), ("result", toJson (tyName result))]
+    | s => Json.mkObj [("rule", toJson s.name)]
+  let lowering := match e.lowering with
+    | .resolve tag => Json.mkObj [("rule", toJson "resolve"), ("target", toJson tag)]
+    | l => Json.mkObj [("rule", toJson l.name)]
+  Json.mkObj [("tag", toJson e.tag), ("family", toJson e.family.name),
+    ("phases", toJson (e.phases.map phaseName)), ("effect", toJson e.effect.name),
+    ("signature", signature), ("lowering", lowering),
+    ("evidence", toJson (evidence.map Name.toString))]
 
 def main : IO Unit := do
   let literals := literalRegistry.map fun entry => row entry ``VastitasOracle.MidIR.literal_constructor_coverage
@@ -81,4 +104,9 @@ def main : IO Unit := do
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
     structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  IO.println (toJson (literals ++ [finite, lookup, call, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows)).compress
+  let lowerings := literals ++ [finite, lookup, call, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows
+  -- `evidence_tags` proves that the evidence list follows the registry order.
+  let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
+  IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),
+    ("runtime_symbols", toJson Registry.runtimeSymbols),
+    ("storage_symbols", toJson (StorageEffects.Callee.all.map Registry.calleeSymbol))]).compress

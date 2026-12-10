@@ -1,0 +1,103 @@
+import VastitasKernel.MidIR.Registry
+import VastitasKernel.MidIR.StorageOrigins
+import VastitasOracle.MidIR
+import VastitasOracle.LiteralCoverage
+import VastitasOracle.FiniteOpcodeCoverage
+import VastitasOracle.ConversionCoverage
+import VastitasOracle.PairCoverage
+import VastitasOracle.UnaryCoverage
+import VastitasOracle.BranchCoverage
+import VastitasOracle.BinaryCoverage
+import VastitasOracle.StaticCallCoverage
+import VastitasOracle.StorageProgram
+import VastitasOracle.NumericalCoverage
+import VastitasOracle.IndexedEvaluation
+import VastitasOracle.IndexedCore
+import VastitasOracle.SmoothReverseCompiled
+
+set_option autoImplicit false
+
+/-! The checked theorems behind each entry of the closed MidIR registry (#751).
+
+Each registered tag names the theorems that give its denotation against Core
+or the storage checker and its lowering obligation. The names are resolved when
+this module is elaborated, so a renamed or deleted theorem fails the build.
+`evidence_tags` proves that the list has exactly the registry's tags, in
+order. The storage runtime and the boxed runtime execute their calls outside
+these theorems; the operand theorems fix only the words that cross the ABI. -/
+namespace VastitasOracle.MidIRRegistry
+open Lean VastitasKernel.MidIR
+
+private def exact (op : ExactOp) : List Name :=
+  match op with
+  | .nat _ | .int _ | .natIntDiv | .intNatDiv =>
+    [``VastitasOracle.MidIR.exact_binary_from_core, ``VastitasOracle.MidIR.binary_constructor_coverage]
+  | .neg => [``VastitasOracle.MidIR.exact_unary_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
+  | .natToInt => [``VastitasOracle.MidIR.nat_to_int_constructor_coverage]
+  | .pair _ => [``VastitasOracle.MidIR.pair_from_core, ``VastitasOracle.MidIR.pair_constructor_coverage]
+  | .project .. => [``VastitasOracle.MidIR.pair_projections, ``VastitasOracle.MidIR.projection_constructor_coverage]
+
+private def literal : List Name := [``VastitasOracle.MidIR.literal_constructor_coverage]
+
+private def comparison : List Name :=
+  [``VastitasOracle.MidIR.selected_binary, ``VastitasOracle.MidIR.binary_signature_selected,
+   ``VastitasOracle.MidIR.binary_constructor_coverage]
+
+private def physical (c : StorageEffects.Callee) : List Name :=
+  [match c with
+   | .allocate => ``VastitasOracle.StorageProgram.allocate_operands
+   | .drop => ``VastitasOracle.StorageProgram.drop_operands
+   | .fill => ``VastitasOracle.StorageProgram.fill_operands
+   | .store => ``VastitasOracle.StorageProgram.store_operands
+   | .expect => ``VastitasOracle.StorageProgram.expect_operands
+   | .copy => ``VastitasOracle.StorageProgram.copy_operands
+   | .gemm => ``VastitasOracle.StorageProgram.gemm_representation
+   | .pack3 => ``VastitasOracle.StorageProgram.pack3_operands
+   | .regroup3 => ``VastitasOracle.StorageProgram.regroup3_operands
+   | .diagonalScale => ``VastitasOracle.StorageProgram.diagonal_scale_operands
+   | .diagonalAdjoint => ``VastitasOracle.StorageProgram.diagonal_adjoint_operands
+   | .diagonalPair => ``VastitasOracle.StorageProgram.diagonal_pair_operands,
+   ``VastitasOracle.StorageProgram.correspondence]
+
+/-- A nominal operation keeps the exact checked slice of its receipt, and each
+numerical slice of an accepted plan has its certified origin. -/
+private def nominal : List Name :=
+  [``VastitasKernel.MidIR.StorageNominal.ofOrigin_code, ``VastitasOracle.NumericalCoverage.coverage,
+   ``VastitasOracle.NumericalCoverage.full_slice]
+
+/-- The evidence of every registered tag, in registry order. -/
+def evidence : List (String × List Name) :=
+  [("unit.const.v1", [``VastitasOracle.MidIR.unit_from_core] ++ literal),
+   ("bool.const.v1", literal), ("nat.const.v1", literal), ("int.const.v1", literal)] ++
+  Registry.exactOps.map (fun op => (op.name ++ ".v1", exact op)) ++
+  [("finite.tag.v1", [``VastitasOracle.MidIR.finite_tag_constructor_coverage,
+      ``VastitasOracle.MidIR.finite_tag_missing_rejected, ``VastitasOracle.MidIR.execute_denote_with]),
+   ("finite.ordinal.v1", [``VastitasOracle.MidIR.execute_denote_with]),
+   ("finite.lookup.tag.v1", [``VastitasOracle.MidIR.lookup_from_core,
+      ``VastitasOracle.MidIR.finite_lookup_constructor_coverage, ``VastitasOracle.MidIR.finite_lookup_wrong_sort]),
+   ("finite.lookup.ordinal.v1", [``VastitasOracle.MidIR.lookup_from_core, ``VastitasOracle.MidIR.execute_denote_with]),
+   ("bool.and.v1", [``VastitasOracle.MidIR.boolAnd_from_core, ``VastitasOracle.MidIR.binary_constructor_coverage]),
+   ("bool.or.v1", [``VastitasOracle.MidIR.boolOr_from_core, ``VastitasOracle.MidIR.binary_constructor_coverage]),
+   ("bool.not.v1", [``VastitasOracle.MidIR.boolNot_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage])] ++
+  Registry.comparisons.map (fun k => (k.tag, comparison)) ++
+  [("static.call.v1", [``VastitasOracle.MidIR.static_call_constructor_coverage, ``VastitasOracle.MidIR.runWith_call,
+      ``VastitasOracle.MidIR.static_call_wrong_target]),
+   ("storage.statement.v1", [``VastitasOracle.StorageProgram.correspondence,
+      ``VastitasOracle.StorageProgram.block_transfers, ``VastitasOracle.NumericalCoverage.coverage]),
+   ("indexed.primitive.v1", [``VastitasOracle.IndexedEvaluation.primitive,
+      ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.MidIR.execute_denote_with]),
+   ("reverse.pullback.v1", [``VastitasOracle.SmoothReverseCompiled.EntryWellFormed.saved_pullback,
+      ``VastitasOracle.MidIR.execute_denote_with]),
+   ("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
+   ("control.jump.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.execute_run_with]),
+   ("control.branch.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.runWith_callBranch]),
+   ("control.invoke.v1", [``VastitasOracle.StorageProgram.block_transfers, ``VastitasOracle.StorageProgram.acquired_run]),
+   ("control.fail.v1", [``VastitasOracle.StorageProgram.stop_on_failure, ``VastitasOracle.StorageProgram.selected_cleanup])] ++
+  StorageEffects.Callee.all.map (fun c => ((Registry.calleeEntry c).tag, physical c)) ++
+  Registry.meanings.map (fun e => (e.tag, nominal))
+
+theorem evidence_tags : evidence.map Prod.fst = Registry.all.map Registry.Entry.tag := by decide
+
+theorem evidence_nonempty : evidence.all (fun e => !e.2.isEmpty) = true := by decide
+
+end VastitasOracle.MidIRRegistry

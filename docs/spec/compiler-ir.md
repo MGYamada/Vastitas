@@ -14,7 +14,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Operator spelling preserves family identity](#compiler-ir.operators) | Planned, Proved (oracle), Tested, Proved (oracle) |
 | [Every constructor has an explicit disposition](#compiler-ir.coverage) | Planned, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [One phase-indexed typed MidIR](#compiler-ir.midir) | Tested, Tested, Tested, Proved (oracle) |
-| [Closed opcodes have independent meanings](#compiler-ir.registry) | Planned, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle) |
+| [Closed opcodes have independent meanings](#compiler-ir.registry) | Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle) |
 | [Semantics are independent of validators](#compiler-ir.semantics) | Planned |
 | [Storage safety comes from checked refinement](#compiler-ir.storage) | Planned, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [One foreign Lean runtime preserves exact arithmetic](#compiler-ir.runtime) | Planned |
@@ -603,12 +603,20 @@ Claims:
 Each admitted opcode has a stable versioned tag, legal phases, operand and result types, nominal indices, independent denotation, effect or resource transition, Core origin, Opt-to-Exec obligation and external ABI where applicable. The registry covers the admitted arithmetic, indexed, storage, tensor, numerical and reverse operations. A family name alone grants no admission to another operation. Mathematical algorithm selection remains distinct from physical scheduling and profitability. An unknown opcode, unsupported attribute or unproved transformation must fail closed.
 
 - Example: A tensor operation with a plausible shape but an unregistered dual or basis combination is rejected.
-- Not executed: The closed registry and its source-to-opcode evidence are pending.
+- Not executed: Registry-checked admission of the pending coverage rows, including this tensor example, is pending.
 
 Claims:
 
-- `opcodes`: [Planned](../specifications.md#planned)
-  - Issue: [#751](https://github.com/MGYamada/Vastitas/issues/751)
+- `opcodes`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - [`VastitasAlgebraTest.MidIRRegistryRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasAlgebraTest/MidIRRegistryRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
+    - `RegistryTests.test_repository_registry_covers_every_construct_and_ledger_opcode` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
+    - `RegistryTests.test_unversioned_duplicate_or_unknown_vocabulary_fails` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
+    - `RegistryTests.test_phases_follow_the_lowering` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
+    - `RegistryTests.test_every_lowered_ledger_opcode_is_registered` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
+    - `RegistryTests.test_runtime_symbols_must_be_defined_by_the_c_runtime` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
+    - `RegistryTests.test_compiled_registry_must_equal_the_reviewed_copy` in [`scripts/test_check_midir_coverage.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_check_midir_coverage.py)
+  - Note: The registry has one entry for each of the 39 opcode tags, 5 terminators, 12 storage calls and 9 nominal storage operations. Each entry records its versioned tag, family, legal phases, effect, typing rule and lowering to the execution phase. Kernel theorems check every opcode against its entry: its tag, its phase, its typing rule and its phase conversion. The dump reader admits each operation in exactly its registered phases. The boxed emitter calls exactly the registered runtime symbols, and the C runtime defines them and the twelve storage symbols. The oracle names checked theorems for each tag. CI compares the compiled registry with config/midir-registry.json. Every lowered opcode of the coverage ledger is registered. The registry grants no admission, and the pending coverage rows remain.
 - `boolean-logic`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.MidIR`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/MidIR.lean): `VastitasOracle.MidIR.boolNot_from_core`, `VastitasOracle.MidIR.boolOr_from_core`, `VastitasOracle.MidIR.execute_denote_with`

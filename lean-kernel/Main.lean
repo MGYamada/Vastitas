@@ -5,6 +5,7 @@ import VastitasKernel.WireScan
 import VastitasKernel.BuildIdentity
 import VastitasKernel.MidIR.Dump
 import VastitasKernel.MidIR.Registry
+import VastitasKernel.LLVM.Census
 
 open VastitasKernel
 
@@ -81,9 +82,14 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
         -- coverage fixtures, with no more authority than the dumps.
         let tags := (MidIR.Registry.moduleTags opt ++ MidIR.Registry.moduleTags exe).mergeSort
           (fun a b => decide (a ≤ b)) |>.eraseDups
+        -- The kernel constructors of the checked input (`LLVM.Census`), an
+        -- observation of the same kind.
+        let some origins := LLVM.Census.census output MidIR.Dump.maxBytes
+          | return failureJson {code := "E_LIMIT", message :=
+              s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
         return acknowledge <| (successJson none).setObjVal! "midir"
           (Lean.Json.mkObj [("optimization", optimization), ("execution", execution),
-            ("tags", Lean.toJson tags)])
+            ("tags", Lean.toJson tags), ("origins", Lean.toJson origins)])
     | .emit =>
       match ResourceSource.Wire.emit json with
       | .error diagnostic => return failureJson diagnostic

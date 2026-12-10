@@ -159,4 +159,39 @@ def carried : List (Name × Name × Name) :=
   carriedBy ``StorageNominal.Meaning.tree ``tree_step_carried
     [``StorageNominal.TreeStep.prepare, ``StorageNominal.TreeStep.regroup, ``StorageNominal.TreeStep.contraction]
 
+/-- The declarations of the checked storage path: the resource source, its
+lowered functions, the checked statements and actions, the numerical, tensor
+and realization values and the coverage origins. `StorageProgram.correspondence`
+holds for every storage program that the LLVM preview accepts: its
+optimization-phase effects are exactly the checked statements of the entry. A
+constructor of one of these declarations is admitted with the
+`storage.statement.v1` opcode and that theorem once it occurs in the census
+(`LLVM.Census`) of an accepted fixture; the coverage test checks the census. -/
+def storageDeclarations : List Name := [
+  ``VastitasKernel.ResourceSource.Action, ``VastitasKernel.ResourceSource.BindingKind,
+  ``VastitasKernel.ResourceSource.Coefficient, ``VastitasKernel.ResourceSource.NumericalOperation,
+  ``VastitasKernel.ResourceSource.Parameter, ``VastitasKernel.ResourceSource.Statement,
+  ``VastitasKernel.Storage.Access, ``VastitasKernel.Storage.Action, ``VastitasKernel.Storage.Coefficient,
+  ``VastitasKernel.Storage.Functions.Parameter, ``VastitasKernel.Storage.Functions.ResultType,
+  ``VastitasKernel.Storage.Functions.ReturnedPayload, ``VastitasKernel.Storage.Functions.Statement,
+  ``VastitasKernel.Storage.GemmMode, ``VastitasKernel.Storage.Literal,
+  ``VastitasKernel.Storage.Native.Instruction, ``VastitasKernel.Storage.Numerical.Evaluation,
+  ``VastitasKernel.Storage.Numerical.Gram, ``VastitasKernel.Storage.Numerical.Input,
+  ``VastitasKernel.Storage.Numerical.MapOrigin, ``VastitasKernel.Storage.Numerical.Operation,
+  ``VastitasKernel.Storage.Numerical.PackageOperation, ``VastitasKernel.Storage.Numerical.Precision,
+  ``VastitasKernel.Storage.Numerical.SpaceOrigin, ``VastitasKernel.Storage.Numerical.Transform,
+  ``VastitasKernel.Storage.Numerical.Value, ``VastitasKernel.Storage.Numerical.VectorOrigin,
+  ``VastitasKernel.Storage.NumericalCoverage.Family, ``VastitasKernel.Storage.NumericalCoverage.Origin,
+  ``VastitasKernel.Storage.NumericalPolicy, ``VastitasKernel.Storage.Realization.Operation,
+  ``VastitasKernel.Storage.Realization.Representation, ``VastitasKernel.Storage.ResolvedCoefficient,
+  ``VastitasKernel.Storage.Scalar, ``VastitasKernel.Storage.Source, ``VastitasKernel.Storage.Statement,
+  ``VastitasKernel.Storage.Tensor.Operation, ``VastitasKernel.Storage.TensorNetwork.Role,
+  ``VastitasKernel.Storage.TensorTree.PlanStep, ``VastitasKernel.Storage.TensorTree.Producer,
+  ``VastitasKernel.Storage.TensorTree.StepOperation, ``VastitasKernel.Storage.ValueFlow.Condition,
+  ``VastitasKernel.Storage.ValueFlow.Statement]
+
+/-- The opcode of the optimization-phase storage effects. The coverage guard
+checks that the registry lists it with the correspondence theorem. -/
+def storageOpcode : String := (Opcode.storage [] [] : Opcode .optimization).tag
+
 end VastitasOracle.MidIRRegistry

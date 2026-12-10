@@ -50,6 +50,11 @@ LITERAL_THEOREM = "VastitasOracle.MidIR.literal_constructor_coverage"
 FINITE_TAG_THEOREM = "VastitasOracle.MidIR.finite_tag_constructor_coverage"
 LOOKUP_THEOREM = "VastitasOracle.MidIR.finite_lookup_constructor_coverage"
 STATIC_CALL_THEOREM = "VastitasOracle.MidIR.static_call_constructor_coverage"
+# A constructor of the checked storage path is admitted with the opcode of the
+# storage effects and the whole-program correspondence of every accepted storage
+# program, once the census of an accepted fixture shows it (tests/midir_coverage.rs).
+STORAGE_OPCODE = "midir.storage.statement.v1"
+STORAGE_THEOREM = "VastitasOracle.StorageProgram.correspondence"
 STATIC_CALL_ORIGIN = "VastitasKernel.Indexed.Core.Term.call"
 CONVERSION_ORIGIN = "VastitasKernel.Indexed.Core.Term.natToInt"
 CONVERSION_THEOREM = "VastitasOracle.MidIR.nat_to_int_constructor_coverage"
@@ -602,6 +607,10 @@ def admitted_mapping(origin, opcode, evidence):
         if opcode is not None or origin not in STRUCTURAL_THEOREMS or evidence != [STRUCTURAL_THEOREMS[origin]]:
             raise CoverageError(f"structural lowering requires its checked binding theorem and no opcode: {origin}")
         return
+    if opcode == STORAGE_OPCODE:
+        if evidence != [STORAGE_THEOREM]:
+            raise CoverageError(f"a storage constructor cites the storage correspondence: {origin}")
+        return
     if isinstance(opcode, list):
         if origin not in EXACT_MAPPINGS or opcode != EXACT_MAPPINGS[origin][1]:
             raise CoverageError(f"unknown opcode alternatives for {origin}")
@@ -688,6 +697,7 @@ def validate_registry(registry, ledger, root=ROOT):
             or len({item["declaration"] for item in closure}) != len(closure)):
         raise CoverageError("invalid registry closure")
     closing = {item["declaration"]: item["theorem"] for item in closure}
+    storage_evidence = next((e["evidence"] for e in entries if e["tag"] == STORAGE_OPCODE.removeprefix("midir.")), [])
     declarations = {ctor["id"]: decl["id"] for decl in ledger["schema"]["declarations"] for ctor in decl.get("constructors", [])}
     for item in ledger["coverage"]:
         if item["disposition"] == "admitted" and item["opcode"] is not None:
@@ -695,6 +705,8 @@ def validate_registry(registry, ledger, root=ROOT):
             unknown = [op for op in opcodes if not isinstance(op, str) or op.removeprefix("midir.") not in tags]
             if unknown:
                 raise CoverageError(f"ledger opcode is not registered: {item['origin']}: {unknown}")
+            if item["opcode"] == STORAGE_OPCODE and STORAGE_THEOREM not in storage_evidence:
+                raise CoverageError(f"the registry does not list the storage correspondence: {item['origin']}")
         if item["disposition"] == "registry":
             theorem = closing.get(declarations.get(item["origin"]))
             if theorem is None or item["evidence"] != [theorem]:
@@ -713,7 +725,7 @@ def validate_registry(registry, ledger, root=ROOT):
 
 def check_registry(registry, report):
     """The compiled Lean registry, its evidence and its symbols must equal the reviewed copy."""
-    if not isinstance(report, dict) or set(report) != {"carried", "closure", "lowerings", "registry", "runtime_symbols", "storage_symbols"}:
+    if not isinstance(report, dict) or set(report) != {"carried", "closure", "lowerings", "registry", "runtime_symbols", "storage", "storage_symbols"}:
         raise CoverageError("invalid compiled registry report")
     for field in ("closure", "runtime_symbols", "storage_symbols"):
         if report[field] != registry[field]:
@@ -727,8 +739,12 @@ def check_registry(registry, report):
         raise CoverageError("compiled registry entries differ: " + ", ".join(changed))
 
 
-def check_lowerings(ledger, rows):
-    """Resolve every local mapping against the proved registry in the built Oracle."""
+def check_lowerings(ledger, rows, storage=None):
+    """Resolve every local mapping against the proved registry in the built Oracle.
+
+    `storage` is the compiled storage path: its declarations, opcode and
+    correspondence theorem. An admitted constructor of one of those
+    declarations without its own compiled row takes that opcode and theorem."""
     expected = {}
     for row in rows:
         if (set(row) != {"origin", "opcode", "theorem"} or not isinstance(row["origin"], str)
@@ -748,6 +764,18 @@ def check_lowerings(ledger, rows):
         elif opcode is not None:
             raise CoverageError("invalid compiled lowering row")
         expected[origin] = (opcode, [row["theorem"]])
+    if storage is not None:
+        if (not isinstance(storage, dict) or set(storage) != {"declarations", "opcode", "theorem"}
+                or not isinstance(storage["declarations"], list)
+                or not all(isinstance(name, str) for name in storage["declarations"])
+                or not isinstance(storage["opcode"], str) or not MODULE.fullmatch(storage["opcode"])
+                or not isinstance(storage["theorem"], str)):
+            raise CoverageError("invalid compiled storage path")
+        owner = {ctor["id"]: decl["id"] for decl in ledger["schema"]["declarations"] for ctor in decl.get("constructors", [])}
+        census = set(storage["declarations"])
+        for r in ledger["coverage"]:
+            if r["disposition"] == "admitted" and r["origin"] not in expected and owner.get(r["origin"]) in census:
+                expected[r["origin"]] = ("midir." + storage["opcode"], [storage["theorem"]])
     # Every admitted mapping is the compiled one. A compiled mapping that no row
     # admits yet stays pending; it is never carried, registered or rejected.
     recorded = {r["origin"]: (r["opcode"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] == "admitted"}
@@ -812,7 +840,7 @@ def main():
                            "--run", "scripts/export_midir_lowerings.lean"]
                 report = json.loads(subprocess.check_output(command, cwd=root, text=True), object_pairs_hook=unique_json)
                 check_registry(registry, report)
-                check_lowerings(ledger, report["lowerings"])
+                check_lowerings(ledger, report["lowerings"], report["storage"])
                 check_carriers(ledger, report["carried"])
             print(json.dumps({"status": "covered", "compiler_admission": False,
                               "schema_sha256": digest(actual), "dispositions": counts,

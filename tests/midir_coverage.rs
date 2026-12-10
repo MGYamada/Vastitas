@@ -4,7 +4,9 @@
 //! actually lower to those opcodes. Each fixture is an LLVM preview source or
 //! an accepting package of the conformance corpus. The `midir-dump` action
 //! reports the registry tags of both phases of the module; together the
-//! fixtures of a row must use every opcode the row names.
+//! fixtures of a row must use every opcode the row names. It also reports the
+//! constructor census of the checked input (`LLVM.Census`): a row admitted
+//! through the storage effects must occur in the census of one of its fixtures.
 mod common;
 use common::{CURRENT_PROTOCOL, Scratch, captured_wire, kernel_with_args, manifest_command, root};
 use serde_json::Value;
@@ -12,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const TRIPLE: &str = "aarch64-apple-darwin";
 const LAYOUT: &str = "e-m:o-i64:64-n32:64-S128";
+const STORAGE_OPCODE: &str = "midir.storage.statement.v1";
 
 fn json(path: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(root().join(path)).unwrap()).unwrap()
@@ -37,22 +40,38 @@ fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> Value 
     captured_wire(manifest_command("check", &manifest), CURRENT_PROTOCOL)
 }
 
-/// The registry tags that the dumped modules of a fixture use.
-fn fixture_tags(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> BTreeSet<String> {
+/// A sorted, unique list of strings that the dump reports.
+fn sorted_names(response: &Value, field: &str, fixture: &str) -> BTreeSet<String> {
+    let names: Vec<String> = response["midir"][field]
+        .as_array()
+        .unwrap_or_else(|| panic!("{fixture}: no {field}"))
+        .iter()
+        .map(|name| name.as_str().unwrap().to_owned())
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(names, sorted, "{fixture}: {field} are sorted and unique");
+    names.into_iter().collect()
+}
+
+/// The registry tags that the dumped modules of a fixture use, and the
+/// constructor census of its checked input.
+fn fixture_dump(
+    fixture: &str,
+    corpus: &BTreeMap<String, toml::Table>,
+) -> (BTreeSet<String>, BTreeSet<String>) {
     let wire = fixture_wire(fixture, corpus);
     let response = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
     assert_eq!(response["ok"], true, "{fixture}: {response}");
-    let tags: Vec<String> = response["midir"]["tags"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{fixture}: no tags"))
-        .iter()
-        .map(|tag| tag.as_str().unwrap().to_owned())
-        .collect();
-    let mut sorted = tags.clone();
-    sorted.sort();
-    sorted.dedup();
-    assert_eq!(tags, sorted, "{fixture}: tags are sorted and unique");
-    tags.into_iter().collect()
+    (
+        sorted_names(&response, "tags", fixture),
+        sorted_names(&response, "origins", fixture),
+    )
+}
+
+fn fixture_tags(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> BTreeSet<String> {
+    fixture_dump(fixture, corpus).0
 }
 
 #[test]
@@ -84,25 +103,33 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
         .filter(|row| row["disposition"] == "admitted")
         .collect();
     assert!(!admitted.is_empty());
-    let mut dumped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut dumped: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
     for row in &admitted {
         let origin = row["origin"].as_str().unwrap();
         let fixtures = row["fixtures"].as_array().unwrap();
         assert!(!fixtures.is_empty(), "{origin}: no fixture");
         let mut used = BTreeSet::new();
+        let mut census = BTreeSet::new();
         for fixture in fixtures {
             let fixture = fixture.as_str().unwrap();
             if !dumped.contains_key(fixture) {
-                let tags = fixture_tags(fixture, &corpus);
+                let (tags, origins) = fixture_dump(fixture, &corpus);
                 for tag in &tags {
                     assert!(
                         registered.contains(tag.as_str()),
                         "{fixture}: unregistered tag {tag}"
                     );
                 }
-                dumped.insert(fixture.to_owned(), tags);
+                dumped.insert(fixture.to_owned(), (tags, origins));
             }
-            used.extend(dumped[fixture].iter().cloned());
+            used.extend(dumped[fixture].0.iter().cloned());
+            census.extend(dumped[fixture].1.iter().cloned());
+        }
+        if row["opcode"] == STORAGE_OPCODE {
+            assert!(
+                census.contains(origin),
+                "{origin}: absent from the census of its fixtures"
+            );
         }
         let opcodes: Vec<&str> = match &row["opcode"] {
             Value::Null => Vec::new(),
@@ -142,4 +169,50 @@ fn the_dump_reports_the_tags_of_both_phases() {
     ] {
         assert!(lookup.contains(tag), "{tag}: {lookup:?}");
     }
+}
+
+#[test]
+fn the_census_reports_the_constructors_of_the_checked_input() {
+    let corpus: toml::Table =
+        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
+            .unwrap();
+    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| {
+            let case = case.as_table().unwrap().clone();
+            (case["id"].as_str().unwrap().to_owned(), case)
+        })
+        .collect();
+    // A storage program reports its source actions, the checked actions and
+    // statements of its entry and its value flow; a numerical one also its
+    // coverage origins, which have no derived `Repr`.
+    let (tags, payloads) = fixture_dump("package.storage.payloads", &corpus);
+    assert!(tags.contains("storage.statement.v1"), "{tags:?}");
+    for name in [
+        "VastitasKernel.ResourceSource.Action.fill",
+        "VastitasKernel.ResourceSource.Statement.action",
+        "VastitasKernel.Storage.Action.fill",
+        "VastitasKernel.Storage.Statement.action",
+        "VastitasKernel.Storage.ValueFlow.Statement.value",
+    ] {
+        assert!(payloads.contains(name), "{name}: {payloads:?}");
+    }
+    assert!(!payloads.contains("VastitasKernel.Storage.Action.gemm"));
+    let (_, numerical) = fixture_dump("package.numerical.numerical", &corpus);
+    for name in [
+        "VastitasKernel.Storage.Action.gemm",
+        "VastitasKernel.Storage.NumericalCoverage.Origin.product",
+    ] {
+        assert!(numerical.contains(name), "{name}: {numerical:?}");
+    }
+    // A pure program reports only the constructors of its source.
+    let (_, pure) = fixture_dump("llvm/fixtures/NaturalArithmetic.vast", &corpus);
+    assert!(pure.iter().all(|name| name.starts_with("VastitasKernel.")));
+    assert!(
+        !pure
+            .iter()
+            .any(|name| name.starts_with("VastitasKernel.Storage."))
+    );
 }

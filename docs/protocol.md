@@ -57,6 +57,21 @@ module must pass the validation of its kind again and equal the printed
 module (`E_INTERNAL_DUMP` otherwise). A dump carries no acceptance authority.
 No emitter reads one, and a dump is no request of the wire protocol.
 
+The `midir` object also holds two sorted lists of strings for the coverage
+fixtures, `tags` and `origins`:
+- `tags` holds the registry tags of the operations, terminators, storage
+  calls and nominal storage operations of both phases.
+- `origins` holds the census of the checked input: the fully qualified kernel
+  constructors that occur in it. For a storage program, the census reads its
+  source, its lowered resource functions, the checked statements and value
+  flow of its entry, the numerical and tensor values of its final context,
+  its numerical coverage origins and the nominal operations of its module.
+  For a pure program, it reads the source.
+
+A constructor that the checker discards before the end of its check appears in
+no census. A census of more than 64 MiB of printed values is an error
+(`E_LIMIT`). Neither list carries acceptance authority.
+
 The wire has one **schema epoch**, protocol 10: the one version that the
 driver writes and the kernel accepts. The kernel holds it in
 `currentProtocol` of `lean-kernel/VastitasKernel/Protocol.lean`. The driver's

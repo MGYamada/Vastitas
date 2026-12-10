@@ -1,0 +1,346 @@
+import VastitasKernel.MidIR.StorageNominal
+import VastitasKernel.MidIR.IR
+
+set_option autoImplicit false
+
+/-! The closed version-1 MidIR registry (#751).
+
+Every opcode, terminator, physical storage call and nominal storage operation
+has exactly one entry, keyed by a stable versioned tag. An entry fixes the
+family, the legal phases, the effect, the typing rule and the lowering from
+the optimization to the execution phase. The theorems below check each entry
+against the definitions of `Opcode`, `Terminator`, `StorageEffects.Callee` and
+`StorageNominal.Meaning`, so the registry cannot drift from the IR: a new
+constructor has no entry until its tag is registered, and a tag that names no
+constructor is not reachable from any operation.
+
+The denotation of each entry is `Evaluation.denote` for pure operations, the
+storage checker's plan and the nominal law of its meanings for storage
+statements, and the linked Lean runtime for indexed primitives. The oracle
+module `VastitasOracle.MidIRRegistry` names the checked theorems for each tag.
+A registry entry grants no admission: only the checked lowering of an accepted
+request produces MidIR, and only the emitters decide which operations the LLVM
+preview prints. -/
+namespace VastitasKernel.MidIR.Registry
+
+/-- The operator families of #751. -/
+inductive Family where
+  | pure | control | memory | tensor | numerical | reverse | indexed
+  deriving DecidableEq, Repr
+
+def Family.name : Family → String
+  | .pure => "pure" | .control => "control" | .memory => "memory" | .tensor => "tensor"
+  | .numerical => "numerical" | .reverse => "reverse" | .indexed => "indexed"
+
+/-- How an entry produces its slot or continues the block. -/
+inductive Effect where
+  /-- A value of the result type; no state changes. -/
+  | value
+  /-- One storage effect at its place in the effect order. Its slot holds Unit. -/
+  | ordered
+  /-- The end of a block: a return, a jump, a branch, a storage call or the first-error exit. -/
+  | transfer
+  deriving DecidableEq, Repr
+
+def Effect.name : Effect → String
+  | .value => "value" | .ordered => "ordered" | .transfer => "transfer"
+
+/-- The typing rule of an entry. -/
+inductive Signature where
+  /-- These operand types and this result type. -/
+  | fixed (operands : List Ty) (result : Ty)
+  /-- No operand; the declared finite carrier of the payload. -/
+  | carrier
+  /-- The input carriers of the lookup site; its output carrier. -/
+  | lookup
+  /-- Two operands of the compared type; a Boolean. -/
+  | comparison
+  /-- The parameters and result of the static call target. -/
+  | target
+  /-- The operands and result of a declared primitive of the module. -/
+  | declared
+  /-- Edge arguments match the parameters of their target blocks. -/
+  | edges
+  /-- The fixed word signature of a storage call at the C boundary. -/
+  | words
+  /-- The nominal operands of the receipt that the storage checker certified. -/
+  | receipt
+  deriving DecidableEq, Repr
+
+def Signature.name : Signature → String
+  | .fixed .. => "fixed" | .carrier => "carrier" | .lookup => "lookup"
+  | .comparison => "comparison" | .target => "target" | .declared => "declared"
+  | .edges => "edges" | .words => "words" | .receipt => "receipt"
+
+/-- How the execution phase realizes an optimization-phase entry. -/
+inductive Lowering where
+  /-- The same entry in both phases. -/
+  | same
+  /-- A declared tag becomes its ordinal: the execution entry has this tag. -/
+  | resolve (tag : String)
+  /-- Only the checked translation of the whole storage plan realizes it, as
+  `invoke` terminators naming storage calls. -/
+  | plan
+  /-- The execution form of a `resolve` entry or of the storage translation. -/
+  | image
+  deriving DecidableEq, Repr
+
+def Lowering.name : Lowering → String
+  | .same => "same" | .resolve _ => "resolve" | .plan => "plan" | .image => "image"
+
+structure Entry where
+  tag : String
+  family : Family
+  phases : List Phase
+  effect : Effect
+  signature : Signature
+  lowering : Lowering
+  deriving DecidableEq
+
+def both (tag : String) (family : Family) (signature : Signature) : Entry :=
+  ⟨tag, family, [.optimization, .execution], .value, signature, .same⟩
+
+/-- Every exact operation, in registry order. -/
+def exactOps : List ExactOp :=
+  [.nat .add, .nat .sub, .nat .mul, .nat .div, .int .add, .int .sub, .int .mul, .int .div,
+   .natIntDiv, .intNatDiv, .neg, .natToInt, .pair .nat, .pair .int,
+   .project .nat true, .project .nat false, .project .int true, .project .int false]
+
+def comparisons : List Comparison := [.eq, .ne, .lt, .le, .gt, .ge]
+
+theorem exactOps_complete (op : ExactOp) : op ∈ exactOps := by
+  cases op with
+  | nat a | int a => cases a <;> decide
+  | pair e => cases e <;> decide
+  | project e b => cases e <;> cases b <;> decide
+  | _ => decide
+
+theorem comparisons_complete (k : Comparison) : k ∈ comparisons := by cases k <;> decide
+
+/-- The opcode entries. -/
+def opcodes : List Entry :=
+  [both "unit.const.v1" .pure (.fixed [] .unit),
+   both "bool.const.v1" .pure (.fixed [] .bool),
+   both "nat.const.v1" .pure (.fixed [] .nat),
+   both "int.const.v1" .pure (.fixed [] .int)] ++
+  exactOps.map (fun op => both (op.name ++ ".v1") .pure (.fixed op.operands op.result)) ++
+  [⟨"finite.tag.v1", .pure, [.optimization], .value, .carrier, .resolve "finite.ordinal.v1"⟩,
+   ⟨"finite.ordinal.v1", .pure, [.execution], .value, .carrier, .image⟩,
+   ⟨"finite.lookup.tag.v1", .pure, [.optimization], .value, .lookup, .resolve "finite.lookup.ordinal.v1"⟩,
+   ⟨"finite.lookup.ordinal.v1", .pure, [.execution], .value, .lookup, .image⟩,
+   both "bool.and.v1" .pure (.fixed [.bool, .bool] .bool),
+   both "bool.or.v1" .pure (.fixed [.bool, .bool] .bool),
+   both "bool.not.v1" .pure (.fixed [.bool] .bool)] ++
+  comparisons.map (fun k => both k.tag .pure .comparison) ++
+  [both "static.call.v1" .pure .target,
+   ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩,
+   both "indexed.primitive.v1" .indexed .declared,
+   both "reverse.pullback.v1" .reverse .target]
+
+/-- The entry of each opcode. Its tag is the opcode's tag. -/
+def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
+  | .unit => both "unit.const.v1" .pure (.fixed [] .unit)
+  | .boolean _ => both "bool.const.v1" .pure (.fixed [] .bool)
+  | .natural _ => both "nat.const.v1" .pure (.fixed [] .nat)
+  | .integer _ => both "int.const.v1" .pure (.fixed [] .int)
+  | .exactOp op => both (op.name ++ ".v1") .pure (.fixed op.operands op.result)
+  | .finiteTag .. => ⟨"finite.tag.v1", .pure, [.optimization], .value, .carrier, .resolve "finite.ordinal.v1"⟩
+  | .finiteOrdinal .. => ⟨"finite.ordinal.v1", .pure, [.execution], .value, .carrier, .image⟩
+  | .lookupTag _ => ⟨"finite.lookup.tag.v1", .pure, [.optimization], .value, .lookup, .resolve "finite.lookup.ordinal.v1"⟩
+  | .lookupOrdinal _ => ⟨"finite.lookup.ordinal.v1", .pure, [.execution], .value, .lookup, .image⟩
+  | .boolAnd => both "bool.and.v1" .pure (.fixed [.bool, .bool] .bool)
+  | .boolOr => both "bool.or.v1" .pure (.fixed [.bool, .bool] .bool)
+  | .boolNot => both "bool.not.v1" .pure (.fixed [.bool] .bool)
+  | .compare k _ => both k.tag .pure .comparison
+  | .call _ => both "static.call.v1" .pure .target
+  | .storage .. => ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩
+  | .primitive .. => both "indexed.primitive.v1" .indexed .declared
+  | .pullback .. => both "reverse.pullback.v1" .reverse .target
+
+/-- Does an opcode satisfy a typing rule? -/
+def Signature.admits {p : Phase} : Signature → Opcode p → Bool
+  | .fixed operands result, op => op.operands == operands && op.result == result
+  | .carrier, op => op.operands.isEmpty && (match op.result with | .finite _ => true | _ => false)
+  | .lookup, op => match op with
+    | .lookupTag s | .lookupOrdinal s => op.operands == s.inputs.map Ty.finite && op.result == .finite s.output
+    | _ => false
+  | .comparison, op => match op with
+    | .compare _ t => op.operands == [t, t] && op.result == .bool
+    | _ => false
+  | .target, op => match op with
+    | .call t | .pullback _ t => op.operands == t.params && op.result == t.result
+    | _ => false
+  | .declared, op => match op with
+    | .primitive _ operands result => op.operands == operands && op.result == result
+    | _ => false
+  | .edges, _ | .words, _ | .receipt, _ => false
+
+namespace Opcode
+variable {p : Phase}
+
+theorem entry_tag (op : Opcode p) : op.entry.tag = op.tag := by
+  cases op <;> rfl
+
+theorem entry_registered (op : Opcode p) : op.entry ∈ opcodes := by
+  cases op with
+  | exactOp op =>
+    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_map_of_mem (exactOps_complete op)))))
+  | compare k t =>
+    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (comparisons_complete k)))
+  | _ => simp [Opcode.entry, opcodes, both]
+
+theorem entry_phase (op : Opcode p) : p ∈ op.entry.phases := by
+  cases op <;> simp [Opcode.entry, both] <;> cases p <;> simp
+
+theorem entry_signature (op : Opcode p) : op.entry.signature.admits op = true := by
+  cases op <;> simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result]
+
+/-- Phase conversion follows the lowering of the entry: the same tag, or the
+registered execution tag of a resolved declaration. A storage statement has
+no per-operation execution form. -/
+theorem execute_lowering {env : Indexed.Environment} {op : Opcode .optimization} {out : Opcode .execution}
+    (h : op.execute env = some out) :
+    match op.entry.lowering with
+    | .same => out.tag = op.tag
+    | .resolve tag => out.tag = tag
+    | .plan | .image => False := by
+  cases op with
+  | finiteTag c t =>
+    simp only [Opcode.execute] at h
+    cases hc : Indexed.FiniteSort.tags env c with
+    | none => simp [hc] at h
+    | some tags =>
+      by_cases ht : tags[tags.idxOf t]? = some t
+      · simp [hc, ht] at h; subst out; rfl
+      · simp [hc, ht] at h
+  | storage s m => simp [Opcode.execute] at h
+  | _ => simp [Opcode.execute] at h <;> (subst out; rfl)
+
+theorem plan_unexecuted {env : Indexed.Environment} (op : Opcode .optimization)
+    (h : op.entry.lowering = .plan) : op.execute env = none := by
+  cases op <;> simp_all [Opcode.entry, both, Opcode.execute]
+
+end Opcode
+
+theorem opcode_tags_unique : (opcodes.map Entry.tag).Nodup := by decide
+
+/-- Find the unique entry of a tag. -/
+def find (tag : String) : Option Entry := opcodes.find? (·.tag == tag)
+
+/-! Terminators. `invoke` and `fail` occur only in the execution phase, where
+the checked translation of a storage plan produces them; `validFunction`
+rejects them in the optimization phase. -/
+
+def terminatorEntry : Terminator → Entry
+  | .ret .. => ⟨"control.ret.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
+  | .jump _ => ⟨"control.jump.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
+  | .branch .. => ⟨"control.branch.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
+  | .invoke .. => ⟨"control.invoke.v1", .control, [.execution], .transfer, .words, .image⟩
+  | .fail _ => ⟨"control.fail.v1", .control, [.execution], .transfer, .edges, .image⟩
+
+def terminators : List Entry :=
+  [⟨"control.ret.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩,
+   ⟨"control.jump.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩,
+   ⟨"control.branch.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩,
+   ⟨"control.invoke.v1", .control, [.execution], .transfer, .words, .image⟩,
+   ⟨"control.fail.v1", .control, [.execution], .transfer, .edges, .image⟩]
+
+theorem terminator_registered (t : Terminator) : terminatorEntry t ∈ terminators := by
+  cases t <;> simp [terminatorEntry, terminators]
+
+/-! Physical storage calls. Each is one `invoke` of the fixed synchronous C ABI;
+its words are checked by `Callee.signature` and `Operand.accepts`. -/
+
+def calleeFamily : StorageEffects.Callee → Family
+  | .gemm | .diagonalScale | .diagonalAdjoint | .diagonalPair => .numerical
+  | .pack3 | .regroup3 => .tensor
+  | .allocate | .drop | .fill | .store | .expect | .copy => .memory
+
+def calleeEntry (c : StorageEffects.Callee) : Entry :=
+  ⟨"storage." ++ c.name ++ ".v1", calleeFamily c, [.execution], .ordered, .words, .image⟩
+
+/-- The C symbol of a storage call. -/
+def calleeSymbol (c : StorageEffects.Callee) : String := "vq_storage_" ++ c.name
+
+def callees : List Entry := StorageEffects.Callee.all.map calleeEntry
+
+theorem callee_registered (c : StorageEffects.Callee) : calleeEntry c ∈ callees := by
+  cases c <;> simp [callees, StorageEffects.Callee.all]
+
+/-! Nominal storage operations: the mathematical operation that a numerical
+instruction slice keeps in the optimization phase. -/
+
+def meaningEntry : StorageNominal.Meaning → Entry
+  | .product .. => ⟨"nominal.product.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩
+  | .network .. => ⟨"nominal.network.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩
+  | .evaluation .. => ⟨"nominal.evaluation.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩
+  | .contraction .. => ⟨"nominal.contraction.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩
+  | .cached .. => ⟨"nominal.cached.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩
+  | .tree .. => ⟨"nominal.tree.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩
+  | .adjoint .. => ⟨"nominal.adjoint.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩
+  | .pairing .. => ⟨"nominal.pairing.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩
+  | .run .. => ⟨"nominal.run.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩
+
+def meanings : List Entry :=
+  [⟨"nominal.product.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.network.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.evaluation.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.contraction.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.cached.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.tree.v1", .tensor, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.adjoint.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.pairing.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩,
+   ⟨"nominal.run.v1", .numerical, [.optimization], .ordered, .receipt, .plan⟩]
+
+theorem meaning_registered (m : StorageNominal.Meaning) : meaningEntry m ∈ meanings := by
+  cases m <;> simp [meaningEntry, meanings]
+
+/-- The whole registry, in order: opcodes, terminators, storage calls and
+nominal storage operations. -/
+def all : List Entry := opcodes ++ terminators ++ callees ++ meanings
+
+theorem tags_unique : (all.map Entry.tag).Nodup := by decide
+
+/-! The external symbols at the LLVM boundary. Exact Nat/Int constants,
+arithmetic, pairs and Nat/Int comparisons call the boxed runtime; storage
+calls call the storage runtime. Other execution opcodes have no external
+symbol: LLVM instructions, tables, phi nodes and direct calls realize them
+where an emitter admits them, and the emitters reject the rest. -/
+
+def Comparison.short : Comparison → String
+  | .eq => "eq" | .ne => "ne" | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
+
+def runtimeSymbol : Opcode .execution → Option String
+  | .natural _ => some "vastitas_nat_decimal_v1"
+  | .integer _ => some "vastitas_int_decimal_v1"
+  | .exactOp op => some ("vastitas_" ++ op.name ++ "_v1")
+  | .compare k .nat => some ("vastitas_nat_" ++ Comparison.short k ++ "_v1")
+  | .compare k .int => some ("vastitas_int_" ++ Comparison.short k ++ "_v1")
+  | _ => none
+
+/-- Every boxed runtime symbol of the registry, in order. -/
+def runtimeSymbols : List String :=
+  ["vastitas_nat_decimal_v1", "vastitas_int_decimal_v1"] ++
+  exactOps.map (fun op => "vastitas_" ++ op.name ++ "_v1") ++
+  comparisons.map (fun k => "vastitas_nat_" ++ Comparison.short k ++ "_v1") ++
+  comparisons.map (fun k => "vastitas_int_" ++ Comparison.short k ++ "_v1")
+
+theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runtimeSymbol op = some s) :
+    s ∈ runtimeSymbols := by
+  cases op with
+  | natural _ | integer _ => cases h; simp [runtimeSymbols]
+  | exactOp op =>
+    cases h
+    simp only [runtimeSymbols, List.mem_append, List.mem_map]
+    exact Or.inl (Or.inl (Or.inr ⟨op, exactOps_complete op, rfl⟩))
+  | compare k t =>
+    cases t <;> simp only [runtimeSymbol, reduceCtorEq, Option.some.injEq] at h <;> subst s <;>
+      simp only [runtimeSymbols, List.mem_append, List.mem_map]
+    · exact Or.inl (Or.inr ⟨k, comparisons_complete k, rfl⟩)
+    · exact Or.inr ⟨k, comparisons_complete k, rfl⟩
+  | _ => simp [runtimeSymbol] at h
+
+theorem runtimeSymbols_unique : runtimeSymbols.Nodup := by decide
+
+end VastitasKernel.MidIR.Registry

@@ -401,5 +401,106 @@ class RepositoryTests(unittest.TestCase):
             entry["planned_opcode"].reverse()
 
 
+class RegistryTests(unittest.TestCase):
+    """The closed registry of #751: one versioned entry per construct, with checked evidence."""
+
+    def setUp(self):
+        self.registry = json.loads((guard.ROOT / guard.REGISTRY).read_text())
+        self.ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
+
+    def check(self, registry=None, ledger=None):
+        return guard.validate_registry(registry or self.registry, ledger or self.ledger)
+
+    def entry(self, registry, tag):
+        return next(e for e in registry["entries"] if e["tag"] == tag)
+
+    def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
+        self.assertEqual(self.check(), 65)
+        tags = {e["tag"] for e in self.registry["entries"]}
+        self.assertTrue({"nat_add.v1", "int_nat_div.v1", "exact.ge.v1", "finite.tag.v1", "finite.ordinal.v1",
+                         "storage.statement.v1", "indexed.primitive.v1", "reverse.pullback.v1",
+                         "control.invoke.v1", "storage.gemm.v1", "nominal.tree.v1"} <= tags)
+        self.assertEqual(len(self.registry["runtime_symbols"]), 32)
+        self.assertEqual(len(self.registry["storage_symbols"]), 12)
+
+    def test_unversioned_duplicate_or_unknown_vocabulary_fails(self):
+        mutations = [
+            ("tag", "nat_add"), ("tag", "int_add.v1"), ("tag", "Nat_add.v1"), ("family", "arithmetic"),
+            ("effect", "io"), ("phases", []), ("phases", ["execution", "optimization"]), ("phases", ["fast"]),
+            ("signature", {"rule": "fixed"}), ("signature", {"rule": "anything"}),
+            ("lowering", {"rule": "same", "target": "nat_add.v1"}), ("evidence", []),
+            ("evidence", ["sorry"]), ("evidence", ["VastitasOracle.MidIR.a", "VastitasOracle.MidIR.a"]),
+        ]
+        for field, value in mutations:
+            registry = copy.deepcopy(self.registry)
+            self.entry(registry, "nat_add.v1")[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(guard.CoverageError):
+                self.check(registry)
+        registry = copy.deepcopy(self.registry)
+        self.entry(registry, "nat_add.v1").pop("evidence")
+        with self.assertRaisesRegex(guard.CoverageError, "incomplete"):
+            self.check(registry)
+        for key, value in [("scope", "admitted opcodes"), ("schema_version", 2)]:
+            with self.subTest(key=key), self.assertRaises(guard.CoverageError):
+                self.check({**self.registry, key: value})
+
+    def test_phases_follow_the_lowering(self):
+        cases = [
+            ("finite.tag.v1", "lowering", {"rule": "resolve", "target": "nat_add.v1"}),
+            ("finite.tag.v1", "lowering", {"rule": "resolve", "target": "finite.lookup.tag.v1"}),
+            ("finite.tag.v1", "phases", ["optimization", "execution"]),
+            ("storage.statement.v1", "phases", ["optimization", "execution"]),
+            ("control.invoke.v1", "phases", ["optimization", "execution"]),
+            ("nat_add.v1", "phases", ["execution"]),
+        ]
+        for tag, field, value in cases:
+            registry = copy.deepcopy(self.registry)
+            self.entry(registry, tag)[field] = value
+            with self.subTest(tag=tag, field=field), self.assertRaises(guard.CoverageError):
+                self.check(registry)
+
+    def test_every_lowered_ledger_opcode_is_registered(self):
+        for origin, opcode in [("VastitasKernel.Storage.Native.Instruction.allocate", "midir.storage.allocate"),
+                               ("VastitasKernel.Indexed.Core.Term.natToInt", "midir.nat_to_int.v2")]:
+            ledger = copy.deepcopy(self.ledger)
+            next(r for r in ledger["coverage"] if r["origin"] == origin)["planned_opcode"] = opcode
+            with self.subTest(origin=origin), self.assertRaisesRegex(guard.CoverageError, "not registered"):
+                self.check(ledger=ledger)
+        registry = copy.deepcopy(self.registry)
+        registry["entries"] = [e for e in registry["entries"] if e["tag"] != "int_neg.v1"]
+        with self.assertRaisesRegex(guard.CoverageError, "not registered"):
+            self.check(registry)
+
+    def test_runtime_symbols_must_be_defined_by_the_c_runtime(self):
+        for field, extra in [("runtime_symbols", "vastitas_nat_pow_v1"), ("storage_symbols", "vq_storage_free")]:
+            registry = copy.deepcopy(self.registry)
+            registry[field].append(extra)
+            with self.subTest(field=field), self.assertRaisesRegex(guard.CoverageError, "does not define"):
+                self.check(registry)
+            registry[field] = registry[field][:-1] + [registry[field][0]]
+            with self.subTest(field=field, duplicate=True), self.assertRaises(guard.CoverageError):
+                self.check(registry)
+
+    def test_compiled_registry_must_equal_the_reviewed_copy(self):
+        report = {"lowerings": [], "registry": copy.deepcopy(self.registry["entries"]),
+                  "runtime_symbols": list(self.registry["runtime_symbols"]),
+                  "storage_symbols": list(self.registry["storage_symbols"])}
+        guard.check_registry(self.registry, report)
+        changes = [
+            lambda r: r["registry"].pop(),
+            lambda r: r["registry"].reverse(),
+            lambda r: r["registry"][0]["evidence"].append("VastitasOracle.MidIR.extra"),
+            lambda r: r["registry"][5].update(family="numerical"),
+            lambda r: r["runtime_symbols"].pop(),
+            lambda r: r["storage_symbols"].reverse(),
+            lambda r: r.pop("lowerings"),
+        ]
+        for index, change in enumerate(changes):
+            forged = copy.deepcopy(report)
+            change(forged)
+            with self.subTest(change=index), self.assertRaises(guard.CoverageError):
+                guard.check_registry(self.registry, forged)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@ import VastitasKernel.LLVM.Census
 open VastitasKernel
 
 private inductive Action where
-  | check | emit | revision
+  | check | emit | revision | census
   | llvm (header : LLVM.TargetHeader) (requireExecutable proofInput : Bool)
   | midir (header : LLVM.TargetHeader)
 
@@ -18,6 +18,7 @@ private def action : List String → Except Diagnostic Action
   | [] | ["check"] => .ok .check
   | ["emit"] => .ok .emit
   | ["function-revision"] => .ok .revision
+  | ["census"] => .ok .census
   | [mode, triple, layout] => do
     unless mode == "llvm-check" || mode == "llvm-build" || mode == "llvm-proof-input" || mode == "midir-dump" do
       throw {code := "E_ARGUMENT", message := "unknown kernel action"}
@@ -28,7 +29,7 @@ private def action : List String → Except Diagnostic Action
     if mode == "midir-dump" then return .midir ⟨t,l⟩
     return .llvm ⟨t,l⟩ (mode == "llvm-build") (mode == "llvm-proof-input")
   | _ => .error {code := "E_ARGUMENT", message :=
-      "usage: vastitas-kernel [check|emit|function-revision] or [llvm-check|llvm-build|llvm-proof-input|midir-dump] TRIPLE LAYOUT"}
+      "usage: vastitas-kernel [check|emit|function-revision|census] or [llvm-check|llvm-build|llvm-proof-input|midir-dump] TRIPLE LAYOUT"}
 
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then
@@ -90,6 +91,17 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
         return acknowledge <| (successJson none).setObjVal! "midir"
           (Lean.Json.mkObj [("optimization", optimization), ("execution", execution),
             ("tags", Lean.toJson tags), ("origins", Lean.toJson origins)])
+    | .census =>
+      -- The constructors of a checked input whatever the LLVM preview
+      -- decides (`LLVM.Census.checked`): an observation for the rejected
+      -- rows of the coverage ledger, with no acceptance authority.
+      match LLVM.Census.checked json MidIR.Dump.maxBytes with
+      | .error d => return failureJson d
+      | .ok none => return failureJson {code := "E_LIMIT", message :=
+          s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
+      | .ok (some origins) =>
+        return acknowledge <| (successJson none).setObjVal! "census"
+          (Lean.Json.mkObj [("origins", Lean.toJson origins)])
     | .emit =>
       match ResourceSource.Wire.emit json with
       | .error diagnostic => return failureJson diagnostic

@@ -8923,33 +8923,45 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeBasis",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.runtimeBasis",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeMap",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.runtimeMap",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeSpace",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.runtimeSpace",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.space",
@@ -8967,13 +8979,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.value",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.value",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.vector",
@@ -8991,133 +9007,185 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.allocate",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.allocate",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.borrow",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.borrow",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.drop",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.drop",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.expect",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.expect",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.fill",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.fill",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.move",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.move",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "llvm/refused/RuntimeMove.vast"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.release",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeAction.release",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeExtent.literal",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeExtent.literal",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "llvm/refused/RuntimeMove.vast"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeExtent.slot",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeExtent.slot",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.basis",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeNumerical.basis",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.gemm",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeNumerical.gemm",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.map",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeNumerical.map",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.space",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.RuntimeNumerical.space",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.action",
@@ -9163,13 +9231,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.branchValue",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.branchValue",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.resource-values"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.call",
@@ -9187,13 +9259,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.callValue",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.callValue",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.resource-values"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.network",
@@ -9239,23 +9315,31 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtime",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.runtime",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtimeNumerical",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.runtimeNumerical",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.tensor",
@@ -9287,13 +9371,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.value",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.value",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Access.read",
@@ -9847,33 +9935,45 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeBasis",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.runtimeBasis",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeMap",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.runtimeMap",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeSpace",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.runtimeSpace",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.space",
@@ -9891,13 +9991,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.value",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.value",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.vector",
@@ -10037,13 +10141,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.callValue",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.callValue",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.resource-values"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.network",
@@ -10075,23 +10183,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtime",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.runtime",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtimeNumerical",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.runtimeNumerical",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.tensor",
@@ -10123,13 +10239,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.value",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.value",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.GemmMode.accumulate",
@@ -11969,283 +12089,395 @@
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.allocate",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.allocate",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.borrow",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.borrow",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.drop",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.drop",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.expect",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.expect",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.fill",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.fill",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.gemm",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.gemm",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.move",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.move",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "llvm/refused/RuntimeMove.vast"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.release",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Action.release",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Event.action",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Event.action",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Event.guard",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Event.guard",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Extent.literal",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Extent.literal",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "llvm/refused/RuntimeMove.vast"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Extent.slot",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Extent.slot",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.basis",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Functions.Input.basis",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.map",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Functions.Input.map",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.space",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Functions.Input.space",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.bound",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Guard.bound",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.cell",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Guard.cell",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.equal",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Guard.equal",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.layout",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Guard.layout",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Initialization.none",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Initialization.none",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Initialization.record",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Initialization.record",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.basis",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Operation.basis",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.gemm",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Operation.gemm",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.map",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Operation.map",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.space",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Operation.space",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.basis",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Value.basis",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.map",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Value.map",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.space",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.Shapes.Numerical.Value.space",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.Source.loan",
@@ -12557,13 +12789,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Condition.slot",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.ValueFlow.Condition.slot",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.resource-values"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.action",
@@ -12595,13 +12831,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.runtime",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Storage.ValueFlow.Statement.runtime",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1015",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.storage.runtime-shapes"
+      ],
+      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.value",

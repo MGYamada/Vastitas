@@ -207,6 +207,20 @@ fn the_census_reports_the_constructors_of_the_checked_input() {
     ] {
         assert!(numerical.contains(name), "{name}: {numerical:?}");
     }
+    // The receipts contribute the plain data beside their proofs: the steps
+    // of a contraction tree, named by hand, and the families of coverage
+    // origins; a diagonal pairing contributes the statements it replays.
+    let (_, tree) = fixture_dump("package.tensor.contraction-tree", &corpus);
+    for name in [
+        "VastitasKernel.Storage.TensorTree.StepOperation.contraction",
+        "VastitasKernel.Storage.TensorTree.Producer.join",
+        "VastitasKernel.Storage.NumericalCoverage.Family.tree",
+    ] {
+        assert!(tree.contains(name), "{name}: {tree:?}");
+    }
+    let (_, pairing) = fixture_dump("llvm/fixtures/DiagonalPairing.vast", &corpus);
+    assert!(pairing.contains("VastitasKernel.Storage.Action.diagonalScale"));
+    assert!(!pairing.contains("VastitasKernel.Storage.Native.Instruction.diagonalScale"));
     // Text of the input is data: a package directory named after a
     // constructor reaches the checked source only inside a string literal,
     // which the census skips.

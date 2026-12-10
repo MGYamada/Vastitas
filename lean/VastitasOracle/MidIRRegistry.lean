@@ -128,6 +128,11 @@ theorem pure_type_carried (type : VastitasKernel.Indexed.Core.PureType) :
 theorem finite_type_carried (sort : VastitasKernel.Indexed.FiniteSort) :
     Ty.ofCore (.finite sort) = some (.finite sort) := rfl
 
+/-- The type lowering keeps every application of an indexed family, with its
+family and indices, as the same MidIR indexed type. -/
+theorem indexed_type_carried (application : VastitasKernel.Indexed.Application) :
+    Ty.ofCore (.indexed application) = some (.indexed application) := rfl
+
 /-- A tree of one step is lawful exactly when the step is, and its slice is
 that step's one action. -/
 theorem tree_step_carried (step : StorageNominal.TreeStep) :
@@ -149,7 +154,8 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.Indexed.Core.PureType.bool, ``VastitasKernel.Indexed.Core.PureType.unit,
      ``VastitasKernel.Indexed.Core.PureType.pair] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
-   (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried)] ++
+   (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
+   (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried)] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.finiteTag ``VastitasOracle.MidIR.finite_tag_constructor_coverage
     [``VastitasKernel.Indexed.FiniteSort.carrier, ``VastitasKernel.Indexed.FiniteSort.hom] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.pair ``VastitasOracle.MidIR.pair_constructor_coverage

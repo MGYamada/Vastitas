@@ -8,7 +8,9 @@
 //! constructor census of the checked input (`LLVM.Census`): a row admitted
 //! through the storage effects must occur in the census of one of its fixtures.
 //! A rejected row names programs that check, that the preview refuses, and
-//! whose census, which the `census` action reports, contains it.
+//! whose census, which the `census` action reports, contains it. No census
+//! contains an unreachable row: neither a checked input nor a MidIR module can
+//! hold one.
 mod common;
 use common::{CURRENT_PROTOCOL, Scratch, captured_wire, kernel_with_args, manifest_command, root};
 use serde_json::Value;
@@ -44,6 +46,17 @@ fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> Value 
     assert_eq!(case["expect"].as_str(), Some("accept"), "{fixture}");
     let manifest = root().join("examples").join(case["path"].as_str().unwrap());
     captured_wire(manifest_command("check", &manifest), CURRENT_PROTOCOL)
+}
+
+/// The constructors of the unreachable rows of the ledger.
+fn unreachable(ledger: &Value) -> BTreeSet<String> {
+    ledger["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["disposition"] == "unreachable")
+        .map(|row| row["origin"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 /// A sorted, unique list of strings that the dump reports.
@@ -151,6 +164,15 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
             );
         }
     }
+    let hidden = unreachable(&ledger);
+    assert!(!hidden.is_empty());
+    for (fixture, (_, census)) in &dumped {
+        assert!(
+            census.is_disjoint(&hidden),
+            "{fixture}: unreachable rows in its census: {:?}",
+            census.intersection(&hidden).collect::<Vec<_>>()
+        );
+    }
 }
 
 const REFUSAL_TEST: &str =
@@ -215,6 +237,12 @@ fn rejected_rows_occur_in_programs_the_preview_refuses() {
             }
             census.extend(refused[fixture].iter().cloned());
         }
+        let hidden = unreachable(&ledger);
+        assert!(
+            census.is_disjoint(&hidden),
+            "{origin}: unreachable rows in a census: {:?}",
+            census.intersection(&hidden).collect::<Vec<_>>()
+        );
         assert!(
             census.contains(origin),
             "{origin}: absent from the census of its refused programs"

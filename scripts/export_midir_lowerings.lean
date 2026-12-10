@@ -8,9 +8,10 @@ import VastitasOracle.BranchCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.StorageProgram
 import VastitasOracle.MidIRRegistry
+import VastitasOracle.MidIRHeld
 import Lean.Data.Json
 
-open Lean VastitasKernel.Indexed VastitasKernel.MidIR
+open Lean Meta VastitasKernel.Indexed VastitasKernel.MidIR
 
 -- Each exported origin/opcode pair is associated with its checked local theorem.
 example := @VastitasOracle.MidIR.literal_constructor_coverage
@@ -55,6 +56,72 @@ private def binaryOperators : List (Name × VastitasKernel.BinaryOp) := [
   (``VastitasKernel.BinaryOp.gt, .gt), (``VastitasKernel.BinaryOp.ge, .ge),
   (``VastitasKernel.BinaryOp.and, .and), (``VastitasKernel.BinaryOp.or, .or)]
 
+
+/-- A type-valued definition: an abbreviation or a type family. -/
+private def returnsSort : Expr → Bool
+  | .forallE _ _ body _ => returnsSort body
+  | .sort _ => true
+  | _ => false
+
+/-- The inductive types, structures and type-valued definitions that the data
+fields of the constructors of the roots name, transitively. A proof field
+holds no data and is skipped; a definition of data occurs in a type only as an
+index or inside a proposition. A type-valued definition stands for the types
+of its body. The closure over-approximates: a name inside a type family's
+argument or a subtype's predicate counts. -/
+private partial def typeClosure (roots : List Name) : MetaM NameSet := do
+  let env ← getEnv
+  let mut seen : NameSet := {}
+  let mut todo := roots
+  for root in roots do
+    unless (env.find? root).any (fun
+        | .inductInfo _ => true
+        | .defnInfo d => returnsSort d.type
+        | _ => false) do
+      throwError "the root {root} of a type closure is not a type"
+  while !todo.isEmpty do
+    let name := todo.head!
+    todo := todo.tail!
+    if seen.contains name then continue
+    match env.find? name with
+    | some (.inductInfo info) =>
+      seen := seen.insert name
+      for ctor in info.ctors do
+        let some c := env.find? ctor | throwError "missing constructor {ctor}"
+        let named ← forallTelescopeReducing c.type fun args _ => do
+          let mut out : Array Name := #[]
+          for a in args do
+            let type ← inferType a
+            unless ← isProp type do out := out ++ type.getUsedConstants
+          return out
+        for n in named do
+          if (env.find? n).any (fun c => c matches .inductInfo _ | .defnInfo _) then todo := n :: todo
+    | some (.defnInfo d) =>
+      if returnsSort d.type then
+        seen := seen.insert name
+        for n in d.value.getUsedConstants do
+          if (env.find? n).any (fun c => c matches .inductInfo _ | .defnInfo _) then todo := n :: todo
+    | _ => pure ()
+  return seen
+
+/-- The kernel declarations of a closure, sorted. -/
+private def kernelNames (s : NameSet) : List String :=
+  ((s.toList.filter (`VastitasKernel).isPrefixOf).map Name.toString).mergeSort
+
+open Elab Term in
+/-- Each holder of `MidIRHeld.holders` with the closure of the type it holds. -/
+elab "held_closures%" : term => do
+  let rows ← VastitasOracle.MidIRHeld.holders.mapM fun (holder, type, proof) => do
+    return (holder.toString, type.toString, proof.toString, kernelNames (← typeClosure [type]))
+  return toExpr rows
+
+open Elab Term in
+/-- The closure of `MidIRHeld.roots`. -/
+elab "reachable_closure%" : term => do
+  return toExpr (kernelNames (← typeClosure VastitasOracle.MidIRHeld.roots))
+
+private def heldClosures : List (String × String × String × List String) := held_closures%
+private def reachable : List String := reachable_closure%
 
 private def phaseName : Phase → String
   | .optimization => "optimization" | .execution => "execution"
@@ -113,6 +180,12 @@ def main : IO Unit := do
     ("carried", toJson (VastitasOracle.MidIRRegistry.carried.map fun (origin, carrier, proof) =>
       Json.mkObj [("origin", toJson origin.toString), ("carrier", toJson carrier.toString),
         ("theorem", toJson proof.toString)])),
+    ("held", toJson (heldClosures.map fun (holder, type, proof, declarations) =>
+      Json.mkObj [("holder", toJson holder), ("type", toJson type), ("theorem", toJson proof),
+        ("declarations", toJson declarations)])),
+    ("reachable", Json.mkObj [
+      ("roots", toJson (VastitasOracle.MidIRHeld.roots.map Name.toString)),
+      ("declarations", toJson reachable)]),
     ("storage", Json.mkObj [
       ("declarations", toJson (VastitasOracle.MidIRRegistry.storageDeclarations.map Name.toString)),
       ("opcode", toJson VastitasOracle.MidIRRegistry.storageOpcode),

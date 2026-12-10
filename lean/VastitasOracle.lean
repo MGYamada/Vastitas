@@ -85,6 +85,7 @@ import VastitasOracle.ExactProgram
 import VastitasOracle.FlowCertificate
 import VastitasOracle.MidIRRegression
 import VastitasOracle.MidIRRegistry
+import VastitasOracle.MidIRHeld
 import VastitasOracle.ConversionCoverage
 import VastitasOracle.PairCoverage
 import VastitasOracle.UnaryCoverage

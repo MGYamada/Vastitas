@@ -8221,93 +8221,129 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.allocate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.allocate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.borrow",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.borrow",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.copy",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.copy",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-cells"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.drop",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.drop",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.expect",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.expect",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.fill",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.fill",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.move",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.move",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.release",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.release",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.store",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Action.store",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.transpose",
@@ -8421,303 +8457,423 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Coefficient.literal",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Coefficient.literal",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.gemm-coefficients"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Coefficient.loan",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Coefficient.loan",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.gemm-coefficients"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.adjointInto",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.adjointInto",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.basis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.basis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.borrowOwned",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.borrowOwned",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.conjugateSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.conjugateSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.conjugateVector",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.conjugateVector",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.derivedBasis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.derivedBasis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.dualSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.dualSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.evaluate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.evaluate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.gemm",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.gemm",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.hermitianDiagonal",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.hermitianDiagonal",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.involution",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.involution",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.map",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.map",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.metric",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.metric",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.ownedMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.ownedMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.ownedView",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.ownedView",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.packMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.packMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.space",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.space",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.transform",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.transform",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.unpackMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.unpackMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.NumericalOperation.vector",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.NumericalOperation.vector",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.basis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.basis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.borrowed",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.borrowed",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.conjugateSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.conjugateSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.derivedBasis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.derivedBasis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.dualSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.dualSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.involution",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.involution",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.map",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.map",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.metric",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.metric",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.owned",
@@ -8731,23 +8887,31 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.ownedMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.ownedMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.ownedMapTo",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.ownedMapTo",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeBasis",
@@ -8781,13 +8945,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.space",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.space",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.value",
@@ -8801,13 +8969,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.vector",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Parameter.vector",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.allocate",
@@ -8941,13 +9113,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.action",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.action",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.affineRealization",
@@ -8981,13 +9157,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.call",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.call",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.callValue",
@@ -9001,33 +9181,45 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.network",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.network",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.finite-network"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.numerical",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.numerical",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.realization",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.realization",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtime",
@@ -9051,23 +9243,31 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.tensor",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.tensor",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.tree",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.ResourceSource.Statement.tree",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.value",
@@ -9081,93 +9281,129 @@
     },
     {
       "origin": "VastitasKernel.Storage.Access.read",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Access.read",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Access.readWrite",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Access.readWrite",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Access.write",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Access.write",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.allocate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.allocate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.borrow",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.borrow",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.captureDependency",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.captureDependency",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.cached-tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.copy",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.copy",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.diagonalAdjoint",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.diagonalAdjoint",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.diagonalPair",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.diagonalPair",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.diagonalScale",
@@ -9181,113 +9417,157 @@
     },
     {
       "origin": "VastitasKernel.Storage.Action.drop",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.drop",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.expect",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.expect",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.fill",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.fill",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.forgetDependency",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.forgetDependency",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.cached-tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.gemm",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.gemm",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.move",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.move",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.pack3",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.pack3",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.regroup3",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.regroup3",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.release",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.release",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.requireDependency",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.requireDependency",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.cached-tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.store",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Action.store",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Action.transpose",
@@ -9301,23 +9581,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Coefficient.literal",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Coefficient.literal",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.gemm-coefficients"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Coefficient.loan",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Coefficient.loan",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.gemm-coefficients"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.ErrorPlace.header",
@@ -9381,83 +9669,115 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.basis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.basis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.borrowed",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.borrowed",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.conjugateSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.conjugateSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.derivedBasis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.derivedBasis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.dualSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.dualSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.involution",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.involution",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.map",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.map",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.metric",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.metric",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.owned",
@@ -9471,23 +9791,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.ownedMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.ownedMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.ownedMapTo",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.ownedMapTo",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeBasis",
@@ -9521,13 +9849,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.space",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.space",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.value",
@@ -9541,13 +9873,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.vector",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Parameter.vector",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.ResultType.owned",
@@ -9561,23 +9897,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.ResultType.ownedMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.ResultType.ownedMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.ResultType.ownedMapTo",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.ResultType.ownedMapTo",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.ReturnedPayload.map",
@@ -9611,13 +9955,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.action",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.action",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.branch",
@@ -9631,13 +9979,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.call",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.call",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.callValue",
@@ -9651,23 +10003,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.network",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.network",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.finite-network"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.numerical",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.numerical",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtime",
@@ -9691,23 +10051,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.tensor",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.tensor",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.tree",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.Statement.tree",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.value",
@@ -9721,23 +10089,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.GemmMode.accumulate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.GemmMode.accumulate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.gemm-coefficients"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.GemmMode.overwrite",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.GemmMode.overwrite",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Initialization.intersection",
@@ -9861,13 +10237,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Literal.complexF64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Literal.complexF64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Literal.f32",
@@ -9881,13 +10261,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Literal.f64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Literal.f64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Native.Instruction.allocate",
@@ -10095,43 +10479,59 @@
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Evaluation.dual",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Evaluation.dual",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Evaluation.hermitian",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Evaluation.hermitian",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Gram.diagonal",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Gram.diagonal",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Gram.identity",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Gram.identity",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Gram.scaledIdentity",
@@ -10275,13 +10675,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.MapOrigin.direct",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.MapOrigin.direct",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.MapOrigin.dual",
@@ -10295,223 +10699,311 @@
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.MapOrigin.reborrow",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.MapOrigin.reborrow",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.adjointInto",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.adjointInto",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.basis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.basis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.borrowOwned",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.borrowOwned",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.conjugateSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.conjugateSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.conjugateVector",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.conjugateVector",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.derivedBasis",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.derivedBasis",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.dualSpace",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.dualSpace",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.evaluate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.evaluate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.gemm",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.gemm",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.hermitianDiagonal",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.hermitianDiagonal",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.involution",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.involution",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.map",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.map",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.metric",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.metric",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.ownedMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.ownedMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.ownedView",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.ownedView",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.packMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.packMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.realization",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.realization",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.space",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.space",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.transform",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.transform",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.unpackMap",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.unpackMap",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Operation.vector",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Operation.vector",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.PackageOperation.open",
@@ -10555,73 +11047,101 @@
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Precision.binary64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Precision.binary64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.SpaceOrigin.conjugate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.SpaceOrigin.conjugate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.SpaceOrigin.dual",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.SpaceOrigin.dual",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.SpaceOrigin.primal",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.SpaceOrigin.primal",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Transform.adjoint",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Transform.adjoint",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Transform.conjugate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Transform.conjugate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Transform.dual",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.Transform.dual",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.Value.basis",
@@ -10705,33 +11225,45 @@
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.VectorOrigin.conjugate",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.VectorOrigin.conjugate",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.VectorOrigin.direct",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.VectorOrigin.direct",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Numerical.VectorOrigin.reborrow",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Numerical.VectorOrigin.reborrow",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Family.adjoint",
@@ -10825,103 +11357,143 @@
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.adjoint",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.adjoint",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.cached",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.cached",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.tensor.cached-tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.evaluation",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.evaluation",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.network",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.network",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.tensor.finite-network"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.pairing",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.pairing",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.numerical.diagonal-metrics"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.product",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.product",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.numerical.linear-transforms"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.realizationRun",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.realizationRun",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.tensor",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.tensor",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.tensor.tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalCoverage.Origin.tree",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalCoverage.Origin.tree",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Storage receipt family or positional origin. MidIR must retain the original checked schedule and emitted instruction association."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.NumericalPolicy.nativeFast",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.NumericalPolicy.nativeFast",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Realization.ChartBase.exactComplex",
@@ -10975,43 +11547,59 @@
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Operation.interpret",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Realization.Operation.interpret",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Operation.point",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Realization.Operation.point",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Operation.realize",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Realization.Operation.realize",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Operation.run",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Realization.Operation.run",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Representation.complex32",
@@ -11025,13 +11613,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Representation.complex64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Realization.Representation.complex64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-complex-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Representation.real32",
@@ -11045,13 +11637,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Realization.Representation.real64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Realization.Representation.real64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Realization metadata and operations require preservation of the checked chart, representation, graph, loans and exact copy schedule in MidIR."
+      "fixtures": [
+        "package.float-identity"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.ResolvedCoefficient.default",
@@ -11095,13 +11691,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Scalar.complexF64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Scalar.complexF64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Scalar.f32",
@@ -11115,13 +11715,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Scalar.f64",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Scalar.f64",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.generative-owned-map"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.allocate",
@@ -11405,33 +12009,45 @@
     },
     {
       "origin": "VastitasKernel.Storage.Source.loan",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Source.loan",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Source.owner",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Source.owner",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Statement.action",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Statement.action",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Statement.branch",
@@ -11445,123 +12061,171 @@
     },
     {
       "origin": "VastitasKernel.Storage.Tensor.Operation.cachedContract3",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Tensor.Operation.cachedContract3",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.cached-tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Tensor.Operation.cachedPack",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Tensor.Operation.cachedPack",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.cached-tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Tensor.Operation.contract3",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Tensor.Operation.contract3",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Tensor.Operation.pack",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Tensor.Operation.pack",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.tensor-packing"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Tensor.Operation.view",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.Tensor.Operation.view",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorNetwork.Role.input",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorNetwork.Role.input",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.finite-network"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorNetwork.Role.output",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorNetwork.Role.output",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.finite-network"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorTree.PlanStep.action",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorTree.PlanStep.action",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorTree.PlanStep.join",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorTree.PlanStep.join",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorTree.PlanStep.rebind",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorTree.PlanStep.rebind",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorTree.PlanStep.regroup",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorTree.PlanStep.regroup",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorTree.PlanStep.view",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.TensorTree.PlanStep.view",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.tensor.contraction-tree"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.TensorTree.Producer.join",
@@ -11635,13 +12299,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.action",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.ValueFlow.Statement.action",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.branch",
@@ -11665,13 +12333,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.value",
-      "disposition": "pending",
+      "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.Storage.ValueFlow.Statement.value",
-      "evidence": [],
+      "opcode": "midir.storage.statement.v1",
+      "evidence": [
+        "VastitasOracle.StorageProgram.correspondence"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.numerical.vector-evaluation"
+      ],
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Term.binary",

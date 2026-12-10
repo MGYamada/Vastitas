@@ -227,6 +227,32 @@ class CoverageTests(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(guard.CoverageError):
                 self.check({**ledger, "coverage": [{**row, **fields}, *ledger["coverage"][1:]]})
 
+    def test_storage_constructors_take_the_compiled_storage_path(self):
+        ledger = copy.deepcopy(self.ledger)
+        row = ledger["coverage"][0]
+        row.update(disposition="admitted", opcode=guard.STORAGE_OPCODE, evidence=[guard.STORAGE_THEOREM],
+                   fixtures=["package.demo"])
+        self.assertEqual(self.check(ledger)["admitted"], 1)
+        self.assertEqual(row["origin"], "Example.Term.call")
+        storage = {"declarations": ["Example.Term"], "opcode": "storage.statement.v1", "theorem": guard.STORAGE_THEOREM}
+        guard.check_lowerings(ledger, [], storage)
+        # Only a constructor of a compiled storage declaration takes the storage
+        # path, with its compiled opcode and theorem; a constructor's own
+        # compiled row takes precedence.
+        compiled = {"origin": row["origin"], "opcode": "unit.const.v1", "theorem": guard.LITERAL_THEOREM}
+        for rows, path in [([], None), ([], {**storage, "declarations": ["Example.Ty"]}),
+                           ([], {**storage, "theorem": guard.LITERAL_THEOREM}),
+                           ([], {**storage, "opcode": "storage.gemm.v1"}), ([compiled], storage)]:
+            with self.subTest(path=path, rows=rows), self.assertRaisesRegex(guard.CoverageError, "compiled lowering differs"):
+                guard.check_lowerings(ledger, rows, path)
+        for invalid in [[], {**storage, "extra": 1}, {**storage, "declarations": "Example.Term"}, {**storage, "opcode": "*"}]:
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(guard.CoverageError, "invalid compiled storage path"):
+                guard.check_lowerings(ledger, [], invalid)
+        for fields in [{"evidence": [guard.LITERAL_THEOREM]}, {"evidence": []},
+                       {"evidence": [guard.STORAGE_THEOREM, guard.LITERAL_THEOREM]}]:
+            with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, "storage correspondence"):
+                self.check({**ledger, "coverage": [{**row, **fields}, *ledger["coverage"][1:]]})
+
     def test_no_json_only_admission_or_wildcard_opcode(self):
         for fields in [{"disposition": "admitted"}, {"disposition": "admitted", "fixtures": ["package.demo"]},
                        {"disposition": "unknown"}, {"disposition": "lowered"},
@@ -552,6 +578,16 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(len(self.registry["runtime_symbols"]), 32)
         self.assertEqual(len(self.registry["storage_symbols"]), 12)
 
+    def test_storage_rows_need_the_registered_storage_correspondence(self):
+        admitted = [row for row in self.ledger["coverage"] if row["opcode"] == guard.STORAGE_OPCODE]
+        self.assertGreaterEqual(len(admitted), 168)
+        self.assertTrue(all(row["disposition"] == "admitted" and row["evidence"] == [guard.STORAGE_THEOREM]
+                            for row in admitted))
+        registry = copy.deepcopy(self.registry)
+        self.entry(registry, "storage.statement.v1")["evidence"].remove(guard.STORAGE_THEOREM)
+        with self.assertRaisesRegex(guard.CoverageError, "does not list the storage correspondence"):
+            self.check(registry)
+
     def test_unversioned_duplicate_or_unknown_vocabulary_fails(self):
         mutations = [
             ("tag", "nat_add"), ("tag", "int_add.v1"), ("tag", "Nat_add.v1"), ("family", "arithmetic"),
@@ -620,7 +656,7 @@ class RegistryTests(unittest.TestCase):
                 self.check(registry)
 
     def test_compiled_registry_must_equal_the_reviewed_copy(self):
-        report = {"lowerings": [], "carried": [], "registry": copy.deepcopy(self.registry["entries"]),
+        report = {"lowerings": [], "carried": [], "storage": {}, "registry": copy.deepcopy(self.registry["entries"]),
                   "closure": copy.deepcopy(self.registry["closure"]),
                   "runtime_symbols": list(self.registry["runtime_symbols"]),
                   "storage_symbols": list(self.registry["storage_symbols"])}

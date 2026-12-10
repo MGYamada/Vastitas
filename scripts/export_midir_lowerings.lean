@@ -113,5 +113,9 @@ def main : IO Unit := do
     ("carried", toJson (VastitasOracle.MidIRRegistry.carried.map fun (origin, carrier, proof) =>
       Json.mkObj [("origin", toJson origin.toString), ("carrier", toJson carrier.toString),
         ("theorem", toJson proof.toString)])),
+    ("storage", Json.mkObj [
+      ("declarations", toJson (VastitasOracle.MidIRRegistry.storageDeclarations.map Name.toString)),
+      ("opcode", toJson VastitasOracle.MidIRRegistry.storageOpcode),
+      ("theorem", toJson (``VastitasOracle.StorageProgram.correspondence).toString)]),
     ("runtime_symbols", toJson Registry.runtimeSymbols),
     ("storage_symbols", toJson (StorageEffects.Callee.all.map Registry.calleeSymbol))]).compress

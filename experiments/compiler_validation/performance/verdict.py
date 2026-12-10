@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[3]
 BUDGETS = ROOT / "config" / "performance-budgets.toml"
 ROWS = ("functions", "category", "scalar-indexed", "tensor", "numerical", "resources", "edition-verification")
 PHASES = ("check", "fast", "official")
+HOSTS = ["linux-x86_64", "macos-arm64"]
+ABSOLUTE_SECONDS = 120
 VERDICTS = ("pass", "inconclusive", "fail", "recorded")
 
 
@@ -39,9 +41,8 @@ def validate(budgets):
     keys = {"schema", "release", "hosts", "interval", "bootstrap", "seed", "minimum_pairs", "bulk", "tiny", "row"}
     if not isinstance(budgets, dict) or set(budgets) != keys or budgets["schema"] != 1 or budgets["release"] != "0.1.0":
         raise BudgetError("unsupported budget table")
-    hosts = budgets["hosts"]
-    if not isinstance(hosts, list) or not hosts or len(set(hosts)) != len(hosts) or not all(isinstance(h, str) and h for h in hosts):
-        raise BudgetError("the table names each host once")
+    if budgets["hosts"] != HOSTS:
+        raise BudgetError("the table names both CI hosts, Linux x86-64 and macOS arm64")
     if budgets["interval"] != 0.95 or budgets["bootstrap"] != 5000 or type(budgets["seed"]) is not int:
         raise BudgetError("the interval is a seeded 95% bootstrap of 5000 resamples")
     if type(budgets["minimum_pairs"]) is not int or budgets["minimum_pairs"] < 12:
@@ -59,8 +60,10 @@ def validate(budgets):
         if row == {"budget": "bulk"}:
             continue
         if (row.get("budget") != "absolute" or set(row) != {"budget", "seconds"} or not isinstance(row["seconds"], dict)
-                or tuple(row["seconds"]) != PHASES or not all(positive(v) for v in row["seconds"].values())):
-            raise BudgetError(f"{name}: a row has the bulk budget or absolute seconds for check, fast and official")
+                or tuple(row["seconds"]) != PHASES
+                or not all(positive(v) and v <= ABSOLUTE_SECONDS for v in row["seconds"].values())):
+            raise BudgetError(f"{name}: a row has the bulk budget or at most {ABSOLUTE_SECONDS} seconds"
+                              " for each of check, fast and official")
     if rows["edition-verification"].get("budget") != "absolute" or any(
             rows[name] != {"budget": "bulk"} for name in ROWS if name != "edition-verification"):
         raise BudgetError("only edition verification has absolute budgets")

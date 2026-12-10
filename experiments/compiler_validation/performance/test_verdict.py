@@ -30,10 +30,15 @@ class BudgetTableTests(unittest.TestCase):
             lambda b: b.update(interval=0.9),
             lambda b: b.update(minimum_pairs=4),
             lambda b: b.update(hosts=["linux-x86_64", "linux-x86_64"]),
+            lambda b: b.update(hosts=["linux-x86_64"]),
+            lambda b: b.update(hosts=["macos-arm64", "linux-x86_64"]),
+            lambda b: b.update(hosts=["linux-x86_64", "macos-arm64", "windows-x86_64"]),
             lambda b: b["row"].pop("resources"),
             lambda b: b.update(row=dict(reversed(list(b["row"].items())))),
             lambda b: b["row"].update({"tensor": {"budget": "absolute", "seconds": {"check": 1, "fast": 1, "official": 1}}}),
             lambda b: b["row"]["edition-verification"]["seconds"].update(official=0),
+            lambda b: b["row"]["edition-verification"]["seconds"].update(official=240),
+            lambda b: b["row"]["edition-verification"]["seconds"].update(check=120.5),
             lambda b: b["row"].update({"edition-verification": {"budget": "bulk"}}),
             lambda b: b.update(extra=1),
         ]
@@ -77,6 +82,21 @@ class VerdictTests(unittest.TestCase):
         for bad in [pairs(1.0, count=11), [(0.002, 0.0)] * 12, [(0.002,)] * 12, "pairs", [(True, 0.002)] * 12]:
             with self.subTest(bad=bad), self.assertRaises(verdict.BudgetError):
                 verdict.bulk_verdict(bad, self.budgets)
+
+    def test_a_table_without_both_hosts_cannot_pass_a_row(self):
+        narrowed = copy.deepcopy(self.budgets)
+        narrowed["hosts"] = ["linux-x86_64"]
+        with self.assertRaises(verdict.BudgetError):
+            verdict.validate(narrowed)
+        self.assertEqual(verdict.row_verdict({"linux-x86_64": ["pass"]}, self.budgets), "unmeasured")
+
+    def test_a_widened_absolute_budget_cannot_pass_a_slow_replay(self):
+        widened = copy.deepcopy(self.budgets)
+        widened["row"]["edition-verification"]["seconds"]["official"] = 240
+        with self.assertRaises(verdict.BudgetError):
+            verdict.validate(widened)
+        slow = {"check": [2.0] * 5, "fast": [2.0] * 5, "official": [150.0] * 5}
+        self.assertEqual(verdict.absolute_verdict(slow, self.budgets)["official"]["verdict"], "fail")
 
     def test_absolute_phases_are_judged_against_their_seconds(self):
         result = verdict.absolute_verdict(

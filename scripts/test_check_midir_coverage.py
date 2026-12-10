@@ -139,7 +139,8 @@ class CoverageTests(unittest.TestCase):
                               guard.inventory(self.root), complete)
 
     def test_current_snapshot_is_covered_but_not_admitted(self):
-        self.assertEqual(self.check(), {"pending": 4, "admitted": 0, "registry": 0, "carried": 0, "rejected": 0})
+        self.assertEqual(self.check(), {"pending": 4, "admitted": 0, "registry": 0, "carried": 0, "rejected": 0,
+                                        "held": 0, "unreachable": 0})
         with self.assertRaisesRegex(guard.CoverageError, "not release acceptance"):
             self.check(complete=True)
 
@@ -301,6 +302,49 @@ class CoverageTests(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, message):
                 self.check(changed)
 
+    def test_held_and_unreachable_rows_follow_the_compiled_closures(self):
+        ledger = copy.deepcopy(self.ledger)
+        rows = {row["origin"]: row for row in ledger["coverage"]}
+        held = dict(disposition="held", opcode=None, carrier="VastitasKernel.MidIR.Module.env",
+                    evidence=["VastitasOracle.MidIRHeld.environment_held"])
+        for origin in ["Example.Ty.nat", "Example.Ty.bool"]:
+            rows[origin].update(held)
+        for origin in ["Example.Term.literal", "Example.Term.call"]:
+            rows[origin].update(disposition="unreachable", opcode=None, evidence=[])
+        counts = self.check(ledger)
+        self.assertEqual((counts["held"], counts["unreachable"], counts["pending"]), (2, 2, 0))
+        with self.assertRaisesRegex(guard.CoverageError, "not release acceptance"):
+            self.check(ledger, complete=True)
+        # The row schema: a holder and its one theorem; nothing for an unreachable row.
+        for origin, fields, message in [
+                ("Example.Ty.nat", {"evidence": []}, "holder"),
+                ("Example.Ty.nat", {"carrier": None}, "holder"),
+                ("Example.Ty.nat", {"fixtures": ["package.demo"]}, "holder"),
+                ("Example.Ty.nat", {"opcode": "midir.unit.const.v1"}, "holder"),
+                ("Example.Term.call", {"evidence": [guard.LITERAL_THEOREM]}, "unreachable"),
+                ("Example.Term.call", {"carrier": "Example.Ty.nat"}, "unreachable")]:
+            changed = copy.deepcopy(ledger)
+            next(r for r in changed["coverage"] if r["origin"] == origin).update(fields)
+            with self.subTest(origin=origin, fields=fields), self.assertRaisesRegex(guard.CoverageError, message):
+                self.check(changed)
+        holders = [{"holder": "VastitasKernel.MidIR.Module.env", "type": "Example.Env",
+                    "theorem": "VastitasOracle.MidIRHeld.environment_held", "declarations": ["Example.Ty"]}]
+        reachable = {"roots": guard.REACHABILITY_ROOTS, "declarations": ["Example.Ty", "Example.Payload"]}
+        guard.check_held(ledger, holders, reachable)
+        # The closures decide: a held declaration outside its holder, a holder
+        # with another theorem, an unreachable declaration inside the closure,
+        # other roots and a holder outside the reachable closure all fail.
+        cases = [([{**holders[0], "declarations": []}], reachable, "no compiled holder"),
+                 ([{**holders[0], "theorem": guard.LITERAL_THEOREM}], reachable, "no compiled holder"),
+                 ([{**holders[0], "holder": "VastitasKernel.MidIR.Ty.indexed"}], reachable, "no compiled holder"),
+                 (holders, {**reachable, "declarations": ["Example.Ty", "Example.Term"]}, "can hold"),
+                 (holders, {**reachable, "roots": guard.REACHABILITY_ROOTS[:1]}, "reachability"),
+                 (holders, {**reachable, "declarations": ["Example.Payload"]}, "leaves the reachable"),
+                 (holders + holders, reachable, "invalid compiled holder")]
+        for changed_holders, changed_reachable, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(guard.CoverageError, message):
+                guard.check_held(ledger, changed_holders, changed_reachable)
+
     def test_carried_rows_end_in_a_final_carrier_whose_payload_holds_them(self):
         ledger = copy.deepcopy(self.ledger)
         rows = {row["origin"]: row for row in ledger["coverage"]}
@@ -411,7 +455,7 @@ class RepositoryTests(unittest.TestCase):
         actual = guard.inventory(guard.ROOT)
         counts = guard.validate(ledger, actual)
         self.assertGreaterEqual(counts["admitted"], 40)
-        self.assertGreater(counts["pending"], 100)
+        self.assertGreaterEqual(counts["held"] + counts["unreachable"], 180)
         # Every MidIR constructor is closed by the registry or carried by a registered one.
         self.assertTrue(all(row["disposition"] in {"registry", "carried"} for row in ledger["coverage"]
                             if row["origin"].startswith("VastitasKernel.MidIR.")))
@@ -438,7 +482,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 16)
+        self.assertEqual(len(carried), 17)
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed
         # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
@@ -676,7 +720,8 @@ class RegistryTests(unittest.TestCase):
                 self.check(registry)
 
     def test_compiled_registry_must_equal_the_reviewed_copy(self):
-        report = {"lowerings": [], "carried": [], "storage": {}, "registry": copy.deepcopy(self.registry["entries"]),
+        report = {"lowerings": [], "carried": [], "held": [], "reachable": {}, "storage": {},
+                  "registry": copy.deepcopy(self.registry["entries"]),
                   "closure": copy.deepcopy(self.registry["closure"]),
                   "runtime_symbols": list(self.registry["runtime_symbols"]),
                   "storage_symbols": list(self.registry["storage_symbols"])}

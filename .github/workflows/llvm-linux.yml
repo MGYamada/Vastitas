@@ -6,6 +6,8 @@ on:
       - '.github/workflows/llvm-linux.yml'
       - '.github/actions/setup-*/**'
       - 'experiments/compiler_validation/llvm/**'
+      - 'experiments/compiler_validation/performance/**'
+      - 'config/performance-budgets.toml'
       - 'src/driver/llvm*.rs'
       - 'src/verification/**'
       - 'lean-kernel/VastitasKernel/LLVM/**'
@@ -81,6 +83,8 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
       MEASURE_S3: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-s3]') }}
+      # Acceptance timing of the v0.1.0 performance workloads against C (#753).
+      MEASURE_PERFORMANCE: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-performance]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -122,7 +126,7 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then tar_tool=gtar; fi
           read_sdk() { zstd --decompress --stdout --memory=1024MB -- "$archive"; }
           members='bin/(llvm|llvm-config|llvm-dis|llvm-objcopy|lld|ld64.lld)$|include/(llvm|llvm-c)/|lib(64)?/([^/]+/)?(libLLVM|libPolly|LLVMPolly)'
-          if [[ "$MEASURE_S3" == true ]]; then
+          if [[ "$MEASURE_S3" == true || "$MEASURE_PERFORMANCE" == true ]]; then
             members+='|bin/(clang|clang-23)$|lib(64)?/([^/]+/)?libclang-cpp[.]|lib/clang/23/(include/|lib/[^/]+/libclang_rt[.](builtins[^/]*|osx)[.]a$)'
           fi
           read_sdk | "$tar_tool" -tf - | grep -E "(^|/)($members)" > llvm-sdk-members.txt
@@ -216,6 +220,14 @@ jobs:
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
             --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" > "$RUNNER_TEMP/llvm-qualification/s3-timing.json"
+      - name: Time the v0.1.0 performance workloads against C
+        if: env.MEASURE_PERFORMANCE == 'true'
+        run: |
+          python3 experiments/compiler_validation/performance/harness.py \
+            --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
+            --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
+            --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
+            --output "$RUNNER_TEMP/llvm-qualification/performance"
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |
@@ -269,4 +281,5 @@ jobs:
             ${{ runner.temp }}/llvm-qualification/kleisli-native.log
             ${{ runner.temp }}/llvm-qualification/gemm-native.log
             ${{ runner.temp }}/llvm-qualification/s3-timing.json
+            ${{ runner.temp }}/llvm-qualification/performance/*.json
             ${{ runner.temp }}/sdk-linker.txt

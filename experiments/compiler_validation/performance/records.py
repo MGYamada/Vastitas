@@ -1,0 +1,115 @@
+"""Validate the committed v0.1.0 performance records (#753).
+
+A record is accepted only when it was timed, not smoked, on a declared CI host
+with the pinned LLVM and Clang, its workload sources still match the tree, and
+every ratio, interval and verdict recomputes from its raw pairs under the
+current budget table. `results/HOST/WORKLOAD.json` holds the records.
+"""
+import json
+from pathlib import Path
+
+import harness
+import verdict
+
+RESULTS = harness.HERE / "results"
+KEYS = {"schema", "release", "workload", "rows", "smoke", "route", "host", "threads", "target", "clang",
+        "c_flags", "system_sdk", "hash_algorithm", "sources", "tools", "artifacts", "phases", "counters", "samples"}
+JUDGED = ("median_ratio", "interval", "c_median_seconds", "c_median_pass_seconds", "budget", "verdict")
+
+
+class RecordError(ValueError):
+    """A performance record is not admissible evidence."""
+
+
+def require(condition, message):
+    if not condition:
+        raise RecordError(message)
+
+
+def natural(value):
+    return type(value) is int and value >= 0
+
+
+def workload_sources(load):
+    return [load.fixture, load.corpus, load.probe, load.control, *([load.runtime] if load.runtime else [])]
+
+
+def phase_names(load):
+    names = {"check", "check_and_emission", "llvm_object", "compile_probe", "compile_plain_c"}
+    if load.runtime:
+        names.add("compile_runtime")
+    for arm in harness.ARMS:
+        names |= {"link_" + arm, "verify_" + arm, "execute_" + arm}
+    return names
+
+
+def validate(record, budgets, root=harness.ROOT):
+    """Check one record and return its verdicts in sample order."""
+    require(isinstance(record, dict) and set(record) == KEYS, "the record has unexpected fields")
+    require(record["schema"] == harness.SCHEMA and record["release"] == "0.1.0", "unsupported record")
+    require(record["smoke"] is False, "a smoke record is not timing evidence")
+    load = harness.WORKLOADS.get(record["workload"])
+    require(load is not None and record["rows"] == list(load.rows), "unknown workload or rows")
+    host = record["host"]
+    require(isinstance(host, dict) and host.get("key") in budgets["hosts"], "the record comes from an undeclared host")
+    require({"linux": "Linux", "macos": "Darwin"}[host["key"].split("-")[0]] == host.get("system"),
+            "the host key differs from the reported system")
+    require(isinstance(host.get("cpu"), str) and host["cpu"].strip(), "the record must report the CPU")
+    require(record["threads"] == 1, "both arms run on one thread")
+    version = harness.LLVM_VERSION
+    require(record["target"].get("llvm") == version and f"clang version {version} " in record["clang"] + " ",
+            "both arms need the pinned LLVM and Clang")
+    for source in workload_sources(load):
+        require(record["sources"].get(source) == harness.digest(root / source),
+                f"{source} changed after the record was taken")
+    phases = record["phases"]
+    require(set(phases) == phase_names(load), "the record lacks a phase or has an extra one")
+    for name, phase in phases.items():
+        require(phase.get("exit_code") == 0 and phase.get("wall_seconds", 0) > 0
+                and natural(phase.get("max_child_rss_bytes")), f"phase {name} did not succeed")
+    counters = record["counters"]
+    require(counters.get("result_counter") == load.counter and isinstance(counters.get("runtime_call_sites"), dict),
+            "the record lacks its counters")
+    require(counters.get("peak_rss_bytes") == {arm: phases["execute_" + arm]["max_child_rss_bytes"]
+                                               for arm in harness.ARMS}, "the peak resident bytes differ")
+    expected = [(inputs, passes, scope) for inputs, passes in load.sizes for scope in harness.SCOPES]
+    samples = record["samples"]
+    require([(s.get("inputs"), s.get("passes"), s.get("scope")) for s in samples] == expected,
+            "the record lacks a size or scope")
+    verdicts = []
+    for s in samples:
+        require(s["calls"] == s["inputs"] * s["passes"] and natural(s["counter"]), "inconsistent call count")
+        rows = s["raw_pairs"]
+        require(isinstance(rows, list) and len(rows) == harness.PAIRS, "the sample lacks pairs")
+        for index, row in enumerate(rows, 1):
+            order = list(harness.ARMS) if index % 2 else list(reversed(harness.ARMS))
+            require(row.get("order") == order, "the arms do not alternate")
+            require(set(row["elapsed_ns"]) == set(harness.ARMS)
+                    and all(type(t) is int and t > 0 for t in row["elapsed_ns"].values()), "invalid elapsed time")
+        judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
+                                       for r in rows], budgets, s["passes"])
+        require(set(s) == {"scope", "inputs", "passes", "calls", "counter", "raw_pairs", *JUDGED}
+                and all(s[key] == judged[key] for key in JUDGED), "a judged value does not recompute")
+        verdicts.append(s["verdict"])
+    return verdicts
+
+
+def committed(results=RESULTS):
+    """Load every committed record, keyed by (host, workload)."""
+    records = {}
+    for path in sorted(Path(results).glob("*/*.json")):
+        record = json.loads(path.read_text())
+        require(path.parent.name == record["host"]["key"] and path.stem == record["workload"],
+                f"{path} is filed under another host or workload")
+        records[(path.parent.name, path.stem)] = record
+    return records
+
+
+def row_verdicts(records, budgets, root=harness.ROOT):
+    """Each measured row's verdict over the declared hosts."""
+    hosts = {}
+    for (host, _), record in records.items():
+        judged = validate(record, budgets, root)
+        for row in record["rows"]:
+            hosts.setdefault(row, {}).setdefault(host, []).extend(judged)
+    return {row: verdict.row_verdict(by_host, budgets) for row, by_host in sorted(hosts.items())}

@@ -16,7 +16,7 @@ class BudgetTableTests(unittest.TestCase):
 
     def test_the_declared_table_follows_the_decisions(self):
         self.assertEqual(self.budgets["hosts"], ["linux-x86_64", "macos-arm64"])
-        self.assertEqual(self.budgets["bulk"], {"ratio": 1.10, "minimum_sample_seconds": 0.001})
+        self.assertEqual(self.budgets["bulk"], {"ratio": 1.10, "minimum_pass_seconds": 0.001})
         self.assertEqual(self.budgets["tiny"], {"accepted": False, "issue": 875})
         self.assertEqual(tuple(self.budgets["row"]), verdict.ROWS)
         self.assertEqual(self.budgets["row"]["edition-verification"],
@@ -25,7 +25,7 @@ class BudgetTableTests(unittest.TestCase):
     def test_a_widened_missing_or_reordered_budget_is_rejected(self):
         changes = [
             lambda b: b["bulk"].update(ratio=1.25),
-            lambda b: b["bulk"].update(minimum_sample_seconds=0.0001),
+            lambda b: b["bulk"].update(minimum_pass_seconds=0.0001),
             lambda b: b["tiny"].update(accepted=True),
             lambda b: b.update(interval=0.9),
             lambda b: b.update(minimum_pairs=4),
@@ -70,6 +70,14 @@ class VerdictTests(unittest.TestCase):
         result = verdict.bulk_verdict(pairs(1.00, c_seconds=0.0005), self.budgets)
         self.assertEqual(result["verdict"], "recorded")
         self.assertEqual(verdict.bulk_verdict(pairs(3.00, c_seconds=0.0005), self.budgets)["verdict"], "recorded")
+        # Repeating a short pass for timer resolution does not make it a bulk workload.
+        batched = verdict.bulk_verdict(pairs(1.00, c_seconds=0.5), self.budgets, passes=4096)
+        self.assertEqual(batched["c_median_pass_seconds"], 0.5 / 4096)
+        self.assertEqual(batched["verdict"], "recorded")
+        self.assertEqual(verdict.bulk_verdict(pairs(1.00, c_seconds=0.004), self.budgets, passes=2)["verdict"], "pass")
+        for bad in [0, 1.5, True]:
+            with self.subTest(passes=bad), self.assertRaises(verdict.BudgetError):
+                verdict.bulk_verdict(pairs(1.00), self.budgets, passes=bad)
 
     def test_the_interval_is_seeded_and_uses_the_central_95_percent(self):
         values = [1.0 + i / 100 for i in range(12)]

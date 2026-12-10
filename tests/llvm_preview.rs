@@ -1886,3 +1886,93 @@ fn numerical_examples_become_lawful_midir_storage_effects() {
         assert_eq!(calls, count, "{package}: {call}");
     }
 }
+
+/// The fixtures that the MidIR coverage ledger cites for storage constructors
+/// check through the preview with their native calls. A transposed loan and an
+/// owned call emit no call of their own. Each fixture without BLAS runs to
+/// completion and stops at an expectation changed to a wrong value.
+#[test]
+fn storage_coverage_fixtures_check_and_execute_their_expectations() {
+    // A fixture, the storage call it counts and their number, and an
+    // expectation with a wrong replacement.
+    type Fixture = (
+        &'static str,
+        &'static str,
+        usize,
+        Option<(&'static str, &'static str)>,
+    );
+    let fixtures: [Fixture; 4] = [
+        (
+            include_str!("../llvm/fixtures/StorageTranspose.vast"),
+            "expect",
+            2,
+            Some((
+                "complex32(2, 0.25));\n    release(row)",
+                "complex32(2, 0.5));\n    release(row)",
+            )),
+        ),
+        (
+            include_str!("../llvm/fixtures/OwnedCall.vast"),
+            "fill",
+            1,
+            Some(("expect(input, 1, 0, f64(2))", "expect(input, 1, 0, f64(3))")),
+        ),
+        (
+            include_str!("../llvm/fixtures/SingleIdentity.vast"),
+            "copy",
+            2,
+            Some((
+                "expect(result, 1, 0, f32(0.5))",
+                "expect(result, 1, 0, f32(1.5))",
+            )),
+        ),
+        (
+            include_str!("../llvm/fixtures/DiagonalPairing.vast"),
+            "diagonal_pair",
+            1,
+            None,
+        ),
+    ];
+    let scratch = Scratch::empty("LLVM storage coverage fixtures");
+    for (source, call, count, flip) in fixtures {
+        let output = preview(&scratch, source);
+        success(&output);
+        let ir = std::str::from_utf8(&output.stdout).unwrap();
+        assert_eq!(
+            ir.matches(&format!("call i32 @vq_storage_{call}(")).count(),
+            count,
+            "{call}"
+        );
+        let Some((expected, wrong)) = flip else {
+            continue;
+        };
+        assert_eq!(source.matches(expected).count(), 1, "{expected}");
+        for (program, status) in [(source.to_owned(), 0), (source.replace(expected, wrong), 1)] {
+            success(&preview(&scratch, &program));
+            let control = scratch.build_and_run("app/Vastitas.toml");
+            assert_eq!(control.status, status, "{control:?}");
+            if status == 1 {
+                assert!(
+                    control.stderr.contains("E_NATIVE_EXPECT"),
+                    "{}",
+                    control.stderr
+                );
+            }
+            #[cfg(feature = "llvm-native")]
+            {
+                let binary = scratch.0.join("llvm-coverage");
+                success(
+                    &scratch
+                        .command("build", "app/Vastitas.toml")
+                        .args(["--llvm-preview", "-o"])
+                        .arg(&binary)
+                        .output()
+                        .unwrap(),
+                );
+                let actual = std::process::Command::new(binary).output().unwrap();
+                assert_eq!(common::ran(&actual), control);
+                assert_eq!(String::from_utf8_lossy(&actual.stderr), control.stderr);
+            }
+        }
+    }
+}

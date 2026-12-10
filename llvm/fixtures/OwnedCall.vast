@@ -1,0 +1,21 @@
+resource fn make() returns (cells: Owned<F64<RR>, 2>) -> Unit {
+    allocate cells: F64<RR>[2];
+    borrow output = write(cells, layout(0, 2, 1, 2, false));
+    fill(output, f64(2));
+    release(output);
+    value { () }
+}
+
+resource fn consume(cells: Owned<F64<RR>, 2> initialized [layout(0, 2, 1, 2, false)]) -> Unit {
+    borrow input = read(cells, layout(0, 2, 1, 2, false));
+    expect(input, 1, 0, f64(2));
+    release(input);
+    drop(cells);
+    value { () }
+}
+
+resource fn main() -> Int {
+    call make() -> (made);
+    call consume(made) -> ();
+    value { 0 }
+}

@@ -63,9 +63,13 @@ fixtures, `tags` and `origins`:
   calls and nominal storage operations of both phases.
 - `origins` holds the census of the checked input: the fully qualified kernel
   constructors that occur in it. For a storage program, the census reads its
-  source, its lowered resource functions, the checked statements and value
-  flow of its entry, the numerical and tensor values of its final context,
-  its numerical coverage origins and the nominal operations of its module.
+  source, its lowered resource functions, the checked statements, value flow
+  and native instructions of its entry, the numerical and tensor values of its
+  final context, the plain data that the checker's receipts keep beside their
+  proofs, its numerical coverage origins and the nominal operations of its
+  module. The receipts contribute numerical inputs and operations, owned maps
+  and returned payloads, realization plans, the statements that a diagonal
+  pairing replays and the runtimes and steps of each contraction tree.
   For a pure program, it reads the source.
 
 The census reads names only from printed constructors. Text of the input,

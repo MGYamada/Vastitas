@@ -1,0 +1,14 @@
+resource fn main() -> Int {
+    allocate cells: F32<CC>[2];
+    borrow column = write(cells, layout(0, 2, 1, 2, false));
+    store(column, 0, 0, complex32(0.5, -1));
+    store(column, 1, 0, complex32(2, 0.25));
+    release(column);
+    borrow row = read(cells, layout(0, 2, 1, 2, false));
+    transpose(row);
+    expect(row, 0, 0, complex32(0.5, -1));
+    expect(row, 0, 1, complex32(2, 0.25));
+    release(row);
+    drop(cells);
+    value { 0 }
+}

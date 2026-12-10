@@ -479,8 +479,12 @@ class RepositoryTests(unittest.TestCase):
 
     def test_storage_symbols_require_their_own_operand_theorems(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
-        storage = [r for r in ledger["coverage"] if r["disposition"] == "admitted"
-                   and r["origin"].startswith("VastitasKernel.Storage.Native.Instruction.")]
+        native = [r for r in ledger["coverage"] if r["disposition"] == "admitted"
+                  and r["origin"].startswith("VastitasKernel.Storage.Native.Instruction.")]
+        storage = [r for r in native if r["opcode"] != guard.STORAGE_OPCODE]
+        # The branch markers emit no call: they take the storage path of the census.
+        markers = sorted(r["origin"].rsplit(".", 1)[1] for r in native if r["opcode"] == guard.STORAGE_OPCODE)
+        self.assertEqual(markers, ["branch", "finish", "otherwise", "skip"])
         # No public program emits a lone diagonal scale; its compiled mapping stays pending.
         self.assertEqual(len(storage), 11)
         scale = next(r for r in ledger["coverage"] if r["origin"].endswith("Native.Instruction.diagonalScale"))

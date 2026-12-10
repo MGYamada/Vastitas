@@ -1,0 +1,43 @@
+use monad::float;
+
+resource fn main() -> Int {
+    allocate inputBuffer: F32<RR>[2];
+    allocate outputBuffer: F32<RR>[2];
+    allocate complexInput: F32<CC>[1];
+    allocate complexOutput: F32<CC>[1];
+    borrow init = write(inputBuffer, layout(0, 2, 1, 2, false));
+    fill(init, f32(0.5));
+    release(init);
+    borrow complexInit = write(complexInput, layout(0, 1, 1, 1, false));
+    fill(complexInit, complex32(1, -2));
+    release(complexInit);
+    borrow input = read(inputBuffer, layout(0, 2, 1, 2, false));
+    borrow output = write(outputBuffer, layout(0, 2, 1, 2, false));
+    let r = Affine(F32<RR>, 2);
+    let e = float::interpret(r::identity, r, NativeFast);
+    let p = float::point(r, input);
+    let q = float::point(r, output);
+    float::run(e, p) -> q;
+    release(output);
+    release(input);
+    borrow complexIn = read(complexInput, layout(0, 1, 1, 1, false));
+    borrow complexOut = write(complexOutput, layout(0, 1, 1, 1, false));
+    let c = Affine(F32<CC>, 1);
+    let f = float::interpret(c::identity, c, NativeFast);
+    let s = float::point(c, complexIn);
+    let t = float::point(c, complexOut);
+    float::run(f, s) -> t;
+    release(complexOut);
+    release(complexIn);
+    borrow result = read(outputBuffer, layout(0, 2, 1, 2, false));
+    expect(result, 1, 0, f32(0.5));
+    release(result);
+    borrow complexResult = read(complexOutput, layout(0, 1, 1, 1, false));
+    expect(complexResult, 0, 0, complex32(1, -2));
+    release(complexResult);
+    drop(complexOutput);
+    drop(complexInput);
+    drop(outputBuffer);
+    drop(inputBuffer);
+    value { 0 }
+}

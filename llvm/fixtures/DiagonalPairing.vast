@@ -1,0 +1,26 @@
+indexed marker RealCoefficients;
+indexed marker ComplexCoefficients;
+indexed implementation SmoothScalar(RealCoefficients, scalar_base(smooth, real)) capabilities();
+indexed global SmoothBase(SmoothScalar);
+indexed implementation RealSmooth(RealCoefficients, linear_descriptor(SmoothBase, real)) capabilities();
+
+resource fn main() -> Int {
+    space v = linear(RealSmooth, 1); basis bv = basis(v);
+    involution sigma = canonical(v); metric h = scaled_identity(bv, sigma, 3);
+    space vc = conjugate(v, sigma); basis bc = derived(bv, vc);
+    allocate a: F32<RR>[1]; allocate b: F32<RR>[1];
+    allocate tmp: F32<RR>[1]; allocate result: F32<RR>[1];
+    borrow wa = write(a, layout(0, 1, 1, 1, false)); fill(wa, f32(1)); release(wa);
+    borrow wb = write(b, layout(0, 1, 1, 1, false)); fill(wb, f32(3)); release(wb);
+    borrow ra = read(a, layout(0, 1, 1, 1, false)); vector x = view(ra, bv);
+    vector xc = conjugate(x, bc, sigma);
+    borrow rb = read(b, layout(0, 1, 1, 1, false)); vector y = view(rb, bv);
+    borrow out = write(result, layout(0, 1, 1, 1, false));
+    hermitian_diagonal(xc, y, out, h, scratch(tmp, layout(0, 1, 1, 1, false)), overwrite, NativeFast);
+    release(out);
+    borrow check = read(result, layout(0, 1, 1, 1, false));
+    expect(check, 0, 0, f32(9)); release(check);
+    release(xc); release(rb); release(ra);
+    drop(a); drop(b); drop(tmp); drop(result);
+    value { 0 }
+}

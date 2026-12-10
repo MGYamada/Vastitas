@@ -6,12 +6,14 @@ set_option autoImplicit false
 
 `midir-dump` reports the fully qualified kernel constructors that occur in the
 checked storage program: in its source, its lowered resource functions, the
-checked statements and value flow of the entry, the numerical and tensor values
-of its final context, its coverage origins and the nominal storage operations
+checked statements, value flow and native instructions of the entry, the
+numerical and tensor values of its final context, the plain data of its
+receipts (`receipts`), its coverage origins and the nominal storage operations
 of its MidIR module. Derived `Repr` prints each constructor by its full name,
 so the census reads those names from the printed values; text of the input
-prints as a literal or a quoted name, which `names` skips. A coverage origin
-has no `Repr` and is named by its constructor.
+prints as a literal or a quoted name, which `names` skips. A coverage origin,
+a tree step and a returned payload carry proofs or lack a `Repr` and are named
+by their constructors.
 
 The census is an observation for the coverage fixtures, like the dumped tags:
 it grants no acceptance. It can only miss a constructor: a value that the
@@ -79,6 +81,47 @@ after a backtick: a constructor name comes only from a printed constructor. -/
 def names (text : String) : List String :=
   (text.foldl Scan.step {}).flush.found.reverse
 
+/-- The constructor of a checked tree step; its certificates have no `Repr`. -/
+def stepName {environment : Indexed.Environment} {numerical : Storage.Numerical.Values} {resources : Storage.State} :
+    Storage.TensorTree.StepOperation environment numerical resources → Lean.Name
+  | .metadata => ``Storage.TensorTree.StepOperation.metadata
+  | .regroup .. => ``Storage.TensorTree.StepOperation.regroup
+  | .contraction .. => ``Storage.TensorTree.StepOperation.contraction
+
+/-- The constructor of a returned owner's payload; the payload has no `Repr`. -/
+def payloadName : Storage.Functions.ReturnedPayload → Lean.Name
+  | .raw => ``Storage.Functions.ReturnedPayload.raw
+  | .map .. => ``Storage.Functions.ReturnedPayload.map
+  | .package .. => ``Storage.Functions.ReturnedPayload.package
+
+/-- The plain data that the receipts of a final context keep beside their
+proofs: numerical inputs and the value tables they were checked against,
+package operations, transforms, product coefficients, owned maps and the
+payloads of returned owners, realization plans, the statements that each
+diagonal pairing replays (`CheckedDiagonalPairing.replayed`), the family of each coverage
+origin, and the initial and final runtimes of each tree with the constructor of
+each of its steps. -/
+def receipts (c : Storage.Functions.Context) : List String × List Lean.Name :=
+  (c.inputs.toList.flatMap (fun r => [flat r.input, flat r.values]) ++
+    c.packages.toList.flatMap (fun r => [flat r.operation, flat r.values]) ++
+    c.products.toList.flatMap (fun r => [flat r.values, flat r.alpha, flat r.beta]) ++
+    c.transforms.toList.flatMap (fun r => [flat r.operation, flat r.values]) ++
+    c.packageResults.toList.flatMap (fun r => [flat r.values, flat r.view]) ++
+    c.outputs.toList.flatMap (fun r => [flat r.values, flat r.view]) ++
+    c.realizationRuns.toList.map (flat ·.plan) ++
+    c.diagonalPairings.toList.flatMap (fun r =>
+      let k := r.checked
+      [flat r.values, flat (Storage.Numerical.diagonalPairCode k.left k.right
+        (Storage.Numerical.diagonalPairRequest k.left k.right r.output r.scratch r.writeLoan r.readLoan
+          r.leftChild r.layout k.realization.diagonal r.policy))]) ++
+    c.transfers.toList.flatMap (fun r => [flat r.values, flat r.view]) ++
+    c.trees.toList.flatMap (fun r => [flat r.graph, flat r.plan, flat r.numerical,
+      flat r.checked.initial.runtime, flat r.checked.finalState]) ++
+    [flat ((origins c).map (·.slice.family))],
+   c.trees.toList.flatMap (fun r => r.checked.receipts.map (stepName ·.operation)) ++
+    c.outputs.toList.map (payloadName ·.returned.payload) ++
+    c.packageResults.toList.map (payloadName ·.returned.payload))
+
 /-- The printed nominal storage operations of a MidIR module. -/
 def meanings {p : MidIR.Phase} (m : MidIR.Module p) : List String :=
   m.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
@@ -86,14 +129,16 @@ def meanings {p : MidIR.Phase} (m : MidIR.Module p) : List String :=
       | .storage _ meanings => some (flat meanings)
       | _ => none
 
-/-- The printed values of the census, and the coverage origins by name. -/
+/-- The printed values of the census, and the constructors named by hand. -/
 def texts {json : Lean.Json} {header : TargetHeader} : Emission.Output json header → List String × List Lean.Name
   | .storage (req := req) a .. =>
     let e := req.checked.execution a.entry a.selected
     let c := e.checked.context
+    let (kept, steps) := receipts c
     ([flat req.input, flat req.checked.lowered.functions, flat e.checked.statements,
       flat c.flow, flat c.numerical, flat c.tensors, flat c.signatures,
-      flat c.returnedValue] ++ meanings a.optimized, (origins c).map originName)
+      flat c.returnedValue, flat a.effects.checked.instructions] ++ kept ++ meanings a.optimized,
+     (origins c).map originName ++ steps)
   | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLibrary (req := req) ..
   | .lookup (req := req) .. | .binary (req := req) .. | .forwarding (req := req) ..
   | .executable (req := req) .. | .folded (req := req) .. | .dispatch (req := req) ..

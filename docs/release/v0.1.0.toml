@@ -216,7 +216,7 @@ document = ""
 [row.dimension.performance]
 state = "partial"
 claims = ["compiler-ir.performance@measurement"]
-note = "Native LLVM and matched C return the same nine results for one public boxed Nat and Int library on Apple M5. At 65,536 inputs the median LLVM/C ratio is 0.998 with reused inputs and 0.978 with input preparation and cleanup. The phase times and all paired samples are recorded. Additional functions and target coverage remain. [Apple M5 record](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/boxed-exact-arithmetic.json)"
+note = "CI run 48581191047 timed the public boxed Nat and Int library (saturating subtraction, the selected div method and Int addition) through the LLVM preview against matched C, both compiled by Clang 23.1.4. For 262,144 inputs per pass, the median LLVM/C time ratio and its 95% interval were 0.999 [0.997, 1.001] with prepared inputs and 0.998 [0.991, 1.002] with input preparation and cleanup on Linux x86-64 (Intel(R) Xeon(R) 6975P-C), and 1.028 [0.981, 1.067] and 0.990 [0.982, 1.010] on macOS arm64 (Apple M2 Pro (Virtual)). Every bulk interval lies within the declared 1.10 budget, and the 64-input passes are recorded tiny calls. Ordinary calls, nonselected methods and structured assembly are not timed separately. The cell stays partial until compiler-ir.performance@measurement covers every row (#753). [CI records](https://github.com/MGYamada/Vastitas/tree/main/experiments/compiler_validation/performance/results)"
 document = ""
 
 [row.dimension.vocabulary]
@@ -276,7 +276,7 @@ document = ""
 [row.dimension.performance]
 state = "partial"
 claims = ["compiler-ir.performance@measurement", "compiler-ir.performance@s3-lookup"]
-note = "For 4,194,304 S3 pairs on Apple M5, the prepared LLVM/C median time ratio fell from 11.76 with a switch to 1.59 with a guarded array. LLVM's default machine code generation level brought it to 0.98 on the same array. The corresponding full batch ratios were 4.31, 1.13 and 1.00. At the same size the hosted Linux x86-64 run gave 1.02 prepared and 0.99 for the full batch. The hosted macOS arm64 run gave 1.46 and 0.93. Other category operations remain open. [Two-host S3 qualification](https://github.com/MGYamada/Vastitas/actions/runs/46788817149)"
+note = "CI run 48581191047 timed the public S3 composition library through the LLVM preview against matched C, both compiled by Clang 23.1.4. For 4,194,304 pairs per pass, the median LLVM/C time ratio and its 95% interval were 1.013 [0.921, 1.051] with prepared inputs and 0.974 [0.961, 1.017] with input preparation and cleanup on Linux x86-64 (Intel(R) Xeon(R) 6975P-C), and 0.996 [0.989, 1.003] and 0.993 [0.979, 1.012] on macOS arm64 (Apple M2 Pro (Virtual)). Every bulk interval lies within the declared 1.10 budget, and the 64-pair passes are recorded tiny calls. Functor, NatTrans, Iso, Opposite and the closure Monad are not timed separately. The cell stays partial until compiler-ir.performance@measurement covers every row (#753). [CI records](https://github.com/MGYamada/Vastitas/tree/main/experiments/compiler_validation/performance/results)"
 document = ""
 
 [row.dimension.vocabulary]
@@ -456,7 +456,7 @@ document = ""
 [row.dimension.performance]
 state = "partial"
 claims = ["compiler-ir.performance@measurement"]
-note = "Native LLVM and matched C return the same nine results for one public boxed Nat and Int library on Apple M5. At 65,536 inputs the median LLVM/C ratio is 0.998 with reused inputs and 0.978 with input preparation and cleanup. The phase times and all paired samples are recorded. Additional functions and target coverage remain. [Apple M5 record](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/boxed-exact-arithmetic.json)"
+note = "CI run 48581191047 timed the public boxed Nat and Int library (saturating subtraction, the selected div method and Int addition) through the LLVM preview against matched C, both compiled by Clang 23.1.4. For 262,144 inputs per pass, the median LLVM/C time ratio and its 95% interval were 0.999 [0.997, 1.001] with prepared inputs and 0.998 [0.991, 1.002] with input preparation and cleanup on Linux x86-64 (Intel(R) Xeon(R) 6975P-C), and 1.028 [0.981, 1.067] and 0.990 [0.982, 1.010] on macOS arm64 (Apple M2 Pro (Virtual)). Every bulk interval lies within the declared 1.10 budget, and the 64-input passes are recorded tiny calls. Bool, Unit, Pair and indexed primitives are not timed separately. The cell stays partial until compiler-ir.performance@measurement covers every row (#753). [CI records](https://github.com/MGYamada/Vastitas/tree/main/experiments/compiler_validation/performance/results)"
 document = ""
 
 [row.dimension.vocabulary]

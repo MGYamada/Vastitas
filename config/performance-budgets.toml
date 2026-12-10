@@ -13,13 +13,15 @@ seed = 753
 minimum_pairs = 12
 
 [bulk]
-# Upper bound of the LLVM/C median time ratio for samples of at least 1 ms.
+# Upper bound of the LLVM/C median time ratio for workloads whose C pass, one
+# call of the workload on all of its inputs, takes at least 1 ms.
 ratio = 1.10
-minimum_sample_seconds = 0.001
+minimum_pass_seconds = 0.001
 
 [tiny]
-# Samples under one millisecond are measured and recorded, not accepted, until
-# an absolute per-call overhead budget is set.
+# Shorter passes are tiny calls, even when a sample repeats them for timer
+# resolution. They are measured and recorded, not accepted, until an absolute
+# per-call overhead budget is set.
 accepted = false
 issue = 875
 

@@ -130,20 +130,33 @@ open Elab Term in
 names, apart from its observations: the declaration itself or a name under it,
 such as a constructor, field, recursor or auxiliary of the declaration. The
 type and the value of every such definition, its matchers and equation lemmas
-included, count. -/
+included, count. A private definition and a private name it uses count under
+their user names. -/
 elab "lowering_reads%" : term => do
   let env ← getEnv
   let lowering (n : Name) := VastitasOracle.MidIRHeld.lowering.any (·.isPrefixOf n) &&
     !VastitasOracle.MidIRHeld.observations.any (·.isPrefixOf n)
   let mut named : NameSet := {}
+  -- A private definition has a mangled `_private` name: compare its user name,
+  -- as the axiom auditor does, so that private helpers such as the term
+  -- lowering count too. Every lowering namespace has private helpers, so a scan
+  -- that finds none under one of them has lost them.
+  let mut privateHelpers : NameSet := {}
   for (n, c) in env.constants.toList do
-    unless lowering n do continue
+    let user := privateToUserName n
+    unless lowering user do continue
+    if isPrivateName n then
+      for space in VastitasOracle.MidIRHeld.lowering do
+        if space.isPrefixOf user then privateHelpers := privateHelpers.insert space
     let used := c.type.getUsedConstants ++ (c.value?.map Expr.getUsedConstants).getD #[]
     for u in used do
-      let mut p := u
+      let mut p := privateToUserName u
       while !p.isAnonymous do
         named := named.insert p
         p := p.getPrefix
+  for space in VastitasOracle.MidIRHeld.lowering do
+    unless privateHelpers.contains space do
+      throwError "the lowering scan found no private definition under {space}"
   let reachable ← typeClosure VastitasOracle.MidIRHeld.roots
   return toExpr (kernelNames (reachable.toList.foldl (fun s d => if named.contains d then s.insert d else s) {}))
 

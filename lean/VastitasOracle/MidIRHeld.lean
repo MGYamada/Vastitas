@@ -21,8 +21,8 @@ disposition. Four dispositions need no instruction of their own:
   form.
 * An `erased` constructor belongs to a declaration that a checked request can
   hold but a MidIR module cannot, and that no definition of the `lowering`
-  namespaces names, apart from the `observations`: not the declaration, nor
-  its constructors, fields, recursors or matchers. The checker consumes it,
+  namespaces names, private helpers included, apart from the `observations`:
+  not the declaration, nor its constructors, fields, recursors or matchers. The checker consumes it,
   such as the raw syntax of a dispatch family or the initialization record of
   an allocation. A definition that the lowering calls may still use it, as the
   native code generator replays the checker's state transitions; the claim is

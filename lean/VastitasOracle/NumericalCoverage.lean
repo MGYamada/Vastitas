@@ -96,7 +96,15 @@ theorem coverage {functions entry env signatures} (e : Execution functions entry
       (tagged ((e.checked.context.products.toList.filter (·.networkProduct)).map .product)) := by
   have h := e.numericalCoverage
   simp only [audit, Bool.and_eq_true, and_assoc, decide_eq_true_eq] at h
-  exact ⟨sameEntries_perm h.1, h.2.1, h.2.2.1, sameEntries_perm h.2.2.2⟩
+  exact ⟨sameEntries_perm h.1, h.2.1, h.2.2.1, sameEntries_perm h.2.2.2.1⟩
+
+/-- The checked code of a public execution holds no standalone diagonal scale,
+in any arm of any branch. -/
+theorem standalone_scales {functions entry env signatures} (e : Execution functions entry env signatures) :
+    entries scales [] 0 e.checked.statements = [] := by
+  have h := e.numericalCoverage
+  simp only [audit, Bool.and_eq_true, and_assoc, List.isEmpty_iff] at h
+  exact h.2.2.2.2
 
 theorem full_slice {functions entry env signatures} (e : Execution functions entry env signatures)
     {origin : Origin} (member : origin ∈ origins e.checked.context) (address : Address) (a : Action)

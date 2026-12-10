@@ -140,7 +140,7 @@ class CoverageTests(unittest.TestCase):
 
     def test_current_snapshot_is_covered_but_not_admitted(self):
         self.assertEqual(self.check(), {"pending": 4, "admitted": 0, "registry": 0, "carried": 0, "rejected": 0,
-                                        "held": 0, "unreachable": 0})
+                                        "held": 0, "unreachable": 0, "erased": 0, "excluded": 0})
         with self.assertRaisesRegex(guard.CoverageError, "not release acceptance"):
             self.check(complete=True)
 
@@ -329,7 +329,9 @@ class CoverageTests(unittest.TestCase):
                 self.check(changed)
         holders = [{"holder": "VastitasKernel.MidIR.Module.env", "type": "Example.Env",
                     "theorem": "VastitasOracle.MidIRHeld.environment_held", "declarations": ["Example.Ty"]}]
-        reachable = {"roots": guard.REACHABILITY_ROOTS, "declarations": ["Example.Ty", "Example.Payload"]}
+        reachable = {"roots": guard.REACHABILITY_ROOTS, "lowering": guard.LOWERING_NAMESPACES,
+                     "observations": guard.LOWERING_OBSERVATIONS, "declarations": ["Example.Ty", "Example.Payload"],
+                     "midir": ["Example.Ty"], "read": ["Example.Ty"]}
         guard.check_held(ledger, holders, reachable)
         # The closures decide: a held declaration outside its holder, a holder
         # with another theorem, an unreachable declaration inside the closure,
@@ -339,11 +341,68 @@ class CoverageTests(unittest.TestCase):
                  ([{**holders[0], "holder": "VastitasKernel.MidIR.Ty.indexed"}], reachable, "no compiled holder"),
                  (holders, {**reachable, "declarations": ["Example.Ty", "Example.Term"]}, "can hold"),
                  (holders, {**reachable, "roots": guard.REACHABILITY_ROOTS[:1]}, "reachability"),
-                 (holders, {**reachable, "declarations": ["Example.Payload"]}, "leaves the reachable"),
+                 (holders, {**reachable, "midir": []}, "leaves the MidIR closure"),
+                 (holders, {**reachable, "read": ["Example.Term"]}, "lie in the reachable closure"),
+                 (holders, {**reachable, "lowering": guard.LOWERING_NAMESPACES[:2]}, "reachability"),
+                 (holders, {**reachable, "observations": []}, "reachability"),
                  (holders + holders, reachable, "invalid compiled holder")]
         for changed_holders, changed_reachable, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(guard.CoverageError, message):
                 guard.check_held(ledger, changed_holders, changed_reachable)
+
+    def test_excluded_rows_keep_their_compiled_lowering_and_cite_the_exclusion(self):
+        ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
+        scale = next(r for r in ledger["coverage"] if r["disposition"] == "excluded")
+        compiled = {"origin": scale["origin"], "opcode": scale["opcode"].removeprefix("midir."),
+                    "theorem": scale["evidence"][0]}
+        exclusion = {"origin": scale["origin"], "theorem": scale["evidence"][-1]}
+        guard.check_lowerings({"coverage": [scale]}, [compiled])
+        guard.check_excluded({"coverage": [scale]}, [exclusion])
+        # The row keeps the compiled opcode and operand theorem, names no
+        # fixture or carrier, and ends with the theorem that excludes it.
+        for fields in [{"evidence": scale["evidence"][:1]}, {"evidence": scale["evidence"][::-1]},
+                       {"fixtures": ["llvm/fixtures/DiagonalPairing.vast"]}, {"carrier": "Example.Ty.nat"},
+                       {"opcode": "midir.storage.diagonal_pair.v1"}, {"opcode": None}]:
+            with self.subTest(fields=fields), self.assertRaises(guard.CoverageError):
+                guard.validate({**ledger, "coverage": [{**r, **fields} if r is scale else r
+                                                       for r in ledger["coverage"]]}, ledger["schema"])
+        # The compiled exclusions must name exactly the excluded rows.
+        for exclusions, message in [([], "differ from the compiled exclusions"),
+                                    ([{**exclusion, "theorem": scale["evidence"][0]}], "differ from the compiled"),
+                                    ([exclusion, exclusion], "duplicate compiled exclusion"),
+                                    ([{"origin": scale["origin"]}], "invalid compiled exclusions")]:
+            with self.subTest(exclusions=exclusions), self.assertRaisesRegex(guard.CoverageError, message):
+                guard.check_excluded({"coverage": [scale]}, exclusions)
+        with self.assertRaisesRegex(guard.CoverageError, "differ from the compiled exclusions"):
+            guard.check_excluded({"coverage": [{**scale, "disposition": "admitted"}]}, [exclusion])
+        # An exclusion without a compiled lowering is not one.
+        with self.assertRaisesRegex(guard.CoverageError, "compiled lowering differs"):
+            guard.check_lowerings({"coverage": [scale]}, [])
+
+    def test_erased_rows_are_checked_data_that_the_lowering_never_names(self):
+        ledger = copy.deepcopy(self.ledger)
+        for row in ledger["coverage"]:
+            row.update(disposition="erased", opcode=None, evidence=[])
+        self.assertEqual(self.check(ledger)["erased"], 4)
+        with self.assertRaisesRegex(guard.CoverageError, "not release acceptance"):
+            self.check(ledger, complete=True)
+        for fields in [{"evidence": [guard.LITERAL_THEOREM]}, {"carrier": "Example.Ty.nat"},
+                       {"fixtures": ["package.demo"]}, {"opcode": "midir.unit.const.v1"}]:
+            changed = copy.deepcopy(ledger)
+            changed["coverage"][0].update(fields)
+            with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, "erased row"):
+                self.check(changed)
+        reachable = {"roots": guard.REACHABILITY_ROOTS, "lowering": guard.LOWERING_NAMESPACES,
+                     "observations": guard.LOWERING_OBSERVATIONS, "declarations": ["Example.Ty", "Example.Term"],
+                     "midir": [], "read": []}
+        guard.check_held(ledger, [], reachable)
+        # The checked input must hold it, MidIR must not, and no lowering
+        # definition may name it.
+        for changed, message in [({"declarations": ["Example.Ty"]}, "not checked data outside MidIR"),
+                                 ({"midir": ["Example.Term"]}, "not checked data outside MidIR"),
+                                 ({"read": ["Example.Term"]}, "the lowering reads")]:
+            with self.subTest(changed=changed), self.assertRaisesRegex(guard.CoverageError, message):
+                guard.check_held(ledger, [], {**reachable, **changed})
 
     def test_carried_rows_end_in_a_final_carrier_whose_payload_holds_them(self):
         ledger = copy.deepcopy(self.ledger)
@@ -453,7 +512,8 @@ class RepositoryTests(unittest.TestCase):
     def test_repository_ledger_matches_all_current_origins(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         actual = guard.inventory(guard.ROOT)
-        counts = guard.validate(ledger, actual)
+        counts = guard.validate(ledger, actual, require_complete=True)
+        self.assertEqual(counts["pending"], 0)
         self.assertGreaterEqual(counts["admitted"], 40)
         self.assertGreaterEqual(counts["held"] + counts["unreachable"], 180)
         # Every MidIR constructor is closed by the registry or carried by a registered one.
@@ -507,7 +567,7 @@ class RepositoryTests(unittest.TestCase):
 
         def carry(origin, carrier):
             return {**ledger, "coverage": [
-                {**row, "disposition": "carried", "opcode": None, "carrier": carrier,
+                {**row, "disposition": "carried", "opcode": None, "carrier": carrier, "fixtures": [],
                  "evidence": ["VastitasOracle.MidIRRegistry.pure_type_carried"]}
                 if row["origin"] == origin else row for row in ledger["coverage"]]}
         # The scope lowering only recurses into its body; it covers no other term.
@@ -545,10 +605,11 @@ class RepositoryTests(unittest.TestCase):
         # The branch markers emit no call: they take the storage path of the census.
         markers = sorted(r["origin"].rsplit(".", 1)[1] for r in native if r["opcode"] == guard.STORAGE_OPCODE)
         self.assertEqual(markers, ["branch", "finish", "otherwise", "skip"])
-        # No public program emits a lone diagonal scale; its compiled mapping stays pending.
+        # No public program emits a lone diagonal scale: its compiled mapping is excluded.
         self.assertEqual(len(storage), 11)
         scale = next(r for r in ledger["coverage"] if r["origin"].endswith("Native.Instruction.diagonalScale"))
-        self.assertEqual(scale["disposition"], "pending")
+        self.assertEqual((scale["disposition"], scale["evidence"][-1]),
+                         ("excluded", "VastitasOracle.MidIRHeld.standalone_scale_excluded"))
         for entry in storage:
             symbol = entry["opcode"].removeprefix("midir.")
             proof = entry["evidence"][0]
@@ -583,9 +644,17 @@ class RepositoryTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(guard.CoverageError, "Nat-to-Int conversion"):
                 guard.validate({**ledger, "coverage": rows}, ledger["schema"])
 
-    def test_complete_cli_rejects_the_current_pending_inventory(self):
-        run = subprocess.run([sys.executable, str(guard.ROOT / "scripts/check_midir_coverage.py"),
-                              "--require-complete"], text=True, capture_output=True, check=False)
+    def test_complete_cli_rejects_a_pending_row(self):
+        ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
+        self.assertFalse([row["origin"] for row in ledger["coverage"] if row["disposition"] == "pending"])
+        row = next(r for r in ledger["coverage"] if r["disposition"] == "excluded")
+        row.update(disposition="pending", evidence=[])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "ledger.json"
+            path.write_text(json.dumps(ledger))
+            run = subprocess.run([sys.executable, str(guard.ROOT / "scripts/check_midir_coverage.py"),
+                                  "--require-complete", "--ledger", str(path)],
+                                 text=True, capture_output=True, check=False)
         self.assertEqual(run.returncode, 1)
         self.assertIn("not release acceptance", run.stderr)
 
@@ -720,7 +789,7 @@ class RegistryTests(unittest.TestCase):
                 self.check(registry)
 
     def test_compiled_registry_must_equal_the_reviewed_copy(self):
-        report = {"lowerings": [], "carried": [], "held": [], "reachable": {}, "storage": {},
+        report = {"lowerings": [], "carried": [], "held": [], "excluded": [], "reachable": {}, "storage": {},
                   "registry": copy.deepcopy(self.registry["entries"]),
                   "closure": copy.deepcopy(self.registry["closure"]),
                   "runtime_symbols": list(self.registry["runtime_symbols"]),

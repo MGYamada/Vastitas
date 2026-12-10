@@ -5483,23 +5483,31 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.object",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Indexed.Core.DataType.object",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1018",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.geometry.geometry-compat"
+      ],
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.package",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Indexed.Core.DataType.package",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1018",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.geometry.geometry-compat"
+      ],
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.pure",
@@ -5756,13 +5764,17 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pack",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Indexed.Core.Term.pack",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1018",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.geometry.geometry-compat"
+      ],
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pair",
@@ -5783,13 +5795,17 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.primitive",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Indexed.Core.Term.primitive",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1018",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.geometry.geometry-compat"
+      ],
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.project",
@@ -5859,13 +5875,17 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unpack",
-      "disposition": "pending",
-      "owner": "#751",
-      "opcode": "midir.Indexed.Core.Term.unpack",
-      "evidence": [],
+      "disposition": "rejected",
+      "owner": "#1018",
+      "opcode": null,
+      "evidence": [
+        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+      ],
       "carrier": null,
-      "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "fixtures": [
+        "package.geometry.geometry-compat"
+      ],
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.variable",
@@ -8259,203 +8279,203 @@
     },
     {
       "origin": "VastitasKernel.RawBlock.mk",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawBlock.mk",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.binary",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.binary",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.block",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.block",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.boolean",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.boolean",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.call",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.call",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.integer",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.integer",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.ite",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.ite",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.pack",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.pack",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.unary",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.unary",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.unit",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.unit",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawExpr.variable",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawExpr.variable",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawIndex.base",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawIndex.base",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawIndex.name",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawIndex.name",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawStmt.letE",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawStmt.letE",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawStmt.unpack",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawStmt.unpack",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawType.morphism",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawType.morphism",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawType.named",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawType.named",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawType.pair",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawType.pair",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawType.point",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawType.point",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.RawType.pointed",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.RawType.pointed",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "Raw syntax of a dispatch family's header or source methods, which the dispatch checker keeps. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Action.allocate",
@@ -10327,13 +10347,13 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.ReturnedPayload.raw",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.Storage.Functions.ReturnedPayload.raw",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "The payload of an owned call result, which the checker expands into a move; the context keeps only map and package payloads. MidIR cannot hold it and no definition of the lowering names it."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.action",
@@ -10519,33 +10539,33 @@
     },
     {
       "origin": "VastitasKernel.Storage.Initialization.intersection",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.Storage.Initialization.intersection",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "The checker's byte-initialization record of an allocation. MidIR cannot hold it and no definition of the lowering names it; the generated code tracks no initialization."
     },
     {
       "origin": "VastitasKernel.Storage.Initialization.none",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.Storage.Initialization.none",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "The checker's byte-initialization record of an allocation. MidIR cannot hold it and no definition of the lowering names it; the generated code tracks no initialization."
     },
     {
       "origin": "VastitasKernel.Storage.Initialization.written",
-      "disposition": "pending",
+      "disposition": "erased",
       "owner": "#751",
-      "opcode": "midir.Storage.Initialization.written",
+      "opcode": null,
       "evidence": [],
       "carrier": null,
       "fixtures": [],
-      "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."
+      "reason": "The checker's byte-initialization record of an allocation. MidIR cannot hold it and no definition of the lowering names it; the generated code tracks no initialization."
     },
     {
       "origin": "VastitasKernel.Storage.Layout.Violation.alignment",
@@ -10755,13 +10775,16 @@
     },
     {
       "origin": "VastitasKernel.Storage.Native.Instruction.diagonalScale",
-      "disposition": "pending",
+      "disposition": "excluded",
       "owner": "#751",
       "opcode": "midir.storage.diagonal_scale.v1",
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.StorageProgram.diagonal_scale_operands",
+        "VastitasOracle.MidIRHeld.standalone_scale_excluded"
+      ],
       "carrier": null,
       "fixtures": [],
-      "reason": "The native instruction has a checked operand theorem, but no public program emits it: the diagonal pairing becomes one diagonal_pair call. The storage step decides its reachability."
+      "reason": "The lowering of a standalone native diagonal scale is compiled and proved, but no checked public input reaches it. The public resource surface has no diagonal-scale action, the numerical coverage audit refuses checked code that holds one, and a diagonal pairing lowers to its own fused instruction."
     },
     {
       "origin": "VastitasKernel.Storage.Native.Instruction.drop",

@@ -921,6 +921,14 @@ within the innermost arm. Repeated calls and identical instructions in
 different arms each require their own occurrence. Network operations also
 require their companion product receipts.
 
+No receipt records a standalone diagonal scale, and the coverage audit refuses
+a schedule that holds one in any arm (`standalone_scales`). A pairing replays
+its scaled step only inside its compound action. The native code generator
+emits a diagonal-scale instruction only for that action
+(`StorageCodegen.lower_scales`), so the native plan of every storage program
+that the LLVM preview accepts holds none
+(`MidIRHeld.standalone_scale_excluded`).
+
 `coverage` relates these occurrences with multiplicity and checks their order
 against an independent traversal of the lowered source from the actual entry.
 Each source site includes its function, lexical position and enclosing call

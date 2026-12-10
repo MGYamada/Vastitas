@@ -10,7 +10,8 @@
 //! A rejected row names programs that check, that the preview refuses, and
 //! whose census, which the `census` action reports, contains it. No census
 //! contains an unreachable row: neither a checked input nor a MidIR module can
-//! hold one.
+//! hold one. No dump of an admitted fixture contains an excluded row or uses its
+//! opcode: the public check refuses every input that would reach it.
 mod common;
 use common::{CURRENT_PROTOCOL, Scratch, captured_wire, kernel_with_args, manifest_command, root};
 use serde_json::Value;
@@ -48,13 +49,18 @@ fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> Value 
     captured_wire(manifest_command("check", &manifest), CURRENT_PROTOCOL)
 }
 
-/// The constructors of the unreachable rows of the ledger.
-fn unreachable(ledger: &Value) -> BTreeSet<String> {
+/// The rows of the ledger with one disposition.
+fn rows<'a>(ledger: &'a Value, disposition: &'a str) -> impl Iterator<Item = &'a Value> {
     ledger["coverage"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|row| row["disposition"] == "unreachable")
+        .filter(move |row| row["disposition"] == disposition)
+}
+
+/// The constructors of the unreachable rows of the ledger.
+fn unreachable(ledger: &Value) -> BTreeSet<String> {
+    rows(ledger, "unreachable")
         .map(|row| row["origin"].as_str().unwrap().to_owned())
         .collect()
 }
@@ -166,11 +172,30 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
     }
     let hidden = unreachable(&ledger);
     assert!(!hidden.is_empty());
-    for (fixture, (_, census)) in &dumped {
+    let excluded: BTreeSet<String> = rows(&ledger, "excluded")
+        .map(|row| row["origin"].as_str().unwrap().to_owned())
+        .collect();
+    let excluded_tags: BTreeSet<String> = rows(&ledger, "excluded")
+        .map(|row| {
+            row["opcode"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("midir.")
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert!(!excluded.is_empty());
+    for (fixture, (tags, census)) in &dumped {
         assert!(
             census.is_disjoint(&hidden),
             "{fixture}: unreachable rows in its census: {:?}",
             census.intersection(&hidden).collect::<Vec<_>>()
+        );
+        assert!(
+            census.is_disjoint(&excluded) && tags.is_disjoint(&excluded_tags),
+            "{fixture}: excluded rows in its dump: {:?}",
+            census.intersection(&excluded).collect::<Vec<_>>()
         );
     }
 }

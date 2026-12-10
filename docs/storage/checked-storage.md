@@ -426,6 +426,8 @@ nominal metric authority. The public path additionally reconstructs coefficients
 from actual selected `Metric` values. The compound action checks the exact
 scratch write/release/read/GEMM/release execution and invalidates both written
 allocation versions. Native preflight covers both destinations before any write.
+A public schedule holds no standalone `diagonal_scale`: the numerical coverage
+audit refuses one, so the action occurs only in the replay of a pairing.
 The internal `regroup3` action carries three physical extents and explicit
 input/output axis groupings. It checks complete nontransposed rectangles,
 initialization, scalar agreement and byte separation, then performs exactly one

@@ -1,4 +1,5 @@
 import VastitasKernel.StorageCodegen
+import VastitasKernel.NumericalCoverage
 import VastitasOracle.StorageSafety
 
 /-! Exact reconstruction at the resource code-generation boundary. These facts
@@ -119,5 +120,81 @@ theorem compiled_closed {input : List Statement} {plan : Native.Plan}
       checked.source.finalState.allocations = [] ∧ checked.source.finalState.loans = [] := by
   obtain ⟨same, checked, audited⟩ := compiled_checked compiled
   exact ⟨checked, same, audited, same ▸ checked_closed checked⟩
+
+/-- A native diagonal scale. -/
+def scales : Native.Instruction → Bool
+  | .diagonalScale .. => true
+  | _ => false
+
+/-- The code generator emits a native diagonal scale only for a diagonal-scale
+action. -/
+theorem action_scales {state : State} {operation : Action} {code : List Native.Instruction}
+    (lowered : Native.action state operation = .ok code)
+    (other : NumericalCoverage.scales operation = false) :
+    ∀ i ∈ code, scales i = false := by
+  cases operation <;> simp [NumericalCoverage.scales] at other <;>
+    simp [Native.action] at lowered <;>
+    (repeat' split at lowered) <;> (try simp_all) <;> (try (cases lowered; simp [scales]))
+  all_goals (first | (nomatch lowered) | (cases lowered))
+
+/-- Lowered code holds a native diagonal scale only where its source, in some
+arm of some branch, holds a diagonal-scale action. -/
+theorem lower_scales : ∀ {fuel : Nat} {state after : State} {code : List Statement}
+    {instructions : List Native.Instruction} {block : Functions.ScheduleBlock} {start : Nat},
+    Native.lower fuel state code = .ok (after, instructions) →
+    NumericalCoverage.entries NumericalCoverage.scales block start code = [] →
+    ∀ i ∈ instructions, scales i = false
+  | 0, _, _, [], _, _, _, lowered, _ | _ + 1, _, _, [], _, _, _, lowered, _ => by
+    cases lowered; simp
+  | 0, _, _, _ :: _, _, _, _, lowered, _ => by cases lowered
+  | fuel + 1, state, after, first :: rest, instructions, block, start, lowered, quiet => by
+    cases first with
+    | action operation =>
+      simp only [NumericalCoverage.entries] at quiet
+      split at quiet
+      · cases quiet
+      rename_i silent
+      simp only [Native.lower] at lowered
+      cases hc : checkAction state operation with
+      | error _ => simp [hc] at lowered
+      | ok checked =>
+        cases ha : Native.action state operation with
+        | error _ => simp [hc, ha] at lowered
+        | ok firstCode =>
+          cases hr : Native.lower fuel checked rest with
+          | error _ => simp [hc, ha, hr] at lowered
+          | ok result =>
+            simp only [hc, ha, hr, Except.ok.injEq, Prod.mk.injEq, bind, Except.bind, pure,
+              Except.pure] at lowered
+            obtain ⟨-, rfl⟩ := lowered
+            intro i member
+            rcases List.mem_append.mp member with member | member
+            · exact action_scales ha (by simpa using silent) i member
+            · exact lower_scales hr quiet i member
+    | branch condition yes no =>
+      simp only [NumericalCoverage.entries, List.append_eq_nil_iff] at quiet
+      obtain ⟨⟨yesQuiet, noQuiet⟩, restQuiet⟩ := quiet
+      simp only [Native.lower] at lowered
+      cases hy : Native.lower fuel state yes with
+      | error _ => simp [hy] at lowered
+      | ok left =>
+        cases hn : Native.lower fuel {state with nextAllocation := left.1.nextAllocation} no with
+        | error _ => simp [hy, hn] at lowered
+        | ok right =>
+          cases hj : join left.1 right.1 with
+          | error _ => simp [hy, hn, hj] at lowered
+          | ok joined =>
+            cases hr : Native.lower fuel joined rest with
+            | error _ => simp [hy, hn, hj, hr] at lowered
+            | ok result =>
+              simp only [hy, hn, hj, hr, Except.ok.injEq, Prod.mk.injEq, bind, Except.bind, pure,
+                Except.pure] at lowered
+              obtain ⟨-, rfl⟩ := lowered
+              have yesOk := lower_scales hy yesQuiet
+              have noOk := lower_scales hn noQuiet
+              have restOk := lower_scales hr restQuiet
+              simp only [List.forall_mem_append, List.forall_mem_cons]
+              repeat' constructor
+              all_goals first | exact yesOk | exact noOk | exact restOk | simp
 
 end VastitasOracle.StorageCodegen

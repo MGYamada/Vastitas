@@ -14,7 +14,7 @@ include = [
     "/stdlib/src/", "/stdlib/Vastitas.toml", "/stdlib/README.md", "/stdlib/docs/",
     "/scripts/build_stdlib_package.py",
     "/scripts/check_conformance_corpus.py",
-    "/nature/", "/monad/", "/llvm/fixtures/", "/llvm/runtime/exact.c", "/llvm/runtime/storage.c",
+    "/nature/", "/monad/", "/llvm/fixtures/", "/llvm/refused/", "/llvm/runtime/exact.c", "/llvm/runtime/storage.c",
     "/llvm/runtime/storage_abi.h", "/llvm/runtime/gemm.c",
     "/llvm/src/float-identity.ll", "/llvm/src/float-complex-identity.ll",
     "/scripts/build_openblas.py", "/scripts/native_launcher.sh",

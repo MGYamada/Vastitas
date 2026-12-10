@@ -550,6 +550,7 @@ def validate(ledger, actual, require_complete=False):
         counts[status] += 1
     if set(rows) != set(constructors):
         raise CoverageError("missing constructor dispositions: " + ", ".join(sorted(set(constructors) - set(rows))[:8]))
+    declared = {decl["id"] for decl in actual["declarations"]}
     for origin, item in rows.items():
         chain = [origin]
         while item["disposition"] == "carried":
@@ -557,7 +558,8 @@ def validate(ledger, actual, require_complete=False):
             if carrier not in rows or carrier in chain:
                 raise CoverageError(f"the carrier of {chain[-1]} is not another ledger origin or forms a cycle")
             declaration, _ = constructors[chain[-1]]
-            if not names_type(constructors[carrier][1]["signature"], declaration["id"]):
+            holder, constructor = constructors[carrier]
+            if declaration["id"] not in payload_types(constructor["signature"], holder["id"], declared):
                 raise CoverageError(f"the payload of {carrier} does not carry {declaration['id']}")
             chain.append(carrier)
             item = rows[carrier]
@@ -568,11 +570,23 @@ def validate(ledger, actual, require_complete=False):
     return counts
 
 
-def names_type(signature, declaration):
-    """Whether a constructor signature names the declaration in its payload."""
-    short = declaration.rsplit(".", 1)[-1]
-    return any(name == short or name.endswith("." + short)
-               for name in (re.sub(r"\s+", "", token) for token in TYPE_NAME.findall(signature)))
+def payload_types(signature, holder, declared):
+    """The inventoried declarations that a constructor signature names.
+
+    Each name resolves as Lean resolves it in the namespace of the holder
+    declaration: the innermost enclosing namespace that declares it wins, so a
+    short name never stands for a declaration of the same name elsewhere. A
+    name that resolves to no inventoried declaration carries nothing."""
+    namespace = holder.split(".")[:-1]
+    found = set()
+    for token in TYPE_NAME.findall(signature):
+        name = re.sub(r"\s+", "", token)
+        for depth in range(len(namespace), -1, -1):
+            candidate = ".".join(namespace[:depth] + [name])
+            if candidate in declared:
+                found.add(candidate)
+                break
+    return found
 
 
 def admitted_mapping(origin, opcode, evidence):

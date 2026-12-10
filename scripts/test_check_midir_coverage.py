@@ -357,6 +357,25 @@ class RepositoryTests(unittest.TestCase):
         runtime = {item["module"] for item in actual["runtime"]["modules"]}
         self.assertTrue({"VastitasKernel.SpectralRuntime", "VastitasKernel.FrameRuntime"} <= runtime)
 
+    def test_carriers_resolve_payload_names_in_their_own_namespace(self):
+        ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
+        carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
+        self.assertEqual(len(carried), 16)
+        guard.validate(ledger, ledger["schema"])
+        # `Term` in the payload of an indexed Core constructor is the indexed
+        # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
+        for origin, carrier in [("VastitasKernel.Term.binary", "VastitasKernel.Indexed.Core.Term.scope"),
+                                ("VastitasKernel.Ty.nat", "VastitasKernel.MidIR.Opcode.compare"),
+                                ("VastitasKernel.MidIR.Ty.nat", "VastitasKernel.Indexed.Core.Term.ascribe")]:
+            rows = [{**row, "disposition": "carried", "opcode": None, "evidence": [], "carrier": carrier}
+                    if row["origin"] == origin else row for row in ledger["coverage"]]
+            with self.subTest(origin=origin), self.assertRaisesRegex(guard.CoverageError, "does not carry"):
+                guard.validate({**ledger, "coverage": rows}, ledger["schema"])
+        declared = {decl["id"] for decl in ledger["schema"]["declarations"]}
+        self.assertEqual(guard.payload_types("compare { p } ( kind : Comparison ) ( type : Ty ) : Opcode p",
+                                             "VastitasKernel.MidIR.Opcode", declared),
+                         {"VastitasKernel.MidIR.Comparison", "VastitasKernel.MidIR.Ty", "VastitasKernel.MidIR.Opcode"})
+
     def test_structural_rows_require_the_matching_proof_and_no_instruction(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         selected = [r for r in ledger["coverage"] if r["disposition"] == "admitted" and r["opcode"] is None]

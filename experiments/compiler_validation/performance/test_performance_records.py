@@ -106,9 +106,13 @@ class RecordTests(unittest.TestCase):
                 records.committed(directory)
 
     def test_every_committed_record_is_admissible(self):
-        for (host, workload), record in records.committed().items():
+        committed = records.committed()
+        for (host, workload), record in committed.items():
             with self.subTest(host=host, workload=workload):
                 records.validate(copy.deepcopy(record), self.budgets)
+        # A timed workload is retained from every declared host, never from one alone.
+        workloads = {workload for _, workload in committed}
+        self.assertEqual(set(committed), {(host, w) for host in self.budgets["hosts"] for w in workloads})
 
 
 class HarnessTests(unittest.TestCase):

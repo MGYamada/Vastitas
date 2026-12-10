@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scope": "closed MidIR registry; no compiler admission",
   "entries": [
     {
@@ -1333,6 +1333,52 @@
         "rule": "receipt"
       },
       "tag": "nominal.run.v1"
+    }
+  ],
+  "closure": [
+    {
+      "declaration": "VastitasKernel.MidIR.Opcode",
+      "theorem": "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.Phase",
+      "theorem": "VastitasKernel.MidIR.Registry.Opcode.entry_phase"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.Ty",
+      "theorem": "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.Arithmetic",
+      "theorem": "VastitasKernel.MidIR.Registry.exactOps_complete"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.ExactOp",
+      "theorem": "VastitasKernel.MidIR.Registry.exactOps_complete"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.Comparison",
+      "theorem": "VastitasKernel.MidIR.Registry.comparisons_complete"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.IntLiteral",
+      "theorem": "VastitasKernel.MidIR.Registry.intLiteral_registered"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.Terminator",
+      "theorem": "VastitasKernel.MidIR.Registry.terminator_registered"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.StorageEffects.Callee",
+      "theorem": "VastitasKernel.MidIR.Registry.callee_registered"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.StorageEffects.Operand",
+      "theorem": "VastitasKernel.MidIR.Registry.operand_used"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.StorageNominal.Meaning",
+      "theorem": "VastitasKernel.MidIR.Registry.meaning_registered"
     }
   ],
   "runtime_symbols": [

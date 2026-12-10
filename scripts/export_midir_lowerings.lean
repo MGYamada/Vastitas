@@ -108,5 +108,7 @@ def main : IO Unit := do
   -- `evidence_tags` proves that the evidence list follows the registry order.
   let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),
+    ("closure", toJson (VastitasOracle.MidIRRegistry.closure.map fun (declaration, proof) =>
+      Json.mkObj [("declaration", toJson declaration.toString), ("theorem", toJson proof.toString)])),
     ("runtime_symbols", toJson Registry.runtimeSymbols),
     ("storage_symbols", toJson (StorageEffects.Callee.all.map Registry.calleeSymbol))]).compress

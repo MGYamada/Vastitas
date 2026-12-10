@@ -1,0 +1,5 @@
+pub fn scaled(a: Nat, b: Nat) -> Nat {
+    let total: Nat = a + b;
+    let product: Nat = total * b;
+    std::operator::div(product, a)
+}

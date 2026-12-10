@@ -100,4 +100,23 @@ theorem evidence_tags : evidence.map Prod.fst = Registry.all.map Registry.Entry.
 
 theorem evidence_nonempty : evidence.all (fun e => !e.2.isEmpty) = true := by decide
 
+/-- The theorem that closes each MidIR declaration of the coverage inventory.
+Opcodes, terminators, storage calls and nominal operations each have a registry
+entry; the other declarations are the payload vocabularies of those entries.
+The coverage ledger cites the theorem for every constructor of the declaration.
+`StorageNominal.TreeStep` is absent: its values are carried by the tree
+operation. -/
+def closure : List (Name × Name) := [
+  (``Opcode, ``Registry.Opcode.entry_registered),
+  (``Phase, ``Registry.Opcode.entry_phase),
+  (``Ty, ``Registry.Opcode.entry_signature),
+  (``Arithmetic, ``Registry.exactOps_complete),
+  (``ExactOp, ``Registry.exactOps_complete),
+  (``Comparison, ``Registry.comparisons_complete),
+  (``IntLiteral, ``Registry.intLiteral_registered),
+  (``Terminator, ``Registry.terminator_registered),
+  (``StorageEffects.Callee, ``Registry.callee_registered),
+  (``StorageEffects.Operand, ``Registry.operand_used),
+  (``StorageNominal.Meaning, ``Registry.meaning_registered)]
+
 end VastitasOracle.MidIRRegistry

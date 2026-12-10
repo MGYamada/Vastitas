@@ -343,4 +343,41 @@ theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runt
 
 theorem runtimeSymbols_unique : runtimeSymbols.Nodup := by decide
 
+/-! The payload vocabularies of the registry. Each is closed by a theorem: the
+coverage ledger cites it for the declaration's constructors. -/
+
+deriving instance DecidableEq for StorageEffects.Operand
+
+/-- Every operand kind types a word of some registered storage call. -/
+theorem operand_used (o : StorageEffects.Operand) :
+    ∃ c ∈ StorageEffects.Callee.all, o ∈ c.signature := by
+  cases o <;> decide
+
+/-- A folded entry literal, signed or not, is one registered `int.const.v1`
+operation in either phase. -/
+theorem intLiteral_registered (lit : IntLiteral) (p : Phase) :
+    (lit.block p).ops.toList.map (fun op => op.code.tag) = ["int.const.v1"] := by
+  cases p <;> rfl
+
+/-! The tags a module uses. They are an observation of the lowered module, not
+evidence: the coverage tests compare them with the fixtures of admitted rows. -/
+
+/-- The tag of an operation and of each nominal storage operation it keeps. -/
+def opTags : {p : Phase} → Opcode p → List String
+  | _, .storage statements meanings =>
+    (Opcode.storage statements meanings).tag :: meanings.map fun placed => (meaningEntry placed.2).tag
+  | _, op => [op.tag]
+
+/-- The tag of a terminator and, for an `invoke`, of its storage call. -/
+def terminatorTags : Terminator → List String
+  | .invoke call normal failure => [(terminatorEntry (.invoke call normal failure)).tag, (calleeEntry call.target).tag]
+  | t => [(terminatorEntry t).tag]
+
+/-- Every registry tag of the operations, terminators, storage calls and
+nominal storage operations of a module, sorted and without repeats. -/
+def moduleTags {p : Phase} (m : Module p) : List String :=
+  let tags := m.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
+    b.ops.toList.flatMap (fun op => opTags op.code) ++ terminatorTags b.term
+  (tags.mergeSort fun a b => decide (a ≤ b)).eraseDups
+
 end VastitasKernel.MidIR.Registry

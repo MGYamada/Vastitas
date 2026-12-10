@@ -2,6 +2,7 @@ import VastitasKernel.MidIR.Checked
 import VastitasKernel.MidIR.Dump
 import VastitasKernel.ResourceProtocol
 import VastitasKernel.RegressionSupport
+import VastitasKernel.LLVM.Census
 
 set_option autoImplicit false
 
@@ -17,7 +18,9 @@ phase, a module that fails its kind's check, a rational that is not reduced, a
 word beyond 32 bits, a nesting beyond the bound and a number with a
 nonnegative exponent, before the parser multiplies it out. `tests/midir_dump.rs`
 round-trips the modules of every program that the LLVM preview accepts through
-the kernel action `midir-dump`. This is an executable regression, not a proof. -/
+the kernel action `midir-dump`. The constructor census of that action reads
+names only from printed constructors, never from string or character literals
+or quoted names. This is an executable regression, not a proof. -/
 namespace VastitasAlgebraTest.MidIRDumpRegression
 
 open Lean VastitasKernel VastitasKernel.MidIR VastitasKernel.Indexed
@@ -131,5 +134,19 @@ private def storageModule (statements : List (List Storage.Statement × List Sto
   check "a negative exponent within the bound" (Dump.exponentsWithin "[1.5e-3,7e-1234]" &&
     !Dump.exponentsWithin "[7e-12345]" && !Dump.exponentsWithin "[7e-]" && !Dump.exponentsWithin "[7e]")
   check "letters of literals and strings are no exponent" (Dump.exponentsWithin "[true,false,null,\"1e9\",\"9E\\\"1\"]")
+
+#eval do
+  let gemm := "VastitasKernel.Storage.Action.gemm"
+  let fill := "VastitasKernel.Storage.Action.fill"
+  check "the census reads printed constructors"
+    (LLVM.Census.names s!"[{fill} 3, ({gemm} x)]" == [fill, gemm])
+  check "a string literal is data" (LLVM.Census.names s!"\"{gemm}\" {fill}" == [fill])
+  check "escapes stay inside the string"
+    (LLVM.Census.names s!"\"a\\\" {gemm}\" {fill} \"\\\\\" {fill}" == [fill, fill])
+  check "an escaped character literal opens no string"
+    (LLVM.Census.names s!"'\\\"' {fill} \"{gemm}\"" == [fill])
+  check "a quoted name is data" (LLVM.Census.names s!"`{gemm} {fill}" == [fill])
+  check "a census reads the printed text of a value"
+    (LLVM.Census.names (LLVM.Census.flat (some "VastitasKernel.Storage.Action.gemm", 'x')) == [])
 
 end VastitasAlgebraTest.MidIRDumpRegression

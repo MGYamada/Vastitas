@@ -68,8 +68,10 @@ fixtures, `tags` and `origins`:
   its numerical coverage origins and the nominal operations of its module.
   For a pure program, it reads the source.
 
-A constructor that the checker discards before the end of its check appears in
-no census. A census of more than 64 MiB of printed values is an error
+The census reads names only from printed constructors. Text of the input,
+such as a path or a symbol, prints as a string literal, a character literal or
+a quoted name, and the census skips all three. A constructor that the checker
+discards before the end of its check appears in no census. A census of more than 64 MiB of printed values is an error
 (`E_LIMIT`). Neither list carries acceptance authority.
 
 The wire has one **schema epoch**, protocol 10: the one version that the

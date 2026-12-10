@@ -207,6 +207,30 @@ fn the_census_reports_the_constructors_of_the_checked_input() {
     ] {
         assert!(numerical.contains(name), "{name}: {numerical:?}");
     }
+    // Text of the input is data: a package directory named after a
+    // constructor reaches the checked source only inside a string literal,
+    // which the census skips.
+    let s = Scratch::empty("coverage census");
+    let directory = "VastitasKernel.Storage.Action.gemm";
+    let example = root().join("examples/packages/storage/payloads");
+    s.write(
+        &format!("{directory}/Vastitas.toml"),
+        &std::fs::read_to_string(example.join("Vastitas.toml")).unwrap(),
+    );
+    s.write(
+        &format!("{directory}/main.vast"),
+        &std::fs::read_to_string(example.join("main.vast")).unwrap(),
+    );
+    let wire = captured_wire(
+        manifest_command("check", s.0.join(directory).join("Vastitas.toml")),
+        CURRENT_PROTOCOL,
+    );
+    assert!(wire.to_string().contains(directory));
+    let response = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
+    assert_eq!(response["ok"], true, "{response}");
+    let named = sorted_names(&response, "origins", directory);
+    assert!(named.contains("VastitasKernel.Storage.Action.fill"));
+    assert!(!named.contains(directory), "{named:?}");
     // A pure program reports only the constructors of its source.
     let (_, pure) = fixture_dump("llvm/fixtures/NaturalArithmetic.vast", &corpus);
     assert!(pure.iter().all(|name| name.starts_with("VastitasKernel.")));

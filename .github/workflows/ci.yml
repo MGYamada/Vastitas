@@ -248,12 +248,20 @@ jobs:
 
   numerical-adapter:
     name: Optional GEMM adapter (${{ matrix.os }}, OpenBLAS 0.3.34)
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # The label keeps the required check and artifact names. The Linux
+        # runner is pinned: hosted ubuntu-26.04 image 20261207.23.1 configures
+        # only the Microsoft package source, so apt cannot find valgrind or
+        # the libc++ headers there.
+        include:
+          - os: ubuntu-latest
+            runner: ubuntu-24.04
+          - os: macos-latest
+            runner: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

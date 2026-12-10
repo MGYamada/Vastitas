@@ -567,6 +567,8 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_storage_symbols_require_their_own_operand_theorems",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_carried_rows_end_in_a_final_carrier_whose_payload_holds_them",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_carriers_resolve_payload_names_in_their_own_namespace",
+  "scripts/test_check_midir_coverage.py::RepositoryTests::test_carried_rows_need_a_compiled_carrier_and_no_recursive_payload",
+  "scripts/test_check_midir_coverage.py::CoverageTests::test_carried_rows_equal_the_compiled_carriers",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_rejection_is_explicit_but_does_not_make_release_complete",
   "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
   "tests/midir_coverage.rs::the_dump_reports_the_tags_of_both_phases",
@@ -585,6 +587,8 @@ Each admitted row names LLVM preview fixtures or accepting corpus packages; the 
 The constructors of MidIR itself cite the registry theorem that closes their declaration.
 A carried row names an admitted or registry row whose constructor payload holds its type, with no cycle.
 Payload names resolve in the carrier's namespace, innermost first, so a type never stands in for another of the same short name.
+A carrier of the carried constructor's own declaration is a recursive payload and carries nothing.
+Each carried row also cites the compiled theorem that its carrier's lowering accepts it, and CI compares the carried rows with the compiled list.
 The lone diagonal-scale instruction stays pending because no public program emits it. The other 514 rows await review. Whole-module acceptance remains a separate obligation
 for every row. The release coverage check enforces that distinction.
 """

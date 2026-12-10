@@ -119,4 +119,44 @@ def closure : List (Name × Name) := [
   (``StorageEffects.Operand, ``Registry.operand_used),
   (``StorageNominal.Meaning, ``Registry.meaning_registered)]
 
+/-- The type lowering gives every pure Core type a MidIR type. -/
+theorem pure_type_carried (type : VastitasKernel.Indexed.Core.PureType) :
+    (Ty.ofCore (.pure type)).isSome := by
+  cases type <;> rfl
+
+/-- The type lowering keeps every finite sort as the same MidIR finite type. -/
+theorem finite_type_carried (sort : VastitasKernel.Indexed.FiniteSort) :
+    Ty.ofCore (.finite sort) = some (.finite sort) := rfl
+
+/-- A tree of one step is lawful exactly when the step is, and its slice is
+that step's one action. -/
+theorem tree_step_carried (step : StorageNominal.TreeStep) :
+    (StorageNominal.Meaning.tree [step] [step.action]).lawful = step.lawful ∧
+      (StorageNominal.Meaning.tree [step] [step.action]).code = [.action step.action] := by
+  simp [StorageNominal.Meaning.lawful, StorageNominal.Meaning.code]
+
+private def carriedBy (carrier proof : Name) (origins : List Name) : List (Name × Name × Name) :=
+  origins.map fun origin => (origin, carrier, proof)
+
+/-- Each carried constructor of the coverage ledger, the admitted or registered
+constructor whose payload holds it, and the theorem that the carrier's lowering
+accepts it. The theorems quantify over the whole payload type. A constructor
+that its carrier's lowering refuses, such as `DataType.object`, has no row; nor
+does a constructor of the carrier's own declaration. -/
+def carried : List (Name × Name × Name) :=
+  carriedBy ``VastitasKernel.Indexed.Core.DataType.pure ``pure_type_carried
+    [``VastitasKernel.Indexed.Core.PureType.nat, ``VastitasKernel.Indexed.Core.PureType.int,
+     ``VastitasKernel.Indexed.Core.PureType.bool, ``VastitasKernel.Indexed.Core.PureType.unit,
+     ``VastitasKernel.Indexed.Core.PureType.pair] ++
+  [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
+   (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried)] ++
+  carriedBy ``VastitasKernel.Indexed.Core.Term.finiteTag ``VastitasOracle.MidIR.finite_tag_constructor_coverage
+    [``VastitasKernel.Indexed.FiniteSort.carrier, ``VastitasKernel.Indexed.FiniteSort.hom] ++
+  carriedBy ``VastitasKernel.Indexed.Core.Term.pair ``VastitasOracle.MidIR.pair_constructor_coverage
+    [``VastitasKernel.PairElem.int, ``VastitasKernel.PairElem.nat] ++
+  carriedBy ``VastitasKernel.Indexed.Core.Term.unary ``VastitasOracle.MidIR.unary_constructor_coverage
+    [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not] ++
+  carriedBy ``StorageNominal.Meaning.tree ``tree_step_carried
+    [``StorageNominal.TreeStep.prepare, ``StorageNominal.TreeStep.regroup, ``StorageNominal.TreeStep.contraction]
+
 end VastitasOracle.MidIRRegistry

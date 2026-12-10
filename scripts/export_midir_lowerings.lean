@@ -110,5 +110,8 @@ def main : IO Unit := do
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),
     ("closure", toJson (VastitasOracle.MidIRRegistry.closure.map fun (declaration, proof) =>
       Json.mkObj [("declaration", toJson declaration.toString), ("theorem", toJson proof.toString)])),
+    ("carried", toJson (VastitasOracle.MidIRRegistry.carried.map fun (origin, carrier, proof) =>
+      Json.mkObj [("origin", toJson origin.toString), ("carrier", toJson carrier.toString),
+        ("theorem", toJson proof.toString)])),
     ("runtime_symbols", toJson Registry.runtimeSymbols),
     ("storage_symbols", toJson (StorageEffects.Callee.all.map Registry.calleeSymbol))]).compress

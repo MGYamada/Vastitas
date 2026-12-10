@@ -119,12 +119,15 @@ STRUCTURAL_THEOREMS = {
 
 # Schema 3 rows. Only an admitted row has an opcode, its fixtures and its lowering
 # theorem; a registry row cites the closure theorem of its MidIR declaration; a
-# carried row names the row whose payload carries it; a rejected row cites the
-# negative tests that refuse it; a pending row keeps its planned opcode.
+# carried row names the row whose payload carries it and the compiled theorem that
+# its carrier lowers it; a rejected row cites the negative tests that refuse it; a
+# pending row keeps its planned opcode.
 ROW_KEYS = {"origin", "disposition", "owner", "opcode", "evidence", "carrier", "fixtures", "reason"}
 DISPOSITIONS = ("pending", "admitted", "registry", "carried", "rejected")
 FIXTURE = re.compile(r"llvm/fixtures/[A-Z][A-Za-z0-9]*\.vast\Z")
 TEST_REFERENCE = re.compile(r"(tests/[a-z0-9_]+\.rs)::([a-z_][a-z0-9_]*)\Z")
+# A checked theorem of the oracle or kernel, as the compiled export names it.
+LEAN_NAME = re.compile(r"Vastitas(?:Oracle|Kernel)(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
 TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9']*(?:\s*\.\s*[A-Za-z_][A-Za-z_0-9']*)*")
 
 
@@ -538,8 +541,8 @@ def validate(ledger, actual, require_complete=False):
             if opcode is not None or fixtures:
                 raise CoverageError(f"only an admitted row has an opcode or fixtures: {origin}")
             if status == "carried":
-                if evidence or not isinstance(carrier, str):
-                    raise CoverageError(f"a carried row names its carrier and no evidence: {origin}")
+                if not isinstance(carrier, str) or len(evidence) != 1 or not LEAN_NAME.fullmatch(evidence[0]):
+                    raise CoverageError(f"a carried row names its carrier and the theorem that its carrier lowers it: {origin}")
             elif carrier is not None or not evidence:
                 raise CoverageError(f"unrecognized evidence schema for {origin}")
             elif status == "registry" and (len(evidence) != 1 or not origin.startswith("VastitasKernel.MidIR.")):
@@ -561,6 +564,10 @@ def validate(ledger, actual, require_complete=False):
             holder, constructor = constructors[carrier]
             if declaration["id"] not in payload_types(constructor["signature"], holder["id"], declared):
                 raise CoverageError(f"the payload of {carrier} does not carry {declaration['id']}")
+            # A constructor of the same declaration is a recursive payload: it
+            # recurses into the value and covers no other constructor.
+            if holder["id"] == declaration["id"]:
+                raise CoverageError(f"{carrier} is a recursive payload of {declaration['id']} and carries none of its constructors")
             chain.append(carrier)
             item = rows[carrier]
         if item["disposition"] not in {"admitted", "registry"} and len(chain) > 1:
@@ -706,7 +713,7 @@ def validate_registry(registry, ledger, root=ROOT):
 
 def check_registry(registry, report):
     """The compiled Lean registry, its evidence and its symbols must equal the reviewed copy."""
-    if not isinstance(report, dict) or set(report) != {"closure", "lowerings", "registry", "runtime_symbols", "storage_symbols"}:
+    if not isinstance(report, dict) or set(report) != {"carried", "closure", "lowerings", "registry", "runtime_symbols", "storage_symbols"}:
         raise CoverageError("invalid compiled registry report")
     for field in ("closure", "runtime_symbols", "storage_symbols"):
         if report[field] != registry[field]:
@@ -751,6 +758,24 @@ def check_lowerings(ledger, rows):
         raise CoverageError("compiled lowering differs from ledger: " + ", ".join(changed))
 
 
+def check_carriers(ledger, rows):
+    """Every carried row is a compiled one: its carrier and the theorem that the
+    carrier's lowering accepts it. A compiled row that the ledger does not carry
+    stays pending."""
+    expected = {}
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"origin", "carrier", "theorem"}
+                or not all(isinstance(row[key], str) for key in row) or row["origin"] in expected):
+            raise CoverageError("invalid compiled carried row")
+        expected[row["origin"]] = (row["carrier"], [row["theorem"]])
+    recorded = {r["origin"]: (r["carrier"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] == "carried"}
+    pending = {r["origin"] for r in ledger["coverage"] if r["disposition"] == "pending"}
+    changed = sorted(k for k in expected.keys() | recorded.keys()
+                     if expected.get(k) != recorded.get(k) and not (k not in recorded and k in pending))
+    if changed:
+        raise CoverageError("compiled carrier differs from ledger: " + ", ".join(changed))
+
+
 def unique_json(pairs):
     result = {}
     for key, value in pairs:
@@ -788,6 +813,7 @@ def main():
                 report = json.loads(subprocess.check_output(command, cwd=root, text=True), object_pairs_hook=unique_json)
                 check_registry(registry, report)
                 check_lowerings(ledger, report["lowerings"])
+                check_carriers(ledger, report["carried"])
             print(json.dumps({"status": "covered", "compiler_admission": False,
                               "schema_sha256": digest(actual), "dispositions": counts,
                               "registry_entries": entries,

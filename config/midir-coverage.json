@@ -5438,7 +5438,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.finite_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
       "fixtures": [],
       "reason": "Checked by the ascription, which lowers it with Ty.ofCore to the finite type of the same carrier."
@@ -5478,7 +5480,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
       "fixtures": [],
       "reason": "Checked by the ascription, which lowers it with Ty.ofCore before forwarding."
@@ -5488,7 +5492,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
@@ -5498,7 +5504,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
@@ -5508,7 +5516,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
@@ -5518,7 +5528,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
@@ -5528,7 +5540,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.pure_type_carried"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.DataType.pure",
       "fixtures": [],
       "reason": "A pure type: the ascription lowers it to the MidIR scalar or pair type of the same name."
@@ -6646,7 +6660,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIR.finite_tag_constructor_coverage"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.finiteTag",
       "fixtures": [],
       "reason": "The carrier or Hom fiber of a finite tag; both phases keep it, and execution resolves the tag in it."
@@ -6656,7 +6672,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIR.finite_tag_constructor_coverage"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.finiteTag",
       "fixtures": [],
       "reason": "The carrier or Hom fiber of a finite tag; both phases keep it, and execution resolves the tag in it."
@@ -7782,7 +7800,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.tree_step_carried"
+      ],
       "carrier": "VastitasKernel.MidIR.StorageNominal.Meaning.tree",
       "fixtures": [],
       "reason": "A step of a kept contraction tree; the nominal tree operation carries the ordered steps."
@@ -7792,7 +7812,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.tree_step_carried"
+      ],
       "carrier": "VastitasKernel.MidIR.StorageNominal.Meaning.tree",
       "fixtures": [],
       "reason": "A step of a kept contraction tree; the nominal tree operation carries the ordered steps."
@@ -7802,7 +7824,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIRRegistry.tree_step_carried"
+      ],
       "carrier": "VastitasKernel.MidIR.StorageNominal.Meaning.tree",
       "fixtures": [],
       "reason": "A step of a kept contraction tree; the nominal tree operation carries the ordered steps."
@@ -7976,7 +8000,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIR.pair_constructor_coverage"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.pair",
       "fixtures": [],
       "reason": "The element sort of a homogeneous pair; it selects the Nat or Int pair operation."
@@ -7986,7 +8012,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIR.pair_constructor_coverage"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.pair",
       "fixtures": [],
       "reason": "The element sort of a homogeneous pair; it selects the Nat or Int pair operation."
@@ -11860,7 +11888,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "The operator of a unary term; it selects bool.not.v1 or int_neg.v1, or folds a signed literal."
@@ -11870,7 +11900,9 @@
       "disposition": "carried",
       "owner": "#751",
       "opcode": null,
-      "evidence": [],
+      "evidence": [
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
       "carrier": "VastitasKernel.Indexed.Core.Term.unary",
       "fixtures": [],
       "reason": "The operator of a unary term; it selects bool.not.v1 or int_neg.v1, or folds a signed literal."

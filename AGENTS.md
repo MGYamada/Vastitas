@@ -10,22 +10,19 @@ decisions in Issues, fixture results/history in Git. Omit release/publication hi
 
 - Develop `.vast`; status: [README](README.md), tests,
   [acceptance](docs/stage1-acceptance.md)/[completion](docs/stage1-completion.md).
-  Stage 1b is not full Stage 1 completion. Stages 2-5:
-  [delivery records](docs/appendix/history.md).
+  Stage 1b is not full Stage 1 completion. Stages 2-5: [delivery records](docs/appendix/history.md).
 - [Roadmap](docs/guide/historical-roadmap.md) follows current issues. Separate
   implemented, tested, proved and planned work.
 - **Fast like C is the primary goal.** Follow [storage ownership](docs/storage-ownership.md):
   explicit layouts/aliases, destination/scratch reuse, allocation/packing/retention
   costs and equivalent-C measurements. Record gaps; native/BLAS use is insufficient.
-- User instructions set scope; authorized work needs no extra approval. No REPL,
-  user-facing interpreter, LSP or package manager without scope expansion.
-  Keep AD, solver, physics and broader profiles separate.
+- User instructions set scope; authorized work needs no extra approval. No REPL, user-facing interpreter,
+  LSP or package manager without scope expansion. Keep AD, solver, physics and broader profiles separate.
 - Keep `.env`/`.env.*` ignored and untracked. Use `.env.local` temporarily and
   `.env` for external settings. Load only one, with no fallback.
   Never force-add or copy values (hosts, users, key paths, tokens) into tracked
   files, fixtures, logs, commits, PRs, issues or artifacts. Use placeholders.
-  Before commits/PRs check `git check-ignore`, `git ls-files` and staged diffs
-  for environment leaks.
+  Before commits/PRs check `git check-ignore`, `git ls-files` and staged diffs for environment leaks.
 
 ## Architecture and invariants
 
@@ -44,10 +41,9 @@ decisions in Issues, fixture results/history in Git. Omit release/publication hi
   Preserve IDs, owners, visibility and provenance. Imports grant no edit authority;
   separate definition ID/edit ownership. Retain `--lib`/`--manifest-path` compatibility;
   protect manifests/module files from output overwrites.
-- Audit unused, nonwinning, out-of-domain and unapplied bodies. Keep signature
-  probes separate from executable instances. Preserve capture/shadowing bans,
-  exact Fn targets, recursion rejection and 4096-key/specialization limits.
-  Dispatch remains finite; expected results never choose call keys.
+- Audit unused, nonwinning, out-of-domain and unapplied bodies. Keep signature probes separate from
+  executable instances. Preserve capture/shadowing bans, exact Fn targets, recursion rejection and
+  4096-key/specialization limits. Dispatch remains finite; expected results never choose call keys.
 - Preserve nominal objects/bases/endpoints and scoped unpack identities; dimensions
   grant no identity/authority. Distinguish Scheme/CInfScheme and markers/geometric bases.
   Keep unbounded integers, saturating Nat subtraction, explicit Nat-to-Int and Pair restrictions.
@@ -58,7 +54,6 @@ decisions in Issues, fixture results/history in Git. Omit release/publication hi
   authority, exact receipts and physical preflight before writes. Ports do not
   imply disjoint memory. No implicit conjugation/metric/copy/allocation. Preserve
   packing, versions and invalidation. Keep optional runtimes outside the oracle.
-
 - [Mathlib bridge](docs/daleckii-krein.md) stays outside compiler/oracle dependencies.
   For changes run its build, `Audit.lean`, `scripts/replay_lean.sh` and boundary tests.
 
@@ -68,16 +63,16 @@ Read the [book contracts](docs/SUMMARY.md) and [style guide](docs/development/do
 
 ## Validation
 
-- All verification must scale end to end. Bound worst-case time, peak RAM and temporary disk
+- All verification must scale end to end. Bound worst-case time, peak RAM and temp disk
   by input/output size. Test increasing sizes and supported limits under fixed budgets.
   Separate measurements from proved bounds. Preserve every check across batches and streams.
 - Check free RAM and active jobs. Run Lean proofs and checks serially by default.
-- Run `python3 scripts/check_docs.py`. Book changes also run `mdbook build`
-  and `python3 scripts/check_book.py`. Add meaningful behavior regressions.
+- Run `python3 scripts/check_docs.py` and `python3 -m unittest discover scripts`. Book
+  changes also run `mdbook build` and `python3 scripts/check_book.py`. Add meaningful behavior regressions.
 - Rust: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
   `cargo test --locked --all-targets`. Kernel: `lake -d lean-kernel build`.
   Oracle: `lake -d lean build` and `lake -d lean env lean scripts/audit_axioms.lean`
-  (audits every kernel/oracle module: first build all kernel libs, exes and regressions).
+  (first build every kernel lib, exe and regression it audits).
 - Build the kernel before integration tests. Exercise `check`, `build`, executables
   and invalid source/tampered IR. Preserve no-mathlib tests; distinguish public/retired paths.
 - Kernel/checker/dispatch/Fn/authority: `bash scripts/check_kernel_regressions.sh`.

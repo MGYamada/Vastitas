@@ -130,13 +130,20 @@ STRUCTURAL_THEOREMS = {
 # refuse it, among them the census test; a held row names the MidIR place that
 # holds its declaration's values verbatim and that place's theorem; an
 # unreachable row lies outside the closure of the checked input and of MidIR and
-# cites nothing; a pending row keeps its planned opcode.
+# cites nothing; an erased row lies inside the closure of the checked input,
+# outside that of MidIR, names nothing the lowering reads and cites nothing; an
+# excluded row keeps its compiled opcode and theorem and adds the theorem that no
+# checked public input reaches it; a pending row keeps its planned opcode.
 ROW_KEYS = {"origin", "disposition", "owner", "opcode", "evidence", "carrier", "fixtures", "reason"}
-DISPOSITIONS = ("pending", "admitted", "registry", "carried", "rejected", "held", "unreachable")
+DISPOSITIONS = ("pending", "admitted", "registry", "carried", "rejected", "held", "unreachable", "erased", "excluded")
 # The types whose closure, which the compiled export computes, holds every value
 # of a checked public request and of a MidIR module of either phase. Changing them
 # is a reviewable scope change.
 REACHABILITY_ROOTS = ["VastitasKernel.ResourceSource.Wire.CheckedInput", "VastitasKernel.MidIR.Module"]
+# The namespaces of the lowering whose definitions an erased declaration must not
+# appear in, and the observations among them that lower nothing.
+LOWERING_NAMESPACES = ["VastitasKernel.MidIR", "VastitasKernel.LLVM", "VastitasKernel.Storage.Native"]
+LOWERING_OBSERVATIONS = ["VastitasKernel.LLVM.Census"]
 FIXTURE = re.compile(r"llvm/fixtures/[A-Z][A-Za-z0-9]*\.vast\Z")
 # A source that checks and that the LLVM preview refuses.
 REFUSED = re.compile(r"llvm/refused/[A-Z][A-Za-z0-9]*\.vast\Z")
@@ -557,9 +564,13 @@ def validate(ledger, actual, require_complete=False):
             if (opcode is not None or fixtures or not isinstance(carrier, str) or not LEAN_NAME.fullmatch(carrier)
                     or len(evidence) != 1 or not LEAN_NAME.fullmatch(evidence[0])):
                 raise CoverageError(f"a held row names its MidIR holder and that holder's theorem: {origin}")
-        elif status == "unreachable":
+        elif status == "excluded":
+            if carrier is not None or fixtures or len(evidence) < 2 or not LEAN_NAME.fullmatch(evidence[-1]):
+                raise CoverageError(f"an excluded row names its compiled lowering, the theorem that excludes it and no fixture: {origin}")
+            admitted_mapping(origin, opcode, evidence[:-1])
+        elif status in ("unreachable", "erased"):
             if opcode is not None or fixtures or carrier is not None or evidence:
-                raise CoverageError(f"an unreachable row names no opcode, fixture, carrier or evidence: {origin}")
+                raise CoverageError(f"an {status} row names no opcode, fixture, carrier or evidence: {origin}")
         elif status == "rejected":
             if opcode is not None or carrier is not None or not fixtures:
                 raise CoverageError(f"a rejection names the refused programs that contain it and no opcode: {origin}")
@@ -749,8 +760,8 @@ def validate_registry(registry, ledger, root=ROOT):
 
 def check_registry(registry, report):
     """The compiled Lean registry, its evidence and its symbols must equal the reviewed copy."""
-    if not isinstance(report, dict) or set(report) != {"carried", "closure", "held", "lowerings", "reachable", "registry",
-                                                    "runtime_symbols", "storage", "storage_symbols"}:
+    if not isinstance(report, dict) or set(report) != {"carried", "closure", "excluded", "held", "lowerings", "reachable",
+                                                    "registry", "runtime_symbols", "storage", "storage_symbols"}:
         raise CoverageError("invalid compiled registry report")
     for field in ("closure", "runtime_symbols", "storage_symbols"):
         if report[field] != registry[field]:
@@ -801,9 +812,12 @@ def check_lowerings(ledger, rows, storage=None):
         for r in ledger["coverage"]:
             if r["disposition"] == "admitted" and r["origin"] not in expected and owner.get(r["origin"]) in census:
                 expected[r["origin"]] = ("midir." + storage["opcode"], [storage["theorem"]])
-    # Every admitted mapping is the compiled one. A compiled mapping that no row
-    # admits yet stays pending; it is never carried, registered or rejected.
+    # Every admitted or excluded mapping is the compiled one. A compiled mapping
+    # that no row admits or excludes yet stays pending; it is never carried,
+    # registered or rejected.
     recorded = {r["origin"]: (r["opcode"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] == "admitted"}
+    recorded |= {r["origin"]: (r["opcode"], r["evidence"][:-1]) for r in ledger["coverage"]
+                 if r["disposition"] == "excluded"}
     pending = {r["origin"] for r in ledger["coverage"] if r["disposition"] == "pending"}
     changed = sorted(k for k in expected.keys() | recorded.keys()
                      if expected.get(k) != recorded.get(k) and not (k not in recorded and k in pending))
@@ -829,18 +843,43 @@ def check_carriers(ledger, rows):
         raise CoverageError("compiled carrier differs from ledger: " + ", ".join(changed))
 
 
+def check_excluded(ledger, exclusions):
+    """The excluded rows are exactly the compiled exclusions: each names its
+    constructor and, last in its evidence, the theorem that no checked public
+    input reaches it."""
+    if (not isinstance(exclusions, list) or not all(
+            isinstance(e, dict) and set(e) == {"origin", "theorem"} and isinstance(e["origin"], str)
+            and isinstance(e["theorem"], str) and LEAN_NAME.fullmatch(e["theorem"]) for e in exclusions)):
+        raise CoverageError("invalid compiled exclusions")
+    compiled = {(e["origin"], e["theorem"]) for e in exclusions}
+    if len(compiled) != len(exclusions):
+        raise CoverageError("duplicate compiled exclusion")
+    recorded = {(r["origin"], r["evidence"][-1]) for r in ledger["coverage"] if r["disposition"] == "excluded"}
+    if recorded != compiled:
+        changed = sorted(origin for origin, _ in recorded ^ compiled)
+        raise CoverageError("excluded rows differ from the compiled exclusions: " + ", ".join(changed))
+
+
 def check_held(ledger, holders, reachable):
-    """Compare the held and unreachable rows with the closures that the compiled
-    export computes. A held row's declaration lies in the closure of the type
-    that its holder keeps, and the row cites the holder's theorem; an unreachable
-    row's declaration lies outside the closure of the checked input and of MidIR.
-    A row that the closures would allow but the ledger does not claim stays as it
-    is: a compiled lowering or a carrier always takes precedence."""
-    if (not isinstance(reachable, dict) or set(reachable) != {"roots", "declarations"}
-            or reachable["roots"] != REACHABILITY_ROOTS or not isinstance(reachable["declarations"], list)
-            or not all(isinstance(name, str) for name in reachable["declarations"])):
+    """Compare the held, unreachable and erased rows with the closures that the
+    compiled export computes. A held row's declaration lies in the closure of the
+    type that its holder keeps, and the row cites the holder's theorem; an
+    unreachable row's declaration lies outside the closure of the checked input
+    and of MidIR; an erased row's declaration lies inside the first, outside the
+    closure of MidIR, and no definition of the lowering names it. A row that the
+    closures would allow but the ledger does not claim stays as it is: a compiled
+    lowering or a carrier always takes precedence."""
+    lists = ("declarations", "midir", "read")
+    if (not isinstance(reachable, dict)
+            or set(reachable) != {"roots", "lowering", "observations", *lists}
+            or reachable["roots"] != REACHABILITY_ROOTS or reachable["lowering"] != LOWERING_NAMESPACES
+            or reachable["observations"] != LOWERING_OBSERVATIONS
+            or not all(isinstance(reachable[key], list) and all(isinstance(name, str) for name in reachable[key])
+                       for key in lists)):
         raise CoverageError("invalid compiled reachability closure")
-    closure = set(reachable["declarations"])
+    closure, midir, read = (set(reachable[key]) for key in lists)
+    if not midir <= closure or not read <= closure:
+        raise CoverageError("the MidIR closure and the lowering's reads lie in the reachable closure")
     places = {}
     for holder in holders:
         if (not isinstance(holder, dict) or set(holder) != {"holder", "type", "theorem", "declarations"}
@@ -848,9 +887,9 @@ def check_held(ledger, holders, reachable):
                 or not isinstance(holder["declarations"], list)
                 or not all(isinstance(name, str) for name in holder["declarations"]) or holder["holder"] in places):
             raise CoverageError("invalid compiled holder")
-        # A holder is a place of MidIR, so what it holds is reachable.
-        if not set(holder["declarations"]) <= closure:
-            raise CoverageError(f"the closure of {holder['holder']} leaves the reachable closure")
+        # A holder is a place of MidIR, so what it holds lies in the MidIR closure.
+        if not set(holder["declarations"]) <= midir:
+            raise CoverageError(f"the closure of {holder['holder']} leaves the MidIR closure")
         places[holder["holder"]] = holder
     owner = {ctor["id"]: decl["id"] for decl in ledger["schema"]["declarations"] for ctor in decl.get("constructors", [])}
     for row in ledger["coverage"]:
@@ -861,6 +900,10 @@ def check_held(ledger, holders, reachable):
                 raise CoverageError(f"no compiled holder keeps {row['origin']}")
         elif row["disposition"] == "unreachable" and (declaration is None or declaration in closure):
             raise CoverageError(f"a checked input or a MidIR module can hold {row['origin']}")
+        elif row["disposition"] == "erased" and (declaration not in closure or declaration in midir):
+            raise CoverageError(f"{row['origin']} is not checked data outside MidIR")
+        elif row["disposition"] == "erased" and declaration in read:
+            raise CoverageError(f"the lowering reads {row['origin']}")
 
 
 def unique_json(pairs):
@@ -902,6 +945,7 @@ def main():
                 check_lowerings(ledger, report["lowerings"], report["storage"])
                 check_carriers(ledger, report["carried"])
                 check_held(ledger, report["held"], report["reachable"])
+                check_excluded(ledger, report["excluded"])
             print(json.dumps({"status": "covered", "compiler_admission": False,
                               "schema_sha256": digest(actual), "dispositions": counts,
                               "registry_entries": entries,

@@ -5,8 +5,9 @@ set_option autoImplicit false
 /-! The constructor census of a checked input (#751).
 
 `census` reports the fully qualified kernel constructors that occur in a
-checked input, whatever an LLVM profile decides (`checked`): in its source and
-lowered resource functions and, for a storage entry, in the checked statements,
+checked input, whatever an LLVM profile decides (`checked`): in its source, its
+lowered resource functions and the functions of its returned Core and, for a
+storage entry, in the checked statements,
 value flow and final context of the entry, the plain data of its receipts
 (`receipts`) and its runtime shapes. `midir-dump` reports the same census of an
 input that the LLVM preview accepts, together with the native instructions of a
@@ -19,7 +20,8 @@ payload carry proofs or lack a `Repr` and are named by their constructors.
 The census is an observation for the coverage fixtures, like the dumped tags:
 it grants no acceptance. It can only miss a constructor: a value that the
 checker uses and then discards, and a type without derived `Repr`, contribute
-nothing. A pure program reports the constructors of its source. -/
+nothing. The returned Core includes functions that no emitter reaches, so a
+constructor in the census of an accepted program need not be lowered. -/
 namespace VastitasKernel.LLVM.Census
 open Storage.NumericalCoverage ResourceSource
 
@@ -146,14 +148,16 @@ def entryTexts {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json ma
    (origins c).map originName ++ steps)
 
 /-- The printed values of a checked input before any LLVM profile decides on
-it: its source and lowered resource functions, and for a storage entry its
-checked statements, value flow and final context (`entryTexts`). -/
+it: its source, its lowered resource functions and the functions of its
+returned Core, and for a storage entry its checked statements, value flow and
+final context (`entryTexts`). -/
 def checkedTexts {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) :
     List String × List Lean.Name :=
   let (printed, named) := match selected : req.input.entry with
     | some entry => entryTexts req entry selected
     | none => ([], [])
-  ([flat req.input, flat req.checked.lowered.functions] ++ printed, named)
+  ([flat req.input, flat req.checked.lowered.functions,
+    flat req.checked.values.compiled.core.module.functions] ++ printed, named)
 
 /-- The printed values of the census, and the constructors named by hand. -/
 def texts {json : Lean.Json} {header : TargetHeader} : Emission.Output json header → List String × List Lean.Name

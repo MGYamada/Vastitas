@@ -77,6 +77,14 @@ def required : Action → Bool
   | .gemm _ | .diagonalAdjoint _ | .diagonalPair _ => true
   | _ => false
 
+/-- A standalone diagonal scale. The public resource surface has no such action
+and no receipt records one: a diagonal pairing replays one only inside its
+compound action. The audit refuses checked code that holds one, so the native
+diagonal-scale instruction never reaches a public build. -/
+def scales : Action → Bool
+  | .diagonalScale _ => true
+  | _ => false
+
 /-- The key is the actual branch path and offset in that block. -/
 def entries (keep : Action → Bool) (block : ScheduleBlock) (start : Nat) :
     List Storage.Statement → List Entry
@@ -191,6 +199,6 @@ def audit (functions : List Function) (entry : Nat) (c : Context) : Bool :=
   let items := origins c
   sameEntries Prod.fst (entries required [] 0 code) (recorded c) &&
     decide (sourceTrace functions entry = some (originTrace items)) &&
-    slicesMatch code items && networkCompanions c
+    slicesMatch code items && networkCompanions c && (entries scales [] 0 code).isEmpty
 
 end VastitasKernel.Storage.NumericalCoverage

@@ -1,0 +1,145 @@
+//! The fixtures of the admitted rows of the MidIR coverage ledger (#750, #751).
+//! `check_midir_coverage.py` checks each admitted row's opcode and lowering
+//! theorem against the compiled registry; this test checks that its fixtures
+//! actually lower to those opcodes. Each fixture is an LLVM preview source or
+//! an accepting package of the conformance corpus. The `midir-dump` action
+//! reports the registry tags of both phases of the module; together the
+//! fixtures of a row must use every opcode the row names.
+mod common;
+use common::{CURRENT_PROTOCOL, Scratch, captured_wire, kernel_with_args, manifest_command, root};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+const TRIPLE: &str = "aarch64-apple-darwin";
+const LAYOUT: &str = "e-m:o-i64:64-n32:64-S128";
+
+fn json(path: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(root().join(path)).unwrap()).unwrap()
+}
+
+/// The checked request of a fixture: an LLVM preview source as the root module
+/// of a package, or a corpus package by its case identity.
+fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> Value {
+    if let Some(name) = fixture.strip_prefix("llvm/fixtures/") {
+        let s = Scratch::empty("coverage fixture");
+        let source = std::fs::read_to_string(root().join(fixture)).unwrap();
+        s.write_package("app", &source, "");
+        let manifest = s.0.join("app/Vastitas.toml");
+        assert!(name.ends_with(".vast"), "{fixture}");
+        return captured_wire(manifest_command("check", &manifest), CURRENT_PROTOCOL);
+    }
+    let case = corpus
+        .get(fixture)
+        .unwrap_or_else(|| panic!("unknown corpus case {fixture}"));
+    assert_eq!(case["kind"].as_str(), Some("package"), "{fixture}");
+    assert_eq!(case["expect"].as_str(), Some("accept"), "{fixture}");
+    let manifest = root().join("examples").join(case["path"].as_str().unwrap());
+    captured_wire(manifest_command("check", &manifest), CURRENT_PROTOCOL)
+}
+
+/// The registry tags that the dumped modules of a fixture use.
+fn fixture_tags(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> BTreeSet<String> {
+    let wire = fixture_wire(fixture, corpus);
+    let response = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
+    assert_eq!(response["ok"], true, "{fixture}: {response}");
+    let tags: Vec<String> = response["midir"]["tags"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{fixture}: no tags"))
+        .iter()
+        .map(|tag| tag.as_str().unwrap().to_owned())
+        .collect();
+    let mut sorted = tags.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(tags, sorted, "{fixture}: tags are sorted and unique");
+    tags.into_iter().collect()
+}
+
+#[test]
+fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
+    let ledger = json("config/midir-coverage.json");
+    let registry = json("config/midir-registry.json");
+    let registered: BTreeSet<&str> = registry["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["tag"].as_str().unwrap())
+        .collect();
+    let corpus: toml::Table =
+        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
+            .unwrap();
+    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| {
+            let case = case.as_table().unwrap().clone();
+            (case["id"].as_str().unwrap().to_owned(), case)
+        })
+        .collect();
+    let admitted: Vec<&Value> = ledger["coverage"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["disposition"] == "admitted")
+        .collect();
+    assert!(!admitted.is_empty());
+    let mut dumped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for row in &admitted {
+        let origin = row["origin"].as_str().unwrap();
+        let fixtures = row["fixtures"].as_array().unwrap();
+        assert!(!fixtures.is_empty(), "{origin}: no fixture");
+        let mut used = BTreeSet::new();
+        for fixture in fixtures {
+            let fixture = fixture.as_str().unwrap();
+            if !dumped.contains_key(fixture) {
+                let tags = fixture_tags(fixture, &corpus);
+                for tag in &tags {
+                    assert!(
+                        registered.contains(tag.as_str()),
+                        "{fixture}: unregistered tag {tag}"
+                    );
+                }
+                dumped.insert(fixture.to_owned(), tags);
+            }
+            used.extend(dumped[fixture].iter().cloned());
+        }
+        let opcodes: Vec<&str> = match &row["opcode"] {
+            Value::Null => Vec::new(),
+            Value::String(opcode) => vec![opcode.as_str()],
+            Value::Array(opcodes) => opcodes.iter().map(|op| op.as_str().unwrap()).collect(),
+            other => panic!("{origin}: opcode {other}"),
+        };
+        for opcode in opcodes {
+            let tag = opcode.strip_prefix("midir.").unwrap();
+            assert!(
+                used.contains(tag),
+                "{origin}: no fixture uses {tag}; fixtures use {used:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_dump_reports_the_tags_of_both_phases() {
+    let corpus = BTreeMap::new();
+    // Both phases of a Nat library keep the same arithmetic tags. A finite
+    // lookup reports the nominal form of the optimization phase and the
+    // ordinal form of the execution phase.
+    let tags = fixture_tags("llvm/fixtures/NaturalArithmetic.vast", &corpus);
+    assert_eq!(
+        tags,
+        ["control.ret.v1", "nat_add.v1", "nat_div.v1", "nat_mul.v1"]
+            .map(str::to_owned)
+            .into()
+    );
+    let lookup = fixture_tags("llvm/fixtures/StructuredLookup.vast", &corpus);
+    for tag in [
+        "finite.tag.v1",
+        "finite.ordinal.v1",
+        "finite.lookup.tag.v1",
+        "finite.lookup.ordinal.v1",
+    ] {
+        assert!(lookup.contains(tag), "{tag}: {lookup:?}");
+    }
+}

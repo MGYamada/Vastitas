@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Guard the reviewed #750 input schema; this does not admit or lower MidIR.
+"""Guard the reviewed #750 constructor ledger against the closed #751 registry.
+
+An admitted row records a checked mapping with its fixtures; it admits no
+program, and `--require-complete` still rejects every pending row.
 
 The finite source inventory intentionally includes payload records, diagnostic
 variants and old Core forms: no constructor in those files is silently omitted.
@@ -16,12 +19,14 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 from check_boundaries import lean_imports
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = "config/midir-coverage.json"
 REGISTRY = "config/midir-registry.json"
+CORPUS = "examples/corpus.toml"
 # Adding a source here is a reviewable scope change, never a wildcard admission.
 SOURCE_NAMES = (
     "Core", "Indexed", "IndexedCore", "FiniteSort", "FiniteLookup", "FiniteLookupLayout", "Storage", "StorageLayout", "StorageCodegen",
@@ -110,6 +115,20 @@ STRUCTURAL_THEOREMS = {
     for origin, theorem in [("variable", "variable"), ("scope", "scope"), ("ascribe", "ascription"), ("letE", "let"),
                             ("branch", "branch")]
 }
+
+
+# Schema 3 rows. Only an admitted row has an opcode, its fixtures and its lowering
+# theorem; a registry row cites the closure theorem of its MidIR declaration; a
+# carried row names the row whose payload carries it and the compiled theorem that
+# its carrier lowers it; a rejected row cites the negative tests that refuse it; a
+# pending row keeps its planned opcode.
+ROW_KEYS = {"origin", "disposition", "owner", "opcode", "evidence", "carrier", "fixtures", "reason"}
+DISPOSITIONS = ("pending", "admitted", "registry", "carried", "rejected")
+FIXTURE = re.compile(r"llvm/fixtures/[A-Z][A-Za-z0-9]*\.vast\Z")
+TEST_REFERENCE = re.compile(r"(tests/[a-z0-9_]+\.rs)::([a-z_][a-z0-9_]*)\Z")
+# A checked theorem of the oracle or kernel, as the compiled export names it.
+LEAN_NAME = re.compile(r"Vastitas(?:Oracle|Kernel)(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
+TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9']*(?:\s*\.\s*[A-Za-z_][A-Za-z_0-9']*)*")
 
 
 class CoverageError(ValueError):
@@ -466,17 +485,17 @@ def pending_ledger(root, base_commit):
         for constructor in declaration.get("constructors", []):
             origin = constructor["id"]
             coverage.append({"origin": origin, "disposition": "pending", "owner": "#751",
-                             "planned_opcode": "midir." + origin.removeprefix("VastitasKernel."),
-                             "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence.",
-                             "evidence": []})
-    return {"schema_version": 2, "scope": "constructor coverage only; no compiler admission",
+                             "opcode": "midir." + origin.removeprefix("VastitasKernel."),
+                             "evidence": [], "carrier": None, "fixtures": [],
+                             "reason": "Requires typed MidIR lowering, closed registry entry and preservation evidence."})
+    return {"schema_version": 3, "scope": "constructor coverage only; no compiler admission",
             "snapshot": {"base_commit": base_commit, "schema_sha256": digest(schema)},
             "schema": schema, "coverage": sorted(coverage, key=lambda item: item["origin"])}
 
 
 def validate(ledger, actual, require_complete=False):
     if (set(ledger) != {"schema_version", "scope", "snapshot", "schema", "coverage"} or
-            type(ledger["schema_version"]) is not int or ledger["schema_version"] != 2):
+            type(ledger["schema_version"]) is not int or ledger["schema_version"] != 3):
         raise CoverageError("unsupported coverage ledger schema")
     if ledger["scope"] != "constructor coverage only; no compiler admission":
         raise CoverageError("coverage ledger must not claim compiler admission")
@@ -491,56 +510,132 @@ def validate(ledger, actual, require_complete=False):
         changed = sorted(key for key in expected.keys() | current.keys() if expected.get(key) != current.get(key))
         details = ", ".join(changed[:8]) or "runtime inputs or source inventory"
         raise CoverageError(f"source schema drift: {details}; regenerate a pending candidate and review the diff")
-    origins = {ctor["id"] for decl in actual["declarations"] for ctor in decl.get("constructors", [])}
-    seen, counts = set(), {"pending": 0, "lowered": 0, "structural": 0, "rejected": 0, "admitted": 0}
+    constructors = {ctor["id"]: (decl, ctor) for decl in actual["declarations"] for ctor in decl.get("constructors", [])}
+    rows, counts = {}, {status: 0 for status in DISPOSITIONS}
     for item in ledger["coverage"]:
-        if set(item) != {"origin", "disposition", "owner", "planned_opcode", "reason", "evidence"}:
+        if not isinstance(item, dict) or set(item) != ROW_KEYS:
             raise CoverageError("incomplete constructor disposition")
         origin = item["origin"]
-        if origin not in origins or origin in seen:
+        if origin not in constructors or origin in rows:
             raise CoverageError(f"unknown or duplicate constructor disposition: {origin}")
-        seen.add(origin)
         status = item["disposition"]
         if status not in counts:
             raise CoverageError(f"unknown disposition for {origin}")
-        if not re.fullmatch(r"#[1-9][0-9]*", item["owner"]):
+        if not isinstance(item["owner"], str) or not re.fullmatch(r"#[1-9][0-9]*", item["owner"]):
             raise CoverageError(f"missing issue owner for {origin}")
-        opcode = item["planned_opcode"]
-        if status == "structural":
-            if opcode is not None or origin not in STRUCTURAL_THEOREMS or item["evidence"] != [STRUCTURAL_THEOREMS[origin]]:
-                raise CoverageError(f"structural lowering requires its checked binding theorem and no opcode: {origin}")
-        elif isinstance(opcode, list):
-            if status != "lowered" or origin not in EXACT_MAPPINGS or opcode != EXACT_MAPPINGS[origin][1]:
-                raise CoverageError(f"unknown opcode alternatives for {origin}")
-        elif not isinstance(opcode, str) or not MODULE.fullmatch(opcode) or not opcode.startswith("midir."):
-            raise CoverageError(f"missing exact planned opcode for {origin}")
-        if not isinstance(item["reason"], str) or not item["reason"].strip() or not isinstance(item["evidence"], list):
+        opcode, evidence, carrier, fixtures = item["opcode"], item["evidence"], item["carrier"], item["fixtures"]
+        if (not isinstance(item["reason"], str) or not item["reason"].strip() or not isinstance(evidence, list)
+                or not isinstance(fixtures, list) or not all(isinstance(name, str) for name in evidence + fixtures)
+                or len(set(evidence)) != len(evidence) or len(set(fixtures)) != len(fixtures)):
             raise CoverageError(f"missing disposition reason/evidence for {origin}")
-        # Reserved for the later closed registry + validator integration. A JSON
-        # change or an arbitrary evidence path cannot admit an operation today.
-        if status == "admitted":
-            raise CoverageError(f"admission unavailable before closed-registry evidence checking: {origin}")
-        if status == "lowered":
-            if origin in EXACT_MAPPINGS:
-                label, expected_opcode, theorem = EXACT_MAPPINGS[origin]
-                if (opcode, item["evidence"]) != (expected_opcode, [theorem]):
-                    raise CoverageError(f"{label} requires its checked opcode and constructor theorem: {origin}")
-            elif item["evidence"] not in ([LITERAL_THEOREM], [FINITE_TAG_THEOREM], [LOOKUP_THEOREM]):
-                raise CoverageError(f"missing checked local lowering theorem for {origin}")
-        elif status != "structural" and item["evidence"]:
-            raise CoverageError(f"unrecognized evidence schema for {origin}")
+        if status == "pending":
+            if not isinstance(opcode, str) or not MODULE.fullmatch(opcode) or not opcode.startswith("midir."):
+                raise CoverageError(f"missing exact planned opcode for {origin}")
+            if evidence or carrier is not None or fixtures:
+                raise CoverageError(f"unrecognized evidence schema for {origin}: a pending row has no evidence, carrier or fixture")
+        elif status == "admitted":
+            admitted_mapping(origin, opcode, evidence)
+            if carrier is not None or not fixtures:
+                raise CoverageError(f"an admitted row names its fixtures and no carrier: {origin}")
+        else:
+            if opcode is not None or fixtures:
+                raise CoverageError(f"only an admitted row has an opcode or fixtures: {origin}")
+            if status == "carried":
+                if not isinstance(carrier, str) or len(evidence) != 1 or not LEAN_NAME.fullmatch(evidence[0]):
+                    raise CoverageError(f"a carried row names its carrier and the theorem that its carrier lowers it: {origin}")
+            elif carrier is not None or not evidence:
+                raise CoverageError(f"unrecognized evidence schema for {origin}")
+            elif status == "registry" and (len(evidence) != 1 or not origin.startswith("VastitasKernel.MidIR.")):
+                raise CoverageError(f"a registry row is a MidIR constructor with one closure theorem: {origin}")
+            elif status == "rejected" and not all(TEST_REFERENCE.fullmatch(name) for name in evidence):
+                raise CoverageError(f"a rejection cites the negative tests that refuse it: {origin}")
+        rows[origin] = item
         counts[status] += 1
-    if seen != origins:
-        raise CoverageError("missing constructor dispositions: " + ", ".join(sorted(origins - seen)[:8]))
-    if require_complete and (counts["pending"] or counts["lowered"] or counts["structural"] or not counts["admitted"]):
+    if set(rows) != set(constructors):
+        raise CoverageError("missing constructor dispositions: " + ", ".join(sorted(set(constructors) - set(rows))[:8]))
+    declared = {decl["id"] for decl in actual["declarations"]}
+    for origin, item in rows.items():
+        chain = [origin]
+        while item["disposition"] == "carried":
+            carrier = item["carrier"]
+            if carrier not in rows or carrier in chain:
+                raise CoverageError(f"the carrier of {chain[-1]} is not another ledger origin or forms a cycle")
+            declaration, _ = constructors[chain[-1]]
+            holder, constructor = constructors[carrier]
+            if declaration["id"] not in payload_types(constructor["signature"], holder["id"], declared):
+                raise CoverageError(f"the payload of {carrier} does not carry {declaration['id']}")
+            # A constructor of the same declaration is a recursive payload: it
+            # recurses into the value and covers no other constructor.
+            if holder["id"] == declaration["id"]:
+                raise CoverageError(f"{carrier} is a recursive payload of {declaration['id']} and carries none of its constructors")
+            chain.append(carrier)
+            item = rows[carrier]
+        if item["disposition"] not in {"admitted", "registry"} and len(chain) > 1:
+            raise CoverageError(f"the carrier chain of {origin} ends in a {item['disposition']} row")
+    if require_complete and (counts["pending"] or not counts["admitted"]):
         raise CoverageError("MidIR coverage is incomplete; the constructor guard is not release acceptance")
     return counts
 
 
+def payload_types(signature, holder, declared):
+    """The inventoried declarations that a constructor signature names.
+
+    Each name resolves as Lean resolves it in the namespace of the holder
+    declaration: the innermost enclosing namespace that declares it wins, so a
+    short name never stands for a declaration of the same name elsewhere. A
+    name that resolves to no inventoried declaration carries nothing."""
+    namespace = holder.split(".")[:-1]
+    found = set()
+    for token in TYPE_NAME.findall(signature):
+        name = re.sub(r"\s+", "", token)
+        for depth in range(len(namespace), -1, -1):
+            candidate = ".".join(namespace[:depth] + [name])
+            if candidate in declared:
+                found.add(candidate)
+                break
+    return found
+
+
+def admitted_mapping(origin, opcode, evidence):
+    """An admitted row has the checked opcode and constructor theorem, or a structural binding theorem."""
+    if opcode is None or origin in STRUCTURAL_THEOREMS:
+        if opcode is not None or origin not in STRUCTURAL_THEOREMS or evidence != [STRUCTURAL_THEOREMS[origin]]:
+            raise CoverageError(f"structural lowering requires its checked binding theorem and no opcode: {origin}")
+        return
+    if isinstance(opcode, list):
+        if origin not in EXACT_MAPPINGS or opcode != EXACT_MAPPINGS[origin][1]:
+            raise CoverageError(f"unknown opcode alternatives for {origin}")
+    elif not isinstance(opcode, str) or not MODULE.fullmatch(opcode) or not opcode.startswith("midir."):
+        raise CoverageError(f"missing exact planned opcode for {origin}")
+    if origin in EXACT_MAPPINGS:
+        label, expected_opcode, theorem = EXACT_MAPPINGS[origin]
+        if (opcode, evidence) != (expected_opcode, [theorem]):
+            raise CoverageError(f"{label} requires its checked opcode and constructor theorem: {origin}")
+    elif evidence not in ([LITERAL_THEOREM], [FINITE_TAG_THEOREM], [LOOKUP_THEOREM]):
+        raise CoverageError(f"missing checked local lowering theorem for {origin}")
+
+
+def validate_references(ledger, root=ROOT):
+    """Admitted fixtures exist and the LLVM preview may accept them; rejection tests exist."""
+    cases = tomllib.loads((root / CORPUS).read_text()).get("case", [])
+    packages = {case["id"] for case in cases if case["kind"] == "package" and case["expect"] == "accept"}
+    for item in ledger["coverage"]:
+        for fixture in item["fixtures"]:
+            if not (FIXTURE.fullmatch(fixture) and (root / fixture).is_file()) and fixture not in packages:
+                raise CoverageError(f"unknown fixture {fixture} for {item['origin']}: use llvm/fixtures/<Name>.vast "
+                                    "or an accepting package case of the corpus")
+        if item["disposition"] == "rejected":
+            for reference in item["evidence"]:
+                path, name = TEST_REFERENCE.fullmatch(reference).groups()
+                test = root / path
+                if not test.is_file() or not re.search(rf"#\[test\]\s*fn\s+{name}\s*\(", test.read_text()):
+                    raise CoverageError(f"missing negative test {reference} for {item['origin']}")
+
+
 def validate_registry(registry, ledger, root=ROOT):
     """Check the reviewed registry, its use by the ledger and its runtime symbols without Lean."""
-    if (set(registry) != {"schema_version", "scope", "entries", "runtime_symbols", "storage_symbols"}
-            or type(registry["schema_version"]) is not int or registry["schema_version"] != 1):
+    if (set(registry) != {"schema_version", "scope", "entries", "closure", "runtime_symbols", "storage_symbols"}
+            or type(registry["schema_version"]) is not int or registry["schema_version"] != 2):
         raise CoverageError("unsupported MidIR registry schema")
     if registry["scope"] != "closed MidIR registry; no compiler admission":
         raise CoverageError("MidIR registry must not claim compiler admission")
@@ -585,12 +680,25 @@ def validate_registry(registry, ledger, root=ROOT):
             raise CoverageError(f"an image entry is execution-only: {entry['tag']}")
         elif rule == "same" and phases != list(REGISTRY_PHASES):
             raise CoverageError(f"an unchanged entry occurs in both phases: {entry['tag']}")
+    closure = registry["closure"]
+    if (not isinstance(closure, list) or not all(isinstance(item, dict) and set(item) == {"declaration", "theorem"}
+                                                 and isinstance(item["declaration"], str) and isinstance(item["theorem"], str)
+                                                 and item["declaration"].startswith("VastitasKernel.MidIR.")
+                                                 and THEOREM.fullmatch(item["theorem"]) for item in closure)
+            or len({item["declaration"] for item in closure}) != len(closure)):
+        raise CoverageError("invalid registry closure")
+    closing = {item["declaration"]: item["theorem"] for item in closure}
+    declarations = {ctor["id"]: decl["id"] for decl in ledger["schema"]["declarations"] for ctor in decl.get("constructors", [])}
     for item in ledger["coverage"]:
-        if item["disposition"] in {"lowered", "admitted"}:
-            opcodes = item["planned_opcode"] if isinstance(item["planned_opcode"], list) else [item["planned_opcode"]]
+        if item["disposition"] == "admitted" and item["opcode"] is not None:
+            opcodes = item["opcode"] if isinstance(item["opcode"], list) else [item["opcode"]]
             unknown = [op for op in opcodes if not isinstance(op, str) or op.removeprefix("midir.") not in tags]
             if unknown:
                 raise CoverageError(f"ledger opcode is not registered: {item['origin']}: {unknown}")
+        if item["disposition"] == "registry":
+            theorem = closing.get(declarations.get(item["origin"]))
+            if theorem is None or item["evidence"] != [theorem]:
+                raise CoverageError(f"a registry row cites the closure theorem of its declaration: {item['origin']}")
     for field, sources in RUNTIME_SOURCES.items():
         symbols = registry[field]
         if (not isinstance(symbols, list) or not symbols or len(set(symbols)) != len(symbols)
@@ -605,9 +713,9 @@ def validate_registry(registry, ledger, root=ROOT):
 
 def check_registry(registry, report):
     """The compiled Lean registry, its evidence and its symbols must equal the reviewed copy."""
-    if not isinstance(report, dict) or set(report) != {"lowerings", "registry", "runtime_symbols", "storage_symbols"}:
+    if not isinstance(report, dict) or set(report) != {"carried", "closure", "lowerings", "registry", "runtime_symbols", "storage_symbols"}:
         raise CoverageError("invalid compiled registry report")
-    for field in ("runtime_symbols", "storage_symbols"):
+    for field in ("closure", "runtime_symbols", "storage_symbols"):
         if report[field] != registry[field]:
             raise CoverageError(f"compiled {field} differ from the reviewed registry")
     compiled = report["registry"]
@@ -640,10 +748,32 @@ def check_lowerings(ledger, rows):
         elif opcode is not None:
             raise CoverageError("invalid compiled lowering row")
         expected[origin] = (opcode, [row["theorem"]])
-    recorded = {r["origin"]: (r["planned_opcode"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] in {"lowered", "structural"}}
-    if expected != recorded:
-        changed = sorted(k for k in expected.keys() | recorded.keys() if expected.get(k) != recorded.get(k))
+    # Every admitted mapping is the compiled one. A compiled mapping that no row
+    # admits yet stays pending; it is never carried, registered or rejected.
+    recorded = {r["origin"]: (r["opcode"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] == "admitted"}
+    pending = {r["origin"] for r in ledger["coverage"] if r["disposition"] == "pending"}
+    changed = sorted(k for k in expected.keys() | recorded.keys()
+                     if expected.get(k) != recorded.get(k) and not (k not in recorded and k in pending))
+    if changed:
         raise CoverageError("compiled lowering differs from ledger: " + ", ".join(changed))
+
+
+def check_carriers(ledger, rows):
+    """Every carried row is a compiled one: its carrier and the theorem that the
+    carrier's lowering accepts it. A compiled row that the ledger does not carry
+    stays pending."""
+    expected = {}
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"origin", "carrier", "theorem"}
+                or not all(isinstance(row[key], str) for key in row) or row["origin"] in expected):
+            raise CoverageError("invalid compiled carried row")
+        expected[row["origin"]] = (row["carrier"], [row["theorem"]])
+    recorded = {r["origin"]: (r["carrier"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] == "carried"}
+    pending = {r["origin"] for r in ledger["coverage"] if r["disposition"] == "pending"}
+    changed = sorted(k for k in expected.keys() | recorded.keys()
+                     if expected.get(k) != recorded.get(k) and not (k not in recorded and k in pending))
+    if changed:
+        raise CoverageError("compiled carrier differs from ledger: " + ", ".join(changed))
 
 
 def unique_json(pairs):
@@ -676,12 +806,14 @@ def main():
             counts = validate(ledger, actual, args.require_complete)
             registry = json.loads((args.registry or root / REGISTRY).read_text(), object_pairs_hook=unique_json)
             entries = validate_registry(registry, ledger, root)
+            validate_references(ledger, root)
             if args.check_lowerings or args.require_complete:
                 command = ["lake", "-d", "lean", "env", "lean", "-DwarningAsError=true",
                            "--run", "scripts/export_midir_lowerings.lean"]
                 report = json.loads(subprocess.check_output(command, cwd=root, text=True), object_pairs_hook=unique_json)
                 check_registry(registry, report)
                 check_lowerings(ledger, report["lowerings"])
+                check_carriers(ledger, report["carried"])
             print(json.dumps({"status": "covered", "compiler_admission": False,
                               "schema_sha256": digest(actual), "dispositions": counts,
                               "registry_entries": entries,

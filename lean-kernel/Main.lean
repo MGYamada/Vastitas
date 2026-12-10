@@ -4,6 +4,7 @@ import VastitasKernel.LLVM.Emission
 import VastitasKernel.WireScan
 import VastitasKernel.BuildIdentity
 import VastitasKernel.MidIR.Dump
+import VastitasKernel.MidIR.Registry
 
 open VastitasKernel
 
@@ -76,8 +77,13 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
               s!"MidIR dump exceeds its {MidIR.Dump.maxBytes}-byte or {MidIR.Dump.maxDepth}-level bound"}
         let (some optimization, some execution) := (MidIR.Dump.roundTrips kind opt, MidIR.Dump.roundTrips kind exe)
           | return failureJson {code := "E_INTERNAL_DUMP", message := "a MidIR dump does not read back as its module"}
+        -- The registry tags both modules use: an observation for the
+        -- coverage fixtures, with no more authority than the dumps.
+        let tags := (MidIR.Registry.moduleTags opt ++ MidIR.Registry.moduleTags exe).mergeSort
+          (fun a b => decide (a ≤ b)) |>.eraseDups
         return acknowledge <| (successJson none).setObjVal! "midir"
-          (Lean.Json.mkObj [("optimization", optimization), ("execution", execution)])
+          (Lean.Json.mkObj [("optimization", optimization), ("execution", execution),
+            ("tags", Lean.toJson tags)])
     | .emit =>
       match ResourceSource.Wire.emit json with
       | .error diagnostic => return failureJson diagnostic

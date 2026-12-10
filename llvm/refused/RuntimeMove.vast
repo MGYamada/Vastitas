@@ -1,0 +1,15 @@
+// A runtime allocation with literal extents handed to another owner. The
+// checker accepts it; the LLVM preview has no runtime storage plan.
+resource fn main() -> Int {
+    let rows: Nat = value { 2 };
+    runtime_allocate data: F64<RR>[4] runtime_layout(rows, 2, 2, false);
+    runtime_move data -> kept;
+    runtime_borrow output = write(kept);
+    runtime_fill(output, f64(1));
+    runtime_release(output);
+    runtime_borrow input = read(kept);
+    runtime_expect(input, 1, 1, f64(1));
+    runtime_release(input);
+    runtime_drop(kept);
+    value { 0 }
+}

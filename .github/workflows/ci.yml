@@ -121,6 +121,7 @@ jobs:
             /stdlib/
             /monad/
             /llvm/fixtures/
+            /llvm/refused/
             /llvm/src/
             /llvm/runtime/
             /llvm/check_exact_native.py

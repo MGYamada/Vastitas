@@ -7,6 +7,8 @@
 //! fixtures of a row must use every opcode the row names. It also reports the
 //! constructor census of the checked input (`LLVM.Census`): a row admitted
 //! through the storage effects must occur in the census of one of its fixtures.
+//! A rejected row names programs that check, that the preview refuses, and
+//! whose census, which the `census` action reports, contains it.
 mod common;
 use common::{CURRENT_PROTOCOL, Scratch, captured_wire, kernel_with_args, manifest_command, root};
 use serde_json::Value;
@@ -20,10 +22,14 @@ fn json(path: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(root().join(path)).unwrap()).unwrap()
 }
 
-/// The checked request of a fixture: an LLVM preview source as the root module
-/// of a package, or a corpus package by its case identity.
+/// The checked request of a fixture: an LLVM preview source or a refused
+/// source as the root module of a package, or a corpus package by its case
+/// identity.
 fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> Value {
-    if let Some(name) = fixture.strip_prefix("llvm/fixtures/") {
+    if let Some(name) = fixture
+        .strip_prefix("llvm/fixtures/")
+        .or_else(|| fixture.strip_prefix("llvm/refused/"))
+    {
         let s = Scratch::empty("coverage fixture");
         let source = std::fs::read_to_string(root().join(fixture)).unwrap();
         s.write_package("app", &source, "");
@@ -145,6 +151,137 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
             );
         }
     }
+}
+
+const REFUSAL_TEST: &str =
+    "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses";
+
+/// Each rejected row cites this test and names programs that check and that the
+/// LLVM preview refuses with `E_UNSUPPORTED`; the constructor census of one of
+/// them contains the row's constructor.
+#[test]
+fn rejected_rows_occur_in_programs_the_preview_refuses() {
+    let ledger = json("config/midir-coverage.json");
+    let corpus: toml::Table =
+        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
+            .unwrap();
+    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| {
+            let case = case.as_table().unwrap().clone();
+            (case["id"].as_str().unwrap().to_owned(), case)
+        })
+        .collect();
+    let mut refused: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut rejected = 0;
+    for row in ledger["coverage"].as_array().unwrap() {
+        if row["disposition"] != "rejected" {
+            continue;
+        }
+        rejected += 1;
+        let origin = row["origin"].as_str().unwrap();
+        assert!(
+            row["evidence"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|test| test == REFUSAL_TEST),
+            "{origin}: cites no census of a refused program"
+        );
+        let fixtures = row["fixtures"].as_array().unwrap();
+        assert!(!fixtures.is_empty(), "{origin}: names no refused program");
+        let mut census = BTreeSet::new();
+        for fixture in fixtures {
+            let fixture = fixture.as_str().unwrap();
+            if !refused.contains_key(fixture) {
+                let wire = fixture_wire(fixture, &corpus);
+                let dump = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
+                assert_eq!(dump["ok"], false, "{fixture}: the preview accepts it");
+                assert_eq!(
+                    dump["diagnostics"][0]["code"], "E_UNSUPPORTED",
+                    "{fixture}: {dump}"
+                );
+                let response = kernel_with_args(&wire, &["census"]);
+                assert_eq!(response["ok"], true, "{fixture}: {response}");
+                let origins = response["census"]["origins"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|name| name.as_str().unwrap().to_owned())
+                    .collect();
+                refused.insert(fixture.to_owned(), origins);
+            }
+            census.extend(refused[fixture].iter().cloned());
+        }
+        assert!(
+            census.contains(origin),
+            "{origin}: absent from the census of its refused programs"
+        );
+    }
+    assert!(rejected > 0);
+}
+
+/// The census of a checked input whatever the preview decides: it is the
+/// census that `midir-dump` reports for an accepted storage program, without
+/// the native instructions and MidIR operations that only acceptance creates.
+#[test]
+fn the_checked_census_needs_no_preview_acceptance() {
+    let corpus: toml::Table =
+        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
+            .unwrap();
+    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| {
+            let case = case.as_table().unwrap().clone();
+            (case["id"].as_str().unwrap().to_owned(), case)
+        })
+        .collect();
+    let wire = fixture_wire("package.storage.payloads", &corpus);
+    let checked: BTreeSet<String> = kernel_with_args(&wire, &["census"])["census"]["origins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap().to_owned())
+        .collect();
+    let (_, dumped) = fixture_dump("package.storage.payloads", &corpus);
+    assert!(
+        checked.is_subset(&dumped),
+        "{:?}",
+        checked.difference(&dumped)
+    );
+    assert!(checked.contains("VastitasKernel.Storage.Action.fill"));
+    assert!(!checked.contains("VastitasKernel.Storage.Native.Instruction.fill"));
+    assert!(dumped.contains("VastitasKernel.Storage.Native.Instruction.fill"));
+    // A runtime plan checks, the preview refuses it, and the census reports
+    // the runtime actions and the shapes that the checker derived for them.
+    let wire = fixture_wire("llvm/refused/RuntimeMove.vast", &corpus);
+    let dump = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
+    assert_eq!(dump["diagnostics"][0]["code"], "E_UNSUPPORTED", "{dump}");
+    let runtime = kernel_with_args(&wire, &["census"]);
+    for name in [
+        "VastitasKernel.ResourceSource.RuntimeAction.move",
+        "VastitasKernel.Storage.Shapes.Action.move",
+        "VastitasKernel.Storage.Shapes.Extent.literal",
+    ] {
+        assert!(
+            runtime["census"]["origins"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|origin| origin == name),
+            "{name}: {runtime}"
+        );
+    }
+    // An input that does not check has no census.
+    let mut broken = wire.clone();
+    broken["version"] = Value::from(9);
+    let refused = kernel_with_args(&broken, &["census"]);
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["diagnostics"][0]["code"], "E_PROTOCOL");
 }
 
 #[test]

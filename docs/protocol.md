@@ -66,17 +66,27 @@ fixtures, `tags` and `origins`:
   source, its lowered resource functions, the checked statements, value flow
   and native instructions of its entry, the numerical and tensor values of its
   final context, the plain data that the checker's receipts keep beside their
-  proofs, its numerical coverage origins and the nominal operations of its
-  module. The receipts contribute numerical inputs and operations, owned maps
-  and returned payloads, realization plans, the statements that a diagonal
-  pairing replays and the runtimes and steps of each contraction tree.
-  For a pure program, it reads the source.
+  proofs, its runtime shapes, its numerical coverage origins and the nominal
+  operations of its module. The receipts contribute numerical inputs and
+  operations, owned maps and returned payloads, realization plans, the
+  statements that a diagonal pairing replays and the runtimes and steps of
+  each contraction tree. The runtime shapes contribute the frames, numerical
+  values, actions, guards and inputs of runtime plans and the frames of each
+  runtime call. For a pure program, it reads the source.
+
+The kernel action `census`, with no arguments, checks the request as `check`
+does and answers with a `census` object whose `origins` hold the census of the
+checked input whatever an LLVM profile decides. It omits only the native
+instructions and the MidIR operations, which exist only for an accepted
+program. The rejected rows of the MidIR coverage ledger name programs that
+check, that the preview refuses and whose `census` contains them.
 
 The census reads names only from printed constructors. Text of the input,
 such as a path or a symbol, prints as a string literal, a character literal or
 a quoted name, and the census skips all three. A constructor that the checker
 discards before the end of its check appears in no census. A census of more than 64 MiB of printed values is an error
-(`E_LIMIT`). Neither list carries acceptance authority.
+(`E_LIMIT`). Neither list carries acceptance authority, and neither does the
+`census` action.
 
 The wire has one **schema epoch**, protocol 10: the one version that the
 driver writes and the kernel accepts. The kernel holds it in

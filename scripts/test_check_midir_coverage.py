@@ -269,21 +269,37 @@ class CoverageTests(unittest.TestCase):
     def test_rejection_is_explicit_but_does_not_make_release_complete(self):
         ledger = copy.deepcopy(self.ledger)
         for row in ledger["coverage"]:
-            row.update(disposition="rejected", opcode=None, evidence=["tests/refusal.rs::refuses"],
+            row.update(disposition="rejected", opcode=None, evidence=[guard.REFUSAL_TEST],
+                       fixtures=["llvm/refused/Refused.vast"],
                        reason="Outside this finite profile; no lowering exists.")
         self.assertEqual(self.check(ledger)["rejected"], 4)
         with self.assertRaises(guard.CoverageError):
             self.check(ledger, complete=True)
         self.write("examples/corpus.toml", "")
-        self.write("tests/refusal.rs", "#[test]\nfn refuses() {}\n")
+        self.write("llvm/refused/Refused.vast", "resource fn main() -> Int { value { 0 } }\n")
+        census = "#[test]\nfn rejected_rows_occur_in_programs_the_preview_refuses() {}\n"
+        self.write("tests/midir_coverage.rs", census)
         guard.validate_references(ledger, self.root)
-        for test in ["#[test]\nfn refuses_other() {}\n", "fn refuses() {}\n"]:
-            self.write("tests/refusal.rs", test)
+        for test in [census.replace("refuses()", "refuses_other()"), census.replace("#[test]\n", "")]:
+            self.write("tests/midir_coverage.rs", test)
             with self.subTest(test=test), self.assertRaisesRegex(guard.CoverageError, "missing negative test"):
                 guard.validate_references(ledger, self.root)
-        ledger["coverage"][0]["evidence"] = ["scripts/refusal.py::refuses"]
-        with self.assertRaisesRegex(guard.CoverageError, "negative tests"):
-            self.check(ledger)
+        self.write("tests/midir_coverage.rs", census)
+        # A refused program is a source under llvm/refused or an accepting corpus
+        # package, never a preview fixture.
+        for fixture in ["llvm/fixtures/Refused.vast", "llvm/refused/Missing.vast", "package.unknown"]:
+            changed = copy.deepcopy(ledger)
+            changed["coverage"][0]["fixtures"] = [fixture]
+            with self.subTest(fixture=fixture), self.assertRaisesRegex(guard.CoverageError, "unknown fixture"):
+                guard.validate_references(changed, self.root)
+        for fields, message in [({"evidence": ["scripts/refusal.py::refuses"]}, "negative tests"),
+                                ({"evidence": ["tests/refusal.rs::refuses"]}, "negative tests"),
+                                ({"fixtures": []}, "refused programs"),
+                                ({"carrier": "Example.Term.call"}, "refused programs")]:
+            changed = copy.deepcopy(ledger)
+            changed["coverage"][0].update(fields)
+            with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, message):
+                self.check(changed)
 
     def test_carried_rows_end_in_a_final_carrier_whose_payload_holds_them(self):
         ledger = copy.deepcopy(self.ledger)

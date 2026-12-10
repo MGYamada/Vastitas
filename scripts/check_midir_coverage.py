@@ -125,11 +125,15 @@ STRUCTURAL_THEOREMS = {
 # Schema 3 rows. Only an admitted row has an opcode, its fixtures and its lowering
 # theorem; a registry row cites the closure theorem of its MidIR declaration; a
 # carried row names the row whose payload carries it and the compiled theorem that
-# its carrier lowers it; a rejected row cites the negative tests that refuse it; a
-# pending row keeps its planned opcode.
+# its carrier lowers it; a rejected row names the checked programs that the LLVM
+# preview refuses and whose census contains it, and cites the negative tests that
+# refuse it, among them the census test; a pending row keeps its planned opcode.
 ROW_KEYS = {"origin", "disposition", "owner", "opcode", "evidence", "carrier", "fixtures", "reason"}
 DISPOSITIONS = ("pending", "admitted", "registry", "carried", "rejected")
 FIXTURE = re.compile(r"llvm/fixtures/[A-Z][A-Za-z0-9]*\.vast\Z")
+# A source that checks and that the LLVM preview refuses.
+REFUSED = re.compile(r"llvm/refused/[A-Z][A-Za-z0-9]*\.vast\Z")
+REFUSAL_TEST = "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
 TEST_REFERENCE = re.compile(r"(tests/[a-z0-9_]+\.rs)::([a-z_][a-z0-9_]*)\Z")
 # A checked theorem of the oracle or kernel, as the compiled export names it.
 LEAN_NAME = re.compile(r"Vastitas(?:Oracle|Kernel)(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
@@ -542,6 +546,11 @@ def validate(ledger, actual, require_complete=False):
             admitted_mapping(origin, opcode, evidence)
             if carrier is not None or not fixtures:
                 raise CoverageError(f"an admitted row names its fixtures and no carrier: {origin}")
+        elif status == "rejected":
+            if opcode is not None or carrier is not None or not fixtures:
+                raise CoverageError(f"a rejection names the refused programs that contain it and no opcode: {origin}")
+            if REFUSAL_TEST not in evidence or not all(TEST_REFERENCE.fullmatch(name) for name in evidence):
+                raise CoverageError(f"a rejection cites the negative tests that refuse it: {origin}")
         else:
             if opcode is not None or fixtures:
                 raise CoverageError(f"only an admitted row has an opcode or fixtures: {origin}")
@@ -552,8 +561,6 @@ def validate(ledger, actual, require_complete=False):
                 raise CoverageError(f"unrecognized evidence schema for {origin}")
             elif status == "registry" and (len(evidence) != 1 or not origin.startswith("VastitasKernel.MidIR.")):
                 raise CoverageError(f"a registry row is a MidIR constructor with one closure theorem: {origin}")
-            elif status == "rejected" and not all(TEST_REFERENCE.fullmatch(name) for name in evidence):
-                raise CoverageError(f"a rejection cites the negative tests that refuse it: {origin}")
         rows[origin] = item
         counts[status] += 1
     if set(rows) != set(constructors):
@@ -625,13 +632,16 @@ def admitted_mapping(origin, opcode, evidence):
 
 
 def validate_references(ledger, root=ROOT):
-    """Admitted fixtures exist and the LLVM preview may accept them; rejection tests exist."""
+    """Admitted fixtures exist and the LLVM preview may accept them; refused
+    programs and rejection tests exist. tests/midir_coverage.rs runs both."""
     cases = tomllib.loads((root / CORPUS).read_text()).get("case", [])
     packages = {case["id"] for case in cases if case["kind"] == "package" and case["expect"] == "accept"}
     for item in ledger["coverage"]:
+        rejected = item["disposition"] == "rejected"
+        pattern, directory = (REFUSED, "llvm/refused") if rejected else (FIXTURE, "llvm/fixtures")
         for fixture in item["fixtures"]:
-            if not (FIXTURE.fullmatch(fixture) and (root / fixture).is_file()) and fixture not in packages:
-                raise CoverageError(f"unknown fixture {fixture} for {item['origin']}: use llvm/fixtures/<Name>.vast "
+            if not (pattern.fullmatch(fixture) and (root / fixture).is_file()) and fixture not in packages:
+                raise CoverageError(f"unknown fixture {fixture} for {item['origin']}: use {directory}/<Name>.vast "
                                     "or an accepting package case of the corpus")
         if item["disposition"] == "rejected":
             for reference in item["evidence"]:

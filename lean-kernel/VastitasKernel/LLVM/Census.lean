@@ -2,25 +2,26 @@ import VastitasKernel.LLVM.Emission
 
 set_option autoImplicit false
 
-/-! The constructor census of an input that the LLVM preview accepts (#751).
+/-! The constructor census of a checked input (#751).
 
-`midir-dump` reports the fully qualified kernel constructors that occur in the
-checked storage program: in its source, its lowered resource functions, the
-checked statements, value flow and native instructions of the entry, the
-numerical and tensor values of its final context, the plain data of its
-receipts (`receipts`), its coverage origins and the nominal storage operations
-of its MidIR module. Derived `Repr` prints each constructor by its full name,
-so the census reads those names from the printed values; text of the input
-prints as a literal or a quoted name, which `names` skips. A coverage origin,
-a tree step and a returned payload carry proofs or lack a `Repr` and are named
-by their constructors.
+`census` reports the fully qualified kernel constructors that occur in a
+checked input, whatever an LLVM profile decides (`checked`): in its source and
+lowered resource functions and, for a storage entry, in the checked statements,
+value flow and final context of the entry, the plain data of its receipts
+(`receipts`) and its runtime shapes. `midir-dump` reports the same census of an
+input that the LLVM preview accepts, together with the native instructions of a
+storage entry and the nominal storage operations of its MidIR module. Derived
+`Repr` prints each constructor by its full name, so the census reads those
+names from the printed values; text of the input prints as a literal or a
+quoted name, which `names` skips. A coverage origin, a tree step and a returned
+payload carry proofs or lack a `Repr` and are named by their constructors.
 
 The census is an observation for the coverage fixtures, like the dumped tags:
 it grants no acceptance. It can only miss a constructor: a value that the
 checker uses and then discards, and a type without derived `Repr`, contribute
 nothing. A pure program reports the constructors of its source. -/
 namespace VastitasKernel.LLVM.Census
-open Storage.NumericalCoverage
+open Storage.NumericalCoverage ResourceSource
 
 /-- The constructor of a coverage origin. -/
 def originName : Origin → Lean.Name
@@ -129,28 +130,65 @@ def meanings {p : MidIR.Phase} (m : MidIR.Module p) : List String :=
       | .storage _ meanings => some (flat meanings)
       | _ => none
 
+/-- The printed values of a checked storage entry and of its final context,
+and the constructors named by hand. -/
+def entryTexts {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (entry : Nat)
+    (selected : req.input.entry = some entry) : List String × List Lean.Name :=
+  let e := req.checked.execution entry selected
+  let c := e.checked.context
+  let (kept, steps) := receipts c
+  ([flat e.checked.statements,
+    flat c.flow, flat c.numerical, flat c.tensors, flat c.signatures, flat c.returnedValue,
+    flat c.shapes.resources, flat c.shapes.values, flat c.shapes.code, flat c.shapes.events,
+    flat (c.shapeInputs.toList.map (·.input))] ++
+    c.shapeCalls.toList.flatMap (fun r => [flat r.before.resources, flat r.before.values,
+      flat r.after.resources, flat r.after.values, flat r.slice, flat r.guards]) ++ kept,
+   (origins c).map originName ++ steps)
+
+/-- The printed values of a checked input before any LLVM profile decides on
+it: its source and lowered resource functions, and for a storage entry its
+checked statements, value flow and final context (`entryTexts`). -/
+def checkedTexts {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) :
+    List String × List Lean.Name :=
+  let (printed, named) := match selected : req.input.entry with
+    | some entry => entryTexts req entry selected
+    | none => ([], [])
+  ([flat req.input, flat req.checked.lowered.functions] ++ printed, named)
+
 /-- The printed values of the census, and the constructors named by hand. -/
 def texts {json : Lean.Json} {header : TargetHeader} : Emission.Output json header → List String × List Lean.Name
   | .storage (req := req) a .. =>
-    let e := req.checked.execution a.entry a.selected
-    let c := e.checked.context
-    let (kept, steps) := receipts c
-    ([flat req.input, flat req.checked.lowered.functions, flat e.checked.statements,
-      flat c.flow, flat c.numerical, flat c.tensors, flat c.signatures,
-      flat c.returnedValue, flat a.effects.checked.instructions] ++ kept ++ meanings a.optimized,
-     (origins c).map originName ++ steps)
+    let (printed, named) := checkedTexts req
+    (printed ++ [flat a.effects.checked.instructions] ++ meanings a.optimized, named)
   | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLibrary (req := req) ..
   | .lookup (req := req) .. | .binary (req := req) .. | .forwarding (req := req) ..
   | .executable (req := req) .. | .folded (req := req) .. | .dispatch (req := req) ..
-  | .finite (req := req) .. => ([flat req.input], [])
+  | .finite (req := req) .. => checkedTexts req
 
 /-- The sorted, unique constructor names of an accepted input, or `none` when
 the printed values exceed `bound` bytes. Time and memory are linear in the
 printed size, which is linear in the size of the checked values. -/
-def census {json : Lean.Json} {header : TargetHeader} (output : Emission.Output json header)
-    (bound : Nat) : Option (List String) :=
-  let (printed, origins) := texts output
+def finish (texts : List String × List Lean.Name) (bound : Nat) : Option (List String) :=
+  let (printed, origins) := texts
   if printed.foldl (fun n t => n + t.utf8ByteSize) 0 > bound then none
   else some ((printed.flatMap names ++ origins.map toString).mergeSort (fun a b => decide (a ≤ b))).eraseDups
+
+/-- The census of an output of the LLVM preview. -/
+def census {json : Lean.Json} {header : TargetHeader} (output : Emission.Output json header)
+    (bound : Nat) : Option (List String) :=
+  finish (texts output) bound
+
+/-- The census of a checked input, whether or not an LLVM profile accepts it:
+the coverage ledger's rejected rows name programs that check and that the
+preview refuses. The input is checked as `Emission.check` checks it, with an
+executable entry when it declares one. -/
+def checked (json : Lean.Json) (bound : Nat) : Except Diagnostic (Option (List String)) :=
+  match decoded : Wire.program json with
+  | .error message => .error {code := "E_PROTOCOL", message}
+  | .ok p =>
+    if Emission.declaresEntry p then
+      return finish (checkedTexts (← Wire.checkDecoded decoded true)) bound
+    else
+      return finish (checkedTexts (← Wire.checkDecoded decoded false)) bound
 
 end VastitasKernel.LLVM.Census

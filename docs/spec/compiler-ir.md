@@ -37,7 +37,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
-| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested |
+| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested, Tested |
 | [Both modes start with the same accepted Core](#compiler-ir.source.acceptance) | Planned |
 | [A single typed IR has two phases](#compiler-ir.midir.phases) | Planned |
 | [The operator registry is closed](#compiler-ir.midir.registry) | Planned |
@@ -1702,6 +1702,16 @@ Claims:
 
 - `measurement`: [Planned](../specifications.md#planned)
   - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
+- `budgets`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `BudgetTableTests.test_the_declared_table_follows_the_decisions` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+    - `BudgetTableTests.test_a_widened_missing_or_reordered_budget_is_rejected` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+    - `VerdictTests.test_a_bulk_interval_below_the_budget_passes_and_above_it_fails` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+    - `VerdictTests.test_an_interval_that_crosses_the_budget_is_inconclusive` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+    - `VerdictTests.test_tiny_calls_are_recorded_and_never_accepted` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+    - `VerdictTests.test_absolute_phases_are_judged_against_their_seconds` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+    - `VerdictTests.test_a_row_passes_only_when_every_host_passes` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)
+  - Note: The v0.1.0 budgets are declared in config/performance-budgets.toml and judged by one verdict rule. A bulk workload passes on a CI host only when the seeded 95% bootstrap interval of its median LLVM/C time ratio over at least 12 alternating pairs lies at or below 1.10; an interval crossing 1.10 is inconclusive. Tiny calls under 1 ms are recorded and never accepted until #875 sets their budget. Edition verification has absolute budgets of 120 seconds for checking and for the Fast and Official replays. A row passes only on both the Linux x86-64 and the macOS arm64 hosts. This claim declares the budgets and the rule; it measures nothing, and the measurement claim stays planned.
 - `s3-lookup`: [Tested](../specifications.md#tested)
   - Evidence:
     - `QualificationRecords.test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs` in [`experiments/compiler_validation/llvm/test_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/test_records.py)

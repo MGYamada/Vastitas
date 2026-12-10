@@ -123,12 +123,27 @@ contraction-tree profiles.
 | Retain, snapshot and recompute in reverse passes | Forward and backward run time, peak of retained bytes, copy bytes and replay count |
 
 The engineering target for representative bulk workloads that take at least
-1 ms per sample is a median slowdown of at most 10% against equivalent C on a
-controlled host. This is a provisional acceptance budget. It is not a claim of
-measured results or a universal theorem. The paired samples and their
-uncertainty must be published. A noisy result that crosses the budget is
+1 ms per sample is a median slowdown of at most 10% against equivalent C. It is
+not a claim of measured results or a universal theorem. The paired samples and
+their uncertainty must be published. A noisy result that crosses the budget is
 inconclusive: it requires measurement and is not a pass. For tiny calls, an
 absolute overhead budget must be set and recorded before they are accepted.
+
+For v0.1.0 the target is the declared budget of
+[`config/performance-budgets.toml`](https://github.com/MGYamada/Vastitas/blob/main/config/performance-budgets.toml),
+judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/verdict.py):
+
+- A bulk workload passes on a CI host when the seeded 95% bootstrap interval of
+  its median LLVM/C time ratio over at least 12 alternating pairs lies at or
+  below 1.10. It fails when the interval lies above 1.10, and is otherwise
+  inconclusive.
+- Tiny calls, whose C samples take under 1 ms, are measured and recorded but
+  not accepted in v0.1.0; their absolute budget remains open.
+- Edition verification has no equivalent C program. Checking and the Fast and
+  Official replays of a public build each have an absolute budget of 120
+  seconds, the worker limit of the verifiers, judged by the same interval.
+- A row passes only when it passes on both the Linux x86-64 and the macOS
+  arm64 CI hosts.
 
 > **Implementation note.** The acceptance of this section on a controlled
 > host is open. [Implementation status](internals/resource-checking.md#implementation-status)

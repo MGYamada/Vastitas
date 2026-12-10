@@ -1,0 +1,48 @@
+# Declared v0.1.0 performance budgets (#753, decisions of 2026-12-10).
+#
+# A workload is accepted on a host only by the verdict rule of
+# experiments/compiler_validation/performance/verdict.py, and a row only when it
+# passes on every host below. A budget is never widened silently: a change of
+# target needs an explicitly reviewed change of this file.
+schema = 1
+release = "0.1.0"
+hosts = ["linux-x86_64", "macos-arm64"]
+interval = 0.95
+bootstrap = 5000
+seed = 753
+minimum_pairs = 12
+
+[bulk]
+# Upper bound of the LLVM/C median time ratio for samples of at least 1 ms.
+ratio = 1.10
+minimum_sample_seconds = 0.001
+
+[tiny]
+# Samples under one millisecond are measured and recorded, not accepted, until
+# an absolute per-call overhead budget is set.
+accepted = false
+issue = 875
+
+[row.functions]
+budget = "bulk"
+
+[row.category]
+budget = "bulk"
+
+[row.scalar-indexed]
+budget = "bulk"
+
+[row.tensor]
+budget = "bulk"
+
+[row.numerical]
+budget = "bulk"
+
+[row.resources]
+budget = "bulk"
+
+[row.edition-verification]
+# No equivalent C program exists: checking and both proof replays of a public
+# build each have an absolute time budget, the worker limit of the verifiers.
+budget = "absolute"
+seconds = { check = 120, fast = 120, official = 120 }

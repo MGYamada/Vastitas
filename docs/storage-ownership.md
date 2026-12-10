@@ -137,7 +137,8 @@ judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/expe
   its median LLVM/C time ratio over at least 12 alternating pairs lies at or
   below 1.10. It fails when the interval lies above 1.10, and is otherwise
   inconclusive.
-- Tiny calls, whose C samples take under 1 ms, are measured and recorded but
+- A sample may repeat one pass of a workload over all of its inputs. Tiny
+  calls, whose C pass takes under 1 ms, are measured and recorded but
   not accepted in v0.1.0; their absolute budget remains open.
 - Edition verification has no equivalent C program. Checking and the Fast and
   Official replays of a public build each have an absolute budget of 120

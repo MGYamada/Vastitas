@@ -4,9 +4,9 @@
 `config/performance-budgets.toml` declares the budgets. A bulk workload compares
 alternating LLVM and C samples: it passes on a host when the bootstrap interval
 of the median LLVM/C time ratio lies at or below the ratio budget, fails when
-the interval lies above it, and is otherwise inconclusive. Samples whose C
-median is under the bulk minimum are tiny calls: they are recorded and never
-accepted. An absolute workload compares phase times with seconds in the same
+the interval lies above it, and is otherwise inconclusive. A sample may repeat
+one pass of the workload over all of its inputs. A workload whose median C pass
+is under the bulk minimum is a tiny call: it is recorded and never accepted. An absolute workload compares phase times with seconds in the same
 way. A row passes only when every declared host passes. This module judges
 records; it measures nothing.
 """
@@ -48,9 +48,9 @@ def validate(budgets):
     if type(budgets["minimum_pairs"]) is not int or budgets["minimum_pairs"] < 12:
         raise BudgetError("a workload needs at least 12 alternating pairs")
     bulk = budgets["bulk"]
-    if (set(bulk) != {"ratio", "minimum_sample_seconds"} or not positive(bulk["ratio"])
-            or bulk["ratio"] > 1.10 or bulk["minimum_sample_seconds"] != 0.001):
-        raise BudgetError("the bulk budget is a median ratio of at most 1.10 for samples of at least 1 ms")
+    if (set(bulk) != {"ratio", "minimum_pass_seconds"} or not positive(bulk["ratio"])
+            or bulk["ratio"] > 1.10 or bulk["minimum_pass_seconds"] != 0.001):
+        raise BudgetError("the bulk budget is a median ratio of at most 1.10 for passes of at least 1 ms")
     if budgets["tiny"] != {"accepted": False, "issue": 875}:
         raise BudgetError("tiny calls are recorded, not accepted, until #875 sets their budget")
     rows = budgets["row"]
@@ -88,15 +88,20 @@ def judge(interval, budget):
     return "inconclusive"
 
 
-def bulk_verdict(pairs, budgets):
-    """Judge alternating (llvm_seconds, c_seconds) samples of one workload on one host."""
+def bulk_verdict(pairs, budgets, passes=1):
+    """Judge alternating (llvm_seconds, c_seconds) samples of one workload on one host.
+
+    Each sample times `passes` passes of the workload over all of its inputs."""
     if (not isinstance(pairs, list) or len(pairs) < budgets["minimum_pairs"]
             or not all(isinstance(p, (list, tuple)) and len(p) == 2 and all(positive(t) for t in p) for p in pairs)):
         raise BudgetError("a bulk workload needs its alternating pairs of positive times")
+    if type(passes) is not int or passes < 1:
+        raise BudgetError("a sample repeats a positive whole number of passes")
     ratio, interval = median_interval([llvm / c for llvm, c in pairs], budgets)
     c_median = statistics.median(c for _, c in pairs)
-    tiny = c_median < budgets["bulk"]["minimum_sample_seconds"]
+    tiny = c_median / passes < budgets["bulk"]["minimum_pass_seconds"]
     return {"median_ratio": ratio, "interval": interval, "c_median_seconds": c_median,
+            "c_median_pass_seconds": c_median / passes,
             "budget": budgets["bulk"]["ratio"],
             "verdict": "recorded" if tiny else judge(interval, budgets["bulk"]["ratio"])}
 

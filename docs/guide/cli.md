@@ -276,10 +276,11 @@ A mode needs three things that `check` alone does not:
 
 The proof runs in a private [temporary directory](#temporary-files). Every
 step is a separate Lean process, and one user runs one such process at a time.
-Each process may run for 120 seconds of wall time, and each Lean elaboration
-may use 6144 MiB of memory. A proof export beyond 1 GiB is an error
-(`E_VERIFY`). A small program needs about 160 MB of temporary files and about
-40 seconds.
+One process elaborates up to four consecutive generated proof modules, each
+of bounded size. Each process may run for 120 seconds of wall time, and each
+Lean elaboration may use 6144 MiB of memory. A proof export beyond 1 GiB is
+an error (`E_VERIFY`). A small program needs about 160 MB of temporary files
+and about 40 seconds.
 
 On success, `check` writes the receipt as one JSON object, and `build` writes
 it before its line `built OUTPUT`. It names the mode, the checker

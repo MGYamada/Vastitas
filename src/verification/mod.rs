@@ -19,7 +19,7 @@ use decode::{Json, parse_json};
 use export::{Export, ProofSuffix};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -64,6 +64,8 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 /// Linux qualification jobs run the reference verifier with the same limit;
 /// a source package module exceeds 1536 MiB there.
 const MEMORY_MIB: u32 = 6144;
+/// Consecutive generated modules that one Lean process elaborates.
+const MODULES_PER_WORKER: usize = 4;
 /// Characters of worker diagnostics kept in a rejection.
 const REASON_CHARS: usize = 1200;
 /// The script that recovers the checked model from the public publication.
@@ -254,6 +256,107 @@ impl Workers<'_> {
         ]);
         self.phase(report, phase, &command, None)
     }
+
+    /// Elaborate a batch module (`Batches`) in a phase named after it.
+    fn elaborate<'r>(
+        &'r self,
+        report: &'r mut Report,
+    ) -> impl FnMut(&str, &str) -> Result<(), Error> + 'r {
+        move |name, text| {
+            self.compile(report, &name.to_lowercase(), name, text)
+                .map(drop)
+        }
+    }
+}
+
+/// Elaborates generated modules in batches of up to `MODULES_PER_WORKER`
+/// consecutive modules, one Lean process per batch. Each generator bounds the
+/// size of its modules, so a batch stays bounded; a process imports the oracle
+/// once for the whole batch. A batch is named after its last module, and
+/// `elaborate(name, text)` elaborates it.
+#[derive(Default)]
+struct Batches {
+    pending: Vec<(String, String)>,
+    /// Each elaborated module, mapped to the batch module that holds it.
+    merged: HashMap<String, String>,
+}
+
+/// The function that elaborates one batch module from its name and text.
+type Elaborate<'e> = dyn FnMut(&str, &str) -> Result<(), Error> + 'e;
+
+impl Batches {
+    fn push(
+        &mut self,
+        module: String,
+        text: String,
+        elaborate: &mut Elaborate,
+    ) -> Result<(), Error> {
+        self.pending.push((module, text));
+        if self.pending.len() == MODULES_PER_WORKER {
+            self.flush(elaborate)?;
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self, elaborate: &mut Elaborate) -> Result<(), Error> {
+        let Some((name, _)) = self.pending.last() else {
+            return Ok(());
+        };
+        let name = name.clone();
+        elaborate(&name, &batch_source(&self.pending, &self.merged))?;
+        for (module, _) in self.pending.drain(..) {
+            self.merged.insert(module, name.clone());
+        }
+        Ok(())
+    }
+
+    /// Elaborate the last batch; `last` must be the module that ends it.
+    fn finish(mut self, last: &str, elaborate: &mut Elaborate) -> Result<(), Error> {
+        self.flush(elaborate)?;
+        require(
+            self.merged.get(last).map(String::as_str) == Some(last),
+            "the generated modules must end with the exported module",
+        )
+    }
+}
+
+/// The text of one Lean module that elaborates `modules` in order. Its header
+/// holds their imports outside the batch once each, with a module of an
+/// earlier batch replaced by that batch (`merged`). Each module's text follows
+/// in its own section, so that its options, `open`s and local attributes end
+/// with it, as they ended with its own file.
+fn batch_source(modules: &[(String, String)], merged: &HashMap<String, String>) -> String {
+    let members: HashSet<&str> = modules.iter().map(|(module, _)| module.as_str()).collect();
+    let mut imports: Vec<&str> = Vec::new();
+    let mut bodies = String::new();
+    for (_, text) in modules {
+        let mut rest = text.as_str();
+        while let Some(line) = rest.strip_prefix("import ") {
+            let (target, tail) = line.split_once('\n').unwrap_or((line, ""));
+            let target = target.trim();
+            if !members.contains(target) {
+                let target = merged.get(target).map_or(target, String::as_str);
+                if !imports.contains(&target) {
+                    imports.push(target);
+                }
+            }
+            rest = tail;
+        }
+        bodies.push_str("section\n");
+        bodies.push_str(rest);
+        if !rest.is_empty() && !rest.ends_with('\n') {
+            bodies.push('\n');
+        }
+        bodies.push_str("end\n");
+    }
+    let mut out = String::with_capacity(bodies.len() + 64 * imports.len());
+    for target in imports {
+        out.push_str("import ");
+        out.push_str(target);
+        out.push('\n');
+    }
+    out.push_str(&bodies);
+    out
 }
 
 /// The first bytes of a worker log, decoded leniently, for a rejection.
@@ -276,6 +379,7 @@ impl From<String> for Error {
 }
 
 /// The stages of `verify()` in `verify.py`, without its candidate options.
+/// The generated modules are the reference's, elaborated in `Batches`.
 fn verify(
     invocation: &Invocation,
     work: &Path,
@@ -419,7 +523,9 @@ fn verify(
         generate::integer(model.field("value").map_err(rejected)?).map_err(rejected)?,
     )?;
 
-    // The declaration and authority modules, each in its own worker.
+    // The declaration and authority modules, then the flow helpers and the
+    // source-program modules, elaborated in batches of consecutive modules.
+    let mut batches = Batches::default();
     let mut modules = decode::declaration_modules(wire).map_err(rejected)?;
     modules.extend(
         generate::authority_modules(
@@ -433,10 +539,9 @@ fn verify(
         )
         .map_err(rejected)?,
     );
-    for (module, text) in &modules {
-        workers.compile(report, &module.to_lowercase(), module, text)?;
+    for (module, text) in modules {
+        batches.push(module, text, &mut workers.elaborate(report))?;
     }
-    drop(modules);
     let namespace = if graph == "flow" {
         "FlowCertificate"
     } else {
@@ -447,8 +552,8 @@ fn verify(
         .map(|root| root.replace("BoxedCertificate", namespace))
         .collect();
     let (module, proof) = if graph == "flow" {
-        for (phase, module, text) in generate::flow_helper_modules(&model).map_err(rejected)? {
-            workers.compile(report, phase, module, &text)?;
+        for (_, module, text) in generate::flow_helper_modules(&model).map_err(rejected)? {
+            batches.push(module.to_owned(), text, &mut workers.elaborate(report))?;
         }
         roots.extend([
             "VastitasProof.evaluated".into(),
@@ -495,11 +600,7 @@ fn verify(
         &traces,
         &package_paths,
         &texts,
-        &mut |name: String, text: String| {
-            workers
-                .compile(report, &name.to_lowercase(), &name, &text)
-                .map(drop)
-        },
+        &mut |name: String, text: String| batches.push(name, text, &mut workers.elaborate(report)),
     )?;
     roots.extend([
         "And.intro".into(),
@@ -516,6 +617,7 @@ fn verify(
         format!("⟨publicSource, {proof}⟩"),
         SOURCE_GOAL,
     );
+    batches.finish(module, &mut workers.elaborate(report))?;
     let short_goal = goal.rsplit('.').next().unwrap_or(goal);
     let axioms = workers
         .compile(
@@ -747,5 +849,84 @@ mod tests {
         ] {
             assert!(!certified_axioms(output), "{output}");
         }
+    }
+
+    /// The batches that `push` and `finish` elaborate for `modules`, where
+    /// module `i` imports `Oracle` and module `i - 1`.
+    fn batches_of(modules: usize, last: &str) -> Result<Vec<(String, String)>, Error> {
+        let mut elaborated = Vec::new();
+        let mut record = |name: &str, text: &str| {
+            elaborated.push((name.to_owned(), text.to_owned()));
+            Ok(())
+        };
+        let mut batches = Batches::default();
+        for i in 0..modules {
+            let previous = i
+                .checked_sub(1)
+                .map_or(String::new(), |p| format!("import M{p}\n"));
+            let text = format!(
+                "import Oracle\n{previous}namespace P\ntheorem t{i} : True := trivial\nend P\n"
+            );
+            batches.push(format!("M{i}"), text, &mut record)?;
+        }
+        batches.finish(last, &mut record)?;
+        Ok(elaborated)
+    }
+
+    #[test]
+    fn consecutive_modules_share_one_worker_and_the_export_ends_the_last() {
+        let elaborated = batches_of(6, "M5").unwrap();
+        let names: Vec<&str> = elaborated.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["M3", "M5"]);
+        let section = |i: usize| {
+            format!("section\nnamespace P\ntheorem t{i} : True := trivial\nend P\nend\n")
+        };
+        let first: String = (0..4).map(section).collect();
+        assert_eq!(elaborated[0].1, format!("import Oracle\n{first}"));
+        // A later batch imports the earlier batch in place of its modules.
+        let second: String = (4..6).map(section).collect();
+        assert_eq!(
+            elaborated[1].1,
+            format!("import Oracle\nimport M3\n{second}")
+        );
+        // Exactly a full batch leaves nothing for `finish`.
+        let full = batches_of(MODULES_PER_WORKER, &format!("M{}", MODULES_PER_WORKER - 1)).unwrap();
+        assert_eq!(full.len(), 1);
+    }
+
+    #[test]
+    fn batches_must_end_with_the_exported_module() {
+        for last in ["M4", "M9", "Certificate"] {
+            assert_eq!(
+                batches_of(6, last).unwrap_err().to_string(),
+                "the generated modules must end with the exported module",
+                "{last}"
+            );
+        }
+        let none = Batches::default().finish("M0", &mut |_: &str, _: &str| Ok(()));
+        assert!(none.is_err());
+    }
+
+    #[test]
+    fn a_batch_scopes_each_module_and_imports_once() {
+        let merged = HashMap::from([("Early".to_owned(), "Batch".to_owned())]);
+        let modules = [
+            (
+                "A".to_owned(),
+                "import Oracle.One\nimport Early\nset_option autoImplicit false\nnamespace P\nend P".to_owned(),
+            ),
+            (
+                "B".to_owned(),
+                "import A\nimport Oracle.Two\nimport Oracle.One\nattribute [local irreducible] f\n".to_owned(),
+            ),
+            ("C".to_owned(), "import B\nimport Batch\n".to_owned()),
+        ];
+        assert_eq!(
+            batch_source(&modules, &merged),
+            "import Oracle.One\nimport Batch\nimport Oracle.Two\n\
+             section\nset_option autoImplicit false\nnamespace P\nend P\nend\n\
+             section\nattribute [local irreducible] f\nend\n\
+             section\nend\n"
+        );
     }
 }

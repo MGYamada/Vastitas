@@ -32,6 +32,15 @@ public decoder's manifest and exact-source tests on the recovered program.
 Source type checking, authority and lowering still use the public emitter's
 separate publication witness. [Public decoder proof](../../../lean/VastitasOracle/CertificatePublicSource.lean)
 
+The public `check --mode` driver ([verification driver](../../../src/verification/mod.rs))
+generates the same modules and elaborates up to four consecutive modules in
+one Lean process. The batch module is named after its last module, and each
+module keeps its own section in it. `verify.py --modules-per-worker 4`
+reproduces those batches, and the regression compares the driver's receipt
+with a reference run that uses them. Lean's private helper names include the
+module name, so batching changes the certificate bytes but not the theorem.
+By default the reference elaborates each module in its own worker.
+
 File-backed packages and their local dependencies use the same source proof
 with `--manifest-path` and `--require-source-program`. Each source file must
 pass the text check. A manifest may contain a scan trigger. Lean establishes

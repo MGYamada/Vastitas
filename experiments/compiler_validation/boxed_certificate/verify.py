@@ -43,6 +43,63 @@ for element in ("nat", "int"):
     OPS[f"{element}_pair"] = f"(.pair .{element})"
     OPS[f"{element}_pair_first"] = f"(.project .{element} true)"
     OPS[f"{element}_pair_second"] = f"(.project .{element} false)"
+# The public driver elaborates up to this many consecutive generated modules in
+# one Lean process (`MODULES_PER_WORKER` in src/verification/mod.rs).
+MODULES_PER_WORKER = 4
+
+
+def batch_source(modules, merged):
+    """One Lean module that elaborates `modules` in order, as the public driver's
+    batches do. Its header holds their imports outside the batch once each, with
+    a module of an earlier batch replaced by that batch (`merged`). Each module's
+    text follows in its own section, so that its options, opens and local
+    attributes end with it."""
+    members = {name for name, _ in modules}
+    imports, bodies = [], []
+    for _, text in modules:
+        rest = text
+        while rest.startswith("import "):
+            target, _, rest = rest.removeprefix("import ").partition("\n")
+            target = target.strip()
+            if target not in members:
+                target = merged.get(target, target)
+                if target not in imports:
+                    imports.append(target)
+        bodies.append("section\n" + rest + ("\n" if rest and not rest.endswith("\n") else "") + "end\n")
+    return "".join(f"import {target}\n" for target in imports) + "".join(bodies)
+
+
+class Batches:
+    """Elaborates generated modules in batches of `size` consecutive modules with
+    `elaborate(phase, name, text)`. A batch is named after its last module and
+    its phase after that name. With size 1 each module keeps its own text and
+    phase, as before the public driver batched them."""
+
+    def __init__(self, size, elaborate):
+        require(size >= 1, "expected a positive batch size")
+        self.size, self.elaborate, self.pending, self.merged = size, elaborate, [], {}
+
+    def push(self, name, text, phase=None):
+        self.pending.append((name, text, phase or name.lower()))
+        if len(self.pending) == self.size:
+            self.flush()
+
+    def flush(self):
+        if not self.pending:
+            return
+        name = self.pending[-1][0]
+        if self.size == 1:
+            _, text, phase = self.pending[0]
+        else:
+            text, phase = batch_source([(n, t) for n, t, _ in self.pending], self.merged), name.lower()
+        self.elaborate(phase, name, text)
+        for module, _, _ in self.pending:
+            self.merged[module] = name
+        self.pending = []
+
+    def finish(self, last):
+        self.flush()
+        require(self.merged.get(last) == last, "the generated modules must end with the exported module")
 
 
 def add_memory_argument(parser):
@@ -837,8 +894,9 @@ end VastitasProof
 """
 
 
-def flow_helpers(model, work, lean, phase):
-    # Prove exactly the same two fields on the current code, in separate workers.
+def flow_helper_modules(model):
+    """The (phase, module, text) of the two flow helper modules."""
+    # Prove exactly the same two fields on the current code, in separate modules.
     # The full declarations and their proofs enter the authenticated export.
     # Reduce repeated calls in the kernel. In Lean 4.35.0 cbv can generate an
     # ill-typed ite_true application for a StateT guard in this computation.
@@ -852,15 +910,19 @@ def flow_helpers(model, work, lean, phase):
          "theorem printed : code.print = subject.bytes :=\n"
          "  VastitasOracle.FlowCertificate.printedLines code headerBytes lines rfl (by with_unfolding_all rfl)"),
     ]
-    for name, module, dependency, theorem in modules:
-        source = f"""import {dependency}
+    return [(name, module, f"""import {dependency}
 set_option autoImplicit false
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 namespace VastitasProof
 {theorem}
 end VastitasProof
-"""
+""") for name, module, dependency, theorem in modules]
+
+
+def flow_helpers(model, work, lean, phase):
+    """Elaborate each flow helper module in its own worker."""
+    for name, module, source in flow_helper_modules(model):
         (work / f"{module}.lean").write_text(source)
         phase(name, [*lean, "-DwarningAsError=true", "-o", f"{module}.olean", f"{module}.lean"])
 
@@ -975,16 +1037,21 @@ def verify(args, work, report):
         digest.update(piece.encode("utf-8"))
     report.update(bytes=len(data), llvm_sha256=official.digest(data), revision_sha256=digest.hexdigest(),
                   functions=len(model["functions"]), integer_result=integer(model["value"]))
+    def elaborate(name, module, text):
+        (work / (module + ".lean")).write_text(text)
+        phase(name, [*lean, "-DwarningAsError=true", "-o", module + ".olean", module + ".lean"])
+
+    batches = Batches(getattr(args, "modules_per_worker", 1), elaborate)
     authority = authority_modules(revision, model, args.target_triple, args.data_layout, data, sources, source_texts)
     for module, source_text in chain(declaration_modules(revision["input"]), authority):
-        (work / (module + ".lean")).write_text(source_text)
-        phase(module.lower(), [*lean, "-DwarningAsError=true", "-o", module + ".olean", module + ".lean"])
+        batches.push(module, source_text)
     module = "Authority"
     proof = PROOF
     goal = GOAL
     required_roots = [root.replace("BoxedCertificate", namespace) for root in ROOTS]
     if graph == "flow":
-        flow_helpers(model, work, lean, phase)
+        for name, helper, text in flow_helper_modules(model):
+            batches.push(helper, text, name)
         module = "FlowPrinting"
         proof = FLOW_PROOF
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
@@ -998,12 +1065,12 @@ def verify(args, work, report):
                 phase(f"manifesttrace{index}", [*lean, "--run", MANIFEST_TRACE, physical], trace)
                 traces[path] = trace
         for name, body in source_program.program_modules(sources.files, module, traces, package_paths, source_texts):
-            (work / (name + ".lean")).write_text(body)
-            phase(name.lower(), [*lean, "-DwarningAsError=true", "-o", name + ".olean", name + ".lean"])
+            batches.push(name, body)
         module = "SourceProgram"
         goal = "VastitasProof.sourceObligation"
         required_roots.extend(["And.intro", "VastitasProof.publicSource", goal])
         proof = "⟨publicSource, " + proof + "⟩"
+    batches.finish(module)
     if args.candidate is None:
         (work / "Certificate.lean").write_text(certificate(proof, module, goal.rsplit(".", 1)[1]))
         axioms = phase("proof", [*lean, "-DwarningAsError=true", "-o", "Certificate.olean", "Certificate.lean"])
@@ -1068,12 +1135,16 @@ def main():
                    help="also prove that the public wire program decoder accepts the physical source files and package manifests")
     p.add_argument("--save-candidate", type=Path)
     p.add_argument("--timeout", type=int, default=120, help="wall seconds per worker")
+    p.add_argument("--modules-per-worker", type=int, default=1,
+                   help=f"elaborate consecutive generated modules together, as the public driver does with {MODULES_PER_WORKER}")
     add_memory_argument(p)
     args = p.parse_args()
     if args.manifest_path and args.lib:
         p.error("--lib requires a flat source")
     if args.timeout <= 0:
         p.error("positive timeout required")
+    if args.modules_per_worker <= 0:
+        p.error("positive --modules-per-worker required")
     report = {"mode": args.mode, "endpoint": "boxed execution model and complete LLVM bytes",
               "verifier": "Lean 4.35.0 leanchecker" if args.mode == "official" else "nanoda 0.4.19",
               "target_triple": args.target_triple, "data_layout": args.data_layout,

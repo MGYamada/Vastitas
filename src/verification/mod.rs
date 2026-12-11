@@ -505,6 +505,11 @@ fn verify(
         "And.intro".into(),
         "VastitasProof.publicSource".into(),
         SOURCE_GOAL.into(),
+        // The source proof reaches this member of a mutual block, which the
+        // exporter emits only as a root. Naming it here, after the goal where
+        // `export_roots` would append it, saves a second export pass and
+        // keeps the roots and the exported bytes the same.
+        generate::SOURCE_MUTUAL_ROOT.into(),
     ]);
     let (module, proof, goal) = (
         "SourceProgram",

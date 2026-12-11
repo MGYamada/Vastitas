@@ -44,6 +44,9 @@ pub(crate) const ROOTS: [&str; 11] = [
     "VastitasProof.sourceDecoded",
     GOAL,
 ];
+/// The mutual-block member that the public source proof references, in the
+/// form `export::mutual_root` gives it.
+pub(crate) const SOURCE_MUTUAL_ROOT: &str = "«VastitasKernel».«Namespace».«descend»";
 pub(crate) const PROOF: &str = "by
   refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩
   exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl rfl";

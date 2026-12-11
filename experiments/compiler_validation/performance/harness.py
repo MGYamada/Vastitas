@@ -560,7 +560,8 @@ def measure_edition(name, work, args, budgets):
                     raise ValueError(f"{phase} sealed another certificate in a later round")
                 measured["workers"] = [{key: worker[key] for key in ("phase", "wall_seconds", "user_seconds",
                                                                     "system_seconds", "peak_rss_bytes")}
-                                       for worker in receipt["phases"]]
+                                       for worker in [*receipt["authority_closure"]["export_measurements"],
+                                                      *receipt["phases"]]]
             phases[phase] = measured
         rounds.append({"order": order, "phases": phases})
     if sealed["fast"] != sealed["official"]:

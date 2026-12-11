@@ -63,7 +63,7 @@ equivalent C. It judges the timings against the declared budgets of
   - Both modes must certify the fixture's integer result and seal the same
     certificate in every round. The record keeps the wall, user and system
     time of each command and the time and peak memory of every Lean worker
-    that a mode reports in its receipt.
+    that a mode reports in its receipt, the authority export passes included.
   - Each phase passes when the 95% interval of its median wall time lies at or
     below its absolute budget of 120 seconds.
 - `records.py` admits a committed record only if it was timed on a declared CI

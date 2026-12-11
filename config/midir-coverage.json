@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "2c3b5bcee142807bf74825d54c011589896f3aa7",
-    "schema_sha256": "9dfff51bf3299e3cda3c420db2ae05bcc008129af24a1a9cece1f19d4ee199f7"
+    "base_commit": "adb4c3f90699031c088a8e2fbfb1a37d9be64326",
+    "schema_sha256": "e0079c7ffe5de3aa3a853e32f33477721099fd46e6176b0a5a29df654e372b7c"
   },
   "schema": {
     "sources": [
@@ -4938,7 +4938,7 @@
         },
         {
           "source": "lean-kernel/native/storage.c",
-          "sha256": "485992f5a62ef803f81817f60cf034783ba414e4659981e8802e6ba27ab711af"
+          "sha256": "8f1a9e4c6d57ef102c6b164431f08bfb56a308518279971fe31e1fed87f43fe5"
         },
         {
           "source": "lean-kernel/native/storage.h",

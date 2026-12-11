@@ -1263,12 +1263,12 @@ The native code independently checks both permutations, all dimensions and
 products, complete rectangles, scalar agreement, nonempty envelope separation
 and accounting overflow before pointers or writes. Raw 8/16-byte cells are
 copied without conjugation; source bytes and destination padding are preserved.
-When the source's first axis occupies 16–64 bytes, has more than one element
-and has unit scalar stride in both prepared views, the native loop copies that
-entire axis with one `memcpy` per pair of remaining coordinates. The other
-groupings use exact 8/16-byte cell copies. Block widths from 16 through 64 bytes select fixed-size
-copies outside the loops, allowing the C compiler to inline them; larger blocks
-retain the cell loop. This decision uses actual physical strides after all
+When the source's first axis has more than one element and has unit scalar
+stride in both prepared views, the native loop copies that entire axis with one
+`memcpy` per pair of remaining coordinates. The other groupings use exact
+8/16-byte cell copies. Block widths from 16 through 64 bytes select fixed-size
+copies outside the loops, allowing the C compiler to inline them; a longer
+block is one variable-length `memcpy`. This decision uses actual physical strides after all
 preflight checks; equal dimensions or nominal factor identities do not justify
 coalescing, aliasing or skipping checks. No block includes padding and no
 temporary storage is added. Both paths preserve every payload bit, including
@@ -1294,8 +1294,12 @@ refinement proof or a claim of C parity. Controlled-host performance acceptance
 remains subject to the [performance gate](../storage-ownership.md#performance-evidence-and-acceptance).
 The [short-block adapter comparison](https://github.com/MGYamada/Vastitas/blob/main/experiments/contraction_trees/results/2026-11-01-macos-regroup-blocks/RESULTS.md)
 retains both rejected variable-copy experiments and the final clean native
-comparison. It motivates the bounded 16–64-byte path without claiming a
+comparison. It motivates the fixed-size 16–64-byte copies without claiming a
 whole-program speedup or replacing the existing generated/C measurements.
+Its variants left longer blocks on the cell loop. A later local comparison on
+Apple silicon found that loop 5 to 14 times slower than one variable-length
+`memcpy` per block for blocks of 112 to 1,024 bytes, so longer blocks use
+that copy. The v0.1.0 performance records measure the effect on whole programs.
 The [subsequent full Linux public-program record](https://github.com/MGYamada/Vastitas/blob/main/experiments/contraction_trees/results/2026-11-01-linux-regroup-blocks/RESULTS.md)
 measures clean main `7486d2c` after this optimization. All twelve public programs
 and native/output/cost checks passed. It reports adapter, FFI-inclusive reuse and

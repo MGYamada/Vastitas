@@ -41,6 +41,8 @@ def phase_names(load):
         names = {"check", "check_and_emission", "llvm_object", "execute_llvm", "execute_plain_c"}
         for count in load.calls:
             names |= {f"build_llvm_{count}", f"build_plain_c_{count}"}
+        if load.allocation:
+            names.add("compile_allocation_counter")
         return names
     names = {"check", "check_and_emission", "llvm_object", "compile_probe", "compile_plain_c"}
     if load.runtime:
@@ -83,6 +85,9 @@ def validate(record, budgets, root=harness.ROOT):
                                                for arm in harness.ARMS}, "the peak resident bytes differ")
     if program:
         generator = program.generator
+        expected_counters = {"runtime_call_sites", "result_counter", "peak_rss_bytes", "storage"}
+        require(set(counters) == expected_counters | ({"allocation"} if program.allocation else set()),
+                "the record lacks the allocation counts of a resources program, or has others")
         require(counters.get("storage") == generator.declared(program.kind, program.dims),
                 "the declared storage effects differ")
         sites = counters.get("runtime_call_sites")
@@ -90,7 +95,10 @@ def validate(record, budgets, root=harness.ROOT):
             sites.get(name, 0) == count
             for name, count in generator.call_sites(program.kind, program.dims, program.calls[-1]).items()),
             "the checked module makes other storage calls")
-        return validate_program(record, program, budgets)
+        verdicts = validate_program(record, program, budgets)
+        if program.allocation:
+            verdicts.append(allocation_verdict(counters["allocation"], program, counters["storage"]))
+        return verdicts
     expected = [(inputs, passes, scope) for inputs, passes in load.sizes for scope in harness.SCOPES]
     samples = record["samples"]
     require([(s.get("inputs"), s.get("passes"), s.get("scope")) for s in samples] == expected,
@@ -153,3 +161,31 @@ def row_verdicts(records, budgets, root=harness.ROOT):
         for row in record["rows"]:
             hosts.setdefault(row, {}).setdefault(host, []).extend(judged)
     return {row: verdict.row_verdict(by_host, budgets) for row, by_host in sorted(hosts.items())}
+
+
+def allocation_verdict(counted, load, declared):
+    """Pass when neither arm's allocations, peak or retained bytes depend on the number of calls
+    and the LLVM program retains no more bytes at exit than the C program.
+
+    A count that misses the declared storage allocations is no evidence at all."""
+    require(isinstance(counted, dict) and set(counted) == {"method", "arms"} and isinstance(counted["method"], str),
+            "the allocation counts lack their method")
+    arms = counted["arms"]
+    calls = {str(count) for count in load.calls}
+    require(isinstance(arms, dict) and set(arms) == set(harness.ARMS)
+            and all(isinstance(arms[arm], dict) and set(arms[arm]) == calls for arm in harness.ARMS),
+            "the allocation counts lack an arm or a number of calls")
+    for arm in harness.ARMS:
+        for report in arms[arm].values():
+            require(isinstance(report, dict) and set(report) == set(harness.ALLOCATION_FIELDS)
+                    and all(natural(report[field]) for field in harness.ALLOCATION_FIELDS),
+                    "an allocation report is malformed")
+            require(report["frees"] <= report["allocations"]
+                    and report["retained_bytes"] <= report["peak_live_bytes"] <= report["allocated_bytes"],
+                    "an allocation report is inconsistent")
+            require(report["peak_live_bytes"] >= declared["allocated_bytes"],
+                    f"the {arm} count misses the declared storage allocations")
+    low, high = (str(count) for count in load.calls)
+    stable = all(arms[arm][high] == arms[arm][low] for arm in harness.ARMS)
+    retained = arms["llvm"][high]["retained_bytes"] <= arms["plain_c"][high]["retained_bytes"]
+    return "pass" if stable and retained else "fail"

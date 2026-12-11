@@ -144,6 +144,11 @@ judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/expe
   its prepared buffers. The plain-C program has the same buffers, values and
   OpenBLAS. Its record states the allocations, allocated bytes and packed bytes
   per call that the checked module declares.
+- A resources program reuses its destination and scratch: each call copies
+  through the loans that `main` borrows once, with no BLAS. Both arms also run
+  untimed under a preloaded allocation counter. Its allocations, peak live
+  bytes and bytes still live at exit must not depend on the number of calls,
+  and the LLVM program must retain no more bytes than the C program.
 - Edition verification has no equivalent C program. Checking and the Fast and
   Official replays of a public build each have an absolute budget of 120
   seconds, the worker limit of the verifiers, judged by the same interval.

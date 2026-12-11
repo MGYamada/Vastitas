@@ -37,7 +37,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
-| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested, Tested, Tested, Tested, Tested |
+| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested, Tested, Tested, Tested, Tested, Tested |
 | [Both modes start with the same accepted Core](#compiler-ir.source.acceptance) | Planned |
 | [A single typed IR has two phases](#compiler-ir.midir.phases) | Planned |
 | [The operator registry is closed](#compiler-ir.midir.registry) | Planned |
@@ -1725,6 +1725,12 @@ Claims:
     - `StorageReuseTests.test_every_call_copies_through_the_same_loans_without_allocating` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
     - `StorageReuseTests.test_the_checked_cells_are_the_patches_and_one_constant_cell` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
   - Note: The resources row times reuse programs: a resource function copies a padded source into a dense scratch and the scratch into a padded destination through loans that `main` allocates and borrows once, and a plain-C program does the same column copies on the same malloc buffers, without BLAS. Each arm also runs untimed at both numbers of calls with a preloaded allocation counter. The allocation verdict passes only when no arm's allocations, frees, peak live bytes or retained bytes depend on the number of calls and the LLVM program retains no more bytes at exit than the C program; a count below the declared allocations is not admissible. This claim covers the harness, not a measured result.
+- `edition`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `RecordTests.test_an_edition_record_judges_each_phase_against_its_absolute_budget` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `RecordTests.test_tampered_and_partial_edition_records_are_rejected` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `HarnessTests.test_editions_alternate_three_phases_over_enough_rounds` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+  - Note: The edition-verification row times public verification of one package: plain `check`, `check --mode=fast` and `check --mode=official` of the boxed program, in five rounds whose order alternates. Each phase's verdict compares the 95% interval of its median wall time with its absolute budget. An edition record is admissible only when both modes certified the expected integer result and sealed the same certificate in every round, each round holds all three phases with the Lean workers that each mode reports, and every verdict recomputes from the rounds. This claim covers the harness, not a measured result.
 - `budgets`: [Tested](../specifications.md#tested)
   - Evidence:
     - `BudgetTableTests.test_the_declared_table_follows_the_decisions` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)

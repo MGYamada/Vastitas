@@ -224,6 +224,9 @@ jobs:
       - name: Time the v0.1.0 performance workloads against C
         if: env.MEASURE_PERFORMANCE == 'true'
         run: |
+          # Edition verification times both proof modes, which import the built oracle.
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
           python3 experiments/compiler_validation/performance/harness.py \
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
             --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \

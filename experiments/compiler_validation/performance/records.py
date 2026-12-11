@@ -15,6 +15,8 @@ RESULTS = harness.HERE / "results"
 KEYS = {"schema", "release", "workload", "rows", "smoke", "route", "host", "threads", "target", "clang",
         "c_flags", "system_sdk", "hash_algorithm", "sources", "tools", "artifacts", "phases", "counters", "samples"}
 JUDGED = ("median_ratio", "interval", "c_median_seconds", "c_median_pass_seconds", "budget", "verdict")
+EDITION_KEYS = {"schema", "release", "workload", "rows", "smoke", "route", "host", "target", "hash_algorithm",
+                "sources", "tools", "sealed", "rounds", "samples"}
 
 
 class RecordError(ValueError):
@@ -31,6 +33,8 @@ def natural(value):
 
 
 def workload_sources(load):
+    if isinstance(load, harness.Edition):
+        return [load.fixture]
     if isinstance(load, harness.Program):
         return list(load.generator.SOURCES)
     return [load.fixture, load.corpus, load.probe, load.control, *([load.runtime] if load.runtime else [])]
@@ -55,6 +59,8 @@ def phase_names(load):
 def validate(record, budgets, root=harness.ROOT):
     """Check one record and return its verdicts in sample order."""
     require(isinstance(record, dict), "the record is not an object")
+    if record.get("workload") in harness.EDITIONS:
+        return validate_edition(record, budgets, root)
     program = harness.PROGRAMS.get(record.get("workload"))
     require(set(record) == (KEYS | {"runs"} if program else KEYS), "the record has unexpected fields")
     require(record["schema"] == harness.SCHEMA and record["release"] == "0.1.0", "unsupported record")
@@ -189,3 +195,55 @@ def allocation_verdict(counted, load, declared):
     stable = all(arms[arm][high] == arms[arm][low] for arm in harness.ARMS)
     retained = arms["llvm"][high]["retained_bytes"] <= arms["plain_c"][high]["retained_bytes"]
     return "pass" if stable and retained else "fail"
+
+
+def validate_host(record, budgets):
+    host = record["host"]
+    require(isinstance(host, dict) and host.get("key") in budgets["hosts"], "the record comes from an undeclared host")
+    require({"linux": "Linux", "macos": "Darwin"}[host["key"].split("-")[0]] == host.get("system"),
+            "the host key differs from the reported system")
+    require(isinstance(host.get("cpu"), str) and host["cpu"].strip(), "the record must report the CPU")
+
+
+def validate_edition(record, budgets, root):
+    """The three absolute verdicts of an edition record, recomputed from its rounds."""
+    load = harness.EDITIONS[record["workload"]]
+    require(set(record) == EDITION_KEYS, "the record has unexpected fields")
+    require(record["schema"] == harness.SCHEMA and record["release"] == "0.1.0", "unsupported record")
+    require(record["smoke"] is False, "a smoke record is not timing evidence")
+    require(record["rows"] == list(load.rows), "unknown workload or rows")
+    validate_host(record, budgets)
+    require(record["target"].get("llvm") == harness.LLVM_VERSION, "the record needs the pinned LLVM target")
+    for source in workload_sources(load):
+        require(record["sources"].get(source) == harness.digest(root / source),
+                f"{source} changed after the record was taken")
+    sealed = record["sealed"]
+    require(isinstance(sealed, dict) and set(sealed) == set(harness.SEALED)
+            and sealed["integer_result"] == load.result, "the record lacks the certificate both modes sealed")
+    rounds = record["rounds"]
+    require(isinstance(rounds, list) and len(rounds) == load.rounds, "the record lacks a round")
+    for index, entry in enumerate(rounds):
+        require(isinstance(entry, dict) and set(entry) == {"order", "phases"}
+                and entry["order"] == harness.edition_order(index), "the rounds do not alternate")
+        phases = entry["phases"]
+        require(isinstance(phases, dict) and set(phases) == set(verdict.PHASES), "a round lacks a phase")
+        for name, phase in phases.items():
+            wall = phase.get("wall_seconds")
+            require(phase.get("exit_code") == 0 and isinstance(wall, (int, float)) and wall > 0
+                    and natural(phase.get("max_child_rss_bytes")), f"phase {name} did not succeed")
+            if name in harness.VERIFIERS:
+                workers = phase.get("workers")
+                require(isinstance(workers, list) and workers and all(
+                    isinstance(w, dict) and isinstance(w.get("phase"), str)
+                    and isinstance(w.get("wall_seconds"), (int, float)) and 0 <= w["wall_seconds"]
+                    for w in workers), f"phase {name} lacks its Lean workers")
+                # The workers run one after another inside the command.
+                require(sum(w["wall_seconds"] for w in workers) <= wall, f"the workers of {name} outlast it")
+            else:
+                require("workers" not in phase, "checking starts no proof worker")
+    try:
+        expected = harness.edition_samples(rounds, budgets)
+    except verdict.BudgetError as error:
+        raise RecordError(str(error)) from error
+    require(record["samples"] == json.loads(json.dumps(expected)), "a sample does not follow from the rounds")
+    return [record["samples"][phase]["verdict"] for phase in verdict.PHASES]

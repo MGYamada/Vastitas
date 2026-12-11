@@ -4,8 +4,8 @@
 Development only. This runs the generation half of verify.py: the public
 --llvm-proof-input publication, read_sources, Capture.lean, the declaration and
 authority modules, the flow helpers and the certificate. With
---require-source-program it also runs ManifestTrace.lean on each package
-manifest and generates the public source-program modules. Nothing is elaborated
+--require-source-program Capture.lean also traces each package manifest, and
+the public source-program modules are generated. Nothing is elaborated
 or checked. The JSON fixture records the inputs those generators consumed and
 the module texts they returned, for the Rust verifier's differential tests.
 """
@@ -81,10 +81,16 @@ def dump(args, work):
             source_texts.setdefault(text, len(source_texts))
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
-    capture = subprocess.run([*lean, "--run", verify.CAPTURE, proof_input, args.target_triple,
-                              args.data_layout, graph], cwd=work, env=env, capture_output=True,
-                             timeout=args.timeout)
+    traces, trace_arguments, _ = verify.manifest_traces(
+        work, sources.files, manifest_paths if args.require_source_program else set())
+    capture = subprocess.run([*lean, "--run", verify.CAPTURE, "capture", proof_input, args.target_triple,
+                              args.data_layout, graph, *trace_arguments[0]], cwd=work, env=env,
+                             capture_output=True, timeout=args.timeout)
     require(capture.returncode == 0, "capture failed: " + capture.stderr.decode(errors="replace")[:1200])
+    for arguments in trace_arguments[1:]:
+        result = subprocess.run([*lean, "--run", verify.CAPTURE, "trace", *arguments], cwd=work, env=env,
+                                capture_output=True, timeout=args.timeout)
+        require(result.returncode == 0, "manifest trace failed: " + result.stderr.decode(errors="replace")[:1200])
     model_text = capture.stdout.decode("utf-8")
     model = json.loads(model_text, object_pairs_hook=fast.unique_fields)
     require(model["kind"] == graph and model["ir"].encode("utf-8") == data, "captured model and public LLVM bytes differ")
@@ -102,19 +108,9 @@ def dump(args, work):
         module, proof = "FlowPrinting", verify.FLOW_PROOF
     source_proof = {}
     if args.require_source_program:
-        # The source-program phase of verify(): one cursor trace per manifest.
-        traces, recorded = {}, []
-        for index, (path, _, text) in enumerate(sources.files, 1):
-            if path in manifest_paths:
-                physical = work / f"manifest{index}.toml"
-                physical.write_bytes(text.encode("utf-8"))
-                trace = work / f"manifest{index}.jsonl"
-                with trace.open("wb") as stream:
-                    result = subprocess.run([*lean, "--run", verify.MANIFEST_TRACE, physical], cwd=work, env=env,
-                                            stdout=stream, stderr=subprocess.PIPE, timeout=args.timeout)
-                require(result.returncode == 0, "manifest trace failed: " + result.stderr.decode(errors="replace")[:1200])
-                traces[path] = trace
-                recorded.append([physical_name(path), trace.read_bytes().decode("utf-8")])
+        # The source-program phase of verify(): one cursor trace per manifest,
+        # in file order.
+        recorded = [[physical_name(path), trace.read_bytes().decode("utf-8")] for path, trace in traces.items()]
         source_proof = {
             "manifest_traces": recorded,
             "program_modules": [[name, text] for name, text in source_program.program_modules(

@@ -46,9 +46,10 @@ for element in ("nat", "int"):
 # The public driver elaborates up to this many consecutive generated modules in
 # one Lean process (`MODULES_PER_WORKER` in src/verification/mod.rs).
 MODULES_PER_WORKER = 4
-# It traces package manifests of up to this many bytes in all in one Lean
-# process, the first of them with the capture, and a larger manifest alone
-# (`MANIFEST_BYTES_PER_WORKER` there).
+# It traces up to this many package manifests of up to this many bytes in all
+# in one Lean process, the first of them with the capture, and a larger
+# manifest alone (`MANIFESTS_PER_WORKER` and `MANIFEST_BYTES_PER_WORKER` there).
+MANIFESTS_PER_WORKER = 1024
 MANIFEST_BYTES_PER_WORKER = 1 << 20
 
 
@@ -61,7 +62,7 @@ def manifest_groups(sizes):
         if size > MANIFEST_BYTES_PER_WORKER:
             groups.append([index])
             continue
-        if used + size > MANIFEST_BYTES_PER_WORKER:
+        if used + size > MANIFEST_BYTES_PER_WORKER or len(groups[current]) == MANIFESTS_PER_WORKER:
             groups.append([])
             current, used = len(groups) - 1, 0
         groups[current].append(index)
@@ -73,18 +74,20 @@ def manifest_traces(work, files, manifest_paths):
     """Copy each package manifest into `work` and plan its trace. Returns the
     trace file of each manifest path, the Capture.lean arguments of each
     tracing process (the first goes with the capture) and the phase names of
-    the later, trace-only ones."""
+    the later, trace-only ones. The arguments name files relative to `work`,
+    where the processes run."""
     traced = []
     for index, (path, _, text) in enumerate(files, 1):
         if path in manifest_paths:
             data = text.encode("utf-8")
-            physical = work / f"manifest{index}.toml"
-            physical.write_bytes(data)
-            traced.append((index, path, len(data), physical, work / f"manifest{index}.jsonl"))
-    groups = manifest_groups(size for _, _, size, _, _ in traced)
-    arguments = [[str(f) for position in group for f in traced[position][3:]] for group in groups]
+            (work / f"manifest{index}.toml").write_bytes(data)
+            traced.append((index, path, len(data)))
+    groups = manifest_groups(size for _, _, size in traced)
+    arguments = [[name for position in group
+                  for name in (f"manifest{traced[position][0]}.toml", f"manifest{traced[position][0]}.jsonl")]
+                 for group in groups]
     names = [f"manifesttrace{traced[group[0]][0]}" for group in groups[1:]]
-    return {path: trace for _, path, _, _, trace in traced}, arguments, names
+    return {path: work / f"manifest{index}.jsonl" for index, path, _ in traced}, arguments, names
 
 
 def batch_source(modules, merged):

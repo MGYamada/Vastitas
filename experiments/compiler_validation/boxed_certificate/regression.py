@@ -320,7 +320,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     publication["revision"]["schema"] = "changed-schema"
     changed = work / "changed-revision.json"
     changed.write_text(json.dumps(publication))
-    result = run_proof_worker([*lean, "--run", verify.CAPTURE, changed,
+    result = run_proof_worker([*lean, "--run", verify.CAPTURE, "capture", changed,
                                args.target_triple, args.data_layout, "program"],
                               cwd=producer, env=env, timeout=args.timeout, capture_output=True, text=True)
     require(result.returncode != 0 and "different complete function revision" in result.stderr,

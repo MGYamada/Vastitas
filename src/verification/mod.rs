@@ -66,8 +66,10 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 const MEMORY_MIB: u32 = 6144;
 /// Consecutive generated modules that one Lean process elaborates.
 const MODULES_PER_WORKER: usize = 4;
-/// The bytes of package manifests that one Lean process traces. A larger
-/// manifest has a process of its own.
+/// The package manifests that one Lean process traces, and their bytes in
+/// all. A larger manifest has a process of its own. The command names each
+/// manifest relative to the proof directory, so its length stays bounded.
+const MANIFESTS_PER_WORKER: usize = 1024;
 const MANIFEST_BYTES_PER_WORKER: usize = 1 << 20;
 /// Characters of worker diagnostics kept in a rejection.
 const REASON_CHARS: usize = 1200;
@@ -273,9 +275,10 @@ impl Workers<'_> {
 
 /// Groups the package manifests, given by their sizes in bytes, for the Lean
 /// processes that trace them; a group holds positions in `sizes`. The first
-/// group, which may be empty, goes with the capture. Manifests share a process
-/// up to `MANIFEST_BYTES_PER_WORKER` bytes in all, and a larger manifest is
-/// traced alone, so each process traces a bounded input or a single manifest.
+/// group, which may be empty, goes with the capture. Up to
+/// `MANIFESTS_PER_WORKER` manifests share a process up to
+/// `MANIFEST_BYTES_PER_WORKER` bytes in all, and a larger manifest is traced
+/// alone, so each process traces a bounded input or a single manifest.
 fn manifest_groups(sizes: impl IntoIterator<Item = usize>) -> Vec<Vec<usize>> {
     let mut groups = vec![Vec::new()];
     let (mut current, mut used) = (0, 0);
@@ -284,7 +287,8 @@ fn manifest_groups(sizes: impl IntoIterator<Item = usize>) -> Vec<Vec<usize>> {
             groups.push(vec![index]);
             continue;
         }
-        if used + size > MANIFEST_BYTES_PER_WORKER {
+        if used + size > MANIFEST_BYTES_PER_WORKER || groups[current].len() == MANIFESTS_PER_WORKER
+        {
             groups.push(Vec::new());
             (current, used) = (groups.len() - 1, 0);
         }
@@ -526,10 +530,10 @@ fn verify(
         let physical = work.join(format!("manifest{}.toml", index + 1));
         fs::write(&physical, &file.text).map_err(io_error("cannot write a manifest copy"))?;
         let trace = work.join(format!("manifest{}.jsonl", index + 1));
-        traces.insert(file.name.clone(), trace.clone());
-        traced.push((index, file.text.len(), [physical, trace]));
+        traces.insert(file.name.clone(), trace);
+        traced.push((index + 1, file.text.len()));
     }
-    let groups = manifest_groups(traced.iter().map(|&(_, size, _)| size));
+    let groups = manifest_groups(traced.iter().map(|&(_, size)| size));
     let script = work.join("Capture.lean");
     fs::write(&script, CAPTURE).map_err(io_error("cannot write the capture script"))?;
     let command = |mode: &str, group: &[usize]| {
@@ -543,9 +547,13 @@ fn verify(
                 graph.into(),
             ]);
         }
+        // The worker runs in the proof directory.
         for &position in group {
-            let (_, _, paths) = &traced[position];
-            command.extend(paths.iter().map(|path| path.clone().into_os_string()));
+            let file = traced[position].0;
+            command.extend([
+                format!("manifest{file}.toml").into(),
+                format!("manifest{file}.jsonl").into(),
+            ]);
         }
         command
     };
@@ -563,7 +571,7 @@ fn verify(
         "captured model and public LLVM bytes differ",
     )?;
     for group in &groups[1..] {
-        let name = format!("manifesttrace{}", traced[group[0]].0 + 1);
+        let name = format!("manifesttrace{}", traced[group[0]].0);
         workers.phase(report, &name, &command("trace", group), None)?;
     }
     report.set("bytes", data.len())?;
@@ -946,6 +954,19 @@ mod tests {
             manifest_groups([limit / 2; 5]),
             vec![vec![0, 1], vec![2, 3], vec![4]]
         );
+    }
+
+    #[test]
+    fn a_process_traces_a_bounded_number_of_manifests() {
+        let count = MANIFESTS_PER_WORKER;
+        let groups = manifest_groups(vec![80; 2 * count + 1]);
+        assert_eq!(groups.len(), 3);
+        assert_eq!(groups[0], (0..count).collect::<Vec<_>>());
+        assert_eq!(groups[1], (count..2 * count).collect::<Vec<_>>());
+        assert_eq!(groups[2], vec![2 * count]);
+        // Each pair of relative names is at most 37 bytes with its separators.
+        let longest = "manifest8192.toml manifest8192.jsonl ".len();
+        assert!(count * longest < 64 << 10);
     }
 
     #[test]

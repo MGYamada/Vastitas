@@ -10,12 +10,19 @@ signature.
 
 A program workload is a closed storage executable, which exports no other
 entry. The public `vastitas build --llvm-preview` builds it with the pinned
-Clang as its native compiler and the pinned OpenBLAS, and the plain-C program
-of `storage_gemm.py` or `storage_tree.py` is built by the same Clang, with the
-flags of the build's GEMM adapter, against the same OpenBLAS. Each pair runs
-both arms with the fewer and the more GEMM calls or trees: the process scope
-times one whole run, and the reuse scope is the difference, the calls on
-prepared buffers without process start or allocation.
+Clang as its native compiler, and the plain-C program of `storage_gemm.py`,
+`storage_tree.py` or `storage_reuse.py` is built by the same Clang with the
+flags of the build's GEMM adapter. GEMM and tree programs link the pinned
+OpenBLAS in both arms; reuse programs only copy and link none. Each pair runs
+both arms with the fewer and the more calls: the process scope times one
+whole run, and the reuse scope is the difference, the calls on prepared
+buffers without process start or allocation.
+
+A program of the resources row also runs each arm once more at both numbers
+of calls, untimed, under the preloaded allocation counter of
+`AllocationCounter.c`. Its allocations, their peak and the bytes still live at
+exit must not depend on the number of calls, and the LLVM program must retain
+no more bytes than the C program.
 
 Both arms run single-threaded and alternate in every pair. The record keeps
 the phase times, the raw pairs, the runtime call sites, the counters and the
@@ -41,6 +48,7 @@ LLVM = HERE.parent / "llvm"
 sys.path.insert(0, str(LLVM))
 from run import ROOT, LEAN_COMMIT, LLVM_VERSION, capture, digest, linux_runtime_libraries  # noqa: E402
 import storage_gemm  # noqa: E402
+import storage_reuse  # noqa: E402
 import storage_tree  # noqa: E402
 import verdict  # noqa: E402
 
@@ -84,11 +92,12 @@ WORKLOADS = {
 @dataclass(frozen=True)
 class Program:
     rows: tuple
-    # The module that generates both programs: storage_gemm or storage_tree.
+    # The module that generates both programs: storage_gemm, storage_tree or storage_reuse.
     shape: str
     kind: str
     # GEMM (m, n, k): C (m x n) accumulates A (m x k) B (k x n).
     # Tree (i, k, j, a, b): T[i,k,j] A[k,a] B[j,b] -> C[i,a,b].
+    # Reuse (rows, columns): the view that each call copies twice.
     dims: tuple
     # The fewer and the more GEMM calls or trees of the two builds of each arm.
     calls: tuple = (1, 9)
@@ -96,18 +105,51 @@ class Program:
 
     @property
     def generator(self):
-        return SHAPES[self.shape]
+        return SHAPES[self.shape].generator
+
+    @property
+    def module_kind(self):
+        return SHAPES[self.shape].module_kind
+
+    @property
+    def blas(self):
+        return SHAPES[self.shape].blas
+
+    def work(self):
+        """The work of one call, the `inputs` of a sample: scalar multiply-adds or copied cells."""
+        return SHAPES[self.shape].work(self.dims)
+
+    @property
+    def allocation(self):
+        """A resources program also counts its heap allocations at both numbers of calls."""
+        return "resources" in self.rows
 
 
-SHAPES = {"storage_gemm": storage_gemm, "storage_tree": storage_tree}
+@dataclass(frozen=True)
+class Shape:
+    generator: object
+    # The kind of the checked LLVM module, and whether both arms link OpenBLAS.
+    module_kind: str
+    blas: bool
+    work: object
+
+
+# The committed records pin the generators' sources, so these facts live here.
+SHAPES = {"storage_gemm": Shape(storage_gemm, "storage-gemm-program", True, storage_gemm.multiply_adds),
+          "storage_tree": Shape(storage_tree, "storage-gemm-program", True, storage_tree.multiply_adds),
+          "storage_reuse": Shape(storage_reuse, storage_reuse.MODULE_KIND, storage_reuse.BLAS, storage_reuse.work)}
 GEMM_DIMS = (768, 640, 512)
 TREE_DIMS = (64, 96, 80, 128, 144)
+REUSE_DIMS = (4096, 1536)
 PROGRAMS = {
     **{f"gemm-{kind[:3].lower()}-{kind[4:6].lower()}": Program(("numerical", "tensor"), "storage_gemm", kind, GEMM_DIMS)
        for kind in storage_gemm.KINDS},
     **{f"tree-{kind[:3].lower()}-{kind[4:6].lower()}": Program(("tensor",), "storage_tree", kind, TREE_DIMS)
        for kind in storage_tree.KINDS},
+    **{f"reuse-{kind[:3].lower()}-{kind[4:6].lower()}": Program(("resources",), "storage_reuse", kind, REUSE_DIMS)
+       for kind in storage_reuse.KINDS},
 }
+ALLOCATION_FIELDS = ("allocations", "frees", "allocated_bytes", "peak_live_bytes", "retained_bytes")
 
 
 def host_key():
@@ -303,15 +345,45 @@ def program_samples(runs, load, budgets):
             raise ValueError(f"the {scope} scope has a non-positive time")
         judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
                                        for r in rows], budgets, passes)
-        samples.append({"scope": scope, "inputs": load.generator.multiply_adds(load.dims), "passes": passes,
+        samples.append({"scope": scope, "inputs": load.work(), "passes": passes,
                         "calls": passes, "counter": 0,
                         "raw_pairs": rows, **judged})
     return samples
 
 
+def count_allocations(work, programs, load, clang, sdk, env, phase):
+    """Run both arms once more at each number of calls under the allocation counter.
+
+    These runs are not timed. The counter is preloaded with LD_PRELOAD on Linux
+    and DYLD_INSERT_LIBRARIES on macOS and writes one report per run."""
+    darwin = sys.platform == "darwin"
+    library = work / ("libcount.dylib" if darwin else "libcount.so")
+    phase("compile_allocation_counter", [clang, *sdk, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                                         "-dynamiclib" if darwin else "-shared", "-fPIC",
+                                         ROOT / storage_reuse.ALLOCATION_COUNTER, "-o", library])
+    reports = {}
+    for arm in ARMS:
+        for count in load.calls:
+            report = work / f"allocation-{arm}-{count}.json"
+            preload = {"DYLD_INSERT_LIBRARIES" if darwin else "LD_PRELOAD": str(library),
+                       "VASTITAS_ALLOCATION_REPORT": str(report)}
+            result = subprocess.run([programs[(arm, count)]], env={**env, **preload},
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if result.returncode != 0:
+                raise ValueError(f"{arm} with {count} calls failed under the allocation counter")
+            counted = json.loads(report.read_text())
+            if set(counted) != set(ALLOCATION_FIELDS):
+                raise ValueError(f"the allocation counter reported {sorted(counted)}")
+            reports.setdefault(arm, {})[str(count)] = counted
+    return {"method": "preloaded counter of every C-library allocation in one untimed run of each program; "
+                      "usable bytes as the host allocator reports them",
+            "arms": reports}
+
+
 def measure_program(name, work, args, budgets):
     load = PROGRAMS[name]
-    if args.openblas_prefix is None:
+    generator = load.generator
+    if load.blas and args.openblas_prefix is None:
         raise ValueError(f"{name} needs --openblas-prefix")
     target = dict(line.split("=", 1) for line in capture([args.backend, "describe"]).splitlines())
     clang = capture([args.clang, "--version"]).splitlines()[0]
@@ -334,7 +406,6 @@ def measure_program(name, work, args, budgets):
         return output
 
     low, high = load.calls
-    generator = load.generator
     manifests = {count: generator.package(work / f"vast-{count}", load.kind, load.dims, count)
                  for count in load.calls}
     phase("check", [args.frontend, "check", "--manifest-path", manifests[high]])
@@ -342,7 +413,7 @@ def measure_program(name, work, args, budgets):
     publication = json.loads(phase("check_and_emission", [
         args.frontend, "check", "--manifest-path", manifests[high], "--llvm-proof-input", *header]))
     module = publication["llvm"]
-    if (module["kind"], module["triple"], module["layout"]) != ("storage-gemm-program", target["triple"],
+    if (module["kind"], module["triple"], module["layout"]) != (load.module_kind, target["triple"],
                                                                 target["layout"]):
         raise ValueError("unexpected LLVM profile or target")
     sites = runtime_call_sites(module["ir"])
@@ -354,26 +425,28 @@ def measure_program(name, work, args, budgets):
     shutil.copyfile(checked, handoff)
     phase("llvm_object", [args.backend, "emit", checked, handoff, "llvm.o"])
 
-    prefix = args.openblas_prefix
+    prefix = args.openblas_prefix if load.blas else None
+    blas = [prefix / "lib/libopenblas.a", prefix / "include/cblas.h"] if prefix else []
     # The flags with which build --llvm-preview compiles its GEMM adapter.
     flags = ["-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math"]
     programs = {}
     for count in load.calls:
         programs[("llvm", count)] = work / f"llvm-{count}"
+        provider = ["--openblas-prefix", prefix] if prefix else []
         phase(f"build_llvm_{count}", [args.frontend, "build", "--manifest-path", manifests[count], "--llvm-preview",
-                                      "--openblas-prefix", prefix, "--native-cc", args.clang,
-                                      "-o", programs[("llvm", count)]])
+                                      *provider, "--native-cc", args.clang, "-o", programs[("llvm", count)]])
         case = work / f"c-{count}"
         case.mkdir()
         (case / "case.h").write_text(generator.c_header(load.kind, load.dims, count))
         programs[("plain_c", count)] = work / f"plain_c-{count}"
+        library = ["-I", prefix / "include", ROOT / generator.C_PROGRAM, prefix / "lib/libopenblas.a",
+                   "-pthread", "-lm"] if prefix else [ROOT / generator.C_PROGRAM]
         phase(f"build_plain_c_{count}", [args.clang, *sdk, *flags, "-Wall", "-Wextra", "-Werror",
-                                         "-I", prefix / "include", "-I", case, ROOT / generator.C_PROGRAM,
-                                         prefix / "lib/libopenblas.a", "-pthread", "-lm",
-                                         "-o", programs[("plain_c", count)]])
+                                         "-I", case, *library, "-o", programs[("plain_c", count)]])
     for arm in ARMS:
-        # Exit status 0 means the exact corner matched after the most calls.
+        # Exit status 0 means the exact checked cells matched after the most calls.
         phase("execute_" + arm, [programs[(arm, high)]])
+    allocation = count_allocations(work, programs, load, args.clang, sdk, env, phase) if load.allocation else None
 
     runs = [] if args.smoke else time_programs(programs, load.calls)
     samples = [] if args.smoke else program_samples(runs, load, budgets)
@@ -381,10 +454,15 @@ def measure_program(name, work, args, budgets):
                "experiments/compiler_validation/performance/verdict.py", "config/performance-budgets.toml",
                "experiments/compiler_validation/llvm/measure.py", "experiments/compiler_validation/llvm/run.py"]
     artifacts = [checked, *programs.values()]
-    blas = [prefix / "lib/libopenblas.a", prefix / "include/cblas.h"]
+    counters = {"runtime_call_sites": sites, "result_counter": load.counter,
+                "peak_rss_bytes": {arm: phases["execute_" + arm]["max_child_rss_bytes"] for arm in ARMS},
+                "storage": generator.declared(load.kind, load.dims)}
+    if allocation is not None:
+        counters["allocation"] = allocation
     return {
         "schema": SCHEMA, "release": "0.1.0", "workload": name, "rows": list(load.rows), "smoke": args.smoke,
-        "route": "build --llvm-preview with the pinned Clang and OpenBLAS; one process per run",
+        "route": ("build --llvm-preview with the pinned Clang and OpenBLAS; one process per run" if prefix
+                  else "build --llvm-preview with the pinned Clang; one process per run"),
         "host": {"key": host_key(), "system": platform.system(), "release": platform.release(),
                  "machine": platform.machine(), "cpu": cpu_name()},
         "threads": 1, "target": target, "clang": clang, "c_flags": flags,
@@ -395,9 +473,7 @@ def measure_program(name, work, args, budgets):
                   **{"openblas/" + path.name: digest(path) for path in blas}},
         "artifacts": {path.name: {"bytes": path.stat().st_size, "sha256": digest(path)} for path in artifacts},
         "phases": phases,
-        "counters": {"runtime_call_sites": sites, "result_counter": load.counter,
-                     "peak_rss_bytes": {arm: phases["execute_" + arm]["max_child_rss_bytes"] for arm in ARMS},
-                     "storage": generator.declared(load.kind, load.dims)},
+        "counters": counters,
         "runs": runs,
         "samples": samples,
     }
@@ -408,7 +484,7 @@ def main():
     for flag in ("frontend", "backend", "clang", "lean-prefix"):
         parser.add_argument("--" + flag, required=True, type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--openblas-prefix", type=lambda path: Path(path).resolve(strict=True),
-                        help="pinned sequential LP64 OpenBLAS 0.3.34, required by the program workloads")
+                        help="pinned sequential LP64 OpenBLAS 0.3.34, required by the GEMM and tree programs")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--workload", action="append", choices=sorted([*WORKLOADS, *PROGRAMS]))
     parser.add_argument("--smoke", action="store_true",

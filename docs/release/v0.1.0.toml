@@ -514,9 +514,9 @@ note = "Native storage examples exercise all four scalar representations. A nest
 document = ""
 
 [row.dimension.performance]
-state = "planned"
+state = "partial"
 claims = ["compiler-ir.performance@measurement"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "CI run 48712781878 timed two reuse programs built by `build --llvm-preview` with Clang 23.1.4 against plain-C programs built by the same Clang. `main` allocates a padded source, a dense scratch and a padded destination of 4096 × 1536 cells once and borrows them once. Each call of the resource function `stage` copies the source into the scratch and the scratch into the destination through those loans: 96 MiB in `F64<RR>` and 192 MiB in `F64<CC>`. The C programs do the same column copies on the same malloc buffers, and neither arm links BLAS. Per call on the reused buffers, the median LLVM/C time ratios were 1.017 [0.994, 1.033] and 0.992 [0.992, 1.006] on Linux x86-64 (Intel(R) Xeon(R) 6975P-C) and 0.998 [0.941, 1.041] and 0.990 [0.958, 1.001] on macOS arm64 (Apple M1 (Virtual)). For one whole process they were 0.989 and 0.978 on Linux and 1.062 [1.051, 1.095] and 0.883 on macOS. Every interval lies within the declared 1.10 budget. A preloaded allocation counter found the same allocations, peak live bytes and bytes live at exit at 1 and 9 calls in both arms on both hosts. On Linux the LLVM program made 5 allocations (its arena, buffer table and three buffers) and the C program 3, and neither retained a byte at exit; on macOS both retained the same 10,448 bytes of the C library. The cell stays partial until compiler-ir.performance@measurement covers every row (#753). [CI records](https://github.com/MGYamada/Vastitas/tree/main/experiments/compiler_validation/performance/results)"
 document = ""
 
 [row.dimension.vocabulary]

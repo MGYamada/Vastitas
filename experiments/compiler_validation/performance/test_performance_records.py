@@ -9,6 +9,7 @@ from pathlib import Path
 import harness
 import records
 import storage_gemm
+import storage_reuse
 import storage_tree
 import verdict
 
@@ -67,9 +68,18 @@ def synthetic_program(workload, host="linux-x86_64", ratio=1.0, call_ns=4_000_00
                   samples=harness.program_samples(runs, load, verdict.load()))
     sites = {name: count for name, count in load.generator.call_sites(load.kind, load.dims, load.calls[-1]).items()
              if count}
+    declared = load.generator.declared(load.kind, load.dims)
     record["counters"] = {"runtime_call_sites": {**sites, "vq_storage_new": 1}, "result_counter": load.counter,
-                          "peak_rss_bytes": {arm: 4096 for arm in harness.ARMS},
-                          "storage": load.generator.declared(load.kind, load.dims)}
+                          "peak_rss_bytes": {arm: 4096 for arm in harness.ARMS}, "storage": declared}
+    if load.allocation:
+        # The LLVM program also allocates its arena and buffer table; the C library retains the same bytes.
+        reports = {"llvm": dict(allocations=60, frees=19, allocated_bytes=declared["allocated_bytes"] + 23_368,
+                                peak_live_bytes=declared["allocated_bytes"] + 22_344, retained_bytes=5696),
+                   "plain_c": dict(allocations=58, frees=17, allocated_bytes=declared["allocated_bytes"] + 23_080,
+                                   peak_live_bytes=declared["allocated_bytes"] + 22_056, retained_bytes=5696)}
+        record["counters"]["allocation"] = {
+            "method": "synthetic", "arms": {arm: {str(c): dict(reports[arm]) for c in load.calls}
+                                            for arm in harness.ARMS}}
     return json.loads(json.dumps(record))
 
 
@@ -134,8 +144,10 @@ class RecordTests(unittest.TestCase):
                 records.committed(directory)
 
     def test_a_program_record_follows_from_its_alternating_runs(self):
-        for workload in harness.PROGRAMS:
-            self.assertEqual(records.validate(synthetic_program(workload), self.budgets), ["pass", "pass"], workload)
+        for workload, load in harness.PROGRAMS.items():
+            # A resources program adds the verdict of its allocation counts.
+            expected = ["pass"] * (3 if load.allocation else 2)
+            self.assertEqual(records.validate(synthetic_program(workload), self.budgets), expected, workload)
         slow = synthetic_program("gemm-f64-cc", ratio=1.4)
         # The reuse scope removes the common start-up time, so it shows the slowdown in full.
         self.assertEqual([s["scope"] for s in slow["samples"]], ["process", "reuse"])
@@ -162,6 +174,46 @@ class RecordTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(records.RecordError):
                 records.validate(record, self.budgets)
 
+    def test_allocation_that_depends_on_calls_fails_and_a_partial_count_is_rejected(self):
+        def counts(record, arm, calls):
+            return record["counters"]["allocation"]["arms"][arm][calls]
+
+        failing = [
+            # One allocation per call that is freed again: the peak stays, the count grows.
+            lambda r: counts(r, "llvm", "9").update(allocations=68, frees=27),
+            # A peak that grows with the number of calls.
+            lambda r: counts(r, "llvm", "9").update(peak_live_bytes=counts(r, "llvm", "9")["peak_live_bytes"] + 64),
+            # Bytes still live at exit that the C program frees.
+            lambda r: [counts(r, "llvm", c).update(retained_bytes=5760) for c in ("1", "9")],
+            # The comparator must reuse its buffers too.
+            lambda r: counts(r, "plain_c", "9").update(allocations=66, frees=25),
+        ]
+        for change in failing:
+            record = synthetic_program("reuse-f64-rr")
+            change(record)
+            with self.subTest(change=change):
+                self.assertEqual(records.validate(record, self.budgets), ["pass", "pass", "fail"])
+        rejected = [
+            lambda r: r["counters"].pop("allocation"),
+            lambda r: r["counters"]["allocation"]["arms"]["llvm"].pop("1"),
+            lambda r: counts(r, "plain_c", "1").pop("frees"),
+            lambda r: counts(r, "llvm", "1").update(allocations=-1),
+            lambda r: counts(r, "llvm", "1").update(frees=61),
+            # A count below the declared allocations did not observe the storage runtime.
+            lambda r: [counts(r, "llvm", c).update(peak_live_bytes=4096, retained_bytes=0) for c in ("1", "9")],
+            lambda r: r["phases"].pop("compile_allocation_counter"),
+        ]
+        for change in rejected:
+            record = synthetic_program("reuse-f64-cc")
+            change(record)
+            with self.subTest(change=change), self.assertRaises(records.RecordError):
+                records.validate(record, self.budgets)
+        # A program outside the resources row carries no allocation counts.
+        gemm = synthetic_program("gemm-f64-rr")
+        gemm["counters"]["allocation"] = synthetic_program("reuse-f64-rr")["counters"]["allocation"]
+        with self.assertRaises(records.RecordError):
+            records.validate(gemm, self.budgets)
+
     def test_every_committed_record_is_admissible(self):
         committed = records.committed()
         for (host, workload), record in committed.items():
@@ -175,14 +227,21 @@ class RecordTests(unittest.TestCase):
 class HarnessTests(unittest.TestCase):
     def test_workloads_cover_their_rows_with_a_bulk_size(self):
         rows = {row for load in [*harness.WORKLOADS.values(), *harness.PROGRAMS.values()] for row in load.rows}
-        self.assertEqual(rows, {"functions", "scalar-indexed", "category", "numerical", "tensor"})
-        for shape, generator in harness.SHAPES.items():
-            kinds = {load.kind for load in harness.PROGRAMS.values() if load.shape == shape}
-            self.assertEqual(kinds, set(generator.KINDS), shape)
+        self.assertEqual(rows, {"functions", "scalar-indexed", "category", "numerical", "tensor", "resources"})
+        for name, shape in harness.SHAPES.items():
+            kinds = {load.kind for load in harness.PROGRAMS.values() if load.shape == name}
+            self.assertEqual(kinds, set(shape.generator.KINDS), name)
         for load in harness.PROGRAMS.values():
-            # One pass of the smallest program, one real F32 GEMM call, needs about
-            # 0.25 Gflop: several milliseconds on one core, so no pass is a tiny call.
-            self.assertGreaterEqual(load.generator.multiply_adds(load.dims), 125_000_000)
+            if load.blas:
+                # One pass of the smallest program, one real F32 GEMM call, needs about
+                # 0.25 Gflop: several milliseconds on one core, so no pass is a tiny call.
+                self.assertGreaterEqual(load.work(), 125_000_000)
+            else:
+                # One reuse call copies at least 96 MiB: over a millisecond even at 64 GiB/s,
+                # so no pass is a tiny call.
+                self.assertGreaterEqual(load.generator.declared(load.kind, load.dims)["copied_bytes_per_call"],
+                                        96 << 20)
+            self.assertEqual(load.allocation, "resources" in load.rows)
             self.assertLess(load.calls[0], load.calls[1])
         self.assertGreaterEqual(harness.PAIRS, verdict.load()["minimum_pairs"])
         for load in harness.WORKLOADS.values():
@@ -258,6 +317,49 @@ class StorageTreeTests(unittest.TestCase):
         self.assertEqual(effects["packed_bytes_per_call"], 16 * (i * k * j + i * j * a))
         self.assertEqual(storage_tree.multiply_adds(dims), i * j * k * a + i * a * j * b)
         self.assertEqual(storage_tree.call_sites("F64<RR>", dims, 4)["vq_storage_gemm"], 8)
+
+
+class StorageReuseTests(unittest.TestCase):
+    def test_every_call_copies_through_the_same_loans_without_allocating(self):
+        dims = rows, columns = (6, 5)
+        for kind, (width, words) in storage_reuse.KINDS.items():
+            source = storage_reuse.source(kind, dims, 4)
+            main = source[source.index("resource fn main"):]
+            self.assertEqual(main.count("call stage(input, work, output) -> ();"), 4)
+            # Allocation, the owners' borrows and the drops happen once, outside the calls.
+            self.assertEqual(source.count("allocate "), 3)
+            self.assertEqual(source.count("drop("), 3)
+            stage = source[:source.index("resource fn main")]
+            self.assertNotIn("allocate", stage)
+            self.assertNotIn("borrow", stage)
+            self.assertEqual(stage.count("copy("), 2)
+            self.assertEqual(storage_reuse.call_sites(kind, dims, 4)["vq_storage_copy"], 8)
+            # Every view lies inside its allocation, and the padded views have a nonzero offset.
+            for name, (offset, leading, capacity) in storage_reuse.layouts(kind, dims).items():
+                self.assertGreaterEqual(leading, rows)
+                self.assertEqual(capacity, offset + leading * columns, name)
+                self.assertIn(f"allocate {name}: {kind}[{capacity}];", source)
+            header = storage_reuse.c_header(kind, dims, 4)
+            self.assertIn(f"typedef struct {{ double part[{words}]; }} cell_t;", header)
+            self.assertIn("#define CASE_CALLS 4", header)
+            effects = storage_reuse.declared(kind, dims)
+            self.assertEqual(effects["copied_bytes_per_call"], 2 * width * rows * columns)
+            self.assertEqual(effects["allocated_bytes"],
+                             width * sum(c for _, _, c in storage_reuse.layouts(kind, dims).values()))
+
+    def test_the_checked_cells_are_the_patches_and_one_constant_cell(self):
+        dims = rows, columns = (6, 5)
+        for kind in storage_reuse.KINDS:
+            fill, patches, sentinel, checked = storage_reuse.values(kind, dims)
+            self.assertEqual(checked[:len(patches)], patches)
+            constant = checked[-1]
+            self.assertNotIn(constant[:2], [(r, c) for r, c, _ in patches])
+            self.assertEqual(constant[2], fill)
+            # A copy that missed the scratch would leave its sentinel, which no checked value equals.
+            self.assertNotIn(sentinel, [v for _, _, v in checked])
+            source = storage_reuse.source(kind, dims, 2)
+            for r, c, v in checked:
+                self.assertIn(f"expect(checked, {r}, {c}, {storage_reuse.literal(kind, v)});", source)
 
 
 if __name__ == "__main__":

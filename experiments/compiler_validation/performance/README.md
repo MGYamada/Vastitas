@@ -24,16 +24,17 @@ equivalent C. It judges the timings against the declared budgets of
     raw pairs, the runtime call sites of the module, the probe's result counter
     and the peak resident bytes of each arm.
 - A program workload is a closed storage executable.
-  - `storage_gemm.py` or `storage_tree.py` writes the Vastitas package and the
-    C header of the matching plain-C program, `StorageGemm.c` or
-    `StorageTree.c`, from the same values. Each is generated twice, with the
-    fewer and the more GEMM calls or trees on the same buffers.
-  - The checked module must make exactly the declared allocation, GEMM, pack
-    and regroup calls and no copy.
+  - `storage_gemm.py`, `storage_tree.py` or `storage_reuse.py` writes the
+    Vastitas package and the C header of the matching plain-C program,
+    `StorageGemm.c`, `StorageTree.c` or `StorageReuse.c`, from the same values.
+    Each is generated twice, with the fewer and the more calls on the same
+    buffers.
+  - The checked module must make exactly the declared allocation, GEMM, pack,
+    regroup and copy calls.
   - `vastitas build --llvm-preview` builds each Vastitas program with the
-    pinned Clang as its native compiler and the pinned OpenBLAS. The same Clang
-    builds each C program with the flags of the build's GEMM adapter against
-    the same OpenBLAS.
+    pinned Clang as its native compiler. The same Clang builds each C program
+    with the flags of the build's GEMM adapter. GEMM and tree programs link the
+    pinned OpenBLAS in both arms; reuse programs only copy and link no BLAS.
   - Each of the 30 pairs runs all four executables, alternating the arms. The
     process scope times one whole run with the fewer calls. The reuse scope
     divides the difference between both runs by the extra calls, which removes
@@ -42,6 +43,15 @@ equivalent C. It judges the timings against the declared budgets of
     status stops the run. The record keeps every run, the declared storage
     effects (allocations, allocated bytes, copied bytes and packed bytes per
     call) and the peak resident bytes of each arm.
+  - A program of the resources row also runs each arm once more at both
+    numbers of calls, untimed, with `AllocationCounter.c` preloaded
+    (`LD_PRELOAD` on Linux, `DYLD_INSERT_LIBRARIES` on macOS). The counter
+    observes every allocation that reaches the C library and reports the
+    allocations, frees, allocated bytes, peak live bytes and the bytes still
+    live at exit, in the host allocator's usable sizes. The allocation verdict
+    passes only when no count of either arm depends on the number of calls and
+    the LLVM program retains no more bytes at exit than the C program. A count
+    whose peak misses the declared allocations is not admissible.
 - `records.py` admits a committed record only if it was timed on a declared CI
   host with the pinned LLVM and Clang and its workload sources match the tree.
   Every ratio, interval and verdict must recompute from its raw pairs under the
@@ -60,16 +70,21 @@ neither copies or packs memory.
 | --- | --- | --- | --- |
 | `gemm-f64-rr`, `gemm-f32-rr`, `gemm-f64-cc`, `gemm-f32-cc` | numerical, tensor | One accumulating NativeFast GEMM, C (768 × 640) += A (768 × 512) B (512 × 640) | 1 and 9 |
 | `tree-f64-rr`, `tree-f64-cc` | tensor | One rank-three tree with i, k, j, a, b = 64, 96, 80, 128, 144 on padded layouts: a pack3 and a regroup3 into one scratch allocation and two overwriting GEMMs | 1 and 9 |
+| `reuse-f64-rr`, `reuse-f64-cc` | resources | One call of a resource function that copies a padded 4096 × 1536 source into a dense scratch and the scratch into a padded destination, through the loans that `main` passes | 1 and 9 |
 
 OpenBLAS packs its operands internally in both arms; the declared packed bytes
 count only the packs and regroups that the program writes.
+
+A reuse program allocates its three buffers before the first call and frees
+them after the last. Each call copies 96 MiB (`F64<RR>`) or 192 MiB
+(`F64<CC>`), so a call takes over a millisecond even at 64 GiB/s.
 
 The LLVM workflow runs the harness on its Linux x86-64 and macOS arm64 hosts
 when the pull request body contains `[measure-performance]`, and retains the
 records with its artifacts. A local run needs `--smoke` without Clang 23.1.4;
 it checks the results and phases, and its record is not evidence. The program
-workloads also need a frontend built with `--features llvm-native` and the
-pinned OpenBLAS prefix:
+workloads also need a frontend built with `--features llvm-native`, and the
+GEMM and tree programs the pinned OpenBLAS prefix:
 
 ```bash
 python3 experiments/compiler_validation/performance/harness.py --smoke \

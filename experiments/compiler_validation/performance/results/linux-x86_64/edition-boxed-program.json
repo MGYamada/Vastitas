@@ -1,7 +1,7 @@
 {
   "hash_algorithm": "sha256",
   "host": {
-    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
     "key": "linux-x86_64",
     "machine": "x86_64",
     "release": "7.0.0-1020-azure",
@@ -18,267 +18,141 @@
       "phases": {
         "check": {
           "exit_code": 0,
-          "max_child_rss_bytes": 81899520,
+          "max_child_rss_bytes": 82374656,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 0.010106,
-          "user_seconds": 0.024777,
-          "wall_seconds": 0.03543227200009369
+          "system_seconds": 0.017601,
+          "user_seconds": 0.025172,
+          "wall_seconds": 0.04609874400011904
         },
         "fast": {
           "exit_code": 0,
-          "max_child_rss_bytes": 2831147008,
+          "max_child_rss_bytes": 2830954496,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 6.879041,
-          "user_seconds": 91.321169,
-          "wall_seconds": 97.94998218,
+          "system_seconds": 4.922394,
+          "user_seconds": 91.832537,
+          "wall_seconds": 95.68862936100004,
           "workers": [
             {
-              "peak_rss_bytes": 1346981888,
+              "peak_rss_bytes": 1653792768,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.506933,
+              "user_seconds": 5.69525,
+              "wall_seconds": 6.21280525
+            },
+            {
+              "peak_rss_bytes": 1351024640,
               "phase": "capture",
-              "system_seconds": 0.198197,
-              "user_seconds": 0.478894,
-              "wall_seconds": 0.663436805
+              "system_seconds": 0.252323,
+              "user_seconds": 0.796864,
+              "wall_seconds": 0.904416705
             },
             {
-              "peak_rss_bytes": 1669271552,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.309304,
-              "user_seconds": 6.454349,
-              "wall_seconds": 6.147297233
-            },
-            {
-              "peak_rss_bytes": 1200709632,
-              "phase": "sourcefields",
-              "system_seconds": 0.192978,
-              "user_seconds": 0.427951,
-              "wall_seconds": 0.623324348
-            },
-            {
-              "peak_rss_bytes": 1223086080,
-              "phase": "sourceidentities",
-              "system_seconds": 0.205688,
-              "user_seconds": 0.571692,
-              "wall_seconds": 0.763819301
-            },
-            {
-              "peak_rss_bytes": 1202634752,
+              "peak_rss_bytes": 1619783680,
               "phase": "sourceoperators",
-              "system_seconds": 0.204152,
-              "user_seconds": 0.423098,
-              "wall_seconds": 0.583085145
+              "system_seconds": 0.397119,
+              "user_seconds": 9.649205,
+              "wall_seconds": 9.085496277
             },
             {
-              "peak_rss_bytes": 1453699072,
-              "phase": "authority",
-              "system_seconds": 0.223027,
-              "user_seconds": 3.08138,
-              "wall_seconds": 3.315366397
-            },
-            {
-              "peak_rss_bytes": 1656324096,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.306586,
-              "user_seconds": 0.60818,
-              "wall_seconds": 0.884380328
-            },
-            {
-              "peak_rss_bytes": 1192345600,
-              "phase": "sourcetext0",
-              "system_seconds": 0.210132,
-              "user_seconds": 1.6270259999999999,
-              "wall_seconds": 1.848329
-            },
-            {
-              "peak_rss_bytes": 1177042944,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.198221,
-              "user_seconds": 0.265955,
-              "wall_seconds": 0.462571155
-            },
-            {
-              "peak_rss_bytes": 1359896576,
+              "peak_rss_bytes": 1458151424,
               "phase": "quietfiles2",
-              "system_seconds": 0.202254,
-              "user_seconds": 0.513647,
-              "wall_seconds": 0.723530943
+              "system_seconds": 0.279366,
+              "user_seconds": 6.473493,
+              "wall_seconds": 6.735119029
             },
             {
-              "peak_rss_bytes": 1373777920,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.202847,
-              "user_seconds": 1.240068,
-              "wall_seconds": 1.446780972
-            },
-            {
-              "peak_rss_bytes": 1375412224,
-              "phase": "manifest1reader",
-              "system_seconds": 0.198767,
-              "user_seconds": 0.765103,
-              "wall_seconds": 0.964690926
-            },
-            {
-              "peak_rss_bytes": 1357889536,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.21316,
-              "user_seconds": 0.631475,
-              "wall_seconds": 0.844342182
-            },
-            {
-              "peak_rss_bytes": 1381343232,
+              "peak_rss_bytes": 1393635328,
               "phase": "sourceprogram",
-              "system_seconds": 0.214021,
-              "user_seconds": 0.71407,
-              "wall_seconds": 0.946215915
+              "system_seconds": 0.262361,
+              "user_seconds": 3.359631,
+              "wall_seconds": 3.617831649
             },
             {
-              "peak_rss_bytes": 1566584832,
+              "peak_rss_bytes": 1565675520,
               "phase": "proof",
-              "system_seconds": 0.223093,
-              "user_seconds": 2.325976,
-              "wall_seconds": 2.491719351
+              "system_seconds": 0.248103,
+              "user_seconds": 3.117303,
+              "wall_seconds": 3.297146974
             },
             {
-              "peak_rss_bytes": 1652387840,
+              "peak_rss_bytes": 1652330496,
               "phase": "export_proof",
-              "system_seconds": 0.421955,
-              "user_seconds": 4.481526,
-              "wall_seconds": 4.922777669
+              "system_seconds": 0.508008,
+              "user_seconds": 5.557088,
+              "wall_seconds": 6.068629908
             },
             {
-              "peak_rss_bytes": 2831147008,
+              "peak_rss_bytes": 2830954496,
               "phase": "nanoda",
-              "system_seconds": 1.877759,
-              "user_seconds": 32.325865,
-              "wall_seconds": 34.346346101
+              "system_seconds": 2.043789,
+              "user_seconds": 37.098184,
+              "wall_seconds": 39.357183487
             }
           ]
         },
         "official": {
           "exit_code": 0,
-          "max_child_rss_bytes": 1656328192,
+          "max_child_rss_bytes": 1653784576,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 5.095649,
-          "user_seconds": 80.291833,
-          "wall_seconds": 84.93649194199986,
+          "system_seconds": 3.030568,
+          "user_seconds": 81.188108,
+          "wall_seconds": 83.00206892900019,
           "workers": [
             {
-              "peak_rss_bytes": 1347039232,
+              "peak_rss_bytes": 1650712576,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.497937,
+              "user_seconds": 5.556302,
+              "wall_seconds": 6.069139763
+            },
+            {
+              "peak_rss_bytes": 1353097216,
               "phase": "capture",
-              "system_seconds": 0.201711,
-              "user_seconds": 0.470659,
-              "wall_seconds": 0.643498746
+              "system_seconds": 0.262536,
+              "user_seconds": 0.785613,
+              "wall_seconds": 0.905064755
             },
             {
-              "peak_rss_bytes": 1636048896,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.283948,
-              "user_seconds": 6.651221,
-              "wall_seconds": 6.308369656
-            },
-            {
-              "peak_rss_bytes": 1200660480,
-              "phase": "sourcefields",
-              "system_seconds": 0.198352,
-              "user_seconds": 0.414737,
-              "wall_seconds": 0.62348496
-            },
-            {
-              "peak_rss_bytes": 1221156864,
-              "phase": "sourceidentities",
-              "system_seconds": 0.204757,
-              "user_seconds": 0.563333,
-              "wall_seconds": 0.743740429
-            },
-            {
-              "peak_rss_bytes": 1202454528,
+              "peak_rss_bytes": 1623027712,
               "phase": "sourceoperators",
-              "system_seconds": 0.196665,
-              "user_seconds": 0.414294,
-              "wall_seconds": 0.564309034
+              "system_seconds": 0.384863,
+              "user_seconds": 9.859116,
+              "wall_seconds": 9.305851574
             },
             {
-              "peak_rss_bytes": 1453699072,
-              "phase": "authority",
-              "system_seconds": 0.223944,
-              "user_seconds": 2.906283,
-              "wall_seconds": 3.134968221
-            },
-            {
-              "peak_rss_bytes": 1656328192,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.311762,
-              "user_seconds": 0.581422,
-              "wall_seconds": 0.844101066
-            },
-            {
-              "peak_rss_bytes": 1191391232,
-              "phase": "sourcetext0",
-              "system_seconds": 0.211245,
-              "user_seconds": 1.589849,
-              "wall_seconds": 1.808500203
-            },
-            {
-              "peak_rss_bytes": 1177128960,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.19338,
-              "user_seconds": 0.263156,
-              "wall_seconds": 0.462612701
-            },
-            {
-              "peak_rss_bytes": 1355812864,
+              "peak_rss_bytes": 1458192384,
               "phase": "quietfiles2",
-              "system_seconds": 0.203796,
-              "user_seconds": 0.499954,
-              "wall_seconds": 0.704636267
+              "system_seconds": 0.289445,
+              "user_seconds": 6.529052,
+              "wall_seconds": 6.798448926
             },
             {
-              "peak_rss_bytes": 1386622976,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.222263,
-              "user_seconds": 1.216441,
-              "wall_seconds": 1.446918489
-            },
-            {
-              "peak_rss_bytes": 1375350784,
-              "phase": "manifest1reader",
-              "system_seconds": 0.202902,
-              "user_seconds": 0.731646,
-              "wall_seconds": 0.944721611
-            },
-            {
-              "peak_rss_bytes": 1358106624,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.210194,
-              "user_seconds": 0.612567,
-              "wall_seconds": 0.824175282
-            },
-            {
-              "peak_rss_bytes": 1381376000,
+              "peak_rss_bytes": 1393496064,
               "phase": "sourceprogram",
-              "system_seconds": 0.18538,
-              "user_seconds": 0.695427,
-              "wall_seconds": 0.884520148
+              "system_seconds": 0.275092,
+              "user_seconds": 3.327124,
+              "wall_seconds": 3.598683402
             },
             {
-              "peak_rss_bytes": 1566494720,
+              "peak_rss_bytes": 1565704192,
               "phase": "proof",
-              "system_seconds": 0.227871,
-              "user_seconds": 2.305695,
-              "wall_seconds": 2.471128828
+              "system_seconds": 0.286131,
+              "user_seconds": 2.970361,
+              "wall_seconds": 3.195493402
             },
             {
-              "peak_rss_bytes": 1654730752,
+              "peak_rss_bytes": 1653784576,
               "phase": "export_proof",
-              "system_seconds": 0.430016,
-              "user_seconds": 4.324164,
-              "wall_seconds": 4.761973252
+              "system_seconds": 0.48887,
+              "user_seconds": 5.645504,
+              "wall_seconds": 6.147587171
             },
             {
-              "peak_rss_bytes": 556752896,
+              "peak_rss_bytes": 556470272,
               "phase": "official_export",
-              "system_seconds": 0.096001,
-              "user_seconds": 21.724319,
-              "wall_seconds": 21.831219783999998
+              "system_seconds": 0.127991,
+              "user_seconds": 26.35819,
+              "wall_seconds": 26.496149843
             }
           ]
         }
@@ -293,267 +167,141 @@
       "phases": {
         "check": {
           "exit_code": 0,
-          "max_child_rss_bytes": 81285120,
+          "max_child_rss_bytes": 80941056,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 0.009112,
-          "user_seconds": 0.025072,
-          "wall_seconds": 0.03532404900010988
+          "system_seconds": 0.013653,
+          "user_seconds": 0.027906999999999998,
+          "wall_seconds": 0.04599137800005337
         },
         "fast": {
           "exit_code": 0,
-          "max_child_rss_bytes": 2831048704,
+          "max_child_rss_bytes": 2831020032,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 6.806289,
-          "user_seconds": 86.536931,
-          "wall_seconds": 93.08934646400007,
+          "system_seconds": 4.845661,
+          "user_seconds": 89.156801,
+          "wall_seconds": 92.94756765000011,
           "workers": [
             {
-              "peak_rss_bytes": 1347047424,
+              "peak_rss_bytes": 1652281344,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.501863,
+              "user_seconds": 5.468507,
+              "wall_seconds": 5.971971889
+            },
+            {
+              "peak_rss_bytes": 1351229440,
               "phase": "capture",
-              "system_seconds": 0.188961,
-              "user_seconds": 0.448534,
-              "wall_seconds": 0.623064166
+              "system_seconds": 0.225734,
+              "user_seconds": 0.810224,
+              "wall_seconds": 0.884485576
             },
             {
-              "peak_rss_bytes": 1651335168,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.309635,
-              "user_seconds": 6.22068,
-              "wall_seconds": 5.885139607
-            },
-            {
-              "peak_rss_bytes": 1200566272,
-              "phase": "sourcefields",
-              "system_seconds": 0.20934,
-              "user_seconds": 0.39965,
-              "wall_seconds": 0.623293189
-            },
-            {
-              "peak_rss_bytes": 1221042176,
-              "phase": "sourceidentities",
-              "system_seconds": 0.20859,
-              "user_seconds": 0.551562,
-              "wall_seconds": 0.743677457
-            },
-            {
-              "peak_rss_bytes": 1202593792,
+              "peak_rss_bytes": 1617436672,
               "phase": "sourceoperators",
-              "system_seconds": 0.195679,
-              "user_seconds": 0.412541,
-              "wall_seconds": 0.562905972
+              "system_seconds": 0.425,
+              "user_seconds": 9.3841,
+              "wall_seconds": 8.861105279
             },
             {
-              "peak_rss_bytes": 1453834240,
-              "phase": "authority",
-              "system_seconds": 0.227078,
-              "user_seconds": 2.896,
-              "wall_seconds": 3.133761345
-            },
-            {
-              "peak_rss_bytes": 1656401920,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.321644,
-              "user_seconds": 0.572367,
-              "wall_seconds": 0.864183163
-            },
-            {
-              "peak_rss_bytes": 1191428096,
-              "phase": "sourcetext0",
-              "system_seconds": 0.20559,
-              "user_seconds": 1.593576,
-              "wall_seconds": 1.808356659
-            },
-            {
-              "peak_rss_bytes": 1177059328,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.181861,
-              "user_seconds": 0.265797,
-              "wall_seconds": 0.462758194
-            },
-            {
-              "peak_rss_bytes": 1360039936,
+              "peak_rss_bytes": 1458143232,
               "phase": "quietfiles2",
-              "system_seconds": 0.202094,
-              "user_seconds": 0.500233,
-              "wall_seconds": 0.703599964
+              "system_seconds": 0.272261,
+              "user_seconds": 6.363113,
+              "wall_seconds": 6.631975305
             },
             {
-              "peak_rss_bytes": 1386565632,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.213789,
-              "user_seconds": 1.20082,
-              "wall_seconds": 1.426434021
-            },
-            {
-              "peak_rss_bytes": 1375432704,
-              "phase": "manifest1reader",
-              "system_seconds": 0.201892,
-              "user_seconds": 0.736607,
-              "wall_seconds": 0.944472917
-            },
-            {
-              "peak_rss_bytes": 1358020608,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.198539,
-              "user_seconds": 0.617677,
-              "wall_seconds": 0.824184208
-            },
-            {
-              "peak_rss_bytes": 1381285888,
+              "peak_rss_bytes": 1393504256,
               "phase": "sourceprogram",
-              "system_seconds": 0.194108,
-              "user_seconds": 0.665372,
-              "wall_seconds": 0.86437293
+              "system_seconds": 0.26807,
+              "user_seconds": 3.388893,
+              "wall_seconds": 3.659206284
             },
             {
-              "peak_rss_bytes": 1566445568,
+              "peak_rss_bytes": 1565552640,
               "phase": "proof",
-              "system_seconds": 0.223011,
-              "user_seconds": 2.24412,
-              "wall_seconds": 2.411412099
+              "system_seconds": 0.248807,
+              "user_seconds": 3.043648,
+              "wall_seconds": 3.236896596
             },
             {
-              "peak_rss_bytes": 1654042624,
+              "peak_rss_bytes": 1650741248,
               "phase": "export_proof",
-              "system_seconds": 0.409006,
-              "user_seconds": 4.344067,
-              "wall_seconds": 4.761973669
+              "system_seconds": 0.508961,
+              "user_seconds": 5.620572,
+              "wall_seconds": 6.131662545
             },
             {
-              "peak_rss_bytes": 2831048704,
+              "peak_rss_bytes": 2831020032,
               "phase": "nanoda",
-              "system_seconds": 1.8428879999999999,
-              "user_seconds": 29.064247,
-              "wall_seconds": 31.035345954
+              "system_seconds": 1.9768430000000001,
+              "user_seconds": 34.863241,
+              "wall_seconds": 37.030963924
             }
           ]
         },
         "official": {
           "exit_code": 0,
-          "max_child_rss_bytes": 1656197120,
+          "max_child_rss_bytes": 1653678080,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 5.059184,
-          "user_seconds": 79.600497,
-          "wall_seconds": 84.25114323899993,
+          "system_seconds": 2.981767,
+          "user_seconds": 79.838541,
+          "wall_seconds": 81.61330496599999,
           "workers": [
             {
-              "peak_rss_bytes": 1347088384,
+              "peak_rss_bytes": 1653678080,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.520984,
+              "user_seconds": 5.6268329999999995,
+              "wall_seconds": 6.151372342
+            },
+            {
+              "peak_rss_bytes": 1353379840,
               "phase": "capture",
-              "system_seconds": 0.219354,
-              "user_seconds": 0.424622,
-              "wall_seconds": 0.623183438
+              "system_seconds": 0.238528,
+              "user_seconds": 0.78574,
+              "wall_seconds": 0.884535191
             },
             {
-              "peak_rss_bytes": 1652875264,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.322726,
-              "user_seconds": 6.15679,
-              "wall_seconds": 5.866096688
-            },
-            {
-              "peak_rss_bytes": 1200664576,
-              "phase": "sourcefields",
-              "system_seconds": 0.186991,
-              "user_seconds": 0.41398,
-              "wall_seconds": 0.603223128
-            },
-            {
-              "peak_rss_bytes": 1221021696,
-              "phase": "sourceidentities",
-              "system_seconds": 0.199791,
-              "user_seconds": 0.563048,
-              "wall_seconds": 0.743923109
-            },
-            {
-              "peak_rss_bytes": 1202458624,
+              "peak_rss_bytes": 1617514496,
               "phase": "sourceoperators",
-              "system_seconds": 0.210562,
-              "user_seconds": 0.403076,
-              "wall_seconds": 0.583001191
+              "system_seconds": 0.395067,
+              "user_seconds": 9.218911,
+              "wall_seconds": 8.679613046
             },
             {
-              "peak_rss_bytes": 1453682688,
-              "phase": "authority",
-              "system_seconds": 0.2439,
-              "user_seconds": 2.927806,
-              "wall_seconds": 3.1747354469999998
-            },
-            {
-              "peak_rss_bytes": 1656197120,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.316353,
-              "user_seconds": 0.582491,
-              "wall_seconds": 0.864111467
-            },
-            {
-              "peak_rss_bytes": 1191387136,
-              "phase": "sourcetext0",
-              "system_seconds": 0.210211,
-              "user_seconds": 1.586599,
-              "wall_seconds": 1.808414431
-            },
-            {
-              "peak_rss_bytes": 1177104384,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.182225,
-              "user_seconds": 0.265329,
-              "wall_seconds": 0.462468271
-            },
-            {
-              "peak_rss_bytes": 1355870208,
+              "peak_rss_bytes": 1458122752,
               "phase": "quietfiles2",
-              "system_seconds": 0.177804,
-              "user_seconds": 0.520426,
-              "wall_seconds": 0.703700155
+              "system_seconds": 0.272028,
+              "user_seconds": 6.474686,
+              "wall_seconds": 6.734102787
             },
             {
-              "peak_rss_bytes": 1386500096,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.200879,
-              "user_seconds": 1.210274,
-              "wall_seconds": 1.426549632
-            },
-            {
-              "peak_rss_bytes": 1375485952,
-              "phase": "manifest1reader",
-              "system_seconds": 0.189233,
-              "user_seconds": 0.738909,
-              "wall_seconds": 0.944845696
-            },
-            {
-              "peak_rss_bytes": 1357860864,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.197341,
-              "user_seconds": 0.6361,
-              "wall_seconds": 0.844370133
-            },
-            {
-              "peak_rss_bytes": 1381363712,
+              "peak_rss_bytes": 1393377280,
               "phase": "sourceprogram",
-              "system_seconds": 0.201319,
-              "user_seconds": 0.660046,
-              "wall_seconds": 0.86527846
+              "system_seconds": 0.282287,
+              "user_seconds": 3.375435,
+              "wall_seconds": 3.6594800469999997
             },
             {
-              "peak_rss_bytes": 1566494720,
+              "peak_rss_bytes": 1565650944,
               "phase": "proof",
-              "system_seconds": 0.219966,
-              "user_seconds": 2.26965,
-              "wall_seconds": 2.430916183
+              "system_seconds": 0.243105,
+              "user_seconds": 3.04432,
+              "wall_seconds": 3.216922592
             },
             {
-              "peak_rss_bytes": 1653415936,
+              "peak_rss_bytes": 1650655232,
               "phase": "export_proof",
-              "system_seconds": 0.397002,
-              "user_seconds": 4.3900310000000005,
-              "wall_seconds": 4.80029403
+              "system_seconds": 0.488987,
+              "user_seconds": 5.662854,
+              "wall_seconds": 6.171716144
             },
             {
-              "peak_rss_bytes": 556675072,
+              "peak_rss_bytes": 556666880,
               "phase": "official_export",
-              "system_seconds": 0.098999,
-              "user_seconds": 21.979885,
-              "wall_seconds": 22.095142255
+              "system_seconds": 0.133998,
+              "user_seconds": 25.688632,
+              "wall_seconds": 25.827948286
             }
           ]
         }
@@ -568,267 +316,141 @@
       "phases": {
         "check": {
           "exit_code": 0,
-          "max_child_rss_bytes": 81580032,
+          "max_child_rss_bytes": 81747968,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 0.009876,
-          "user_seconds": 0.025190999999999998,
-          "wall_seconds": 0.035221699999965494
+          "system_seconds": 0.011353,
+          "user_seconds": 0.030279,
+          "wall_seconds": 0.046141310999928464
         },
         "fast": {
           "exit_code": 0,
-          "max_child_rss_bytes": 2831151104,
+          "max_child_rss_bytes": 2830893056,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 6.845567,
-          "user_seconds": 89.073746,
-          "wall_seconds": 95.6986924790001,
+          "system_seconds": 4.798381,
+          "user_seconds": 90.073523,
+          "wall_seconds": 93.8194173259999,
           "workers": [
             {
-              "peak_rss_bytes": 1346813952,
+              "peak_rss_bytes": 1653796864,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.484923,
+              "user_seconds": 5.656103,
+              "wall_seconds": 6.154222318
+            },
+            {
+              "peak_rss_bytes": 1353134080,
               "phase": "capture",
-              "system_seconds": 0.199902,
-              "user_seconds": 0.458776,
-              "wall_seconds": 0.622964015
+              "system_seconds": 0.228938,
+              "user_seconds": 0.840775,
+              "wall_seconds": 0.906369302
             },
             {
-              "peak_rss_bytes": 1651802112,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.274973,
-              "user_seconds": 6.176876,
-              "wall_seconds": 5.845762551
-            },
-            {
-              "peak_rss_bytes": 1200644096,
-              "phase": "sourcefields",
-              "system_seconds": 0.196379,
-              "user_seconds": 0.406785,
-              "wall_seconds": 0.603225238
-            },
-            {
-              "peak_rss_bytes": 1221013504,
-              "phase": "sourceidentities",
-              "system_seconds": 0.213619,
-              "user_seconds": 0.547025,
-              "wall_seconds": 0.744415544
-            },
-            {
-              "peak_rss_bytes": 1202479104,
+              "peak_rss_bytes": 1617698816,
               "phase": "sourceoperators",
-              "system_seconds": 0.207675,
-              "user_seconds": 0.395187,
-              "wall_seconds": 0.563078519
+              "system_seconds": 0.393398,
+              "user_seconds": 9.364486,
+              "wall_seconds": 8.805015998
             },
             {
-              "peak_rss_bytes": 1453809664,
-              "phase": "authority",
-              "system_seconds": 0.229216,
-              "user_seconds": 2.895729,
-              "wall_seconds": 3.134230896
-            },
-            {
-              "peak_rss_bytes": 1656152064,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.313239,
-              "user_seconds": 0.581444,
-              "wall_seconds": 0.844011707
-            },
-            {
-              "peak_rss_bytes": 1192243200,
-              "phase": "sourcetext0",
-              "system_seconds": 0.204074,
-              "user_seconds": 1.59358,
-              "wall_seconds": 1.808441228
-            },
-            {
-              "peak_rss_bytes": 1177075712,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.200994,
-              "user_seconds": 0.244208,
-              "wall_seconds": 0.442567695
-            },
-            {
-              "peak_rss_bytes": 1360052224,
+              "peak_rss_bytes": 1458044928,
               "phase": "quietfiles2",
-              "system_seconds": 0.206493,
-              "user_seconds": 0.487164,
-              "wall_seconds": 0.703686892
+              "system_seconds": 0.295413,
+              "user_seconds": 6.352885,
+              "wall_seconds": 6.633866667
             },
             {
-              "peak_rss_bytes": 1373732864,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.210543,
-              "user_seconds": 1.2011020000000001,
-              "wall_seconds": 1.426573409
-            },
-            {
-              "peak_rss_bytes": 1375453184,
-              "phase": "manifest1reader",
-              "system_seconds": 0.208153,
-              "user_seconds": 0.728536,
-              "wall_seconds": 0.944625109
-            },
-            {
-              "peak_rss_bytes": 1358110720,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.211144,
-              "user_seconds": 0.606414,
-              "wall_seconds": 0.823961557
-            },
-            {
-              "peak_rss_bytes": 1381351424,
+              "peak_rss_bytes": 1393463296,
               "phase": "sourceprogram",
-              "system_seconds": 0.201464,
-              "user_seconds": 0.65451,
-              "wall_seconds": 0.864317959
+              "system_seconds": 0.259327,
+              "user_seconds": 3.346222,
+              "wall_seconds": 3.597922477
             },
             {
-              "peak_rss_bytes": 1566625792,
+              "peak_rss_bytes": 1565851648,
               "phase": "proof",
-              "system_seconds": 0.21812,
-              "user_seconds": 2.252245,
-              "wall_seconds": 2.410624237
+              "system_seconds": 0.268901,
+              "user_seconds": 3.023892,
+              "wall_seconds": 3.236181028
             },
             {
-              "peak_rss_bytes": 1653211136,
+              "peak_rss_bytes": 1650778112,
               "phase": "export_proof",
-              "system_seconds": 0.398963,
-              "user_seconds": 4.411598,
-              "wall_seconds": 4.822894463
+              "system_seconds": 0.485997,
+              "user_seconds": 5.617969,
+              "wall_seconds": 6.114379513
             },
             {
-              "peak_rss_bytes": 2831151104,
+              "peak_rss_bytes": 2830893056,
               "phase": "nanoda",
-              "system_seconds": 1.920941,
-              "user_seconds": 31.365041,
-              "wall_seconds": 33.437978644
+              "system_seconds": 1.947004,
+              "user_seconds": 35.776089999999996,
+              "wall_seconds": 37.933416381
             }
           ]
         },
         "official": {
           "exit_code": 0,
-          "max_child_rss_bytes": 1656373248,
+          "max_child_rss_bytes": 1653698560,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 5.177547,
-          "user_seconds": 82.433765,
-          "wall_seconds": 87.13314038199997,
+          "system_seconds": 3.066522,
+          "user_seconds": 80.248699,
+          "wall_seconds": 82.05721261000008,
           "workers": [
             {
-              "peak_rss_bytes": 1344946176,
+              "peak_rss_bytes": 1650802688,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.486857,
+              "user_seconds": 5.627351,
+              "wall_seconds": 6.132813987
+            },
+            {
+              "peak_rss_bytes": 1353252864,
               "phase": "capture",
-              "system_seconds": 0.205307,
-              "user_seconds": 0.493335,
-              "wall_seconds": 0.683941644
+              "system_seconds": 0.255978,
+              "user_seconds": 0.764936,
+              "wall_seconds": 0.864531843
             },
             {
-              "peak_rss_bytes": 1648926720,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.291128,
-              "user_seconds": 7.255212,
-              "wall_seconds": 6.875240356
-            },
-            {
-              "peak_rss_bytes": 1200676864,
-              "phase": "sourcefields",
-              "system_seconds": 0.188034,
-              "user_seconds": 0.446082,
-              "wall_seconds": 0.643715204
-            },
-            {
-              "peak_rss_bytes": 1221103616,
-              "phase": "sourceidentities",
-              "system_seconds": 0.211145,
-              "user_seconds": 0.59441,
-              "wall_seconds": 0.784041025
-            },
-            {
-              "peak_rss_bytes": 1202438144,
+              "peak_rss_bytes": 1621618688,
               "phase": "sourceoperators",
-              "system_seconds": 0.206005,
-              "user_seconds": 0.407971,
-              "wall_seconds": 0.583140671
+              "system_seconds": 0.338085,
+              "user_seconds": 9.43128,
+              "wall_seconds": 8.787963791
             },
             {
-              "peak_rss_bytes": 1453719552,
-              "phase": "authority",
-              "system_seconds": 0.232203,
-              "user_seconds": 2.9075480000000002,
-              "wall_seconds": 3.153790792
-            },
-            {
-              "peak_rss_bytes": 1656373248,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.317868,
-              "user_seconds": 0.573567,
-              "wall_seconds": 0.844267859
-            },
-            {
-              "peak_rss_bytes": 1191878656,
-              "phase": "sourcetext0",
-              "system_seconds": 0.210394,
-              "user_seconds": 1.5949870000000002,
-              "wall_seconds": 1.8080429470000001
-            },
-            {
-              "peak_rss_bytes": 1177137152,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.193384,
-              "user_seconds": 0.251499,
-              "wall_seconds": 0.442509621
-            },
-            {
-              "peak_rss_bytes": 1359876096,
+              "peak_rss_bytes": 1458200576,
               "phase": "quietfiles2",
-              "system_seconds": 0.204724,
-              "user_seconds": 0.494335,
-              "wall_seconds": 0.705490091
+              "system_seconds": 0.305101,
+              "user_seconds": 6.315092,
+              "wall_seconds": 6.613897079
             },
             {
-              "peak_rss_bytes": 1373655040,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.213976,
-              "user_seconds": 1.229866,
-              "wall_seconds": 1.446960002
-            },
-            {
-              "peak_rss_bytes": 1373319168,
-              "phase": "manifest1reader",
-              "system_seconds": 0.205471,
-              "user_seconds": 0.788808,
-              "wall_seconds": 1.005166569
-            },
-            {
-              "peak_rss_bytes": 1358065664,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.205354,
-              "user_seconds": 0.647117,
-              "wall_seconds": 0.864842732
-            },
-            {
-              "peak_rss_bytes": 1381261312,
+              "peak_rss_bytes": 1393496064,
               "phase": "sourceprogram",
-              "system_seconds": 0.212211,
-              "user_seconds": 0.735734,
-              "wall_seconds": 0.965346951
+              "system_seconds": 0.288402,
+              "user_seconds": 3.299605,
+              "wall_seconds": 3.578953073
             },
             {
-              "peak_rss_bytes": 1566552064,
+              "peak_rss_bytes": 1565782016,
               "phase": "proof",
-              "system_seconds": 0.216129,
-              "user_seconds": 2.439466,
-              "wall_seconds": 2.5727297780000002
+              "system_seconds": 0.26629,
+              "user_seconds": 3.0243,
+              "wall_seconds": 3.238646375
             },
             {
-              "peak_rss_bytes": 1652387840,
+              "peak_rss_bytes": 1653698560,
               "phase": "export_proof",
-              "system_seconds": 0.412019,
-              "user_seconds": 4.465209,
-              "wall_seconds": 4.883729271
+              "system_seconds": 0.502009,
+              "user_seconds": 5.637105,
+              "wall_seconds": 6.150544505
             },
             {
-              "peak_rss_bytes": 556556288,
+              "peak_rss_bytes": 556814336,
               "phase": "official_export",
-              "system_seconds": 0.185993,
-              "user_seconds": 22.304199,
-              "wall_seconds": 22.504982761
+              "system_seconds": 0.199993,
+              "user_seconds": 26.11513,
+              "wall_seconds": 26.322487819
             }
           ]
         }
@@ -843,267 +465,141 @@
       "phases": {
         "check": {
           "exit_code": 0,
-          "max_child_rss_bytes": 82157568,
+          "max_child_rss_bytes": 81498112,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 0.013085999999999999,
-          "user_seconds": 0.028234,
-          "wall_seconds": 0.04549567899994145
+          "system_seconds": 0.013491,
+          "user_seconds": 0.038606999999999995,
+          "wall_seconds": 0.05608885400010877
         },
         "fast": {
           "exit_code": 0,
-          "max_child_rss_bytes": 2831171584,
+          "max_child_rss_bytes": 2831040512,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 6.879681,
-          "user_seconds": 92.609517,
-          "wall_seconds": 99.19089920200008,
+          "system_seconds": 4.782417,
+          "user_seconds": 90.413624,
+          "wall_seconds": 94.17346955599987,
           "workers": [
             {
-              "peak_rss_bytes": 1347035136,
+              "peak_rss_bytes": 1651224576,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.489953,
+              "user_seconds": 5.656458,
+              "wall_seconds": 6.153796876
+            },
+            {
+              "peak_rss_bytes": 1350938624,
               "phase": "capture",
-              "system_seconds": 0.208441,
-              "user_seconds": 0.445945,
-              "wall_seconds": 0.623368945
+              "system_seconds": 0.236899,
+              "user_seconds": 0.833646,
+              "wall_seconds": 0.90454273
             },
             {
-              "peak_rss_bytes": 1667457024,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.314293,
-              "user_seconds": 6.387651,
-              "wall_seconds": 6.066587557
-            },
-            {
-              "peak_rss_bytes": 1200640000,
-              "phase": "sourcefields",
-              "system_seconds": 0.19276,
-              "user_seconds": 0.416482,
-              "wall_seconds": 0.623217471
-            },
-            {
-              "peak_rss_bytes": 1220952064,
-              "phase": "sourceidentities",
-              "system_seconds": 0.193988,
-              "user_seconds": 0.577945,
-              "wall_seconds": 0.743824605
-            },
-            {
-              "peak_rss_bytes": 1202409472,
+              "peak_rss_bytes": 1623011328,
               "phase": "sourceoperators",
-              "system_seconds": 0.202391,
-              "user_seconds": 0.407788,
-              "wall_seconds": 0.58335377
+              "system_seconds": 0.35421,
+              "user_seconds": 8.926295,
+              "wall_seconds": 8.359402211
             },
             {
-              "peak_rss_bytes": 1453674496,
-              "phase": "authority",
-              "system_seconds": 0.233884,
-              "user_seconds": 2.983527,
-              "wall_seconds": 3.214064577
-            },
-            {
-              "peak_rss_bytes": 1656336384,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.325209,
-              "user_seconds": 0.593381,
-              "wall_seconds": 0.884941633
-            },
-            {
-              "peak_rss_bytes": 1192509440,
-              "phase": "sourcetext0",
-              "system_seconds": 0.202049,
-              "user_seconds": 1.72642,
-              "wall_seconds": 1.9299524510000001
-            },
-            {
-              "peak_rss_bytes": 1177104384,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.202045,
-              "user_seconds": 0.259058,
-              "wall_seconds": 0.46280473
-            },
-            {
-              "peak_rss_bytes": 1359937536,
+              "peak_rss_bytes": 1458216960,
               "phase": "quietfiles2",
-              "system_seconds": 0.205074,
-              "user_seconds": 0.514187,
-              "wall_seconds": 0.723833301
+              "system_seconds": 0.295312,
+              "user_seconds": 6.272646,
+              "wall_seconds": 6.551982346
             },
             {
-              "peak_rss_bytes": 1386582016,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.20731,
-              "user_seconds": 1.30295,
-              "wall_seconds": 1.508011818
-            },
-            {
-              "peak_rss_bytes": 1375416320,
-              "phase": "manifest1reader",
-              "system_seconds": 0.201045,
-              "user_seconds": 0.825185,
-              "wall_seconds": 1.025819008
-            },
-            {
-              "peak_rss_bytes": 1358077952,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.210783,
-              "user_seconds": 0.666315,
-              "wall_seconds": 0.884799119
-            },
-            {
-              "peak_rss_bytes": 1381158912,
+              "peak_rss_bytes": 1393524736,
               "phase": "sourceprogram",
-              "system_seconds": 0.212982,
-              "user_seconds": 0.713941,
-              "wall_seconds": 0.945137685
+              "system_seconds": 0.278469,
+              "user_seconds": 3.300561,
+              "wall_seconds": 3.578370662
             },
             {
-              "peak_rss_bytes": 1566560256,
+              "peak_rss_bytes": 1565556736,
               "phase": "proof",
-              "system_seconds": 0.230751,
-              "user_seconds": 2.475336,
-              "wall_seconds": 2.633910104
+              "system_seconds": 0.273109,
+              "user_seconds": 2.9852,
+              "wall_seconds": 3.216790964
             },
             {
-              "peak_rss_bytes": 1652940800,
+              "peak_rss_bytes": 1650855936,
               "phase": "export_proof",
-              "system_seconds": 0.399978,
-              "user_seconds": 4.871732,
-              "wall_seconds": 5.288155627
+              "system_seconds": 0.476928,
+              "user_seconds": 5.702144,
+              "wall_seconds": 6.191348002
             },
             {
-              "peak_rss_bytes": 2831171584,
+              "peak_rss_bytes": 2831040512,
               "phase": "nanoda",
-              "system_seconds": 1.85907,
-              "user_seconds": 32.760236,
-              "wall_seconds": 34.797389565
+              "system_seconds": 1.949924,
+              "user_seconds": 36.597592,
+              "wall_seconds": 38.743892489
             }
           ]
         },
         "official": {
           "exit_code": 0,
-          "max_child_rss_bytes": 1656197120,
+          "max_child_rss_bytes": 1653583872,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 5.180271,
-          "user_seconds": 79.897523,
-          "wall_seconds": 84.73698012199998,
+          "system_seconds": 2.934555,
+          "user_seconds": 80.08292,
+          "wall_seconds": 81.83705423900005,
           "workers": [
             {
-              "peak_rss_bytes": 1346957312,
+              "peak_rss_bytes": 1653583872,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.493987,
+              "user_seconds": 5.659852,
+              "wall_seconds": 6.173694304
+            },
+            {
+              "peak_rss_bytes": 1351188480,
               "phase": "capture",
-              "system_seconds": 0.202301,
-              "user_seconds": 0.433791,
-              "wall_seconds": 0.623271721
+              "system_seconds": 0.238162,
+              "user_seconds": 0.777796,
+              "wall_seconds": 0.864710774
             },
             {
-              "peak_rss_bytes": 1652989952,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.309158,
-              "user_seconds": 6.191177,
-              "wall_seconds": 5.885807739
-            },
-            {
-              "peak_rss_bytes": 1200680960,
-              "phase": "sourcefields",
-              "system_seconds": 0.195174,
-              "user_seconds": 0.404361,
-              "wall_seconds": 0.603301871
-            },
-            {
-              "peak_rss_bytes": 1223176192,
-              "phase": "sourceidentities",
-              "system_seconds": 0.210128,
-              "user_seconds": 0.554618,
-              "wall_seconds": 0.74376361
-            },
-            {
-              "peak_rss_bytes": 1202327552,
+              "peak_rss_bytes": 1622454272,
               "phase": "sourceoperators",
-              "system_seconds": 0.21905,
-              "user_seconds": 0.39145,
-              "wall_seconds": 0.583879315
+              "system_seconds": 0.334468,
+              "user_seconds": 8.987582,
+              "wall_seconds": 8.379627516
             },
             {
-              "peak_rss_bytes": 1453641728,
-              "phase": "authority",
-              "system_seconds": 0.225115,
-              "user_seconds": 2.918503,
-              "wall_seconds": 3.154415681
-            },
-            {
-              "peak_rss_bytes": 1656197120,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.323402,
-              "user_seconds": 0.573713,
-              "wall_seconds": 0.864333637
-            },
-            {
-              "peak_rss_bytes": 1192570880,
-              "phase": "sourcetext0",
-              "system_seconds": 0.210435,
-              "user_seconds": 1.60332,
-              "wall_seconds": 1.808445874
-            },
-            {
-              "peak_rss_bytes": 1177141248,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.197366,
-              "user_seconds": 0.261485,
-              "wall_seconds": 0.462835225
-            },
-            {
-              "peak_rss_bytes": 1359912960,
+              "peak_rss_bytes": 1458049024,
               "phase": "quietfiles2",
-              "system_seconds": 0.206872,
-              "user_seconds": 0.488698,
-              "wall_seconds": 0.70360642
+              "system_seconds": 0.278323,
+              "user_seconds": 6.351382,
+              "wall_seconds": 6.614453691
             },
             {
-              "peak_rss_bytes": 1373716480,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.206259,
-              "user_seconds": 1.20151,
-              "wall_seconds": 1.406668167
-            },
-            {
-              "peak_rss_bytes": 1375494144,
-              "phase": "manifest1reader",
-              "system_seconds": 0.204395,
-              "user_seconds": 0.733418,
-              "wall_seconds": 0.944626826
-            },
-            {
-              "peak_rss_bytes": 1360220160,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.201028,
-              "user_seconds": 0.611087,
-              "wall_seconds": 0.824136428
-            },
-            {
-              "peak_rss_bytes": 1381220352,
+              "peak_rss_bytes": 1393541120,
               "phase": "sourceprogram",
-              "system_seconds": 0.20123,
-              "user_seconds": 0.660757,
-              "wall_seconds": 0.864267461
+              "system_seconds": 0.265129,
+              "user_seconds": 3.348629,
+              "wall_seconds": 3.6195170819999998
             },
             {
-              "peak_rss_bytes": 1566580736,
+              "peak_rss_bytes": 1565765632,
               "phase": "proof",
-              "system_seconds": 0.216196,
-              "user_seconds": 2.2830690000000002,
-              "wall_seconds": 2.43069078
+              "system_seconds": 0.270991,
+              "user_seconds": 2.98791,
+              "wall_seconds": 3.217523181
             },
             {
-              "peak_rss_bytes": 1652355072,
+              "peak_rss_bytes": 1652297728,
               "phase": "export_proof",
-              "system_seconds": 0.437043,
-              "user_seconds": 4.471444,
-              "wall_seconds": 4.923749723
+              "system_seconds": 0.508973,
+              "user_seconds": 5.527714,
+              "wall_seconds": 6.051365582
             },
             {
-              "peak_rss_bytes": 556638208,
+              "peak_rss_bytes": 556580864,
               "phase": "official_export",
-              "system_seconds": 0.173003,
-              "user_seconds": 22.195464,
-              "wall_seconds": 22.38284668
+              "system_seconds": 0.142989,
+              "user_seconds": 26.167998,
+              "wall_seconds": 26.325901738
             }
           ]
         }
@@ -1118,267 +614,141 @@
       "phases": {
         "check": {
           "exit_code": 0,
-          "max_child_rss_bytes": 79745024,
+          "max_child_rss_bytes": 82845696,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 0.007052,
-          "user_seconds": 0.02821,
-          "wall_seconds": 0.03543586000000687
+          "system_seconds": 0.014343999999999999,
+          "user_seconds": 0.035129,
+          "wall_seconds": 0.05630349600005502
         },
         "fast": {
           "exit_code": 0,
-          "max_child_rss_bytes": 2831171584,
+          "max_child_rss_bytes": 2830655488,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 7.010788,
-          "user_seconds": 90.85804,
-          "wall_seconds": 97.68744273900006,
+          "system_seconds": 4.962266,
+          "user_seconds": 92.204637,
+          "wall_seconds": 96.14728310200007,
           "workers": [
             {
-              "peak_rss_bytes": 1347207168,
+              "peak_rss_bytes": 1652498432,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.495994,
+              "user_seconds": 5.840939,
+              "wall_seconds": 6.357121588
+            },
+            {
+              "peak_rss_bytes": 1353261056,
               "phase": "capture",
-              "system_seconds": 0.21862,
-              "user_seconds": 0.467189,
-              "wall_seconds": 0.663828993
+              "system_seconds": 0.21613,
+              "user_seconds": 0.86052,
+              "wall_seconds": 0.924962495
             },
             {
-              "peak_rss_bytes": 1617625088,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.309807,
-              "user_seconds": 7.207518,
-              "wall_seconds": 6.874884445
-            },
-            {
-              "peak_rss_bytes": 1200607232,
-              "phase": "sourcefields",
-              "system_seconds": 0.195138,
-              "user_seconds": 0.461327,
-              "wall_seconds": 0.664079543
-            },
-            {
-              "peak_rss_bytes": 1220952064,
-              "phase": "sourceidentities",
-              "system_seconds": 0.199205,
-              "user_seconds": 0.60957,
-              "wall_seconds": 0.784155862
-            },
-            {
-              "peak_rss_bytes": 1202528256,
+              "peak_rss_bytes": 1619607552,
               "phase": "sourceoperators",
-              "system_seconds": 0.210682,
-              "user_seconds": 0.435277,
-              "wall_seconds": 0.603377553
+              "system_seconds": 0.41055,
+              "user_seconds": 9.524761,
+              "wall_seconds": 8.984298715
             },
             {
-              "peak_rss_bytes": 1453629440,
-              "phase": "authority",
-              "system_seconds": 0.254081,
-              "user_seconds": 3.163016,
-              "wall_seconds": 3.4170425
-            },
-            {
-              "peak_rss_bytes": 1656098816,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.318074,
-              "user_seconds": 0.630148,
-              "wall_seconds": 0.904885462
-            },
-            {
-              "peak_rss_bytes": 1192468480,
-              "phase": "sourcetext0",
-              "system_seconds": 0.200457,
-              "user_seconds": 1.77104,
-              "wall_seconds": 1.970761081
-            },
-            {
-              "peak_rss_bytes": 1176989696,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.207518,
-              "user_seconds": 0.308771,
-              "wall_seconds": 0.523535285
-            },
-            {
-              "peak_rss_bytes": 1355694080,
+              "peak_rss_bytes": 1457922048,
               "phase": "quietfiles2",
-              "system_seconds": 0.208122,
-              "user_seconds": 0.547323,
-              "wall_seconds": 0.764078705
+              "system_seconds": 0.308272,
+              "user_seconds": 6.6168569999999995,
+              "wall_seconds": 6.915721857
             },
             {
-              "peak_rss_bytes": 1373696000,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.218933,
-              "user_seconds": 1.335591,
-              "wall_seconds": 1.568463388
-            },
-            {
-              "peak_rss_bytes": 1373323264,
-              "phase": "manifest1reader",
-              "system_seconds": 0.215829,
-              "user_seconds": 0.814357,
-              "wall_seconds": 1.045984809
-            },
-            {
-              "peak_rss_bytes": 1358118912,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.210734,
-              "user_seconds": 0.666161,
-              "wall_seconds": 0.885004596
-            },
-            {
-              "peak_rss_bytes": 1381289984,
+              "peak_rss_bytes": 1392414720,
               "phase": "sourceprogram",
-              "system_seconds": 0.210137,
-              "user_seconds": 0.725475,
-              "wall_seconds": 0.944899387
+              "system_seconds": 0.264189,
+              "user_seconds": 3.533528,
+              "wall_seconds": 3.800330628
             },
             {
-              "peak_rss_bytes": 1566547968,
+              "peak_rss_bytes": 1565577216,
               "phase": "proof",
-              "system_seconds": 0.237373,
-              "user_seconds": 2.497934,
-              "wall_seconds": 2.653869613
+              "system_seconds": 0.262211,
+              "user_seconds": 3.153549,
+              "wall_seconds": 3.358872021
             },
             {
-              "peak_rss_bytes": 1652785152,
+              "peak_rss_bytes": 1652088832,
               "phase": "export_proof",
-              "system_seconds": 0.437973,
-              "user_seconds": 4.510731,
-              "wall_seconds": 4.96330818
+              "system_seconds": 0.498931,
+              "user_seconds": 5.879192,
+              "wall_seconds": 6.398001216
             },
             {
-              "peak_rss_bytes": 2831171584,
+              "peak_rss_bytes": 2830655488,
               "phase": "nanoda",
-              "system_seconds": 1.8989470000000002,
-              "user_seconds": 29.847179,
-              "wall_seconds": 31.925429459
+              "system_seconds": 2.003773,
+              "user_seconds": 36.684846,
+              "wall_seconds": 38.908141745
             }
           ]
         },
         "official": {
           "exit_code": 0,
-          "max_child_rss_bytes": 1656414208,
+          "max_child_rss_bytes": 1653784576,
           "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-          "system_seconds": 5.031573,
-          "user_seconds": 79.669128,
-          "wall_seconds": 84.34547821899992,
+          "system_seconds": 3.142088,
+          "user_seconds": 82.410689,
+          "wall_seconds": 84.24793419899993,
           "workers": [
             {
-              "peak_rss_bytes": 1347108864,
+              "peak_rss_bytes": 1653784576,
+              "phase": "export_boxed_0",
+              "system_seconds": 0.515906,
+              "user_seconds": 5.732956,
+              "wall_seconds": 6.252656652
+            },
+            {
+              "peak_rss_bytes": 1353248768,
               "phase": "capture",
-              "system_seconds": 0.200137,
-              "user_seconds": 0.440303,
-              "wall_seconds": 0.623145426
+              "system_seconds": 0.249876,
+              "user_seconds": 0.833588,
+              "wall_seconds": 0.924958688
             },
             {
-              "peak_rss_bytes": 1652744192,
-              "phase": "sourcepackage0",
-              "system_seconds": 0.307217,
-              "user_seconds": 6.224407,
-              "wall_seconds": 5.906146467
-            },
-            {
-              "peak_rss_bytes": 1200607232,
-              "phase": "sourcefields",
-              "system_seconds": 0.194971,
-              "user_seconds": 0.40394,
-              "wall_seconds": 0.603156348
-            },
-            {
-              "peak_rss_bytes": 1221021696,
-              "phase": "sourceidentities",
-              "system_seconds": 0.207558,
-              "user_seconds": 0.553154,
-              "wall_seconds": 0.743632228
-            },
-            {
-              "peak_rss_bytes": 1202466816,
+              "peak_rss_bytes": 1624981504,
               "phase": "sourceoperators",
-              "system_seconds": 0.200748,
-              "user_seconds": 0.412538,
-              "wall_seconds": 0.584486944
+              "system_seconds": 0.403082,
+              "user_seconds": 10.301672,
+              "wall_seconds": 9.715167284
             },
             {
-              "peak_rss_bytes": 1453678592,
-              "phase": "authority",
-              "system_seconds": 0.213279,
-              "user_seconds": 2.951872,
-              "wall_seconds": 3.173855713
-            },
-            {
-              "peak_rss_bytes": 1656414208,
-              "phase": "manifesttrace1",
-              "system_seconds": 0.310313,
-              "user_seconds": 0.598208,
-              "wall_seconds": 0.864380985
-            },
-            {
-              "peak_rss_bytes": 1191079936,
-              "phase": "sourcetext0",
-              "system_seconds": 0.215855,
-              "user_seconds": 1.5809419999999998,
-              "wall_seconds": 1.808241184
-            },
-            {
-              "peak_rss_bytes": 1177108480,
-              "phase": "manifestlookup0",
-              "system_seconds": 0.201798,
-              "user_seconds": 0.242758,
-              "wall_seconds": 0.442456527
-            },
-            {
-              "peak_rss_bytes": 1355816960,
+              "peak_rss_bytes": 1458016256,
               "phase": "quietfiles2",
-              "system_seconds": 0.210049,
-              "user_seconds": 0.487115,
-              "wall_seconds": 0.703593663
+              "system_seconds": 0.297265,
+              "user_seconds": 6.663947,
+              "wall_seconds": 6.93677303
             },
             {
-              "peak_rss_bytes": 1386500096,
-              "phase": "manifest1steps8",
-              "system_seconds": 0.199405,
-              "user_seconds": 1.214468,
-              "wall_seconds": 1.426475439
-            },
-            {
-              "peak_rss_bytes": 1373388800,
-              "phase": "manifest1reader",
-              "system_seconds": 0.202147,
-              "user_seconds": 0.739541,
-              "wall_seconds": 0.944780088
-            },
-            {
-              "peak_rss_bytes": 1357975552,
-              "phase": "matchedmanifest1",
-              "system_seconds": 0.211021,
-              "user_seconds": 0.624062,
-              "wall_seconds": 0.844151788
-            },
-            {
-              "peak_rss_bytes": 1381208064,
+              "peak_rss_bytes": 1392504832,
               "phase": "sourceprogram",
-              "system_seconds": 0.20097,
-              "user_seconds": 0.6679,
-              "wall_seconds": 0.884452412
+              "system_seconds": 0.297493,
+              "user_seconds": 3.496045,
+              "wall_seconds": 3.800023041
             },
             {
-              "peak_rss_bytes": 1566601216,
+              "peak_rss_bytes": 1565773824,
               "phase": "proof",
-              "system_seconds": 0.207866,
-              "user_seconds": 2.272538,
-              "wall_seconds": 2.430959176
+              "system_seconds": 0.261223,
+              "user_seconds": 3.103659,
+              "wall_seconds": 3.297137278
             },
             {
-              "peak_rss_bytes": 1653465088,
+              "peak_rss_bytes": 1653706752,
               "phase": "export_proof",
-              "system_seconds": 0.421974,
-              "user_seconds": 4.374734,
-              "wall_seconds": 4.802197851
+              "system_seconds": 0.53399,
+              "user_seconds": 5.837899,
+              "wall_seconds": 6.373733652
             },
             {
-              "peak_rss_bytes": 556687360,
+              "peak_rss_bytes": 556630016,
               "phase": "official_export",
-              "system_seconds": 0.108999,
-              "user_seconds": 21.922886,
-              "wall_seconds": 22.041522596
+              "system_seconds": 0.123991,
+              "user_seconds": 26.437233,
+              "wall_seconds": 26.58013027
             }
           ]
         }
@@ -1393,48 +763,48 @@
     "check": {
       "budget": 120,
       "interval": [
-        0.035221699999965494,
-        0.04549567899994145
+        0.04599137800005337,
+        0.05630349600005502
       ],
-      "median_seconds": 0.03543227200009369,
+      "median_seconds": 0.046141310999928464,
       "times": [
-        0.03543227200009369,
-        0.03532404900010988,
-        0.035221699999965494,
-        0.04549567899994145,
-        0.03543586000000687
+        0.04609874400011904,
+        0.04599137800005337,
+        0.046141310999928464,
+        0.05608885400010877,
+        0.05630349600005502
       ],
       "verdict": "pass"
     },
     "fast": {
       "budget": 120,
       "interval": [
-        93.08934646400007,
-        99.19089920200008
+        92.94756765000011,
+        96.14728310200007
       ],
-      "median_seconds": 97.68744273900006,
+      "median_seconds": 94.17346955599987,
       "times": [
-        97.94998218,
-        93.08934646400007,
-        95.6986924790001,
-        99.19089920200008,
-        97.68744273900006
+        95.68862936100004,
+        92.94756765000011,
+        93.8194173259999,
+        94.17346955599987,
+        96.14728310200007
       ],
       "verdict": "pass"
     },
     "official": {
       "budget": 120,
       "interval": [
-        84.25114323899993,
-        87.13314038199997
+        81.61330496599999,
+        84.24793419899993
       ],
-      "median_seconds": 84.73698012199998,
+      "median_seconds": 82.05721261000008,
       "times": [
-        84.93649194199986,
-        84.25114323899993,
-        87.13314038199997,
-        84.73698012199998,
-        84.34547821899992
+        83.00206892900019,
+        81.61330496599999,
+        82.05721261000008,
+        81.83705423900005,
+        84.24793419899993
       ],
       "verdict": "pass"
     }
@@ -1443,21 +813,21 @@
   "sealed": {
     "bytes": 1854,
     "certificate": {
-      "bytes": 113560663,
-      "sha256": "0135920713fa3952502f2bc8cc810557e3bce5eff744035d4bbe2b4a4c0df0ae"
+      "bytes": 113558602,
+      "sha256": "80df5448c401aa4e7d05887faac465415e51ad4cc71006b16cad35c8ff07d941"
     },
-    "exported_declarations": 13587,
+    "exported_declarations": 13585,
     "functions": 4,
     "integer_result": "-226854911280625642308916404954512140972",
     "llvm_sha256": "753e7f84bebd9250b518a5366d03f23d0496ca6a00733a8a9ceac2e9dbbc8691",
     "physical_inputs": 2,
-    "revision_sha256": "6ff3adf3a0dd43fcc7b6a14bb03facc96cc5786f6f701473c55b0bc51fd9ca06"
+    "revision_sha256": "fd5957602d5d75d4d2f946ec117746776926588193036bf8010b7a5a468ae67e"
   },
   "smoke": false,
   "sources": {
     "config/performance-budgets.toml": "c08bd3263790ff94fa128afb1da5255936f1bd221b5a0de631c4830dc8529bf4",
     "experiments/compiler_validation/llvm/measure.py": "322cf50f714076c72ed3a875ac3f3cd110b4426de78a685d4d83859d316078ef",
-    "experiments/compiler_validation/performance/harness.py": "75bbd5afce260f481eac9339addbc20649845fe2a818b063ab28a8ca9e0497a3",
+    "experiments/compiler_validation/performance/harness.py": "ddd264c8939998159b4f4b435fd301254294251e9ca633c8812f56bc15b90b78",
     "experiments/compiler_validation/performance/verdict.py": "dbbb00acc4069c3f37c527cbf728cfea5ea02a4e18c8058cff6c190303ecd6b0",
     "llvm/fixtures/BoxedProgram.vast": "21d5106aed7b2070a4c031ca8dcc3925173ce1356e7d0f68ce55fa692251eb34"
   },
@@ -1468,7 +838,7 @@
     "triple": "x86_64-unknown-linux-gnu"
   },
   "tools": {
-    "frontend": "cf62b5accaeeffebe82ba82ac9cc1b69c23ff9ba9d2f0297dc5109affc700daa",
+    "frontend": "9f6b9fbdd8565f9c2b71c829b43505a59e62491fe765654c09b56179d68f856f",
     "lean": "bf8d54e4714cc4b03d3f6bb34c83b7202b87e49c8bfcbff6895c085bb90ceb38",
     "leanchecker": "12c38901cdbfab178f1bf6145dd30012e9a3b2c11ca695292a5884fa3cbaddb6",
     "nanoda_bin": "cbf13950fc4a48f635a0beceeb5ed32dd82568b870cfd081b6391c1f2cf02ba5"

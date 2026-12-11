@@ -37,7 +37,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
-| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested, Tested, Tested, Tested, Tested, Tested |
+| [Performance is measured outside proof claims](#compiler-ir.performance) | Tested, Tested, Tested, Tested, Tested, Tested, Tested |
 | [Both modes start with the same accepted Core](#compiler-ir.source.acceptance) | Planned |
 | [A single typed IR has two phases](#compiler-ir.midir.phases) | Planned |
 | [The operator registry is closed](#compiler-ir.midir.registry) | Planned |
@@ -1696,12 +1696,16 @@ Claims:
 Measure checking and proof preparation, LLVM code generation and linking separately from native execution. Record runtime calls, allocation, copies, packing, retained and peak bytes, and compare the full lifecycle and prepared reuse scopes with equivalent C. Match algorithms, scalar representations, layouts, backend versions, thread counts and output contracts. Acceptance timing runs in CI with the reported CPU and operating system; an interval crossing its declared budget is inconclusive. LLVM use and BLAS use alone are no C-class performance claim. The baseline passes its per-operation call costs to later validated integer fast paths, floating instructions, alias and range promises, vectorization and inlining.
 
 - Example: A reused-buffer numerical call reports zero allocation separately from its measured overhead relative to the same plain-C call.
-- Not executed: Matched measurements of the MidIR and LLVM pipeline are pending.
+- Not executed: The allocation counter runs only for the reuse programs of the resources row. The GEMM and tree programs declare their allocation, packing and copy calls, and the checked module must make exactly those calls, but no counter observes them at run time.
 
 Claims:
 
-- `measurement`: [Planned](../specifications.md#planned)
-  - Issue: [#753](https://github.com/MGYamada/Vastitas/issues/753)
+- `measurement`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `RecordTests.test_every_committed_record_is_admissible` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `ReleaseIndexTests.test_every_claimed_row_is_measured_and_only_passing_rows_are_complete` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `ReleaseIndexTests.test_a_row_that_does_not_pass_on_both_hosts_leaves_its_cell_open` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+  - Note: CI run 48826239915 timed every workload of the seven performance rows at one commit: on Linux x86-64 (AMD EPYC 7763) and, in its second attempt, on macOS arm64 (Apple M1 virtual machine). Each committed record is admissible, and each row has a verdict over both hosts. The functions, scalar-indexed, category and edition-verification rows pass. The numerical, tensor and resources rows are inconclusive on macOS (#1034). A release cell is complete only when its row passes on both hosts, and every other measured cell names the issue that owns its gap. This claim covers the measurement of every row, not that every row meets its budget.
 - `records`: [Tested](../specifications.md#tested)
   - Evidence:
     - `RecordTests.test_a_timed_record_recomputes_from_its_raw_pairs` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)

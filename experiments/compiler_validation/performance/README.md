@@ -70,6 +70,10 @@ equivalent C. It judges the timings against the declared budgets of
   host with the pinned LLVM and Clang and its workload sources match the tree.
   Every ratio, interval and verdict must recompute from its raw pairs or rounds
   under the current table. `results/HOST/WORKLOAD.json` holds the records.
+- `records.py` also checks the performance cells of the
+  [release index](../../../docs/release/v0.1.0.toml). Every claimed row needs a
+  committed record on both hosts. A cell is complete only when its row passes,
+  and every other claimed cell names the issue that owns its gap.
 
 | Workload | Rows | Library | Bulk pass |
 | --- | --- | --- | --- |

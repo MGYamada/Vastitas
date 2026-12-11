@@ -7,11 +7,14 @@ current budget table. `results/HOST/WORKLOAD.json` holds the records.
 """
 import json
 from pathlib import Path
+import re
+import tomllib
 
 import harness
 import verdict
 
 RESULTS = harness.HERE / "results"
+INDEX = harness.ROOT / "docs/release/v0.1.0.toml"
 KEYS = {"schema", "release", "workload", "rows", "smoke", "route", "host", "threads", "target", "clang",
         "c_flags", "system_sdk", "hash_algorithm", "sources", "tools", "artifacts", "phases", "counters", "samples"}
 JUDGED = ("median_ratio", "interval", "c_median_seconds", "c_median_pass_seconds", "budget", "verdict")
@@ -167,6 +170,33 @@ def row_verdicts(records, budgets, root=harness.ROOT):
         for row in record["rows"]:
             hosts.setdefault(row, {}).setdefault(host, []).extend(judged)
     return {row: verdict.row_verdict(by_host, budgets) for row, by_host in sorted(hosts.items())}
+
+
+def release_cells(index, verdicts):
+    """The problems of the release index's performance cells against the row verdicts.
+
+    Every claimed row needs a committed record on each declared host. A cell is
+    complete only when its row passes; any other claimed cell names the issue
+    that owns its gap."""
+    problems = []
+    for row in index["row"]:
+        name, cell = row["id"], row["dimension"]["performance"]
+        judged = verdicts.get(name, "unmeasured")
+        if cell["state"] == "not-claimed":
+            if name in verdicts:
+                problems.append(f"{name}: a measured row is not claimed")
+        elif judged == "unmeasured":
+            problems.append(f"{name}: no committed record on every declared host")
+        elif cell["state"] == "complete":
+            if judged != "pass":
+                problems.append(f"{name}: complete while the row is {judged}")
+        elif not re.search(r"/issues/[0-9]+", cell["note"]):
+            problems.append(f"{name}: the {judged} row names no issue for its gap")
+    return problems
+
+
+def release_index(path=INDEX):
+    return tomllib.loads(Path(path).read_text())
 
 
 def allocation_verdict(counted, load, declared):

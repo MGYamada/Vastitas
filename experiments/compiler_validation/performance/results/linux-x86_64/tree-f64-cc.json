@@ -30,8 +30,8 @@
   "clang": "clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)",
   "counters": {
     "peak_rss_bytes": {
-      "llvm": 50622464,
-      "plain_c": 50442240
+      "llvm": 50581504,
+      "plain_c": 50343936
     },
     "result_counter": "exit_status",
     "runtime_call_sites": {
@@ -56,7 +56,7 @@
   },
   "hash_algorithm": "sha256",
   "host": {
-    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
     "key": "linux-x86_64",
     "machine": "x86_64",
     "release": "7.0.0-1020-azure",
@@ -65,75 +65,75 @@
   "phases": {
     "build_llvm_1": {
       "exit_code": 0,
-      "max_child_rss_bytes": 84250624,
+      "max_child_rss_bytes": 84869120,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.073054,
-      "user_seconds": 0.473705,
-      "wall_seconds": 0.5602647389998765
+      "system_seconds": 0.058787,
+      "user_seconds": 0.17412899999999998,
+      "wall_seconds": 0.24214910999990025
     },
     "build_llvm_9": {
       "exit_code": 0,
-      "max_child_rss_bytes": 90365952,
+      "max_child_rss_bytes": 90644480,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.055944999999999995,
-      "user_seconds": 0.5992999999999999,
-      "wall_seconds": 0.6607445839999855
+      "system_seconds": 0.061189999999999994,
+      "user_seconds": 0.27810199999999996,
+      "wall_seconds": 0.360242174999712
     },
     "build_plain_c_1": {
       "exit_code": 0,
-      "max_child_rss_bytes": 59580416,
+      "max_child_rss_bytes": 59404288,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.031799,
-      "user_seconds": 0.047081,
-      "wall_seconds": 0.07914061700012098
+      "system_seconds": 0.026917,
+      "user_seconds": 0.045211,
+      "wall_seconds": 0.07237751599996045
     },
     "build_plain_c_9": {
       "exit_code": 0,
-      "max_child_rss_bytes": 59682816,
+      "max_child_rss_bytes": 59584512,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.029216,
-      "user_seconds": 0.050075999999999996,
-      "wall_seconds": 0.07955580799989548
+      "system_seconds": 0.021956999999999997,
+      "user_seconds": 0.051082999999999996,
+      "wall_seconds": 0.07327538500021546
     },
     "check": {
       "exit_code": 0,
-      "max_child_rss_bytes": 84963328,
+      "max_child_rss_bytes": 84197376,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.017019,
-      "user_seconds": 0.119666,
-      "wall_seconds": 0.14748596000004
+      "system_seconds": 0.010886999999999999,
+      "user_seconds": 0.12842299999999998,
+      "wall_seconds": 0.1482794090002244
     },
     "check_and_emission": {
       "exit_code": 0,
-      "max_child_rss_bytes": 89296896,
+      "max_child_rss_bytes": 88702976,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.017211,
-      "user_seconds": 0.146899,
-      "wall_seconds": 0.1789224449998983
+      "system_seconds": 0.012986,
+      "user_seconds": 0.157436,
+      "wall_seconds": 0.17912834299977476
     },
     "execute_llvm": {
       "exit_code": 0,
-      "max_child_rss_bytes": 50622464,
+      "max_child_rss_bytes": 50581504,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.029960999999999998,
-      "user_seconds": 0.29362499999999997,
-      "wall_seconds": 0.3238794339999913
+      "system_seconds": 0.024977,
+      "user_seconds": 0.266758,
+      "wall_seconds": 0.29198331699990376
     },
     "execute_plain_c": {
       "exit_code": 0,
-      "max_child_rss_bytes": 50442240,
+      "max_child_rss_bytes": 50343936,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.024954999999999998,
-      "user_seconds": 0.297467,
-      "wall_seconds": 0.32267834699996456
+      "system_seconds": 0.02394,
+      "user_seconds": 0.274316,
+      "wall_seconds": 0.29850384000019403
     },
     "llvm_object": {
       "exit_code": 0,
-      "max_child_rss_bytes": 28413952,
+      "max_child_rss_bytes": 28258304,
       "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
-      "system_seconds": 0.004014,
-      "user_seconds": 0.018066,
-      "wall_seconds": 0.022290527999984988
+      "system_seconds": 0.005972,
+      "user_seconds": 0.015926,
+      "wall_seconds": 0.022103716999936296
     }
   },
   "release": "0.1.0",
@@ -145,12 +145,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62187101,
-          "9": 320951826
+          "1": 57521115,
+          "9": 292663270
         },
         "plain_c": {
-          "1": 59376857,
-          "9": 318376116
+          "1": 56508000,
+          "9": 298325045
         }
       },
       "order": [
@@ -175,12 +175,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62470729,
-          "9": 320428446
+          "1": 56351216,
+          "9": 291966917
         },
         "plain_c": {
-          "1": 60319694,
-          "9": 317979162
+          "1": 57048391,
+          "9": 292830773
         }
       },
       "order": [
@@ -205,12 +205,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62566009,
-          "9": 321423690
+          "1": 56808953,
+          "9": 291746555
         },
         "plain_c": {
-          "1": 60167000,
-          "9": 318217423
+          "1": 56867282,
+          "9": 293125855
         }
       },
       "order": [
@@ -235,12 +235,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 63105963,
-          "9": 320680707
+          "1": 56669531,
+          "9": 291170437
         },
         "plain_c": {
-          "1": 59725250,
-          "9": 319800742
+          "1": 56723513,
+          "9": 292710678
         }
       },
       "order": [
@@ -265,12 +265,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62086864,
-          "9": 321156457
+          "1": 56201195,
+          "9": 293807050
         },
         "plain_c": {
-          "1": 60098137,
-          "9": 319446462
+          "1": 57231504,
+          "9": 297938722
         }
       },
       "order": [
@@ -295,12 +295,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62408988,
-          "9": 322535496
+          "1": 56745534,
+          "9": 291855489
         },
         "plain_c": {
-          "1": 59935198,
-          "9": 318448848
+          "1": 56720116,
+          "9": 295316264
         }
       },
       "order": [
@@ -325,12 +325,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 61737520,
-          "9": 320836257
+          "1": 55799434,
+          "9": 290265624
         },
         "plain_c": {
-          "1": 59517503,
-          "9": 319013164
+          "1": 56050183,
+          "9": 297348147
         }
       },
       "order": [
@@ -355,12 +355,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62573930,
-          "9": 321297906
+          "1": 56083856,
+          "9": 294310061
         },
         "plain_c": {
-          "1": 59433029,
-          "9": 319074794
+          "1": 56685151,
+          "9": 294521317
         }
       },
       "order": [
@@ -385,12 +385,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62404792,
-          "9": 321737833
+          "1": 55630688,
+          "9": 291310268
         },
         "plain_c": {
-          "1": 59040602,
-          "9": 319136365
+          "1": 56357218,
+          "9": 293635412
         }
       },
       "order": [
@@ -415,12 +415,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62243615,
-          "9": 321049780
+          "1": 56552206,
+          "9": 294222994
         },
         "plain_c": {
-          "1": 59469373,
-          "9": 319778150
+          "1": 56667381,
+          "9": 292429519
         }
       },
       "order": [
@@ -445,12 +445,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 61869274,
-          "9": 321342381
+          "1": 56130236,
+          "9": 297044199
         },
         "plain_c": {
-          "1": 59082303,
-          "9": 319551676
+          "1": 56854902,
+          "9": 298147092
         }
       },
       "order": [
@@ -475,12 +475,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62775918,
-          "9": 321320779
+          "1": 57658354,
+          "9": 293796114
         },
         "plain_c": {
-          "1": 59591282,
-          "9": 318827972
+          "1": 57251754,
+          "9": 295741984
         }
       },
       "order": [
@@ -505,12 +505,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 64057384,
-          "9": 323068351
+          "1": 56413737,
+          "9": 292638159
         },
         "plain_c": {
-          "1": 59449183,
-          "9": 320485951
+          "1": 57144924,
+          "9": 296164725
         }
       },
       "order": [
@@ -535,12 +535,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62612878,
-          "9": 322048390
+          "1": 56867365,
+          "9": 292618052
         },
         "plain_c": {
-          "1": 60918675,
-          "9": 321448167
+          "1": 57338226,
+          "9": 297844627
         }
       },
       "order": [
@@ -565,12 +565,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62646067,
-          "9": 323006320
+          "1": 56393489,
+          "9": 295245606
         },
         "plain_c": {
-          "1": 61010020,
-          "9": 319984683
+          "1": 57053753,
+          "9": 295837833
         }
       },
       "order": [
@@ -595,12 +595,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 64222350,
-          "9": 321822700
+          "1": 56423515,
+          "9": 293637278
         },
         "plain_c": {
-          "1": 60245428,
-          "9": 321032224
+          "1": 56946513,
+          "9": 294559964
         }
       },
       "order": [
@@ -625,12 +625,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62068952,
-          "9": 321057995
+          "1": 56147239,
+          "9": 290064387
         },
         "plain_c": {
-          "1": 59978546,
-          "9": 318753995
+          "1": 56113645,
+          "9": 292946987
         }
       },
       "order": [
@@ -655,12 +655,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62155219,
-          "9": 321946161
+          "1": 56040122,
+          "9": 293515995
         },
         "plain_c": {
-          "1": 59480554,
-          "9": 319236905
+          "1": 56733986,
+          "9": 295326827
         }
       },
       "order": [
@@ -685,12 +685,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 63089845,
-          "9": 321182849
+          "1": 55777031,
+          "9": 291490365
         },
         "plain_c": {
-          "1": 59487534,
-          "9": 318022638
+          "1": 56304667,
+          "9": 291533717
         }
       },
       "order": [
@@ -715,12 +715,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62990118,
-          "9": 321685799
+          "1": 56049360,
+          "9": 289601923
         },
         "plain_c": {
-          "1": 59415798,
-          "9": 318460714
+          "1": 55891455,
+          "9": 293456685
         }
       },
       "order": [
@@ -745,12 +745,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 63696848,
-          "9": 323082554
+          "1": 56381592,
+          "9": 292019656
         },
         "plain_c": {
-          "1": 60053987,
-          "9": 319224807
+          "1": 56636802,
+          "9": 294285628
         }
       },
       "order": [
@@ -775,12 +775,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 63445698,
-          "9": 322323117
+          "1": 57155642,
+          "9": 293909896
         },
         "plain_c": {
-          "1": 59861234,
-          "9": 319191809
+          "1": 56752699,
+          "9": 295541729
         }
       },
       "order": [
@@ -805,12 +805,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62847298,
-          "9": 321882588
+          "1": 56111770,
+          "9": 294387379
         },
         "plain_c": {
-          "1": 60410522,
-          "9": 342971761
+          "1": 56289172,
+          "9": 295615417
         }
       },
       "order": [
@@ -835,12 +835,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 65117538,
-          "9": 327466765
+          "1": 56713264,
+          "9": 296074105
         },
         "plain_c": {
-          "1": 62546404,
-          "9": 533054109
+          "1": 56333975,
+          "9": 295658066
         }
       },
       "order": [
@@ -865,12 +865,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 65320617,
-          "9": 334577969
+          "1": 55438369,
+          "9": 292535585
         },
         "plain_c": {
-          "1": 62101921,
-          "9": 326231969
+          "1": 56066214,
+          "9": 296274870
         }
       },
       "order": [
@@ -895,12 +895,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 66456314,
-          "9": 330060866
+          "1": 57431728,
+          "9": 306449927
         },
         "plain_c": {
-          "1": 62609264,
-          "9": 327465865
+          "1": 56413665,
+          "9": 296355631
         }
       },
       "order": [
@@ -925,12 +925,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 64503792,
-          "9": 325886634
+          "1": 56099646,
+          "9": 292295796
         },
         "plain_c": {
-          "1": 59976770,
-          "9": 321019552
+          "1": 56521265,
+          "9": 293598123
         }
       },
       "order": [
@@ -955,12 +955,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 63538321,
-          "9": 322116016
+          "1": 56322304,
+          "9": 293306717
         },
         "plain_c": {
-          "1": 60188682,
-          "9": 319379930
+          "1": 57292088,
+          "9": 292155754
         }
       },
       "order": [
@@ -985,12 +985,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62698675,
-          "9": 324055208
+          "1": 55904972,
+          "9": 290793666
         },
         "plain_c": {
-          "1": 60825089,
-          "9": 322592316
+          "1": 56385191,
+          "9": 293721854
         }
       },
       "order": [
@@ -1015,12 +1015,12 @@
     {
       "elapsed_ns": {
         "llvm": {
-          "1": 62822238,
-          "9": 323921703
+          "1": 56328265,
+          "9": 290879236
         },
         "plain_c": {
-          "1": 62690985,
-          "9": 349622949
+          "1": 56695501,
+          "9": 292677831
         }
       },
       "order": [
@@ -1046,22 +1046,22 @@
   "samples": [
     {
       "budget": 1.1,
-      "c_median_pass_seconds": 0.059977658,
-      "c_median_seconds": 0.059977658,
+      "c_median_pass_seconds": 0.056690326,
+      "c_median_seconds": 0.056690326,
       "calls": 1,
       "counter": 0,
       "inputs": 157286400,
       "interval": [
-        1.0407222848349376,
-        1.0561283622934061
+        0.9900106418599897,
+        0.9984709107984024
       ],
-      "median_ratio": 1.0472499698423285,
+      "median_ratio": 0.9930315924962068,
       "passes": 1,
       "raw_pairs": [
         {
           "elapsed_ns": {
-            "llvm": 62187101,
-            "plain_c": 59376857
+            "llvm": 57521115,
+            "plain_c": 56508000
           },
           "order": [
             "llvm",
@@ -1070,8 +1070,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62470729,
-            "plain_c": 60319694
+            "llvm": 56351216,
+            "plain_c": 57048391
           },
           "order": [
             "plain_c",
@@ -1080,8 +1080,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62566009,
-            "plain_c": 60167000
+            "llvm": 56808953,
+            "plain_c": 56867282
           },
           "order": [
             "llvm",
@@ -1090,8 +1090,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 63105963,
-            "plain_c": 59725250
+            "llvm": 56669531,
+            "plain_c": 56723513
           },
           "order": [
             "plain_c",
@@ -1100,8 +1100,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62086864,
-            "plain_c": 60098137
+            "llvm": 56201195,
+            "plain_c": 57231504
           },
           "order": [
             "llvm",
@@ -1110,8 +1110,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62408988,
-            "plain_c": 59935198
+            "llvm": 56745534,
+            "plain_c": 56720116
           },
           "order": [
             "plain_c",
@@ -1120,8 +1120,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 61737520,
-            "plain_c": 59517503
+            "llvm": 55799434,
+            "plain_c": 56050183
           },
           "order": [
             "llvm",
@@ -1130,8 +1130,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62573930,
-            "plain_c": 59433029
+            "llvm": 56083856,
+            "plain_c": 56685151
           },
           "order": [
             "plain_c",
@@ -1140,8 +1140,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62404792,
-            "plain_c": 59040602
+            "llvm": 55630688,
+            "plain_c": 56357218
           },
           "order": [
             "llvm",
@@ -1150,8 +1150,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62243615,
-            "plain_c": 59469373
+            "llvm": 56552206,
+            "plain_c": 56667381
           },
           "order": [
             "plain_c",
@@ -1160,8 +1160,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 61869274,
-            "plain_c": 59082303
+            "llvm": 56130236,
+            "plain_c": 56854902
           },
           "order": [
             "llvm",
@@ -1170,8 +1170,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62775918,
-            "plain_c": 59591282
+            "llvm": 57658354,
+            "plain_c": 57251754
           },
           "order": [
             "plain_c",
@@ -1180,8 +1180,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 64057384,
-            "plain_c": 59449183
+            "llvm": 56413737,
+            "plain_c": 57144924
           },
           "order": [
             "llvm",
@@ -1190,8 +1190,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62612878,
-            "plain_c": 60918675
+            "llvm": 56867365,
+            "plain_c": 57338226
           },
           "order": [
             "plain_c",
@@ -1200,8 +1200,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62646067,
-            "plain_c": 61010020
+            "llvm": 56393489,
+            "plain_c": 57053753
           },
           "order": [
             "llvm",
@@ -1210,8 +1210,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 64222350,
-            "plain_c": 60245428
+            "llvm": 56423515,
+            "plain_c": 56946513
           },
           "order": [
             "plain_c",
@@ -1220,8 +1220,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62068952,
-            "plain_c": 59978546
+            "llvm": 56147239,
+            "plain_c": 56113645
           },
           "order": [
             "llvm",
@@ -1230,8 +1230,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62155219,
-            "plain_c": 59480554
+            "llvm": 56040122,
+            "plain_c": 56733986
           },
           "order": [
             "plain_c",
@@ -1240,8 +1240,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 63089845,
-            "plain_c": 59487534
+            "llvm": 55777031,
+            "plain_c": 56304667
           },
           "order": [
             "llvm",
@@ -1250,8 +1250,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62990118,
-            "plain_c": 59415798
+            "llvm": 56049360,
+            "plain_c": 55891455
           },
           "order": [
             "plain_c",
@@ -1260,8 +1260,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 63696848,
-            "plain_c": 60053987
+            "llvm": 56381592,
+            "plain_c": 56636802
           },
           "order": [
             "llvm",
@@ -1270,8 +1270,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 63445698,
-            "plain_c": 59861234
+            "llvm": 57155642,
+            "plain_c": 56752699
           },
           "order": [
             "plain_c",
@@ -1280,8 +1280,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62847298,
-            "plain_c": 60410522
+            "llvm": 56111770,
+            "plain_c": 56289172
           },
           "order": [
             "llvm",
@@ -1290,8 +1290,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 65117538,
-            "plain_c": 62546404
+            "llvm": 56713264,
+            "plain_c": 56333975
           },
           "order": [
             "plain_c",
@@ -1300,8 +1300,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 65320617,
-            "plain_c": 62101921
+            "llvm": 55438369,
+            "plain_c": 56066214
           },
           "order": [
             "llvm",
@@ -1310,8 +1310,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 66456314,
-            "plain_c": 62609264
+            "llvm": 57431728,
+            "plain_c": 56413665
           },
           "order": [
             "plain_c",
@@ -1320,8 +1320,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 64503792,
-            "plain_c": 59976770
+            "llvm": 56099646,
+            "plain_c": 56521265
           },
           "order": [
             "llvm",
@@ -1330,8 +1330,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 63538321,
-            "plain_c": 60188682
+            "llvm": 56322304,
+            "plain_c": 57292088
           },
           "order": [
             "plain_c",
@@ -1340,8 +1340,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62698675,
-            "plain_c": 60825089
+            "llvm": 55904972,
+            "plain_c": 56385191
           },
           "order": [
             "llvm",
@@ -1350,8 +1350,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 62822238,
-            "plain_c": 62690985
+            "llvm": 56328265,
+            "plain_c": 56695501
           },
           "order": [
             "plain_c",
@@ -1364,22 +1364,22 @@
     },
     {
       "budget": 1.1,
-      "c_median_pass_seconds": 0.032462382250000005,
-      "c_median_seconds": 0.25969905800000004,
+      "c_median_pass_seconds": 0.02977039975,
+      "c_median_seconds": 0.238163198,
       "calls": 8,
       "counter": 0,
       "inputs": 157286400,
       "interval": [
-        0.9963201423071104,
-        0.9990098604011209
+        0.9896856685812592,
+        0.9973588155090575
       ],
-      "median_ratio": 0.9982712870036468,
+      "median_ratio": 0.9938182075985784,
       "passes": 8,
       "raw_pairs": [
         {
           "elapsed_ns": {
-            "llvm": 258764725,
-            "plain_c": 258999259
+            "llvm": 235142155,
+            "plain_c": 241817045
           },
           "order": [
             "llvm",
@@ -1388,8 +1388,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 257957717,
-            "plain_c": 257659468
+            "llvm": 235615701,
+            "plain_c": 235782382
           },
           "order": [
             "plain_c",
@@ -1398,8 +1398,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258857681,
-            "plain_c": 258050423
+            "llvm": 234937602,
+            "plain_c": 236258573
           },
           "order": [
             "llvm",
@@ -1408,8 +1408,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 257574744,
-            "plain_c": 260075492
+            "llvm": 234500906,
+            "plain_c": 235987165
           },
           "order": [
             "plain_c",
@@ -1418,8 +1418,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259069593,
-            "plain_c": 259348325
+            "llvm": 237605855,
+            "plain_c": 240707218
           },
           "order": [
             "llvm",
@@ -1428,8 +1428,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 260126508,
-            "plain_c": 258513650
+            "llvm": 235109955,
+            "plain_c": 238596148
           },
           "order": [
             "plain_c",
@@ -1438,8 +1438,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259098737,
-            "plain_c": 259495661
+            "llvm": 234466190,
+            "plain_c": 241297964
           },
           "order": [
             "llvm",
@@ -1448,8 +1448,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258723976,
-            "plain_c": 259641765
+            "llvm": 238226205,
+            "plain_c": 237836166
           },
           "order": [
             "plain_c",
@@ -1458,8 +1458,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259333041,
-            "plain_c": 260095763
+            "llvm": 235679580,
+            "plain_c": 237278194
           },
           "order": [
             "llvm",
@@ -1468,8 +1468,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258806165,
-            "plain_c": 260308777
+            "llvm": 237670788,
+            "plain_c": 235762138
           },
           "order": [
             "plain_c",
@@ -1478,8 +1478,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259473107,
-            "plain_c": 260469373
+            "llvm": 240913963,
+            "plain_c": 241292190
           },
           "order": [
             "llvm",
@@ -1488,8 +1488,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258544861,
-            "plain_c": 259236690
+            "llvm": 236137760,
+            "plain_c": 238490230
           },
           "order": [
             "plain_c",
@@ -1498,8 +1498,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259010967,
-            "plain_c": 261036768
+            "llvm": 236224422,
+            "plain_c": 239019801
           },
           "order": [
             "llvm",
@@ -1508,8 +1508,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259435512,
-            "plain_c": 260529492
+            "llvm": 235750687,
+            "plain_c": 240506401
           },
           "order": [
             "plain_c",
@@ -1518,8 +1518,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 260360253,
-            "plain_c": 258974663
+            "llvm": 238852117,
+            "plain_c": 238784080
           },
           "order": [
             "llvm",
@@ -1528,8 +1528,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 257600350,
-            "plain_c": 260786796
+            "llvm": 237213763,
+            "plain_c": 237613451
           },
           "order": [
             "plain_c",
@@ -1538,8 +1538,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258989043,
-            "plain_c": 258775449
+            "llvm": 233917148,
+            "plain_c": 236833342
           },
           "order": [
             "llvm",
@@ -1548,8 +1548,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259790942,
-            "plain_c": 259756351
+            "llvm": 237475873,
+            "plain_c": 238592841
           },
           "order": [
             "plain_c",
@@ -1558,8 +1558,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258093004,
-            "plain_c": 258535104
+            "llvm": 235713334,
+            "plain_c": 235229050
           },
           "order": [
             "llvm",
@@ -1568,8 +1568,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258695681,
-            "plain_c": 259044916
+            "llvm": 233552563,
+            "plain_c": 237565230
           },
           "order": [
             "plain_c",
@@ -1578,8 +1578,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259385706,
-            "plain_c": 259170820
+            "llvm": 235638064,
+            "plain_c": 237648826
           },
           "order": [
             "llvm",
@@ -1588,8 +1588,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258877419,
-            "plain_c": 259330575
+            "llvm": 236754254,
+            "plain_c": 238789030
           },
           "order": [
             "plain_c",
@@ -1598,8 +1598,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 259035290,
-            "plain_c": 282561239
+            "llvm": 238275609,
+            "plain_c": 239326245
           },
           "order": [
             "llvm",
@@ -1608,8 +1608,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 262349227,
-            "plain_c": 470507705
+            "llvm": 239360841,
+            "plain_c": 239324091
           },
           "order": [
             "plain_c",
@@ -1618,8 +1618,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 269257352,
-            "plain_c": 264130048
+            "llvm": 237097216,
+            "plain_c": 240208656
           },
           "order": [
             "llvm",
@@ -1628,8 +1628,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 263604552,
-            "plain_c": 264856601
+            "llvm": 249018199,
+            "plain_c": 239941966
           },
           "order": [
             "plain_c",
@@ -1638,8 +1638,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 261382842,
-            "plain_c": 261042782
+            "llvm": 236196150,
+            "plain_c": 237076858
           },
           "order": [
             "llvm",
@@ -1648,8 +1648,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 258577695,
-            "plain_c": 259191248
+            "llvm": 236984413,
+            "plain_c": 234863666
           },
           "order": [
             "plain_c",
@@ -1658,8 +1658,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 261356533,
-            "plain_c": 261767227
+            "llvm": 234888694,
+            "plain_c": 237336663
           },
           "order": [
             "llvm",
@@ -1668,8 +1668,8 @@
         },
         {
           "elapsed_ns": {
-            "llvm": 261099465,
-            "plain_c": 286931964
+            "llvm": 234550971,
+            "plain_c": 235982330
           },
           "order": [
             "plain_c",
@@ -1689,7 +1689,7 @@
     "experiments/compiler_validation/llvm/measure.py": "322cf50f714076c72ed3a875ac3f3cd110b4426de78a685d4d83859d316078ef",
     "experiments/compiler_validation/llvm/run.py": "b1689c67d0daf872f818dd674f7fbf1aa9bbac389dde93d27b63d65c22699374",
     "experiments/compiler_validation/performance/StorageTree.c": "f7298209d7557ada15f0d9bc96dfbd3519d1b05781950a3dc8a664a1a2c3e8bb",
-    "experiments/compiler_validation/performance/harness.py": "bcbd3bc4e31f3b84a7675416fdc92ab1d0dc2e64f3da2a0df73837e364c864f4",
+    "experiments/compiler_validation/performance/harness.py": "ddd264c8939998159b4f4b435fd301254294251e9ca633c8812f56bc15b90b78",
     "experiments/compiler_validation/performance/storage_tree.py": "1799de5697215259b7385c43adb3b4c3a1a9dbc6377c4c2392a20731e1d7a4a5",
     "experiments/compiler_validation/performance/verdict.py": "dbbb00acc4069c3f37c527cbf728cfea5ea02a4e18c8058cff6c190303ecd6b0",
     "experiments/contraction_trees/cases.py": "3a112765a79ff4247358e22ff1308837809dd49bceb9b89a1d8bfddd76d7d06b"
@@ -1704,7 +1704,7 @@
   "threads": 1,
   "tools": {
     "clang": "c336d48383874cffaab0dc4c5c359456d871f21380b746520dde5c7f4c125a67",
-    "frontend": "cf62b5accaeeffebe82ba82ac9cc1b69c23ff9ba9d2f0297dc5109affc700daa",
+    "frontend": "9f6b9fbdd8565f9c2b71c829b43505a59e62491fe765654c09b56179d68f856f",
     "llvm_adapter": "c251a0d798e26f0a585849e50a4a4f75fb82c4f8036fac611f0d98e8d2594f84",
     "openblas/cblas.h": "3955158bd0971b1ce0b5a9324c301bdcf4ddeb18baf2e0ca5e1dbe1387c2d28f",
     "openblas/libopenblas.a": "c635e56d9ac11df8677a42963215d27f254d0d286bb8db3a4af2c23bcc71f466"

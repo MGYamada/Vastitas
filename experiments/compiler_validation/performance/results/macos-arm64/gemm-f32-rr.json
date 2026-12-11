@@ -1,0 +1,1711 @@
+{
+  "artifacts": {
+    "checked.ll": {
+      "bytes": 7694,
+      "sha256": "be0aa7289504c00f35e5320e18e0124cb387aa083d830689a0fa61f4ff6c1555"
+    },
+    "llvm-1": {
+      "bytes": 360888,
+      "sha256": "1a288fa59e25721db9be4c0be22dd0343cf5af3d8a497c6c3ef323f317bdd880"
+    },
+    "llvm-9": {
+      "bytes": 377416,
+      "sha256": "128dce31f8cd9ba47a8bfcce79a1a32fbde377f654c0a063507148ccff8629ae"
+    },
+    "plain_c-1": {
+      "bytes": 98104,
+      "sha256": "1b774b61d1aa7aa31c82b1016331788822736a2643a3e4d4282a0cfe77ea5b45"
+    },
+    "plain_c-9": {
+      "bytes": 98104,
+      "sha256": "0b9e3e28dec2cdf5bfc7f3a2e5ecbd4b9ae2d59d5fe8b2c90befa80b2a737804"
+    }
+  },
+  "c_flags": [
+    "-std=c11",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math"
+  ],
+  "clang": "clang version 23.1.4 (https://github.com/llvm/llvm-project 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)",
+  "counters": {
+    "peak_rss_bytes": {
+      "llvm": 7094272,
+      "plain_c": 7045120
+    },
+    "result_counter": "exit_status",
+    "runtime_call_sites": {
+      "vq_storage_allocate": 3,
+      "vq_storage_drop": 3,
+      "vq_storage_expect": 1,
+      "vq_storage_fill": 3,
+      "vq_storage_gemm": 9,
+      "vq_storage_new": 1,
+      "vq_storage_store": 4,
+      "vstorage_delete": 2
+    },
+    "storage": {
+      "allocated_bytes": 4849664,
+      "allocations": 3,
+      "copied_bytes": 0,
+      "packed_bytes_per_call": 0,
+      "source": "the checked module: three allocations and no copy or pack operation; packing inside OpenBLAS is not counted"
+    }
+  },
+  "hash_algorithm": "sha256",
+  "host": {
+    "cpu": "Apple M1 (Virtual)",
+    "key": "macos-arm64",
+    "machine": "arm64",
+    "release": "25.6.0",
+    "system": "Darwin"
+  },
+  "phases": {
+    "build_llvm_1": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 57524224,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.087088,
+      "user_seconds": 0.491896,
+      "wall_seconds": 0.6089611249999507
+    },
+    "build_llvm_9": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 57573376,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.049316,
+      "user_seconds": 0.376034,
+      "wall_seconds": 0.4918135830000665
+    },
+    "build_plain_c_1": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 49954816,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.055083,
+      "user_seconds": 0.163042,
+      "wall_seconds": 0.17725124999992659
+    },
+    "build_plain_c_9": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 49692672,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.036632,
+      "user_seconds": 0.133386,
+      "wall_seconds": 0.13456166600008146
+    },
+    "check": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 45383680,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.017171,
+      "user_seconds": 0.073214,
+      "wall_seconds": 0.1560213749999093
+    },
+    "check_and_emission": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 46448640,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.008258999999999999,
+      "user_seconds": 0.041901,
+      "wall_seconds": 0.13013183299995035
+    },
+    "execute_llvm": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 7094272,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.004641,
+      "user_seconds": 0.069191,
+      "wall_seconds": 0.07545266600004652
+    },
+    "execute_plain_c": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 7045120,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.002234,
+      "user_seconds": 0.068656,
+      "wall_seconds": 0.07241854099993361
+    },
+    "llvm_object": {
+      "exit_code": 0,
+      "max_child_rss_bytes": 20201472,
+      "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS",
+      "system_seconds": 0.002774,
+      "user_seconds": 0.013033,
+      "wall_seconds": 0.019630999999890264
+    }
+  },
+  "release": "0.1.0",
+  "route": "build --llvm-preview with the pinned Clang and OpenBLAS; one process per run",
+  "rows": [
+    "numerical",
+    "tensor"
+  ],
+  "runs": [
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 25320500,
+          "9": 85682458
+        },
+        "plain_c": {
+          "1": 15621208,
+          "9": 68207958
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 30860458,
+          "9": 97221417
+        },
+        "plain_c": {
+          "1": 16260083,
+          "9": 76816750
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 23482333,
+          "9": 72122458
+        },
+        "plain_c": {
+          "1": 11232167,
+          "9": 77735500
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 33571625,
+          "9": 90728958
+        },
+        "plain_c": {
+          "1": 14281042,
+          "9": 82592125
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 25602958,
+          "9": 94225500
+        },
+        "plain_c": {
+          "1": 14040208,
+          "9": 91012584
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 16436750,
+          "9": 71636917
+        },
+        "plain_c": {
+          "1": 11914875,
+          "9": 85021041
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 15661959,
+          "9": 74094917
+        },
+        "plain_c": {
+          "1": 11956750,
+          "9": 112827167
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 19136250,
+          "9": 78144875
+        },
+        "plain_c": {
+          "1": 12350958,
+          "9": 70765959
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 19488417,
+          "9": 75959208
+        },
+        "plain_c": {
+          "1": 11532959,
+          "9": 68098833
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 20742458,
+          "9": 76902458
+        },
+        "plain_c": {
+          "1": 12621875,
+          "9": 89879583
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 18254917,
+          "9": 81415666
+        },
+        "plain_c": {
+          "1": 12363292,
+          "9": 70920000
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 17816334,
+          "9": 68952000
+        },
+        "plain_c": {
+          "1": 11195291,
+          "9": 64503875
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 17533792,
+          "9": 78244042
+        },
+        "plain_c": {
+          "1": 11751250,
+          "9": 81792792
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 17967375,
+          "9": 78898500
+        },
+        "plain_c": {
+          "1": 12870084,
+          "9": 86334083
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 19142084,
+          "9": 87363125
+        },
+        "plain_c": {
+          "1": 11414750,
+          "9": 76116291
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 18550083,
+          "9": 75168292
+        },
+        "plain_c": {
+          "1": 20181167,
+          "9": 76916208
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 23115042,
+          "9": 147286125
+        },
+        "plain_c": {
+          "1": 13333167,
+          "9": 83843333
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 19341708,
+          "9": 101936959
+        },
+        "plain_c": {
+          "1": 18451625,
+          "9": 81999042
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 23078792,
+          "9": 98134084
+        },
+        "plain_c": {
+          "1": 14189833,
+          "9": 68572625
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 18412834,
+          "9": 86278708
+        },
+        "plain_c": {
+          "1": 16004417,
+          "9": 67940875
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 23455833,
+          "9": 86433708
+        },
+        "plain_c": {
+          "1": 13405333,
+          "9": 76347625
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 16123625,
+          "9": 74903833
+        },
+        "plain_c": {
+          "1": 12525000,
+          "9": 69908916
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 16773333,
+          "9": 74958750
+        },
+        "plain_c": {
+          "1": 11327375,
+          "9": 63857833
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 17826041,
+          "9": 77104416
+        },
+        "plain_c": {
+          "1": 17095791,
+          "9": 72736375
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 16034209,
+          "9": 74667917
+        },
+        "plain_c": {
+          "1": 10604542,
+          "9": 63821958
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 19289916,
+          "9": 79812250
+        },
+        "plain_c": {
+          "1": 10159542,
+          "9": 73146834
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 17149625,
+          "9": 81867375
+        },
+        "plain_c": {
+          "1": 10891625,
+          "9": 60993500
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 16684584,
+          "9": 92388958
+        },
+        "plain_c": {
+          "1": 15168334,
+          "9": 63942375
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 16816083,
+          "9": 69133875
+        },
+        "plain_c": {
+          "1": 13118375,
+          "9": 68338917
+        }
+      },
+      "order": [
+        [
+          "llvm",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "plain_c",
+          9
+        ]
+      ]
+    },
+    {
+      "elapsed_ns": {
+        "llvm": {
+          "1": 15753125,
+          "9": 73115250
+        },
+        "plain_c": {
+          "1": 10452125,
+          "9": 59768250
+        }
+      },
+      "order": [
+        [
+          "plain_c",
+          9
+        ],
+        [
+          "plain_c",
+          1
+        ],
+        [
+          "llvm",
+          9
+        ],
+        [
+          "llvm",
+          1
+        ]
+      ]
+    }
+  ],
+  "samples": [
+    {
+      "budget": 1.1,
+      "c_median_pass_seconds": 0.0125734375,
+      "c_median_seconds": 0.0125734375,
+      "calls": 1,
+      "counter": 0,
+      "inputs": 251658240,
+      "interval": [
+        1.4301467850062994,
+        1.6349026451542514
+      ],
+      "median_ratio": 1.5306935419245282,
+      "passes": 1,
+      "raw_pairs": [
+        {
+          "elapsed_ns": {
+            "llvm": 25320500,
+            "plain_c": 15621208
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 30860458,
+            "plain_c": 16260083
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 23482333,
+            "plain_c": 11232167
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 33571625,
+            "plain_c": 14281042
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 25602958,
+            "plain_c": 14040208
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 16436750,
+            "plain_c": 11914875
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 15661959,
+            "plain_c": 11956750
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 19136250,
+            "plain_c": 12350958
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 19488417,
+            "plain_c": 11532959
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 20742458,
+            "plain_c": 12621875
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 18254917,
+            "plain_c": 12363292
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 17816334,
+            "plain_c": 11195291
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 17533792,
+            "plain_c": 11751250
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 17967375,
+            "plain_c": 12870084
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 19142084,
+            "plain_c": 11414750
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 18550083,
+            "plain_c": 20181167
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 23115042,
+            "plain_c": 13333167
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 19341708,
+            "plain_c": 18451625
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 23078792,
+            "plain_c": 14189833
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 18412834,
+            "plain_c": 16004417
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 23455833,
+            "plain_c": 13405333
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 16123625,
+            "plain_c": 12525000
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 16773333,
+            "plain_c": 11327375
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 17826041,
+            "plain_c": 17095791
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 16034209,
+            "plain_c": 10604542
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 19289916,
+            "plain_c": 10159542
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 17149625,
+            "plain_c": 10891625
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 16684584,
+            "plain_c": 15168334
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 16816083,
+            "plain_c": 13118375
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 15753125,
+            "plain_c": 10452125
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        }
+      ],
+      "scope": "process",
+      "verdict": "fail"
+    },
+    {
+      "budget": 1.1,
+      "c_median_pass_seconds": 0.0073107318125000004,
+      "c_median_seconds": 0.058485854500000004,
+      "calls": 8,
+      "counter": 0,
+      "inputs": 251658240,
+      "interval": [
+        0.9600523304544377,
+        1.0988128079413988
+      ],
+      "median_ratio": 1.017247323486147,
+      "passes": 8,
+      "raw_pairs": [
+        {
+          "elapsed_ns": {
+            "llvm": 60361958,
+            "plain_c": 52586750
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 66360959,
+            "plain_c": 60556667
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 48640125,
+            "plain_c": 66503333
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 57157333,
+            "plain_c": 68311083
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 68622542,
+            "plain_c": 76972376
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 55200167,
+            "plain_c": 73106166
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 58432958,
+            "plain_c": 100870417
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 59008625,
+            "plain_c": 58415001
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 56470791,
+            "plain_c": 56565874
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 56160000,
+            "plain_c": 77257708
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 63160749,
+            "plain_c": 58556708
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 51135666,
+            "plain_c": 53308584
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 60710250,
+            "plain_c": 70041542
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 60931125,
+            "plain_c": 73463999
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 68221041,
+            "plain_c": 64701541
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 56618209,
+            "plain_c": 56735041
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 124171083,
+            "plain_c": 70510166
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 82595251,
+            "plain_c": 63547417
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 75055292,
+            "plain_c": 54382792
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 67865874,
+            "plain_c": 51936458
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 62977875,
+            "plain_c": 62942292
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 58780208,
+            "plain_c": 57383916
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 58185417,
+            "plain_c": 52530458
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 59278375,
+            "plain_c": 55640584
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 58633708,
+            "plain_c": 53217416
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 60522334,
+            "plain_c": 62987292
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 64717750,
+            "plain_c": 50101875
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 75704374,
+            "plain_c": 48774041
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 52317792,
+            "plain_c": 55220542
+          },
+          "order": [
+            "llvm",
+            "plain_c"
+          ]
+        },
+        {
+          "elapsed_ns": {
+            "llvm": 57362125,
+            "plain_c": 49316125
+          },
+          "order": [
+            "plain_c",
+            "llvm"
+          ]
+        }
+      ],
+      "scope": "reuse",
+      "verdict": "pass"
+    }
+  ],
+  "schema": 1,
+  "smoke": false,
+  "sources": {
+    "config/performance-budgets.toml": "c08bd3263790ff94fa128afb1da5255936f1bd221b5a0de631c4830dc8529bf4",
+    "examples/packages/numerical/numerical/src/profiles/mod.vast": "04308fe0afeeeed766a7e046d36379ddb541b47ef353c1c87f4671853bbff532",
+    "experiments/compiler_validation/llvm/measure.py": "322cf50f714076c72ed3a875ac3f3cd110b4426de78a685d4d83859d316078ef",
+    "experiments/compiler_validation/llvm/run.py": "b1689c67d0daf872f818dd674f7fbf1aa9bbac389dde93d27b63d65c22699374",
+    "experiments/compiler_validation/performance/StorageGemm.c": "97cf96b64553cc3606d25d2d2938f2ac60d7380336ad08f9eb97011f47bbb28d",
+    "experiments/compiler_validation/performance/harness.py": "bcbd3bc4e31f3b84a7675416fdc92ab1d0dc2e64f3da2a0df73837e364c864f4",
+    "experiments/compiler_validation/performance/storage_gemm.py": "cefd0471a79e19e9ff7a7989929e10a1b11c865b7cbfa29c011ef3fa47987c50",
+    "experiments/compiler_validation/performance/verdict.py": "dbbb00acc4069c3f37c527cbf728cfea5ea02a4e18c8058cff6c190303ecd6b0"
+  },
+  "system_sdk": "26.5",
+  "target": {
+    "codegen": "LLVMCodeGenLevelDefault",
+    "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+    "llvm": "23.1.4",
+    "triple": "arm64-apple-darwin25.6.0"
+  },
+  "threads": 1,
+  "tools": {
+    "clang": "2f6a5494a1199c5518dadeb58713d4994bcead1769f10d9270ed61d1e2fdc0ec",
+    "frontend": "d96eccb5b4038e92be1fb6f71bec280b2245d08a03474eaec9c3969816eb3303",
+    "llvm_adapter": "4fda9db40205fbb7253a3f7ab7e66f63f341150ff33a04b677e07338848fe7d2",
+    "openblas/cblas.h": "3955158bd0971b1ce0b5a9324c301bdcf4ddeb18baf2e0ca5e1dbe1387c2d28f",
+    "openblas/libopenblas.a": "75895eff66d9bb940e4167155e1520c16e4a0be4c6160ee03f71870d4d959722"
+  },
+  "workload": "gemm-f32-rr"
+}

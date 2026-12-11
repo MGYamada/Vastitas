@@ -37,7 +37,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
 | [Lean EmitLLVM is a comparison target](#compiler-ir.lean-comparison) | Planned |
 | [Release evidence has separate dimensions](#compiler-ir.release-evidence) | Planned |
-| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested, Tested, Tested |
+| [Performance is measured outside proof claims](#compiler-ir.performance) | Planned, Tested, Tested, Tested, Tested |
 | [Both modes start with the same accepted Core](#compiler-ir.source.acceptance) | Planned |
 | [A single typed IR has two phases](#compiler-ir.midir.phases) | Planned |
 | [The operator registry is closed](#compiler-ir.midir.registry) | Planned |
@@ -1710,6 +1710,14 @@ Claims:
     - `RecordTests.test_every_committed_record_is_admissible` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
     - `HarnessTests.test_workloads_cover_their_rows_with_a_bulk_size` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
   - Note: The performance harness times library workloads of the public LLVM preview against matched C compiled by the pinned Clang. A committed record is admissible only when it was timed, not smoked, on a declared CI host with the pinned LLVM and Clang, its workload sources match the tree, it holds every phase, size and scope with alternating pairs, and every ratio, interval and verdict recomputes from its raw pairs under the current budget table. A row's verdict combines its records on both hosts. This claim covers the harness and the admission of its records, not a measured result.
+- `programs`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `RecordTests.test_a_program_record_follows_from_its_alternating_runs` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `StorageGemmTests.test_the_corner_is_the_exact_product_in_every_representation` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `StorageGemmTests.test_both_arms_share_the_values_and_declared_effects` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `StorageTreeTests.test_every_tree_runs_whole_on_the_same_buffers` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+    - `StorageTreeTests.test_the_declared_effects_count_both_packs` in [`experiments/compiler_validation/performance/test_performance_records.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_performance_records.py)
+  - Note: The harness also times closed storage executables. One generator writes a Vastitas GEMM or rank-three tree program and a plain-C program with the same values, buffers and exact anchors. `build --llvm-preview` builds the first with the pinned Clang and OpenBLAS, and the same Clang builds the second against the same OpenBLAS. The checked module must make exactly the declared allocation, GEMM, pack and regroup calls and no copy. Each alternating pair runs both arms with the fewer and the more calls; the process scope is one whole run and the reuse scope is the cost per call on prepared buffers. A program record is admissible only when both scopes recompute from its runs and its declared storage effects and call counts match. This claim covers the harness, not a measured result.
 - `budgets`: [Tested](../specifications.md#tested)
   - Evidence:
     - `BudgetTableTests.test_the_declared_table_follows_the_decisions` in [`experiments/compiler_validation/performance/test_verdict.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/test_verdict.py)

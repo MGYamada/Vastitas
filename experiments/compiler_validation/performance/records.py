@@ -31,10 +31,17 @@ def natural(value):
 
 
 def workload_sources(load):
+    if isinstance(load, harness.Program):
+        return list(load.generator.SOURCES)
     return [load.fixture, load.corpus, load.probe, load.control, *([load.runtime] if load.runtime else [])]
 
 
 def phase_names(load):
+    if isinstance(load, harness.Program):
+        names = {"check", "check_and_emission", "llvm_object", "execute_llvm", "execute_plain_c"}
+        for count in load.calls:
+            names |= {f"build_llvm_{count}", f"build_plain_c_{count}"}
+        return names
     names = {"check", "check_and_emission", "llvm_object", "compile_probe", "compile_plain_c"}
     if load.runtime:
         names.add("compile_runtime")
@@ -45,10 +52,12 @@ def phase_names(load):
 
 def validate(record, budgets, root=harness.ROOT):
     """Check one record and return its verdicts in sample order."""
-    require(isinstance(record, dict) and set(record) == KEYS, "the record has unexpected fields")
+    require(isinstance(record, dict), "the record is not an object")
+    program = harness.PROGRAMS.get(record.get("workload"))
+    require(set(record) == (KEYS | {"runs"} if program else KEYS), "the record has unexpected fields")
     require(record["schema"] == harness.SCHEMA and record["release"] == "0.1.0", "unsupported record")
     require(record["smoke"] is False, "a smoke record is not timing evidence")
-    load = harness.WORKLOADS.get(record["workload"])
+    load = program or harness.WORKLOADS.get(record["workload"])
     require(load is not None and record["rows"] == list(load.rows), "unknown workload or rows")
     host = record["host"]
     require(isinstance(host, dict) and host.get("key") in budgets["hosts"], "the record comes from an undeclared host")
@@ -72,6 +81,16 @@ def validate(record, budgets, root=harness.ROOT):
             "the record lacks its counters")
     require(counters.get("peak_rss_bytes") == {arm: phases["execute_" + arm]["max_child_rss_bytes"]
                                                for arm in harness.ARMS}, "the peak resident bytes differ")
+    if program:
+        generator = program.generator
+        require(counters.get("storage") == generator.declared(program.kind, program.dims),
+                "the declared storage effects differ")
+        sites = counters.get("runtime_call_sites")
+        require(isinstance(sites, dict) and all(
+            sites.get(name, 0) == count
+            for name, count in generator.call_sites(program.kind, program.dims, program.calls[-1]).items()),
+            "the checked module makes other storage calls")
+        return validate_program(record, program, budgets)
     expected = [(inputs, passes, scope) for inputs, passes in load.sizes for scope in harness.SCOPES]
     samples = record["samples"]
     require([(s.get("inputs"), s.get("passes"), s.get("scope")) for s in samples] == expected,
@@ -92,6 +111,27 @@ def validate(record, budgets, root=harness.ROOT):
                 and all(s[key] == judged[key] for key in JUDGED), "a judged value does not recompute")
         verdicts.append(s["verdict"])
     return verdicts
+
+
+def validate_program(record, load, budgets):
+    """Both samples of a program record must follow from its alternating runs."""
+    runs = record["runs"]
+    require(isinstance(runs, list) and len(runs) == harness.PAIRS, "the record lacks runs")
+    for index, run in enumerate(runs, 1):
+        arms = list(harness.ARMS) if index % 2 else list(reversed(harness.ARMS))
+        counts = list(load.calls) if index % 2 else list(reversed(load.calls))
+        require(run.get("order") == [[arm, count] for arm in arms for count in counts], "the runs do not alternate")
+        elapsed = run.get("elapsed_ns")
+        require(isinstance(elapsed, dict) and set(elapsed) == set(harness.ARMS)
+                and all(set(times) == {str(c) for c in load.calls}
+                        and all(type(t) is int and t > 0 for t in times.values()) for times in elapsed.values()),
+                "invalid run time")
+    try:
+        expected = harness.program_samples(runs, load, budgets)
+    except ValueError as error:
+        raise RecordError(str(error)) from error
+    require(record["samples"] == json.loads(json.dumps(expected)), "a sample does not follow from the runs")
+    return [s["verdict"] for s in record["samples"]]
 
 
 def committed(results=RESULTS):

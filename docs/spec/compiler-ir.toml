@@ -2262,6 +2262,7 @@ records, not a measured result.
 status = "tested"
 evidence = [
   "experiments/compiler_validation/performance/test_performance_records.py::RecordTests::test_a_program_record_follows_from_its_alternating_runs",
+  "experiments/compiler_validation/performance/test_performance_records.py::RecordTests::test_a_more_calls_run_that_is_not_slower_leaves_the_reuse_scope_inconclusive",
   "experiments/compiler_validation/performance/test_performance_records.py::StorageGemmTests::test_the_corner_is_the_exact_product_in_every_representation",
   "experiments/compiler_validation/performance/test_performance_records.py::StorageGemmTests::test_both_arms_share_the_values_and_declared_effects",
   "experiments/compiler_validation/performance/test_performance_records.py::StorageTreeTests::test_every_tree_runs_whole_on_the_same_buffers",
@@ -2275,8 +2276,9 @@ the pinned Clang and OpenBLAS, and the same Clang builds the second against the
 same OpenBLAS. The checked module must make exactly the declared allocation,
 GEMM, pack, regroup and copy calls. Each alternating pair runs both arms
 with the fewer and the more calls; the process scope is one whole run and the
-reuse scope is the cost per call on prepared buffers. A program record is
-admissible only when both scopes recompute from its runs and its declared
+reuse scope is the cost per call on prepared buffers. A reuse scope whose
+run with more calls is not slower in some pair is inconclusive. A program
+record is admissible only when both scopes recompute from its runs and its declared
 storage effects and call counts match. This claim covers the harness, not a
 measured result.
 """

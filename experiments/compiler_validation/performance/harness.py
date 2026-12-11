@@ -363,10 +363,14 @@ def program_samples(runs, load, budgets):
     for scope, passes, value in scopes:
         rows = [{"order": [arm for arm, _ in run["order"][::len(load.calls)]],
                  "elapsed_ns": {arm: value(run["elapsed_ns"][arm]) for arm in ARMS}} for run in runs]
-        if not all(t > 0 for row in rows for t in row["elapsed_ns"].values()):
-            raise ValueError(f"the {scope} scope has a non-positive time")
-        judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
-                                       for r in rows], budgets, passes)
+        if all(t > 0 for row in rows for t in row["elapsed_ns"].values()):
+            judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
+                                           for r in rows], budgets, passes)
+        else:
+            # A run with more calls that is not slower: noise exceeds the extra calls,
+            # so the per-call cost is unresolved and the sample cannot pass.
+            judged = {"median_ratio": None, "interval": None, "c_median_seconds": None,
+                      "c_median_pass_seconds": None, "budget": budgets["bulk"]["ratio"], "verdict": "inconclusive"}
         samples.append({"scope": scope, "inputs": load.work(), "passes": passes,
                         "calls": passes, "counter": 0,
                         "raw_pairs": rows, **judged})
@@ -608,8 +612,9 @@ def main():
                       f"[{s['interval'][0]:.1f}, {s['interval'][1]:.1f}] of {s['budget']} s {s['verdict']}")
         else:
             for s in record["samples"]:
-                print(f"{name} {s['scope']} {s['inputs']}x{s['passes']}: ratio {s['median_ratio']:.3f} "
-                      f"[{s['interval'][0]:.3f}, {s['interval'][1]:.3f}] {s['verdict']}")
+                ratio = ("unresolved" if s["median_ratio"] is None else
+                         f"{s['median_ratio']:.3f} [{s['interval'][0]:.3f}, {s['interval'][1]:.3f}]")
+                print(f"{name} {s['scope']} {s['inputs']}x{s['passes']}: ratio {ratio} {s['verdict']}")
         print(f"{name}: {'smoke' if args.smoke else 'timed'} record written")
 
 

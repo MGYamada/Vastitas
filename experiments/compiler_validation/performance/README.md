@@ -38,7 +38,9 @@ equivalent C. It judges the timings against the declared budgets of
   - Each of the 30 pairs runs all four executables, alternating the arms. The
     process scope times one whole run with the fewer calls. The reuse scope
     divides the difference between both runs by the extra calls, which removes
-    process start, allocation and initialization.
+    process start, allocation and initialization. If, in any pair, the run with
+    more calls is not slower, noise exceeds the extra calls: the per-call cost
+    is unresolved and the reuse sample is inconclusive.
   - Both programs check exact dyadic anchors before they exit; any other exit
     status stops the run. The record keeps every run, the declared storage
     effects (allocations, allocated bytes, copied bytes and packed bytes per

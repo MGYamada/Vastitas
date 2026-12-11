@@ -203,6 +203,23 @@ class RecordTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(records.RecordError):
                 records.validate(record, self.budgets)
 
+    def test_a_more_calls_run_that_is_not_slower_leaves_the_reuse_scope_inconclusive(self):
+        record = synthetic_program("reuse-f64-cc", "macos-arm64")
+        load = harness.PROGRAMS["reuse-f64-cc"]
+        low, high = (str(c) for c in load.calls)
+        # In one pair, noise makes the C run with more calls faster than the one with fewer calls.
+        elapsed = record["runs"][4]["elapsed_ns"]["plain_c"]
+        elapsed[high] = elapsed[low] - 1000
+        record["samples"] = json.loads(json.dumps(harness.program_samples(record["runs"], load, self.budgets)))
+        process, reuse = record["samples"]
+        self.assertEqual(process["verdict"], "pass")
+        self.assertEqual((reuse["verdict"], reuse["median_ratio"], reuse["interval"]), ("inconclusive", None, None))
+        self.assertEqual(records.validate(record, self.budgets), ["pass", "inconclusive", "pass"])
+        # A record cannot claim a ratio that its runs do not resolve.
+        record["samples"][1].update(median_ratio=1.0, interval=[0.99, 1.01], verdict="pass")
+        with self.assertRaises(records.RecordError):
+            records.validate(record, self.budgets)
+
     def test_allocation_that_depends_on_calls_fails_and_a_partial_count_is_rejected(self):
         def counts(record, arm, calls):
             return record["counters"]["allocation"]["arms"][arm][calls]

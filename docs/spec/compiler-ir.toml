@@ -2262,6 +2262,7 @@ records, not a measured result.
 status = "tested"
 evidence = [
   "experiments/compiler_validation/performance/test_performance_records.py::RecordTests::test_a_program_record_follows_from_its_alternating_runs",
+  "experiments/compiler_validation/performance/test_performance_records.py::RecordTests::test_a_more_calls_run_that_is_not_slower_leaves_the_reuse_scope_inconclusive",
   "experiments/compiler_validation/performance/test_performance_records.py::StorageGemmTests::test_the_corner_is_the_exact_product_in_every_representation",
   "experiments/compiler_validation/performance/test_performance_records.py::StorageGemmTests::test_both_arms_share_the_values_and_declared_effects",
   "experiments/compiler_validation/performance/test_performance_records.py::StorageTreeTests::test_every_tree_runs_whole_on_the_same_buffers",
@@ -2275,8 +2276,9 @@ the pinned Clang and OpenBLAS, and the same Clang builds the second against the
 same OpenBLAS. The checked module must make exactly the declared allocation,
 GEMM, pack, regroup and copy calls. Each alternating pair runs both arms
 with the fewer and the more calls; the process scope is one whole run and the
-reuse scope is the cost per call on prepared buffers. A program record is
-admissible only when both scopes recompute from its runs and its declared
+reuse scope is the cost per call on prepared buffers. A reuse scope whose
+run with more calls is not slower in some pair is inconclusive. A program
+record is admissible only when both scopes recompute from its runs and its declared
 storage effects and call counts match. This claim covers the harness, not a
 measured result.
 """
@@ -2299,6 +2301,24 @@ allocation verdict passes only when no arm's allocations, frees, peak live bytes
 or retained bytes depend on the number of calls and the LLVM program retains no
 more bytes at exit than the C program; a count below the declared allocations is
 not admissible. This claim covers the harness, not a measured result.
+"""
+
+[property."compiler-ir.performance".claim.edition]
+status = "tested"
+evidence = [
+  "experiments/compiler_validation/performance/test_performance_records.py::RecordTests::test_an_edition_record_judges_each_phase_against_its_absolute_budget",
+  "experiments/compiler_validation/performance/test_performance_records.py::RecordTests::test_tampered_and_partial_edition_records_are_rejected",
+  "experiments/compiler_validation/performance/test_performance_records.py::HarnessTests::test_editions_alternate_three_phases_over_enough_rounds",
+]
+note = """
+The edition-verification row times public verification of one package: plain
+`check`, `check --mode=fast` and `check --mode=official` of the boxed program,
+in five rounds whose order alternates. Each phase's verdict compares the 95%
+interval of its median wall time with its absolute budget. An edition record is
+admissible only when both modes certified the expected integer result and sealed
+the same certificate in every round, each round holds all three phases with the
+Lean workers that each mode reports, and every verdict recomputes from the
+rounds. This claim covers the harness, not a measured result.
 """
 
 [property."compiler-ir.performance".claim.budgets]

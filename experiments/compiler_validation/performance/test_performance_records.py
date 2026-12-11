@@ -83,6 +83,35 @@ def synthetic_program(workload, host="linux-x86_64", ratio=1.0, call_ns=4_000_00
     return json.loads(json.dumps(record))
 
 
+def synthetic_edition(workload="edition-boxed-program", host="linux-x86_64", seconds=60.0):
+    """A timed edition record whose proof modes take about `seconds`, judged by the current rule."""
+    load = harness.EDITIONS[workload]
+    usage = {"user_seconds": 0.4, "system_seconds": 0.1, "max_child_rss_bytes": 4096,
+             "rss_scope": "maximum child-process high-water mark, not simultaneous tree RSS", "exit_code": 0}
+    rounds = []
+    for index in range(load.rounds):
+        phases = {"check": {"wall_seconds": 0.5 + 0.01 * index, **usage}}
+        for mode in harness.VERIFIERS:
+            wall = seconds + 0.3 * (index % 3)
+            workers = [{"phase": name, "wall_seconds": wall / 4, "user_seconds": 1.0, "system_seconds": 0.1,
+                        "peak_rss_bytes": 4096} for name in ("capture", "proof", mode)]
+            phases[mode] = {"wall_seconds": wall, **usage, "workers": workers}
+        rounds.append({"order": harness.edition_order(index), "phases": phases})
+    sealed = {key: "x" for key in harness.SEALED}
+    sealed["integer_result"] = load.result
+    record = {
+        "schema": harness.SCHEMA, "release": "0.1.0", "workload": workload, "rows": list(load.rows), "smoke": False,
+        "route": "public check and both modes",
+        "host": {"key": host, "system": "Linux" if host.startswith("linux") else "Darwin", "release": "1",
+                 "machine": host.split("-", 1)[1], "cpu": "Example CPU"},
+        "target": {"llvm": harness.LLVM_VERSION}, "hash_algorithm": "sha256",
+        "sources": {s: harness.digest(harness.ROOT / s) for s in records.workload_sources(load)},
+        "tools": {}, "sealed": sealed, "rounds": rounds,
+        "samples": harness.edition_samples(rounds, verdict.load()),
+    }
+    return json.loads(json.dumps(record))
+
+
 class RecordTests(unittest.TestCase):
     def setUp(self):
         self.budgets = verdict.load()
@@ -174,6 +203,23 @@ class RecordTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(records.RecordError):
                 records.validate(record, self.budgets)
 
+    def test_a_more_calls_run_that_is_not_slower_leaves_the_reuse_scope_inconclusive(self):
+        record = synthetic_program("reuse-f64-cc", "macos-arm64")
+        load = harness.PROGRAMS["reuse-f64-cc"]
+        low, high = (str(c) for c in load.calls)
+        # In one pair, noise makes the C run with more calls faster than the one with fewer calls.
+        elapsed = record["runs"][4]["elapsed_ns"]["plain_c"]
+        elapsed[high] = elapsed[low] - 1000
+        record["samples"] = json.loads(json.dumps(harness.program_samples(record["runs"], load, self.budgets)))
+        process, reuse = record["samples"]
+        self.assertEqual(process["verdict"], "pass")
+        self.assertEqual((reuse["verdict"], reuse["median_ratio"], reuse["interval"]), ("inconclusive", None, None))
+        self.assertEqual(records.validate(record, self.budgets), ["pass", "inconclusive", "pass"])
+        # A record cannot claim a ratio that its runs do not resolve.
+        record["samples"][1].update(median_ratio=1.0, interval=[0.99, 1.01], verdict="pass")
+        with self.assertRaises(records.RecordError):
+            records.validate(record, self.budgets)
+
     def test_allocation_that_depends_on_calls_fails_and_a_partial_count_is_rejected(self):
         def counts(record, arm, calls):
             return record["counters"]["allocation"]["arms"][arm][calls]
@@ -214,6 +260,51 @@ class RecordTests(unittest.TestCase):
         with self.assertRaises(records.RecordError):
             records.validate(gemm, self.budgets)
 
+    def test_an_edition_record_judges_each_phase_against_its_absolute_budget(self):
+        self.assertEqual(records.validate(synthetic_edition(), self.budgets), ["pass", "pass", "pass"])
+        # A median above the 120-second worker limit fails; one near it stays inconclusive.
+        self.assertEqual(records.validate(synthetic_edition(seconds=130.0), self.budgets), ["pass", "fail", "fail"])
+        self.assertEqual(records.validate(synthetic_edition(seconds=119.8), self.budgets),
+                         ["pass", "inconclusive", "inconclusive"])
+        with tempfile.TemporaryDirectory() as directory:
+            for host in self.budgets["hosts"]:
+                path = Path(directory) / host / "edition-boxed-program.json"
+                path.parent.mkdir()
+                path.write_text(json.dumps(synthetic_edition(host=host)))
+            loaded = records.committed(directory)
+            self.assertEqual(records.row_verdicts(loaded, self.budgets), {"edition-verification": "pass"})
+            one_host = {key: value for key, value in loaded.items() if key[0] == "macos-arm64"}
+            self.assertEqual(records.row_verdicts(one_host, self.budgets), {"edition-verification": "unmeasured"})
+
+    def test_tampered_and_partial_edition_records_are_rejected(self):
+        def swap(r):
+            r["rounds"][1]["order"] = r["rounds"][0]["order"]
+
+        changes = [
+            lambda r: r.update(smoke=True),
+            lambda r: r.update(rows=["functions"]),
+            lambda r: r["host"].update(key="windows-x86_64"),
+            lambda r: r["sealed"].update(integer_result="84"),
+            lambda r: r["sealed"].pop("certificate"),
+            lambda r: r["sources"].update({"llvm/fixtures/BoxedProgram.vast": "0" * 64}),
+            swap,
+            lambda r: r["rounds"].pop(),
+            lambda r: r["rounds"][2]["phases"].pop("official"),
+            lambda r: r["rounds"][0]["phases"]["fast"].update(exit_code=1),
+            lambda r: r["rounds"][0]["phases"]["fast"].pop("workers"),
+            lambda r: r["rounds"][0]["phases"]["check"].update(workers=[]),
+            # The Lean workers run in sequence inside the command and cannot outlast it.
+            lambda r: r["rounds"][3]["phases"]["official"].update(wall_seconds=1.0),
+            lambda r: r["samples"]["official"].update(verdict="pass", median_seconds=1.0),
+            lambda r: r["rounds"][4]["phases"]["fast"].update(wall_seconds=200.0),
+            lambda r: r.update(extra=1),
+        ]
+        for index, change in enumerate(changes):
+            record = synthetic_edition()
+            change(record)
+            with self.subTest(index=index), self.assertRaises(records.RecordError):
+                records.validate(record, self.budgets)
+
     def test_every_committed_record_is_admissible(self):
         committed = records.committed()
         for (host, workload), record in committed.items():
@@ -248,6 +339,19 @@ class HarnessTests(unittest.TestCase):
             self.assertTrue(any(passes == 1 for _, passes in load.sizes))
             for source in records.workload_sources(load):
                 self.assertTrue((harness.ROOT / source).is_file(), source)
+
+    def test_editions_alternate_three_phases_over_enough_rounds(self):
+        budgets = verdict.load()
+        self.assertEqual({row for load in harness.EDITIONS.values() for row in load.rows}, {"edition-verification"})
+        self.assertEqual(budgets["row"]["edition-verification"]["budget"], "absolute")
+        for load in harness.EDITIONS.values():
+            # The absolute verdict needs at least five times of each phase.
+            self.assertGreaterEqual(load.rounds, 5)
+            self.assertTrue((harness.ROOT / load.fixture).is_file())
+        self.assertEqual([harness.edition_order(i) for i in range(2)],
+                         [["check", "fast", "official"], ["official", "fast", "check"]])
+        self.assertEqual(set(harness.VERIFIERS), set(verdict.PHASES) - {"check"})
+        self.assertFalse(set(harness.EDITIONS) & (set(harness.WORKLOADS) | set(harness.PROGRAMS)))
 
     def test_runtime_call_sites_count_calls_inside_definitions(self):
         module = ("target datalayout = \"x\"\ntarget triple = \"y\"\ndeclare ptr @a(ptr)\n"

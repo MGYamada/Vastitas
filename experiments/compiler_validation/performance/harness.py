@@ -152,6 +152,28 @@ PROGRAMS = {
 ALLOCATION_FIELDS = ("allocations", "frees", "allocated_bytes", "peak_live_bytes", "retained_bytes")
 
 
+@dataclass(frozen=True)
+class Edition:
+    """A public package whose checking and both proof modes are timed against absolute budgets."""
+    rows: tuple
+    # The source of the package's only file, main.vast.
+    fixture: str
+    # The integer result that both modes prove.
+    result: str
+    # Rounds of check, fast and official; the verdict needs at least five times each.
+    rounds: int = 5
+
+
+EDITIONS = {
+    "edition-boxed-program": Edition(("edition-verification",), "llvm/fixtures/BoxedProgram.vast",
+                                     "-226854911280625642308916404954512140972"),
+}
+# The fields that both modes must give alike: they seal one certificate for one module and input.
+SEALED = ("llvm_sha256", "revision_sha256", "certificate", "bytes", "functions", "exported_declarations",
+          "physical_inputs", "integer_result")
+VERIFIERS = {"fast": "nanoda 0.4.19", "official": "Lean 4.35.0 leanchecker"}
+
+
 def host_key():
     system = {"Linux": "linux", "Darwin": "macos"}[platform.system()]
     machine = {"x86_64": "x86_64", "AMD64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}[platform.machine()]
@@ -341,10 +363,14 @@ def program_samples(runs, load, budgets):
     for scope, passes, value in scopes:
         rows = [{"order": [arm for arm, _ in run["order"][::len(load.calls)]],
                  "elapsed_ns": {arm: value(run["elapsed_ns"][arm]) for arm in ARMS}} for run in runs]
-        if not all(t > 0 for row in rows for t in row["elapsed_ns"].values()):
-            raise ValueError(f"the {scope} scope has a non-positive time")
-        judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
-                                       for r in rows], budgets, passes)
+        if all(t > 0 for row in rows for t in row["elapsed_ns"].values()):
+            judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
+                                           for r in rows], budgets, passes)
+        else:
+            # A run with more calls that is not slower: noise exceeds the extra calls,
+            # so the per-call cost is unresolved and the sample cannot pass.
+            judged = {"median_ratio": None, "interval": None, "c_median_seconds": None,
+                      "c_median_pass_seconds": None, "budget": budgets["bulk"]["ratio"], "verdict": "inconclusive"}
         samples.append({"scope": scope, "inputs": load.work(), "passes": passes,
                         "calls": passes, "counter": 0,
                         "raw_pairs": rows, **judged})
@@ -479,6 +505,87 @@ def measure_program(name, work, args, budgets):
     }
 
 
+def edition_order(round_index):
+    """Alternate the order of the three phases from one round to the next."""
+    return list(verdict.PHASES) if round_index % 2 == 0 else list(reversed(verdict.PHASES))
+
+
+def edition_samples(rounds, budgets):
+    """The wall times of each phase over all rounds, judged against the absolute budgets."""
+    times = {phase: [r["phases"][phase]["wall_seconds"] for r in rounds] for phase in verdict.PHASES}
+    judged = verdict.absolute_verdict(times, budgets)
+    return {phase: {"times": times[phase], **judged[phase]} for phase in verdict.PHASES}
+
+
+def measure_edition(name, work, args, budgets):
+    """Time the public check and both proof modes of one package, in alternating rounds.
+
+    `check --mode` proves and replays the LLVM module for the target of the host,
+    without code generation, linking or execution. Each round keeps the wall,
+    user and system time of each command and the time of every Lean worker that
+    the mode reports in its receipt."""
+    load = EDITIONS[name]
+    target = dict(line.split("=", 1) for line in capture([args.backend, "describe"]).splitlines())
+    if target["llvm"] != LLVM_VERSION:
+        raise ValueError(f"expected the LLVM {LLVM_VERSION} adapter")
+    if LEAN_COMMIT not in capture([args.lean_prefix / "bin/lean", "--version"]):
+        raise ValueError("the Lean toolchain differs from the pin")
+    package = work / "app"
+    package.mkdir()
+    manifest = package / "Vastitas.toml"
+    manifest.write_text('[package]\nname = "app"\nversion = "0.1.0"\nedition = "2026"\nroot = "main.vast"\n')
+    shutil.copyfile(ROOT / load.fixture, package / "main.vast")
+    header = ["--target-triple", target["triple"], "--data-layout", target["layout"]]
+    commands = {"check": [args.frontend, "check", "--manifest-path", manifest],
+                **{mode: [args.frontend, "check", "--manifest-path", manifest, f"--mode={mode}", *header]
+                   for mode in VERIFIERS}}
+    rounds, sealed = [], {}
+    for index in range(1 if args.smoke else load.rounds):
+        order = edition_order(index)
+        phases = {}
+        for phase in order:
+            log = work / "phase.json"
+            output = subprocess.run([sys.executable, LLVM / "measure.py", log, "--", *commands[phase]], cwd=work,
+                                    check=True, stdout=subprocess.PIPE).stdout
+            measured = json.loads(log.read_bytes())
+            if phase in VERIFIERS:
+                receipt = json.loads(output)
+                if (receipt.get("status"), receipt.get("mode"), receipt.get("verifier"),
+                        receipt.get("official_kernel_checked"), receipt.get("public_source_program_checked"),
+                        receipt.get("integer_result")) != ("passed", phase, VERIFIERS[phase], phase == "official",
+                                                            True, load.result):
+                    raise ValueError(f"{phase} did not certify the expected program")
+                sealed.setdefault(phase, {key: receipt[key] for key in SEALED})
+                if {key: receipt[key] for key in SEALED} != sealed[phase]:
+                    raise ValueError(f"{phase} sealed another certificate in a later round")
+                measured["workers"] = [{key: worker[key] for key in ("phase", "wall_seconds", "user_seconds",
+                                                                    "system_seconds", "peak_rss_bytes")}
+                                       for worker in receipt["phases"]]
+            phases[phase] = measured
+        rounds.append({"order": order, "phases": phases})
+    if sealed["fast"] != sealed["official"]:
+        raise ValueError("the two modes sealed different certificates")
+    samples = {} if args.smoke else edition_samples(rounds, budgets)
+    sources = [load.fixture, "experiments/compiler_validation/performance/harness.py",
+               "experiments/compiler_validation/performance/verdict.py", "config/performance-budgets.toml",
+               "experiments/compiler_validation/llvm/measure.py"]
+    nanoda = args.lean_prefix / "bin/nanoda_bin"
+    return {
+        "schema": SCHEMA, "release": "0.1.0", "workload": name, "rows": list(load.rows), "smoke": args.smoke,
+        "route": "public check, check --mode=fast and check --mode=official of one package, in alternating rounds; "
+                 "the frontend is the debug build that the relocatable distribution packages",
+        "host": {"key": host_key(), "system": platform.system(), "release": platform.release(),
+                 "machine": platform.machine(), "cpu": cpu_name()},
+        "target": target, "hash_algorithm": "sha256",
+        "sources": {source: digest(ROOT / source) for source in sources},
+        "tools": {"frontend": digest(args.frontend), "lean": digest(args.lean_prefix / "bin/lean"),
+                  "leanchecker": digest(args.lean_prefix / "bin/leanchecker"), "nanoda_bin": digest(nanoda)},
+        "sealed": sealed["official"],
+        "rounds": rounds,
+        "samples": samples,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("frontend", "backend", "clang", "lean-prefix"):
@@ -486,7 +593,7 @@ def main():
     parser.add_argument("--openblas-prefix", type=lambda path: Path(path).resolve(strict=True),
                         help="pinned sequential LP64 OpenBLAS 0.3.34, required by the GEMM and tree programs")
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--workload", action="append", choices=sorted([*WORKLOADS, *PROGRAMS]))
+    parser.add_argument("--workload", action="append", choices=sorted([*WORKLOADS, *PROGRAMS, *EDITIONS]))
     parser.add_argument("--smoke", action="store_true",
                         help="check the results and phases without timing; any Clang; the record is not evidence")
     args = parser.parse_args()
@@ -494,14 +601,20 @@ def main():
     if PAIRS < budgets["minimum_pairs"]:
         raise SystemExit("the harness takes fewer pairs than the budget requires")
     args.output.mkdir(parents=True, exist_ok=True)
-    for name in args.workload or sorted([*WORKLOADS, *PROGRAMS]):
+    for name in args.workload or sorted([*WORKLOADS, *PROGRAMS, *EDITIONS]):
         with tempfile.TemporaryDirectory(prefix=f"vastitas-{name}-") as directory:
-            run = measure_program if name in PROGRAMS else measure
+            run = measure_program if name in PROGRAMS else measure_edition if name in EDITIONS else measure
             record = run(name, Path(directory), args, budgets)
         (args.output / f"{name}.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-        for s in record["samples"]:
-            print(f"{name} {s['scope']} {s['inputs']}x{s['passes']}: ratio {s['median_ratio']:.3f} "
-                  f"[{s['interval'][0]:.3f}, {s['interval'][1]:.3f}] {s['verdict']}")
+        if name in EDITIONS:
+            for phase, s in record["samples"].items():
+                print(f"{name} {phase}: median {s['median_seconds']:.1f} s "
+                      f"[{s['interval'][0]:.1f}, {s['interval'][1]:.1f}] of {s['budget']} s {s['verdict']}")
+        else:
+            for s in record["samples"]:
+                ratio = ("unresolved" if s["median_ratio"] is None else
+                         f"{s['median_ratio']:.3f} [{s['interval'][0]:.3f}, {s['interval'][1]:.3f}]")
+                print(f"{name} {s['scope']} {s['inputs']}x{s['passes']}: ratio {ratio} {s['verdict']}")
         print(f"{name}: {'smoke' if args.smoke else 'timed'} record written")
 
 

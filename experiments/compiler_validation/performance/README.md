@@ -38,7 +38,9 @@ equivalent C. It judges the timings against the declared budgets of
   - Each of the 30 pairs runs all four executables, alternating the arms. The
     process scope times one whole run with the fewer calls. The reuse scope
     divides the difference between both runs by the extra calls, which removes
-    process start, allocation and initialization.
+    process start, allocation and initialization. If, in any pair, the run with
+    more calls is not slower, noise exceeds the extra calls: the per-call cost
+    is unresolved and the reuse sample is inconclusive.
   - Both programs check exact dyadic anchors before they exit; any other exit
     status stops the run. The record keeps every run, the declared storage
     effects (allocations, allocated bytes, copied bytes and packed bytes per
@@ -52,10 +54,22 @@ equivalent C. It judges the timings against the declared budgets of
     passes only when no count of either arm depends on the number of calls and
     the LLVM program retains no more bytes at exit than the C program. A count
     whose peak misses the declared allocations is not admissible.
+- An edition workload times public verification of one package, which has no
+  equivalent C program.
+  - The harness writes a package whose only file is the fixture. It runs the
+    public `check`, `check --mode=fast` and `check --mode=official` for the
+    host target of the qualification adapter, in five rounds that alternate
+    the order of the three phases.
+  - Both modes must certify the fixture's integer result and seal the same
+    certificate in every round. The record keeps the wall, user and system
+    time of each command and the time and peak memory of every Lean worker
+    that a mode reports in its receipt.
+  - Each phase passes when the 95% interval of its median wall time lies at or
+    below its absolute budget of 120 seconds.
 - `records.py` admits a committed record only if it was timed on a declared CI
   host with the pinned LLVM and Clang and its workload sources match the tree.
-  Every ratio, interval and verdict must recompute from its raw pairs under the
-  current table. `results/HOST/WORKLOAD.json` holds the records.
+  Every ratio, interval and verdict must recompute from its raw pairs or rounds
+  under the current table. `results/HOST/WORKLOAD.json` holds the records.
 
 | Workload | Rows | Library | Bulk pass |
 | --- | --- | --- | --- |
@@ -78,6 +92,14 @@ count only the packs and regroups that the program writes.
 A reuse program allocates its three buffers before the first call and frees
 them after the last. Each call copies 96 MiB (`F64<RR>`) or 192 MiB
 (`F64<CC>`), so a call takes over a millisecond even at 64 GiB/s.
+
+| Edition | Rows | Package | Rounds |
+| --- | --- | --- | --- |
+| `edition-boxed-program` | edition-verification | `llvm/fixtures/BoxedProgram.vast`: the boxed integer program whose module both verification modes certify | 5 |
+
+The frontend of an edition record is the debug build that the relocatable
+distribution packages. The modes need the pinned Lean toolchain and the built
+proof oracle; the workflow builds the oracle before it runs the harness.
 
 The LLVM workflow runs the harness on its Linux x86-64 and macOS arm64 hosts
 when the pull request body contains `[measure-performance]`, and retains the

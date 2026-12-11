@@ -149,9 +149,11 @@ judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/expe
   untimed under a preloaded allocation counter. Its allocations, peak live
   bytes and bytes still live at exit must not depend on the number of calls,
   and the LLVM program must retain no more bytes than the C program.
-- Edition verification has no equivalent C program. Checking and the Fast and
-  Official replays of a public build each have an absolute budget of 120
-  seconds, the worker limit of the verifiers, judged by the same interval.
+- Edition verification has no equivalent C program. The public `check` of one
+  package and its two verification modes, `check --mode=fast` and
+  `check --mode=official`, each have an absolute budget of 120 seconds, the
+  worker limit of the verifiers. The 95% interval of each median wall time
+  over alternating rounds is judged against it.
 - A row passes only when it passes on both the Linux x86-64 and the macOS
   arm64 CI hosts.
 

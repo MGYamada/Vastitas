@@ -83,11 +83,13 @@ def check_public_mode(work, frontend, args, reference, mode):
 
 
 def public_reference(work, args, check, label):
-    args.require_source_program = True
+    """The reference run that the public driver must match: with the public
+    source-program proof and the driver's batches of generated modules."""
+    args.require_source_program, args.modules_per_worker = True, verify.MODULES_PER_WORKER
     try:
         reference, _ = check(label, "fast")
     finally:
-        args.require_source_program = False
+        args.require_source_program, args.modules_per_worker = False, 1
     (work / label / "sealed.ndjson").unlink()
     return reference
 

@@ -315,6 +315,48 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(set(committed), {(host, w) for host in self.budgets["hosts"] for w in workloads})
 
 
+def performance_cell(index, name):
+    return next(row for row in index["row"] if row["id"] == name)["dimension"]["performance"]
+
+
+class ReleaseIndexTests(unittest.TestCase):
+    """The release index completes a performance cell only from the committed records."""
+
+    def setUp(self):
+        self.verdicts = records.row_verdicts(records.committed(), verdict.load())
+        self.index = records.release_index()
+
+    def test_every_claimed_row_is_measured_and_only_passing_rows_are_complete(self):
+        claimed = {row["id"] for row in self.index["row"]
+                   if row["dimension"]["performance"]["state"] != "not-claimed"}
+        self.assertEqual(set(self.verdicts), claimed)
+        self.assertEqual(records.release_cells(self.index, self.verdicts), [])
+
+    def test_a_row_that_does_not_pass_on_both_hosts_leaves_its_cell_open(self):
+        index = copy.deepcopy(self.index)
+        performance_cell(index, "category")["state"] = "complete"
+        self.assertEqual(records.release_cells(index, {**self.verdicts, "category": "pass"}), [])
+        for judged in ("inconclusive", "fail"):
+            with self.subTest(judged=judged):
+                self.assertEqual(records.release_cells(index, {**self.verdicts, "category": judged}),
+                                 [f"category: complete while the row is {judged}"])
+        # A row timed on one host only, or not at all, is unmeasured whatever its state.
+        one_host = {**self.verdicts, "category": "unmeasured"}
+        missing = {name: v for name, v in self.verdicts.items() if name != "category"}
+        for verdicts in (one_host, missing):
+            self.assertEqual(records.release_cells(index, verdicts),
+                             ["category: no committed record on every declared host"])
+        # An open cell names the issue that owns its gap.
+        performance_cell(index, "category").update(state="partial", note="Timed on both hosts.")
+        self.assertEqual(records.release_cells(index, {**self.verdicts, "category": "inconclusive"}),
+                         ["category: the inconclusive row names no issue for its gap"])
+        performance_cell(index, "category")["note"] += " [#1](https://github.com/MGYamada/Vastitas/issues/1)"
+        self.assertEqual(records.release_cells(index, {**self.verdicts, "category": "inconclusive"}), [])
+        # A measured row cannot be excluded from the release.
+        performance_cell(index, "category")["state"] = "not-claimed"
+        self.assertEqual(records.release_cells(index, self.verdicts), ["category: a measured row is not claimed"])
+
+
 class HarnessTests(unittest.TestCase):
     def test_workloads_cover_their_rows_with_a_bulk_size(self):
         rows = {row for load in [*harness.WORKLOADS.values(), *harness.PROGRAMS.values()] for row in load.rows}

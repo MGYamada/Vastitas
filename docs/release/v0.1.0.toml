@@ -574,9 +574,9 @@ note = "Both hosts extracted their native archive at a different path and disabl
 document = ""
 
 [row.dimension.performance]
-state = "planned"
+state = "partial"
 claims = ["compiler-ir.performance@measurement"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "CI run 48724905468 timed the public check, check --mode=fast and check --mode=official of the boxed program package in five alternating rounds, with the debug frontend that the relocatable distribution packages. Each phase has an absolute budget of 120 seconds. On Linux x86-64 (AMD EPYC 9V74 80-Core Processor) the medians were 0.04 s [0.04, 0.05], 97.7 s [93.1, 99.2] and 84.7 s [84.3, 87.1], all passing. On macOS arm64 (Apple M1 (Virtual)) checking passed at 0.14 s [0.06, 0.53], but Fast at 161.0 s [140.7, 217.7] and Official at 145.9 s [126.5, 155.7] fail. Both modes certified the expected integer result and sealed the same certificate in every round. About 36 s (Linux) and 48 s (macOS) of each mode is the frontend's own unoptimized hashing and parsing outside its Lean workers. The row fails until [#1029](https://github.com/MGYamada/Vastitas/issues/1029) is fixed and re-measured."
 document = ""
 
 [row.dimension.vocabulary]

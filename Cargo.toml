@@ -52,3 +52,8 @@ name = "llvm_host"
 path = "tests/qualification/llvm_host.rs"
 required-features = ["llvm-native"]
 test = false
+
+# The verification modes hash every sealed export byte, hundreds of megabytes
+# for a small program; the unoptimized software SHA-256 took seconds of it.
+[profile.dev.package.sha2]
+opt-level = 3

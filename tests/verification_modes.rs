@@ -338,3 +338,58 @@ fn both_modes_prove_the_same_obligations_and_name_their_checker() {
         assert_eq!(fast[field], official[field], "{field}");
     }
 }
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof job of CI runs it. The capture process also traces the package
+/// manifests up to 1 MiB in all, and a larger manifest has a trace process of
+/// its own (#1029).
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn package_manifests_are_traced_with_the_capture_or_alone() {
+    let s = Scratch::empty("verification manifest traces");
+    s.write_package(
+        "app",
+        include_str!("../llvm/fixtures/BoxedProgram.vast"),
+        "",
+    );
+    let receipt = || {
+        let output = s
+            .cli()
+            .args([
+                "check",
+                "--manifest-path",
+                "app/Vastitas.toml",
+                "--mode=fast",
+            ])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        let phases: Vec<String> = receipt["phases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|phase| phase["phase"].as_str().unwrap().to_owned())
+            .filter(|phase| phase == "capture" || phase.starts_with("manifesttrace"))
+            .collect();
+        (receipt, phases)
+    };
+    let (small, phases) = receipt();
+    assert_eq!(phases, ["capture"]);
+
+    // One byte over the budget, with a one-line comment before the package
+    // table: the manifest is traced alone, and the proof still covers it.
+    let manifest = s.0.join("app/Vastitas.toml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let pad = (1 << 20) + 1 - text.len() - "# \n".len();
+    let comment = format!("# {}{}\n", "é".repeat(pad / 2), "x".repeat(pad % 2));
+    std::fs::write(&manifest, comment + &text).unwrap();
+    assert_eq!(std::fs::metadata(&manifest).unwrap().len(), (1 << 20) + 1);
+    let (large, phases) = receipt();
+    assert_eq!(phases, ["capture", "manifesttrace1"]);
+    assert_eq!(small["llvm_sha256"], large["llvm_sha256"]);
+    assert_ne!(small["certificate"], large["certificate"]);
+}

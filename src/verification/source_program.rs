@@ -46,7 +46,7 @@ const FIELD_NAMES: [&str; 8] = [
     "dependencies",
     "geometry",
 ];
-/// Fields of a proposed cursor (`ManifestTrace.lean` `cursorRow`).
+/// Fields of a proposed cursor (`cursorRow` in `Capture.lean`).
 const CURSOR_KEYS: [&str; 10] = [
     "tableField",
     "inlineTables",
@@ -94,7 +94,7 @@ fn quiet_name(text: &str, index: usize) -> String {
 /// `(module name, Lean text)` to `emit` in the reference's order, ending with
 /// `SourceProgram`. `model_module` is the module of the stage proof,
 /// `manifest_traces` maps each package manifest path to the JSON-lines file of
-/// its `ManifestTrace.lean` proposals, `package_paths` lists the package
+/// its `Capture.lean` trace, `package_paths` lists the package
 /// manifests in package order, and `texts` is [`source_texts`] of the same
 /// inputs.
 ///
@@ -753,7 +753,7 @@ fn manifest_reader<E: From<String>>(
 
 // --- Manifest cursor trace -----------------------------------------------------
 
-/// The JSON-lines proposals of `ManifestTrace.lean`, read a line at a time.
+/// The JSON-lines trace of one manifest by `Capture.lean`, read a line at a time.
 struct Trace {
     reader: BufReader<File>,
     line: Vec<u8>,

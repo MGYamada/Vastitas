@@ -62,7 +62,9 @@ def check_public_mode(work, frontend, args, reference, mode):
     """Run the public driver's verifier (#282) and compare it with the reference.
 
     The driver always adds the public source-program proof, so the reference
-    must be a --require-source-program run of the same input."""
+    must be a --require-source-program run of the same input. A package
+    reference traces its manifests, and the same certificate means that the
+    driver's proof checks the same manifest traces."""
     verifier = "Lean 4.35.0 leanchecker" if mode == "official" else "nanoda 0.4.19"
     target = ["--target-triple", args.target_triple, "--data-layout", args.data_layout, f"--mode={mode}"]
     if args.manifest_path:
@@ -70,7 +72,7 @@ def check_public_mode(work, frontend, args, reference, mode):
     else:
         command = [frontend, "check", args.source.name, *target]
     receipt = json.loads(subprocess.check_output(command, cwd=work, timeout=1800))
-    traced = sum(p["phase"].startswith("manifesttrace") for p in receipt["phases"])
+    traced = reference["manifest_traces"]
     require(receipt["status"] == "passed" and receipt["mode"] == mode and receipt["verifier"] == verifier
             and receipt["official_kernel_checked"] is (mode == "official")
             and receipt["public_source_program_checked"] is True and reference["public_source_program_checked"]
@@ -318,7 +320,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     publication["revision"]["schema"] = "changed-schema"
     changed = work / "changed-revision.json"
     changed.write_text(json.dumps(publication))
-    result = run_proof_worker([*lean, "--run", verify.CAPTURE, changed,
+    result = run_proof_worker([*lean, "--run", verify.CAPTURE, "capture", changed,
                                args.target_triple, args.data_layout, "program"],
                               cwd=producer, env=env, timeout=args.timeout, capture_output=True, text=True)
     require(result.returncode != 0 and "different complete function revision" in result.stderr,

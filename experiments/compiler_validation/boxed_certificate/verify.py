@@ -18,9 +18,9 @@ import tomllib
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
-# The public driver runs the same capture script (src/verification).
+# The public driver runs the same capture script (src/verification), which
+# also traces package manifests.
 CAPTURE = HERE.parents[2] / "src/verification/Capture.lean"
-MANIFEST_TRACE = HERE.parents[2] / "src/verification/ManifestTrace.lean"
 sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
 from fast_check import official, require
@@ -46,6 +46,48 @@ for element in ("nat", "int"):
 # The public driver elaborates up to this many consecutive generated modules in
 # one Lean process (`MODULES_PER_WORKER` in src/verification/mod.rs).
 MODULES_PER_WORKER = 4
+# It traces up to this many package manifests of up to this many bytes in all
+# in one Lean process, the first of them with the capture, and a larger
+# manifest alone (`MANIFESTS_PER_WORKER` and `MANIFEST_BYTES_PER_WORKER` there).
+MANIFESTS_PER_WORKER = 1024
+MANIFEST_BYTES_PER_WORKER = 1 << 20
+
+
+def manifest_groups(sizes):
+    """Positions in `sizes` for each tracing process, as `manifest_groups` in
+    src/verification/mod.rs. The first group, possibly empty, goes with the
+    capture."""
+    groups, current, used = [[]], 0, 0
+    for index, size in enumerate(sizes):
+        if size > MANIFEST_BYTES_PER_WORKER:
+            groups.append([index])
+            continue
+        if used + size > MANIFEST_BYTES_PER_WORKER or len(groups[current]) == MANIFESTS_PER_WORKER:
+            groups.append([])
+            current, used = len(groups) - 1, 0
+        groups[current].append(index)
+        used += size
+    return groups
+
+
+def manifest_traces(work, files, manifest_paths):
+    """Copy each package manifest into `work` and plan its trace. Returns the
+    trace file of each manifest path, the Capture.lean arguments of each
+    tracing process (the first goes with the capture) and the phase names of
+    the later, trace-only ones. The arguments name files relative to `work`,
+    where the processes run."""
+    traced = []
+    for index, (path, _, text) in enumerate(files, 1):
+        if path in manifest_paths:
+            data = text.encode("utf-8")
+            (work / f"manifest{index}.toml").write_bytes(data)
+            traced.append((index, path, len(data)))
+    groups = manifest_groups(size for _, _, size in traced)
+    arguments = [[name for position in group
+                  for name in (f"manifest{traced[position][0]}.toml", f"manifest{traced[position][0]}.jsonl")]
+                 for group in groups]
+    names = [f"manifesttrace{traced[group[0]][0]}" for group in groups[1:]]
+    return {path: work / f"manifest{index}.jsonl" for index, path, _ in traced}, arguments, names
 
 
 def batch_source(modules, merged):
@@ -1029,9 +1071,15 @@ def verify(args, work, report):
     data = llvm["ir"].encode("utf-8")
     (work / "preview.ll").write_bytes(data)
     namespace = "FlowCertificate" if graph == "flow" else "BoxedCertificate"
-    model = json.loads(phase("capture", [*lean, "--run", CAPTURE, proof_input,
-                                         args.target_triple, args.data_layout, graph]), object_pairs_hook=fast.unique_fields)
+    traces, trace_arguments, trace_names = manifest_traces(work, sources.files,
+                                                           manifest_paths if check_program else set())
+    model = json.loads(phase("capture", [*lean, "--run", CAPTURE, "capture", proof_input, args.target_triple,
+                                         args.data_layout, graph, *trace_arguments[0]]),
+                       object_pairs_hook=fast.unique_fields)
     require(model["kind"] == graph and model["ir"].encode("utf-8") == data, "captured model and public LLVM bytes differ")
+    for name, arguments in zip(trace_names, trace_arguments[1:]):
+        phase(name, [*lean, "--run", CAPTURE, "trace", *arguments])
+    report["manifest_traces"] = len(traces)
     digest = hashlib.sha256()
     for piece in json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":")).iterencode(revision):
         digest.update(piece.encode("utf-8"))
@@ -1056,14 +1104,6 @@ def verify(args, work, report):
         proof = FLOW_PROOF
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
     if check_program:
-        traces = {}
-        for index, (path, _, text) in enumerate(sources.files, 1):
-            if path in manifest_paths:
-                physical = work / f"manifest{index}.toml"
-                physical.write_bytes(text.encode("utf-8"))
-                trace = work / f"manifest{index}.jsonl"
-                phase(f"manifesttrace{index}", [*lean, "--run", MANIFEST_TRACE, physical], trace)
-                traces[path] = trace
         for name, body in source_program.program_modules(sources.files, module, traces, package_paths, source_texts):
             batches.push(name, body)
         module = "SourceProgram"

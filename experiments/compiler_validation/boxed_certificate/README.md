@@ -41,6 +41,14 @@ with a reference run that uses them. Lean's private helper names include the
 module name, so batching changes the certificate bytes but not the theorem.
 By default the reference elaborates each module in its own worker.
 
+[Capture](../../../src/verification/Capture.lean) also traces the package
+manifests for the source proof. Both the driver and the reference trace up to
+1,024 manifests of up to 1 MiB in all in the capture process, and further
+manifests in processes with the same limits. A larger manifest is traced
+alone. The commands name the manifests relative to the proof directory, so
+their length stays bounded. A trace does not depend on its process, so the
+certificate is the same.
+
 File-backed packages and their local dependencies use the same source proof
 with `--manifest-path` and `--require-source-program`. Each source file must
 pass the text check. A manifest may contain a scan trigger. Lean establishes

@@ -11,7 +11,7 @@ to `/private/tmp` on macOS). The tests check the physical layout in a copy
 of each package and generate from the recorded paths.
 
 A `--require-source-program` run also records `manifest_traces`, the path
-and `ManifestTrace.lean` output of each package manifest in file order, and
+and `Capture.lean` trace of each package manifest in file order, and
 `program_modules`, the modules of the public source-program proof. The tests
 write each trace to a file and compare the modules of
 `source_program::program_modules`.

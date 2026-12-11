@@ -311,6 +311,42 @@ static void pack_empty(uint8_t scalar) {
     vstorage_delete(a);
 }
 
+/* Fills longer than one 4096-byte block, contiguous and padded, at element
+ * offsets: every cell inside holds the exact payload bits (here NaN payloads,
+ * which no float evaluation may change) and every cell outside keeps its bits. */
+static void fill_runs(uint8_t scalar) {
+    const uint64_t count = 3000, width = vstorage_element_bytes(scalar);
+    const int wide = vstorage_component_bytes(scalar) == 8, complex = vstorage_is_complex(scalar);
+    const uint64_t inside = wide ? UINT64_C(0xfff8000000000001) : UINT64_C(0xffc00001);
+    const uint64_t inside_im = complex ? (wide ? UINT64_C(0x8000000000000000) : UINT64_C(0x80000000)) : 0;
+    const uint64_t outside = wide ? two : UINT64_C(0x40000000), outside_im = complex ? outside : 0;
+    VStorageArena *a = vstorage_new(count * 16);
+    assert(a && vstorage_allocate(a,0,scalar,count) == VS_OK);
+    const VStorageLayout whole = {0,count,1,count,0};
+    const VStorageLayout views[] = {
+        {3*width,2900,1,2900,0},  /* one run: whole blocks and a partial tail */
+        {5*width,1100,2,1100,0},  /* unpadded columns form one run */
+        {7*width,1300,2,1301,0},  /* padded columns longer than one block */
+        {width,3,700,4,0},        /* many short padded columns */
+    };
+    for (unsigned v = 0; v < sizeof(views)/sizeof(views[0]); ++v) {
+        const VStorageLayout view = views[v];
+        assert(vstorage_fill(a,0,whole,scalar,outside,outside_im) == VS_OK);
+        VStorageStats expected = vstorage_stats(a);
+        assert(vstorage_fill(a,0,view,scalar,inside,inside_im) == VS_OK);
+        expected.written_bytes += view.rows * view.columns * width;
+        assert_stats(vstorage_stats(a),expected);
+        const uint64_t first = view.offset / width;
+        for (uint64_t cell = 0; cell < count; ++cell) {
+            const uint64_t relative = cell - first;
+            const int in = cell >= first && relative % view.leading < view.rows &&
+                relative / view.leading < view.columns;
+            assert_value(a,0,whole,scalar,cell,0,in ? inside : outside,in ? inside_im : outside_im);
+        }
+    }
+    vstorage_delete(a);
+}
+
 typedef struct { unsigned order[3], split; uint64_t code; } TestGrouping;
 /* Explicit permutations keep the oracle independent of the production decoder. */
 static const TestGrouping groupings[] = {
@@ -637,6 +673,7 @@ int main(void) {
     expect_failures();
     layouts(0);
     layouts(1);
+    for (uint8_t scalar = 0; scalar <= 3; ++scalar) fill_runs(scalar);
     element_boundaries();
     alias_and_failure();
     pack_layouts(0,0);
@@ -651,7 +688,7 @@ int main(void) {
      * The coordinate oracle checks every source, destination and padding cell. */
     const uint64_t regroup_shapes[][3] = {
         {2,3,4}, {3,5,2}, {1,3,4}, {2,1,4}, {2,3,1},
-        {1,1,4}, {2,1,1}, {1,3,1}, {1,1,1}, {7,2,1}, {8,2,1}, {24,1,1}
+        {1,1,4}, {2,1,1}, {1,3,1}, {1,1,1}, {7,2,1}, {8,2,1}, {24,1,1}, {12,2,2}
     };
     for (unsigned shape = 0; shape < sizeof(regroup_shapes)/sizeof(regroup_shapes[0]); ++shape)
         for (uint64_t padding = 0; padding <= 1; ++padding)
@@ -662,6 +699,6 @@ int main(void) {
     regroup_failures(1);
     regroup_empty(0);
     regroup_empty(1);
-    puts("native storage preflight, layout, alias, payload, expect diagnostics, pack3, all 144 regroup3 pairs, failure and cleanup checks passed");
+    puts("native storage preflight, layout, long fills, alias, payload, expect diagnostics, pack3, all 144 regroup3 pairs, failure and cleanup checks passed");
     return 0;
 }

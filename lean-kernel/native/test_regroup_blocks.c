@@ -39,9 +39,10 @@ int main(void) {
         {{2,3,4},48,46,6,4,6,4,{1,1},{24,24}},   /* no common contiguous axis */
         {{2,1,4},46,42,2,4,8,1,{1,1},{8,8}},     /* unit first axis uses cell path */
         {{2,1,4},48,46,2,4,2,4,{2,2},{4,4}},     /* different orders, unit strides */
-        {{7,2,1},48,42,14,1,7,2,{7,1},{2,14}},   /* fixed 56-byte / cell path */
-        {{8,2,1},48,42,16,1,8,2,{8,1},{2,16}},   /* fixed 64-byte / cell path */
-        {{24,1,1},48,42,24,1,24,1,{1,1},{24,24}}, /* larger contiguous axis */
+        {{7,2,1},48,42,14,1,7,2,{7,7},{2,2}},    /* fixed 56-byte / variable 112-byte blocks */
+        {{8,2,1},48,42,16,1,8,2,{8,8},{2,2}},    /* fixed 64-byte / variable 128-byte blocks */
+        {{24,1,1},48,42,24,1,24,1,{24,24},{1,1}}, /* one 192- or 384-byte block */
+        {{16,2,3},48,42,32,3,48,2,{16,16},{6,6}}, /* the tree's [i,j | a] -> [i,a | j] */
     };
     for (unsigned n = 0; n < sizeof(cases)/sizeof(cases[0]); ++n)
         for (uint8_t scalar = 0; scalar <= 1; ++scalar)

@@ -227,6 +227,22 @@ static inline void copy_element(void *dst, const void *src, uint64_t width) {
     }
 }
 
+/* Write `bytes` (a whole number of elements) of repeated payload bits. One
+ * block is written with a constant element width, so each store loop has a
+ * fixed copy size; the rest of the run copies that block, which stays in cache.
+ * The block is a multiple of every element width. */
+enum { FILL_BLOCK_BYTES = 4096 };
+static void fill_run(unsigned char *target, uint64_t bytes, const Payload *payload, uint64_t width) {
+    uint64_t block = bytes < FILL_BLOCK_BYTES ? bytes : FILL_BLOCK_BYTES;
+    switch (width) {
+    case 4: for (uint64_t at = 0; at < block; at += 4) memcpy(target + at, payload, 4); break;
+    case 8: for (uint64_t at = 0; at < block; at += 8) memcpy(target + at, payload, 8); break;
+    case 16: for (uint64_t at = 0; at < block; at += 16) memcpy(target + at, payload, 16); break;
+    }
+    for (uint64_t done = block; done < bytes; done += block)
+        memcpy(target + done, target, (size_t)(bytes - done < block ? bytes - done : block));
+}
+
 VStorageStatus vstorage_fill(VStorageArena *arena, uint32_t id, VStorageLayout view,
                             uint8_t scalar, uint64_t real, uint64_t imaginary) {
     Prepared output;
@@ -237,9 +253,14 @@ VStorageStatus vstorage_fill(VStorageArena *arena, uint32_t id, VStorageLayout v
     if (!counter_fits(arena->stats.written_bytes, output.bytes)) return VS_OVERFLOW;
     if (!output.bytes) return VS_OK;
     unsigned char *data = output.buffer->data + output.start;
-    for (uint64_t column = 0; column < view.columns; ++column)
-        for (uint64_t row = 0; row < view.rows; ++row)
-            copy_element(data + (column * view.leading + row) * output.width, &payload, output.width);
+    /* The physical cells are view.columns runs of view.rows elements, one run
+     * per leading stride; without padding they form one contiguous run. */
+    uint64_t run = view.rows * output.width, stride = view.leading * output.width, runs = view.columns;
+    if (view.leading == view.rows) {
+        run = output.bytes;
+        runs = 1;
+    }
+    for (uint64_t column = 0; column < runs; ++column) fill_run(data + column * stride, run, &payload, output.width);
     arena->stats.written_bytes += output.bytes;
     return VS_OK;
 }
@@ -494,10 +515,11 @@ static void grouping3_strides(const Grouping3 *grouping, const uint64_t dimensio
 }
 
 /* Small variable-length memcpy calls can cost more than the original cell loop.
- * Select fixed widths outside the loops so the compiler can inline short byte
- * copies. The caller leaves larger blocks on the original cell loop. All
- * envelopes and strides have already been checked, including disjoint views
- * of the same allocation. */
+ * Select fixed widths up to 64 bytes outside the loops so the compiler can
+ * inline short byte copies. A longer block is one variable-length memcpy, which
+ * is far cheaper than copying its elements one at a time. All envelopes and
+ * strides have already been checked, including disjoint views of the same
+ * allocation. */
 static void regroup3_blocks(const unsigned char *restrict source, unsigned char *restrict target,
                             const uint64_t source_stride[3], const uint64_t target_stride[3],
                             const uint64_t dimensions[3], unsigned middle, unsigned slow,
@@ -554,8 +576,7 @@ VStorageStatus vstorage_regroup3(VStorageArena *arena, uint32_t source, VStorage
     unsigned char *target_data = b.buffer->data + b.start;
     unsigned fast = from.order[0];
     size_t block_bytes = (size_t)(dimensions[fast] * a.width);
-    if (dimensions[fast] > 1 && block_bytes <= 64 && source_stride[fast] == a.width &&
-        target_stride[fast] == a.width) {
+    if (dimensions[fast] > 1 && source_stride[fast] == a.width && target_stride[fast] == a.width) {
         /* Only a physically contiguous axis common to both views is coalesced.
          * The checked nonempty volume bounds this block size; the separated
          * envelopes justify memcpy even for two views of one allocation.

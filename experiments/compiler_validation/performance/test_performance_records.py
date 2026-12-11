@@ -1,11 +1,15 @@
 import copy
 import json
+import re
+import struct
 import tempfile
 import unittest
 from pathlib import Path
 
 import harness
 import records
+import storage_gemm
+import storage_tree
 import verdict
 
 
@@ -42,6 +46,30 @@ def synthetic(workload, host="linux-x86_64", ratio=1.0, c_ns=2_000_000):
                      "peak_rss_bytes": {arm: 4096 for arm in harness.ARMS}, "storage": "none"},
         "samples": samples,
     }
+    return json.loads(json.dumps(record))
+
+
+def synthetic_program(workload, host="linux-x86_64", ratio=1.0, call_ns=4_000_000, start_ns=2_000_000):
+    """A timed program record whose runs follow `ratio`, judged by the current rule."""
+    load = harness.PROGRAMS[workload]
+    record = synthetic("boxed-arithmetic", host)
+    phases = {name: dict(record["phases"]["check"]) for name in records.phase_names(load)}
+    runs = []
+    for index in range(1, harness.PAIRS + 1):
+        arms = list(harness.ARMS) if index % 2 else list(reversed(harness.ARMS))
+        counts = list(load.calls) if index % 2 else list(reversed(load.calls))
+        noise = 1000 * (index % 7)
+        elapsed = {arm: {str(c): start_ns + noise + round(c * call_ns * (ratio if arm == "llvm" else 1.0))
+                         for c in load.calls} for arm in harness.ARMS}
+        runs.append({"order": [[arm, c] for arm in arms for c in counts], "elapsed_ns": elapsed})
+    record.update(workload=workload, rows=list(load.rows), phases=phases, runs=runs,
+                  sources={s: harness.digest(harness.ROOT / s) for s in records.workload_sources(load)},
+                  samples=harness.program_samples(runs, load, verdict.load()))
+    sites = {name: count for name, count in load.generator.call_sites(load.kind, load.dims, load.calls[-1]).items()
+             if count}
+    record["counters"] = {"runtime_call_sites": {**sites, "vq_storage_new": 1}, "result_counter": load.counter,
+                          "peak_rss_bytes": {arm: 4096 for arm in harness.ARMS},
+                          "storage": load.generator.declared(load.kind, load.dims)}
     return json.loads(json.dumps(record))
 
 
@@ -105,6 +133,35 @@ class RecordTests(unittest.TestCase):
             with self.assertRaises(records.RecordError):
                 records.committed(directory)
 
+    def test_a_program_record_follows_from_its_alternating_runs(self):
+        for workload in harness.PROGRAMS:
+            self.assertEqual(records.validate(synthetic_program(workload), self.budgets), ["pass", "pass"], workload)
+        slow = synthetic_program("gemm-f64-cc", ratio=1.4)
+        # The reuse scope removes the common start-up time, so it shows the slowdown in full.
+        self.assertEqual([s["scope"] for s in slow["samples"]], ["process", "reuse"])
+        self.assertEqual(records.validate(slow, self.budgets), ["fail", "fail"])
+        self.assertAlmostEqual(slow["samples"][1]["median_ratio"], 1.4, places=6)
+        changes = [
+            lambda r: r["runs"].pop(),
+            lambda r: r["runs"][0].update(order=list(reversed(r["runs"][0]["order"]))),
+            lambda r: r["runs"][3]["elapsed_ns"]["llvm"].update({"9": 1}),
+            lambda r: r["runs"][3]["elapsed_ns"]["plain_c"].pop("1"),
+            lambda r: r["samples"][1]["raw_pairs"][0]["elapsed_ns"].update(llvm=1),
+            lambda r: r["samples"][1].update(verdict="fail"),
+            lambda r: r["samples"].pop(),
+            lambda r: r.pop("runs"),
+            lambda r: r["counters"]["storage"].update(copied_bytes=1),
+            lambda r: r["counters"]["runtime_call_sites"].update(vq_storage_copy=1),
+            lambda r: r["counters"]["runtime_call_sites"].update(vq_storage_gemm=8),
+            lambda r: r["phases"].pop("build_llvm_9"),
+            lambda r: r["sources"].update({"experiments/compiler_validation/performance/StorageGemm.c": "0" * 64}),
+        ]
+        for change in changes:
+            record = synthetic_program("gemm-f32-rr")
+            change(record)
+            with self.subTest(change=change), self.assertRaises(records.RecordError):
+                records.validate(record, self.budgets)
+
     def test_every_committed_record_is_admissible(self):
         committed = records.committed()
         for (host, workload), record in committed.items():
@@ -117,8 +174,16 @@ class RecordTests(unittest.TestCase):
 
 class HarnessTests(unittest.TestCase):
     def test_workloads_cover_their_rows_with_a_bulk_size(self):
-        rows = {row for load in harness.WORKLOADS.values() for row in load.rows}
-        self.assertEqual(rows, {"functions", "scalar-indexed", "category"})
+        rows = {row for load in [*harness.WORKLOADS.values(), *harness.PROGRAMS.values()] for row in load.rows}
+        self.assertEqual(rows, {"functions", "scalar-indexed", "category", "numerical", "tensor"})
+        for shape, generator in harness.SHAPES.items():
+            kinds = {load.kind for load in harness.PROGRAMS.values() if load.shape == shape}
+            self.assertEqual(kinds, set(generator.KINDS), shape)
+        for load in harness.PROGRAMS.values():
+            # One pass of the smallest program, one real F32 GEMM call, needs about
+            # 0.25 Gflop: several milliseconds on one core, so no pass is a tiny call.
+            self.assertGreaterEqual(load.generator.multiply_adds(load.dims), 125_000_000)
+            self.assertLess(load.calls[0], load.calls[1])
         self.assertGreaterEqual(harness.PAIRS, verdict.load()["minimum_pairs"])
         for load in harness.WORKLOADS.values():
             self.assertTrue(any(passes == 1 for _, passes in load.sizes))
@@ -133,6 +198,66 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(harness.module_body(module), module.split("\n", 2)[2])
         with self.assertRaises(ValueError):
             harness.module_body("define void @f() {\n}\n")
+
+
+class StorageGemmTests(unittest.TestCase):
+    def test_the_corner_is_the_exact_product_in_every_representation(self):
+        dims = m, n, k = 5, 4, 7
+        for kind in storage_gemm.KINDS:
+            fills, patches = storage_gemm.values(kind, m, n, k)
+
+            def cell(name, r, c):
+                return {(i, j): v for i, j, v in patches[name]}.get((r, c), fills[name])
+            for calls in (1, 3):
+                expected = [0.0, 0.0]
+                for _ in range(calls):
+                    for l in range(k):
+                        x, y = cell("a", 0, l), cell("b", l, 0)
+                        expected[0] += x[0] * y[0] - x[1] * y[1]
+                        expected[1] += x[0] * y[1] + x[1] * y[0]
+                self.assertEqual(storage_gemm.corner(kind, dims, calls), tuple(expected), kind)
+                # Dyadic values keep every sum exact, even in single precision.
+                for value in expected:
+                    self.assertEqual(value, float(struct.unpack("f", struct.pack("f", value))[0]))
+
+    def test_both_arms_share_the_values_and_declared_effects(self):
+        kind, dims = "F32<CC>", (6, 5, 4)
+        source = storage_gemm.source(kind, dims, 3)
+        header = storage_gemm.c_header(kind, dims, 3)
+        self.assertEqual(source.count("gemm(left, right, destination, accumulate, NativeFast"), 3)
+        self.assertIn("allocate a: F32<CC>[24];", source)
+        corner = storage_gemm.corner(kind, dims, 3)
+        self.assertIn(f"expect(loan_c, 0, 0, complex32({corner[0]!r}, {corner[1]!r}));", source)
+        self.assertIn("#define CASE_CALLS 3", header)
+        self.assertIn("typedef float scalar_t;", header)
+        self.assertIn(f"expected[2] = {{{corner[0].hex()}, {corner[1].hex()}}}", header)
+        self.assertEqual(storage_gemm.declared(kind, dims)["allocated_bytes"], 8 * (6 * 4 + 4 * 5 + 6 * 5))
+
+
+class StorageTreeTests(unittest.TestCase):
+    def test_every_tree_runs_whole_on_the_same_buffers(self):
+        dims = (2, 3, 4, 5, 6)
+        for kind in storage_tree.KINDS:
+            source = storage_tree.source(kind, dims, 3)
+            self.assertEqual(source.count("contract_tree("), 3)
+            self.assertEqual(source.count("allocate "), 6)
+            self.assertEqual(source.count("expect(checked,"), 3)
+            # Each tree declares its own names; no declaration repeats.
+            declared = re.findall(r"\b(?:borrow|tensor|occurrence|edge|join) (\w+) =", source)
+            self.assertEqual(len(declared), len(set(declared)))
+            header = storage_tree.c_header(kind, dims, 3)
+            self.assertIn("#define CASE_CALLS 3", header)
+            self.assertIn(f"static const unsigned scalar = {storage_tree.KINDS[kind]};", header)
+            # The same anchors as the contraction-tree experiment, for any number of trees.
+            single = storage_tree.cases.source(storage_tree.case(kind, dims))
+            self.assertEqual(re.findall(r"expect\(checked.*", source), re.findall(r"expect\(checked.*", single))
+
+    def test_the_declared_effects_count_both_packs(self):
+        i, k, j, a, b = dims = (2, 3, 4, 5, 6)
+        effects = storage_tree.declared("F64<CC>", dims)
+        self.assertEqual(effects["packed_bytes_per_call"], 16 * (i * k * j + i * j * a))
+        self.assertEqual(storage_tree.multiply_adds(dims), i * j * k * a + i * a * j * b)
+        self.assertEqual(storage_tree.call_sites("F64<RR>", dims, 4)["vq_storage_gemm"], 8)
 
 
 if __name__ == "__main__":

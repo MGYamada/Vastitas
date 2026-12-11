@@ -1,15 +1,26 @@
 #!/usr/bin/env python3
 """Time v0.1.0 workloads of the public LLVM preview against equivalent C (#753).
 
-Each workload is a checked library. The public `vastitas check --llvm-proof-input`
-prints its complete LLVM module, and the qualification adapter passes those
-bytes to the libLLVM object generation of `build --llvm-preview` (the adapter
-includes `src/driver/llvm_backend.rs`). One C probe calls the LLVM object and
-the matched C control through the same foreign signature. Both arms are
-compiled by the pinned Clang with the same flags, run single-threaded, and
-alternate in every pair. The record keeps the phase times, the raw pairs, the
-runtime call sites, the probe's result counter and the peak resident bytes, and
-`verdict.py` judges every sample against `config/performance-budgets.toml`.
+A library workload is a checked library. The public `vastitas check
+--llvm-proof-input` prints its complete LLVM module, and the qualification
+adapter passes those bytes to the libLLVM object generation of `build
+--llvm-preview` (the adapter includes `src/driver/llvm_backend.rs`). One C probe
+calls the LLVM object and the matched C control through the same foreign
+signature.
+
+A program workload is a closed storage executable, which exports no other
+entry. The public `vastitas build --llvm-preview` builds it with the pinned
+Clang as its native compiler and the pinned OpenBLAS, and the plain-C program
+of `storage_gemm.py` or `storage_tree.py` is built by the same Clang, with the
+flags of the build's GEMM adapter, against the same OpenBLAS. Each pair runs
+both arms with the fewer and the more GEMM calls or trees: the process scope
+times one whole run, and the reuse scope is the difference, the calls on
+prepared buffers without process start or allocation.
+
+Both arms run single-threaded and alternate in every pair. The record keeps
+the phase times, the raw pairs, the runtime call sites, the counters and the
+peak resident bytes, and `verdict.py` judges every sample against
+`config/performance-budgets.toml`.
 """
 import argparse
 from dataclasses import dataclass
@@ -23,11 +34,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 LLVM = HERE.parent / "llvm"
 sys.path.insert(0, str(LLVM))
 from run import ROOT, LEAN_COMMIT, LLVM_VERSION, capture, digest, linux_runtime_libraries  # noqa: E402
+import storage_gemm  # noqa: E402
+import storage_tree  # noqa: E402
 import verdict  # noqa: E402
 
 SCHEMA = 1
@@ -64,6 +78,35 @@ WORKLOADS = {
         probe="experiments/compiler_validation/llvm/S3LookupProbe.c",
         control="experiments/compiler_validation/llvm/S3Lookup.c",
         runtime=None, counter="checksum", sizes=((64, 65536), (1 << 22, 1))),
+}
+
+
+@dataclass(frozen=True)
+class Program:
+    rows: tuple
+    # The module that generates both programs: storage_gemm or storage_tree.
+    shape: str
+    kind: str
+    # GEMM (m, n, k): C (m x n) accumulates A (m x k) B (k x n).
+    # Tree (i, k, j, a, b): T[i,k,j] A[k,a] B[j,b] -> C[i,a,b].
+    dims: tuple
+    # The fewer and the more GEMM calls or trees of the two builds of each arm.
+    calls: tuple = (1, 9)
+    counter: str = "exit_status"
+
+    @property
+    def generator(self):
+        return SHAPES[self.shape]
+
+
+SHAPES = {"storage_gemm": storage_gemm, "storage_tree": storage_tree}
+GEMM_DIMS = (768, 640, 512)
+TREE_DIMS = (64, 96, 80, 128, 144)
+PROGRAMS = {
+    **{f"gemm-{kind[:3].lower()}-{kind[4:6].lower()}": Program(("numerical", "tensor"), "storage_gemm", kind, GEMM_DIMS)
+       for kind in storage_gemm.KINDS},
+    **{f"tree-{kind[:3].lower()}-{kind[4:6].lower()}": Program(("tensor",), "storage_tree", kind, TREE_DIMS)
+       for kind in storage_tree.KINDS},
 }
 
 
@@ -229,12 +272,145 @@ def measure(name, work, args, budgets):
     }
 
 
+def time_programs(programs, calls):
+    """Alternate both arms, each with the fewer and the more calls; drop the warm-up pair."""
+    runs = []
+    for index in range(PAIRS + 1):
+        arms = list(ARMS) if index % 2 else list(reversed(ARMS))
+        counts = list(calls) if index % 2 else list(reversed(calls))
+        order = [[arm, count] for arm in arms for count in counts]
+        elapsed = {arm: {} for arm in ARMS}
+        for arm, count in order:
+            start = time.perf_counter_ns()
+            result = subprocess.run([programs[(arm, count)]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            elapsed[arm][str(count)] = time.perf_counter_ns() - start
+            if result.returncode != 0:
+                raise ValueError(f"{arm} with {count} calls failed its exact check")
+        if index:
+            runs.append({"order": order, "elapsed_ns": elapsed})
+    return runs
+
+
+def program_samples(runs, load, budgets):
+    """The process and reuse samples that the alternating runs determine."""
+    low, high = load.calls
+    scopes = [("process", 1, lambda e: e[str(low)]), ("reuse", high - low, lambda e: e[str(high)] - e[str(low)])]
+    samples = []
+    for scope, passes, value in scopes:
+        rows = [{"order": [arm for arm, _ in run["order"][::len(load.calls)]],
+                 "elapsed_ns": {arm: value(run["elapsed_ns"][arm]) for arm in ARMS}} for run in runs]
+        if not all(t > 0 for row in rows for t in row["elapsed_ns"].values()):
+            raise ValueError(f"the {scope} scope has a non-positive time")
+        judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)
+                                       for r in rows], budgets, passes)
+        samples.append({"scope": scope, "inputs": load.generator.multiply_adds(load.dims), "passes": passes,
+                        "calls": passes, "counter": 0,
+                        "raw_pairs": rows, **judged})
+    return samples
+
+
+def measure_program(name, work, args, budgets):
+    load = PROGRAMS[name]
+    if args.openblas_prefix is None:
+        raise ValueError(f"{name} needs --openblas-prefix")
+    target = dict(line.split("=", 1) for line in capture([args.backend, "describe"]).splitlines())
+    clang = capture([args.clang, "--version"]).splitlines()[0]
+    if target["llvm"] != LLVM_VERSION:
+        raise ValueError(f"expected the LLVM {LLVM_VERSION} adapter")
+    if not args.smoke and f"clang version {LLVM_VERSION} " not in clang + " ":
+        raise ValueError(f"timing needs Clang {LLVM_VERSION}, the version of the LLVM object generation")
+    env = dict(os.environ)
+    sdk = []
+    if sys.platform == "darwin":
+        env["SDKROOT"] = capture(["xcrun", "--show-sdk-path"])
+        sdk = ["-isysroot", env["SDKROOT"]]
+    phases = {}
+
+    def phase(label, command):
+        log = work / "phase.json"
+        output = subprocess.run([sys.executable, LLVM / "measure.py", log, "--", *command], cwd=work, env=env,
+                                check=True, stdout=subprocess.PIPE).stdout
+        phases[label] = json.loads(log.read_bytes())
+        return output
+
+    low, high = load.calls
+    generator = load.generator
+    manifests = {count: generator.package(work / f"vast-{count}", load.kind, load.dims, count)
+                 for count in load.calls}
+    phase("check", [args.frontend, "check", "--manifest-path", manifests[high]])
+    header = ["--target-triple", target["triple"], "--data-layout", target["layout"]]
+    publication = json.loads(phase("check_and_emission", [
+        args.frontend, "check", "--manifest-path", manifests[high], "--llvm-proof-input", *header]))
+    module = publication["llvm"]
+    if (module["kind"], module["triple"], module["layout"]) != ("storage-gemm-program", target["triple"],
+                                                                target["layout"]):
+        raise ValueError("unexpected LLVM profile or target")
+    sites = runtime_call_sites(module["ir"])
+    if any(sites.get(name, 0) != count for name, count in generator.call_sites(load.kind, load.dims, high).items()):
+        raise ValueError(f"the checked module makes other storage calls: {sites}")
+    checked = work / "checked.ll"
+    checked.write_bytes(module["ir"].encode("ascii"))
+    handoff = work / "handoff.ll"
+    shutil.copyfile(checked, handoff)
+    phase("llvm_object", [args.backend, "emit", checked, handoff, "llvm.o"])
+
+    prefix = args.openblas_prefix
+    # The flags with which build --llvm-preview compiles its GEMM adapter.
+    flags = ["-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math"]
+    programs = {}
+    for count in load.calls:
+        programs[("llvm", count)] = work / f"llvm-{count}"
+        phase(f"build_llvm_{count}", [args.frontend, "build", "--manifest-path", manifests[count], "--llvm-preview",
+                                      "--openblas-prefix", prefix, "--native-cc", args.clang,
+                                      "-o", programs[("llvm", count)]])
+        case = work / f"c-{count}"
+        case.mkdir()
+        (case / "case.h").write_text(generator.c_header(load.kind, load.dims, count))
+        programs[("plain_c", count)] = work / f"plain_c-{count}"
+        phase(f"build_plain_c_{count}", [args.clang, *sdk, *flags, "-Wall", "-Wextra", "-Werror",
+                                         "-I", prefix / "include", "-I", case, ROOT / generator.C_PROGRAM,
+                                         prefix / "lib/libopenblas.a", "-pthread", "-lm",
+                                         "-o", programs[("plain_c", count)]])
+    for arm in ARMS:
+        # Exit status 0 means the exact corner matched after the most calls.
+        phase("execute_" + arm, [programs[(arm, high)]])
+
+    runs = [] if args.smoke else time_programs(programs, load.calls)
+    samples = [] if args.smoke else program_samples(runs, load, budgets)
+    sources = [*generator.SOURCES, "experiments/compiler_validation/performance/harness.py",
+               "experiments/compiler_validation/performance/verdict.py", "config/performance-budgets.toml",
+               "experiments/compiler_validation/llvm/measure.py", "experiments/compiler_validation/llvm/run.py"]
+    artifacts = [checked, *programs.values()]
+    blas = [prefix / "lib/libopenblas.a", prefix / "include/cblas.h"]
+    return {
+        "schema": SCHEMA, "release": "0.1.0", "workload": name, "rows": list(load.rows), "smoke": args.smoke,
+        "route": "build --llvm-preview with the pinned Clang and OpenBLAS; one process per run",
+        "host": {"key": host_key(), "system": platform.system(), "release": platform.release(),
+                 "machine": platform.machine(), "cpu": cpu_name()},
+        "threads": 1, "target": target, "clang": clang, "c_flags": flags,
+        "system_sdk": capture(["xcrun", "--show-sdk-version"]) if sdk else None,
+        "hash_algorithm": "sha256",
+        "sources": {source: digest(ROOT / source) for source in sources},
+        "tools": {"frontend": digest(args.frontend), "llvm_adapter": digest(args.backend), "clang": digest(args.clang),
+                  **{"openblas/" + path.name: digest(path) for path in blas}},
+        "artifacts": {path.name: {"bytes": path.stat().st_size, "sha256": digest(path)} for path in artifacts},
+        "phases": phases,
+        "counters": {"runtime_call_sites": sites, "result_counter": load.counter,
+                     "peak_rss_bytes": {arm: phases["execute_" + arm]["max_child_rss_bytes"] for arm in ARMS},
+                     "storage": generator.declared(load.kind, load.dims)},
+        "runs": runs,
+        "samples": samples,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("frontend", "backend", "clang", "lean-prefix"):
         parser.add_argument("--" + flag, required=True, type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--openblas-prefix", type=lambda path: Path(path).resolve(strict=True),
+                        help="pinned sequential LP64 OpenBLAS 0.3.34, required by the program workloads")
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--workload", action="append", choices=sorted(WORKLOADS))
+    parser.add_argument("--workload", action="append", choices=sorted([*WORKLOADS, *PROGRAMS]))
     parser.add_argument("--smoke", action="store_true",
                         help="check the results and phases without timing; any Clang; the record is not evidence")
     args = parser.parse_args()
@@ -242,9 +418,10 @@ def main():
     if PAIRS < budgets["minimum_pairs"]:
         raise SystemExit("the harness takes fewer pairs than the budget requires")
     args.output.mkdir(parents=True, exist_ok=True)
-    for name in args.workload or sorted(WORKLOADS):
+    for name in args.workload or sorted([*WORKLOADS, *PROGRAMS]):
         with tempfile.TemporaryDirectory(prefix=f"vastitas-{name}-") as directory:
-            record = measure(name, Path(directory), args, budgets)
+            run = measure_program if name in PROGRAMS else measure
+            record = run(name, Path(directory), args, budgets)
         (args.output / f"{name}.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
         for s in record["samples"]:
             print(f"{name} {s['scope']} {s['inputs']}x{s['passes']}: ratio {s['median_ratio']:.3f} "

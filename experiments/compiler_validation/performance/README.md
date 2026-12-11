@@ -10,7 +10,8 @@ equivalent C. It judges the timings against the declared budgets of
   the workload on all of its inputs) takes under 1 ms is a tiny call, even when
   a sample repeats the pass: it is recorded and never accepted until #875 sets
   its budget. A row passes only on both hosts.
-- `harness.py` builds each workload with the public compiler and times it.
+- `harness.py` builds each workload with the public compiler and times it. A
+  library workload goes through these steps:
   - `vastitas check --llvm-proof-input` prints the complete module, whose body
     must equal the reviewed corpus module.
   - The qualification adapter passes those bytes to the libLLVM object
@@ -22,6 +23,25 @@ equivalent C. It judges the timings against the declared budgets of
     generation, compilation, linking, verification and one bulk execution), the
     raw pairs, the runtime call sites of the module, the probe's result counter
     and the peak resident bytes of each arm.
+- A program workload is a closed storage executable.
+  - `storage_gemm.py` or `storage_tree.py` writes the Vastitas package and the
+    C header of the matching plain-C program, `StorageGemm.c` or
+    `StorageTree.c`, from the same values. Each is generated twice, with the
+    fewer and the more GEMM calls or trees on the same buffers.
+  - The checked module must make exactly the declared allocation, GEMM, pack
+    and regroup calls and no copy.
+  - `vastitas build --llvm-preview` builds each Vastitas program with the
+    pinned Clang as its native compiler and the pinned OpenBLAS. The same Clang
+    builds each C program with the flags of the build's GEMM adapter against
+    the same OpenBLAS.
+  - Each of the 30 pairs runs all four executables, alternating the arms. The
+    process scope times one whole run with the fewer calls. The reuse scope
+    divides the difference between both runs by the extra calls, which removes
+    process start, allocation and initialization.
+  - Both programs check exact dyadic anchors before they exit; any other exit
+    status stops the run. The record keeps every run, the declared storage
+    effects (allocations, allocated bytes, copied bytes and packed bytes per
+    call) and the peak resident bytes of each arm.
 - `records.py` admits a committed record only if it was timed on a declared CI
   host with the pinned LLVM and Clang and its workload sources match the tree.
   Every ratio, interval and verdict must recompute from its raw pairs under the
@@ -32,17 +52,27 @@ equivalent C. It judges the timings against the declared budgets of
 | `boxed-arithmetic` | functions, scalar-indexed | `llvm/fixtures/BoxedArithmetic.vast`: saturating `Nat` subtraction, the selected `div` method and `Int` addition on the Lean runtime | 262,144 inputs |
 | `s3-composition` | category | `llvm/fixtures/S3Composition.vast`: composition of two S3 arrows | 4,194,304 pairs |
 
-Each workload also records a 64-input pass repeated for timer resolution,
-which is a tiny call. Neither library has a storage operation, so neither
-copies or packs memory.
+Each library workload also records a 64-input pass repeated for timer
+resolution, which is a tiny call. Neither library has a storage operation, so
+neither copies or packs memory.
+
+| Program | Rows | Work per call | Calls |
+| --- | --- | --- | --- |
+| `gemm-f64-rr`, `gemm-f32-rr`, `gemm-f64-cc`, `gemm-f32-cc` | numerical, tensor | One accumulating NativeFast GEMM, C (768 × 640) += A (768 × 512) B (512 × 640) | 1 and 9 |
+| `tree-f64-rr`, `tree-f64-cc` | tensor | One rank-three tree with i, k, j, a, b = 64, 96, 80, 128, 144 on padded layouts: a pack3 and a regroup3 into one scratch allocation and two overwriting GEMMs | 1 and 9 |
+
+OpenBLAS packs its operands internally in both arms; the declared packed bytes
+count only the packs and regroups that the program writes.
 
 The LLVM workflow runs the harness on its Linux x86-64 and macOS arm64 hosts
 when the pull request body contains `[measure-performance]`, and retains the
 records with its artifacts. A local run needs `--smoke` without Clang 23.1.4;
-it checks the results and phases, and its record is not evidence:
+it checks the results and phases, and its record is not evidence. The program
+workloads also need a frontend built with `--features llvm-native` and the
+pinned OpenBLAS prefix:
 
 ```bash
 python3 experiments/compiler_validation/performance/harness.py --smoke \
-  --frontend target/debug/vastitas --backend LLVM_ADAPTER --clang CLANG \
-  --lean-prefix "$(lean --print-prefix)" --output OUT
+  --frontend FRONTEND --backend LLVM_ADAPTER --clang CLANG \
+  --lean-prefix "$(lean --print-prefix)" --openblas-prefix OPENBLAS --output OUT
 ```

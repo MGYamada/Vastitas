@@ -140,6 +140,10 @@ judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/expe
 - A sample may repeat one pass of a workload over all of its inputs. Tiny
   calls, whose C pass takes under 1 ms, are measured and recorded but
   not accepted in v0.1.0; their absolute budget remains open.
+- A numerical or tensor program is timed as a whole process and per call on
+  its prepared buffers. The plain-C program has the same buffers, values and
+  OpenBLAS. Its record states the allocations, allocated bytes and packed bytes
+  per call that the checked module declares.
 - Edition verification has no equivalent C program. Checking and the Fast and
   Official replays of a public build each have an absolute budget of 120
   seconds, the worker limit of the verifiers, judged by the same interval.

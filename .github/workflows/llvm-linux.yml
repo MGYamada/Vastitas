@@ -7,6 +7,7 @@ on:
       - '.github/actions/setup-*/**'
       - 'experiments/compiler_validation/llvm/**'
       - 'experiments/compiler_validation/performance/**'
+      - 'experiments/contraction_trees/cases.py'
       - 'config/performance-budgets.toml'
       - 'src/driver/llvm*.rs'
       - 'src/verification/**'
@@ -227,6 +228,7 @@ jobs:
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
             --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
+            --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
             --output "$RUNNER_TEMP/llvm-qualification/performance"
       - name: Build the relocatable distribution
         if: inputs.distribution

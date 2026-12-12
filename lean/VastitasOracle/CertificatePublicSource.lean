@@ -95,7 +95,7 @@ theorem manifestCanSkip {p : ResourceSource.Program} {pkg : ResourceSource.Packa
 private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSources.File) (i : Nat)
     (quiet : ∀ f ∈ fs, CanSkip p f) :
     ExactModelSource.scanFiles ⟨fs.toArray,i⟩ p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
-  simp only [ExactModelSource.scanFiles, AssemblyText.SourceChecks.isEmpty, AssemblyText.OffsetTable.isEmpty]
+  simp only [ExactModelSource.scanFiles, AssemblyText.SourceChecks.isEmpty, AssemblyText.OffsetTable.isEmpty_empty]
   dsimp
   simp only [Bool.false_and, Bool.false_or, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   rw [List.forIn_toArray]

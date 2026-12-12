@@ -310,31 +310,67 @@ structure FiniteSite where
   span : Span
   kind : SiteKind
 
-/-- Rows keyed by layout byte offsets, in insertion order. Plain lists keep every
-lookup and erasure reducible in the kernel, and keep each intermediate table a
-term a proof can spell. Tables hold one row per exact declaration or realization. -/
-structure OffsetTable (α : Type) where
-  rows : List (Nat × α) := []
+/-- Rows keyed by layout byte offsets: a binary trie on the bits of the offset,
+least significant first. Every operation descends one level per bit, so it takes
+at most `Nat.log2 k + 2` steps for offset `k`, uses only `/ 2`, `% 2` and `= 0`,
+which the kernel evaluates on literals, and never needs a hash. A node with
+nothing beneath it is `empty`, so a table's shape depends only on its rows and a
+proof can spell each intermediate table. -/
+inductive OffsetTable (α : Type) where
+  | empty
+  | node (here : Option α) (zero one : OffsetTable α)
   deriving Inhabited
 
 namespace OffsetTable
 variable {α : Type}
 
-def get? (t : OffsetTable α) (k : Nat) : Option α := t.rows.lookup k
-def contains (t : OffsetTable α) (k : Nat) : Bool := t.rows.any (·.1 == k)
-/-- Replace any row at `k`, then append the new row. -/
-def insert (t : OffsetTable α) (k : Nat) (v : α) : OffsetTable α := ⟨t.rows.filter (·.1 != k) ++ [(k, v)]⟩
-def erase (t : OffsetTable α) (k : Nat) : OffsetTable α := ⟨t.rows.filter (·.1 != k)⟩
-def isEmpty (t : OffsetTable α) : Bool := t.rows.isEmpty
+/-- `node`, collapsed to `empty` when it holds nothing. -/
+def prune (here : Option α) (zero one : OffsetTable α) : OffsetTable α :=
+  match here, zero, one with
+  | none, .empty, .empty => .empty
+  | _, _, _ => .node here zero one
 
-/-- Proofs that a scan ends with empty tables read emptiness from the rows. -/
-@[simp] theorem isEmpty_mk (rows : List (Nat × α)) : (⟨rows⟩ : OffsetTable α).isEmpty = rows.isEmpty := rfl
+def get? : OffsetTable α → Nat → Option α
+  | .empty, _ => none
+  | .node here zero one, k =>
+    if k = 0 then here else if k % 2 = 0 then get? zero (k / 2) else get? one (k / 2)
+
+def contains (t : OffsetTable α) (k : Nat) : Bool := (t.get? k).isSome
+
+/-- Descend through the bits of `k`; `fuel` exceeds their number. -/
+def insertAt (v : α) : Nat → OffsetTable α → Nat → OffsetTable α
+  | 0, t, _ => t
+  | fuel + 1, t, k =>
+    let (here, zero, one) : Option α × OffsetTable α × OffsetTable α :=
+      match t with
+      | .empty => (none, .empty, .empty)
+      | .node here zero one => (here, zero, one)
+    if k = 0 then .node (some v) zero one
+    else if k % 2 = 0 then .node here (insertAt v fuel zero (k / 2)) one
+    else .node here zero (insertAt v fuel one (k / 2))
+
+/-- Replace any row at `k`. Offset `k` has at most `k + 1` bits plus its own node. -/
+def insert (t : OffsetTable α) (k : Nat) (v : α) : OffsetTable α := insertAt v (k + 1) t k
+
+def erase : OffsetTable α → Nat → OffsetTable α
+  | .empty, _ => .empty
+  | .node here zero one, k =>
+    if k = 0 then prune none zero one
+    else if k % 2 = 0 then prune here (erase zero (k / 2)) one
+    else prune here zero (erase one (k / 2))
+
+def isEmpty : OffsetTable α → Bool
+  | .empty => true
+  | .node .. => false
+
+/-- Proofs that a scan ends with empty tables read emptiness from the constructor. -/
+@[simp] theorem isEmpty_empty : (OffsetTable.empty : OffsetTable α).isEmpty = true := rfl
 
 end OffsetTable
 
 structure SourceChecks where
-  headers : OffsetTable ExactHeader := {}
-  calls : OffsetTable RealizationCall := {}
+  headers : OffsetTable ExactHeader := .empty
+  calls : OffsetTable RealizationCall := .empty
   cells : Std.HashMap Nat ResourceStatementSite := {}
   products : Std.HashMap Nat ResourceStatementSite := {}
   ownership : Std.HashMap Nat ResourceStatementSite := {}

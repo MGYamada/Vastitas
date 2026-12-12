@@ -1242,7 +1242,8 @@ def check_uncalled_declaration(directory, args):
     result["kind"] = "invalid"
     mutated = next(body for name, body in verify.declaration_modules(wire) if name == f"SourcePackage{index}")
     reject_lean_control(directory, args, "InvalidFallback.lean", mutated,
-                        "malformed uncalled method body", "Except.error", "Except.ok")
+                        "malformed uncalled method body", "the decoder rejects its input",
+                        "unknown indexed expression kind")
     result.update(kind="integer", value="1")
     old_header = "VastitasProof.Source.headerWire"
     changed = verify.official.json_term(dict(wire, root_source=None))

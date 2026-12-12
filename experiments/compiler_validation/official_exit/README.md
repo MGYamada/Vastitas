@@ -203,7 +203,8 @@ field of the checked input. [RevisionBound.lean](RevisionBound.lean) applies the
 standalone output size check to the complete nominal revision and certifies the separate limit on the fields used in live lowering.
 [LinkedMid.lean](LinkedMid.lean) proves the exact equations for `MidIR.lowerChecked`
 and `MidIR.Module.execute`. Both modules contain the same source owner, symbol
-0 and specialization key. A single integer instruction carries −(2¹²⁸ + 1).
+0 and specialization key, and the primitives that the compatibility profile
+declares. A single integer instruction carries −(2¹²⁸ + 1).
 
 [SignedArtifact.lean](SignedArtifact.lean) identifies the artifact returned by
 `ExitFunction.compile`. [PublicArtifact.lean](PublicArtifact.lean) recovers

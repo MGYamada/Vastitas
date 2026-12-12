@@ -742,11 +742,11 @@ theorem physical_morphism {json : Lean.Json} (input : Wire.CheckedInput json req
       checked.finiteSites[d.span.start]? = some site ∧
       layout.files[site.fileIndex]? = some file ∧
       (site.packageSource, site.modulePath, site.isPublic) = (pkg.id.source, m.pureModule.module.path, d.isPublic) ∧
-      (SourceText.File.mk file.text file.offset).next site.before = .ok first ∧
-      AffineDeclarationText.check ⟨file.text, file.offset⟩ first d = .ok () := by
+      (SourceText.File.ofText file.text file.offset).next site.before = .ok first ∧
+      AffineDeclarationText.check (.ofText file.text file.offset) first d = .ok () := by
   obtain ⟨expected, layout, checked, edits, physical, scan, site, file, atSite, atFile, owner, _, _, replay⟩ :=
     physical_affine_declaration input hp hm hd (by simp [AffineDeclarationText.applies, body])
-  let source := SourceText.File.mk file.text file.offset
+  let source := SourceText.File.ofText file.text file.offset
   change FiniteSourceFiles.replay source site.before _ = .ok () at replay
   cases tok : source.next site.before with
   | error msg => simp [FiniteSourceFiles.replay, tok, Except.mapError, Bind.bind, Except.bind] at replay

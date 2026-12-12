@@ -64,9 +64,9 @@ def natural : Parser Nat := do
   unless ch.isDigit do throw "expected a polynomial literal"
   let f ← read
   let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
-  let stop := String.Pos.Raw.nextWhile f.text Char.isDigit t.after.pos
+  let stop := f.input.skip Char.isDigit t.after.pos
   if stop.byteIdx - start.byteIdx > Limits.algebraCoefficientDigits then throw "oversized polynomial literal"
-  let some n := (start.extract f.text stop).toNat? | throw "invalid polynomial literal"
+  let some n := (f.input.extract start stop).toNat? | throw "invalid polynomial literal"
   set (t.after.ascii (stop.byteIdx - t.after.pos.byteIdx))
   return n
 

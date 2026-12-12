@@ -76,11 +76,48 @@ def hasAssembly (program : ResourceSource.Program) : Bool :=
   program.packages.any fun pkg =>
     pkg.modules.any fun m => m.pureModule.module.assembly.any fun a => !a.events.isEmpty
 
+/-- The entry and every --lib file contribute to the same protected root
+module. The byte layout assigns a separate range to each occurrence. File `i`
+is the head of the remaining list. -/
+def scanFlat (root : String) : List PhysicalSources.File → Nat → SourceChecks → Except String SourceChecks
+  | [], _, checks => pure checks
+  | file :: files, i, checks => do
+    let (external, left) ← checkExactHeaders file.text file.offset root []
+      {checks with flat := true, fileIndex := i, allowAssembly := false}
+    unless external.isEmpty do throw "external modules require a package manifest"
+    scanFlat root files (i + 1) left
+
+/-- The loader reads each package manifest, its dependencies, then its root.
+External modules are visited depth first in the order of their physical
+declarations. The same physical path can occur at different offsets. `pending`
+holds, for each open package from the innermost, the module paths still to read.
+File `i` is the head of the remaining list. -/
+def scanPackages (root : String) (entryFile : Nat) (manifests : Std.TreeSet String) :
+    List PhysicalSources.File → Nat → SourceChecks → List (String × List (List String)) →
+      Except String SourceChecks
+  | [], _, checks, pending => do
+    unless pending.isEmpty do throw "missing declared external module in physical inputs"
+    return checks
+  | file :: files, i, checks, pending =>
+    if let some name := (String.fromUTF8? file.path).filter manifests.contains then
+      scanPackages root entryFile manifests files (i + 1) checks ((name,[[]]) :: pending)
+    else do
+      let (pkg, path :: rest) :: ancestors := pending | throw "source file lacks a declaring module"
+      let entry := pkg == root && path.isEmpty
+      if checks.edits.isSome && entry != (i == entryFile) then throw "assembly entry differs from the physical root module"
+      let (external, left) ← checkExactHeaders file.text file.offset pkg path {checks with allowAssembly := entry, fileIndex := i}
+      let checks := if path.isEmpty && checks.edits.isSome then
+        {left with packageRoots := left.packageRoots.insert pkg i}
+        else left
+      let next := external.toList ++ rest
+      scanPackages root entryFile manifests files (i + 1) checks
+        (if next.isEmpty then ancestors else (pkg,next) :: ancestors)
+
 /-- Associate each scanned file with the package and module which declared it.
 An empty expected table still discovers omitted declarations in physical files. -/
 def scanFiles (layout : PhysicalSources.Layout) (program : ResourceSource.Program)
     (relevant : String → Bool) (initial : SourceChecks) : Except String SourceChecks := do
-  let mut checks := initial
+  let checks := initial
   let flat := program.root == flatPackageId.source
   let manifests : Std.TreeSet String := if flat then {} else .ofList (program.packages.map (·.id.source))
   let hasAssembly := checks.edits.isSome && hasAssembly program
@@ -93,34 +130,8 @@ def scanFiles (layout : PhysicalSources.Layout) (program : ResourceSource.Progra
         if relevant file.text then
           let _ ← checkExactHeaders file.text file.offset "" [] checks
     return checks
-  -- The loader reads each package manifest, its dependencies, then its root.
-  -- External modules are visited depth first in the order of their physical
-  -- declarations. The same physical path can occur at different offsets.
-  if flat then
-    -- The entry and every --lib file contribute to the same protected root
-    -- module. The byte layout assigns a separate range to each occurrence.
-    for file in layout.files, i in [:layout.files.size] do
-      let (external, left) ← checkExactHeaders file.text file.offset program.root []
-        {checks with flat := true, fileIndex := i, allowAssembly := false}
-      unless external.isEmpty do throw "external modules require a package manifest"
-      checks := left
-    return checks
-  let mut pending : List (String × List (List String)) := []
-  for file in layout.files, i in [:layout.files.size] do
-    if let some name := (String.fromUTF8? file.path).filter manifests.contains then
-      pending := (name,[[]]) :: pending
-    else
-      let (pkg, path :: rest) :: ancestors := pending | throw "source file lacks a declaring module"
-      let entry := pkg == program.root && path.isEmpty
-      if checks.edits.isSome && entry != (i == layout.entry) then throw "assembly entry differs from the physical root module"
-      let (external, left) ← checkExactHeaders file.text file.offset pkg path {checks with allowAssembly := entry, fileIndex := i}
-      checks := if path.isEmpty && checks.edits.isSome then
-        {left with packageRoots := left.packageRoots.insert pkg i}
-        else left
-      let next := external.toList ++ rest
-      pending := if next.isEmpty then ancestors else (pkg,next) :: ancestors
-  unless pending.isEmpty do throw "missing declared external module in physical inputs"
-  return checks
+  if flat then return ← scanFlat program.root layout.files.toList 0 checks
+  scanPackages program.root layout.entry manifests layout.files.toList 0 checks []
 
 def check (layout : PhysicalSources.Layout) (program : ResourceSource.Program) : Except String Unit := do
   let mut checks : SourceChecks := {}

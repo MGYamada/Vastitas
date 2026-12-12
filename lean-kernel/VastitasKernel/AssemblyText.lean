@@ -176,7 +176,7 @@ private def scan (f : File) : Nat → Cursor → Scope → Array Item → Except
 /-- Project every root-level assembly in this original module file to commands
 with absolute byte spans and file-local line/column positions. -/
 def parse (source : String) (base : Nat) : Except String (List Item) :=
-  scan ⟨source, base⟩ (source.utf8ByteSize + 1) {} {} #[]
+  scan (.ofText source base) (source.utf8ByteSize + 1) {} {} #[]
 
 /-- A model declaration's expected lexemes, rebuilt from the decoded syntax.
 Qualified operands retain their complete original path span. -/
@@ -310,9 +310,67 @@ structure FiniteSite where
   span : Span
   kind : SiteKind
 
+/-- Rows keyed by layout byte offsets: a binary trie on the bits of the offset,
+least significant first. Every operation descends one level per bit, so it takes
+at most `Nat.log2 k + 2` steps for offset `k`, uses only `/ 2`, `% 2` and `= 0`,
+which the kernel evaluates on literals, and never needs a hash. A node with
+nothing beneath it is `empty`, so a table's shape depends only on its rows and a
+proof can spell each intermediate table. -/
+inductive OffsetTable (α : Type) where
+  | empty
+  | node (here : Option α) (zero one : OffsetTable α)
+  deriving Inhabited
+
+namespace OffsetTable
+variable {α : Type}
+
+/-- `node`, collapsed to `empty` when it holds nothing. -/
+def prune (here : Option α) (zero one : OffsetTable α) : OffsetTable α :=
+  match here, zero, one with
+  | none, .empty, .empty => .empty
+  | _, _, _ => .node here zero one
+
+def get? : OffsetTable α → Nat → Option α
+  | .empty, _ => none
+  | .node here zero one, k =>
+    if k = 0 then here else if k % 2 = 0 then get? zero (k / 2) else get? one (k / 2)
+
+def contains (t : OffsetTable α) (k : Nat) : Bool := (t.get? k).isSome
+
+/-- Descend through the bits of `k`; `fuel` exceeds their number. -/
+def insertAt (v : α) : Nat → OffsetTable α → Nat → OffsetTable α
+  | 0, t, _ => t
+  | fuel + 1, t, k =>
+    let (here, zero, one) : Option α × OffsetTable α × OffsetTable α :=
+      match t with
+      | .empty => (none, .empty, .empty)
+      | .node here zero one => (here, zero, one)
+    if k = 0 then .node (some v) zero one
+    else if k % 2 = 0 then .node here (insertAt v fuel zero (k / 2)) one
+    else .node here zero (insertAt v fuel one (k / 2))
+
+/-- Replace any row at `k`. Offset `k` has at most `k + 1` bits plus its own node. -/
+def insert (t : OffsetTable α) (k : Nat) (v : α) : OffsetTable α := insertAt v (k + 1) t k
+
+def erase : OffsetTable α → Nat → OffsetTable α
+  | .empty, _ => .empty
+  | .node here zero one, k =>
+    if k = 0 then prune none zero one
+    else if k % 2 = 0 then prune here (erase zero (k / 2)) one
+    else prune here zero (erase one (k / 2))
+
+def isEmpty : OffsetTable α → Bool
+  | .empty => true
+  | .node .. => false
+
+/-- Proofs that a scan ends with empty tables read emptiness from the constructor. -/
+@[simp] theorem isEmpty_empty : (OffsetTable.empty : OffsetTable α).isEmpty = true := rfl
+
+end OffsetTable
+
 structure SourceChecks where
-  headers : Std.HashMap Nat ExactHeader := {}
-  calls : Std.HashMap Nat RealizationCall := {}
+  headers : OffsetTable ExactHeader := .empty
+  calls : OffsetTable RealizationCall := .empty
   cells : Std.HashMap Nat ResourceStatementSite := {}
   products : Std.HashMap Nat ResourceStatementSite := {}
   ownership : Std.HashMap Nat ResourceStatementSite := {}
@@ -388,10 +446,10 @@ def expectExact (f : File) (c : Cursor) : ExactLexeme → Except String Cursor
     let t ← f.next c
     let .symbol digit := t.kind | throw "expected a decimal affine dimension"
     unless digit.isDigit do throw "expected a decimal affine dimension"
-    let stop := String.Pos.Raw.nextWhile f.text Char.isDigit t.after.pos
+    let stop := f.input.skip Char.isDigit t.after.pos
     let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
     if stop.byteIdx - start.byteIdx > Limits.algebraCoefficientDigits then throw "affine dimension exceeds digit limit"
-    unless (start.extract f.text stop).toNat? == some value do throw "exact affine dimension differs from the source"
+    unless (f.input.extract start stop).toNat? == some value do throw "exact affine dimension differs from the source"
     return t.after.ascii (stop.byteIdx - t.after.pos.byteIdx)
 
 private def isExactHeader (f : File) (indexed : Token) : Except String Bool := do
@@ -578,7 +636,7 @@ private def resourceBlock (f : File) (owner : ResourceOwner) : Nat → Cursor �
       resourceBlock f owner fuel endBlock.after branches (index + 1) checks
     | _ =>
       if ← (if checks.edits.isNone then realizationForm f head else pure false) then
-        let some site := checks.calls[head.span.start]? | throw "physical realization missing from request"
+        let some site := checks.calls.get? head.span.start | throw "physical realization missing from request"
         unless site.owner == owner && site.branches == branches && site.index == index do
           throw "realization belongs to another function or statement position"
         let mut cursor := c
@@ -770,7 +828,7 @@ private def scanExact (f : File) (pkg : String) : Nat → Cursor → Scope → L
               {checks with edits := some {edits with headers := edits.headers.erase t.span.start}}
       else if let .word "indexed" := t.kind then
         if ← isExactHeader f t then
-          let some h := checks.headers[t.span.start]? | throw "physical exact declaration missing from the request"
+          let some h := checks.headers.get? t.span.start | throw "physical exact declaration missing from the request"
           unless h.packageSource == pkg && h.modulePath == reversedPath.reverse do
             throw "exact declaration belongs to another physical package or module"
           unless h.isPublic == (scope.place == .afterPub) do throw "exact declaration visibility differs from the source"
@@ -801,8 +859,14 @@ def mayHaveExactHeaders (text : String) : Bool :=
   text.contains "resource" ||
     (text.contains "indexed" && (text.contains "carrier" || text.contains "meadow" || text.contains "Affine" || text.contains "identity"))
 
+/-- Scan one physical file through its reader. A proof may supply any reader
+equal to `Reader.ofString` of the text. -/
+def checkExactHeadersIn (f : File) (pkg : String) (path : List String)
+    (checks : SourceChecks) : Except String (Array (List String) × SourceChecks) :=
+  scanExact f pkg (f.input.utf8ByteSize + 1) {} {} path.reverse #[] checks
+
 def checkExactHeaders (text : String) (base : Nat) (pkg : String) (path : List String)
     (checks : SourceChecks) : Except String (Array (List String) × SourceChecks) :=
-  scanExact ⟨text,base⟩ pkg (text.utf8ByteSize + 1) {} {} path.reverse #[] checks
+  checkExactHeadersIn (.ofText text base) pkg path checks
 
 end VastitasKernel.AssemblyText

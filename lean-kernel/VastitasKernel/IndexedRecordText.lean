@@ -102,7 +102,7 @@ private def recordText (expected : String) : Parser Unit := do
   let f ← read
   let t ← next
   let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
-  unless (t.kind matches .opaque) && start.extract f.text t.after.pos == "\"" ++ expected ++ "\"" do
+  unless (t.kind matches .opaque) && f.input.extract start t.after.pos == "\"" ++ expected ++ "\"" do
     throw "recorded text differs from its source"
   set t.after
 

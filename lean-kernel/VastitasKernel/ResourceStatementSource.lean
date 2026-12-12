@@ -139,7 +139,7 @@ variable {α : Type}
 def Corresponds (replay : Replay α) (layout : PhysicalSources.Layout) (sites : Sites) (i : Item α) : Prop :=
   ∃ site file last, sites[i.span.start]? = some site ∧ layout.files[site.fileIndex]? = some file ∧
     site.owner = i.owner ∧ site.branches = i.branches ∧ site.index = i.index ∧ site.span = i.span ∧
-    replay ⟨file.text, file.offset⟩ site i.operation i.span = .ok last ∧ last.span.end = site.span.end
+    replay (.ofText file.text file.offset) site i.operation i.span = .ok last ∧ last.span.end = site.span.end
 
 private def verify (replay : Replay α) (layout : PhysicalSources.Layout) (sites : Sites) (i : Item α) :
     Except Diagnostic (PLift (Corresponds replay layout sites i)) := do
@@ -150,7 +150,7 @@ private def verify (replay : Replay α) (layout : PhysicalSources.Layout) (sites
       match hf : layout.files[site.fileIndex]? with
       | none => throw (diagnostic site.span "missing resource statement file")
       | some file =>
-        match h : replay ⟨file.text, file.offset⟩ site i.operation i.span with
+        match h : replay (.ofText file.text file.offset) site i.operation i.span with
         | .error e => throw e
         | .ok last =>
           if extent : last.span.end = site.span.end then

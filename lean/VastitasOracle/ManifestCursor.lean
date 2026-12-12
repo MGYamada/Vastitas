@@ -5,22 +5,24 @@ set_option autoImplicit false
 namespace VastitasOracle.ManifestCursor
 open VastitasKernel.ManifestMetadata
 
-/-- Advance only while the current UTF-8 character matches. Every successful iteration consumes a byte. -/
-private def skip (chars : List Char) (endByte : Nat) (pred : Char → Bool) :
+/-- Advance only while the character that `get` reads matches. Every successful
+iteration consumes a byte. Readers that share `get` share this scan. -/
+def skipWith (get : String.Pos.Raw → Char) (endByte : Nat) (pred : Char → Bool) :
     Nat → String.Pos.Raw → String.Pos.Raw
   | 0, pos => pos
   | fuel + 1, pos =>
-    let c := String.Pos.Raw.utf8GetAux chars 0 pos
-    if pos.byteIdx < endByte && pred c then skip chars endByte pred fuel (pos + c) else pos
+    let c := get pos
+    if pos.byteIdx < endByte && pred c then skipWith get endByte pred fuel (pos + c) else pos
 
 private theorem skip_eq (t : String) (stop pos : String.Pos.Raw) (pred : Char → Bool) (fuel : Nat)
     (enough : stop.byteIdx - pos.byteIdx ≤ fuel) :
-    Substring.Raw.takeWhileAux t stop pred pos = skip t.toList stop.byteIdx pred fuel pos := by
+    Substring.Raw.takeWhileAux t stop pred pos =
+      skipWith (String.Pos.Raw.utf8GetAux t.toList 0) stop.byteIdx pred fuel pos := by
   induction fuel generalizing pos with
   | zero =>
     have done : ¬ pos < stop := by change ¬ pos.byteIdx < stop.byteIdx; omega
     rw [Substring.Raw.takeWhileAux]
-    simp [done, skip]
+    simp [done, skipWith]
   | succ fuel ih =>
     rw [Substring.Raw.takeWhileAux]
     by_cases more : pos < stop
@@ -28,22 +30,22 @@ private theorem skip_eq (t : String) (stop pos : String.Pos.Raw) (pred : Char �
       cases h : pred (pos.get t) with
       | false =>
         change pred (String.Pos.Raw.utf8GetAux t.toList 0 pos) = false at h
-        simp [skip, more, idx, h]
+        simp [skipWith, more, idx, h]
       | true =>
         change pred (String.Pos.Raw.utf8GetAux t.toList 0 pos) = true at h
-        simp only [more, ↓reduceIte, h, skip, idx, decide_true, Bool.true_and]
+        simp only [more, ↓reduceIte, h, skipWith, idx, decide_true, Bool.true_and]
         apply ih
         have advance := String.Pos.Raw.lt_next t pos
         change pos.byteIdx < (pos.next t).byteIdx at advance
         omega
     · have idx : ¬ pos.byteIdx < stop.byteIdx := more
-      simp [skip, more, idx]
+      simp [skipWith, more, idx]
 
 /-- Reuse the manifest's certified character list for every position in its trace. -/
 def charReader (chars : List Char) (size : Nat) : Reader :=
   ⟨size, String.Pos.Raw.utf8GetAux? chars 0,
     (fun pos => pos + String.Pos.Raw.utf8GetAux chars 0 pos),
-    (fun pred pos => skip chars size pred (size - pos.byteIdx) pos),
+    (fun pred pos => skipWith (String.Pos.Raw.utf8GetAux chars 0) size pred (size - pos.byteIdx) pos),
     (fun b e => if b.byteIdx ≥ e.byteIdx then "" else
       String.ofList (String.Pos.Raw.extract.go₁ chars 0 b e))⟩
 
@@ -52,16 +54,18 @@ theorem reader_eq (t : String) {chars : List Char} {size : Nat}
     Reader.ofString t = charReader chars size := by
   subst chars; subst size
   have scanning : String.Pos.Raw.nextWhile t = fun pred pos =>
-      skip t.toList t.utf8ByteSize pred (t.utf8ByteSize - pos.byteIdx) pos := by
+      skipWith (String.Pos.Raw.utf8GetAux t.toList 0) t.utf8ByteSize pred
+        (t.utf8ByteSize - pos.byteIdx) pos := by
     funext pred pos
     exact skip_eq t t.rawEndPos pos pred _ (Nat.le_refl _)
   unfold Reader.ofString charReader
   rw [scanning]
   rfl
 
-private abbrev extent (cs : List Char) := (cs.map Char.utf8Size).sum
+/-- UTF-8 bytes of a character list. -/
+abbrev extent (cs : List Char) := (cs.map Char.utf8Size).sum
 
-private theorem before_start (cs : List Char) (i p : String.Pos.Raw) (before : p.byteIdx < i.byteIdx) :
+theorem before_start (cs : List Char) (i p : String.Pos.Raw) (before : p.byteIdx < i.byteIdx) :
     String.Pos.Raw.utf8GetAux? cs i p = none := by
   induction cs generalizing i with
   | nil => rfl
@@ -72,7 +76,7 @@ private theorem before_start (cs : List Char) (i p : String.Pos.Raw) (before : p
     simp only [String.Pos.Raw.byteIdx_add_char]
     omega
 
-private theorem lookup_append (xs ys : List Char) (i p : String.Pos.Raw) :
+theorem lookup_append (xs ys : List Char) (i p : String.Pos.Raw) :
     String.Pos.Raw.utf8GetAux? (xs ++ ys) i p =
       if p.byteIdx < i.byteIdx + extent xs then String.Pos.Raw.utf8GetAux? xs i p
       else String.Pos.Raw.utf8GetAux? ys ⟨i.byteIdx + extent xs⟩ p := by
@@ -95,7 +99,7 @@ private theorem lookup_append (xs ys : List Char) (i p : String.Pos.Raw) :
       rw [ih]
       simp [extent, String.Pos.Raw.byteIdx_add_char, Nat.add_assoc]
 
-private theorem get_default (cs : List Char) (i p : String.Pos.Raw) :
+theorem get_default (cs : List Char) (i p : String.Pos.Raw) :
     (String.Pos.Raw.utf8GetAux? cs i p).getD default = String.Pos.Raw.utf8GetAux cs i p := by
   induction cs generalizing i with
   | nil => rfl
@@ -105,7 +109,7 @@ private theorem get_default (cs : List Char) (i p : String.Pos.Raw) :
     · rfl
     · exact ih _
 
-private theorem extent_append (xs ys : List Char) : extent (xs ++ ys) = extent xs + extent ys := by
+theorem extent_append (xs ys : List Char) : extent (xs ++ ys) = extent xs + extent ys := by
   simp [extent, List.sum_append]
 
 /-- End of the matching prefix starting at a UTF-8 boundary in this leaf.
@@ -159,10 +163,10 @@ private theorem atBoundary {cs : List Char} {i pos : String.Pos.Raw} {c : Char}
 
 private theorem skip_boundary (pred : Char → Bool) (left right : List Char) (fuel : Nat)
     (enough : extent right ≤ fuel) :
-    skip (left ++ right) (extent left + extent right) pred fuel ⟨extent left⟩ =
+    skipWith (String.Pos.Raw.utf8GetAux (left ++ right) 0) (extent left + extent right) pred fuel ⟨extent left⟩ =
       ⟨extent left + spanEnd pred right 0⟩ := by
   induction right generalizing left fuel with
-  | nil => cases fuel <;> simp [skip, extent, spanEnd]
+  | nil => cases fuel <;> simp [skipWith, extent, spanEnd]
   | cons c cs ih =>
     have width : extent (c :: cs) = c.utf8Size + extent cs := rfl
     have size := c.utf8Size_pos
@@ -175,7 +179,7 @@ private theorem skip_boundary (pred : Char → Bool) (left right : List Char) (f
       have inner := ih (left ++ [c]) n (by omega)
       have step : (⟨extent left⟩ : String.Pos.Raw) + c = ⟨extent left + c.utf8Size⟩ := rfl
       have more : 0 < c.utf8Size + extent cs := by omega
-      cases h : pred c <;> simp [skip, lookup, width, h, spanEnd, step, more] <;>
+      cases h : pred c <;> simp [skipWith, lookup, width, h, spanEnd, step, more] <;>
         simpa [extent_append, extent, List.append_assoc, Nat.add_assoc] using inner
 
 private def window : List Char → Nat → Nat → Nat → List Char
@@ -326,10 +330,11 @@ theorem Piece.byteSize {bytes : Nat} (piece : Piece bytes) : piece.text.utf8Byte
 private def Piece.skipFrom {bytes : Nat} (piece : Piece bytes) (pred : Char → Bool) (pos : String.Pos.Raw) :
     String.Pos.Raw :=
   if (piece.lookup 0 pos).isSome then ⟨piece.span pred pos.byteIdx⟩
-  else skip piece.chars bytes pred (bytes - pos.byteIdx) pos
+  else skipWith (String.Pos.Raw.utf8GetAux piece.chars 0) bytes pred (bytes - pos.byteIdx) pos
 
 private theorem Piece.skipFrom_eq {bytes : Nat} (piece : Piece bytes) (pred : Char → Bool) (pos : String.Pos.Raw) :
-    piece.skipFrom pred pos = skip piece.chars bytes pred (bytes - pos.byteIdx) pos := by
+    piece.skipFrom pred pos =
+      skipWith (String.Pos.Raw.utf8GetAux piece.chars 0) bytes pred (bytes - pos.byteIdx) pos := by
   unfold skipFrom
   cases found : piece.lookup 0 pos with
   | none => rfl
@@ -398,7 +403,7 @@ theorem Piece.reader_eq {bytes : Nat} (piece : Piece bytes) (physical : String) 
   rw [ManifestCursor.reader_eq physical (text ▸ piece.spelling) size]
   have peek : piece.lookup 0 = String.Pos.Raw.utf8GetAux? piece.chars 0 := funext (piece.correct 0)
   have scanning : piece.skipFrom =
-      (fun pred pos => skip piece.chars bytes pred (bytes - pos.byteIdx) pos) :=
+      (fun pred pos => skipWith (String.Pos.Raw.utf8GetAux piece.chars 0) bytes pred (bytes - pos.byteIdx) pos) :=
     funext fun pred => funext fun pos => piece.skipFrom_eq pred pos
   have slicing : piece.slice = (charReader piece.chars bytes).extract :=
     funext fun b => funext fun e => piece.slice_eq b e

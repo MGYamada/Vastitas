@@ -57,6 +57,10 @@ pub(crate) const FLOW_PROOF: &str = "by
 pub(crate) const BIND_TEXT_CHARS: usize = 40;
 pub(crate) const LITERAL_LEAF_CHARS: usize = 24;
 pub(crate) const TRIGGERS: [&str; 2] = ["resource", "indexed"];
+/// The kernel scans each text with a trigger in one declaration, at a cost
+/// linear in its bytes. Larger texts are outside the certified fragment
+/// until the scan is split into bounded segments (#1038).
+pub(crate) const SCANNED_TEXT_BYTES: usize = 8192;
 /// Characters kept at each end of a scanned text, the longest trigger.
 pub(crate) const WINDOW: usize = 8;
 pub(crate) const INLINE_TEXT_CHARS: usize = 1024;
@@ -1054,6 +1058,12 @@ pub(crate) fn read_sources_in(
 
 /// The ordered source texts of `--require-source-program`: every physical
 /// text except package manifests, each once, free of the scan triggers.
+/// Whether `text` contains no scan trigger, so its pieces prove the scan
+/// unnecessary.
+pub(crate) fn quiet(text: &str) -> bool {
+    TRIGGERS.iter().all(|word| !text.contains(word))
+}
+
 pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Vec<String>, String> {
     let manifests: HashSet<&[u8]> = if manifest {
         inputs
@@ -1072,8 +1082,11 @@ pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Ve
             continue;
         }
         require(
-            TRIGGERS.iter().all(|word| !file.text.contains(word)),
-            "public source proof requires text without the resource and indexed triggers",
+            quiet(&file.text) || file.text.len() <= SCANNED_TEXT_BYTES,
+            &format!(
+                "public source proof scans at most {SCANNED_TEXT_BYTES} bytes of a text with the \
+                 resource or indexed triggers"
+            ),
         )?;
         if seen.insert(file.text.as_str()) {
             texts.push(file.text.clone());
@@ -2211,12 +2224,14 @@ pub(crate) fn authority_modules(
 
     // Small packages need a single Lean invocation. At larger sizes each batch
     // imports its predecessor, preserving every checked row in the final export.
-    let scanned: HashMap<&str, usize> = source_texts
+    let mut scanned: HashMap<&str, usize> = source_texts
         .iter()
         .enumerate()
         .map(|(i, text)| (text.as_str(), i))
         .collect();
     require(scanned.len() == source_texts.len(), "repeated source text")?;
+    // Only texts without a trigger carry the piecewise scan proof.
+    scanned.retain(|text, _| quiet(text));
     let mut scan_import: &[&str] = if sized_texts
         .order
         .iter()

@@ -475,6 +475,8 @@ jobs:
         run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
       - name: Trace package manifests with the capture or alone
         run: cargo test --locked --test verification_modes package_manifests_are_traced_with_the_capture_or_alone -- --ignored --exact
+      - name: Scan texts with decoder triggers in the kernel in both modes
+        run: cargo test --locked --test verification_modes both_modes_scan_texts_with_triggers_in_the_kernel -- --ignored --exact
       - name: Retain macOS compiler proof qualification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

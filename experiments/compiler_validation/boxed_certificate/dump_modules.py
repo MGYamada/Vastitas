@@ -76,8 +76,7 @@ def dump(args, work):
         for path, _, text in sources.files:
             if path in manifest_paths:
                 continue
-            require(all(word not in text for word in source_program.TRIGGERS),
-                    "public source proof requires text without the resource and indexed triggers")
+            source_program.check_source_text(text)
             source_texts.setdefault(text, len(source_texts))
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")

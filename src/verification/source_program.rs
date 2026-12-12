@@ -27,7 +27,7 @@ use super::decode::{INLINE_PACKAGES, Json, lean_string, parse_json};
 use super::generate::{
     BIND_TEXT_CHARS, INLINE_TEXT_CHARS, PhysicalFile, SCANNER, TEXT_CHARS_PER_LEAF,
     TEXT_NODES_PER_MODULE, UNPACK_CHARS, char_literal, chars_literal, head, literal_tree,
-    packed_chars, string_literal, tail,
+    packed_chars, quiet, string_literal, tail,
 };
 
 /// Upper bound on the character set proposed to the kernel for a subtree.
@@ -176,13 +176,29 @@ pub(super) fn program_modules<E: From<String>>(
             .collect();
         index_modules(&mut previous, rows, emit)?;
     }
+    let scanned: Vec<usize> = files
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| !packages.contains_key(file.name.as_slice()) && !quiet(&file.text))
+        .map(|(index, _)| index + 1)
+        .collect();
+    for &row in &scanned {
+        let file = &files[row - 1];
+        scanned_file(&mut previous, row, file.offset, &file.text, emit)?;
+    }
+    if !scanned.is_empty() && files.len() == 1 {
+        scan = "singleSkip (Scan1.skip (by with_unfolding_all rfl))".into();
+    }
+    // Rows with a manifest or a scanned text use CanSkip; otherwise every row
+    // is quiet.
+    let skips = manifest || !scanned.is_empty();
     if files.len() > 1 {
-        let condition = if manifest {
+        let condition = if skips {
             "CanSkip Source.raw f"
         } else {
             "AssemblyText.mayHaveExactHeaders f.text = false"
         };
-        let step = if manifest { "sourcePush" } else { "quietPush" };
+        let step = if skips { "sourcePush" } else { "quietPush" };
         let mut definitions = vec![format!(
             "theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"
         )];
@@ -205,9 +221,12 @@ pub(super) fn program_modules<E: From<String>>(
                     "(manifestCanSkip (pkg := Source.packageResult{pkg}.val) (n := {pkg}) \
                      fromDisk (by with_unfolding_all rfl) (by with_unfolding_all rfl))"
                 ),
+                None if !quiet(&file.text) => {
+                    format!("(Scan{row}.skip (by with_unfolding_all rfl))")
+                }
                 None => {
                     let checked = quiet_name(&file.text, ordinals[file.text.as_str()]);
-                    if manifest {
+                    if skips {
                         format!("(Or.inl {checked})")
                     } else {
                         checked
@@ -255,7 +274,7 @@ end VastitasProof
                 definitions.clear();
             }
         }
-        let rule = if manifest {
+        let rule = if skips {
             "sourceLayout"
         } else {
             "flatLayout (by decide)"
@@ -267,7 +286,12 @@ end VastitasProof
             continue;
         };
         let ordinal = index + 1;
-        let (reader, budget_proof) = manifest_reader(&mut previous, ordinal, &file.text, emit)?;
+        let (reader, budget_proof, _) = manifest_reader(
+            &mut previous,
+            &format!("Manifest{ordinal}"),
+            &file.text,
+            emit,
+        )?;
         let trace = &manifest_traces[&file.name];
         manifest_steps(
             &mut previous,
@@ -420,7 +444,7 @@ end VastitasProof.SourceText
         }
     };
     for (ordinal, text) in texts.iter().enumerate() {
-        if longer_than(text, INLINE_TEXT_CHARS) {
+        if longer_than(text, INLINE_TEXT_CHARS) || !quiet(text) {
             continue;
         }
         let chars: Vec<char> = text.chars().collect();
@@ -659,15 +683,59 @@ fn sized_nodes<N: Clone, E>(
     Ok(last)
 }
 
-/// `manifest_reader`: binds the cursor's characters to the same literal tree
-/// as the physical manifest. Returns the reader definitions and the proof of
-/// the step budget; updates `previous` to the last module emitted.
-fn manifest_reader<E: From<String>>(
+/// `scanned_file`: the kernel scans the source text of file `row` (from 1),
+/// which contains a trigger, through a reader over its pieces. Emits the
+/// pieces and `Scan{row}`, whose `skip` proves `CanSkip` for every file at
+/// `offset` whose text the row proves equal to the pieces, so no module looks
+/// a row up by its index. Updates `previous`.
+fn scanned_file<E: From<String>>(
     previous: &mut String,
-    ordinal: usize,
+    row: usize,
+    offset: u64,
     text: &str,
     emit: &mut Emit<'_, E>,
-) -> Result<(Vec<String>, &'static str), E> {
+) -> Result<(), E> {
+    let scope = format!("Scan{row}");
+    let (reader, _, binding) = manifest_reader(previous, &scope, text, emit)?;
+    let lines = reader.join("\n");
+    emit(
+        scope.clone(),
+        format!(
+            "import {previous}
+import VastitasOracle.CertificatePublicSource
+import VastitasOracle.ManifestCursor
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof.{scope}
+open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor \
+VastitasOracle.CertificatePublicSource
+abbrev physical : String := {binding}
+{lines}
+theorem skip {{p : ResourceSource.Program}} {{path : ByteArray}} {{text : String}} (same : text = physical) :
+    CanSkip p ⟨path, {offset}, text⟩ := by
+  subst same
+  exact scannedCanSkip reader (by decide +kernel)
+end VastitasProof.{scope}
+"
+        ),
+    )?;
+    *previous = scope;
+    Ok(())
+}
+
+/// `manifest_reader`: binds the characters of a manifest or source text to
+/// the same literal tree as its physical binding, in namespace
+/// `VastitasProof.{scope}`. Returns the reader definitions, the proof of the
+/// step budget and the spelling of that tree; updates `previous` to the last
+/// module emitted.
+fn manifest_reader<E: From<String>>(
+    previous: &mut String,
+    scope: &str,
+    text: &str,
+    emit: &mut Emit<'_, E>,
+) -> Result<(Vec<String>, &'static str, String), E> {
     let size = text.len();
     if !longer_than(text, TEXT_CHARS_PER_LEAF) {
         let (string, proof) = if longer_than(text, BIND_TEXT_CHARS) {
@@ -688,10 +756,9 @@ fn manifest_reader<E: From<String>>(
             "theorem reader : Reader.ofString physical = input := reader_eq physical spelling (by decide)"
                 .into(),
         ];
-        return Ok((definitions, "by decide"));
+        return Ok((definitions, "by decide", string));
     }
 
-    let scope = format!("Manifest{ordinal}");
     let pieces = RefCell::new(ManifestPieces::default());
     let mut flush = |previous: &mut String, last: bool| -> Result<(), E> {
         let mut state = pieces.borrow_mut();
@@ -748,7 +815,7 @@ fn manifest_reader<E: From<String>>(
             "theorem reader : Reader.ofString physical = input := {name}.reader_eq physical physicalPiece extent"
         ),
     ];
-    Ok((definitions, "by rw [extent]"))
+    Ok((definitions, "by rw [extent]", format!("{name}.text")))
 }
 
 // --- Manifest cursor trace -----------------------------------------------------
@@ -1228,13 +1295,15 @@ mod tests {
     use std::fs;
 
     /// Fixtures of `dump_modules.py --require-source-program`.
-    const FIXTURES: [&str; 6] = [
+    const FIXTURES: [&str; 8] = [
         "branch-flow",
         "source-package",
         "source-dependency",
         "source-width",
         "source-files",
         "source-texts",
+        "source-scanned",
+        "source-scanned-single",
     ];
 
     type TraceEdit<'a> = Box<dyn FnOnce(&mut Vec<String>) + 'a>;

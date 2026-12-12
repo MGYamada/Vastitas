@@ -134,13 +134,19 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
     let s = Scratch::empty("verification mode native fragment");
     s.write("main.vast", "fn main() -> Int { 2 + 3 }");
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
-    s.write("library.vast", "fn main() -> Int { helper(2) }\n// indexed");
+    // The kernel scans a text with a trigger up to 8,192 bytes; this one has
+    // a byte more, in a trailing comment.
+    let library = "fn main() -> Int { helper(2) }\n// indexed\n//";
+    s.write(
+        "library.vast",
+        &format!("{library}{}", "x".repeat(8193 - library.len())),
+    );
     for mode in ["--mode=fast", "--mode=official"] {
         for (input, expected) in [
             (&["main.vast"][..], "outside the certified boxed fragment"),
             (
                 &["library.vast", "--lib", "lib.vast"],
-                "outside the certified source fragment",
+                "scans at most 8192 bytes",
             ),
         ] {
             let output = s
@@ -254,21 +260,26 @@ fn an_unbuilt_oracle_is_rejected_before_any_proof_worker() {
     }
 }
 
+/// The kernel scans a text with a decoder trigger in one declaration, so the
+/// public source proof admits such texts up to 8,192 bytes.
 #[test]
-fn source_texts_with_decoder_triggers_fail_closed_before_any_proof() {
+fn source_texts_with_triggers_beyond_the_scan_limit_fail_closed_before_any_proof() {
     let s = Scratch::empty("verification mode triggers");
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
-    for (name, text) in [
+    for (name, program) in [
         (
             "comment.vast",
-            "// a resource\nfn main() -> Int { helper(2) }",
+            "// a resource\nfn main() -> Int { helper(2) }\n//",
         ),
         (
             "name.vast",
-            "fn reindexed(x: Int) -> Int { helper(x) }\nfn main() -> Int { reindexed(2) }",
+            "fn reindexed(x: Int) -> Int { helper(x) }\nfn main() -> Int { reindexed(2) }\n//",
         ),
     ] {
-        s.write(name, text);
+        // One byte beyond the limit, in a trailing comment.
+        let text = format!("{program}{}", "x".repeat(8193 - program.len()));
+        assert_eq!(text.len(), 8193);
+        s.write(name, &text);
         for mode in ["--mode=fast", "--mode=official"] {
             let output = s
                 .cli()
@@ -278,7 +289,8 @@ fn source_texts_with_decoder_triggers_fail_closed_before_any_proof() {
                 .unwrap();
             let stderr = expect_code(&output, "E_VERIFY");
             assert!(
-                stderr.contains("outside the certified source fragment"),
+                stderr.contains("outside the certified source fragment")
+                    && stderr.contains("scans at most 8192 bytes"),
                 "{name}: {stderr}"
             );
             assert!(output.stdout.is_empty());
@@ -392,4 +404,75 @@ fn package_manifests_are_traced_with_the_capture_or_alone() {
     assert_eq!(phases, ["capture", "manifesttrace1"]);
     assert_eq!(small["llvm_sha256"], large["llvm_sha256"]);
     assert_ne!(small["certificate"], large["certificate"]);
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof job of CI runs it. The kernel scans the entry and the library, whose
+/// texts contain decoder triggers, in both modes.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_scan_texts_with_triggers_in_the_kernel() {
+    let s = Scratch::empty("verification mode scan");
+    s.write(
+        "lib.vast",
+        "// a resource library\nfn helper(x: Int) -> Int { x + 1 }\n",
+    );
+    s.write(
+        "main.vast",
+        "// indexed entry\nfn main() -> Int { helper(41) }\n",
+    );
+    let receipt = |mode| {
+        let output = s
+            .cli()
+            .args(["check", "main.vast", "--lib", "lib.vast", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(receipt["integer_result"], "42");
+        receipt
+    };
+    let fast = receipt("--mode=fast");
+    let official = receipt("--mode=official");
+    for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+        assert_eq!(fast[field], official[field], "{field}");
+    }
+}
+
+/// Needs the pinned Lean toolchain, the built proof oracle and about 8 GiB of
+/// memory for nanoda, so the compiler proof job of CI does not run it (#1039). Ten of
+/// the 16 standard library modules that the package reads contain a decoder
+/// trigger, so the kernel scans their texts (#282). Before those scans the
+/// package was outside the certified fragment.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
+    let s = Scratch::empty("verification mode stdlib");
+    s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    s.write_package(
+        "app",
+        "fn keep(x: Int) -> Int { x }\nfn twice(x: Int) -> Int { keep(x) + x }\n\
+         fn main() -> Int { twice(21) - 42 }\n",
+        "std = { path = \"../stdlib\" }",
+    );
+    let output = s
+        .cli()
+        .args([
+            "check",
+            "--manifest-path",
+            "app/Vastitas.toml",
+            "--mode=fast",
+        ])
+        .args(TARGET)
+        .output()
+        .unwrap();
+    common::success(&output);
+    let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(receipt["status"], "passed", "{receipt}");
+    assert_eq!(receipt["public_source_program_checked"], true);
+    assert_eq!(receipt["integer_result"], "0");
+    assert_eq!(receipt["physical_inputs"], 23);
 }

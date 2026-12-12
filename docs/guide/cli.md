@@ -250,11 +250,13 @@ Rules:
 - A mode certifies only a program whose LLVM module is a boxed integer program
   or a boxed control-flow program. Any other program is an error (`E_VERIFY`)
   before any proof starts.
-- A mode certifies only source files whose text contains neither `resource`
-  nor `indexed`, in code, names or comments alike. These words start the
-  decoders of resource functions and indexed declarations, which the proof
-  does not cover. Another source file is an error (`E_VERIFY`) before any proof
-  starts. The text of a manifest may contain them.
+- The words `resource` and `indexed`, in code, names or comments alike, make
+  the decoder scan a source file for exact declarations and realizations. For
+  a source file that contains either word, the proof runs that scan in the
+  Lean kernel. Such a file may have at most 8,192 bytes. A longer one is an
+  error (`E_VERIFY`) before any proof starts
+  ([#1038](https://github.com/MGYamada/Vastitas/issues/1038)). The text of a
+  manifest may contain either word without a scan.
 - A failure in either mode is an error (`E_VERIFY`). The command never retries
   in the other mode.
 - The proof axioms must be among `propext`, `Classical.choice` and

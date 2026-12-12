@@ -2,7 +2,7 @@
 
 from functools import cache
 
-from fast_check import official
+from fast_check import official, require
 import manifest_source
 from source_decode import INLINE_PACKAGES
 
@@ -13,6 +13,21 @@ LITERAL_LEAF_CHARS = 24
 
 TRIGGERS = ("resource", "indexed")
 WINDOW = max(map(len, TRIGGERS))
+# The kernel scans each text with a trigger in one declaration, at a cost
+# linear in its bytes. Larger texts are outside the certified fragment
+# until the scan is split into bounded segments (#1038).
+SCANNED_TEXT_BYTES = 8192
+
+
+def quiet(text):
+    """Whether the text contains no scan trigger, so its pieces prove the scan unnecessary."""
+    return all(word not in text for word in TRIGGERS)
+
+
+def check_source_text(text):
+    require(quiet(text) or len(text.encode()) <= SCANNED_TEXT_BYTES,
+            f"public source proof scans at most {SCANNED_TEXT_BYTES} bytes of a text with the resource or "
+            "indexed triggers")
 
 
 def literal_tree(value, leaf, join):
@@ -150,8 +165,8 @@ end VastitasProof.SourceText
     yield from flush(final=True)
 
 
-def manifest_reader(previous, ordinal, text):
-    """Bind cursor characters to the same literal tree as the physical manifest."""
+def manifest_reader(previous, ordinal, text, scope=None):
+    """Bind cursor characters to the same literal tree as the physical manifest or source text."""
     size = len(text.encode())
     if len(text) <= TEXT_CHARS_PER_LEAF:
         if len(text) <= BIND_TEXT_CHARS:
@@ -165,9 +180,9 @@ def manifest_reader(previous, ordinal, text):
             f"def input := charReader chars {size}",
             "theorem reader : Reader.ofString physical = input := reader_eq physical spelling (by decide)",
         ]
-        return previous, definitions, "by decide"
+        return previous, definitions, "by decide", string
 
-    scope = f"Manifest{ordinal}"
+    scope = scope or f"Manifest{ordinal}"
     lines = []
     count = 0
 
@@ -228,7 +243,7 @@ def manifest_reader(previous, ordinal, text):
         f"def input := {name}.reader",
         f"theorem reader : Reader.ofString physical = input := {name}.reader_eq physical physicalPiece extent",
     ]
-    return previous, definitions, "by rw [extent]"
+    return previous, definitions, "by rw [extent]", f"{name}.text"
 
 
 def index_modules(previous, manifest_rows):
@@ -258,9 +273,38 @@ def index_modules(previous, manifest_rows):
         previous = name
 
 
+def scanned_file(previous, row, offset, text):
+    """The kernel scans a source text with a trigger through a reader over its pieces.
+
+    `skip` holds for every file at this offset whose text the row proves equal to
+    the pieces, so no module looks a row up by its index."""
+    scope = f"Scan{row}"
+    previous, reader, _, binding = yield from manifest_reader(previous, row, text, scope)
+    lines = "\n".join(reader)
+    yield scope, f"""import {previous}
+import VastitasOracle.CertificatePublicSource
+import VastitasOracle.ManifestCursor
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof.{scope}
+open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor VastitasOracle.CertificatePublicSource
+abbrev physical : String := {binding}
+{lines}
+theorem skip {{p : ResourceSource.Program}} {{path : ByteArray}} {{text : String}} (same : text = physical) :
+    CanSkip p ⟨path, {offset}, text⟩ := by
+  subst same
+  exact scannedCanSkip reader (by decide +kernel)
+end VastitasProof.{scope}
+"""
+    return scope
+
+
 def program_modules(files, model_module, manifest_paths, package_paths, texts):
     previous = model_module
-    for previous, body in text_modules(texts):
+    # Texts with a trigger are scanned by the kernel in their own modules.
+    for previous, body in text_modules({text: ordinal for text, ordinal in texts.items() if quiet(text)}):
         yield previous, body
     scan = f"singleFlat (by decide) {quiet_name(files[0][2], 0)}"
     packages = {path: i for i, path in enumerate(package_paths)}
@@ -268,9 +312,17 @@ def program_modules(files, model_module, manifest_paths, package_paths, texts):
     if manifest_paths:
         for previous, body in index_modules(previous, manifest_rows):
             yield previous, body
+    scanned = [row for row, (path, _, text) in enumerate(files, 1) if path not in manifest_paths and not quiet(text)]
+    for row in scanned:
+        _, offset, text = files[row - 1]
+        previous = yield from scanned_file(previous, row, offset, text)
+    if scanned and len(files) == 1:
+        scan = "singleSkip (Scan1.skip (by with_unfolding_all rfl))"
+    # Rows with a manifest or a scanned text use CanSkip; otherwise every row is quiet.
+    skips = bool(manifest_paths or scanned)
     if len(files) > 1:
-        condition = "CanSkip Source.raw f" if manifest_paths else "AssemblyText.mayHaveExactHeaders f.text = false"
-        step = "sourcePush" if manifest_paths else "quietPush"
+        condition = "CanSkip Source.raw f" if skips else "AssemblyText.mayHaveExactHeaders f.text = false"
+        step = "sourcePush" if skips else "quietPush"
         definitions = [f"theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"]
         if manifest_paths:
             definitions.append("theorem fromDisk : (Source.raw.root == flatPackageId.source) = false := by decide")
@@ -281,9 +333,11 @@ def program_modules(files, model_module, manifest_paths, package_paths, texts):
                 pkg = packages[path]
                 last = (f"(manifestCanSkip (pkg := Source.packageResult{pkg}.val) (n := {pkg}) "
                         "fromDisk (by with_unfolding_all rfl) (by with_unfolding_all rfl))")
+            elif not quiet(text):
+                last = f"(Scan{row}.skip (by with_unfolding_all rfl))"
             else:
                 checked = quiet_name(text, texts[text])
-                last = f"(Or.inl {checked})" if manifest_paths else checked
+                last = f"(Or.inl {checked})" if skips else checked
             definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := "
                                f"{step} quietRows{row-1} {last}")
             if manifest_paths:
@@ -311,11 +365,11 @@ end VastitasProof
 """
                 previous = name
                 definitions.clear()
-        rule = "sourceLayout" if manifest_paths else "flatLayout (by decide)"
+        rule = "sourceLayout" if skips else "flatLayout (by decide)"
         scan = f"{rule} quietRows{len(files)}"
     for ordinal, (path, _, text) in enumerate(files, 1):
         if path in manifest_paths:
-            previous, reader, budget_proof = yield from manifest_reader(previous, ordinal, text)
+            previous, reader, budget_proof, _ = yield from manifest_reader(previous, ordinal, text)
             for previous, body in manifest_source.modules(previous, manifest_paths[path], ordinal,
                                                           len(text.encode()), reader, budget_proof):
                 yield previous, body

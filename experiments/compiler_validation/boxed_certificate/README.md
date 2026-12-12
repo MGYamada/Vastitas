@@ -560,11 +560,16 @@ While `cbv` proved each row's and package's decoder equation, the export took
 489 MB, nanoda 43.5 seconds and `leanchecker` 74.4 seconds. While the scans
 read the certified pieces, they took about 15 seconds of each replay, nanoda
 35.5 seconds and `leanchecker` 44.6 seconds. Evaluating the six packages'
-decoders now takes about 5 seconds of each replay. For the edition package of
-the performance harness, the CI runners took 2.4 to 3.3 times as long as this
-host for each replay. At that ratio nanoda would take 58 to 79 seconds there
-and `leanchecker` 78 to 107 seconds, under the 120-second worker limit. CI
-does not run this package yet.
+decoders now takes about 5 seconds of each replay. The compiler proof jobs of
+CI prove this package in both modes through
+`std_dependent_packages_scan_texts_with_triggers_in_the_kernel`. In its first
+run, nanoda took 46.4 seconds on the Linux runner and 56.4 seconds on the
+macOS runner, and `leanchecker` took 67.8 and 87.0 seconds. The slowest
+elaboration worker took 15.8 and 25.5 seconds. Every worker stayed under the
+120-second limit, and none exceeded 2.5 GiB of peak RSS. The physical inputs
+of a package are named by their absolute paths, so the export's size depends
+on where the package lies: it had 16,770 declarations on Linux and 16,912 on
+macOS.
 
 With the same 65,536 source bytes and worker limits as the earlier run, both
 verifiers accept the 104,500,885-byte shared export with 14,821 declarations.

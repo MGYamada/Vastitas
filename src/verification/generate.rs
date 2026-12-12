@@ -1628,6 +1628,14 @@ fn physical_proof(
             .filter(|name| names.contains(name));
         let previous_tracking = tracked_missing.clone();
         if let Some(name) = name {
+            // The manifest's module names its file by this record, so the
+            // checkers compare records, never two arrays of different length,
+            // when they check the manifest's row (#1039).
+            lines.push(format!(
+                "abbrev manifestFile{} : PhysicalSources.File := {}",
+                i + 1,
+                physical[i]
+            ));
             lines.push(format!(
                 "def missing{} := {missing}.erase {}",
                 i + 1,

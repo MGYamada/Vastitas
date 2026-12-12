@@ -95,7 +95,7 @@ def modules(predecessor, trace_path, ordinal, size, reader, budget_proof):
     with trace_path.open() as proposals:
         initial = json.loads(next(proposals))
         require(type(initial) is int and 0 <= initial <= size, "invalid initial manifest position")
-        lines = [f"abbrev file := expectedFiles{ordinal}[{ordinal - 1}]'(by decide)",
+        lines = [f"abbrev file := manifestFile{ordinal}",
                  "abbrev physical : String := file.text",
                  *reader,
                  "def s0 : Cursor := {}",

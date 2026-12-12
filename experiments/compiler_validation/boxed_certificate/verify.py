@@ -610,6 +610,10 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
         name = os.fsdecode(label)
         previous_tracking = tracked_missing
         if name in names:
+            # The manifest's module names its file by this record, so the
+            # checkers compare records, never two arrays of different length,
+            # when they check the manifest's row (#1039).
+            lines.append(f"abbrev manifestFile{i+1} : PhysicalSources.File := {physical[i]}")
             lines.append(f"def missing{i+1} := {missing}.erase {quote(name)}")
             missing = f"missing{i+1}"
             if key_facts:

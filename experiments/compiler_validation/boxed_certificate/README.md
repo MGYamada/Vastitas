@@ -56,7 +56,10 @@ file, as described below. A manifest may contain a scan trigger. Lean establishe
 that the decoded program names that physical file as a package manifest.
 A balanced lookup table proposes one row per package path. The proof checks
 the proposal against every physical file, then uses the public file index to
-select each package's own manifest.
+select each package's own manifest. The module of each manifest names its
+physical file by the record that the file index appends. The checkers then
+compare that record with the indexed row, not two file arrays of different
+lengths.
 For requests with more than three packages, the physical header proof also
 replays the public manifest-owner reader on one package row at a time.
 The root row checks each root module span against the physical entry. Lean
@@ -524,13 +527,17 @@ A package that depends on the standard library and returns 0 reads 23
 physical files: six manifests, its entry and 16 standard library modules.
 Ten of those modules contain a trigger, the largest 2,136 bytes, and the
 kernel scans each of them. The reference verifier's Fast run accepted an
-export of 19,188 declarations, and nanoda took 91.2 seconds and 7.4 GiB of
+export of 19,168 declarations, and nanoda took 39.9 seconds and 3.0 GiB of
 peak RSS. The public `check --mode=fast` of a debug build accepted its own
-export of 19,168 declarations in 288 seconds, of which nanoda took 88.5
-seconds and 8.1 GiB. `check --mode=official` sealed the same certificate in
-270 seconds, of which `leanchecker` took 73.5 seconds and 1.6 GiB. The sealed
-private files took 1.32 GB. Both replays are close to the 120-second worker
-limit, and nanoda's peak exceeds the memory of the macOS CI runners
+export of 19,168 declarations in 242 seconds, of which nanoda took 43.5
+seconds and 2.8 GiB. `check --mode=official` sealed the same certificate in
+273 seconds, of which `leanchecker` took 74.4 seconds and 1.6 GiB. The sealed
+private files took 1.32 GB. While each manifest module indexed the file array
+of its own row, nanoda compared that array with the full one for every
+manifest and took 88.5 seconds and 8.1 GiB for this export. For the edition
+package of the performance harness, the CI runners took 2.4 to 3.3 times as
+long as this host for each replay. At that ratio both replays of this export
+would still exceed the 120-second worker limit there
 ([#1039](https://github.com/MGYamada/Vastitas/issues/1039)).
 
 With the same 65,536 source bytes and worker limits as the earlier run, both

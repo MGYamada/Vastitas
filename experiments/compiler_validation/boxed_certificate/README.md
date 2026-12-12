@@ -14,9 +14,9 @@ in wire order. The inputs suite uses eight helpers followed by an entry with
 two observations. Lean checks both labels and statement positions in the
 returned package and rejects a malformed final label.
 For inputs with more than three packages, each package worker checks the owner's
-source and every dependency target against the reserved prefix. For absolute
-paths starting with a slash, a shared theorem rules out the prefix by its
-first character. The worker combines the target proofs in wire order.
+source and every dependency target against the reserved prefix. A package
+label such as `dep@0.1.0/Vastitas.toml` contains no `:`, so `cbv` decides
+each check (#1046). The worker combines the target proofs in wire order.
 Two further workers assemble the identity checks and resolve operator names on
 the same program. They share a header with the physical file texts removed. Lean checks equality of the public decoder's header fields, including
 every package and method body, against the complete request. A separate proof checks
@@ -564,11 +564,18 @@ While `cbv` proved each row's and package's decoder equation, the export took
 489 MB, nanoda 43.5 seconds and `leanchecker` 74.4 seconds. While the scans
 read the certified pieces, they took about 15 seconds of each replay, nanoda
 35.5 seconds and `leanchecker` 44.6 seconds. Evaluating the six packages'
-decoders now takes about 5 seconds of each replay. For the edition package of
-the performance harness, the CI runners took 2.4 to 3.3 times as long as this
-host for each replay. At that ratio nanoda would take 58 to 79 seconds there
-and `leanchecker` 78 to 107 seconds, under the 120-second worker limit. CI
-does not run this package yet.
+decoders now takes about 5 seconds of each replay. The compiler proof jobs of
+CI prove this package in both modes through
+`std_dependent_packages_scan_texts_with_triggers_in_the_kernel`. In its first
+run, nanoda took 46.4 seconds on the Linux runner and 56.4 seconds on the
+macOS runner, and `leanchecker` took 67.8 and 87.0 seconds. The slowest
+elaboration worker took 15.8 and 25.5 seconds. Every worker stayed under the
+120-second limit, and none exceeded 2.5 GiB of peak RSS. In that run the
+physical inputs were named by their absolute paths, so the export's size
+depended on where the package lay: it had 16,770 declarations on Linux and
+16,912 on macOS. They are now named by package labels, so the export no
+longer depends on the directory
+([#1046](https://github.com/MGYamada/Vastitas/issues/1046)).
 
 With the same 65,536 source bytes and worker limits as the earlier run, both
 verifiers accept the 104,500,885-byte shared export with 14,821 declarations.
@@ -611,7 +618,9 @@ byte to either dependency file at 16 MiB produces `E_LIMIT` and no proof input.
 On macOS arm64 both verifiers checked all 1,127 LLVM bytes and the same export
 at each size. The worker timeout was 120 seconds and the Lean allocator limit
 was 1,536 MiB. The measured RSS includes memory outside the Lean allocator.
-The export records absolute manifest paths, so its byte size can vary across workspaces.
+When this table was measured the export recorded absolute manifest paths, so its byte
+size varied across workspaces. Package labels now keep it the same in every directory
+([#1046](https://github.com/MGYamada/Vastitas/issues/1046)).
 
 | Bytes per dependency file | Declarations | Export bytes | Wall seconds (Official / Fast) | Largest worker RSS, MiB (Official / Fast) |
 | ---: | ---: | ---: | ---: | ---: |

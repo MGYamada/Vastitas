@@ -9,7 +9,7 @@ set_option maxHeartbeats 3000000
 attribute [local cbv_eval] readAtLiteral readCharLiteral
 attribute [local cbv_opaque] String.Pos.Raw.get? String.Pos.Raw.get
 
-private theorem original : FiniteSourceFiles.replay ⟨text,0⟩ entrySite.before entryItem = .ok () := by cbv
+private theorem original : FiniteSourceFiles.replay (.ofText text 0) entrySite.before entryItem = .ok () := by cbv
 theorem replayedDeclaration : FiniteSourceFiles.check entryLayout entrySites.finiteSites
     (FiniteSourceFiles.declarations candidate) = .ok () := by
   change FiniteSourceFiles.check entryLayout entrySites.finiteSites [entryItem] = .ok ()

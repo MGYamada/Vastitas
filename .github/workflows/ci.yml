@@ -403,7 +403,7 @@ jobs:
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate \
-              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle
           fi
@@ -414,8 +414,10 @@ jobs:
       - name: Verify the assembled method and its operator in the published revision
         if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite assembly --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
+      # Pull requests run this replay too: a kernel change that breaks one of
+      # its modules otherwise surfaces only after the merge.
       - name: Replay the signed literal from the public request through the complete bytes
-        if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: |
           python3 experiments/compiler_validation/official_exit/run.py --artifact --timeout 120 --memory 2500 \
             --output "$RUNNER_TEMP/proof-signed-literal.json"

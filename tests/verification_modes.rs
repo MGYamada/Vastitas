@@ -134,13 +134,19 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
     let s = Scratch::empty("verification mode native fragment");
     s.write("main.vast", "fn main() -> Int { 2 + 3 }");
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
-    s.write("library.vast", "fn main() -> Int { helper(2) }\n// indexed");
+    // The kernel scans a text with a trigger up to 8,192 bytes; this one has
+    // a byte more, in a trailing comment.
+    let library = "fn main() -> Int { helper(2) }\n// indexed\n//";
+    s.write(
+        "library.vast",
+        &format!("{library}{}", "x".repeat(8193 - library.len())),
+    );
     for mode in ["--mode=fast", "--mode=official"] {
         for (input, expected) in [
             (&["main.vast"][..], "outside the certified boxed fragment"),
             (
                 &["library.vast", "--lib", "lib.vast"],
-                "outside the certified source fragment",
+                "scans at most 8192 bytes",
             ),
         ] {
             let output = s

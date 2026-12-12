@@ -28,12 +28,12 @@ private def look : Parser (String × Token) := do
     | .separator => pure ("::", t)
     | .symbol ch => do
       if ch.isDigit then
-        let stop := String.Pos.Raw.nextWhile f.text Char.isDigit t.after.pos
-        if (stop.get? f.text).any (fun ch => ch.isAlpha || ch == '_' || ch == '.') then
+        let stop := f.input.skip Char.isDigit t.after.pos
+        if (f.input.peek stop).any (fun ch => ch.isAlpha || ch == '_' || ch == '.') then
           throw "unexpected suffix on a method integer"
         let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
         let after := t.after.ascii (stop.byteIdx - t.after.pos.byteIdx)
-        pure (start.extract f.text stop, {t with after, span := {t.span with «end» := f.base + stop.byteIdx}})
+        pure (f.input.extract start stop, {t with after, span := {t.span with «end» := f.base + stop.byteIdx}})
       else pure (String.singleton ch, t)
     | _ => throw "unexpected token in family method"
   set {state with ahead := some pair}
@@ -402,7 +402,7 @@ def checkFunction (file : File) (first : Token) (function : Function) (shown : L
 
 def check (f : File) (opening : Span) (body : Block) : Except Diagnostic Token := do
   let errorAt := fun (span : Span) (message : String) => Diagnostic.mk "E_ASSEMBLY" message span []
-  unless f.base ≤ opening.start && opening.end ≤ f.base + f.text.utf8ByteSize do
+  unless f.base ≤ opening.start && opening.end ≤ f.base + f.input.utf8ByteSize do
     throw (errorAt opening "method outside its file")
   let first ← (f.next ⟨⟨opening.start - f.base⟩, opening.line, opening.column⟩).mapError (errorAt opening)
   unless (first.kind matches .symbol '{') && first.span == opening do

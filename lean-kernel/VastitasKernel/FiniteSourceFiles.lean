@@ -388,7 +388,7 @@ def Corresponds (layout : PhysicalSources.Layout) (sites : Sites) (item : Item) 
   ∃ site file, sites[item.span.start]? = some site ∧ layout.files[site.fileIndex]? = some file ∧
     (site.packageSource, site.modulePath, site.isPublic) = (item.packageSource, item.modulePath, item.isPublic) ∧
     site.kind = item.kind ∧ item.inFile site.fileIndex layout.entry = true ∧
-    replay ⟨file.text, file.offset⟩ site.before item = .ok ()
+    replay (.ofText file.text file.offset) site.before item = .ok ()
 
 private def checkOne (layout : PhysicalSources.Layout) (sites : Sites) (item : Item) :
     Except Diagnostic Unit := do
@@ -402,7 +402,7 @@ private def checkOne (layout : PhysicalSources.Layout) (sites : Sites) (item : I
     throw (sourceError site.kind site.span "declaration owner or visibility differs from physical source")
   unless item.inFile site.fileIndex layout.entry do
     throw ⟨"E_LIBRARY", "a --lib file cannot provide main; define the entrypoint in the input file", item.span, []⟩
-  replay ⟨file.text, file.offset⟩ site.before item
+  replay (.ofText file.text file.offset) site.before item
 
 private theorem checkOne_sound {layout : PhysicalSources.Layout} {sites : Sites} {item : Item}
     (h : checkOne layout sites item = .ok ()) : Corresponds layout sites item := by
@@ -465,7 +465,7 @@ theorem check_singleton {layout : PhysicalSources.Layout} {sites : Sites} {item 
     (kind : site.kind = item.kind)
     (owner : (site.packageSource, site.modulePath, site.isPublic) = (item.packageSource, item.modulePath, item.isPublic))
     (location : item.inFile site.fileIndex layout.entry = true)
-    (parsed : replay ⟨file.text, file.offset⟩ site.before item = .ok ()) :
+    (parsed : replay (.ofText file.text file.offset) site.before item = .ok ()) :
     check layout sites [item] = .ok () := by
   have covered : Finite.sameCounts [item.span.start] [item.span.start] = true := by
     simp [Finite.sameCounts, Finite.countIndex]
@@ -486,7 +486,7 @@ def RootCorresponds (layout : PhysicalSources.Layout) (roots : Std.TreeMap Strin
   ∃ root i file first,
     pkg.modules.filter (fun m => m.pureModule.module.path.isEmpty) = [root] ∧
     roots.get? pkg.id.source = some i ∧ layout.files[i]? = some file ∧
-    (File.mk file.text file.offset).next {} = .ok first ∧
+    (File.ofText file.text file.offset).next {} = .ok first ∧
     root.pureModule.module.isPublic = true ∧ root.pureModule.module.span = first.span
 
 private def checkRoot (layout : PhysicalSources.Layout) (roots : Std.TreeMap String Nat)
@@ -495,7 +495,7 @@ private def checkRoot (layout : PhysicalSources.Layout) (roots : Std.TreeMap Str
     ({code := "E_MODULE_SOURCE", span, message := s!"package {pkg.id.name}: {why}"} : Diagnostic)
   let some ⟨i, hi⟩ := (roots.get? pkg.id.source).attach | throw (issue {} "missing physical root module")
   let some ⟨file, hf⟩ := layout.files[i]?.attach | throw (issue {} "missing root module file")
-  match ht : (File.mk file.text file.offset).next {} with
+  match ht : (File.ofText file.text file.offset).next {} with
   | .error why => throw (issue ⟨file.offset,file.offset,1,1⟩ why)
   | .ok first =>
     match hr : pkg.modules.filter (fun m => m.pureModule.module.path.isEmpty) with

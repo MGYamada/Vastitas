@@ -17,8 +17,8 @@ private def symbol (f : File) (c : Cursor) (wanted : Char) : Except String Curso
   return t.after
 
 private def digits (f : File) (p : String.Pos.Raw) (accept : Char → Bool) :=
-  let stop := String.Pos.Raw.nextWhile f.text accept p
-  (p.extract f.text stop, stop)
+  let stop := f.input.skip accept p
+  (f.input.extract p stop, stop)
 
 def expectNat (f : File) (c : Cursor) (expected : Nat) : Except String Cursor :=
   f.expectNat c expected "resource integer differs from physical source"
@@ -26,9 +26,9 @@ def expectNat (f : File) (c : Cursor) (expected : Nat) : Except String Cursor :=
 private def i64Range (i : Int) := -(2^63) ≤ i && i < 2^63
 
 private def exponent (f : File) (p : String.Pos.Raw) : Except String (Int × String.Pos.Raw) := do
-  let sign := p.get? f.text
+  let sign := f.input.peek p
   let negative := sign == some '-'
-  let (ds, stop) := digits f (if negative || sign == some '+' then p.next f.text else p) Char.isDigit
+  let (ds, stop) := digits f (if negative || sign == some '+' then f.input.next p else p) Char.isDigit
   let magnitude := ds.dropWhile '0'
   unless !ds.isEmpty && magnitude.utf8ByteSize ≤ 19 do throw "invalid resource literal exponent"
   let n : Int := (magnitude.toNat?.getD 0 : Nat)
@@ -92,14 +92,14 @@ private def exactComponent (f : File) (c : Cursor) (bits fracWidth expWidth : Na
   let signed := negative || (first.kind matches .symbol '+')
   let t ← if signed then f.next first.after else pure first
   let p : String.Pos.Raw := ⟨t.span.start - f.base⟩
-  let hex := p.get? f.text == some '0' && ['x','X'].contains ((p.next f.text).get? f.text |>.getD ' ')
+  let hex := f.input.peek p == some '0' && ['x','X'].contains (f.input.peek (f.input.next p) |>.getD ' ')
   let accept := if hex then hexDigit else Char.isDigit
-  let (whole, point) := digits f (if hex then (p.next f.text).next f.text else p) accept
-  let (fraction, marker) := if point.get? f.text == some '.' then digits f (point.next f.text) accept else ("", point)
+  let (whole, point) := digits f (if hex then f.input.next (f.input.next p) else p) accept
+  let (fraction, marker) := if f.input.peek point == some '.' then digits f (f.input.next point) accept else ("", point)
   unless !whole.isEmpty || !fraction.isEmpty do throw "missing resource literal significand"
-  let hasPower := (marker.get? f.text).any fun ch => ch.toLower == (if hex then 'p' else 'e')
+  let hasPower := (f.input.peek marker).any fun ch => ch.toLower == (if hex then 'p' else 'e')
   if hex && !hasPower then throw "hexadecimal resource literal needs a binary exponent"
-  let (power, stop) ← if hasPower then exponent f (marker.next f.text) else pure (0, marker)
+  let (power, stop) ← if hasPower then exponent f (f.input.next marker) else pure (0, marker)
   let value := component bits fracWidth expWidth
   unless negative == value.negative && value.finite && !(negative && value.significand == 0) do
     throw "exact resource literal sign or class differs from payload"

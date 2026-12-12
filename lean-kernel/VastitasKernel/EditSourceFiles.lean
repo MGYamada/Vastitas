@@ -146,7 +146,7 @@ def BodyCorresponds (layout : PhysicalSources.Layout) (checked : SourceChecks) (
   ∃ site file close, checked.bodies[item.method.span.start]? = some site ∧
     site.owner = item.owner ∧ site.declaration = item.method.span ∧
     layout.files[site.fileIndex]? = some file ∧
-    MethodBodyText.check ⟨file.text, file.offset⟩ site.opening item.method.body = .ok close ∧
+    MethodBodyText.check (.ofText file.text file.offset) site.opening item.method.body = .ok close ∧
     close.span = site.closing
 
 private def diagnostic (span : Span) (message : String) : Diagnostic :=
@@ -161,7 +161,7 @@ private def replayBody (layout : PhysicalSources.Layout) (checked : SourceChecks
       match hf : layout.files[site.fileIndex]? with
       | none => throw (diagnostic site.opening "missing physical method file")
       | some file =>
-        match replay : MethodBodyText.check ⟨file.text, file.offset⟩ site.opening item.method.body with
+        match replay : MethodBodyText.check (.ofText file.text file.offset) site.opening item.method.body with
         | .error why => throw why
         | .ok close =>
           if extent : close.span = site.closing then

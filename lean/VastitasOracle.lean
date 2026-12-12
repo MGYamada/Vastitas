@@ -81,6 +81,7 @@ import VastitasOracle.ExactLibrary
 import VastitasOracle.BoxedCertificate
 import VastitasOracle.ManifestCursor
 import VastitasOracle.CertificatePublicSource
+import VastitasOracle.SourceScanRegression
 import VastitasOracle.ExactProgram
 import VastitasOracle.FlowCertificate
 import VastitasOracle.MidIRRegression

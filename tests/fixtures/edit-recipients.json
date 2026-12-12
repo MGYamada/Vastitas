@@ -1,5 +1,5 @@
 {
-  "file": "/authority-fixture/app/Vastitas.toml",
+  "file": "app@0.1.0/Vastitas.toml",
   "packages": [
     {
       "dependencies": [],
@@ -255,14 +255,14 @@
         }
       ],
       "name": "base",
-      "source": "/authority-fixture/base/Vastitas.toml",
+      "source": "base@0.1.0/Vastitas.toml",
       "version": "0.1.0"
     },
     {
       "dependencies": [
         {
           "alias": "base",
-          "target": "/authority-fixture/base/Vastitas.toml"
+          "target": "base@0.1.0/Vastitas.toml"
         }
       ],
       "edition": "2026",
@@ -503,22 +503,22 @@
         }
       ],
       "name": "addon",
-      "source": "/authority-fixture/addon/Vastitas.toml",
+      "source": "addon@0.1.0/Vastitas.toml",
       "version": "0.1.0"
     },
     {
       "dependencies": [
         {
           "alias": "addon",
-          "target": "/authority-fixture/addon/Vastitas.toml"
+          "target": "addon@0.1.0/Vastitas.toml"
         },
         {
           "alias": "alias",
-          "target": "/authority-fixture/addon/Vastitas.toml"
+          "target": "addon@0.1.0/Vastitas.toml"
         },
         {
           "alias": "base",
-          "target": "/authority-fixture/base/Vastitas.toml"
+          "target": "base@0.1.0/Vastitas.toml"
         }
       ],
       "edition": "2026",
@@ -866,41 +866,41 @@
         }
       ],
       "name": "app",
-      "source": "/authority-fixture/app/Vastitas.toml",
+      "source": "app@0.1.0/Vastitas.toml",
       "version": "0.1.0"
     }
   ],
-  "root": "/authority-fixture/app/Vastitas.toml",
+  "root": "app@0.1.0/Vastitas.toml",
   "root_source": {
     "files": [
       {
         "offset": 0,
-        "path": "/authority-fixture/app/Vastitas.toml",
+        "path": "app@0.1.0/Vastitas.toml",
         "text": "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nbase={path='../base'}\naddon={path='../addon'}\nalias={path='../addon'}\n"
       },
       {
         "offset": 157,
-        "path": "/authority-fixture/addon/Vastitas.toml",
+        "path": "addon@0.1.0/Vastitas.toml",
         "text": "[package]\nedition = \"2026\"\nname='addon'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nbase={path='../base'}\n"
       },
       {
         "offset": 268,
-        "path": "/authority-fixture/base/Vastitas.toml",
+        "path": "base@0.1.0/Vastitas.toml",
         "text": "[package]\nedition = \"2026\"\nname='base'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\n\n"
       },
       {
         "offset": 357,
-        "path": "/authority-fixture/base/main.vast",
+        "path": "base@0.1.0/main.vast",
         "text": "\npub fn choose(x, y) domain((Int, Int), (Bool, Bool));\nfn choose(x: Any, y: Any) -> Int { 0 }\npub grant outer : choose to addon delegable { domain (Int, Int); }\npub transfer handoff : choose to addon;\npub contribution old : choose { fn choose(x: Int, y: Int) -> Int { 99 } }\n"
       },
       {
         "offset": 633,
-        "path": "/authority-fixture/addon/main.vast",
+        "path": "addon@0.1.0/main.vast",
         "text": "\npub delegation inner : base::choose to addon::ops { domain (Int, Int); }\npub contribution fresh : base::choose { fn base::choose(x: Bool, y: Bool) -> Int { 2 } }\npub mod ops {\n  pub contribution sum : base::choose { fn base::choose(x: Int, y: Int) -> Int { x + y } }\n}\n"
       },
       {
         "offset": 904,
-        "path": "/authority-fixture/app/main.vast"
+        "path": "app@0.1.0/main.vast"
       }
     ],
     "offset": 904,

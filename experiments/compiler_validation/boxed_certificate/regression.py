@@ -931,9 +931,12 @@ def check_external_inputs(work, frontend):
     output = subprocess.check_output([frontend, "check", "--manifest-path", manifest, "--print-function-revision"])
     wire = json.loads(output)["input"]
     files = verify.read_sources(wire, manifest, None).files
-    require([Path(p.decode()).relative_to(root).as_posix() for p, _, _ in files] ==
-            ["Vastitas.toml", "src/main.vast", "src/space/child/mod.vast", "src/space/child/leaf.vast",
-             "src/other.vast", "src/space/child/leaf.vast"], "incorrect physical module visit order")
+    # Each row names the package label and the file's canonical path in the package (#1046).
+    label = "module_paths@0.1.0/"
+    require([p.decode() for p, _, _ in files] ==
+            [label + path for path in ["Vastitas.toml", "src/main.vast", "src/space/child/mod.vast",
+                                       "src/space/child/leaf.vast", "src/other.vast", "src/space/child/leaf.vast"]],
+            "incorrect physical module visit order")
 
     def rejected(candidate, message):
         try:
@@ -952,11 +955,11 @@ def check_external_inputs(work, frontend):
     rejected(changed, "module path differs")
     (base / "unused.vast").write_text(body)
     changed = deepcopy(wire)
-    changed["root_source"]["files"][3]["path"] = str(base / "unused.vast")
+    changed["root_source"]["files"][3]["path"] = label + "src/unused.vast"
     rejected(changed, "module path differs")
     changed = deepcopy(wire)
     _, last, text = files[-1]
-    changed["root_source"]["files"].append({"path": str(base / "unused.vast"), "text": body,
+    changed["root_source"]["files"].append({"path": label + "src/unused.vast", "text": body,
                                             "offset": last + len(text.encode()) + 1})
     rejected(changed, "no declaring manifest or module")
     flat = base / "space/child.vast"
@@ -968,7 +971,7 @@ def check_external_inputs(work, frontend):
     flat.unlink()
     (base / "other.vast").rename(base / "OTHER.vast")
     changed = deepcopy(wire)
-    changed["root_source"]["files"][4]["path"] = str(base / "OTHER.vast")
+    changed["root_source"]["files"][4]["path"] = label + "src/OTHER.vast"
     rejected(changed, "one exactly spelled source")
     print("nested external modules, repeated source paths and file substitutions checked", flush=True)
 
@@ -1053,8 +1056,10 @@ def check_dependency_file_contents(directory, args, manifest, module):
     wire = revision["input"]
     inputs = verify.read_sources(wire, args.manifest_path.resolve(strict=True), None)
     rows = wire["root_source"]["files"]
-    paths = {row["path"]: i for i, row in enumerate(rows)}
-    manifest_row, module_row = (rows[paths[str(path.resolve())]] for path in (manifest, module))
+    # Rows name package labels (#1046); the walk of the manifests records the
+    # file on disk of each row.
+    at = {location: i for i, location in enumerate(inputs.locations)}
+    manifest_row, module_row = (rows[at[path.resolve()]] for path in (manifest, module))
     require(manifest_row["text"] != module_row["text"] and
             len(manifest_row["text"].encode()) == len(module_row["text"].encode()),
             "the substitution must preserve both file byte lengths")

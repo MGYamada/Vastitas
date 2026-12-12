@@ -5,9 +5,30 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::process::Output;
 
+/// Every package of these tests is named `same-name`, so each directory has a
+/// version of its own: two manifests with one name and version are one
+/// package identity, `E_DUPLICATE` (#1046).
+fn version(path: &str) -> String {
+    let fixed = match path {
+        "app" => "0.1.0",
+        "lib" => "0.2.0",
+        "dep" => "0.3.0",
+        "leaf" => "0.4.0",
+        "left" => "0.5.0",
+        "right" => "0.6.0",
+        // The chains `p1`, `p2`, … of the nesting test.
+        _ => {
+            let index: u32 = path.strip_prefix('p').and_then(|n| n.parse().ok()).unwrap();
+            return format!("1.{index}.0");
+        }
+    };
+    fixed.to_owned()
+}
+
 impl Scratch {
     fn package(&self, path: &str, source: &str, deps: &str) {
-        self.write(&format!("{path}/Vastitas.toml"), &format!("[package]\nedition = \"2026\"\nname = 'same-name'\nversion = '0.1.0'\nroot = 'src/main.vast'\n[dependencies]\n{deps}\n"));
+        let version = version(path);
+        self.write(&format!("{path}/Vastitas.toml"), &format!("[package]\nedition = \"2026\"\nname = 'same-name'\nversion = '{version}'\nroot = 'src/main.vast'\n[dependencies]\n{deps}\n"));
         self.write(&format!("{path}/src/main.vast"), source);
     }
     fn check(&self) -> Output {
@@ -102,7 +123,7 @@ fn path_aliases_reexports_and_higher_order_dispatch_execute() {
 }
 
 #[test]
-fn distinct_locations_and_versions_never_merge_owners() {
+fn distinct_versions_never_merge_owners() {
     let s = Scratch::empty("packages");
     s.package("left", "pub fn value() -> Int { 10 }", "");
     s.package("right", "pub fn value() -> Int { 32 }", "");
@@ -119,9 +140,46 @@ fn distinct_locations_and_versions_never_merge_owners() {
     s.rejects("E_STATIC_CALL");
     let manifest = fs::read_to_string(s.0.join("right/Vastitas.toml"))
         .unwrap()
-        .replace("0.1.0", "1.0.0-beta.2+test");
+        .replace("0.6.0", "1.0.0-beta.2+test");
     s.write("right/Vastitas.toml", &manifest);
     s.rejects("E_STATIC_CALL");
+}
+
+/// A package's identity is its name and version, not its location (#1046).
+/// Two manifests of one name and version are an error, even with equal
+/// texts. One manifest that two aliases reach is one package.
+#[test]
+fn one_name_and_version_is_one_package() {
+    let s = Scratch::empty("packages");
+    s.package("left", "pub fn value() -> Int { 21 }", "");
+    s.package(
+        "app",
+        "fn main() -> Int { one::value() + two::value() }",
+        "one = { path = '../left' }\ntwo = { path = '../left' }",
+    );
+    s.native(common::exits(42));
+    let manifest = fs::read_to_string(s.0.join("left/Vastitas.toml")).unwrap();
+    s.write("copy/Vastitas.toml", &manifest);
+    s.write("copy/src/main.vast", "pub fn value() -> Int { 21 }");
+    s.package(
+        "app",
+        "fn main() -> Int { one::value() + two::value() }",
+        "one = { path = '../left' }\ntwo = { path = '../copy' }",
+    );
+    let error = s.rejects("E_DUPLICATE");
+    assert!(
+        error.contains("package same-name 0.5.0 is also loaded from"),
+        "{error}"
+    );
+    // A name holds only ASCII letters, digits, '_' and '-'.
+    for name in ["a/b", "a b", "a@b", "é"] {
+        s.write(
+            "left/Vastitas.toml",
+            &manifest.replace("name = 'same-name'", &format!("name = '{name}'")),
+        );
+        let error = s.rejects("E_MANIFEST");
+        assert!(error.contains("ASCII letters, digits"), "{name}: {error}");
+    }
 }
 
 #[test]

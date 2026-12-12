@@ -411,22 +411,25 @@ fn the_census_reports_the_constructors_of_the_checked_input() {
     let (_, pairing) = fixture_dump("llvm/fixtures/DiagonalPairing.vast", &corpus);
     assert!(pairing.contains("VastitasKernel.Storage.Action.diagonalScale"));
     assert!(!pairing.contains("VastitasKernel.Storage.Native.Instruction.diagonalScale"));
-    // Text of the input is data: a package directory named after a
-    // constructor reaches the checked source only inside a string literal,
-    // which the census skips.
+    // Text of the input is data: a comment that names a constructor reaches
+    // the checked source only inside a string literal, which the census
+    // skips. A request names no package directory (#1046).
     let s = Scratch::empty("coverage census");
     let directory = "VastitasKernel.Storage.Action.gemm";
     let example = root().join("examples/packages/storage/payloads");
     s.write(
-        &format!("{directory}/Vastitas.toml"),
+        "payloads/Vastitas.toml",
         &std::fs::read_to_string(example.join("Vastitas.toml")).unwrap(),
     );
     s.write(
-        &format!("{directory}/main.vast"),
-        &std::fs::read_to_string(example.join("main.vast")).unwrap(),
+        "payloads/main.vast",
+        &format!(
+            "// {directory}\n{}",
+            std::fs::read_to_string(example.join("main.vast")).unwrap()
+        ),
     );
     let wire = captured_wire(
-        manifest_command("check", s.0.join(directory).join("Vastitas.toml")),
+        manifest_command("check", s.0.join("payloads/Vastitas.toml")),
         CURRENT_PROTOCOL,
     );
     assert!(wire.to_string().contains(directory));

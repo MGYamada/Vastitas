@@ -6,6 +6,7 @@
 use crate::frontend::{self, SourceInput};
 use crate::ir::{Module, Span};
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
@@ -40,9 +41,16 @@ pub(crate) fn shown(path: &Path) -> String {
 }
 
 struct SourceFile {
+    /// The path that diagnostics show: the command's spelling in flat mode,
+    /// the canonical path in manifest mode.
     path: PathBuf,
     canonical: PathBuf,
     identity: (u64, u64),
+    /// The name of the file in the request. In flat mode it is `path`; in
+    /// manifest mode it is the package label and the path in the package
+    /// (`name@version/relative`), so the request does not depend on where
+    /// the packages lie (#1046).
+    label: OsString,
     name: String,
     text: Rc<String>,
     offset: usize,
@@ -139,15 +147,21 @@ impl Sources {
 
     /// Every manifest and module participates in the same protection/location
     /// table. Package loading checks cycles but permits reuse by distinct owners.
+    /// The file's name in the request is `label`, or `path` until
+    /// `relabel_last` names it.
     pub(crate) fn add(
         &mut self,
         path: &Path,
+        label: Option<OsString>,
         output: Option<&OutputIdentity>,
     ) -> Result<SourceInput<'_>, String> {
         let canonical = path
             .canonicalize()
             .map_err(|error| format!("E_INPUT: cannot read {}: {error}", shown(path)))?;
         self.push_file(path, canonical)?;
+        if let Some(label) = label {
+            self.relabel_last(label);
+        }
         let file = self.files.last().unwrap();
         if let Some(output) = output {
             output.protect(file)?;
@@ -157,6 +171,14 @@ impl Sources {
             file: &file.name,
             offset: file.offset,
         })
+    }
+
+    /// Names the last added file in the request by `label` instead of its
+    /// path. Diagnostics still show the path.
+    pub(crate) fn relabel_last(&mut self, label: OsString) {
+        let file = self.files.last_mut().expect("a file was added");
+        file.name = label.to_string_lossy().into_owned();
+        file.label = label;
     }
 
     fn push_file(&mut self, path: &Path, canonical: PathBuf) -> Result<(), String> {
@@ -230,6 +252,7 @@ impl Sources {
             path: path.to_path_buf(),
             canonical,
             identity: (metadata.dev(), metadata.ino()),
+            label: path.as_os_str().to_owned(),
             name: path.to_string_lossy().into_owned(),
             text: Rc::new(text),
             offset,
@@ -338,15 +361,15 @@ impl Sources {
         let file = &self.files[self.file_index(offset)];
         // A single UTF-8 entry is already identified by the request's file
         // field. Multi-file requests bind even manifests and unused libraries.
-        let files = if self.files.len() == 1 && file.path.to_str().is_some() {
+        let files = if self.files.len() == 1 && file.label.to_str().is_some() {
             Vec::new()
         } else {
             self.files
                 .iter()
                 .map(|input| PhysicalFile {
-                    path: match input.path.to_str() {
-                        Some(path) => InputPath::Utf8(path.to_owned()),
-                        None => InputPath::UnixBytes(input.path.as_os_str().as_bytes().to_vec()),
+                    path: match input.label.to_str() {
+                        Some(label) => InputPath::Utf8(label.to_owned()),
+                        None => InputPath::UnixBytes(input.label.as_bytes().to_vec()),
                     },
                     offset: input.offset,
                     text: (input.offset != file.offset).then(|| Rc::clone(&input.text)),

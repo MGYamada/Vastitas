@@ -173,7 +173,7 @@ private def fieldsOf (count : Nat) : Program := addAll [decl "Bare" (.family ⟨
 #eval check "unknown package dependency" (rejects "E_NAME" { program with packages := [program.packages[0]!] })
 #eval check "dependency cycle" (rejects "E_CYCLE" { program with packages :=
   [program.packages[0]!, { program.packages[1]! with dependencies := [⟨"app", app.source⟩] }] })
-#eval check "duplicate package location" (rejects "E_DUPLICATE" { program with packages := program.packages ++ [program.packages[1]!] })
+#eval check "duplicate package source" (rejects "E_DUPLICATE" { program with packages := program.packages ++ [program.packages[1]!] })
 #eval check "invalid package identity" (rejects "E_PROTOCOL" { program with packages :=
   [program.packages[0]!, { program.packages[1]! with id := { lib with version := "1" } }] })
 

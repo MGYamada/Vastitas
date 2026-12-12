@@ -400,8 +400,10 @@ fn exact_gemm_coefficients_keep_the_existing_real_and_complex_wire() {
         let mut paths = Vec::new();
         let mut offset = 0;
         for row in source["files"].as_array().unwrap() {
+            // A label names the file's path in the package (#1046).
             let path = row["path"].as_str().unwrap();
-            let text = std::fs::read_to_string(path).unwrap();
+            let relative = path.strip_prefix("numerical_example@0.1.0/").unwrap();
+            let text = std::fs::read_to_string(s.0.join(relative)).unwrap();
             assert_eq!(row["offset"], offset);
             let expected = if row["offset"] == source["offset"] {
                 &source["text"]

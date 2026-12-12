@@ -250,7 +250,7 @@ def resolve_module(base, logical, names, listings):
     return candidates[0].resolve(strict=True)
 
 
-def check_module_files(package, root, directory, files, offsets, claimed):
+def check_module_files(package, root, directory, prefix, files, offsets, claimed, locations):
     # Lean checks each mod declaration against its tokens. An inline span covers
     # just 'mod'. An external span extends through its semicolon. Reconstruct the
     # loader's depth-first file order, keeping separate occurrences of aliased paths.
@@ -288,9 +288,12 @@ def check_module_files(package, root, directory, files, offsets, claimed):
         path = resolve_module(root.parent, logical, names, listings) if logical else root
         require(path.is_relative_to(directory) and path.suffix == ".vast",
                 "module file outside package or invalid extension")
-        require(0 <= index < len(files) and index not in claimed and files[index][0] == os.fsencode(path),
+        label = os.fsencode(prefix) + os.fsencode(path.relative_to(directory))
+        require(0 <= index < len(files) and index not in claimed and files[index][0] == label,
                 "module path differs from its physical source")
         claimed.add(index)
+        compare_file(path, files[index][2], 0)
+        locations[index] = path
         start = offsets[index]
         end = offsets[index + 1] - 1 if index + 1 < len(files) else start + len(files[index][2].encode())
         require(all(start <= s["start"] <= s["end"] <= end for s in sites[logical]),
@@ -311,57 +314,126 @@ class PhysicalInputs(NamedTuple):
     files: list
     entry: int
     graph: PackageGraph
+    # The file on disk of each row. A manifest's labels name no location
+    # (#1046), so the walk of the manifests records where each row lies.
+    locations: list
 
 
-def check_manifest_inputs(wire, manifest, files, entry):
-    """Follow the paths declared by the physical TOML files from the user's root."""
-    by_path = {}
-    for i, (path, _, _) in enumerate(files):
-        by_path.setdefault(path, []).append(i)
+def compare_file(path, text, total):
+    """Compare every byte of an open regular file with the wire text."""
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode), "expected regular compilation input")
+        limit = min(16 * 1024**2, 64 * 1024**2 - total)
+        require(info.st_size <= limit, "physical source byte limit exceeded")
+        # A slice has at most 64 KiB of UTF-8. Keep the verified wire string
+        # as the file text after comparing every byte with its open descriptor.
+        seen = 0
+        for start in range(0, len(text), 16384):
+            part = text[start:start + 16384].encode("utf-8")
+            seen += len(part)
+            require(seen <= info.st_size and stream.read(len(part)) == part,
+                    "source bytes changed during certificate preparation")
+        require(seen == info.st_size and not stream.read(1), "source size changed during certificate preparation")
+    return seen
+
+
+def disk_label(path):
+    """The label that the manifest at path gives its package, or None.
+
+    It only names the cause of a mismatch; compare_file decides acceptance."""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 16 * 1024**2:
+                return None
+            text = stream.read(16 * 1024**2).decode("utf-8")
+        metadata = tomllib.loads(text.removeprefix("\ufeff")).get("package")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    if not isinstance(metadata, dict):
+        return None
+    name, version = metadata.get("name"), metadata.get("version")
+    if not isinstance(name, str) or not isinstance(version, str):
+        return None
+    return f"{name}@{version}/Vastitas.toml"
+
+
+def check_manifest_inputs(wire, manifest, files, entry, locations):
+    """Follow the paths declared by the physical TOML files from the user's root.
+
+    The request names each manifest name@version/Vastitas.toml and each module
+    file by that prefix and its path in the package (#1046). Each row's text
+    equals the file that the manifests lead to, and each label follows from
+    the text of its manifest."""
+    by_label = {}
+    for i, (label, _, _) in enumerate(files):
+        by_label.setdefault(label, []).append(i)
     offsets = [offset for _, offset, _ in files]
     claimed = set()
     packages = {p["source"]: p for p in wire["packages"]}
-    require(len(packages) == len(wire["packages"]) and wire["root"] == str(manifest),
+    root = wire["root"]
+    require(isinstance(root, str) and len(packages) == len(wire["packages"]),
             "package owners differ from the physical root")
-    pending = [(manifest, False)]
+    pending = [(manifest, root, False)]
     owners = {}
+    manifest_paths = {}
     ordered = []
     active = set()
     while pending:
-        path, finished = pending.pop()
+        path, label, finished = pending.pop()
         if finished:
             ordered.append(owners[path])
             active.remove(path)
             continue
         require(path not in active, "cyclic manifest dependency")
         if path in owners:
+            require(owners[path][0] == label, "manifest and wire dependencies differ")
             continue
         active.add(path)
-        rows = by_path.get(os.fsencode(path), [])
-        require(len(rows) == 1 and str(path) in packages, "missing or duplicate physical package manifest")
+        rows = by_label.get(os.fsencode(label), [])
+        located = manifest_paths.setdefault(label, path)
+        require(label in packages and len(rows) == 1 and located == path,
+                "missing or duplicate physical package manifest")
         claimed.add(rows[0])
-        package = packages[str(path)]
+        locations[rows[0]] = path
+        package = packages[label]
         # The frontend accepts one UTF-8 BOM at the start of a manifest.
         # Keep the original text in the certificate's physical layout.
-        doc = tomllib.loads(files[rows[0]][2].removeprefix("\ufeff"))
+        text = files[rows[0]][2]
+        try:
+            compare_file(path, text, 0)
+        except ValueError:
+            # Name a wire label that the manifest at this path does not carry.
+            found = disk_label(path)
+            if found is not None and found != label:
+                raise ValueError("manifest and wire package identities differ" if path == manifest
+                                 else "manifest and wire dependencies differ") from None
+            raise
+        doc = tomllib.loads(text.removeprefix("\ufeff"))
         metadata = doc["package"]
+        prefix = f"{metadata['name']}@{metadata['version']}/"
         require(metadata["edition"] == "2026" and all(metadata[key] == package[key]
-                for key in ("name", "version", "edition")), "manifest and wire package identities differ")
+                for key in ("name", "version", "edition")) and label == prefix + "Vastitas.toml",
+                "manifest and wire package identities differ")
         module = (path.parent / metadata["root"]).resolve(strict=True)
-        first = check_module_files(package, module, path.parent, files, offsets, claimed)
+        first = check_module_files(package, module, path.parent, prefix, files, offsets, claimed, locations)
         if path == manifest:
             require(first == entry, "manifest and physical entry differ")
         targets = {alias: (path.parent / dep["path"] / "Vastitas.toml").resolve(strict=True)
                    for alias, dep in doc.get("dependencies", {}).items()}
-        edges = [(alias, str(targets[alias])) for alias in sorted(targets)]
-        require([(e["alias"], e["target"]) for e in package["dependencies"]] == edges,
+        # Each edge names its target's label; the target's own manifest text
+        # confirms that label when it is visited.
+        edges = [(e["alias"], e["target"]) for e in package["dependencies"]]
+        require(all(isinstance(alias, str) and isinstance(target, str) for alias, target in edges)
+                and [alias for alias, _ in edges] == sorted(targets),
                 "manifest and wire dependencies differ")
-        owners[path] = (str(path), metadata["name"], metadata["version"], edges)
-        pending.append((path, True))
-        pending.extend((targets[alias], False) for alias, _ in reversed(edges))
+        owners[path] = (label, metadata["name"], metadata["version"], edges)
+        pending.append((path, label, True))
+        pending.extend((targets[alias], target, False) for alias, target in reversed(edges))
     require(list(packages) == [owner[0] for owner in ordered], "wire differs from manifest dependency order")
     require(len(claimed) == len(files), "physical input has no declaring manifest or module")
-    return PackageGraph(str(manifest), str(manifest), wire.get("legacy_geometry", False), ordered)
+    return PackageGraph(root, root, wire.get("legacy_geometry", False), ordered)
 
 
 def read_sources(wire, source, flat_names):
@@ -373,8 +445,10 @@ def read_sources(wire, source, flat_names):
     if flat_names is not None:
         require(names == list(map(os.fsencode, flat_names)), "physical inputs differ from command arguments")
     else:
-        require(names and names[0] == os.fsencode(source), "expected the named root manifest")
+        require(names and isinstance(wire["root"], str) and names[0] == os.fsencode(wire["root"]),
+                "expected the named root manifest")
     files = []
+    locations = []
     offset = total = 0
     entry = None
     for name, row in zip(names, rows, strict=True):
@@ -385,33 +459,28 @@ def read_sources(wire, source, flat_names):
         else:
             text = row["text"]
         require(isinstance(text, str), "expected UTF-8 source text")
-        path = source.parent / os.fsdecode(name)
-        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as stream:
-            info = os.fstat(stream.fileno())
-            require(stat.S_ISREG(info.st_mode), "expected regular compilation input")
-            limit = min(16 * 1024**2, 64 * 1024**2 - total)
-            require(info.st_size <= limit, "physical source byte limit exceeded")
-            # A slice has at most 64 KiB of UTF-8. Keep the verified wire string
-            # as the file text after comparing every byte with its open descriptor.
-            seen = 0
-            for start in range(0, len(text), 16384):
-                part = text[start:start + 16384].encode("utf-8")
-                seen += len(part)
-                require(seen <= info.st_size and stream.read(len(part)) == part,
-                        "source bytes changed during certificate preparation")
-            require(seen == info.st_size and not stream.read(1), "source size changed during certificate preparation")
+        # A flat name is a path. A manifest's labels name no location, so
+        # check_manifest_inputs compares each text with the file that the
+        # manifests lead to (#1046).
+        if flat_names is not None:
+            locations.append(source.parent / os.fsdecode(name))
+            seen = compare_file(locations[-1], text, total)
+        else:
+            locations.append(None)
+            seen = len(text.encode("utf-8"))
+            require(seen <= min(16 * 1024**2, 64 * 1024**2 - total), "physical source byte limit exceeded")
         files.append((name, offset, text))
         total += seen
         offset += seen + 1
     require(entry is not None, "missing physical entry")
     if flat_names is None:
-        graph = check_manifest_inputs(wire, source, files, entry)
+        graph = check_manifest_inputs(wire, source, files, entry, locations)
     else:
         require(entry == 0, "flat entry must be the first input")
         owner = "vastitas:compat:flat"
         graph = PackageGraph(os.fsencode(flat_names[0]).decode("utf-8", errors="replace"), owner, True,
                              [(owner, "legacy_flat", "1.0.0", [])])
-    return PhysicalInputs(files, entry, graph)
+    return PhysicalInputs(files, entry, graph, locations)
 
 
 def sized_text_batches(texts, source_texts):
@@ -729,13 +798,21 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
         prepare = (f"VastitasOracle.CertificatePackages.packageTableHeader wire table.root table.entryText "
                    f"table.base {size} rows table.manifests rfl rfl rfl rfl {extent} "
                    f"(by decide) (by decide) (by decide) (by decide) {checked}")
+    if key_facts:
+        finish = (f"  · exact VastitasOracle.CertificatePackages.finishWithEmptyManifests "
+                  f"({MANIFEST_PROOF}.isEmpty {tracked_missing} (by decide))")
+    elif flat:
+        finish = "  · rfl"
+    else:
+        # Labels name@version/Vastitas.toml often have one length, and the
+        # manifest set then compares their bytes, which rfl does not unfold (#1046).
+        finish = "  · with_unfolding_all rfl"
     evidence = "\n".join([
         f"theorem prepared : PhysicalSources.prepare wire = .ok (.inr (table, rows)) := {prepare}",
         statement,
         f"  apply VastitasOracle.CertificatePackages.table_layout prepared (last := cursor{len(rows)})",
         f"  · exact {scan}",
-        (f"  · exact VastitasOracle.CertificatePackages.finishWithEmptyManifests "
-         f"({MANIFEST_PROOF}.isEmpty {tracked_missing} (by decide))" if key_facts else "  · rfl"),
+        finish,
     ])
     return batches, f"def rows : Array Json := ({data}).toArray", f"expectedFiles{len(rows)}", evidence
 
@@ -789,7 +866,7 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
     lines = ", ".join(map(official.lean_string, body[1:-1]))
     fields = [(quote(k), 'wire' if k == 'input' else official.json_term(revision[k], quote)) for k in sorted(revision)]
     rev = ", ".join(f"({k}, {v})" for k, v in fields)
-    files, entry, graph = sources
+    files, entry, graph, _ = sources
     package_rows = []
     for path, name, version, dependencies in graph.packages:
         owner = f"⟨{quote(path)}, {quote(name)}, {quote(version)}⟩"

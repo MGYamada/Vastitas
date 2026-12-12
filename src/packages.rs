@@ -81,6 +81,12 @@ struct Loader {
     // `MAX_PACKAGE_NESTING` on every chain that reaches it, not only on the
     // chain that loads it first (#828).
     loaded: HashMap<String, usize>,
+    /// The label of each loaded manifest by its canonical path, so that one
+    /// manifest that two aliases reach is one package.
+    labels: HashMap<PathBuf, String>,
+    /// The canonical manifest of each label. Two manifests with one name and
+    /// version are an error, since their labels would coincide (#1046).
+    manifests: HashMap<String, PathBuf>,
     active: HashSet<PathBuf>,
     output: Option<OutputIdentity>,
     module_count: usize,
@@ -237,6 +243,16 @@ fn canonical(path: &Path) -> Result<PathBuf, String> {
         .map_err(|error| format!("E_INPUT: cannot read {}: {error}", shown(path)))
 }
 
+/// Whether `name` can name a package: ASCII letters, digits, `_` and `-`. A
+/// package's label `name@version/` starts the names of its files in the
+/// request, so a name holds no `@`, `/` or `:` (#1046).
+fn package_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
 fn identifier(name: &str) -> bool {
     let mut chars = name.chars();
     chars
@@ -254,23 +270,22 @@ impl Loader {
             return Err("E_INPUT: package manifest must be named Vastitas.toml".into());
         }
         let manifest = canonical(manifest)?;
-        let source = manifest
+        manifest
             .to_str()
-            .ok_or("E_INPUT: manifest path must be UTF-8")?
-            .to_owned();
+            .ok_or("E_INPUT: manifest path must be UTF-8")?;
         if self.active.contains(&manifest) {
             return Err(format!(
                 "E_CYCLE: cyclic package dependency at {}",
                 shown(&manifest)
             ));
         }
-        if let Some(&height) = self.loaded.get(&source) {
-            if self.active.len() + height > MAX_PACKAGE_NESTING {
+        if let Some(source) = self.labels.get(&manifest) {
+            if self.active.len() + self.loaded[source] > MAX_PACKAGE_NESTING {
                 return Err(format!(
                     "E_LIMIT: package dependency nesting exceeds {MAX_PACKAGE_NESTING}"
                 ));
             }
-            return Ok(source);
+            return Ok(source.clone());
         }
         if self.active.len() >= MAX_PACKAGE_NESTING {
             return Err(format!(
@@ -278,7 +293,7 @@ impl Loader {
             ));
         }
         self.active.insert(manifest.clone());
-        let input = self.sources.add(&manifest, self.output.as_ref())?;
+        let input = self.sources.add(&manifest, None, self.output.as_ref())?;
         let parsed: Manifest = toml::from_str(input.source).map_err(|error| {
             format!(
                 "{}: E_MANIFEST: {}",
@@ -298,6 +313,12 @@ impl Loader {
                 shown(&manifest)
             ));
         }
+        if !package_name(&parsed.package.name) {
+            return Err(format!(
+                "{}: E_MANIFEST: package name must consist of ASCII letters, digits, '_' and '-'",
+                shown(&manifest)
+            ));
+        }
         semver::Version::parse(&parsed.package.version).map_err(|error| {
             format!(
                 "{}: E_MANIFEST: invalid SemVer: {}",
@@ -305,6 +326,22 @@ impl Loader {
                 shown_text(&error.to_string())
             )
         })?;
+        // The request names the package and its files by its name and
+        // version, not by where it lies (#1046). A SemVer version holds only
+        // ASCII letters, digits, `.`, `+` and `-`.
+        let prefix = format!("{}@{}/", parsed.package.name, parsed.package.version);
+        let source = format!("{prefix}Vastitas.toml");
+        if let Some(other) = self.manifests.get(&source) {
+            return Err(format!(
+                "{}: E_DUPLICATE: package {} {} is also loaded from {}",
+                shown(&manifest),
+                shown_text(&parsed.package.name),
+                parsed.package.version,
+                shown(other)
+            ));
+        }
+        self.sources.relabel_last(source.clone().into());
+        self.manifests.insert(source.clone(), manifest.clone());
         let directory = manifest.parent().unwrap();
         let root = canonical(&directory.join(&parsed.package.root))?;
         self.inside(&root, directory)?;
@@ -336,6 +373,7 @@ impl Loader {
             &root,
             root.parent().unwrap(),
             directory,
+            &prefix,
             Vec::new(),
             true,
             None,
@@ -348,6 +386,7 @@ impl Loader {
             .max()
             .unwrap_or(0);
         self.loaded.insert(source.clone(), height);
+        self.labels.insert(manifest.clone(), source.clone());
         self.packages.push(Package {
             source: source.clone(),
             name: parsed.package.name,
@@ -383,6 +422,7 @@ impl Loader {
         file: &Path,
         base: &Path,
         package: &Path,
+        prefix: &str,
         path: Vec<String>,
         public: bool,
         declaration: Option<Span>,
@@ -407,7 +447,9 @@ impl Loader {
         if !seen.insert(identity) {
             return Err(format!("E_CYCLE: cyclic module loading: {}", shown(&file)));
         }
-        let input = self.sources.add(&file, self.output.as_ref())?;
+        let mut label = OsString::from(prefix);
+        label.push(file.strip_prefix(package).expect("inside the package"));
+        let input = self.sources.add(&file, Some(label), self.output.as_ref())?;
         let parsed =
             frontend::parse_module_source(input, path, public, declaration).map_err(|error| {
                 self.sources
@@ -493,6 +535,7 @@ impl Loader {
                 &file,
                 base,
                 package,
+                prefix,
                 external.path,
                 external.public,
                 Some(external.span),
@@ -688,6 +731,8 @@ pub(crate) fn load(manifest: &Path, output: Option<&Path>) -> Result<(Sources, P
         sources: Sources::empty(),
         packages: Vec::new(),
         loaded: HashMap::new(),
+        labels: HashMap::new(),
+        manifests: HashMap::new(),
         active: HashSet::new(),
         output: output.map(OutputIdentity::inspect).transpose()?.flatten(),
         module_count: 0,

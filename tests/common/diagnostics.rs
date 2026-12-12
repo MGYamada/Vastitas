@@ -73,7 +73,7 @@ pub fn message_text(rendered: &str) -> String {
     rendered.lines().map(message).collect::<Vec<_>>().join("\n")
 }
 /// The decimal character codes of `text` joined by `_`: how an internal
-/// declaration symbol of the kernel encodes a package location.
+/// declaration symbol of the kernel encodes a package source.
 pub fn symbol_encoding(text: &str) -> String {
     let codes: Vec<String> = text.chars().map(|c| (c as u32).to_string()).collect();
     codes.join("_")
@@ -81,7 +81,7 @@ pub fn symbol_encoding(text: &str) -> String {
 /// Asserts that diagnostics name declarations as the source does: `text` holds
 /// no internal declaration symbol of the kernel (`ns_f_` and a length) and no
 /// run of eight or more decimal numbers joined by `_`, which is how such a
-/// symbol encodes the canonical location of a package. Every rejection that a
+/// symbol encodes the source of a package. Every rejection that a
 /// test checks through this harness passes here.
 #[track_caller]
 pub fn assert_source_names(text: &str) {

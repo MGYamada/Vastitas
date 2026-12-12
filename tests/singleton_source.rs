@@ -96,29 +96,24 @@ fn empty_singleton_requirements_replay_on_each_side_of_the_arrow() {
 fn lean_singleton_regressions_replay_the_original_frontend_inputs() {
     let cases: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(include_str!("fixtures/singleton-source.json")).unwrap();
-    for (name, mut expected) in cases {
+    for (name, expected) in cases {
         let source = expected["root_source"]["text"].as_str().unwrap().to_owned();
         if expected["root"] == "vastitas:compat:flat" {
             let filename = expected["file"].as_str().unwrap();
             assert_eq!(common::request(&source, filename), expected, "{name}");
         } else {
+            // A label `name@version/path` names the file `path` of the
+            // package, which the fixture keeps in the directory `name`.
             let scratch = Scratch::empty("singleton kernel fixture");
-            let files = expected["root_source"]["files"].as_array_mut().unwrap();
-            for file in files {
-                let relative = file["path"].as_str().unwrap().strip_prefix('/').unwrap();
-                let real = scratch.write(relative, file["text"].as_str().unwrap_or(&source));
-                file["path"] = json!(real.canonicalize().unwrap());
+            let on_disk = |label: &str| {
+                let (package, path) = label.split_once('/').unwrap();
+                format!("{}/{path}", package.split_once('@').unwrap().0)
+            };
+            for file in expected["root_source"]["files"].as_array().unwrap() {
+                let path = on_disk(file["path"].as_str().unwrap());
+                scratch.write(&path, file["text"].as_str().unwrap_or(&source));
             }
-            let relative = expected["root"]
-                .as_str()
-                .unwrap()
-                .strip_prefix('/')
-                .unwrap()
-                .to_owned();
-            let manifest = json!(scratch.0.join(&relative).canonicalize().unwrap());
-            expected["file"] = manifest.clone();
-            expected["root"] = manifest.clone();
-            expected["packages"][0]["source"] = manifest;
+            let relative = on_disk(expected["root"].as_str().unwrap());
             assert_eq!(
                 scratch.captured(&relative, CURRENT_PROTOCOL),
                 expected,

@@ -63,25 +63,10 @@ fn root_events(raw: &mut Value) -> &mut Vec<Value> {
 fn authority_ir_matches_public_checker_fixture() {
     let events = format!("{NESTED} transfer base::handoff; apply addon::fresh;");
     let s = fixture(BASE, ADDON, &events);
-    let mut raw = request(&s);
-    // Relocate the complete temporary source graph consistently. Preserve
-    // module paths, relative references, spans and all other frontend fields.
-    // The kernel checks IR provenance, not authenticity of filesystem contents.
-    fn relocate(value: &mut Value, root: &str) {
-        match value {
-            Value::String(text) => {
-                if let Some(relative) = text.strip_prefix(root)
-                    && (relative.is_empty() || relative.starts_with('/'))
-                {
-                    *text = format!("/authority-fixture{relative}");
-                }
-            }
-            Value::Array(values) => values.iter_mut().for_each(|value| relocate(value, root)),
-            Value::Object(fields) => fields.values_mut().for_each(|value| relocate(value, root)),
-            _ => {}
-        }
-    }
-    relocate(&mut raw, s.0.canonicalize().unwrap().to_str().unwrap());
+    // The request names its files by package labels, so it holds no trace of
+    // the temporary directory (#1046).
+    let raw = request(&s);
+    assert!(!raw.to_string().contains(s.0.to_str().unwrap()));
     let path = common::root().join("tests/fixtures/edit-recipients.json");
     if common::regenerate_fixture("VASTITAS_UPDATE_RECIPIENT_FIXTURE") {
         std::fs::write(

@@ -205,8 +205,10 @@ Rules:
   A file name that holds the escape character appears as `x<U+001B>[2J.vast`,
   for example.
 - The rule covers every path and file name in a diagnostic. It covers the
-  message of a diagnostic with a place and of its notes, including the
-  package name that begins the path of a declaration.
+  message of a diagnostic with a place and of its notes. A package name
+  holds only ASCII letters, digits, `_` and `-`
+  ([Manifests](../packages.md#manifests)), so the package name that begins
+  the path of a declaration never needs it.
 - In a manifest diagnostic the rule covers the line that a TOML error quotes
   and the keys that its message names. In a native build it covers the names
   that the compiler reads from the kernel root and from the generated program.

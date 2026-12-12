@@ -1471,6 +1471,14 @@ The packages that a root manifest reaches through its dependencies. The
 compiler checks every package of the graph. See
 [The package graph](../packages.md#the-package-graph).
 
+## Package label
+
+The name of a file of a [package](#package) in a request of manifest mode:
+the package's name and version, then the file's path in the package
+directory, as in `demo@0.1.0/Vastitas.toml`. A label names no location, so a
+package moved to another directory gives the same request. Not the label of
+`show!`. See [Package namespaces](../protocol.md#package-namespaces).
+
 ## Packing
 
 The copy of the cells of a view into another layout or into another grouping

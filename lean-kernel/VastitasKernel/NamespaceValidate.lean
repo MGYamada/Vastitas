@@ -66,7 +66,7 @@ def recipientCandidates (p : Indexed) (name : String) : Result (List Package) :=
 
 /-- Resolve the complete name before inspecting module paths. A matching module
 or version cannot disambiguate packages; return the full selected identity.
-A manifest location (`RecipientPackage.source`) names the selected package
+A package source (`RecipientPackage.source`) names the selected package
 with that source; no wire field carries one. -/
 def recipientPackage (p : Indexed) (reference : RecipientPackage) (span : Span) : Result Package := do
   match reference with
@@ -239,7 +239,7 @@ def validateWithWork (p : Indexed) : Result ImportWork := do
       !m.abstractTypes.isEmpty || !m.subtypes.isEmpty || !m.abstractMethods.isEmpty) then
     problem {} "E_PROTOCOL" "abstract declarations require protocol 4"
   if p.packages.isEmpty || (packageAt p p.root).isNone then problem {} "E_PROTOCOL" "missing root package"
-  if !Finite.distinct (p.packages.map (·.id.source)) then problem {} "E_DUPLICATE" "duplicate package location"
+  if !Finite.distinct (p.packages.map (·.id.source)) then problem {} "E_DUPLICATE" "duplicate package source"
   if !Finite.distinct p.scopes then
     problem (duplicateSpan (p.packages.flatMap fun pkg =>
       pkg.modules.map fun m => (Scope.mk pkg.id m.path, m.span))) "E_DUPLICATE" "duplicate logical module"
@@ -249,7 +249,7 @@ def validateWithWork (p : Indexed) : Result ImportWork := do
   let hasFiniteCompose := p.packages.any (fun pkg => pkg.modules.any (·.hasFiniteCompose))
   for pkg in p.packages do
     if pkg.id.name.isEmpty || pkg.id.source.isEmpty || !validVersion pkg.id.version then
-      problem {} "E_PROTOCOL" "invalid package name, location or SemVer version"
+      problem {} "E_PROTOCOL" "invalid package name, source or SemVer version"
     if !(pkg.modules.any (·.path.isEmpty)) then problem {} "E_PROTOCOL" "package has no root module"
     if !Finite.distinct (pkg.dependencies.map (·.alias)) then problem {} "E_DUPLICATE" "duplicate dependency alias"
     for dep in pkg.dependencies do

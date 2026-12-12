@@ -65,7 +65,11 @@ For requests with more than three packages, the physical header proof also
 replays the public manifest-owner reader on one package row at a time.
 The root row checks each root module span against the physical entry. Lean
 proves that folding these results in wire order gives the same manifest set
-or error as reading the whole header.
+or error as reading the whole header. With at most three packages, the proof
+that the scan leaves no manifest missing evaluates the manifest set with every
+definition unfolded. Package labels such as `app@0.1.0/Vastitas.toml` and
+`dep@0.1.0/Vastitas.toml` have one length, so the set compares their bytes
+(#1046).
 The native TOML reader proposes UTF-8 byte positions and field values.
 Lean checks every transition, the resulting document, and the name, version
 and edition read by the public wire decoder. A transition can change tables

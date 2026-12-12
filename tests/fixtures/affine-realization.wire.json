@@ -1,25 +1,25 @@
 {
   "version": 10,
-  "file": "/subject/Vastitas.toml",
-  "root": "/subject/Vastitas.toml",
+  "file": "subject@0.1.0/Vastitas.toml",
+  "root": "subject@0.1.0/Vastitas.toml",
   "root_source": {
     "offset": 85,
     "text": "pub indexed marker R;\npub indexed implementation SmoothR(R, smooth_affine) capabilities();\npub indexed classification Spaces { parents(); domain(SmoothR); };\npub indexed family Smooth(object(Spaces), object(Spaces)) = smooth constraints(canonical(0), canonical(1));\npub indexed affine X(SmoothR) = Affine(1)[t];\npub indexed affine Y(SmoothR) = Affine(1)[t];\npub indexed morphism idX: Smooth<X, X> = identity;\npub indexed morphism writtenT: Smooth<X, X> = pullback(t -> t);\npub indexed morphism negativeT: Smooth<X, X> = pullback(t -> -t);\n",
     "files": [
       {
-        "path": "/subject/Vastitas.toml",
+        "path": "subject@0.1.0/Vastitas.toml",
         "offset": 0,
         "text": "[package]\nname = \"subject\"\nversion = \"0.1.0\"\nedition = \"2026\"\nroot = \"subject.vast\"\n"
       },
       {
-        "path": "/subject/subject.vast",
+        "path": "subject@0.1.0/subject.vast",
         "offset": 85
       }
     ]
   },
   "packages": [
     {
-      "source": "/subject/Vastitas.toml",
+      "source": "subject@0.1.0/Vastitas.toml",
       "name": "subject",
       "version": "0.1.0",
       "edition": "2026",

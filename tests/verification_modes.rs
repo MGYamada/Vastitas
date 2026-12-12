@@ -406,6 +406,102 @@ fn package_manifests_are_traced_with_the_capture_or_alone() {
     assert_ne!(small["certificate"], large["certificate"]);
 }
 
+/// Writes a package `app` that depends on `dep` under `dir`, as
+/// `source-dependency` in `tests/fixtures/verification` does.
+fn write_dependency(s: &Scratch, dir: &str) {
+    s.write(
+        &format!("{dir}/Vastitas.toml"),
+        "[package]\nedition=\"2026\"\nname=\"app\"\nversion=\"0.1.0\"\nroot=\"main.vast\"\n[dependencies]\ndep={path=\"dep\"}\n",
+    );
+    s.write(
+        &format!("{dir}/main.vast"),
+        "pub fn main() -> Int { dep::units::helper(21) }\n",
+    );
+    s.write(
+        &format!("{dir}/dep/Vastitas.toml"),
+        "[package]\nedition=\"2026\"\nname=\"dep\"\nversion=\"0.1.0\"\nroot=\"main.vast\"\n",
+    );
+    s.write(&format!("{dir}/dep/main.vast"), "pub mod units;\n");
+    s.write(
+        &format!("{dir}/dep/units.vast"),
+        "pub fn helper(x: Int) -> Int { x + x }\n",
+    );
+}
+
+/// The request names each file of a package by the package's name and
+/// version and the file's path in the package (#1046), so the same packages
+/// in two directories give the same proof input, byte for byte.
+#[test]
+fn packages_at_two_locations_give_one_proof_input() {
+    let s = Scratch::empty("verification package location");
+    let near = "near";
+    let far = "a much longer directory/with spaces and é/near";
+    write_dependency(&s, near);
+    write_dependency(&s, far);
+    let input = |dir: &str| {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", &format!("{dir}/Vastitas.toml")])
+            .arg("--llvm-proof-input")
+            .args(TARGET)
+            .output()
+            .unwrap();
+        common::success(&output);
+        output.stdout
+    };
+    let first = input(near);
+    assert_eq!(first, input(far));
+    let text = String::from_utf8(first).unwrap();
+    assert!(
+        text.contains(r#""root":"app@0.1.0/Vastitas.toml""#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#""target":"dep@0.1.0/Vastitas.toml""#),
+        "{text}"
+    );
+    assert!(!text.contains(s.0.to_str().unwrap()), "{text}");
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof job of CI runs it. The same packages in two directories seal one
+/// certificate with the same revision and declarations (#1046).
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn packages_at_two_locations_seal_one_certificate() {
+    let s = Scratch::empty("verification package certificate");
+    let near = "near";
+    let far = "a much longer directory/with spaces and é/near";
+    write_dependency(&s, near);
+    write_dependency(&s, far);
+    let receipt = |dir: &str| {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", &format!("{dir}/Vastitas.toml")])
+            .arg("--mode=fast")
+            .args(TARGET)
+            .output()
+            .unwrap();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(receipt["integer_result"], "42");
+        receipt
+    };
+    let (first, second) = (receipt(near), receipt(far));
+    for field in [
+        "llvm_sha256",
+        "revision_sha256",
+        "certificate",
+        "exported_declarations",
+        "physical_inputs",
+    ] {
+        assert!(!first[field].is_null(), "{field}");
+        assert_eq!(first[field], second[field], "{field}");
+    }
+}
+
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
 /// proof job of CI runs it. The kernel scans the entry and the library, whose
 /// texts contain decoder triggers, in both modes.

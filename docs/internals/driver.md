@@ -87,9 +87,11 @@ The request names files only in its field `file` and, in
 [manifest mode](../appendix/glossary.md#manifest-mode), in `root`, in the
 `source` of each package and in the `target` of each dependency. In
 [flat mode](../appendix/glossary.md#flat-mode) `file` is the name of the
-entry file as the command spells it. In manifest mode all four hold
-canonical paths of manifests, and `source` is part of the identity of a
-package.
+entry file as the command spells it. In manifest mode all four hold labels
+of manifests, `name@version/Vastitas.toml`, and `source` is part of the
+identity of a package. Each `SourceFile` keeps its `label` for the request
+and its `path` for diagnostics, so a diagnostic still names the absolute
+path of the file.
 
 In flat mode `Sources::load` reads the entry file and then the libraries, in
 the order of the command. It rejects a
@@ -183,11 +185,13 @@ rules. `packages::load` starts `Loader::package` at the root manifest.
 `Loader::package` handles one manifest:
 
 - It rejects a manifest whose file name is not `Vastitas.toml` (`E_INPUT`),
-  as [Manifests](../packages.md#manifests) requires. The canonical path of
-  the manifest is the `source` of the package in the request.
+  as [Manifests](../packages.md#manifests) requires. After it reads the
+  name and version, it relabels the manifest `name@version/Vastitas.toml`,
+  the `source` of the package in the request. Another manifest with that
+  label is `E_DUPLICATE`.
 - A dependency that names a manifest on the current chain of dependencies
-  is `E_CYCLE`. The loader loads a manifest once, so two dependency aliases
-  of one location yield one package. `MAX_PACKAGE_NESTING` bounds the depth
+  is `E_CYCLE`. The loader loads a manifest once, by its canonical path, so
+  two dependency aliases of one location yield one package. `MAX_PACKAGE_NESTING` bounds the depth
   of the dependencies. The loader keeps, for each loaded package, the number
   of packages on the longest chain that starts at it, so a package that a
   chain reaches after it was loaded counts with all its descendants.
@@ -222,8 +226,11 @@ recipient of a grant stays the name that the source writes.
 Tests:
 
 - `tests/packages.rs::manifest_validation_and_cli_modes_are_explicit`,
-  `dependency_cycles_collisions_and_main_selection_are_checked` and
+  `dependency_cycles_collisions_and_main_selection_are_checked`,
+  `one_name_and_version_is_one_package` and
   `filesystem_escape_and_module_loading_cycles_are_rejected`;
+- `tests/verification_modes.rs::packages_at_two_locations_give_one_proof_input`,
+  for the labels of a request;
 - `tests/driver_hardening.rs::module_files_must_match_module_names_exactly`;
 - `tests/input_safety.rs::symlink_module_fanout_is_bounded_across_the_package_closure`.
 

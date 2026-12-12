@@ -609,11 +609,11 @@ fn empty_package_witness(package: &Json) -> Result<Option<(String, String)>, Str
     )))
 }
 
-fn source_identity(path: &str) -> String {
-    match path.strip_prefix('/') {
-        Some(rest) => format!("(absoluteSource {})", lean_string(rest)),
-        None => "(by cbv)".into(),
-    }
+/// The proof that a package source or a dependency target is not reserved.
+/// A label `name@version/Vastitas.toml` holds no `:`, so evaluation decides
+/// it (#1046).
+fn source_identity(_path: &str) -> String {
+    "(by cbv)".into()
 }
 
 /// The package module, which decodes the package by kernel evaluation, once,

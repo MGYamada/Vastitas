@@ -2,7 +2,6 @@
  "generator": "experiments/compiler_validation/boxed_certificate/dump_modules.py",
  "manifest": false,
  "source": "main.vast",
- "root": null,
  "flat_names": [
   "main.vast"
  ],

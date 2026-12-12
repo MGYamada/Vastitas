@@ -248,7 +248,7 @@ fn aliases_reexports_and_reordered_imports_keep_the_same_family() {
 }
 
 #[test]
-fn promotion_families_in_distinct_package_locations_and_versions_stay_distinct() {
+fn promotion_families_in_distinct_package_versions_stay_distinct() {
     let scratch = Scratch::new(VALUES);
     let stdlib = root().join("stdlib");
     let manifest = fs::read_to_string(stdlib.join("Vastitas.toml")).unwrap();
@@ -265,7 +265,16 @@ fn promotion_families_in_distinct_package_locations_and_versions_stay_distinct()
             .output()
             .unwrap(),
     );
-    for version in ["0.1.0", "0.2.0"] {
+    // A package's identity is its name and version (#1046): the copy with the
+    // same version is the same package from another manifest.
+    fs::write(other.join("Vastitas.toml"), &manifest).unwrap();
+    let output = scratch.compiler("check", true).output().unwrap();
+    let error = common::expect_code(&output, "E_DUPLICATE");
+    assert!(
+        error.contains("package vastitas_std 0.1.0 is also loaded from"),
+        "{error}"
+    );
+    for version in ["0.2.0", "1.0.0-beta.1"] {
         fs::write(
             other.join("Vastitas.toml"),
             manifest.replace("0.1.0", version),
@@ -280,7 +289,11 @@ fn promotion_families_in_distinct_package_locations_and_versions_stay_distinct()
             .collect();
         assert_eq!(packages.len(), 2);
         assert_ne!(packages[0]["source"], packages[1]["source"]);
-        assert!(packages.iter().any(|p| p["version"] == version));
+        assert!(
+            packages
+                .iter()
+                .any(|p| p["source"] == format!("vastitas_std@{version}/Vastitas.toml"))
+        );
         // Both families are checked even though only one is called.
         assert_eq!(check_raw(&wire)["ok"], true);
     }

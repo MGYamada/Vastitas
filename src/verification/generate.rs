@@ -658,11 +658,14 @@ fn resolve_module(
 /// Reconstructs the loader's depth-first file order for one package and
 /// checks each module declaration against its declaring file. An inline
 /// declaration spans just `mod`; an external one extends through its
-/// semicolon. Returns the row of the package root.
+/// semicolon. Each module file's row is named `prefix` and its path in the
+/// package directory, and its text equals the file on disk. Returns the row
+/// of the package root.
 fn check_module_files(
     package: &Json,
     root: &Path,
     directory: &Path,
+    prefix: &str,
     files: &[PhysicalFile],
     offsets: &[u64],
     claimed: &mut HashSet<usize>,
@@ -738,13 +741,16 @@ fn check_module_files(
             path.starts_with(directory) && has_vast_suffix(&path),
             "module file outside package or invalid extension",
         )?;
+        let relative = path.strip_prefix(directory).expect("inside the package");
+        let label = [prefix.as_bytes(), bytes(relative)].concat();
         let row = usize::try_from(index).ok().filter(|row| {
-            *row < files.len() && !claimed.contains(row) && files[*row].name == bytes(&path)
+            *row < files.len() && !claimed.contains(row) && files[*row].name == label
         });
         let Some(row) = row else {
             return Err("module path differs from its physical source".into());
         };
         claimed.insert(row);
+        compare_file(&path, &files[row].text, 0)?;
         let start = i128::from(offsets[row]);
         let end = if row + 1 < files.len() {
             i128::from(offsets[row + 1]) - 1
@@ -775,16 +781,20 @@ fn toml_str<'a>(table: &'a toml::Table, key: &str) -> Result<&'a str, String> {
 }
 
 /// Follows the paths declared by the physical TOML files from the user's
-/// root manifest, which the caller resolved with [`resolve_strict`].
+/// root manifest, which the caller resolved with [`resolve_strict`]. The
+/// request names each manifest `name@version/Vastitas.toml` and each module
+/// file by that prefix and its path in the package (#1046). Each row's text
+/// equals the file that the manifests lead to on disk, and each label follows
+/// from the text of its manifest.
 pub(crate) fn check_manifest_inputs(
     wire: &Json,
     manifest: &Path,
     files: &[PhysicalFile],
     entry: usize,
 ) -> Result<PackageGraph, String> {
-    let mut by_path: HashMap<&[u8], Vec<usize>> = HashMap::new();
+    let mut by_label: HashMap<&[u8], Vec<usize>> = HashMap::new();
     for (i, file) in files.iter().enumerate() {
-        by_path.entry(&file.name).or_default().push(i);
+        by_label.entry(&file.name).or_default().push(i);
     }
     let offsets: Vec<u64> = files.iter().map(|file| file.offset).collect();
     let mut claimed = HashSet::new();
@@ -801,33 +811,40 @@ pub(crate) fn check_manifest_inputs(
             }
         }
     }
-    let manifest_text = manifest
-        .to_str()
+    let root = wire
+        .field("root")?
+        .as_str()
         .ok_or("package owners differ from the physical root")?;
     require(
-        packages.len() == wire_packages.len()
-            && wire.field("root")?.as_str() == Some(manifest_text),
+        packages.len() == wire_packages.len(),
         "package owners differ from the physical root",
     )?;
-    let mut pending: Vec<(PathBuf, bool)> = vec![(manifest.to_path_buf(), false)];
+    let mut pending: Vec<(PathBuf, String, bool)> =
+        vec![(manifest.to_path_buf(), root.to_owned(), false)];
     let mut owners: HashMap<PathBuf, PackageOwner> = HashMap::new();
+    let mut manifest_paths: HashMap<String, PathBuf> = HashMap::new();
     let mut ordered: Vec<PackageOwner> = Vec::new();
     let mut active: HashSet<PathBuf> = HashSet::new();
-    while let Some((path, finished)) = pending.pop() {
+    while let Some((path, label, finished)) = pending.pop() {
         if finished {
             ordered.push(owners[&path].clone());
             active.remove(&path);
             continue;
         }
         require(!active.contains(&path), "cyclic manifest dependency")?;
-        if owners.contains_key(&path) {
+        if let Some(owner) = owners.get(&path) {
+            require(owner.path == label, "manifest and wire dependencies differ")?;
             continue;
         }
         active.insert(path.clone());
-        let rows = by_path.get(bytes(&path)).map_or(&[][..], Vec::as_slice);
-        let path_text = path.to_str();
-        let package = path_text.and_then(|text| package_index.get(text));
-        let (Some(path_text), Some(&package), [row]) = (path_text, package, rows) else {
+        let rows = by_label
+            .get(label.as_bytes())
+            .map_or(&[][..], Vec::as_slice);
+        let package = package_index.get(label.as_str());
+        let located = manifest_paths
+            .entry(label.clone())
+            .or_insert_with(|| path.clone());
+        let (Some(&package), [row], true) = (package, rows, *located == path) else {
             return Err("missing or duplicate physical package manifest".into());
         };
         claimed.insert(*row);
@@ -835,6 +852,16 @@ pub(crate) fn check_manifest_inputs(
         // The frontend accepts one UTF-8 BOM at the start of a manifest.
         // Keep the original text in the certificate's physical layout.
         let text = &files[*row].text;
+        if let Err(error) = compare_file(&path, text, 0) {
+            // Name a wire label that the manifest at this path does not carry.
+            return Err(match disk_label(&path) {
+                Some(found) if found != label && path == manifest => {
+                    "manifest and wire package identities differ".into()
+                }
+                Some(found) if found != label => "manifest and wire dependencies differ".into(),
+                _ => error,
+            });
+        }
         let doc: toml::Table = text
             .strip_prefix('\u{feff}')
             .unwrap_or(text)
@@ -849,11 +876,25 @@ pub(crate) fn check_manifest_inputs(
         for key in ["name", "version", "edition"] {
             same &= package.field(key)?.as_str() == Some(toml_str(metadata, key)?);
         }
-        require(same, "manifest and wire package identities differ")?;
+        let name = toml_str(metadata, "name")?;
+        let version = toml_str(metadata, "version")?;
+        let prefix = format!("{name}@{version}/");
+        require(
+            same && label == format!("{prefix}Vastitas.toml"),
+            "manifest and wire package identities differ",
+        )?;
         let parent = path.parent().unwrap_or(&path).to_path_buf();
         let module = resolve_strict(&join(&parent, toml_str(metadata, "root")?))
             .map_err(|e| io_error("cannot resolve package root", e))?;
-        let first = check_module_files(package, &module, &parent, files, &offsets, &mut claimed)?;
+        let first = check_module_files(
+            package,
+            &module,
+            &parent,
+            &prefix,
+            files,
+            &offsets,
+            &mut claimed,
+        )?;
         if path == manifest {
             require(first == entry, "manifest and physical entry differ")?;
         }
@@ -873,38 +914,42 @@ pub(crate) fn check_manifest_inputs(
                 targets.insert(alias.clone(), target);
             }
         }
+        // Each edge names its target's label; the target's own manifest text
+        // confirms that label when it is visited.
         let mut edges = Vec::new();
-        for (alias, target) in &targets {
-            let target = target
-                .to_str()
-                .ok_or("manifest and wire dependencies differ")?;
-            edges.push((alias.clone(), target.to_owned()));
-        }
-        let mut wire_edges = Vec::new();
         for edge in package.array_field("dependencies")? {
-            wire_edges.push((edge.field("alias")?, edge.field("target")?));
+            let (Some(alias), Some(target)) = (
+                edge.field("alias")?.as_str(),
+                edge.field("target")?.as_str(),
+            ) else {
+                return Err("manifest and wire dependencies differ".into());
+            };
+            edges.push((alias.to_owned(), target.to_owned()));
         }
         require(
-            wire_edges.len() == edges.len()
-                && wire_edges
+            edges.len() == targets.len()
+                && edges
                     .iter()
-                    .zip(&edges)
-                    .all(|((alias, target), (a, t))| {
-                        alias.as_str() == Some(a) && target.as_str() == Some(t)
-                    }),
+                    .zip(targets.keys())
+                    .all(|((alias, _), declared)| alias == declared),
             "manifest and wire dependencies differ",
         )?;
+        pending.push((path.clone(), label.clone(), true));
+        pending.extend(
+            edges
+                .iter()
+                .rev()
+                .map(|(alias, target)| (targets[alias].clone(), target.clone(), false)),
+        );
         owners.insert(
-            path.clone(),
+            path,
             PackageOwner {
-                path: path_text.to_owned(),
-                name: toml_str(metadata, "name")?.to_owned(),
-                version: toml_str(metadata, "version")?.to_owned(),
+                path: label,
+                name: name.to_owned(),
+                version: version.to_owned(),
                 dependencies: edges,
             },
         );
-        pending.push((path, true));
-        pending.extend(targets.into_values().rev().map(|target| (target, false)));
     }
     require(
         packages.len() == ordered.len()
@@ -919,8 +964,8 @@ pub(crate) fn check_manifest_inputs(
         "physical input has no declaring manifest or module",
     )?;
     Ok(PackageGraph {
-        file: manifest_text.to_owned(),
-        root: manifest_text.to_owned(),
+        file: root.to_owned(),
+        root: root.to_owned(),
         legacy_geometry: wire
             .get("legacy_geometry")
             .cloned()
@@ -930,6 +975,31 @@ pub(crate) fn check_manifest_inputs(
 }
 
 /// Compares every byte of an open regular file with the wire text.
+/// The label that the manifest at `path` gives its package, if it can be read.
+/// It only names the cause of a mismatch; `compare_file` decides acceptance.
+fn disk_label(path: &Path) -> Option<String> {
+    let stream = OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let info = stream.metadata().ok()?;
+    if !info.is_file() || info.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    let mut text = String::new();
+    stream.take(MAX_FILE_BYTES).read_to_string(&mut text).ok()?;
+    let doc: toml::Table = text
+        .strip_prefix('\u{feff}')
+        .unwrap_or(&text)
+        .parse()
+        .ok()?;
+    let metadata = doc.get("package")?.as_table()?;
+    let name = metadata.get("name")?.as_str()?;
+    let version = metadata.get("version")?.as_str()?;
+    Some(format!("{name}@{version}/Vastitas.toml"))
+}
+
 fn compare_file(path: &Path, text: &str, total: u64) -> Result<u64, String> {
     let mut stream = OpenOptions::new()
         .read(true)
@@ -1023,12 +1093,13 @@ pub(crate) fn read_sources_in(
             names == flat,
             "physical inputs differ from command arguments",
         )?,
-        None => require(
-            names
-                .first()
-                .is_some_and(|name| name.as_slice() == bytes(source)),
-            "expected the named root manifest",
-        )?,
+        None => {
+            let root = wire.field("root")?.as_str().map(str::as_bytes);
+            require(
+                names.first().map(Vec::as_slice) == root && root.is_some(),
+                "expected the named root manifest",
+            )?;
+        }
     }
     let root_offset = root.field("offset")?;
     let mut files = Vec::with_capacity(rows.len());
@@ -1047,7 +1118,19 @@ pub(crate) fn read_sources_in(
             row.field("text")?
         };
         let text = text.as_str().ok_or("expected UTF-8 source text")?;
-        let seen = compare_file(&join(directory, &name), text, total)?;
+        // A flat name is a path. A manifest's labels name no location, so
+        // `check_manifest_inputs` compares each text with the file that the
+        // manifests lead to (#1046).
+        let seen = if flat_names.is_some() {
+            compare_file(&join(directory, &name), text, total)?
+        } else {
+            let seen = text.len() as u64;
+            require(
+                seen <= MAX_FILE_BYTES.min(MAX_TOTAL_BYTES - total),
+                "physical source byte limit exceeded",
+            )?;
+            seen
+        };
         files.push(PhysicalFile {
             name,
             offset,
@@ -1941,8 +2024,13 @@ fn physical_proof(
             "  · exact VastitasOracle.CertificatePackages.finishWithEmptyManifests \
              ({MANIFEST_PROOF}.isEmpty {tracked_missing} (by decide))"
         )
-    } else {
+    } else if flat {
         "  · rfl".into()
+    } else {
+        // Labels `name@version/Vastitas.toml` often have one length, and the
+        // manifest set then compares their bytes, which `rfl` does not unfold
+        // (#1046).
+        "  · with_unfolding_all rfl".into()
     };
     let evidence = [
         format!("theorem prepared : PhysicalSources.prepare wire = .ok (.inr (table, rows)) := {prepare}"),
@@ -2748,12 +2836,11 @@ pub(super) mod tests {
         }
     }
 
-    /// The fixture's publication with its package directory moved to `dir`.
+    /// The fixture's publication and its root manifest, written under `dir`.
+    /// The request names packages by `name@version`, so it holds no trace of
+    /// the directory where the reference ran (#1046).
     fn relocated(fixture: &Json, dir: &Path) -> (Json, PathBuf) {
-        let from = fixture.str_field("root").unwrap();
-        let to = dir.to_str().unwrap();
-        let text = fixture.str_field("publication").unwrap().replace(from, to);
-        let publication = parse_json(&text).unwrap();
+        let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
         let manifest = resolve_strict(&dir.join(fixture.str_field("source").unwrap())).unwrap();
         (publication, manifest)
     }
@@ -2768,56 +2855,17 @@ pub(super) mod tests {
         read_sources(wire, &manifest, None)
     }
 
-    pub(crate) fn moved(inputs: PhysicalInputs, from: &str, to: &str) -> PhysicalInputs {
-        let swap = |text: &str| text.replace(from, to);
-        PhysicalInputs {
-            files: inputs
-                .files
-                .into_iter()
-                .map(|file| PhysicalFile {
-                    name: swap(std::str::from_utf8(&file.name).unwrap()).into_bytes(),
-                    ..file
-                })
-                .collect(),
-            entry: inputs.entry,
-            graph: PackageGraph {
-                file: swap(&inputs.graph.file),
-                root: swap(&inputs.graph.root),
-                legacy_geometry: inputs.graph.legacy_geometry,
-                packages: inputs
-                    .graph
-                    .packages
-                    .into_iter()
-                    .map(|owner| PackageOwner {
-                        path: swap(&owner.path),
-                        dependencies: owner
-                            .dependencies
-                            .into_iter()
-                            .map(|(alias, target)| (alias, swap(&target)))
-                            .collect(),
-                        ..owner
-                    })
-                    .collect(),
-            },
-        }
-    }
-
     #[test]
     fn package_fixtures_match_python() {
         for name in PACKAGE_FIXTURES {
             let fixture = fixture(name);
             let recorded = recorded_inputs(&fixture);
-            // The manifest paths are absolute, so the physical check runs in a
-            // copy and the generation from the reference's own inputs.
+            // The reference ran under the fixture's root. A copy in another
+            // directory reads the same physical inputs (#1046).
             let scratch = Scratch::new(name);
             write_files(&fixture, &scratch.0);
             let inputs = package_inputs(&fixture, &scratch.0).unwrap();
-            let moved = moved(
-                inputs,
-                scratch.0.to_str().unwrap(),
-                fixture.str_field("root").unwrap(),
-            );
-            assert_eq!(moved, recorded, "{name}: physical inputs");
+            assert_eq!(inputs, recorded, "{name}: physical inputs");
             check_generation(name, &fixture, &recorded);
         }
     }
@@ -2934,7 +2982,7 @@ pub(super) mod tests {
         fs::remove_file(&unit).unwrap();
         fs::rename(&outside, &unit).unwrap();
 
-        // A manifest root outside the wire's owner.
+        // A wire root that is not the first physical row.
         let (publication, manifest) = relocated(&fixture, &package);
         let wire = publication
             .field("revision")
@@ -2942,12 +2990,67 @@ pub(super) mod tests {
             .field("input")
             .unwrap();
         let mut fields = wire.as_object().unwrap().clone();
-        fields.insert("root".into(), Json::Str("/elsewhere/Vastitas.toml".into()));
+        fields.insert("root".into(), Json::Str("dep@0.1.0/Vastitas.toml".into()));
         let error = read_sources(&Json::Obj(fields), &manifest, None).unwrap_err();
-        assert!(error.contains("package owners differ"), "{error}");
-        let error = read_sources(wire, &package.join("dep/Vastitas.toml"), None).unwrap_err();
         assert!(
             error.contains("expected the named root manifest"),
+            "{error}"
+        );
+        // Another manifest on disk than the one whose text the root row holds.
+        let error = read_sources(wire, &package.join("dep/Vastitas.toml"), None).unwrap_err();
+        assert!(
+            error.contains("manifest and wire package identities differ"),
+            "{error}"
+        );
+        // The same package identity with other bytes on disk.
+        let dep = package.join("dep/Vastitas.toml");
+        let original = fs::read(&dep).unwrap();
+        fs::write(&dep, [&original[..], b"# edited\n"].concat()).unwrap();
+        let error = read_sources(wire, &manifest, None).unwrap_err();
+        assert!(
+            error.contains("changed during certificate preparation"),
+            "{error}"
+        );
+        fs::write(&dep, original).unwrap();
+        assert!(read_sources(wire, &manifest, None).is_ok());
+    }
+
+    /// A wire edge that names another package's label than the manifest at
+    /// the alias's path (#1046).
+    #[test]
+    fn dependency_targets_name_the_manifest_at_their_path() {
+        let fixture = fixture("source-width");
+        let scratch = Scratch::new("targets");
+        let package = scratch.0.join("package");
+        write_files(&fixture, &package);
+        let (publication, manifest) = relocated(&fixture, &package);
+        let mut wire = publication
+            .field("revision")
+            .unwrap()
+            .field("input")
+            .unwrap()
+            .clone();
+        assert!(read_sources(&wire, &manifest, None).is_ok());
+        let Json::Obj(fields) = &mut wire else {
+            panic!("wire object")
+        };
+        let Some(Json::Arr(packages)) = fields.get_mut("packages") else {
+            panic!("packages")
+        };
+        let Some(Json::Obj(app)) = packages.last_mut() else {
+            panic!("root package")
+        };
+        let Some(Json::Arr(edges)) = app.get_mut("dependencies") else {
+            panic!("dependencies")
+        };
+        let second = edges[1].field("target").unwrap().clone();
+        let Json::Obj(first) = &mut edges[0] else {
+            panic!("edge")
+        };
+        first.insert("target".into(), second);
+        let error = read_sources(&wire, &manifest, None).unwrap_err();
+        assert!(
+            error.contains("manifest and wire dependencies differ"),
             "{error}"
         );
     }

@@ -30,6 +30,11 @@ const LIBRARY: &[(&str, &str)] = &[
     ),
 ];
 const MANIFEST: &str = include_str!("../stdlib/src/geometry/Vastitas.toml");
+/// A copy of the geometry package under another version: a package's identity
+/// is its name and version, so a copy with both equal is `E_DUPLICATE` (#1046).
+fn other_version() -> String {
+    common::checked_replace(MANIFEST, "version = \"0.1.0\"", "version = \"0.2.0\"")
+}
 /// The `std::differential` package, which the `std` entrypoint re-exports.
 const DIFFERENTIAL: &[(&str, &str)] = &[
     (
@@ -307,7 +312,7 @@ fn missing_or_ambiguous_profiles_do_not_supply_legacy_meaning() {
     );
     native(&s);
     s.write("geo/Vastitas.toml", MANIFEST);
-    s.write("other/Vastitas.toml", MANIFEST);
+    s.write("other/Vastitas.toml", &other_version());
     for (name, source) in LIBRARY {
         s.write(&format!("other/{name}"), source);
     }
@@ -674,7 +679,7 @@ fn copying_the_library_package_does_not_copy_its_nominal_identity() {
         "fn main() -> Int { let X: Object<geo::scheme::Scheme, geo::scheme::QQ> = other::scheme::Affine(2); 0 }",
         str::to_owned,
     );
-    s.write("other/Vastitas.toml", MANIFEST);
+    s.write("other/Vastitas.toml", &other_version());
     for (name, source) in LIBRARY {
         s.write(&format!("other/{name}"), source);
     }
@@ -891,11 +896,12 @@ fn an_invalid_export_names_its_package_its_manifest_and_the_entry() {
         let s = fixture("fn main() -> Int { 42 }", str::to_owned);
         s.write("geo/Vastitas.toml", &manifest);
         let error = common::expect_code(&check(&s), code);
+        // The place is the absolute path of the root manifest; the kernel
+        // names the package by its label (#1046).
         let root = s.0.canonicalize().unwrap();
         let expected = format!(
-            "{}:1:1: {code}: the geometry compatibility export of package `vastitas_geometry` ({}){reason}\n",
+            "{}:1:1: {code}: the geometry compatibility export of package `vastitas_geometry` (vastitas_geometry@0.1.0/Vastitas.toml){reason}\n",
             root.join("app/Vastitas.toml").display(),
-            root.join("geo/Vastitas.toml").display(),
         );
         assert_eq!(error, expected, "{after}");
     }

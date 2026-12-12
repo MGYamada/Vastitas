@@ -44,8 +44,8 @@ structure AbstractType extends RawAbstractType where
   deriving Repr, Inhabited
 
 /-- The recipient package of an edit: the unresolved manifest package name that
-the wire carries (`grantee_package`), or a selected manifest location, which
-no wire field carries. Neither form loads a package or uses aliases. -/
+the wire carries (`grantee_package`), or the source of a selected package,
+which no wire field carries. Neither form loads a package or uses aliases. -/
 inductive RecipientPackage where
   | source (location : String)
   | name (name : String)
@@ -125,7 +125,7 @@ structure Module where
 
 structure Dependency where
   alias : String
-  target : String -- canonical manifest location, not a frontend function ID
+  target : String -- the source of the target package, not a frontend function ID
   deriving Repr, Inhabited
 
 structure Package where
@@ -231,7 +231,7 @@ def localName (name : String) : String := "ns_b_" ++ name
 
 /-- The source path of a declaration, `package::module::name`. A diagnostic
 names a declaration by this path and never by `Owner.symbol`, which encodes
-the canonical location of the package. -/
+the source of the package. -/
 def Owner.qualified (owner : Owner) : String :=
   String.intercalate "::" (owner.scope.package.name :: owner.scope.path ++ [owner.name])
 

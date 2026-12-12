@@ -22,9 +22,24 @@ def optionalArray (j : Json) (key : String) : Except String (List Json) := do
 components with `::` for a string lookup always splits back into the same list. -/
 def segments (j : Json) (key : String) : Except String (List String) := do
   let parts ← (← array j key).mapM Json.getStr?
-  if parts.any fun part => part.isEmpty || part.contains ':' then
+  -- `toList.contains` rather than `String.contains`, whose recursion over
+  -- positions the kernel cannot evaluate (#1039).
+  if parts.any fun part => part.isEmpty || part.toList.contains ':' then
     throw s!"'{key}' path components must be nonempty and contain no ':'"
   return parts
+
+/-- `name.splitOn "::"` by structural recursion on the characters, so the
+kernel can evaluate it (#1039). Both characters of the separator are `:`, so a
+partial match never hides the start of another one, and the greedy scan below
+splits exactly where `String.splitOn` does (`JsonDecodeRegression` compares
+them). -/
+def splitPath (name : String) : List String :=
+  go name.toList []
+where
+  go : List Char → List Char → List String
+    | [], acc => [String.ofList acc.reverse]
+    | ':' :: ':' :: rest, acc => String.ofList acc.reverse :: go rest []
+    | c :: rest, acc => go rest (c :: acc)
 
 def fields (j : Json) (allowed : List String) : Except String Unit := do
   for (key, _) in (← j.getObj?).toArray do

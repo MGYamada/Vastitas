@@ -22,10 +22,17 @@ structure Diagnostic where
   notes : List DiagnosticNote := []
   deriving Repr, Inhabited
 
+/-- The value of a run of ASCII digits. Structural recursion keeps it
+evaluable by the kernel, unlike `String.toNat?` and `String.all`, which recur
+over byte positions (#1039). -/
+def digitsValue (digits : List Char) : Nat :=
+  digits.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0
+
 /-- The one wire/literal decimal reader: a nonempty run of ASCII digits.
 `String.toNat?` alone also accepts `_` digit separators. -/
 def decimalNat? (value : String) : Option Nat :=
-  if !value.isEmpty && value.all (fun c => '0' ≤ c && c ≤ '9') then value.toNat? else none
+  let digits := value.toList
+  if !digits.isEmpty && digits.all (fun c => '0' ≤ c && c ≤ '9') then some (digitsValue digits) else none
 
 /-- An optional leading `-` followed by `decimalNat?` digits. -/
 def decimalInt? (value : String) : Option Int :=

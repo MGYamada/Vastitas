@@ -178,9 +178,14 @@ exist:
 
 - `Main.readBounded`, the bounded stdin reader of the kernel process;
 - `VastitasKernel.WireScan.digitRun`, `value`, `array` and `object`, the wire
-  pre-scan before `Lean.Json.parse`, which can only reject a request; and
+  pre-scan before `Lean.Json.parse`, which can only reject a request;
 - the `partial` functions that Lean generates for `deriving Repr` on nested and
-  mutual inductive types. They return `Std.Format` and only render text.
+  mutual inductive types. They return `Std.Format` and only render text; and
+- in `VastitasOracle.KernelDecode`, the evaluator `evalSpelling` and its
+  `unsafe` implementation, and the `partial` functions that Lean generates for
+  `deriving ToExpr`. `kernel_decode%` uses them to propose the value of a
+  decoder; the kernel checks the theorem that the decoder returns that value by
+  evaluating the decoder, so no certificate depends on them.
 
 `IndexedCodegen.renderTerm` is total, and the nested `Statement` types
 derive no `partial` `BEq`; `==` uses their total `DecidableEq`. The audit excludes
@@ -190,7 +195,8 @@ packages. It also cannot see elaboration-time evaluation, such as the
 and the Validation section below), or
 `example` bodies, which create no declaration (`warningAsError` still rejects a
 `sorry` there, but not `native_decide`). The derived-`Repr` rule matches by name
-and `Std.Format` result type. `partial_fixpoint` definitions (none exist today)
+and `Std.Format` result type, and the derived-`ToExpr` rule by name, `Lean.Expr`
+result type and the `KernelDecode` module. `partial_fixpoint` definitions (none exist today)
 would be accepted although their code may diverge where the logical value is the
 bottom element. The audit does not replay declarations through the Lean kernel,
 and it checks that each `.olean` exists, not that it is current, so the CI run
@@ -201,7 +207,8 @@ CI runs the oracle `lake env lean` checks with `-DwarningAsError=true`.
 `scripts/check_axiom_audit.py` builds isolated fixture packages and checks that the
 audit rejects: unused private axioms in each library; unrelated namespaces;
 `sorry`; `extern`, `implemented_by`, `partial`, `unsafe` and `opaque`
-declarations; a `partial` function that only looks like a derived `Repr`; a
+declarations; a `partial` function that only looks like a derived `Repr`, or like
+a derived `ToExpr` outside `KernelDecode`; a
 source module without an object file or outside the audited groups; an oracle
 module that the root does not import; a missing oracle package; and a stale
 exception. These are CI policy checks, not a
@@ -3443,7 +3450,9 @@ each comes from.
   `VastitasBridge`, and it claimed no std correspondence and no
   constitutional theorem that did not exist before it. The entry of
   `Main.readBounded`, the bounded stdin reader of the kernel process, carried
-  the reference [#580](https://github.com/MGYamada/Vastitas/issues/580).
+  the reference [#580](https://github.com/MGYamada/Vastitas/issues/580). The
+  `KernelDecode` evaluator and its derived `ToExpr` functions came with
+  [#1039](https://github.com/MGYamada/Vastitas/issues/1039).
 - **Independent internal Lean export audit.** Until
   [#539](https://github.com/MGYamada/Vastitas/issues/539), Vastitas compiled a vendored copy of nanoda_lib 0.4.31.
   Since that change it neither bundles nor builds a checker. The Planned

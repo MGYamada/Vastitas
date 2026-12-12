@@ -129,6 +129,10 @@ private partial def spin (n : Nat) : Nat := spin (n + 1)
     cases += check("partial definition named like a derived Repr", [("VastitasKernel.AuditFixture", """
 partial def instReprProbe.repr (n : Nat) : Nat := instReprProbe.repr (n + 1)
 """)], ["unlisted declarations", "partial UnrelatedNamespace.instReprProbe.repr"])
+    # Only `VastitasOracle.KernelDecode` may hold derived partial ToExpr functions.
+    cases += check("partial ToExpr function outside KernelDecode", [("VastitasOracle.AuditFixture", """
+partial def instToExprProbe.toExpr (n : Nat) : Lean.Expr := instToExprProbe.toExpr (n + 1)
+""")], ["unlisted declarations", "partial UnrelatedNamespace.instToExprProbe.toExpr"])
     cases += check("unsafe definition", [("VastitasStorageTest.AuditFixture", """
 unsafe def coerce (n : Nat) : Nat := n + 1
 """)], ["unlisted declarations", "unsafe UnrelatedNamespace.coerce"])

@@ -6,7 +6,7 @@ namespace VastitasKernel.Indexed.Wire
 open Lean JsonDecode
 
 def namedPath (name : String) (span : Span) : Except String Source.Path := do
-  let parts := name.splitOn "::"
+  let parts := splitPath name
   if parts.any String.isEmpty then throw "empty component in indexed reference"
   return ⟨parts, span⟩
 

@@ -4,11 +4,12 @@ The driver checks a closed proof about one public boxed integer program with sta
 
 Each certificate also checks the protocol-10 declaration decoder on its own wire.
 Each package carries an equation between its encoded fields and bodies and the
-decoded package. For long body lists, workers prove up to eight row equations
-at a time. The package proof uses those equations on the original function,
-method, contribution, resource function and indexed declaration rows. For a
-function with observations, the same worker checks the annotation decoder and
-the pure body it returns. The next worker assembles the body and annotations
+decoded package. One worker per package states it with `kernel_decode%`
+([KernelDecode](../../../lean/VastitasOracle/KernelDecode.lean)): the
+interpreter proposes the decoded package, and the kernel checks the equation
+by evaluating `Wire.package` on the original rows once. The export therefore
+holds the value and the equation, not a rewriting proof. For a function with
+observations, the decoder checks the annotations and the pure body it returns
 in wire order. The inputs suite uses eight helpers followed by an entry with
 two observations. Lean checks both labels and statement positions in the
 returned package and rejects a malformed final label.
@@ -527,18 +528,22 @@ A package that depends on the standard library and returns 0 reads 23
 physical files: six manifests, its entry and 16 standard library modules.
 Ten of those modules contain a trigger, the largest 2,136 bytes, and the
 kernel scans each of them. The reference verifier's Fast run accepted an
-export of 19,168 declarations, and nanoda took 39.9 seconds and 3.0 GiB of
-peak RSS. The public `check --mode=fast` of a debug build accepted its own
-export of 19,168 declarations in 242 seconds, of which nanoda took 43.5
-seconds and 2.8 GiB. `check --mode=official` sealed the same certificate in
-273 seconds, of which `leanchecker` took 74.4 seconds and 1.6 GiB. The sealed
-private files took 1.32 GB. While each manifest module indexed the file array
-of its own row, nanoda compared that array with the full one for every
-manifest and took 88.5 seconds and 8.1 GiB for this export. For the edition
-package of the performance harness, the CI runners took 2.4 to 3.3 times as
-long as this host for each replay. At that ratio both replays of this export
-would still exceed the 120-second worker limit there
-([#1039](https://github.com/MGYamada/Vastitas/issues/1039)).
+export of 17,886 declarations, and nanoda took 37.7 seconds and 2.7 GiB of
+peak RSS. The public `check --mode=fast` of a release build accepted its own
+export of 17,886 declarations in 127 seconds, of which nanoda took 35.5
+seconds and 2.4 GiB. `check --mode=official` sealed the same certificate in
+136 seconds, of which `leanchecker` took 44.6 seconds and 1.3 GiB. The export
+took 101 MB and the sealed private files 274 MB. Two changes reached these
+times ([#1039](https://github.com/MGYamada/Vastitas/issues/1039)). While each
+manifest module indexed the file array of its own row, nanoda compared that
+array with the full one for every manifest and took 88.5 seconds and 8.1 GiB.
+While `cbv` proved each row's and package's decoder equation, the export took
+489 MB, nanoda 43.5 seconds and `leanchecker` 74.4 seconds. Evaluating the
+six packages' decoders now takes about 5 seconds of each replay, and the
+scans of the ten texts take about 15 seconds. For the edition package of the
+performance harness, the CI runners took 2.4 to 3.3 times as long as this
+host for each replay. At that ratio both replays of this export may still
+exceed the 120-second worker limit there.
 
 With the same 65,536 source bytes and worker limits as the earlier run, both
 verifiers accept the 104,500,885-byte shared export with 14,821 declarations.

@@ -78,9 +78,8 @@ def decimal (text : String) (signed : Bool := false) : Except String Int := do
   if digits.isEmpty || !digits.toList.all (fun c => '0' ≤ c && c ≤ '9') then
     throw "polynomial literals are unsigned decimal strings"
   if digits.length > Limits.algebraCoefficientDigits then throw "polynomial literal has too many digits"
-  match digits.toNat? with
-  | some n => return if negative then -(n : Int) else n
-  | none => throw "invalid polynomial literal"
+  let n := digitsValue digits.toList
+  return if negative then -(n : Int) else n
 
 def naturalString (text : String) : Except String Nat := do
   return (← decimal text).toNat
@@ -93,9 +92,7 @@ def smoothDimension (text : String) : Except String Nat := do
     throw "a smooth dimension is an unsigned decimal string"
   if text.length > Limits.algebraCoefficientDigits then
     throw s!"a smooth dimension has at most {Limits.algebraCoefficientDigits} decimal digits"
-  match text.toNat? with
-  | some n => return n
-  | none => throw "a smooth dimension is an unsigned decimal string"
+  return digitsValue text.toList
 
 def polyExpr : Nat → Json → Except String Source.PolyExpr
   | 0, _ => throw "polynomial expression is nested too deeply"
@@ -328,9 +325,8 @@ def exponent (text : String) : Except String Int := do
     throw "an exponent is a decimal string with an optional leading `-`"
   if digits.length > Limits.algebraCoefficientDigits then
     throw s!"an exponent has at most {Limits.algebraCoefficientDigits} decimal digits"
-  match digits.toNat? with
-  | some n => return if negative then -(n : Int) else n
-  | none => throw "an exponent is a decimal string with an optional leading `-`"
+  let n := digitsValue digits.toList
+  return if negative then -(n : Int) else n
 
 /-- One factor of a physical dimension: a base dimension and its exponent. -/
 def dimensionFactor (j : Json) : Except String (Source.Path × Int) := do
@@ -415,7 +411,7 @@ def recordText (j : Json) (key : String) : Except String String := do
   let text ← str j key
   unless text.utf8ByteSize ≤ Limits.recordTextBytes do
     throw s!"the field {key} has more than {Limits.recordTextBytes} bytes (recordTextBytes)"
-  unless text.all fun c => 0x20 ≤ c.toNat && c.toNat ≤ 0x7E && c != '\\' && c != '"' do
+  unless text.toList.all fun c => 0x20 ≤ c.toNat && c.toNat ≤ 0x7E && c != '\\' && c != '"' do
     throw s!"the field {key} holds a character other than printable ASCII without a backslash or a double quote"
   return text
 

@@ -1,10 +1,11 @@
-//! Closed witnesses for the protocol-10 declaration decoder.
+//! The protocol-10 declaration decoder's proofs.
 //!
 //! A port of `experiments/compiler_validation/boxed_certificate/source_decode.py`
 //! and of the JSON and string spellings of `official_exit/run.py`. Each package
 //! carries an equation between its encoded fields and bodies and the decoded
-//! package. Long body lists receive checked row witnesses, eight per worker.
-//! The generated text must equal the Python reference byte for byte.
+//! package, which the kernel checks by evaluating the decoder once
+//! (`VastitasOracle.KernelDecode`, #1039). The generated text must equal the
+//! Python reference byte for byte.
 //!
 //! JSON is read with [`parse_json`], which keeps the guarantees the Python
 //! reference relies on: a repeated object key is rejected at every depth and
@@ -13,41 +14,10 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// Bodies per row worker.
-pub(crate) const ROWS_PER_WORKER: usize = 8;
 /// Packages whose identities replay directly. Larger inputs check each
 /// package's owner and dependency targets in its own worker.
 pub(crate) const INLINE_PACKAGES: usize = 3;
 const ORACLE: &str = "import VastitasOracle.CertificatePackages";
-/// Wire field, decoder and decoded type, in the reference's order.
-const DECODERS: [(&str, &str, &str); 5] = [
-    (
-        "indexed_declarations",
-        "Indexed.Wire.declaration",
-        "Indexed.Source.Declaration",
-    ),
-    (
-        "functions",
-        "Indexed.Wire.function",
-        "Indexed.FunctionSource.Function",
-    ),
-    (
-        "methods",
-        "Indexed.Wire.method",
-        "Indexed.DispatchSource.Method",
-    ),
-    (
-        "contributions",
-        "Indexed.Wire.contribution",
-        "Indexed.DispatchSource.Contribution",
-    ),
-    (
-        "resource_functions",
-        "Wire.function",
-        "ResourceSource.Function",
-    ),
-];
-
 /// Nested arrays and objects accepted by [`parse_json`]. The reference renders
 /// every nested value recursively and stops near 500 levels.
 pub(crate) const MAX_JSON_DEPTH: usize = 1024;
@@ -539,15 +509,6 @@ end VastitasProof.Source
     )
 }
 
-fn witness(name: &str, result_type: &str, expression: &str) -> String {
-    format!(
-        "def {name} : {{ p : {result_type} // {expression} = .ok p }} := by
-  have decoded := Eq.refl ({expression})
-  conv at decoded => rhs; cbv
-  exact ⟨_, decoded⟩"
-    )
-}
-
 fn object<'a>(value: &'a Json, what: &str) -> Result<&'a BTreeMap<String, Json>, String> {
     value
         .as_object()
@@ -648,84 +609,6 @@ fn empty_package_witness(package: &Json) -> Result<Option<(String, String)>, Str
     )))
 }
 
-/// The stripped function and its named observations, checked in one worker.
-fn observed_function_row(label: &str, item: &Json) -> Result<(String, String, String), String> {
-    let row = format!("{label}Wire");
-    let decoded = format!("{label}Observed");
-    let clean = format!("{label}BodyWire");
-    let annotations = format!("{label}Annotations");
-    let observed_read = format!("{label}ObservedRead");
-    let value = format!("{label}Value");
-    let body_read = format!("{label}Read");
-    let observation_type = "String × List Indexed.Core.Observation";
-    let lines = [
-        format!("def {row} : Json := {}", json_literal(item)?),
-        format!(
-            "def {decoded} : {{p : Json × ({observation_type}) // Wire.observedFunction {row} = .ok (p.1, some p.2)}} := by"
-        ),
-        format!("  have decoded := Eq.refl (Wire.observedFunction {row})"),
-        "  conv at decoded => rhs; cbv".into(),
-        "  exact ⟨(_, _), decoded⟩".into(),
-        format!("def {clean} := {decoded}.val.1"),
-        format!("def {annotations} := {decoded}.val.2"),
-        format!(
-            "theorem {observed_read} : Wire.observedFunction {row} = .ok ({clean}, some {annotations}) := {decoded}.property"
-        ),
-        witness(
-            label,
-            "Indexed.FunctionSource.Function",
-            &format!("Indexed.Wire.function {clean}"),
-        ),
-        format!("def {value} := {label}.val"),
-        format!(
-            "theorem {body_read} : Indexed.Wire.function {clean} = .ok {value} := {label}.property"
-        ),
-    ];
-    let rules = format!(
-        "attribute [local cbv_opaque] {row} {clean} {annotations} {value}\n\
-         attribute [local cbv_eval] {observed_read} {body_read}"
-    );
-    Ok((row, lines.join("\n"), rules))
-}
-
-fn decoded_row(
-    label: &str,
-    key: &str,
-    decoder: &str,
-    result_type: &str,
-    item: &Json,
-) -> Result<(String, String, String), String> {
-    let fields = object(item, "a declaration row")?;
-    if key == "functions" && fields.contains_key("observations") {
-        return observed_function_row(label, item);
-    }
-    let row = format!("{label}Wire");
-    let value = format!("{label}Value");
-    let proof = format!("{label}Read");
-    let mut body = vec![
-        format!("def {row} : Json := {}", json_literal(item)?),
-        witness(label, result_type, &format!("{decoder} {row}")),
-        format!("def {value} := {label}.val"),
-        format!("theorem {proof} : {decoder} {row} = .ok {value} := {label}.property"),
-    ];
-    let mut rules = vec![proof];
-    if key == "functions" {
-        let observation = format!("{label}Observations");
-        body.push(format!(
-            "theorem {observation} : {row}.getObjVal? \"observations\" = \
-             .error \"property not found: observations\" := by with_unfolding_all rfl"
-        ));
-        rules.push(observation);
-    }
-    // During package replay cbv uses the row's proved equation. Keeping both
-    // endpoints opaque to this tactic avoids reconstructing the body a second time.
-    let attributes = format!(
-        "attribute [local cbv_opaque] {row} {value}\nattribute [local cbv_eval] {}",
-        rules.join(" ")
-    );
-    Ok((row, body.join("\n"), attributes))
-}
-
 fn source_identity(path: &str) -> String {
     match path.strip_prefix('/') {
         Some(rest) => format!("(absoluteSource {})", lean_string(rest)),
@@ -733,135 +616,64 @@ fn source_identity(path: &str) -> String {
     }
 }
 
-/// The package module and, for long body lists, its row workers first.
-fn package_modules(
+/// The package module, which decodes the package by kernel evaluation, once,
+/// in one worker.
+fn package_module(
     index: usize,
     package: &Json,
     manifest_identities: bool,
-) -> Result<Vec<(String, String)>, String> {
-    let name = format!("SourcePackage{index}");
+) -> Result<(String, String), String> {
     let row = format!("packageRow{index}");
     let result = format!("packageResult{index}");
-    let source_modules = package.array_field("modules")?;
-    let mut count = 0;
-    for m in source_modules {
-        let fields = object(m, "a module")?;
-        for (key, _, _) in DECODERS {
-            if let Some(items) = fields.get(key) {
-                count += items
-                    .as_array()
-                    .ok_or_else(|| format!("expected an array in JSON field {key:?}"))?
-                    .len();
-            }
-        }
-    }
-
-    let package_source = |imports: &[String], attributes: &[String], wire: &str| {
-        let empty = if manifest_identities && count == 0 {
-            empty_package_witness(package)?
-        } else {
-            None
-        };
-        let decoded = match empty {
-            Some((value, equation)) => format!(
-                "def packageValue{index} : Package := {value}\n\
-                 def {result} : {{p : Package // Wire.package {row} = .ok p}} := \
-                 ⟨packageValue{index}, {equation}⟩"
-            ),
-            None => {
-                let mut decoded = witness(&result, "Package", &format!("Wire.package {row}"));
-                if manifest_identities {
-                    let _ = write!(decoded, "\nabbrev packageValue{index} := {result}.val");
-                }
-                decoded
-            }
-        };
-        let mut body: Vec<String> = attributes.to_vec();
-        body.push(format!("def {row} : Json := {wire}"));
-        body.push(decoded);
-        if manifest_identities {
-            let deps = package.array_field("dependencies")?;
-            let mut targets = String::new();
-            for d in deps {
-                let _ = write!(
-                    targets,
-                    "(dependencyIdentity {} ",
-                    source_identity(d.str_field("target")?)
-                );
-            }
-            body.push(format!(
-                "open VastitasOracle.CertificatePackages in\n\
-                 theorem identity{index} : usesReservedIdentity packageValue{index} = false :=\n  \
-                 ownerIdentity _ {} {targets}rfl{}",
-                source_identity(package.str_field("source")?),
-                ")".repeat(deps.len())
-            ));
-        }
-        Ok::<_, String>((name.clone(), module(&imports.join("\n"), &body.join("\n"))))
+    // A package of module envelopes alone has no rows to decode.
+    let empty = if manifest_identities {
+        empty_package_witness(package)?
+    } else {
+        None
     };
-
-    let mut out = Vec::new();
-    if count <= ROWS_PER_WORKER {
-        out.push(package_source(
-            &[ORACLE.into()],
-            &[],
-            &json_literal(package)?,
-        )?);
-        return Ok(out);
-    }
-    let mut imports = vec![ORACLE.to_owned()];
-    let mut modules = Vec::new();
-    let mut attributes = Vec::new();
-    let mut chunk = Vec::new();
-    for (m, source) in source_modules.iter().enumerate() {
-        let source_fields = object(source, "a module")?;
-        let mut fields = Vec::new();
-        for (key, decoder, result_type) in DECODERS {
-            let Some(items) = source_fields.get(key) else {
-                continue;
-            };
-            let mut entries = Vec::new();
-            for (i, item) in items.as_array().unwrap_or_default().iter().enumerate() {
-                let (entry, evidence, rules) = decoded_row(
-                    &format!("p{index}m{m}{key}{i}"),
-                    key,
-                    decoder,
-                    result_type,
-                    item,
-                )?;
-                entries.push(entry);
-                chunk.push(evidence);
-                attributes.push(rules);
-                if chunk.len() == ROWS_PER_WORKER {
-                    let part = format!("{name}Rows{}", imports.len());
-                    out.push((part.clone(), module(ORACLE, &chunk.join("\n"))));
-                    imports.push(format!("import {part}"));
-                    chunk.clear();
-                }
+    let decoded = match empty {
+        Some((value, equation)) => format!(
+            "def packageValue{index} : Package := {value}\n\
+             def {result} : {{p : Package // Wire.package {row} = .ok p}} := \
+             ⟨packageValue{index}, {equation}⟩"
+        ),
+        None => {
+            let mut decoded = format!(
+                "def {result} : {{p : Package // Wire.package {row} = .ok p}} :=\n  \
+                 kernel_decode% (Wire.package {row})"
+            );
+            if manifest_identities {
+                let _ = write!(decoded, "\nabbrev packageValue{index} := {result}.val");
             }
-            fields.push((key, format!(".arr #[{}]", entries.join(", "))));
+            decoded
         }
-        let replacements: Vec<(&str, &str)> = fields
-            .iter()
-            .map(|(key, term)| (*key, term.as_str()))
-            .collect();
-        modules.push(json_object(source_fields, &replacements, &mut |text| {
-            lean_string(text)
-        })?);
+    };
+    let mut body = vec![
+        format!("def {row} : Json := {}", json_literal(package)?),
+        decoded,
+    ];
+    if manifest_identities {
+        let deps = package.array_field("dependencies")?;
+        let mut targets = String::new();
+        for d in deps {
+            let _ = write!(
+                targets,
+                "(dependencyIdentity {} ",
+                source_identity(d.str_field("target")?)
+            );
+        }
+        body.push(format!(
+            "open VastitasOracle.CertificatePackages in\n\
+             theorem identity{index} : usesReservedIdentity packageValue{index} = false :=\n  \
+             ownerIdentity _ {} {targets}rfl{}",
+            source_identity(package.str_field("source")?),
+            ")".repeat(deps.len())
+        ));
     }
-    if !chunk.is_empty() {
-        let part = format!("{name}Rows{}", imports.len());
-        out.push((part.clone(), module(ORACLE, &chunk.join("\n"))));
-        imports.push(format!("import {part}"));
-    }
-    let modules_term = format!(".arr #[{}]", modules.join(", "));
-    let wire = json_object(
-        object(package, "a package")?,
-        &[("modules", &modules_term)],
-        &mut |text| lean_string(text),
-    )?;
-    out.push(package_source(&imports, &attributes, &wire)?);
-    Ok(out)
+    Ok((
+        format!("SourcePackage{index}"),
+        module(ORACLE, &body.join("\n")),
+    ))
 }
 
 /// Decodes each package once, then checks the identities and operator names
@@ -878,7 +690,7 @@ pub(crate) fn declaration_modules(wire: &Json) -> Result<Vec<(String, String)>, 
     let mut values = Vec::new();
     let mut steps = String::new();
     for (i, package) in packages.iter().enumerate() {
-        out.extend(package_modules(i, package, manifest_identities)?);
+        out.push(package_module(i, package, manifest_identities)?);
         imports.push(format!("import SourcePackage{i}"));
         rows.push(format!("packageRow{i}"));
         values.push(if manifest_identities {
@@ -998,11 +810,10 @@ mod tests {
         for (generated, expected) in generated.iter().zip(&expected) {
             assert_eq!(generated, expected);
         }
-        assert!(
-            expected
-                .iter()
-                .any(|(_, text)| text.contains("Wire.observedFunction"))
-        );
+        // The package's observations reach the kernel's decoder unchanged.
+        assert!(expected.iter().any(|(name, text)| name == "SourcePackage0"
+            && text.contains("kernel_decode% (Wire.package packageRow0)")
+            && text.contains("(\"observations\", .arr #[")));
     }
 
     #[test]
@@ -1063,7 +874,7 @@ mod tests {
     }
 
     #[test]
-    fn declarations_reject_malformed_packages() {
+    fn declarations_spell_rows_and_reject_unspellable_packages() {
         let wire = |packages: &str| {
             parse_json(&format!(
                 r#"{{"version": 10, "file": "main.vast", "root": "r", "root_source": {{}}, "packages": {packages}}}"#
@@ -1072,13 +883,19 @@ mod tests {
         };
         assert!(declaration_modules(&wire("[]")).is_ok());
         assert!(declaration_modules(&wire("{}")).is_err());
-        assert!(declaration_modules(&wire(r#"[{"modules": [{"functions": "abc"}]}]"#)).is_err());
         assert!(declaration_modules(&wire(r#"[{"modules": [{"functions": [1.5]}]}]"#)).is_err());
+        // A malformed row is spelled as it is. The kernel rejects it when it
+        // evaluates the decoder, which fails the package's worker.
         let rows: Vec<String> = (0..9).map(|_| "{}".to_owned()).collect();
         let many = format!(
-            r#"[{{"modules": [{{"methods": [{}, 7]}}]}}]"#,
+            r#"[{{"modules": [{{"functions": "abc", "methods": [{}, 7]}}]}}]"#,
             rows.join(", ")
         );
-        assert!(declaration_modules(&wire(&many)).is_err());
+        let modules = declaration_modules(&wire(&many)).unwrap();
+        let (name, text) = &modules[0];
+        assert_eq!(name, "SourcePackage0");
+        assert!(text.contains(r#"("functions", .str "abc")"#));
+        assert!(text.contains("(Json.mkObj []), (toJson (7 : Int))]"));
+        assert!(text.contains("kernel_decode% (Wire.package packageRow0)"));
     }
 }

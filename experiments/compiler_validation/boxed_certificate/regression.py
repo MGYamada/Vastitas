@@ -1050,7 +1050,7 @@ def check_observed_rows(directory, args):
     directory.mkdir()
     manifest = directory / "Vastitas.toml"
     manifest.write_text('[package]\nname = "observed_rows"\nversion = "0.1.0"\nedition = "2026"\nroot = "main.vast"\n')
-    helpers = "".join(f"fn f{i}(x: Int) -> Int {{ x }}\n" for i in range(source_decode.ROWS_PER_WORKER))
+    helpers = "".join(f"fn f{i}(x: Int) -> Int {{ x }}\n" for i in range(8))
     (directory / "main.vast").write_text(helpers + "pub fn main() -> Int { let a = show!(42); let b = show!(a); b }\n")
     revision = subprocess.check_output([args.frontend, "check", "--manifest-path", manifest.name,
                                         "--print-function-revision"], cwd=directory, timeout=args.timeout)
@@ -1058,11 +1058,8 @@ def check_observed_rows(directory, args):
     package, = wire["packages"]
     module, = package["modules"]
     funcs = module["functions"]
-    require(len(funcs) == source_decode.ROWS_PER_WORKER + 1 and funcs[-1]["name"] == "main",
-            "expected the observed entry after one full batch of functions")
+    require(len(funcs) == 9 and funcs[-1]["name"] == "main", "expected the observed entry after eight functions")
     modules = list(verify.declaration_modules(wire))
-    row = f"def p0m0functions{len(funcs)-1}Wire : Json"
-    last, = (name for name, body in modules if row in body and "Rows" in name)
     # The pure function decoder consumes the stripped body. The package must
     # retain both observations in their original statement positions.
     modules.append(("RetainedObservations", source_decode.module("import SourceOperators",
@@ -1078,9 +1075,9 @@ def check_observed_rows(directory, args):
                                   timeout=args.timeout, capture_output=True, text=True)
         require(result.returncode == 0, f"{name}: {result.stdout[:1200]}{result.stderr[:400]}")
     funcs[-1]["observations"][-1]["label"] = 42
-    changed = next(body for name, body in verify.declaration_modules(wire) if name == last)
+    changed = next(body for name, body in verify.declaration_modules(wire) if name == "SourcePackage0")
     reject_lean_control(directory, args, "ChangedObservation.lean", changed,
-                        "malformed annotation on the final function", "Except.error", "Except.ok")
+                        "malformed annotation on the final function", "the decoder rejects its input")
 
 
 def check_physical_inputs(work, args, source, check):
@@ -1206,12 +1203,11 @@ def check_last_declaration(directory, args):
     (p, m, rows), = ((i, j, mod["indexed_declarations"])
                      for i, pkg in enumerate(wire["packages"]) for j, mod in enumerate(pkg["modules"])
                      if mod.get("indexed_declarations"))
-    require(len(rows) > source_decode.ROWS_PER_WORKER, "expected multiple declaration batches")
+    require(len(rows) > 8, "expected more than eight declarations")
     rows[-1]["kind"] = "invalid"
-    last = f"def p{p}m{m}indexed_declarations{len(rows) - 1}Wire : Json"
-    body, = (source for _, source in verify.declaration_modules(wire) if last in source)
+    body, = (source for name, source in verify.declaration_modules(wire) if name == f"SourcePackage{p}")
     reject_lean_control(directory, args, "InvalidLastDeclaration.lean", body,
-                        "malformed final indexed declaration", "Except.error", "Except.ok")
+                        "malformed final indexed declaration", "the decoder rejects its input")
 
 
 def check_package_substitutions(wire, manifest):

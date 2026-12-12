@@ -13,6 +13,7 @@ lake -d lean-kernel build \
   VastitasKernel.NamespaceRegression \
   VastitasKernel.PairRegression \
   VastitasKernel.OffsetTableRegression \
+  VastitasKernel.JsonDecodeRegression \
   VastitasKernel.AbstractRegression \
   VastitasKernel.AuthorityRegression \
   VastitasKernel.IndexedRegression \

@@ -1,6 +1,7 @@
 import VastitasKernel.ResourceProtocol
 import VastitasOracle.CertificateManifests
 import VastitasOracle.CertificateEmptyModule
+import VastitasOracle.KernelDecode
 
 set_option autoImplicit false
 

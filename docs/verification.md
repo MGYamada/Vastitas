@@ -185,8 +185,7 @@ exist:
   `unsafe` implementation, and the `partial` functions that Lean generates for
   `deriving ToExpr`. `kernel_decode%` uses them to propose the value of a
   decoder; the kernel checks the theorem that the decoder returns that value by
-  evaluating the decoder, so no certificate depends on them
-  ([#1039](https://github.com/MGYamada/Vastitas/issues/1039)).
+  evaluating the decoder, so no certificate depends on them.
 
 `IndexedCodegen.renderTerm` is total, and the nested `Statement` types
 derive no `partial` `BEq`; `==` uses their total `DecidableEq`. The audit excludes
@@ -3451,7 +3450,9 @@ each comes from.
   `VastitasBridge`, and it claimed no std correspondence and no
   constitutional theorem that did not exist before it. The entry of
   `Main.readBounded`, the bounded stdin reader of the kernel process, carried
-  the reference [#580](https://github.com/MGYamada/Vastitas/issues/580).
+  the reference [#580](https://github.com/MGYamada/Vastitas/issues/580). The
+  `KernelDecode` evaluator and its derived `ToExpr` functions came with
+  [#1039](https://github.com/MGYamada/Vastitas/issues/1039).
 - **Independent internal Lean export audit.** Until
   [#539](https://github.com/MGYamada/Vastitas/issues/539), Vastitas compiled a vendored copy of nanoda_lib 0.4.31.
   Since that change it neither bundles nor builds a checker. The Planned

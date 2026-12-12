@@ -794,6 +794,31 @@ def incomplete := left.withAlphabet ['a', 'b'] (by decide)
     diagnostics = reject_lean_control(work, args, "ManifestRanges.lean", ranges, "incomplete manifest alphabet",
                                       "ManifestRanges.lean:14:", "decide")
     require(diagnostics.count(": error:") == 1, "a manifest range or UTF-8 boundary control failed")
+    # A scanned text's slot reader agrees with the public reader, and Lean
+    # rejects a numeral or byte extent that does not encode its characters.
+    slots = """import VastitasOracle.ManifestCursor
+open VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor
+def chars : List Char := ['λ', 'a', 'b', '界', 'c']
+theorem spelling : "λab界c" = String.ofList chars := by with_unfolding_all rfl
+def input := slotReader chars 0x32000000000000754d0003180018800000003bc 8
+theorem reader : Reader.ofString "λab界c" = input :=
+  slotReader_eq _ spelling (by decide +kernel) (by decide +kernel)
+example : input.peek ⟨1⟩ = none := rfl
+example : input.peek ⟨4⟩ = some '界' := rfl
+example : input.next ⟨4⟩ = ⟨7⟩ := rfl
+example : input.skip (· != 'c') ⟨2⟩ = ⟨7⟩ := rfl
+example : input.skip (fun _ => true) ⟨1⟩ = ⟨8⟩ := rfl
+example : input.extract ⟨2⟩ ⟨7⟩ = "ab界" := rfl
+example : input.extract ⟨4⟩ ⟨8⟩ = "界c" := rfl
+example : input.extract ⟨7⟩ ⟨2⟩ = "" := rfl
+example : input.extract ⟨1⟩ ⟨3⟩ = "" := rfl
+example : input.extract ⟨2⟩ ⟨5⟩ = (Reader.ofString "λab界c").extract ⟨2⟩ ⟨5⟩ := rfl
+theorem forged : slots chars 0 = 0x32000000000000754d0003180018800000003bd := by decide +kernel
+theorem wide : extent chars = 9 := by decide +kernel
+"""
+    diagnostics = reject_lean_control(work, args, "SlotReader.lean", slots, "forged slot numeral and extent",
+                                      "SlotReader.lean:18:", "SlotReader.lean:19:", "decide")
+    require(diagnostics.count(": error:") == 2, "a slot reader control failed")
     args.manifest_path.write_bytes(manifest.replace("# indexed", "# INDEXED").encode())
     stale, _ = check("changed-manifest-comment", "fast", candidate=candidate, rejection="declaration environment differs")
     require(stale["revision_sha256"] != baseline["revision_sha256"] and stale["llvm_sha256"] == baseline["llvm_sha256"],

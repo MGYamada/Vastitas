@@ -733,8 +733,16 @@ end VastitasProof
     check("source-library-fast", "fast", candidate=certificate)
     library.write_text("// other physical library\n")
     check("changed-source-library", "fast", candidate=certificate, rejection="declaration environment differs")
+    # A trigger moves the library from the piecewise proof to a kernel scan of its text.
     library.write_text("// indexed\n")
-    check("library-with-trigger", "official", rejection="text without the resource and indexed triggers")
+    scanned, _ = check("library-with-trigger", "official")
+    directory = work / "library-with-trigger"
+    peer, _ = check("library-with-trigger-fast", "fast", candidate=directory / "sealed.ndjson")
+    require((directory / "Scan2.lean").is_file() and scanned["certificate"] == peer["certificate"],
+            "the kernel must scan the library with a trigger in both modes")
+    limit = verify.source_program.SCANNED_TEXT_BYTES
+    library.write_text("// indexed\n//" + "x" * (limit - 12))
+    check("library-beyond-scan-limit", "official", rejection=f"scans at most {limit} bytes")
     args.lib = []
 
 
@@ -791,7 +799,9 @@ def incomplete := left.withAlphabet ['a', 'b'] (by decide)
     require(stale["revision_sha256"] != baseline["revision_sha256"] and stale["llvm_sha256"] == baseline["llvm_sha256"],
             "the physical manifest edit must preserve the emitted LLVM and invalidate the revision")
     companion.write_text("// indexed\n")
-    check("package-source-trigger", "official", rejection="text without the resource and indexed triggers")
+    check("package-source-trigger", "fast")
+    require(len(list((work / "package-source-trigger").glob("Scan*.lean"))) == 1,
+            "the kernel must scan the package module with a trigger")
 
 
 def check_file_scale(work, args, check, counts, library_bytes, entry_bytes, aggregate_bytes, packaged):

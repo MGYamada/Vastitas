@@ -50,8 +50,9 @@ their length stays bounded. A trace does not depend on its process, so the
 certificate is the same.
 
 File-backed packages and their local dependencies use the same source proof
-with `--manifest-path` and `--require-source-program`. Each source file must
-pass the text check. A manifest may contain a scan trigger. Lean establishes
+with `--manifest-path` and `--require-source-program`. A source file without
+a scan trigger passes the text check, and the kernel scans every other source
+file, as described below. A manifest may contain a scan trigger. Lean establishes
 that the decoded program names that physical file as a package manifest.
 A balanced lookup table proposes one row per package path. The proof checks
 the proposal against every physical file, then uses the public file index to
@@ -87,8 +88,8 @@ The package control uses a 2,259-byte manifest with a UTF-8 BOM, CRLF line
 endings, multibyte comments and inline package fields. Its entry imports a sibling module. Official and Fast
 checked one export with 14,344 declarations, result 42 and all 2,382 LLVM
 bytes. Changing only the manifest comment kept the LLVM bytes and invalidated
-the saved export. A scan trigger in the sibling source failed the source
-qualification. Lean also rejected a proposed cursor transition that skipped a
+the saved export. A scan trigger in the sibling source moves that file to a
+kernel scan. Lean also rejected a proposed cursor transition that skipped a
 comment without advancing the byte position.
 
 A two-package control calls a leaf through the dependency declared in the
@@ -504,6 +505,33 @@ regression rejects a trigger split across two otherwise clear chunks. With
 8,192 distinct source bytes, both kernels accept the same 102,505,474-byte
 export with 13,029 declarations and the same 1,830 LLVM bytes. Official replay
 takes 12.0 seconds and nanoda takes 7.5 seconds on macOS arm64.
+
+A source text that contains a scan trigger cannot use the checked joins. The
+kernel instead runs the exact-declaration scan of a request without exact
+declarations or realizations on the text, reading it through the same
+certified pieces as a manifest. Each text has its own `Scan` module, and
+one `decide +kernel` proof covers the whole text. Its statement holds for any
+path at the text's offset, so the row proof only checks that the physical text
+equals the pieces and never looks a row up by its index. Elaborated alone, a
+scan costs about 0.8 seconds and 0.2 GiB of peak RSS per KiB of text on top of
+the 0.9 GiB of its imports. It took 2.4 seconds and 1.3 GiB at 2.1 KiB, 7.1
+seconds and 2.6 GiB at 8.5 KiB and 17.8 seconds and 5.1 GiB at 21 KiB. At
+85 KiB the kernel exceeded its memory limit. The verifier therefore rejects a
+text with a trigger of more than 8,192 bytes before any proof
+([#1038](https://github.com/MGYamada/Vastitas/issues/1038)).
+
+A package that depends on the standard library and returns 0 reads 23
+physical files: six manifests, its entry and 16 standard library modules.
+Ten of those modules contain a trigger, the largest 2,136 bytes, and the
+kernel scans each of them. The reference verifier's Fast run accepted an
+export of 19,188 declarations, and nanoda took 91.2 seconds and 7.4 GiB of
+peak RSS. The public `check --mode=fast` of a debug build accepted its own
+export of 19,168 declarations in 288 seconds, of which nanoda took 88.5
+seconds and 8.1 GiB. `check --mode=official` sealed the same certificate in
+270 seconds, of which `leanchecker` took 73.5 seconds and 1.6 GiB. The sealed
+private files took 1.32 GB. Both replays are close to the 120-second worker
+limit, and nanoda's peak exceeds the memory of the macOS CI runners
+([#1039](https://github.com/MGYamada/Vastitas/issues/1039)).
 
 With the same 65,536 source bytes and worker limits as the earlier run, both
 verifiers accept the 104,500,885-byte shared export with 14,821 declarations.

@@ -606,7 +606,9 @@ driver, for one boxed integer or boxed control-flow program. The certificate
 binds the physical files, the function revision, the integer result and every
 LLVM byte. The driver adds the proof that the public wire program decoder
 accepts the physical files and manifests, with every manifest cursor step
-checked in Lean. It exports the result with the standard Lean environment and
+checked in Lean. For each source file that contains `resource` or `indexed`,
+the kernel runs the decoder's scan for exact declarations and realizations on
+the file's text. It exports the result with the standard Lean environment and
 seals the export. Fast replays the sealed export with the pinned `nanoda_bin` and
 reports `official_kernel_checked: false`. Official replays it with
 `leanchecker --from-export` and reports `official_kernel_checked: true`.

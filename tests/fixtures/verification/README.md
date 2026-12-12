@@ -36,6 +36,8 @@ for name in source-package source-dependency source-width; do
 done
 python3 $D --source <dir>/main.vast $(for i in $(seq -f %03g 0 127); do echo --lib <dir>/l$i.vast; done) --require-source-program --target-triple $T --data-layout "$L" --output $O/source-files.json
 python3 $D --source <dir>/main.vast --lib <dir>/short0.vast --lib <dir>/short1.vast --lib <dir>/long.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/source-texts.json
+python3 $D --source <dir>/main.vast $(for f in short medium quiet long longquiet; do echo --lib <dir>/$f.vast; done) --require-source-program --target-triple $T --data-layout "$L" --output $O/source-scanned.json
+python3 $D --source <dir>/main.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/source-scanned-single.json
 ```
 
 `boxed-program` is `llvm/fixtures/BoxedProgram.vast` after a long
@@ -68,3 +70,13 @@ The source-program fixtures cover these cases:
   libraries and one library longer than `INLINE_TEXT_CHARS`. The short
   libraries have quotes, a backslash, a tab, an apostrophe and multibyte
   characters, and their pieces split the `SourceText` modules.
+- `source-scanned` has an entry and four libraries with a scan trigger, so the
+  kernel scans each of them in a `Scan` module. The entry is
+  `llvm/fixtures/BoxedProgram.vast` after the comment `// indexed entry`, so
+  its reader reuses the balanced literal tree. `short.vast` and `medium.vast`
+  hold one comment line of 12 and 64 characters. The medium line has quotes,
+  a backslash, a tab, an apostrophe and multibyte characters. `long.vast` is
+  longer than `INLINE_TEXT_CHARS`, and `longquiet.vast`, a quiet library, shares
+  its first 128-character leaf. `quiet.vast` keeps the piecewise proof.
+- `source-scanned-single` is a single flat file, `llvm/fixtures/BoxedProgram.vast`
+  after the comment `// indexed`, which uses `singleSkip`.

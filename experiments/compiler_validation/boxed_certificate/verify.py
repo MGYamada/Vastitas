@@ -857,7 +857,8 @@ end VastitasProof
 
     # Small packages need a single Lean invocation. At larger sizes each batch
     # imports its predecessor, preserving every checked row in the final export.
-    source_texts = source_texts or {}
+    # Only texts without a trigger carry the piecewise scan proof.
+    source_texts = {text: ordinal for text, ordinal in (source_texts or {}).items() if source_program.quiet(text)}
     scan_import = ("VastitasOracle.CertificatePublicSource",) if sized_texts.keys() & source_texts.keys() else ()
     for index, batch in enumerate(sized_text_batches(sized_texts, source_texts)):
         name = f"PhysicalText{index}"
@@ -1059,8 +1060,7 @@ def verify(args, work, report):
         for path, _, text in sources.files:
             if path in manifest_paths:
                 continue
-            require(all(word not in text for word in source_program.TRIGGERS),
-                    "public source proof requires text without the resource and indexed triggers")
+            source_program.check_source_text(text)
             source_texts.setdefault(text, len(source_texts))
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout

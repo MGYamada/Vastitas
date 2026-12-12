@@ -479,7 +479,8 @@ fn verify(
     .map_err(rejected)?;
     report.set("physical_inputs", sources.files.len())?;
     // The source-program proof covers every text outside the package
-    // manifests. A text with a scan trigger is outside its certified fragment.
+    // manifests. The kernel scans each text with a scan trigger, and a longer
+    // one than `SCANNED_TEXT_BYTES` is outside the certified fragment.
     let manifest = invocation.manifest.is_some();
     let texts = generate::source_texts(&sources, manifest).map_err(|error| {
         Error::Rejected(format!(

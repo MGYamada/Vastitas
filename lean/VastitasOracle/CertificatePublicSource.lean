@@ -78,19 +78,32 @@ theorem noExactHeaders {s : String} {first lastRev : List Char} (h : Checked s f
 def namedManifests (p : ResourceSource.Program) : Std.TreeSet String :=
   if p.root == flatPackageId.source then {} else .ofList (p.packages.map (·.id.source))
 
-/-- A file has no trigger or has a path selected as a manifest by this program. -/
+/-- A file has no trigger, has a path selected as a manifest by this program,
+or passes the scan of a request without exact declarations or realizations. -/
 def CanSkip (p : ResourceSource.Program) (f : PhysicalSources.File) : Prop :=
   AssemblyText.mayHaveExactHeaders f.text = false ∨
-    (String.fromUTF8? f.path).any (namedManifests p).contains = true
+    (String.fromUTF8? f.path).any (namedManifests p).contains = true ∨
+    (AssemblyText.checkExactHeaders f.text f.offset "" [] {}).toBool = true
 
 theorem manifestCanSkip {p : ResourceSource.Program} {pkg : ResourceSource.Package}
     {f : PhysicalSources.File} {n : Nat} (disk : (p.root == flatPackageId.source) = false)
     (row : p.packages[n]? = some pkg) (path : f.path = pkg.id.source.toUTF8) : CanSkip p f := by
-  apply Or.inr
+  refine Or.inr (Or.inl ?_)
   rw [path, ManifestIndex.fromPath]
   change (namedManifests p).contains pkg.id.source = true
   simp only [namedManifests, disk, Bool.false_eq_true, ↓reduceIte, Std.TreeSet.contains_ofList]
   exact List.contains_iff_mem.mpr (List.mem_map.mpr ⟨pkg, List.mem_of_getElem? row, rfl⟩)
+
+/-- A file with a trigger: the kernel runs the scan through a reader over
+certified pieces of its text, such as `ManifestCursor.Piece.reader`. -/
+theorem scannedCanSkip {p : ResourceSource.Program} {path : ByteArray} {offset : Nat} {text : String}
+    {input : ManifestMetadata.Reader} (reader : ManifestMetadata.Reader.ofString text = input)
+    (scanned : (AssemblyText.checkExactHeadersIn ⟨input, offset⟩ "" [] {}).toBool = true) :
+    CanSkip p ⟨path, offset, text⟩ := by
+  refine Or.inr (Or.inr ?_)
+  unfold AssemblyText.checkExactHeaders SourceText.File.ofText
+  rw [reader]
+  exact scanned
 
 private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSources.File) (i : Nat)
     (quiet : ∀ f ∈ fs, CanSkip p f) :
@@ -103,12 +116,18 @@ private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSou
   | nil => rfl
   | cons f fs ih =>
     have tail := fun x (hx : x ∈ fs) => quiet x (List.mem_cons_of_mem _ hx)
-    rcases quiet f (List.mem_cons_self ..) with h | h
+    rcases quiet f (List.mem_cons_self ..) with h | h | h
     · simpa [List.forIn_cons, h, apply_ite, bind, pure, Except.bind, Except.pure] using ih tail
     · unfold namedManifests at h
       simp only [List.forIn_cons]
       simp only [h, ↓reduceIte, pure_bind]
       exact ih tail
+    · obtain ⟨r, hr⟩ : ∃ r, AssemblyText.checkExactHeaders f.text f.offset "" [] {} = .ok r := by
+        revert h
+        cases AssemblyText.checkExactHeaders f.text f.offset "" [] {} with
+        | error => simp [Except.toBool]
+        | ok r => exact fun _ => ⟨r, rfl⟩
+      simpa [List.forIn_cons, hr, apply_ite, bind, pure, Except.bind, Except.pure] using ih tail
 
 theorem sourceLayout {p : ResourceSource.Program} {layout : PhysicalSources.Layout}
     (quiet : ∀ f ∈ layout.files, CanSkip p f) :
@@ -151,6 +170,16 @@ theorem singleFlat {p : ResourceSource.Program} {file : PhysicalSources.File}
   cases spelling : String.fromUTF8? file.path <;>
     simp [ExactModelSource.scanFiles, flat, AssemblyText.SourceChecks.isEmpty, spelling, quiet,
       pure, Except.pure] <;> rfl
+
+/-- The public physical-source scan for a single file that `CanSkip` admits,
+such as a flat file whose text the kernel scans. -/
+theorem singleSkip {p : ResourceSource.Program} {file : PhysicalSources.File} {entry : Nat}
+    (skip : CanSkip p file) :
+    ExactModelSource.scanFiles ⟨#[file], entry⟩ p AssemblyText.mayHaveExactHeaders {} = .ok {} := by
+  apply sourceLayout
+  intro f member
+  rw [Array.mem_singleton.mp member]
+  exact skip
 
 open Lean ResourceSource in
 /-- The sole package uses its physical manifest row and the public TOML reader. -/

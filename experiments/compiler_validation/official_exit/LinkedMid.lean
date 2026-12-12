@@ -8,7 +8,7 @@ set_option maxHeartbeats 8000000
 
 def literal : MidIR.IntLiteral := .negated 340282366920938463463374607431768211457
 def midMain (p : Phase) : MidIR.Function p := ⟨⟨owner⟩,0,⟨0,[]⟩,#[],.int,#[literal.block p]⟩
-def middle (p : Phase) : MidIR.Module p := ⟨revision,accumulated.indexed,#[midMain p],some 0⟩
+def middle (p : Phase) : MidIR.Module p := ⟨revision,accumulated.indexed,#[midMain p],some 0,accumulated.primitives⟩
 
 attribute [local cbv_opaque] accumulated idx geometry revision ResourceSource.FunctionRevision.artifact ResourceSource.FunctionRevision.boundedDerived
 attribute [local cbv_eval] guardOption Std.HashMap.isEmpty_emptyWithCapacity Std.HashMap.getElem?_insert_self

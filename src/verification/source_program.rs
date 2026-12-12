@@ -1120,10 +1120,7 @@ fn manifest_steps<E: From<String>>(
     let initial = position(&initial, 0, size)
         .ok_or_else(|| fail::<E>("invalid initial manifest position"))?;
     let mut lines = vec![
-        format!(
-            "abbrev file := expectedFiles{ordinal}[{}]'(by decide)",
-            ordinal - 1
-        ),
+        format!("abbrev file := manifestFile{ordinal}"),
         "abbrev physical : String := file.text".into(),
     ];
     lines.extend(reader);

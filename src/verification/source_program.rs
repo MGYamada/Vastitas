@@ -27,7 +27,7 @@ use super::decode::{INLINE_PACKAGES, Json, lean_string, parse_json};
 use super::generate::{
     BIND_TEXT_CHARS, INLINE_TEXT_CHARS, PhysicalFile, SCANNER, TEXT_CHARS_PER_LEAF,
     TEXT_NODES_PER_MODULE, UNPACK_CHARS, char_literal, chars_literal, head, literal_tree,
-    packed_chars, quiet, string_literal, tail,
+    packed_chars, quiet, slot_numeral, string_literal, tail,
 };
 
 /// Upper bound on the character set proposed to the kernel for a subtree.
@@ -684,9 +684,9 @@ fn sized_nodes<N: Clone, E>(
 }
 
 /// `scanned_file`: the kernel scans the source text of file `row` (from 1),
-/// which contains a trigger, through a reader over its pieces. Emits the
-/// pieces and `Scan{row}`, whose `skip` proves `CanSkip` for every file at
-/// `offset` whose text the row proves equal to the pieces, so no module looks
+/// which contains a trigger, through the slot reader of its characters.
+/// Emits `Scan{row}`, whose `skip` proves `CanSkip` for every file at
+/// `offset` whose text the row proves equal to `physical`, so no module looks
 /// a row up by its index. Updates `previous`.
 fn scanned_file<E: From<String>>(
     previous: &mut String,
@@ -696,8 +696,8 @@ fn scanned_file<E: From<String>>(
     emit: &mut Emit<'_, E>,
 ) -> Result<(), E> {
     let scope = format!("Scan{row}");
-    let (reader, _, binding) = manifest_reader(previous, &scope, text, emit)?;
-    let lines = reader.join("\n");
+    let (binding, lines) = scanned_reader(text)?;
+    let lines = lines.join("\n");
     emit(
         scope.clone(),
         format!(
@@ -725,8 +725,62 @@ end VastitasProof.{scope}
     Ok(())
 }
 
-/// `manifest_reader`: binds the characters of a manifest or source text to
-/// the same literal tree as its physical binding, in namespace
+/// `scanned_reader`: the physical binding of a scanned text and the
+/// definitions of its slot reader `input` with `reader`. The binding has the
+/// shape of the text's own binding: balanced halves of short literals up to
+/// [`INLINE_TEXT_CHARS`] characters, and sized nodes above that. Each leaf
+/// literal spells a character list, and the spellings join along the same
+/// tree, so no declaration spells the whole text at once.
+fn scanned_reader<E: From<String>>(text: &str) -> Result<(String, Vec<String>), E> {
+    type Node = (String, String, String);
+    let mut lines = Vec::new();
+    let mut leaf = |part: &str| -> Node {
+        let index = lines.len() / 2;
+        let characters: Vec<String> = part.chars().map(char_literal).collect();
+        let literal = lean_string(part);
+        lines.push(format!(
+            "def chars{index} : List Char := [{}]",
+            characters.join(", ")
+        ));
+        lines.push(format!(
+            "theorem spell{index} : {literal} = String.ofList chars{index} := by with_unfolding_all rfl"
+        ));
+        (literal, format!("chars{index}"), format!("spell{index}"))
+    };
+    let mut join = |a: &Node, b: &Node| -> Node {
+        (
+            format!("({} ++ {})", a.0, b.0),
+            format!("({} ++ {})", a.1, b.1),
+            format!("(spelledAppend {} {})", a.2, b.2),
+        )
+    };
+    let (binding, chars, spelling) = if longer_than(text, INLINE_TEXT_CHARS) {
+        sized_nodes(text, &mut leaf, &mut join, &mut || Ok::<(), E>(()))?
+            .ok_or_else(|| fail::<E>("empty scanned text"))?
+    } else {
+        let characters: Vec<char> = text.chars().collect();
+        literal_tree(
+            &characters,
+            &mut |part| leaf(&part.iter().collect::<String>()),
+            &mut |a, b| join(&a, &b),
+        )
+    };
+    let size = text.len();
+    let numeral = slot_numeral(text);
+    lines.extend([
+        format!("def chars : List Char := {chars}"),
+        format!("theorem spelling : physical = String.ofList chars := {spelling}"),
+        format!("theorem width : extent chars = {size} := by decide +kernel"),
+        format!("theorem encoded : slots chars 0 = {numeral} := by decide +kernel"),
+        format!("def input := slotReader chars {numeral} {size}"),
+        "theorem reader : Reader.ofString physical = input := slotReader_eq physical spelling width encoded"
+            .into(),
+    ]);
+    Ok((binding, lines))
+}
+
+/// `manifest_reader`: binds the characters of a manifest to the same literal
+/// tree as its physical binding, in namespace
 /// `VastitasProof.{scope}`. Returns the reader definitions, the proof of the
 /// step budget and the spelling of that tree; updates `previous` to the last
 /// module emitted.

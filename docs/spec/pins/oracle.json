@@ -308,6 +308,7 @@
     {"name": "VastitasOracle.ManifestCursor.Piece.reader_eq", "module": "VastitasOracle.ManifestCursor", "kind": "theorem", "statement": "sha256:4f27c0c265bb72bfd09149375862afe5d84b9726307ebb9b613490640c51313b"},
     {"name": "VastitasOracle.ManifestCursor.readMetadata", "module": "VastitasOracle.ManifestCursor", "kind": "theorem", "statement": "sha256:9900d47c113ce1336442161b95901c837eb8054ddc910552d728aa9fafcb7701"},
     {"name": "VastitasOracle.ManifestCursor.reader_eq", "module": "VastitasOracle.ManifestCursor", "kind": "theorem", "statement": "sha256:2413e4575a415145e63356df5df88ce6f9f1f92e93903d2e0c361d2cd70206e3"},
+    {"name": "VastitasOracle.ManifestCursor.slotReader_eq", "module": "VastitasOracle.ManifestCursor", "kind": "theorem", "statement": "sha256:cf6e6864de46f56dcce82588f05bfd1d96a039bff3e85b8a9cdcb900cca430c5"},
     {"name": "VastitasOracle.ManifestIndex.atOwner", "module": "VastitasOracle.ManifestIndex", "kind": "theorem", "statement": "sha256:8c78755e0f1977f756ceb2f290905bcf232d3ed47d443d510d6fa304c5eb9394"},
     {"name": "VastitasOracle.ManifestIndex.coveredText", "module": "VastitasOracle.ManifestIndex", "kind": "theorem", "statement": "sha256:ad9e0255fdc1c2020f2e6e843be13e44777564fcde0a70897d405ff7a7f7ddc9"},
     {"name": "VastitasOracle.ManifestIndex.foundText", "module": "VastitasOracle.ManifestIndex", "kind": "theorem", "statement": "sha256:1d3fa87b99ccce43e4c19948e8d91ff0d0a1d1bcdb76e933ff56043c393ceb1c"},

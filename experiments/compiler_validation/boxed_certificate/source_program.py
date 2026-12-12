@@ -165,8 +165,8 @@ end VastitasProof.SourceText
     yield from flush(final=True)
 
 
-def manifest_reader(previous, ordinal, text, scope=None):
-    """Bind cursor characters to the same literal tree as the physical manifest or source text."""
+def manifest_reader(previous, ordinal, text):
+    """Bind cursor characters to the same literal tree as the physical manifest."""
     size = len(text.encode())
     if len(text) <= TEXT_CHARS_PER_LEAF:
         if len(text) <= BIND_TEXT_CHARS:
@@ -182,7 +182,7 @@ def manifest_reader(previous, ordinal, text, scope=None):
         ]
         return previous, definitions, "by decide", string
 
-    scope = scope or f"Manifest{ordinal}"
+    scope = f"Manifest{ordinal}"
     lines = []
     count = 0
 
@@ -273,13 +273,58 @@ def index_modules(previous, manifest_rows):
         previous = name
 
 
+def slot_numeral(value):
+    """The hexadecimal numeral of `slots chars 0`: slot `p`, the 21 bits from bit `21 * p`, holds one plus the
+    code point of the character that starts at byte `p`."""
+    bits = 0
+    for c in reversed(value):
+        bits = (bits << (21 * len(c.encode()))) | (ord(c) + 1)
+    return f"0x{bits:x}"
+
+
+def scanned_reader(text):
+    """The physical binding of a scanned text and the definitions of its slot reader.
+
+    The binding has the shape of the text's own binding, and each leaf literal spells a character list. The
+    spellings join along the same tree, so no declaration spells the whole text at once."""
+    lines = []
+
+    def leaf(part):
+        index = len(lines) // 2
+        literal = official.lean_string(part)
+        lines.extend([f"def chars{index} : List Char := [{', '.join(map(char_literal, part))}]",
+                      f"theorem spell{index} : {literal} = String.ofList chars{index} := by with_unfolding_all rfl"])
+        return literal, f"chars{index}", f"spell{index}"
+
+    def join(a, b):
+        return f"({a[0]} ++ {b[0]})", f"({a[1]} ++ {b[1]})", f"(spelledAppend {a[2]} {b[2]})"
+
+    if len(text) > INLINE_TEXT_CHARS:
+        for root in sized_nodes(text, leaf, join):
+            pass
+    else:
+        root = literal_tree(text, leaf, join)
+    binding, chars, spelling = root
+    size = len(text.encode())
+    numeral = slot_numeral(text)
+    lines.extend([
+        f"def chars : List Char := {chars}",
+        f"theorem spelling : physical = String.ofList chars := {spelling}",
+        f"theorem width : extent chars = {size} := by decide +kernel",
+        f"theorem encoded : slots chars 0 = {numeral} := by decide +kernel",
+        f"def input := slotReader chars {numeral} {size}",
+        "theorem reader : Reader.ofString physical = input := slotReader_eq physical spelling width encoded",
+    ])
+    return binding, lines
+
+
 def scanned_file(previous, row, offset, text):
-    """The kernel scans a source text with a trigger through a reader over its pieces.
+    """The kernel scans a source text with a trigger through the slot reader of its characters.
 
     `skip` holds for every file at this offset whose text the row proves equal to
-    the pieces, so no module looks a row up by its index."""
+    the binding, so no module looks a row up by its index."""
     scope = f"Scan{row}"
-    previous, reader, _, binding = yield from manifest_reader(previous, row, text, scope)
+    binding, reader = scanned_reader(text)
     lines = "\n".join(reader)
     yield scope, f"""import {previous}
 import VastitasOracle.CertificatePublicSource

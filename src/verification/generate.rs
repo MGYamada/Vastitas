@@ -342,6 +342,34 @@ pub(crate) fn packed_chars(value: &str) -> String {
     format!("(unpackChars {radix} {count} {})", decimal(limbs))
 }
 
+/// `slot_numeral`: the hexadecimal numeral of `slots chars 0` for the
+/// characters of `value`. Slot `p`, the 21 bits from bit `21 * p`, holds one
+/// plus the code point of the character that starts at byte `p`.
+pub(crate) fn slot_numeral(value: &str) -> String {
+    let mut limbs = vec![0u32; (value.len() * 21).div_ceil(32) + 1];
+    for (byte, c) in value.char_indices() {
+        let offset = byte * 21;
+        let shifted = u64::from(u32::from(c) + 1) << (offset % 32);
+        limbs[offset / 32] |= shifted as u32;
+        limbs[offset / 32 + 1] |= (shifted >> 32) as u32;
+    }
+    while limbs.last() == Some(&0) {
+        limbs.pop();
+    }
+    let mut out = String::from("0x");
+    for (index, limb) in limbs.iter().rev().enumerate() {
+        if index == 0 {
+            let _ = write!(out, "{limb:x}");
+        } else {
+            let _ = write!(out, "{limb:08x}");
+        }
+    }
+    if limbs.is_empty() {
+        out.push('0');
+    }
+    out
+}
+
 /// A Lean character literal.
 pub(crate) fn char_literal(c: char) -> String {
     if c == '\'' {
@@ -2466,6 +2494,7 @@ end VastitasProof
 pub(super) mod tests {
     use super::super::decode::{declaration_modules, parse_json};
     use super::*;
+    use sha2::Digest as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const FLAT_FIXTURES: [&str; 2] = ["boxed-program", "branch-flow"];
@@ -3051,6 +3080,18 @@ pub(super) mod tests {
         assert_eq!(
             packed_chars(&"x".repeat(128)),
             "(unpackChars 256 128 84597323993520748599026126625365869817316563714932074011025920544815376849647512062451048151721193421703583002292420403604136361795019587055457614418576058530714302788171993071201044518233456056213215506863532126512070909337629591281841463783918699841576710910393552112916351029872807672863697096293752535160)"
+        );
+        assert_eq!(slot_numeral("aλ"), "0x77800062");
+        assert_eq!(
+            slot_numeral("λab界c"),
+            "0x32000000000000754d0003180018800000003bc"
+        );
+        let wide = slot_numeral(&"a界😀".repeat(40));
+        assert_eq!(wide.len(), 1666);
+        assert!(wide.ends_with("000000000000001f601000000000000ea9a00062"));
+        assert_eq!(
+            format!("{:x}", sha2::Sha256::digest(wide.as_bytes())),
+            "c92a4fbd2533b48878c8a683f4be1b80c23cb7aa237d99980a6f3dd56b088718"
         );
         let chars: Vec<char> = "a'\"\\\n".chars().collect();
         assert_eq!(

@@ -413,6 +413,235 @@ theorem Piece.reader_eq {bytes : Nat} (piece : Piece bytes) (physical : String) 
   rw [scanning, peek]
   simp only [get_default]
 
+/-! ### Slot readers
+
+A slot reader holds a text in one numeral: slot `p`, the 21 bits from bit
+`21 * p`, is one plus the code point of the character that starts at byte `p`,
+and 0 at every other byte. A peek is one shift and one remainder, which the
+kernel evaluates on the numeral directly. A text spelled by `chars` is read
+through `slotReader chars n size` once the kernel checks `slots chars 0 = n`. -/
+
+/-- The slots of `cs` when its first character starts at byte `p`. -/
+def slots : List Char → Nat → Nat
+  | [], _ => 0
+  | c :: cs, p => (c.toNat + 1) <<< (21 * p) + slots cs (p + c.utf8Size)
+
+/-- The character whose slot is at byte `p`, if one starts there. -/
+def slotPeek (n : Nat) (p : String.Pos.Raw) : Option Char :=
+  match (n >>> (21 * p.byteIdx)) % 2097152 with
+  | 0 => none
+  | v + 1 => some (Char.ofNat v)
+
+/-- The characters read from byte `p` until byte `e`, the end of the text or a
+position between characters. -/
+def charsBetween (peek : String.Pos.Raw → Option Char) (e : Nat) : Nat → Nat → List Char
+  | 0, _ => []
+  | fuel + 1, p =>
+    if p = e then [] else
+      match peek ⟨p⟩ with
+      | none => []
+      | some c => c :: charsBetween peek e fuel (p + c.utf8Size)
+
+/-- `charReader chars size` with the peeks of the numeral `n`. Extraction between
+two character boundaries reads the slots. Other extractions, which the public
+lexer does not request, read `chars`. -/
+def slotReader (chars : List Char) (n size : Nat) : Reader :=
+  ⟨size, slotPeek n, (fun pos => pos + (slotPeek n pos).getD default),
+    (fun pred pos => skipWith (fun p => (slotPeek n p).getD default) size pred (size - pos.byteIdx) pos),
+    (fun b e => if b.byteIdx ≥ e.byteIdx then "" else
+      if (slotPeek n b).isSome && (e.byteIdx == size || (slotPeek n e).isSome) then
+        String.ofList (charsBetween (slotPeek n) e.byteIdx (e.byteIdx - b.byteIdx) b.byteIdx)
+      else (charReader chars size).extract b e)⟩
+
+private theorem slot_char_bound (c : Char) : c.toNat + 1 < 2 ^ 21 := by
+  have valid := c.valid
+  unfold isValidChar at valid
+  change c.val.toNat + 1 < 2097152
+  rcases valid with h | ⟨_, h⟩
+  · exact Nat.lt_of_lt_of_le (Nat.succ_lt_succ h) (by decide)
+  · exact Nat.lt_of_lt_of_le (Nat.succ_lt_succ h) (by decide)
+
+private theorem slots_dvd (cs : List Char) (i : Nat) : 2 ^ (21 * i) ∣ slots cs i := by
+  induction cs generalizing i with
+  | nil => exact Nat.dvd_zero _
+  | cons c cs ih =>
+    rw [slots, Nat.shiftLeft_eq]
+    exact Nat.dvd_add (Nat.dvd_mul_left _ _) (Nat.dvd_trans (Nat.pow_dvd_pow 2 (by omega)) (ih _))
+
+/-- The remainder of the slot at byte `p`. -/
+private theorem slot_eq (n p : Nat) : (n >>> (21 * p)) % 2097152 = n / 2 ^ (21 * p) % 2 ^ 21 := by
+  rw [Nat.shiftRight_eq_div_pow]
+
+/-- Slots before byte `i` of a multiple of `2 ^ (21 * i)` are empty. -/
+private theorem slot_before {n i p : Nat} (multiple : 2 ^ (21 * i) ∣ n) (before : p < i) :
+    n / 2 ^ (21 * p) % 2 ^ 21 = 0 := by
+  obtain ⟨k, rfl⟩ := multiple
+  have split : 2 ^ (21 * i) = 2 ^ (21 * p) * (2 ^ 21 * 2 ^ (21 * (i - p - 1))) := by
+    rw [← Nat.pow_add, ← Nat.pow_add]
+    congr 1
+    omega
+  rw [split, Nat.mul_assoc, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _), Nat.mul_assoc]
+  exact Nat.mul_mod_right _ _
+
+/-- The slot at byte `i` of a character slot plus the slots after it. -/
+private theorem slot_at {x y i : Nat} (small : x < 2 ^ 21) (rest : 2 ^ (21 * (i + 1)) ∣ y) :
+    (x * 2 ^ (21 * i) + y) / 2 ^ (21 * i) % 2 ^ 21 = x := by
+  obtain ⟨k, rfl⟩ := rest
+  have split : 2 ^ (21 * (i + 1)) = 2 ^ (21 * i) * 2 ^ 21 := by
+    rw [← Nat.pow_add]
+    congr 1
+  rw [split, Nat.mul_assoc, Nat.mul_comm x, ← Nat.mul_add, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _),
+    Nat.add_mul_mod_self_left]
+  exact Nat.mod_eq_of_lt small
+
+/-- Slots after byte `i` do not see the slot at `i`. -/
+private theorem slot_after {x y i p : Nat} (small : x < 2 ^ (21 * (i + 1))) (rest : 2 ^ (21 * (i + 1)) ∣ y)
+    (after : i < p) : (x + y) / 2 ^ (21 * p) = y / 2 ^ (21 * p) := by
+  obtain ⟨k, rfl⟩ := rest
+  have split : 2 ^ (21 * p) = 2 ^ (21 * (i + 1)) * 2 ^ (21 * (p - i - 1)) := by
+    rw [← Nat.pow_add]
+    congr 1
+    omega
+  rw [split, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ (Nat.two_pow_pos _),
+    Nat.mul_div_cancel_left _ (Nat.two_pow_pos _), Nat.div_eq_of_lt small, Nat.zero_add]
+
+/-- Every peek of the slots of `cs` from byte `i` reads `cs` from `i`. -/
+theorem slotPeek_slots (cs : List Char) (i : Nat) (p : String.Pos.Raw) :
+    String.Pos.Raw.utf8GetAux? cs ⟨i⟩ p = slotPeek (slots cs i) p := by
+  induction cs generalizing i with
+  | nil =>
+    simp only [String.Pos.Raw.utf8GetAux?, slotPeek, slots, Nat.zero_shiftRight, Nat.zero_mod]
+  | cons c cs ih =>
+    have size := c.utf8Size_pos
+    have rest : 2 ^ (21 * (i + 1)) ∣ slots cs (i + c.utf8Size) :=
+      Nat.dvd_trans (Nat.pow_dvd_pow 2 (by omega)) (slots_dvd cs _)
+    have bound := slot_char_bound c
+    simp only [String.Pos.Raw.utf8GetAux?, slotPeek, slots, slot_eq, Nat.shiftLeft_eq]
+    by_cases here : (⟨i⟩ : String.Pos.Raw) = p
+    · subst p
+      simp only [↓reduceIte, slot_at bound rest, Char.ofNat_toNat]
+    · simp only [here, ↓reduceIte]
+      rw [show (⟨i⟩ : String.Pos.Raw) + c = ⟨i + c.utf8Size⟩ from rfl, ih, slotPeek, slot_eq]
+      have ne : i ≠ p.byteIdx := fun eq => here (by cases p; simp_all)
+      by_cases before : p.byteIdx < i
+      · have whole : 2 ^ (21 * i) ∣ (c.toNat + 1) * 2 ^ (21 * i) + slots cs (i + c.utf8Size) :=
+          Nat.dvd_add (Nat.dvd_mul_left _ _) (Nat.dvd_trans (Nat.pow_dvd_pow 2 (by omega)) rest)
+        rw [slot_before whole before, slot_before rest (by omega)]
+      · have small : (c.toNat + 1) * 2 ^ (21 * i) < 2 ^ (21 * (i + 1)) := by
+          rw [show 21 * (i + 1) = 21 * i + 21 by omega, Nat.pow_add, Nat.mul_comm (2 ^ (21 * i))]
+          exact Nat.mul_lt_mul_of_pos_right bound (Nat.two_pow_pos _)
+        rw [slot_after small rest (by omega)]
+
+private theorem length_le_extent (cs : List Char) : cs.length ≤ extent cs := by
+  induction cs with
+  | nil => exact Nat.le_refl 0
+  | cons c cs ih =>
+    have := c.utf8Size_pos
+    simp only [List.length_cons, extent, List.map_cons, List.sum_cons] at ih ⊢
+    omega
+
+/-- Reading from a character boundary to a later one yields the characters between them. -/
+private theorem charsBetween_middle (pre mid post : List Char) (fuel : Nat) (enough : mid.length ≤ fuel) :
+    charsBetween (String.Pos.Raw.utf8GetAux? (pre ++ mid ++ post) 0) (extent pre + extent mid) fuel
+      (extent pre) = mid := by
+  induction mid generalizing pre fuel with
+  | nil => cases fuel <;> simp [charsBetween, extent]
+  | cons c ms ih =>
+    have size := c.utf8Size_pos
+    obtain ⟨fuel, rfl⟩ : ∃ k, fuel = k + 1 := ⟨fuel - 1, by simp at enough; omega⟩
+    have width : extent (c :: ms) = c.utf8Size + extent ms := rfl
+    have peek : String.Pos.Raw.utf8GetAux? (pre ++ (c :: ms) ++ post) 0 ⟨extent pre⟩ = some c := by
+      rw [List.append_assoc, lookup_append]
+      simp [String.Pos.Raw.utf8GetAux?]
+    have next := ih (pre ++ [c]) fuel (by simp at enough; omega)
+    simp only [List.append_assoc, List.singleton_append, extent_append] at next
+    simp only [charsBetween, width]
+    split
+    · omega
+    · rw [peek]
+      simpa [extent, Nat.add_assoc, List.append_assoc] using next
+
+private theorem slotReader_extract (chars : List Char) (b e : String.Pos.Raw) :
+    (if b.byteIdx ≥ e.byteIdx then "" else
+      if (String.Pos.Raw.utf8GetAux? chars 0 b).isSome &&
+          (e.byteIdx == extent chars || (String.Pos.Raw.utf8GetAux? chars 0 e).isSome) then
+        String.ofList (charsBetween (String.Pos.Raw.utf8GetAux? chars 0) e.byteIdx (e.byteIdx - b.byteIdx) b.byteIdx)
+      else (charReader chars (extent chars)).extract b e) =
+      (charReader chars (extent chars)).extract b e := by
+  split
+  · simp [charReader, *]
+  split
+  · rename_i increasing checked
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Option.isSome_iff_exists] at checked
+    obtain ⟨⟨c, atBegin⟩, endPos⟩ := checked
+    obtain ⟨pre, tail, parts, atBegin⟩ := atBoundary atBegin
+    obtain ⟨throughEnd, post, rest, atEnd⟩ : ∃ xs ys, chars = xs ++ ys ∧ e.byteIdx = extent xs := by
+      rcases endPos with atEnd | ⟨last, found⟩
+      · exact ⟨_, [], (List.append_nil _).symm, atEnd⟩
+      · obtain ⟨xs, ys, split, atEnd⟩ := atBoundary found
+        exact ⟨xs, last :: ys, split, by simpa using atEnd⟩
+    rcases List.append_eq_append_iff.mp (parts.symm.trans rest) with ⟨mid, rfl, _⟩ | ⟨extra, rfl, _⟩
+    · rw [extent_append] at atEnd
+      have beginPos : b = ⟨extent pre⟩ := by cases b; simp_all
+      have stopPos : e = ⟨extent pre + extent mid⟩ := by cases e; simp_all
+      have later : ¬extent pre + extent mid ≤ extent pre := by
+        rw [beginPos, stopPos] at increasing
+        exact increasing
+      have enough : mid.length ≤ extent pre + extent mid - extent pre := by
+        have := length_le_extent mid
+        omega
+      subst rest
+      have reads := extract_middle pre mid post 0
+      simp only [Nat.zero_add] at reads
+      simp only [charReader, beginPos, stopPos, later, ↓reduceIte, ge_iff_le]
+      rw [charsBetween_middle pre mid post _ enough]
+      exact congrArg String.ofList reads.symm
+    · rw [extent_append] at atBegin
+      omega
+  · rfl
+
+/-- Spellings of two texts spell their concatenation. -/
+theorem spelledAppend {a b : String} {ca cb : List Char} (left : a = String.ofList ca)
+    (right : b = String.ofList cb) : a ++ b = String.ofList (ca ++ cb) := by
+  rw [left, right, String.ofList_append]
+
+/-- The slot reader of a spelled text is its public reader. -/
+theorem slotReader_eq (t : String) {chars : List Char} {n size : Nat}
+    (spelling : t = String.ofList chars) (width : extent chars = size) (encoded : slots chars 0 = n) :
+    Reader.ofString t = slotReader chars n size := by
+  subst encoded
+  have sized : t.utf8ByteSize = size := by
+    rw [← width, spelling]
+    clear spelling width
+    induction chars with
+    | nil => rfl
+    | cons c cs ih =>
+      rw [← List.singleton_append, String.ofList_append, String.utf8ByteSize_append,
+        ← String.singleton_eq_ofList, String.utf8ByteSize_singleton, ih]
+      rfl
+  rw [reader_eq t (by rw [spelling, String.toList_ofList]) sized]
+  subst size
+  have peek : String.Pos.Raw.utf8GetAux? chars 0 = slotPeek (slots chars 0) :=
+    funext (slotPeek_slots chars 0)
+  have getter : (fun p => (slotPeek (slots chars 0) p).getD default) = String.Pos.Raw.utf8GetAux chars 0 := by
+    funext p
+    rw [← peek, get_default]
+  have extract : ∀ b e, (slotReader chars (slots chars 0) (extent chars)).extract b e =
+      (charReader chars (extent chars)).extract b e := by
+    intro b e
+    have := slotReader_extract chars b e
+    rw [peek] at this
+    exact this
+  have whole : slotReader chars (slots chars 0) (extent chars) =
+      ⟨extent chars, slotPeek (slots chars 0), (fun pos => pos + String.Pos.Raw.utf8GetAux chars 0 pos),
+        (fun pred pos => skipWith (String.Pos.Raw.utf8GetAux chars 0) (extent chars) pred
+          (extent chars - pos.byteIdx) pos),
+        (charReader chars (extent chars)).extract⟩ := by
+    rw [← getter]
+    exact congrArg (Reader.mk _ _ _ _) (funext fun b => funext fun e => extract b e)
+  rw [whole, ← peek]
+  rfl
+
 /-- A checked transition consumes one unit of the public reader's byte-derived budget. -/
 theorem yieldStep {text : String} {n : Nat} {s t : Cursor} {p q : String.Pos.Raw}
     (step : Cursor.step text s p = some (.yield t, q)) :

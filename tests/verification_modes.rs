@@ -442,11 +442,12 @@ fn both_modes_scan_texts_with_triggers_in_the_kernel() {
     }
 }
 
-/// Needs the pinned Lean toolchain, the built proof oracle and about 8 GiB of
-/// memory for nanoda, so the compiler proof job of CI does not run it (#1039). Ten of
-/// the 16 standard library modules that the package reads contain a decoder
-/// trigger, so the kernel scans their texts (#282). Before those scans the
-/// package was outside the certified fragment.
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it on Linux and macOS (#1039). Ten of the 16 standard
+/// library modules that the package reads contain a decoder trigger, so the
+/// kernel scans their texts (#282). Both modes must seal the same certificate,
+/// and the CLI rejects the program when any proof worker exceeds its
+/// 120-second limit. Each mode's workers are printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
@@ -458,21 +459,49 @@ fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
          fn main() -> Int { twice(21) - 42 }\n",
         "std = { path = \"../stdlib\" }",
     );
-    let output = s
-        .cli()
-        .args([
-            "check",
-            "--manifest-path",
-            "app/Vastitas.toml",
-            "--mode=fast",
-        ])
-        .args(TARGET)
-        .output()
-        .unwrap();
-    common::success(&output);
-    let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(receipt["status"], "passed", "{receipt}");
-    assert_eq!(receipt["public_source_program_checked"], true);
-    assert_eq!(receipt["integer_result"], "0");
-    assert_eq!(receipt["physical_inputs"], 23);
+    let receipt = |mode| {
+        let started = std::time::Instant::now();
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let seconds = started.elapsed().as_secs_f64();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(receipt["integer_result"], "0");
+        assert_eq!(receipt["physical_inputs"], 23);
+        print_workers(mode, seconds, &receipt);
+        receipt
+    };
+    let fast = receipt("--mode=fast");
+    let official = receipt("--mode=official");
+    for field in [
+        "llvm_sha256",
+        "revision_sha256",
+        "certificate",
+        "exported_declarations",
+    ] {
+        assert_eq!(fast[field], official[field], "{field}");
+    }
+}
+
+/// Prints the wall time, the exported declarations and each proof worker of
+/// one mode's receipt.
+fn print_workers(mode: &str, seconds: f64, receipt: &serde_json::Value) {
+    eprintln!(
+        "{mode}: {seconds:.1} s, {} exported declarations, verifier {}",
+        receipt["exported_declarations"], receipt["verifier"]
+    );
+    for phase in receipt["phases"].as_array().unwrap() {
+        eprintln!(
+            "  {}: {:.1} s, {:.2} GiB peak RSS",
+            phase["phase"].as_str().unwrap(),
+            phase["wall_seconds"].as_f64().unwrap(),
+            phase["peak_rss_bytes"].as_f64().unwrap() / f64::from(1u32 << 30),
+        );
+    }
 }

@@ -2022,7 +2022,7 @@ evidence = [
   "VastitasOracle.CertificatePackages.manifestFold",
   "VastitasOracle.ManifestCursor.reader_eq",
   "VastitasOracle.ManifestCursor.Piece.reader_eq",
-  "VastitasOracle.ManifestCursor.slotReader_eq",
+  "VastitasOracle.ManifestCursor.treeReader_eq",
   "VastitasOracle.ManifestCursor.readMetadata",
   "VastitasOracle.ManifestIndex.atOwner",
   "VastitasOracle.ManifestIndex.foundText",

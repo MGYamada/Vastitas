@@ -527,17 +527,23 @@ A source text that contains a scan trigger cannot use the checked joins. The
 kernel instead runs the exact-declaration scan of a request without exact
 declarations or realizations on the text. Each text has its own `Scan` module,
 and one `decide +kernel` proof covers the whole text. The scan reads the text
-through a slot reader. One numeral holds 21 bits for each byte position: one
-plus the code point of the character that starts there, and 0 inside a
-character. Each peek is then one shift and one remainder of that numeral.
-`slotReader_eq` proves that this reader is the public reader of the text once
-the kernel checks that the numeral and the byte extent encode the text's
-characters. Each leaf literal of the text's binding spells its own character
-list, and the spellings join along the binding's tree, so no declaration
-spells the whole text at once. Lean rejects a numeral or an extent that does
-not encode the characters. The statement of each scan holds for any path at
-the text's offset, so the row proof only checks that the physical text equals
-the binding and never looks a row up by its index.
+through a slot tree reader. A slot numeral holds 21 bits for each byte
+position: one plus the code point of the character that starts there, and 0
+inside a character. Each leaf literal of the text's binding spells its own
+character list, and the spellings join along the binding's tree, so no
+declaration spells the whole text at once. The slot tree follows the same
+tree. Each of its leaves covers at most 128 characters and holds the slots of
+its characters from byte 0, so one `decide +kernel` checks its numeral and
+byte extent alone, and equal subtrees share that check. A node records the
+byte extent of its left subtree. `treeReader_eq` proves that the reader is the
+public reader of the text. Its peeks read the numeral of the whole tree, which
+the kernel assembles with big-number shifts from the checked leaves the first
+time a peek needs it, so no declaration writes that numeral out. Each peek is
+then one shift and one remainder. Lean rejects a leaf numeral or extent that
+does not encode its characters and a node whose split is not its left extent.
+The statement of each scan holds for any path at the text's offset, so the
+row proof only checks that the physical text equals the binding and never
+looks a row up by its index.
 
 The previous reader looked characters up through the certified pieces of a
 manifest, about 3 milliseconds for each peek. Its scan of a 1,105-byte

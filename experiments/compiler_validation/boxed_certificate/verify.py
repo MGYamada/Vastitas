@@ -46,23 +46,24 @@ for element in ("nat", "int"):
 # The public driver elaborates up to this many consecutive generated modules in
 # one Lean process (`MODULES_PER_WORKER` in src/verification/mod.rs).
 MODULES_PER_WORKER = 4
-# It traces up to this many package manifests of up to this many bytes in all
-# in one Lean process, the first of them with the capture, and a larger
-# manifest alone (`MANIFESTS_PER_WORKER` and `MANIFEST_BYTES_PER_WORKER` there).
-MANIFESTS_PER_WORKER = 1024
-MANIFEST_BYTES_PER_WORKER = 1 << 20
+# It traces up to this many package manifests and scanned source texts of up
+# to this many bytes in all in one Lean process, the first of them with the
+# capture, and a larger one alone (`TRACES_PER_WORKER` and
+# `TRACE_BYTES_PER_WORKER` there).
+TRACES_PER_WORKER = 1024
+TRACE_BYTES_PER_WORKER = 1 << 20
 
 
-def manifest_groups(sizes):
-    """Positions in `sizes` for each tracing process, as `manifest_groups` in
+def trace_groups(sizes):
+    """Positions in `sizes` for each tracing process, as `trace_groups` in
     src/verification/mod.rs. The first group, possibly empty, goes with the
     capture."""
     groups, current, used = [[]], 0, 0
     for index, size in enumerate(sizes):
-        if size > MANIFEST_BYTES_PER_WORKER:
+        if size > TRACE_BYTES_PER_WORKER:
             groups.append([index])
             continue
-        if used + size > MANIFEST_BYTES_PER_WORKER or len(groups[current]) == MANIFESTS_PER_WORKER:
+        if used + size > TRACE_BYTES_PER_WORKER or len(groups[current]) == TRACES_PER_WORKER:
             groups.append([])
             current, used = len(groups) - 1, 0
         groups[current].append(index)
@@ -70,24 +71,28 @@ def manifest_groups(sizes):
     return groups
 
 
-def manifest_traces(work, files, manifest_paths):
-    """Copy each package manifest into `work` and plan its trace. Returns the
-    trace file of each manifest path, the Capture.lean arguments of each
-    tracing process (the first goes with the capture) and the phase names of
-    the later, trace-only ones. The arguments name files relative to `work`,
-    where the processes run."""
-    traced = []
-    for index, (path, _, text) in enumerate(files, 1):
+def source_traces(work, files, manifest_paths, scan):
+    """Copy each package manifest, and with `scan` each source text with a
+    scan trigger, into `work` and plan its trace. Returns the trace file of
+    each manifest path and of each scanned path, the Capture.lean arguments of
+    each tracing process (the first goes with the capture) and the phase names
+    of the later, trace-only ones. The arguments name files relative to
+    `work`, where the processes run."""
+    manifests, scans, traced = {}, {}, []
+    for index, (path, offset, text) in enumerate(files, 1):
+        data = text.encode("utf-8")
         if path in manifest_paths:
-            data = text.encode("utf-8")
             (work / f"manifest{index}.toml").write_bytes(data)
-            traced.append((index, path, len(data)))
-    groups = manifest_groups(size for _, _, size in traced)
-    arguments = [[name for position in group
-                  for name in (f"manifest{traced[position][0]}.toml", f"manifest{traced[position][0]}.jsonl")]
-                 for group in groups]
-    names = [f"manifesttrace{traced[group[0]][0]}" for group in groups[1:]]
-    return {path: work / f"manifest{index}.jsonl" for index, path, _ in traced}, arguments, names
+            manifests[path] = work / f"manifest{index}.jsonl"
+            traced.append((index, len(data), [f"manifest{index}.toml", f"manifest{index}.jsonl"]))
+        elif scan and not source_program.quiet(text):
+            (work / f"scan{index}.txt").write_bytes(data)
+            scans[path] = work / f"scan{index}.jsonl"
+            traced.append((index, len(data), ["scan", f"scan{index}.txt", str(offset), f"scan{index}.jsonl"]))
+    groups = trace_groups(size for _, size, _ in traced)
+    arguments = [[argument for position in group for argument in traced[position][2]] for group in groups]
+    names = [f"sourcetrace{traced[group[0]][0]}" for group in groups[1:]]
+    return manifests, scans, arguments, names
 
 
 def batch_source(modules, merged):
@@ -1262,8 +1267,8 @@ def verify(args, work, report):
     data = llvm["ir"].encode("utf-8")
     (work / "preview.ll").write_bytes(data)
     namespace = {"flow": "FlowCertificate", "finite": "FiniteCertificate"}.get(graph, "BoxedCertificate")
-    traces, trace_arguments, trace_names = manifest_traces(work, sources.files,
-                                                           manifest_paths if check_program else set())
+    traces, scan_traces, trace_arguments, trace_names = source_traces(
+        work, sources.files, manifest_paths if check_program else set(), check_program)
     model = json.loads(phase("capture", [*lean, "--run", CAPTURE, "capture", proof_input, args.target_triple,
                                          args.data_layout, graph, *trace_arguments[0]]),
                        object_pairs_hook=fast.unique_fields)
@@ -1303,7 +1308,8 @@ def verify(args, work, report):
         required_roots.remove("VastitasOracle.FiniteCertificate.printedLines")
         required_roots.extend(["VastitasProof.typed", "VastitasProof.evaluated", "VastitasProof.printed"])
     if check_program:
-        for name, body in source_program.program_modules(sources.files, module, traces, package_paths, source_texts):
+        for name, body in source_program.program_modules(sources.files, module, traces, scan_traces,
+                                                            package_paths, source_texts):
             batches.push(name, body)
         module = "SourceProgram"
         goal = "VastitasProof.sourceObligation"

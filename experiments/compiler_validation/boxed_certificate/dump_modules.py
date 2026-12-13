@@ -80,8 +80,8 @@ def dump(args, work):
             source_texts.setdefault(text, len(source_texts))
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
-    traces, trace_arguments, _ = verify.manifest_traces(
-        work, sources.files, manifest_paths if args.require_source_program else set())
+    traces, scan_traces, trace_arguments, _ = verify.source_traces(
+        work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program)
     capture = subprocess.run([*lean, "--run", verify.CAPTURE, "capture", proof_input, args.target_triple,
                               args.data_layout, graph, *trace_arguments[0]], cwd=work, env=env,
                              capture_output=True, timeout=args.timeout)
@@ -89,7 +89,7 @@ def dump(args, work):
     for arguments in trace_arguments[1:]:
         result = subprocess.run([*lean, "--run", verify.CAPTURE, "trace", *arguments], cwd=work, env=env,
                                 capture_output=True, timeout=args.timeout)
-        require(result.returncode == 0, "manifest trace failed: " + result.stderr.decode(errors="replace")[:1200])
+        require(result.returncode == 0, "source trace failed: " + result.stderr.decode(errors="replace")[:1200])
     model_text = capture.stdout.decode("utf-8")
     model = json.loads(model_text, object_pairs_hook=fast.unique_fields)
     require(model["kind"] == graph and model["ir"].encode("utf-8") == data, "captured model and public LLVM bytes differ")
@@ -104,13 +104,15 @@ def dump(args, work):
         module, proof = "FinitePrinting", verify.FINITE_PROOF
     source_proof = {}
     if args.require_source_program:
-        # The source-program phase of verify(): one cursor trace per manifest,
-        # in file order.
-        recorded = [[physical_name(path), trace.read_bytes().decode("utf-8")] for path, trace in traces.items()]
+        # The source-program phase of verify(): one cursor trace per manifest
+        # and one segment trace per scanned text, in file order.
+        def recorded(traced):
+            return [[physical_name(path), trace.read_bytes().decode("utf-8")] for path, trace in traced.items()]
         source_proof = {
-            "manifest_traces": recorded,
+            "manifest_traces": recorded(traces),
+            "scan_traces": recorded(scan_traces),
             "program_modules": [[name, text] for name, text in source_program.program_modules(
-                sources.files, module, traces, package_paths, source_texts)],
+                sources.files, module, traces, scan_traces, package_paths, source_texts)],
         }
         module, goal, proof = "SourceProgram", "VastitasProof.sourceObligation", "⟨publicSource, " + proof + "⟩"
     goal = goal.rsplit(".", 1)[1]

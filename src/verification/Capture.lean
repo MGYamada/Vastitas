@@ -2,9 +2,10 @@ import VastitasOracle.BoxedCertificate
 import VastitasOracle.FlowCertificate
 import VastitasOracle.FiniteCertificate
 import VastitasKernel.ManifestMetadata
+import VastitasKernel.AssemblyText
 
 /-! Capture the checked program of a proof input, and trace package
-manifests, in one Lean process. -/
+manifests and scanned source texts, in one Lean process. -/
 
 section ManifestTrace
 open VastitasKernel.ManifestMetadata
@@ -91,6 +92,54 @@ private def traceManifest (file trace : String) : IO Unit := do
     throw (IO.userError "manifest cursor budget exhausted")
 
 end ManifestTrace
+
+section ScanTrace
+open Lean VastitasKernel.SourceText VastitasKernel.AssemblyText
+
+/-- A scan segment ends at the first step boundary at least this many bytes
+past the previous one. -/
+private def segmentBytes : Nat := 1024
+
+private def placeName : Place → String
+  | .declaration => "declaration" | .afterPub => "afterPub" | .modKeyword => "modKeyword"
+  | .modName => "modName" | .other => "other"
+
+private def boundary (steps : Nat) (s : ScanState) : Json :=
+  let scope := s.scope
+  Json.mkObj [("steps", toJson steps), ("pos", toJson s.cursor.pos.byteIdx), ("line", toJson s.cursor.line),
+    ("column", toJson s.cursor.column),
+    ("scope", Json.arr #[toJson scope.modules, toJson scope.braces, toJson scope.parens, toJson scope.brackets,
+      toJson (placeName scope.place), toJson scope.editDepth, toJson scope.events]),
+    ("path", toJson s.reversedPath), ("external", toJson s.external)]
+
+/-- Write the untrusted segment boundaries of the empty-request scan of the
+source text `file`, at layout offset `offset`, to `trace`, one JSON line
+each: the steps of each segment and the state after it without its request,
+then the steps of the last segment. The certificate checks every segment in
+the kernel with the public reader. -/
+private def traceScan (file : String) (offset : Nat) (trace : String) : IO Unit := do
+  let text ← IO.FS.readFile file
+  let f : File := .ofText text offset
+  IO.FS.withFile trace .write fun out => do
+    let mut state : ScanState := ⟨{}, {}, [], #[], {}⟩
+    let mut steps := 0
+    let mut mark := 0
+    for _ in [:text.utf8ByteSize + 1] do
+      match scanStep f "" state with
+      | .error e => throw (IO.userError s!"scan of a source text failed: {e}")
+      | .ok (.inr _) =>
+        out.putStrLn (Json.mkObj [("steps", toJson (steps + 1)), ("done", toJson true)]).compress
+        return
+      | .ok (.inl next) =>
+        steps := steps + 1
+        state := next
+        if next.cursor.pos.byteIdx ≥ mark + segmentBytes then
+          out.putStrLn (boundary steps next).compress
+          steps := 0
+          mark := next.cursor.pos.byteIdx
+    throw (IO.userError "source scan budget exhausted")
+
+end ScanTrace
 
 open Lean VastitasKernel VastitasKernel.LLVM
 open VastitasOracle.BoxedCertificate
@@ -195,15 +244,20 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   IO.println (Json.mkObj [("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
     ("value",toJson (toString value)), ("functions",toJson functions)]).compress
 
-/-- Trace each manifest of `manifest trace` pairs into its trace file. -/
+/-- Trace each manifest of `manifest trace` pairs, and each source text of
+`scan text offset trace` quadruples, into its trace file. -/
 private def traceAll : List String → IO Unit
+  | "scan" :: file :: offset :: trace :: rest => do
+    let some offset := offset.toNat? | throw (IO.userError "expected a scan offset")
+    traceScan file offset trace
+    traceAll rest
   | file :: trace :: rest => do traceManifest file trace; traceAll rest
   | [] => pure ()
   | [_] => throw (IO.userError "expected manifest and trace pairs")
 
-/-- `capture PROOF-INPUT TRIPLE LAYOUT KIND [MANIFEST TRACE]...` prints the
-captured program, then traces the manifests; `trace [MANIFEST TRACE]...` only
-traces them. -/
+/-- `capture PROOF-INPUT TRIPLE LAYOUT KIND [MANIFEST TRACE | scan TEXT OFFSET TRACE]...`
+prints the captured program, then traces the manifests and scanned texts;
+`trace [MANIFEST TRACE | scan TEXT OFFSET TRACE]...` only traces them. -/
 def main : List String → IO Unit
   | "capture" :: file :: triple :: layout :: kind :: manifests => do
     captureModel file triple layout kind

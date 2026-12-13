@@ -1,5 +1,6 @@
 import VastitasKernel.ResourceProtocol
 import VastitasOracle.ManifestIndex
+import VastitasOracle.ScanSegments
 
 set_option autoImplicit false
 
@@ -94,16 +95,18 @@ theorem manifestCanSkip {p : ResourceSource.Program} {pkg : ResourceSource.Packa
   simp only [namedManifests, disk, Bool.false_eq_true, ↓reduceIte, Std.TreeSet.contains_ofList]
   exact List.contains_iff_mem.mpr (List.mem_map.mpr ⟨pkg, List.mem_of_getElem? row, rfl⟩)
 
-/-- A file with a trigger: the kernel runs the scan through a reader over
-certified pieces of its text, such as `ManifestCursor.Piece.reader`. -/
-theorem scannedCanSkip {p : ResourceSource.Program} {path : ByteArray} {offset : Nat} {text : String}
-    {input : ManifestMetadata.Reader} (reader : ManifestMetadata.Reader.ofString text = input)
-    (scanned : (AssemblyText.checkExactHeadersIn ⟨input, offset⟩ "" [] {}).toBool = true) :
+/-- A file with a trigger whose scan the kernel checks in segments: `ends`
+chains the checked segments from the initial state, and the fuel of the public
+scan covers their steps. -/
+theorem segmentedCanSkip {p : ResourceSource.Program} {path : ByteArray} {offset : Nat} {text : String}
+    {input : ManifestMetadata.Reader} {n : Nat} (reader : ManifestMetadata.Reader.ofString text = input)
+    (ends : ScanSegments.Ends ⟨input, offset⟩ n .initial) (bound : n ≤ input.utf8ByteSize + 1) :
     CanSkip p ⟨path, offset, text⟩ := by
   refine Or.inr (Or.inr ?_)
-  unfold AssemblyText.checkExactHeaders SourceText.File.ofText
+  unfold AssemblyText.checkExactHeaders SourceText.File.ofText AssemblyText.checkExactHeadersIn
   rw [reader]
-  exact scanned
+  obtain ⟨r, ended⟩ := ends _ bound
+  exact (congrArg Except.toBool ended).trans rfl
 
 private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSources.File) (i : Nat)
     (quiet : ∀ f ∈ fs, CanSkip p f) :

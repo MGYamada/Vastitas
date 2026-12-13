@@ -100,11 +100,11 @@ private def command (f : File) (depth remaining : Nat) (head : Token) : Except S
     return (.transfer target (through head delim), delim.after, depth)
   | _ => throw "unknown edit command"
 
-private inductive Place where
+inductive Place where
   | declaration | afterPub | modKeyword | modName | other
-  deriving BEq, Inhabited
+  deriving BEq, Inhabited, DecidableEq
 
-private structure Scope where
+structure Scope where
   modules : Nat := 0
   braces : Nat := 0
   parens : Nat := 0
@@ -112,13 +112,13 @@ private structure Scope where
   place : Place := .declaration
   editDepth : Nat := 0
   events : Nat := 0
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
-private def Scope.between (s : Scope) : Bool := s.braces == 0 && s.parens == 0 && s.brackets == 0
+def Scope.between (s : Scope) : Bool := s.braces == 0 && s.parens == 0 && s.brackets == 0
 
 /-- Recognize inline module scopes at declaration boundaries. A word named
 `assemble` in an import, function signature or expression is contextual. -/
-private def ordinary (s : Scope) (k : Kind) : Except String Scope := do
+def ordinary (s : Scope) (k : Kind) : Except String Scope := do
   let other := {s with place := Place.other}
   match k with
   | .word "pub" => return {s with place := if s.place == .declaration then .afterPub else .other}
@@ -586,7 +586,7 @@ private def realizationForm (f : File) (head : Token) : Except String Bool := do
 /-- Compare each realization at its physical statement index. Other resource
 statements contribute to the index, including compound contractions. Pure
 value blocks contain their own language and are skipped as balanced groups. -/
-private def resourceBlock (f : File) (owner : ResourceOwner) : Nat → Cursor → List ResourceBranch → Nat →
+def resourceBlock (f : File) (owner : ResourceOwner) : Nat → Cursor → List ResourceBranch → Nat →
     SourceChecks → Except String (Token × Nat × SourceChecks)
   | 0, _, _, _, _ => .error "resource scan exceeded its file extent"
   | fuel + 1, c, branches, index, checks => do
@@ -734,126 +734,150 @@ def indexedEnd (f : File) (indexed : Token) : Except String Token := do
     untilSymbol f '}' opening.after
   | _ => untilSymbol f ';' kind.after
 
+/-- The state of the exact-declaration scan between two steps: the cursor,
+the lexical scope, the module path in reverse, the external modules in source
+order and the request. -/
+structure ScanState where
+  cursor : Cursor
+  scope : Scope
+  reversedPath : List String
+  external : Array (List String)
+  checks : SourceChecks
+
+/-- One step of the scan: the state after the next token, item or resource
+function, or the external modules and the request at the end of the file. A
+declaration inside a function body cannot change the module path. -/
+def scanStep (f : File) (pkg : String) (s : ScanState) :
+    Except String (ScanState ⊕ (Array (List String) × SourceChecks)) := do
+  let ⟨c, scope, reversedPath, external, checks⟩ := s
+  let t ← f.next c
+  if let .eof := t.kind then
+    unless scope.between && scope.modules == 0 do throw "unclosed source delimiter"
+    return .inr (external, checks)
+  let atDeclaration := scope.place == .declaration || scope.place == .afterPub
+  let checks ← if atDeclaration && checks.edits.isSome && checks.unexpectedItem.isNone then do
+    if ← itemStart f scope checks.flat t then pure checks else pure {checks with unexpectedItem := some t.span}
+  else pure checks
+  if atDeclaration then
+    if let .word "mod" := t.kind then
+      let name ← f.next t.after
+      let .word child := name.kind | throw "expected module name"
+      let delimiter ← f.next name.after
+      let path := child :: reversedPath
+      let checks := if checks.edits.isSome then
+        let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span .namespaceModule
+        {checks with finiteSites := checks.finiteSites.insert t.span.start site}
+      else checks
+      match delimiter.kind with
+      | .symbol ';' =>
+        return .inl ⟨delimiter.after,
+          {scope with place := .declaration}, reversedPath, (external.push path.reverse), checks⟩
+      | .symbol '{' =>
+        return .inl ⟨delimiter.after,
+          {scope with place := .declaration, modules := scope.modules + 1}, path, external, checks⟩
+      | _ => throw "expected module body or semicolon"
+    if let some edits := checks.edits then
+      if let .word keyword := t.kind then
+        if keyword == "use" then
+          let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span .namespaceImport
+          return .inl ⟨t.after,
+            (← ordinary scope t.kind), reversedPath, external,
+            {checks with finiteSites := checks.finiteSites.insert t.span.start site}⟩
+        if keyword == "indexed" then
+          let kind ← indexedSite f t
+          let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span kind
+          let checks := {checks with finiteSites := checks.finiteSites.insert t.span.start site}
+          let last ← indexedEnd f t
+          return .inl ⟨last.after, {scope with place := .declaration}, reversedPath, external, checks⟩
+        if keyword == "assembly" then throw "retired assembly declaration"
+        if keyword == "assemble" && (!checks.allowAssembly || scope.modules != 0 || scope.place == .afterPub) then
+          throw "assemble is allowed only in the entry module of the root package"
+        if keyword == "generic" || keyword == "method" ||
+            (keyword == "abstract" && ((← f.next t.after).kind matches .word "method")) then
+          throw "edition 2026 requires fn for a function family, method or contract"
+        if keyword == "abstract" || keyword == "subtype" then
+          if checks.flat && scope.place == .afterPub then throw "flat declarations have implicit visibility"
+          let visible := scope.place == .afterPub || (checks.flat && keyword == "abstract")
+          let site := FiniteSite.mk pkg reversedPath.reverse visible checks.fileIndex c t.span .hierarchy
+          return .inl ⟨t.after,
+            (← ordinary scope t.kind), reversedPath, external,
+            {checks with finiteSites := checks.finiteSites.insert t.span.start site}⟩
+        if keyword == "fn" then
+          if let some decl := edits.families[t.span.start]? then
+            let (after, checks) ← checkFamily f c t pkg reversedPath.reverse (scope.place == .afterPub) checks decl
+            let edits := {edits with families := edits.families.erase t.span.start}
+            return .inl ⟨after,
+              {scope with place := .declaration}, reversedPath, external, {checks with edits := some edits}⟩
+          let (target, next) ← path f t.after
+          let key := (pkg, reversedPath.reverse, target)
+          if target.length > 1 || edits.targets.contains key then
+            throw "physical function family declaration missing from request"
+          let finite := next.kind matches .symbol '<'
+          if checks.flat && scope.place == .afterPub then
+            throw "flat functions have implicit public visibility"
+          if checks.singletonNames[key]?.any (fun previous => !finite || !previous) then
+            throw "physical function overloads missing from request"
+          let opening ← singletonOpening f finite (f.remaining t.after) next
+          let close ← untilSymbol f '}' opening.after
+          let checks := {checks with singletonNames := checks.singletonNames.insert key finite}
+          let site := FiniteSite.mk pkg reversedPath.reverse (checks.flat || scope.place == .afterPub)
+            checks.fileIndex c t.span (if finite then .finiteFunction else .singleton)
+          let checks := {checks with finiteSites := checks.finiteSites.insert t.span.start site}
+          return .inl ⟨close.after, {scope with place := .declaration}, reversedPath, external, checks⟩
+        if ["grant", "delegation", "transfer", "contribution"].contains keyword then
+          let some h := edits.headers[t.span.start]? | throw "physical edit declaration missing from the request"
+          unless h.packageSource == pkg && h.modulePath == reversedPath.reverse &&
+              h.isPublic == (scope.place == .afterPub) do
+            throw "edit declaration package, module or visibility differs from the source"
+          let headerEnd ← expectSyntax f c h.lexemes
+          let (after, checks) ← match h.contribution with
+            | none => pure (headerEnd, checks)
+            | some (name, methods) => do
+              let (after, checks) ← methods.foldlM (checkEditMethod f pkg h.modulePath (some name)) (headerEnd, checks)
+              pure (← expectExact f after (.punctuation '}'), checks)
+          unless sameSpan f t after h.span do throw "edit declaration span differs from the source"
+          return .inl ⟨after,
+            {scope with place := .declaration}, reversedPath, external,
+            {checks with edits := some {edits with headers := edits.headers.erase t.span.start}}⟩
+    else if let .word "indexed" := t.kind then
+      if ← isExactHeader f t then
+        let some h := checks.headers.get? t.span.start | throw "physical exact declaration missing from the request"
+        unless h.packageSource == pkg && h.modulePath == reversedPath.reverse do
+          throw "exact declaration belongs to another physical package or module"
+        unless h.isPublic == (scope.place == .afterPub) do throw "exact declaration visibility differs from the source"
+        let mut after := t.after
+        for lexeme in h.lexemes do after ← expectExact f after lexeme
+        let semi ← f.next after
+        requireSymbol semi ';'
+        unless through t semi == h.span do throw "exact declaration span differs from the source"
+        return .inl ⟨semi.after,
+          {scope with place := .declaration}, reversedPath, external,
+          {checks with headers := checks.headers.erase t.span.start}⟩
+    if t.kind matches .word "resource" then
+      let fnToken ← expectIdentifier f t.after "fn"
+      let name ← f.next fnToken.after
+      let .word fnName := name.kind | throw "expected resource function name"
+      let owner := ResourceOwner.mk pkg reversedPath.reverse fnName t.span.start (scope.place == .afterPub)
+      let start ← untilSymbol f '{' name.after
+      let (close, _, checks) ← resourceBlock f owner (f.remaining start.after) start.after [] 0 checks
+      let checks := if checks.edits.isSome then
+        let site := ResourceStatementSite.mk owner [] 0 checks.fileIndex c (through t close) (some (start.span.end, close)) none
+        {checks with values := checks.values.insert t.span.start site}
+      else checks
+      return .inl ⟨close.after, {scope with place := .declaration}, reversedPath, external, checks⟩
+  let next ← ordinary scope t.kind
+  let path := if next.modules < scope.modules then reversedPath.drop 1 else reversedPath
+  return .inl ⟨t.after, next, path, external, checks⟩
+
 /-- Scan a file in its lexical module, collecting external modules in source
-order. A declaration inside a function body cannot change the module path. -/
-private def scanExact (f : File) (pkg : String) : Nat → Cursor → Scope → List String →
-    Array (List String) → SourceChecks → Except String (Array (List String) × SourceChecks)
-  | 0, _, _, _, _, _ => .error "exact declaration scan exceeded its file extent"
-  | fuel + 1, c, scope, reversedPath, external, checks => do
-    let t ← f.next c
-    if let .eof := t.kind then
-      unless scope.between && scope.modules == 0 do throw "unclosed source delimiter"
-      return (external, checks)
-    let atDeclaration := scope.place == .declaration || scope.place == .afterPub
-    let checks ← if atDeclaration && checks.edits.isSome && checks.unexpectedItem.isNone then do
-      if ← itemStart f scope checks.flat t then pure checks else pure {checks with unexpectedItem := some t.span}
-    else pure checks
-    if atDeclaration then
-      if let .word "mod" := t.kind then
-        let name ← f.next t.after
-        let .word child := name.kind | throw "expected module name"
-        let delimiter ← f.next name.after
-        let path := child :: reversedPath
-        let checks := if checks.edits.isSome then
-          let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span .namespaceModule
-          {checks with finiteSites := checks.finiteSites.insert t.span.start site}
-        else checks
-        match delimiter.kind with
-        | .symbol ';' =>
-          return ← scanExact f pkg fuel delimiter.after {scope with place := .declaration}
-            reversedPath (external.push path.reverse) checks
-        | .symbol '{' =>
-          return ← scanExact f pkg fuel delimiter.after {scope with place := .declaration, modules := scope.modules + 1}
-            path external checks
-        | _ => throw "expected module body or semicolon"
-      if let some edits := checks.edits then
-        if let .word keyword := t.kind then
-          if keyword == "use" then
-            let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span .namespaceImport
-            return ← scanExact f pkg fuel t.after (← ordinary scope t.kind) reversedPath external
-              {checks with finiteSites := checks.finiteSites.insert t.span.start site}
-          if keyword == "indexed" then
-            let kind ← indexedSite f t
-            let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span kind
-            let checks := {checks with finiteSites := checks.finiteSites.insert t.span.start site}
-            let last ← indexedEnd f t
-            return ← scanExact f pkg fuel last.after {scope with place := .declaration} reversedPath external checks
-          if keyword == "assembly" then throw "retired assembly declaration"
-          if keyword == "assemble" && (!checks.allowAssembly || scope.modules != 0 || scope.place == .afterPub) then
-            throw "assemble is allowed only in the entry module of the root package"
-          if keyword == "generic" || keyword == "method" ||
-              (keyword == "abstract" && ((← f.next t.after).kind matches .word "method")) then
-            throw "edition 2026 requires fn for a function family, method or contract"
-          if keyword == "abstract" || keyword == "subtype" then
-            if checks.flat && scope.place == .afterPub then throw "flat declarations have implicit visibility"
-            let visible := scope.place == .afterPub || (checks.flat && keyword == "abstract")
-            let site := FiniteSite.mk pkg reversedPath.reverse visible checks.fileIndex c t.span .hierarchy
-            return ← scanExact f pkg fuel t.after (← ordinary scope t.kind) reversedPath external
-              {checks with finiteSites := checks.finiteSites.insert t.span.start site}
-          if keyword == "fn" then
-            if let some decl := edits.families[t.span.start]? then
-              let (after, checks) ← checkFamily f c t pkg reversedPath.reverse (scope.place == .afterPub) checks decl
-              let edits := {edits with families := edits.families.erase t.span.start}
-              return ← scanExact f pkg fuel after {scope with place := .declaration} reversedPath external
-                {checks with edits := some edits}
-            let (target, next) ← path f t.after
-            let key := (pkg, reversedPath.reverse, target)
-            if target.length > 1 || edits.targets.contains key then
-              throw "physical function family declaration missing from request"
-            let finite := next.kind matches .symbol '<'
-            if checks.flat && scope.place == .afterPub then
-              throw "flat functions have implicit public visibility"
-            if checks.singletonNames[key]?.any (fun previous => !finite || !previous) then
-              throw "physical function overloads missing from request"
-            let opening ← singletonOpening f finite (f.remaining t.after) next
-            let close ← untilSymbol f '}' opening.after
-            let checks := {checks with singletonNames := checks.singletonNames.insert key finite}
-            let site := FiniteSite.mk pkg reversedPath.reverse (checks.flat || scope.place == .afterPub)
-              checks.fileIndex c t.span (if finite then .finiteFunction else .singleton)
-            let checks := {checks with finiteSites := checks.finiteSites.insert t.span.start site}
-            return ← scanExact f pkg fuel close.after {scope with place := .declaration} reversedPath external checks
-          if ["grant", "delegation", "transfer", "contribution"].contains keyword then
-            let some h := edits.headers[t.span.start]? | throw "physical edit declaration missing from the request"
-            unless h.packageSource == pkg && h.modulePath == reversedPath.reverse &&
-                h.isPublic == (scope.place == .afterPub) do
-              throw "edit declaration package, module or visibility differs from the source"
-            let headerEnd ← expectSyntax f c h.lexemes
-            let (after, checks) ← match h.contribution with
-              | none => pure (headerEnd, checks)
-              | some (name, methods) => do
-                let (after, checks) ← methods.foldlM (checkEditMethod f pkg h.modulePath (some name)) (headerEnd, checks)
-                pure (← expectExact f after (.punctuation '}'), checks)
-            unless sameSpan f t after h.span do throw "edit declaration span differs from the source"
-            return ← scanExact f pkg fuel after {scope with place := .declaration} reversedPath external
-              {checks with edits := some {edits with headers := edits.headers.erase t.span.start}}
-      else if let .word "indexed" := t.kind then
-        if ← isExactHeader f t then
-          let some h := checks.headers.get? t.span.start | throw "physical exact declaration missing from the request"
-          unless h.packageSource == pkg && h.modulePath == reversedPath.reverse do
-            throw "exact declaration belongs to another physical package or module"
-          unless h.isPublic == (scope.place == .afterPub) do throw "exact declaration visibility differs from the source"
-          let mut after := t.after
-          for lexeme in h.lexemes do after ← expectExact f after lexeme
-          let semi ← f.next after
-          requireSymbol semi ';'
-          unless through t semi == h.span do throw "exact declaration span differs from the source"
-          return ← scanExact f pkg fuel semi.after {scope with place := .declaration}
-            reversedPath external {checks with headers := checks.headers.erase t.span.start}
-      if t.kind matches .word "resource" then
-        let fnToken ← expectIdentifier f t.after "fn"
-        let name ← f.next fnToken.after
-        let .word fnName := name.kind | throw "expected resource function name"
-        let owner := ResourceOwner.mk pkg reversedPath.reverse fnName t.span.start (scope.place == .afterPub)
-        let start ← untilSymbol f '{' name.after
-        let (close, _, checks) ← resourceBlock f owner (f.remaining start.after) start.after [] 0 checks
-        let checks := if checks.edits.isSome then
-          let site := ResourceStatementSite.mk owner [] 0 checks.fileIndex c (through t close) (some (start.span.end, close)) none
-          {checks with values := checks.values.insert t.span.start site}
-        else checks
-        return ← scanExact f pkg fuel close.after {scope with place := .declaration} reversedPath external checks
-    let next ← ordinary scope t.kind
-    let path := if next.modules < scope.modules then reversedPath.drop 1 else reversedPath
-    scanExact f pkg fuel t.after next path external checks
+order. Each step consumes one unit of the byte-derived budget `fuel`. -/
+def scanExact (f : File) (pkg : String) : Nat → ScanState →
+    Except String (Array (List String) × SourceChecks)
+  | 0, _ => .error "exact declaration scan exceeded its file extent"
+  | fuel + 1, s => do
+    match ← scanStep f pkg s with
+    | .inl next => scanExact f pkg fuel next
+    | .inr done => return done
 
 def mayHaveExactHeaders (text : String) : Bool :=
   text.contains "resource" ||
@@ -863,7 +887,7 @@ def mayHaveExactHeaders (text : String) : Bool :=
 equal to `Reader.ofString` of the text. -/
 def checkExactHeadersIn (f : File) (pkg : String) (path : List String)
     (checks : SourceChecks) : Except String (Array (List String) × SourceChecks) :=
-  scanExact f pkg (f.input.utf8ByteSize + 1) {} {} path.reverse #[] checks
+  scanExact f pkg (f.input.utf8ByteSize + 1) ⟨{}, {}, path.reverse, #[], checks⟩
 
 def checkExactHeaders (text : String) (base : Nat) (pkg : String) (path : List String)
     (checks : SourceChecks) : Except String (Array (List String) × SourceChecks) :=

@@ -807,6 +807,48 @@ end VastitasProof
     library.write_text("// indexed\n//" + "x" * (limit - 12))
     check("library-beyond-scan-limit", "official", rejection=f"scans at most {limit} bytes")
     args.lib = []
+    check_scan_segment_controls(work, args)
+
+
+def check_scan_segment_controls(work, args):
+    """The capture's segment trace of a scanned text chains to the public scan,
+    and Lean rejects a forged boundary, an extra step, a skipped boundary and
+    an early end."""
+    text = "// indexed\n" + "".join(f"fn f{i}(x: Int) -> Int {{ x }}\n" for i in range(120))
+    (work / "segments.txt").write_text(text)
+    prefix = fast.pinned_lean()
+    lean, env = verify.lean_command(prefix, args.memory), verify.environment(work, prefix)
+    traced = run_proof_worker([*lean, "--run", str(verify.CAPTURE), "trace", "scan", "segments.txt", "0",
+                               "segments.jsonl"], cwd=work, env=env, timeout=args.timeout, capture_output=True,
+                              text=True)
+    require(traced.returncode == 0, "segment trace failed: " + traced.stderr[:1200])
+    counts = [json.loads(line)["steps"] for line in (work / "segments.jsonl").read_text().splitlines()]
+    require(len(counts) >= 3, "the segment control needs three segments")
+    binding, reader = verify.source_program.scanned_reader(text)
+    lines = ["import VastitasOracle.CertificatePublicSource", "import VastitasOracle.ManifestCursor",
+             "set_option maxRecDepth 65536",
+             "open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor "
+             "VastitasOracle.CertificatePublicSource VastitasOracle.ScanSegments",
+             f"abbrev physical : String := {binding}", *reader, "abbrev file : SourceText.File := ⟨input, 0⟩",
+             *verify.source_program.scan_segments(work / "segments.jsonl", len(text.encode())),
+             "theorem skip {p : ResourceSource.Program} {path : ByteArray} : CanSkip p ⟨path, 0, physical⟩ :=",
+             "  segmentedCanSkip reader ends0 (by decide +kernel)"]
+    last = len(counts) - 1
+    forged = [
+        f"theorem braces : reaches file {counts[0]} boundary0.state "
+        "{ boundary1 with scope := { boundary1.scope with braces := 1 } } = true := by decide +kernel",
+        f"theorem line : reaches file {counts[0]} boundary0.state "
+        "{ boundary1 with cursor := { boundary1.cursor with line := boundary1.cursor.line + 1 } } = true := "
+        "by decide +kernel",
+        f"theorem extra : reaches file {counts[0] + 1} boundary0.state boundary1 = true := by decide +kernel",
+        f"theorem skipped : reaches file {counts[0]} boundary0.state boundary2 = true := by decide +kernel",
+        f"theorem early : finishes file {counts[last] - 1} boundary{last}.state = true := by decide +kernel",
+    ]
+    first = len(lines) + 1
+    diagnostics = reject_lean_control(work, args, "ScanSegments.lean", "\n".join([*lines, *forged, ""]),
+                                      "forged scan boundary, step count and end",
+                                      *(f"ScanSegments.lean:{first + i}:" for i in range(len(forged))))
+    require(diagnostics.count(": error:") == len(forged), "a scan segment control failed")
 
 
 def check_manifest_source_controls(work, args, check, source, program, retained):

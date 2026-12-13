@@ -43,10 +43,11 @@ module name, so batching changes the certificate bytes but not the theorem.
 By default the reference elaborates each module in its own worker.
 
 [Capture](../../../src/verification/Capture.lean) also traces the package
-manifests for the source proof. Both the driver and the reference trace up to
-1,024 manifests of up to 1 MiB in all in the capture process, and further
-manifests in processes with the same limits. A larger manifest is traced
-alone. The commands name the manifests relative to the proof directory, so
+manifests, and the scan segments of each other source text with a scan
+trigger, for the source proof. Both the driver and the reference trace up to
+1,024 of these inputs of up to 1 MiB in all in the capture process, and
+further inputs in processes with the same limits. A larger input is traced
+alone. The commands name the inputs relative to the proof directory, so
 their length stays bounded. A trace does not depend on its process, so the
 certificate is the same.
 
@@ -525,9 +526,8 @@ takes 12.0 seconds and nanoda takes 7.5 seconds on macOS arm64.
 
 A source text that contains a scan trigger cannot use the checked joins. The
 kernel instead runs the exact-declaration scan of a request without exact
-declarations or realizations on the text. Each text has its own `Scan` module,
-and one `decide +kernel` proof covers the whole text. The scan reads the text
-through a slot tree reader. A slot numeral holds 21 bits for each byte
+declarations or realizations on the text. Each text has its own `Scan` module.
+The scan reads the text through a slot tree reader. A slot numeral holds 21 bits for each byte
 position: one plus the code point of the character that starts there, and 0
 inside a character. Each leaf literal of the text's binding spells its own
 character list, and the spellings join along the binding's tree, so no
@@ -545,34 +545,57 @@ The statement of each scan holds for any path at the text's offset, so the
 row proof only checks that the physical text equals the binding and never
 looks a row up by its index.
 
+The kernel checks the scan in segments
+([#1038](https://github.com/MGYamada/Vastitas/issues/1038)). The kernel's scan
+is a step function over an explicit state: cursor, scope, module path,
+external modules and request. The request of this scan has no edit
+declarations, exact headers or realizations, so no step changes it
+(`ScanSegments.scanStep_quiet`). The capture runs the same scan and ends a
+segment at the first step that leaves the cursor at least 1,024 bytes past
+the previous boundary. Its trace records the steps of each segment and the
+state after it without the request. For each segment, one `decide +kernel`
+evaluates `reaches`, which runs that many steps from the previous boundary
+and compares the state it reaches with the next boundary. The last segment
+evaluates `finishes`, which requires the scan to end without an error.
+`Ends.step` chains the segments from the last one, and `segmentedCanSkip`
+proves the text's `CanSkip` when the steps of all segments are at most the
+fuel of the public scan. The trace only proposes states: Lean rejects a
+forged boundary, an extra step, a skipped boundary and an early end. The
+kernel holds the states of one segment at a time, so the memory of a scan no
+longer grows with its text.
+
 The previous reader looked characters up through the certified pieces of a
 manifest, about 3 milliseconds for each peek. Its scan of a 1,105-byte
 standard library module took 2.4 seconds in Lean's kernel, and the slot
-reader's takes 0.3 seconds. Each scan is measured below as one module
-elaborated alone, then exported and replayed. The replay times are those above
-a baseline of the same imports without the scan, which takes 2.8 seconds in
-nanoda and 3.8 seconds in `leanchecker`. At the 8,192-byte limit, standard
-library modules repeated to that size elaborate in 4.5 seconds with 1.7 GiB
-of peak RSS. Their scan adds 4.5 seconds to nanoda and 2.8 seconds to
-`leanchecker`. The most expensive measured text repeats a one-letter word
-about 4,090 times. It elaborates in 7.1 seconds with 2.6 GiB, and its scan adds 8.3
-seconds and 1.9 GiB in nanoda and 5.8 seconds and 1.8 GiB in `leanchecker`.
-At 1, 2 and 4 KiB of the same text, the scan adds 1.2, 1.8 and 3.1 seconds to
-nanoda. The verifier still rejects a text with a trigger of more than 8,192
-bytes before any proof
+reader's takes 0.3 seconds. Each scan below is measured on macOS arm64 as one
+module elaborated alone, then exported and replayed. The export of a scan also
+holds the closure of the scanner, the reader and `segmentedCanSkip`. Replaying
+that closure alone takes about 3 seconds and 0.2 GiB in nanoda and 4 seconds
+and 0.14 GiB in `leanchecker`. A dense text of one-line functions elaborates in
+1.4, 2.0, 3.3 and 6.7 seconds at 1, 2, 4 and 8 KiB, with 1.03 to 1.22 GiB of
+peak RSS. Its replay takes 3.5, 3.5, 4.9 and 7.9 seconds in nanoda and 4.6,
+5.3, 6.6 and 8.9 seconds in `leanchecker`. The peak RSS of `leanchecker` stays
+between 0.25 and 0.33 GiB, but that of nanoda still grows with the scanned
+bytes: 0.37, 0.51, 0.73 and 1.16 GiB. One `decide +kernel` over the whole
+8 KiB text took about the same time, but elaboration needed 2.40 GiB, nanoda
+1.64 GiB and `leanchecker` 1.49 GiB. The most expensive measured text repeats
+a one-letter word 4,090 times. Its segments elaborate in 5.2 seconds with
+1.12 GiB and replay in 9.4 seconds with 1.32 GiB in nanoda and in 8.9 seconds
+with 0.35 GiB in `leanchecker`. The whole scan of that text needed 2.64, 1.82
+and 1.86 GiB. The verifier still rejects a text with a trigger of more than
+8,192 bytes before any proof
 ([#1038](https://github.com/MGYamada/Vastitas/issues/1038)).
 
 A package that depends on the standard library and returns 0 reads 23
 physical files: six manifests, its entry and 16 standard library modules.
 Ten of those modules contain a trigger, the largest 2,136 bytes, and the
-kernel scans each of them. The reference verifier's Fast run accepted an
-export of 16,807 declarations, and nanoda took 24.6 seconds and 1.7 GiB of
-peak RSS. The public `check --mode=fast` of a debug build sealed the same
-certificate in 113 seconds, of which nanoda took 24.0 seconds and 1.7 GiB.
-`check --mode=official` sealed it in 117 seconds, of which `leanchecker` took
-32.4 seconds and 1.3 GiB. The export took 100 MB and the sealed private files
-263 MB. Three changes reached these times
-([#1039](https://github.com/MGYamada/Vastitas/issues/1039)). While each
+kernel scans each of them in segments. The public `check --mode=fast` of a
+debug build sealed a certificate of 17,247 exported declarations in 106
+seconds, of which nanoda took 18.6 seconds and 1.65 GiB of peak RSS.
+`check --mode=official` sealed the same certificate in 115 seconds, of which
+`leanchecker` took 28.7 seconds and 1.33 GiB. Three changes of
+[#1039](https://github.com/MGYamada/Vastitas/issues/1039) brought the replays
+near these times. While each
 manifest module indexed the file array of its own row, nanoda compared that
 array with the full one for every manifest and took 88.5 seconds and 8.1 GiB.
 While `cbv` proved each row's and package's decoder equation, the export took

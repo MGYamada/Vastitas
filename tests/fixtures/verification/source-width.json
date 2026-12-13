@@ -239,6 +239,7 @@
    "0\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\",\"tables\":[[[\"package\"],\"header\"]]},\"stop\":9}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":10}\n{\"cursor\":{\"edition\":\"2026\",\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":24}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":25}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"name\":\"sibling3\",\"tableField\":\"package\"},\"stop\":40}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":41}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\",\"version\":\"0.1.0\"},\"stop\":56}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":57}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":true,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":73}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":true,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":74}\n{\"edition\":\"2026\",\"name\":\"sibling3\",\"stop\":74,\"version\":\"0.1.0\"}\n"
   ]
  ],
+ "scan_traces": [],
  "program_modules": [
   [
    "SourceText0",

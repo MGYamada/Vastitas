@@ -95,7 +95,8 @@ fn quiet_name(text: &str, index: usize) -> String {
 /// `(module name, Lean text)` to `emit` in the reference's order, ending with
 /// `SourceProgram`. `model_module` is the module of the stage proof,
 /// `manifest_traces` maps each package manifest path to the JSON-lines file of
-/// its `Capture.lean` trace, `package_paths` lists the package
+/// its `Capture.lean` trace, `scan_traces` maps the path of each other text
+/// with a scan trigger to its segment trace, `package_paths` lists the package
 /// manifests in package order, and `texts` is [`source_texts`] of the same
 /// inputs.
 ///
@@ -104,6 +105,7 @@ pub(super) fn program_modules<E: From<String>>(
     files: &[PhysicalFile],
     model_module: &str,
     manifest_traces: &BTreeMap<Vec<u8>, PathBuf>,
+    scan_traces: &BTreeMap<Vec<u8>, PathBuf>,
     package_paths: &[Vec<u8>],
     texts: &[String],
     emit: &mut dyn FnMut(String, String) -> Result<(), E>,
@@ -183,9 +185,21 @@ pub(super) fn program_modules<E: From<String>>(
         .filter(|(_, file)| !packages.contains_key(file.name.as_slice()) && !quiet(&file.text))
         .map(|(index, _)| index + 1)
         .collect();
+    let names: BTreeSet<&[u8]> = scanned
+        .iter()
+        .map(|&row| files[row - 1].name.as_slice())
+        .collect();
+    require(
+        scan_traces
+            .keys()
+            .map(Vec::as_slice)
+            .eq(names.iter().copied()),
+        "scan traces differ from the scanned texts",
+    )?;
     for &row in &scanned {
         let file = &files[row - 1];
-        scanned_file(&mut previous, row, file.offset, &file.text, emit)?;
+        let trace = &scan_traces[&file.name];
+        scanned_file(&mut previous, row, file.offset, &file.text, trace, emit)?;
     }
     if !scanned.is_empty() && files.len() == 1 {
         scan = "singleSkip (Scan1.skip (by with_unfolding_all rfl))".into();
@@ -685,8 +699,8 @@ fn sized_nodes<N: Clone, E>(
 }
 
 /// `scanned_file`: the kernel scans the source text of file `row` (from 1),
-/// which contains a trigger, through the slot tree reader of its characters.
-/// Emits `Scan{row}`, whose `skip` proves `CanSkip` for every file at
+/// which contains a trigger, in the segments that `trace` proposes, through
+/// the slot tree reader of its characters. Emits `Scan{row}`, whose `skip` proves `CanSkip` for every file at
 /// `offset` whose text the row proves equal to `physical`, so no module looks
 /// a row up by its index. Updates `previous`.
 fn scanned_file<E: From<String>>(
@@ -694,10 +708,15 @@ fn scanned_file<E: From<String>>(
     row: usize,
     offset: u64,
     text: &str,
+    trace: &Path,
     emit: &mut Emit<'_, E>,
 ) -> Result<(), E> {
     let scope = format!("Scan{row}");
-    let (binding, lines) = scanned_reader(text)?;
+    let (binding, mut lines) = scanned_reader(text)?;
+    lines.push(format!(
+        "abbrev file : SourceText.File := ⟨input, {offset}⟩"
+    ));
+    lines.extend(scan_segments(trace, text.len()).map_err(E::from)?);
     let lines = lines.join("\n");
     emit(
         scope.clone(),
@@ -712,18 +731,145 @@ set_option maxHeartbeats 8000000
 namespace VastitasProof.{scope}
 open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor \
 VastitasOracle.CertificatePublicSource
+open VastitasOracle.ScanSegments
 abbrev physical : String := {binding}
 {lines}
 theorem skip {{p : ResourceSource.Program}} {{path : ByteArray}} {{text : String}} (same : text = physical) :
     CanSkip p ⟨path, {offset}, text⟩ := by
   subst same
-  exact scannedCanSkip reader (by decide +kernel)
+  exact segmentedCanSkip reader ends0 (by decide +kernel)
 end VastitasProof.{scope}
 "
         ),
     )?;
     *previous = scope;
     Ok(())
+}
+
+/// The places of the exact-declaration scan (`AssemblyText.Place`).
+const SCAN_PLACES: [&str; 5] = ["declaration", "afterPub", "modKeyword", "modName", "other"];
+/// The fields of a scan boundary in a trace.
+const SCAN_FIELDS: [&str; 7] = [
+    "column", "external", "line", "path", "pos", "scope", "steps",
+];
+
+/// `scan_strings`: a trace list of names as a Lean `List String`.
+fn scan_strings(value: &Json, size: usize) -> Result<String, String> {
+    let names = value
+        .as_array()
+        .filter(|names| names.len() <= size)
+        .ok_or("invalid scan path")?;
+    let mut spelled = Vec::with_capacity(names.len());
+    for name in names {
+        let name = name
+            .as_str()
+            .filter(|name| name.len() <= size)
+            .ok_or("invalid scan path")?;
+        spelled.push(lean_string(name));
+    }
+    Ok(format!("[{}]", spelled.join(", ")))
+}
+
+/// `scan_segments`: the checked segments of the empty-request scan of a text
+/// of `size` bytes. The untrusted trace proposes the state after each segment
+/// without its request, and the steps of each segment. The kernel checks each
+/// segment with one evaluation of `reaches` from the previous boundary, and
+/// the last one with `finishes`; the chain `ends0` needs no more steps than
+/// the public scan's fuel.
+fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
+    let mut lines = vec!["abbrev boundary0 : Boundary := .initial".to_owned()];
+    let mut counts: Vec<usize> = Vec::new();
+    let (mut pos, mut total) = (0, 0);
+    let mut proposals = Trace::open(trace, "scan trace")?;
+    loop {
+        let Some(row) = proposals.next_row()? else {
+            return Err("incomplete scan trace".into());
+        };
+        let Some(fields) = row.as_object() else {
+            return Err("invalid scan trace row".into());
+        };
+        let steps = fields
+            .get("steps")
+            .and_then(|steps| position(steps, 1, size + 1 - total))
+            .ok_or("invalid scan segment steps")?;
+        total += steps;
+        counts.push(steps);
+        if fields.len() == 2 && fields.contains_key("done") {
+            require::<String>(
+                fields["done"] == Json::Bool(true) && proposals.next_line()?.is_none(),
+                "scan trace must end with its last segment",
+            )?;
+            break;
+        }
+        require::<String>(
+            fields.len() == SCAN_FIELDS.len()
+                && SCAN_FIELDS.iter().all(|&key| fields.contains_key(key)),
+            "unexpected scan trace field",
+        )?;
+        let stop = position(&fields["pos"], pos + 1, size).ok_or("invalid scan position")?;
+        let [line, column] = [&fields["line"], &fields["column"]]
+            .map(|value| position(value, 1, size + 1).ok_or("invalid scan line"));
+        let (line, column) = (line?, column?);
+        let scope = fields["scope"]
+            .as_array()
+            .filter(|scope| scope.len() == 7)
+            .ok_or("invalid scan scope")?;
+        let place = scope[4]
+            .as_str()
+            .filter(|place| SCAN_PLACES.contains(place))
+            .ok_or("invalid scan scope")?;
+        let mut counters = Vec::with_capacity(6);
+        for (index, value) in scope.iter().enumerate() {
+            if index != 4 {
+                counters.push(position(value, 0, size).ok_or("invalid scan scope")?);
+            }
+        }
+        let external = fields["external"]
+            .as_array()
+            .filter(|external| external.len() <= size)
+            .ok_or("invalid scan external modules")?;
+        let path = scan_strings(&fields["path"], size)?;
+        let external = external
+            .iter()
+            .map(|path| scan_strings(path, size))
+            .collect::<Result<Vec<_>, _>>()?
+            .join(", ");
+        let index = counts.len();
+        let [modules, braces, parens, brackets, edit_depth, events] = counters[..] else {
+            unreachable!("six scope counters")
+        };
+        lines.push(format!(
+            "def boundary{index} : Boundary := ⟨⟨⟨{stop}⟩, {line}, {column}⟩, \
+             ⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, \
+             {path}, #[{external}]⟩"
+        ));
+        lines.push(format!(
+            "theorem segment{} : reaches file {steps} boundary{}.state boundary{index} \
+             = true := by decide +kernel",
+            index - 1,
+            index - 1
+        ));
+        pos = stop;
+    }
+    let last = counts.len() - 1;
+    lines.push(format!(
+        "theorem last : finishes file {} boundary{last}.state = true := by decide +kernel",
+        counts[last]
+    ));
+    lines.push(format!(
+        "theorem ends{last} : Ends file {} boundary{last} := Ends.finish last",
+        counts[last]
+    ));
+    let mut rest = counts[last];
+    for index in (0..last).rev() {
+        rest += counts[index];
+        lines.push(format!(
+            "theorem ends{index} : Ends file {rest} boundary{index} := \
+             Ends.step segment{index} ends{}",
+            index + 1
+        ));
+    }
+    Ok(lines)
 }
 
 /// `scanned_reader`: the physical binding of a scanned text and the
@@ -940,19 +1086,21 @@ fn manifest_reader<E: From<String>>(
 
 // --- Manifest cursor trace -----------------------------------------------------
 
-/// The JSON-lines trace of one manifest by `Capture.lean`, read a line at a time.
+/// The JSON-lines trace of one manifest or scanned text by `Capture.lean`,
+/// read a line at a time. `what` names the trace in rejections.
 struct Trace {
     reader: BufReader<File>,
     line: Vec<u8>,
+    what: &'static str,
 }
 
 impl Trace {
-    fn open(path: &Path) -> Result<Self, String> {
-        let file =
-            File::open(path).map_err(|error| format!("cannot read a manifest trace: {error}"))?;
+    fn open(path: &Path, what: &'static str) -> Result<Self, String> {
+        let file = File::open(path).map_err(|error| format!("cannot read a {what}: {error}"))?;
         Ok(Self {
             reader: BufReader::new(file),
             line: Vec::new(),
+            what,
         })
     }
 
@@ -963,19 +1111,19 @@ impl Trace {
         let read = self
             .reader
             .read_until(b'\n', &mut self.line)
-            .map_err(|error| format!("cannot read a manifest trace: {error}"))?;
+            .map_err(|error| format!("cannot read a {}: {error}", self.what))?;
         if read == 0 {
             return Ok(None);
         }
         let Some((b'\n', body)) = self.line.split_last() else {
-            return Err("manifest trace line without a final newline".into());
+            return Err(format!("{} line without a final newline", self.what));
         };
         if body.contains(&b'\r') {
-            return Err("carriage return in a manifest trace".into());
+            return Err(format!("carriage return in a {}", self.what));
         }
         std::str::from_utf8(body)
             .map(Some)
-            .map_err(|_| "manifest trace is not UTF-8".into())
+            .map_err(|_| format!("{} is not UTF-8", self.what))
     }
 
     fn next_row(&mut self) -> Result<Option<Json>, String> {
@@ -1233,7 +1381,7 @@ fn manifest_steps<E: From<String>>(
         let _ = writeln!(text, "end VastitasProof.{scope}");
         text
     };
-    let mut proposals = Trace::open(trace)?;
+    let mut proposals = Trace::open(trace, "manifest trace")?;
     let initial = proposals
         .next_row()?
         .ok_or_else(|| fail::<E>("incomplete manifest cursor trace"))?;
@@ -1433,6 +1581,7 @@ mod tests {
         inputs: PhysicalInputs,
         model_module: &'static str,
         traces: BTreeMap<Vec<u8>, PathBuf>,
+        scan_traces: BTreeMap<Vec<u8>, PathBuf>,
         package_paths: Vec<Vec<u8>>,
         texts: Vec<String>,
     }
@@ -1456,24 +1605,26 @@ mod tests {
             Some("finite") => "FinitePrinting",
             _ => "Authority",
         };
-        let mut traces = BTreeMap::new();
-        for (index, recorded) in fixture
-            .array_field("manifest_traces")
-            .unwrap()
-            .iter()
-            .enumerate()
-        {
-            let [path, trace] = recorded.as_array().unwrap() else {
-                panic!("expected [path, trace]")
-            };
-            let file = dir.join(format!("manifest{index}.jsonl"));
-            fs::write(&file, text(trace)).unwrap();
-            assert!(traces.insert(file_name(path), file).is_none());
-        }
+        // Each recorded trace in a file of the scratch directory.
+        let traces_of = |field: &str, stem: &str| {
+            let mut traces = BTreeMap::new();
+            for (index, recorded) in fixture.array_field(field).unwrap().iter().enumerate() {
+                let [path, trace] = recorded.as_array().unwrap() else {
+                    panic!("expected [path, trace]")
+                };
+                let file = dir.join(format!("{stem}{index}.jsonl"));
+                fs::write(&file, text(trace)).unwrap();
+                assert!(traces.insert(file_name(path), file).is_none());
+            }
+            traces
+        };
+        let traces = traces_of("manifest_traces", "manifest");
+        let scan_traces = traces_of("scan_traces", "scan");
         Program {
             inputs,
             model_module,
             traces,
+            scan_traces,
             package_paths,
             texts: fixture
                 .array_field("source_texts")
@@ -1491,6 +1642,7 @@ mod tests {
             &p.inputs.files,
             p.model_module,
             &p.traces,
+            &p.scan_traces,
             &p.package_paths,
             &p.texts,
             &mut |name, text| {

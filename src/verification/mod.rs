@@ -66,11 +66,12 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 const MEMORY_MIB: u32 = 6144;
 /// Consecutive generated modules that one Lean process elaborates.
 const MODULES_PER_WORKER: usize = 4;
-/// The package manifests that one Lean process traces, and their bytes in
-/// all. A larger manifest has a process of its own. The command names each
-/// manifest relative to the proof directory, so its length stays bounded.
-const MANIFESTS_PER_WORKER: usize = 1024;
-const MANIFEST_BYTES_PER_WORKER: usize = 1 << 20;
+/// The package manifests and scanned source texts that one Lean process
+/// traces, and their bytes in all. A larger one has a process of its own. The
+/// command names each input relative to the proof directory, so its length
+/// stays bounded.
+const TRACES_PER_WORKER: usize = 1024;
+const TRACE_BYTES_PER_WORKER: usize = 1 << 20;
 /// Characters of worker diagnostics kept in a rejection.
 const REASON_CHARS: usize = 1200;
 /// The script that recovers the checked model from the public publication
@@ -274,22 +275,21 @@ impl Workers<'_> {
     }
 }
 
-/// Groups the package manifests, given by their sizes in bytes, for the Lean
-/// processes that trace them; a group holds positions in `sizes`. The first
-/// group, which may be empty, goes with the capture. Up to
-/// `MANIFESTS_PER_WORKER` manifests share a process up to
-/// `MANIFEST_BYTES_PER_WORKER` bytes in all, and a larger manifest is traced
-/// alone, so each process traces a bounded input or a single manifest.
-fn manifest_groups(sizes: impl IntoIterator<Item = usize>) -> Vec<Vec<usize>> {
+/// Groups the package manifests and scanned source texts, given by their
+/// sizes in bytes, for the Lean processes that trace them; a group holds
+/// positions in `sizes`. The first group, which may be empty, goes with the
+/// capture. Up to `TRACES_PER_WORKER` inputs share a process up to
+/// `TRACE_BYTES_PER_WORKER` bytes in all, and a larger input is traced alone,
+/// so each process traces a bounded input or a single one.
+fn trace_groups(sizes: impl IntoIterator<Item = usize>) -> Vec<Vec<usize>> {
     let mut groups = vec![Vec::new()];
     let (mut current, mut used) = (0, 0);
     for (index, size) in sizes.into_iter().enumerate() {
-        if size > MANIFEST_BYTES_PER_WORKER {
+        if size > TRACE_BYTES_PER_WORKER {
             groups.push(vec![index]);
             continue;
         }
-        if used + size > MANIFEST_BYTES_PER_WORKER || groups[current].len() == MANIFESTS_PER_WORKER
-        {
+        if used + size > TRACE_BYTES_PER_WORKER || groups[current].len() == TRACES_PER_WORKER {
             groups.push(Vec::new());
             (current, used) = (groups.len() - 1, 0);
         }
@@ -534,21 +534,44 @@ fn verify(
     let workers = Workers { work, env, lean };
 
     // The public wire program decoder accepts the physical files and
-    // manifests. Each manifest's cursor proposals are checked in Lean.
+    // manifests. Each manifest's cursor proposals, and the segment proposals
+    // of each other text with a scan trigger, are checked in Lean.
     let manifests: HashSet<&[u8]> = package_paths.iter().map(Vec::as_slice).collect();
-    let mut traces = BTreeMap::new();
-    let mut traced = Vec::new();
+    let (mut traces, mut scan_traces) = (BTreeMap::new(), BTreeMap::new());
+    // The 1-based file index, size and Capture.lean arguments of each trace.
+    let mut traced: Vec<(usize, usize, Vec<String>)> = Vec::new();
     for (index, file) in sources.files.iter().enumerate() {
-        if !manifests.contains(file.name.as_slice()) {
+        let file_index = index + 1;
+        let arguments = if manifests.contains(file.name.as_slice()) {
+            let physical = work.join(format!("manifest{file_index}.toml"));
+            fs::write(&physical, &file.text).map_err(io_error("cannot write a manifest copy"))?;
+            traces.insert(
+                file.name.clone(),
+                work.join(format!("manifest{file_index}.jsonl")),
+            );
+            vec![
+                format!("manifest{file_index}.toml"),
+                format!("manifest{file_index}.jsonl"),
+            ]
+        } else if !generate::quiet(&file.text) {
+            let physical = work.join(format!("scan{file_index}.txt"));
+            fs::write(&physical, &file.text).map_err(io_error("cannot write a source copy"))?;
+            scan_traces.insert(
+                file.name.clone(),
+                work.join(format!("scan{file_index}.jsonl")),
+            );
+            vec![
+                "scan".into(),
+                format!("scan{file_index}.txt"),
+                file.offset.to_string(),
+                format!("scan{file_index}.jsonl"),
+            ]
+        } else {
             continue;
-        }
-        let physical = work.join(format!("manifest{}.toml", index + 1));
-        fs::write(&physical, &file.text).map_err(io_error("cannot write a manifest copy"))?;
-        let trace = work.join(format!("manifest{}.jsonl", index + 1));
-        traces.insert(file.name.clone(), trace);
-        traced.push((index + 1, file.text.len()));
+        };
+        traced.push((file_index, file.text.len(), arguments));
     }
-    let groups = manifest_groups(traced.iter().map(|&(_, size)| size));
+    let groups = trace_groups(traced.iter().map(|(_, size, _)| *size));
     let script = work.join("Capture.lean");
     fs::write(&script, CAPTURE).map_err(io_error("cannot write the capture script"))?;
     let command = |mode: &str, group: &[usize]| {
@@ -564,17 +587,13 @@ fn verify(
         }
         // The worker runs in the proof directory.
         for &position in group {
-            let file = traced[position].0;
-            command.extend([
-                format!("manifest{file}.toml").into(),
-                format!("manifest{file}.jsonl").into(),
-            ]);
+            command.extend(traced[position].2.iter().map(Into::into));
         }
         command
     };
 
     // Recover the checked model with the oracle and compare every LLVM byte.
-    // The same process traces the first group of manifests.
+    // The same process traces the first group of manifests and texts.
     let captured = workers
         .phase(report, "capture", &command("capture", &groups[0]), None)?
         .unwrap_or_default();
@@ -586,7 +605,7 @@ fn verify(
         "captured model and public LLVM bytes differ",
     )?;
     for group in &groups[1..] {
-        let name = format!("manifesttrace{}", traced[group[0]].0);
+        let name = format!("sourcetrace{}", traced[group[0]].0);
         workers.phase(report, &name, &command("trace", group), None)?;
     }
     report.set("bytes", data.len())?;
@@ -657,6 +676,7 @@ fn verify(
         &sources.files,
         module,
         &traces,
+        &scan_traces,
         &package_paths,
         &texts,
         &mut |name: String, text: String| batches.push(name, text, &mut workers.elaborate(report)),
@@ -963,48 +983,49 @@ mod tests {
 
     #[test]
     fn small_manifests_go_with_the_capture_up_to_the_byte_budget() {
-        let limit = MANIFEST_BYTES_PER_WORKER;
-        assert_eq!(manifest_groups([]), vec![Vec::<usize>::new()]);
-        assert_eq!(manifest_groups([77, 120, 64]), vec![vec![0, 1, 2]]);
+        let limit = TRACE_BYTES_PER_WORKER;
+        assert_eq!(trace_groups([]), vec![Vec::<usize>::new()]);
+        assert_eq!(trace_groups([77, 120, 64]), vec![vec![0, 1, 2]]);
         // The budget is inclusive; the next byte starts a trace-only group.
         assert_eq!(
-            manifest_groups([limit - 1, 1, 1, limit]),
+            trace_groups([limit - 1, 1, 1, limit]),
             vec![vec![0, 1], vec![2], vec![3]]
         );
         assert_eq!(
-            manifest_groups([limit / 2; 5]),
+            trace_groups([limit / 2; 5]),
             vec![vec![0, 1], vec![2, 3], vec![4]]
         );
     }
 
     #[test]
     fn a_process_traces_a_bounded_number_of_manifests() {
-        let count = MANIFESTS_PER_WORKER;
-        let groups = manifest_groups(vec![80; 2 * count + 1]);
+        let count = TRACES_PER_WORKER;
+        let groups = trace_groups(vec![80; 2 * count + 1]);
         assert_eq!(groups.len(), 3);
         assert_eq!(groups[0], (0..count).collect::<Vec<_>>());
         assert_eq!(groups[1], (count..2 * count).collect::<Vec<_>>());
         assert_eq!(groups[2], vec![2 * count]);
-        // Each pair of relative names is at most 37 bytes with its separators.
-        let longest = "manifest8192.toml manifest8192.jsonl ".len();
-        assert!(count * longest < 64 << 10);
+        // The arguments of each input are at most 44 bytes with their
+        // separators: offsets stay below the 64 MiB input limit.
+        let longest = "scan scan8192.txt 67108864 scan8192.jsonl ".len();
+        assert!(longest <= 44 && count * longest < 64 << 10);
     }
 
     #[test]
     fn a_manifest_over_the_byte_budget_is_traced_alone() {
-        let limit = MANIFEST_BYTES_PER_WORKER;
+        let limit = TRACE_BYTES_PER_WORKER;
         // The first one leaves the capture without manifests; the small ones
         // keep filling the open group.
         assert_eq!(
-            manifest_groups([16 << 20, 10, limit + 1, 20]),
+            trace_groups([16 << 20, 10, limit + 1, 20]),
             vec![vec![1, 3], vec![0], vec![2]]
         );
-        let groups = manifest_groups([16 << 20; 4]);
+        let groups = trace_groups([16 << 20; 4]);
         assert_eq!(groups, vec![vec![], vec![0], vec![1], vec![2], vec![3]]);
         // Every manifest is traced exactly once, and every group after the
         // first is either within the budget or a single manifest.
         let sizes = [3, limit, 9, limit + 7, 1 << 19, 1 << 19, 5];
-        let groups = manifest_groups(sizes);
+        let groups = trace_groups(sizes);
         let mut seen: Vec<usize> = groups.iter().flatten().copied().collect();
         seen.sort_unstable();
         assert_eq!(seen, (0..sizes.len()).collect::<Vec<_>>());

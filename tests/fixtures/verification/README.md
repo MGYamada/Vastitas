@@ -12,10 +12,11 @@ write the files into a scratch directory, check the physical layout there
 and generate from the recorded inputs.
 
 A `--require-source-program` run also records `manifest_traces`, the path
-and `Capture.lean` trace of each package manifest in file order, and
-`program_modules`, the modules of the public source-program proof. The tests
-write each trace to a file and compare the modules of
-`source_program::program_modules`.
+and `Capture.lean` trace of each package manifest in file order,
+`scan_traces`, the path and segment trace of each other source text with a
+scan trigger in file order, and `program_modules`, the modules of the public
+source-program proof. The tests write each trace to a file and compare the
+modules of `source_program::program_modules`.
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`
 and `T=arm64-apple-macosx14.0.0`, each file came from the command below,
@@ -72,7 +73,7 @@ The source-program fixtures cover these cases:
   libraries have quotes, a backslash, a tab, an apostrophe and multibyte
   characters, and their pieces split the `SourceText` modules.
 - `source-scanned` has an entry and four libraries with a scan trigger, so the
-  kernel scans each of them in a `Scan` module. The entry is
+  kernel scans each of them in a `Scan` module. Each scan is one segment. The entry is
   `llvm/fixtures/BoxedProgram.vast` after the comment `// indexed entry`, so
   its reader reuses the balanced literal tree. `short.vast` and `medium.vast`
   hold one comment line of 12 and 64 characters. The medium line has quotes,
@@ -84,4 +85,5 @@ The source-program fixtures cover these cases:
 - `finite-lookup` is one package whose entry is
   `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
   functions with arithmetic, comparisons, branches, switches, calls and a phi
-  node. Its certificate has the three finite helper modules.
+  node. Its certificate has the three finite helper modules. The entry
+  contains a scan trigger, and its scan has two segments.

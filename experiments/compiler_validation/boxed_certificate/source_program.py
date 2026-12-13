@@ -1,8 +1,9 @@
 """Spell physical source text and certify the public wire decoder for flat and package inputs."""
 
 from functools import cache
+import json
 
-from fast_check import official, require
+from fast_check import official, require, unique_fields
 import manifest_source
 from source_decode import INLINE_PACKAGES
 
@@ -340,14 +341,79 @@ def scanned_reader(text):
     return binding, lines
 
 
-def scanned_file(previous, row, offset, text):
-    """The kernel scans a source text with a trigger through the slot tree reader of its characters.
+# The places of the exact-declaration scan (`AssemblyText.Place`).
+SCAN_PLACES = ("declaration", "afterPub", "modKeyword", "modName", "other")
+SCAN_FIELDS = {"steps", "pos", "line", "column", "scope", "path", "external"}
+
+
+def scan_strings(value, size):
+    """A trace list of names as a Lean `List String`."""
+    require(type(value) is list and len(value) <= size
+            and all(type(name) is str and len(name.encode()) <= size for name in value), "invalid scan path")
+    return "[" + ", ".join(map(official.lean_string, value)) + "]"
+
+
+def scan_segments(trace_path, size):
+    """The checked segments of the empty-request scan of a text of `size` bytes.
+
+    The untrusted trace proposes the state after each segment without its
+    request, and the steps of each segment. The kernel checks each segment with
+    one evaluation of `reaches` from the previous boundary, and the last one
+    with `finishes`; the chain `ends0` needs no more steps than the public scan's
+    fuel."""
+    lines = ["abbrev boundary0 : Boundary := .initial"]
+    counts, pos, total = [], 0, 0
+    with trace_path.open() as proposals:
+        for line in proposals:
+            row = json.loads(line, object_pairs_hook=unique_fields)
+            require(type(row) is dict, "invalid scan trace row")
+            steps = row.get("steps")
+            require(type(steps) is int and 1 <= steps <= size + 1 - total, "invalid scan segment steps")
+            total += steps
+            counts.append(steps)
+            if set(row) == {"steps", "done"}:
+                require(row["done"] is True and not proposals.readline(), "scan trace must end with its last segment")
+                break
+            require(set(row) == SCAN_FIELDS, "unexpected scan trace field")
+            stop, line_number, column, scope = row["pos"], row["line"], row["column"], row["scope"]
+            require(type(stop) is int and pos < stop <= size, "invalid scan position")
+            require(all(type(n) is int and 1 <= n <= size + 1 for n in (line_number, column)), "invalid scan line")
+            require(type(scope) is list and len(scope) == 7 and scope[4] in SCAN_PLACES
+                    and all(type(n) is int and 0 <= n <= size for i, n in enumerate(scope) if i != 4),
+                    "invalid scan scope")
+            external = row["external"]
+            require(type(external) is list and len(external) <= size, "invalid scan external modules")
+            modules, braces, parens, brackets, place, edit_depth, events = scope
+            index = len(counts)
+            lines.append(f"def boundary{index} : Boundary := ⟨⟨⟨{stop}⟩, {line_number}, {column}⟩, "
+                         f"⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, "
+                         f"{scan_strings(row['path'], size)}, "
+                         f"#[{', '.join(scan_strings(path, size) for path in external)}]⟩")
+            lines.append(f"theorem segment{index - 1} : reaches file {steps} boundary{index - 1}.state boundary{index} "
+                         "= true := by decide +kernel")
+            pos = stop
+        else:
+            raise ValueError("incomplete scan trace")
+    last = len(counts) - 1
+    lines.append(f"theorem last : finishes file {counts[last]} boundary{last}.state = true := by decide +kernel")
+    lines.append(f"theorem ends{last} : Ends file {counts[last]} boundary{last} := Ends.finish last")
+    rest = counts[last]
+    for index in range(last - 1, -1, -1):
+        rest += counts[index]
+        lines.append(f"theorem ends{index} : Ends file {rest} boundary{index} := Ends.step segment{index} ends{index + 1}")
+    return lines
+
+
+def scanned_file(previous, row, offset, text, trace):
+    """The kernel scans a source text with a trigger, in segments that `trace`
+    proposes, through the slot tree reader of its characters.
 
     `skip` holds for every file at this offset whose text the row proves equal to
     the binding, so no module looks a row up by its index."""
     scope = f"Scan{row}"
     binding, reader = scanned_reader(text)
-    lines = "\n".join(reader)
+    lines = "\n".join([*reader, f"abbrev file : SourceText.File := ⟨input, {offset}⟩",
+                       *scan_segments(trace, len(text.encode()))])
     yield scope, f"""import {previous}
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
@@ -357,18 +423,19 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 namespace VastitasProof.{scope}
 open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor VastitasOracle.CertificatePublicSource
+open VastitasOracle.ScanSegments
 abbrev physical : String := {binding}
 {lines}
 theorem skip {{p : ResourceSource.Program}} {{path : ByteArray}} {{text : String}} (same : text = physical) :
     CanSkip p ⟨path, {offset}, text⟩ := by
   subst same
-  exact scannedCanSkip reader (by decide +kernel)
+  exact segmentedCanSkip reader ends0 (by decide +kernel)
 end VastitasProof.{scope}
 """
     return scope
 
 
-def program_modules(files, model_module, manifest_paths, package_paths, texts):
+def program_modules(files, model_module, manifest_paths, scan_traces, package_paths, texts):
     previous = model_module
     # Texts with a trigger are scanned by the kernel in their own modules.
     for previous, body in text_modules({text: ordinal for text, ordinal in texts.items() if quiet(text)}):
@@ -380,9 +447,10 @@ def program_modules(files, model_module, manifest_paths, package_paths, texts):
         for previous, body in index_modules(previous, manifest_rows):
             yield previous, body
     scanned = [row for row, (path, _, text) in enumerate(files, 1) if path not in manifest_paths and not quiet(text)]
+    require(set(scan_traces) == {files[row - 1][0] for row in scanned}, "scan traces differ from the scanned texts")
     for row in scanned:
-        _, offset, text = files[row - 1]
-        previous = yield from scanned_file(previous, row, offset, text)
+        path, offset, text = files[row - 1]
+        previous = yield from scanned_file(previous, row, offset, text, scan_traces[path])
     if scanned and len(files) == 1:
         scan = "singleSkip (Scan1.skip (by with_unfolding_all rfl))"
     # Rows with a manifest or a scanned text use CanSkip; otherwise every row is quiet.

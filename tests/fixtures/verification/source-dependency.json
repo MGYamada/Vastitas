@@ -132,6 +132,7 @@
    "0\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"root\"},\"stop\":235}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\",\"tables\":[[[\"package\"],\"header\"]]},\"stop\":244}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":245}\n{\"cursor\":{\"edition\":\"2026\",\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":259}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":260}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"name\":\"dep\",\"tableField\":\"package\"},\"stop\":270}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":271}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\",\"version\":\"0.1.0\"},\"stop\":286}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":false,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":287}\n{\"cursor\":{\"endValue\":true,\"hasSourceRoot\":true,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":303}\n{\"cursor\":{\"endValue\":false,\"hasSourceRoot\":true,\"inlineTables\":[],\"tableField\":\"package\"},\"stop\":304}\n{\"edition\":\"2026\",\"name\":\"dep\",\"stop\":304,\"version\":\"0.1.0\"}\n"
   ]
  ],
+ "scan_traces": [],
  "program_modules": [
   [
    "SourceText0",

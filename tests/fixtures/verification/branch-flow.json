@@ -98,6 +98,7 @@
   "text": "import SourceProgram\nset_option maxRecDepth 65536\nset_option maxHeartbeats 8000000\nnamespace VastitasProof\ntheorem checked : sourceObligation := ⟨publicSource, by\n  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩⟩\n#print axioms checked\nend VastitasProof\n"
  },
  "manifest_traces": [],
+ "scan_traces": [],
  "program_modules": [
   [
    "SourceText0",

@@ -14,7 +14,7 @@ structure Cursor where
   pos : String.Pos.Raw := 0
   line : Nat := 1
   column : Nat := 1
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 private def Cursor.advance (c : Cursor) (ch : Char) : Cursor :=
   ⟨⟨c.pos.byteIdx + ch.utf8Size⟩, if ch == '\n' then c.line + 1 else c.line,

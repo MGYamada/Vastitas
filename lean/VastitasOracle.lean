@@ -81,6 +81,7 @@ import VastitasOracle.IndexedSource
 import VastitasOracle.ExactLibrary
 import VastitasOracle.BoxedCertificate
 import VastitasOracle.ManifestCursor
+import VastitasOracle.ScanSegments
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.SourceScanRegression
 import VastitasOracle.ExactProgram

@@ -1,26 +1,29 @@
 import VastitasKernel.LLVM.FiniteModuleModel
+import VastitasKernel.LLVM.FiniteNames
 import VastitasKernel.Limits
 
 set_option autoImplicit false
 
 /-! Execution of the finite LLVM instruction set. Call frames, local SSA
 registers, predecessor labels and integer widths are taken from the LLVM
-model. The evaluator never consults Core, MidIR or a source table. -/
+model. The evaluator never consults Core, MidIR or a source table. Its name
+tables are tries that the Lean kernel evaluates. -/
 namespace VastitasKernel.LLVM.FiniteModule
+open FiniteNames
 
 namespace Machine
 structure Word where
   width : Width
   bits : UInt32
 
-abbrev Registers := Std.HashMap String Word
+abbrev Registers := NameMap Word
 
 def read (regs : Registers) (w : Width) : Operand → Option UInt32
   | .literal n => do
     guard (w == .word || n < 2)
     return n
   | .reg name => do
-    let value ← regs[name]?
+    let value ← regs.get? name
     guard (value.width == w)
     return value.bits
 
@@ -63,9 +66,9 @@ open Machine
 
 private structure Body where
   f : Func
-  labels : Std.HashMap String Block
+  labels : NameMap Block
 
-private def link (code : Code) : Option (Std.HashMap String Body) := do
+private def link (code : Code) : Option (NameMap Body) := do
   let mut symbols := {}
   for f in code.functions do
     guard (!symbols.contains f.name)
@@ -90,7 +93,7 @@ private def activate (body : Body) (args : List Word) : Option Frame := do
   return ⟨body, first, first.ops, regs, none⟩
 
 private def jump (f : Frame) (label : String) : Option Frame := do
-  let block ← f.body.labels[label]?
+  let block ← f.body.labels.get? label
   return { f with block, ops := block.ops, incoming := some (f.block.label, f.regs) }
 
 private structure ReturnTo where
@@ -99,7 +102,7 @@ private structure ReturnTo where
   width : Width
 
 /-- One fuel unit pays for one instruction or terminator, across all calls. -/
-private def run (symbols : Std.HashMap String Body) : Nat → Frame → List ReturnTo → Option UInt32
+private def run (symbols : NameMap Body) : Nat → Frame → List ReturnTo → Option UInt32
   | 0, _, _ => none
   | fuel+1, f, stack => do
     match f.ops with
@@ -114,7 +117,7 @@ private def run (symbols : Std.HashMap String Body) : Nat → Frame → List Ret
         let bits ← read before width value
         run symbols fuel { f with ops := tail, regs := ← write f.regs dst ⟨width,bits⟩ } stack
       | .call dst width callee args =>
-        let body ← symbols[callee]?
+        let body ← symbols.get? callee
         guard (width == body.f.result)
         let args ← args.mapM fun a => do return Word.mk a.ty (← read f.regs a.ty a.value)
         run symbols fuel (← activate body args) (⟨next, dst, width⟩ :: stack)
@@ -158,7 +161,7 @@ operations run on the actual instructions and operands of that helper. -/
 def Code.invoke (m : Code) (name : String) (args : List (Width × UInt32))
     (fuel : Nat := Limits.elaborationWork) : Option UInt32 := do
   let symbols ← link m
-  let body ← symbols[name]?
+  let body ← symbols.get? name
   let words ← args.mapM fun (w, n) => do
     guard (w == .word || n < 2)
     return Word.mk w n
@@ -168,7 +171,7 @@ def Code.invoke (m : Code) (name : String) (args : List (Width × UInt32))
 actual nested calls, phi predecessor choices and table switches. -/
 def Code.entryStatus (m : Code) (fuel : Nat := Limits.elaborationWork) : Option UInt32 := do
   let symbols ← link m
-  let main ← symbols["main"]?
+  let main ← symbols.get? "main"
   guard (!main.f.internal && main.f.result == .word && main.f.params.isEmpty)
   run symbols fuel (← activate main []) []
 

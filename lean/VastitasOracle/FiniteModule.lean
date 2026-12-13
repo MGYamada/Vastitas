@@ -1,4 +1,3 @@
-import Std.Data.HashMap.Lemmas
 import VastitasKernel.LLVM.FiniteExecution
 import VastitasKernel.LLVM.FiniteModule
 import VastitasOracle.FiniteLookupLayout
@@ -235,7 +234,7 @@ private theorem run_guarded_blocks (first : Nat) (x : UInt32) (second : Nat × U
   rcases rest with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e,rest⟩⟩⟩⟩⟩
   all_goals first | (solve | exfalso; simp at bound) | skip
   all_goals
-    simp +decide [Std.HashMap.getElem_insert, Std.HashMap.mem_insert, Func.guardedIndex,
+    simp +decide -dsimp [FiniteNames.NameMap.get?_insert, Func.guardedIndex,
       Machine.bindParams, Machine.read, Machine.write, Machine.assign, Machine.bin, Machine.predicate,
       tableAddress, TableAddress.push, axisName, List.zipIdx_cons, List.foldlM, guard,
       checkedWord, addressStep, insideWord]

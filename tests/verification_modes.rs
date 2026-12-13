@@ -523,7 +523,7 @@ fn package_manifests_are_traced_with_the_capture_or_alone() {
             .unwrap()
             .iter()
             .map(|phase| phase["phase"].as_str().unwrap().to_owned())
-            .filter(|phase| phase == "capture" || phase.starts_with("manifesttrace"))
+            .filter(|phase| phase == "capture" || phase.starts_with("sourcetrace"))
             .collect();
         (receipt, phases)
     };
@@ -539,7 +539,7 @@ fn package_manifests_are_traced_with_the_capture_or_alone() {
     std::fs::write(&manifest, comment + &text).unwrap();
     assert_eq!(std::fs::metadata(&manifest).unwrap().len(), (1 << 20) + 1);
     let (large, phases) = receipt();
-    assert_eq!(phases, ["capture", "manifesttrace1"]);
+    assert_eq!(phases, ["capture", "sourcetrace1"]);
     assert_eq!(small["llvm_sha256"], large["llvm_sha256"]);
     assert_ne!(small["certificate"], large["certificate"]);
 }

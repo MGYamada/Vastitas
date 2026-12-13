@@ -803,9 +803,14 @@ end VastitasProof
     peer, _ = check("library-with-trigger-fast", "fast", candidate=directory / "sealed.ndjson")
     require((directory / "Scan2.lean").is_file() and scanned["certificate"] == peer["certificate"],
             "the kernel must scan the library with a trigger in both modes")
-    limit = verify.source_program.SCANNED_TEXT_BYTES
-    library.write_text("// indexed\n//" + "x" * (limit - 12))
-    check("library-beyond-scan-limit", "official", rejection=f"scans at most {limit} bytes")
+    # The texts with a trigger share one budget, checked before any proof.
+    budget = verify.source_program.SCANNED_BYTES
+    library.write_text("// indexed\n//" + "x" * (budget - 12))
+    check("library-beyond-scan-budget", "official", rejection=f"scans at most {budget} bytes of texts")
+    # A comment longer than a segment is one scan step, so no trace can split it.
+    segment = verify.source_program.SCAN_SEGMENT_BYTES
+    library.write_text("// indexed\n" + "//" + "x" * segment + "\nfn later(x: Int) -> Int { x }\n")
+    check("library-long-scan-step", "official", rejection=f"scans at most {segment} bytes in one segment")
     args.lib = []
     check_scan_segment_controls(work, args)
 

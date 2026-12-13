@@ -79,11 +79,13 @@ The source-program fixtures cover these cases:
   hold one comment line of 12 and 64 characters. The medium line has quotes,
   a backslash, a tab, an apostrophe and multibyte characters. `long.vast` is
   longer than `INLINE_TEXT_CHARS`, and `longquiet.vast`, a quiet library, shares
-  its first 128-character leaf. `quiet.vast` keeps the piecewise proof.
+  its first 128-character leaf. `long.vast` has 2,700 bytes, so its reader has
+  four nodes above chunks of at most `SCAN_CHUNK_BYTES`. `quiet.vast` keeps the piecewise proof.
 - `source-scanned-single` is a single flat file, `llvm/fixtures/BoxedProgram.vast`
   after the comment `// indexed`, which uses `singleSkip`.
 - `finite-lookup` is one package whose entry is
   `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
   functions with arithmetic, comparisons, branches, switches, calls and a phi
   node. Its certificate has the three finite helper modules. The entry
-  contains a scan trigger, and its scan has two segments.
+  contains a scan trigger, and its scan has two segments. Its reader has one
+  node above two chunks.

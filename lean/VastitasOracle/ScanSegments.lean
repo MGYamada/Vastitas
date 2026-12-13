@@ -8,10 +8,11 @@ set_option autoImplicit false
 request on a whole text. This module splits that run at states that an
 untrusted trace proposes. The empty request has no edit declarations, exact
 headers or realizations, so no step of its scan changes the request
-(`scanStep_quiet`). A state between two steps is then determined by its
-cursor, scope, module path and external modules (`Boundary`), which have
-decidable equality, and the kernel checks each segment with one bounded
-evaluation (`reaches`, `finishes`). -/
+(`scanStep_quiet`). The scan collects external modules outside its state, so a
+state between two steps is determined by its cursor, scope and module path
+(`Boundary`), which have decidable equality, and the kernel checks each
+segment with one bounded evaluation (`reaches`, `finishes`) whatever external
+modules came before it. -/
 
 namespace VastitasOracle.ScanSegments
 open VastitasKernel VastitasKernel.SourceText VastitasKernel.AssemblyText
@@ -90,9 +91,9 @@ theorem resourceBlock_quiet {f : File} {owner : ResourceOwner} :
         exact ih quiet h
 
 /-- A step of the scan of a quiet request leaves the request unchanged. -/
-theorem scanStep_quiet {f : File} {pkg : String} {s next : ScanState} (quiet : Quiet s.checks)
-    (h : scanStep f pkg s = .ok (.inl next)) : next.checks = s.checks := by
-  obtain ⟨c, scope, reversedPath, external, checks⟩ := s
+theorem scanStep_quiet {f : File} {pkg : String} {s next : ScanState} {pushed : Option (List String)}
+    (quiet : Quiet s.checks) (h : scanStep f pkg s = .ok (.inl (next, pushed))) : next.checks = s.checks := by
+  obtain ⟨c, scope, reversedPath, checks⟩ := s
   dsimp only at quiet ⊢
   rw [scanStep] at h
   simp only [quiet.edits, quiet.headers, Option.isSome_none, Bool.and_false, Bool.false_and,
@@ -116,17 +117,16 @@ structure Boundary where
   cursor : Cursor
   scope : Scope
   reversedPath : List String
-  external : Array (List String)
   deriving DecidableEq
 
 /-- The state of the empty-request scan at this boundary. -/
-def Boundary.state (b : Boundary) : ScanState := ⟨b.cursor, b.scope, b.reversedPath, b.external, {}⟩
+def Boundary.state (b : Boundary) : ScanState := ⟨b.cursor, b.scope, b.reversedPath, {}⟩
 
 /-- The state before the first token of a file in the root module. -/
-def Boundary.initial : Boundary := ⟨{}, {}, [], #[]⟩
+def Boundary.initial : Boundary := ⟨{}, {}, []⟩
 
 /-- The boundary of a scan state. -/
-def boundaryOf (s : ScanState) : Boundary := ⟨s.cursor, s.scope, s.reversedPath, s.external⟩
+def boundaryOf (s : ScanState) : Boundary := ⟨s.cursor, s.scope, s.reversedPath⟩
 
 /-- `k` steps of the empty-request scan from `s` reach a state with boundary `b`.
 The kernel evaluates this check; a trace proposes `k` and `b`. -/
@@ -134,7 +134,7 @@ def reaches (f : File) : Nat → ScanState → Boundary → Bool
   | 0, s, b => decide (boundaryOf s = b)
   | k + 1, s, b =>
     match scanStep f "" s with
-    | .ok (.inl next) => reaches f k next b
+    | .ok (.inl (next, _)) => reaches f k next b
     | _ => false
 
 /-- The empty-request scan from `s` ends without an error within `k` steps. -/
@@ -142,48 +142,55 @@ def finishes (f : File) : Nat → ScanState → Bool
   | 0, _ => false
   | k + 1, s =>
     match scanStep f "" s with
-    | .ok (.inl next) => finishes f k next
+    | .ok (.inl (next, _)) => finishes f k next
     | .ok (.inr _) => true
     | .error _ => false
 
 private theorem scanExact_succ {f : File} {pkg : String} {n : Nat} {s next : ScanState}
-    (h : scanStep f pkg s = .ok (.inl next)) : scanExact f pkg (n + 1) s = scanExact f pkg n next := by
-  simp only [scanExact, h, bind, Except.bind]
+    {pushed : Option (List String)} (h : scanStep f pkg s = .ok (.inl (next, pushed))) (e : Array (List String)) :
+    ∃ e', scanExact f pkg (n + 1) s e = scanExact f pkg n next e' := by
+  cases pushed with
+  | none => exact ⟨e, by simp only [scanExact, h, bind, Except.bind]⟩
+  | some path => exact ⟨e.push path, by simp only [scanExact, h, bind, Except.bind]⟩
 
-/-- A checked segment replaces its steps of the scan, whatever fuel remains after them. -/
+/-- A checked segment replaces its steps of the scan, whatever fuel remains
+after them and whatever external modules came before them. -/
 theorem reaches_sound {f : File} :
     ∀ {k : Nat} {s : ScanState} {b : Boundary}, Quiet s.checks → reaches f k s b = true →
-      ∀ n, scanExact f "" (n + k) s = scanExact f "" n ⟨b.cursor, b.scope, b.reversedPath, b.external, s.checks⟩
-  | 0, s, b, _, h, n => by
+      ∀ n e, ∃ e', scanExact f "" (n + k) s e = scanExact f "" n ⟨b.cursor, b.scope, b.reversedPath, s.checks⟩ e'
+  | 0, s, b, _, h, n, e => by
     obtain rfl : boundaryOf s = b := of_decide_eq_true h
-    rfl
-  | k + 1, s, b, quiet, h, n => by
+    exact ⟨e, rfl⟩
+  | k + 1, s, b, quiet, h, n, e => by
     unfold reaches at h
     split at h
-    · rename_i next step
+    · rename_i next pushed step
       have same := scanStep_quiet quiet step
-      rw [← Nat.add_assoc, scanExact_succ step, reaches_sound (same ▸ quiet) h n, same]
+      obtain ⟨e', first⟩ := scanExact_succ (n := n + k) step e
+      obtain ⟨e'', rest⟩ := reaches_sound (same ▸ quiet) h n e'
+      exact ⟨e'', by rw [← Nat.add_assoc, first, rest, same]⟩
     · cases h
 
 /-- A checked final segment ends the scan within any larger fuel. -/
 theorem finishes_sound {f : File} :
-    ∀ {k : Nat} {s : ScanState}, finishes f k s = true → ∀ n, k ≤ n → ∃ r, scanExact f "" n s = .ok r
-  | 0, _, h, _, _ => by cases h
-  | k + 1, s, h, n, le => by
+    ∀ {k : Nat} {s : ScanState}, finishes f k s = true → ∀ n, k ≤ n → ∀ e, ∃ r, scanExact f "" n s e = .ok r
+  | 0, _, h, _, _, _ => by cases h
+  | k + 1, s, h, n, le, e => by
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     unfold finishes at h
     split at h
-    · rename_i next step
-      rw [scanExact_succ step]
-      exact finishes_sound h m (by omega)
+    · rename_i next pushed step
+      obtain ⟨e', first⟩ := scanExact_succ (n := m) step e
+      rw [first]
+      exact finishes_sound h m (by omega) e'
     · rename_i done step
-      exact ⟨done, by simp only [scanExact, step, bind, Except.bind, pure, Except.pure]⟩
+      exact ⟨(e, done), by simp only [scanExact, step, bind, Except.bind, pure, Except.pure]⟩
     · cases h
 
 /-- The empty-request scan from boundary `b` ends without an error within any
-fuel of at least `n` steps. -/
+fuel of at least `n` steps, whatever external modules came before it. -/
 def Ends (f : File) (n : Nat) (b : Boundary) : Prop :=
-  ∀ m, n ≤ m → ∃ r, scanExact f "" m b.state = .ok r
+  ∀ m, n ≤ m → ∀ e, ∃ r, scanExact f "" m b.state e = .ok r
 
 /-- The last segment of a scan. -/
 theorem Ends.finish {f : File} {k : Nat} {b : Boundary} (h : finishes f k b.state = true) : Ends f k b :=
@@ -192,12 +199,10 @@ theorem Ends.finish {f : File} {k : Nat} {b : Boundary} (h : finishes f k b.stat
 /-- A segment followed by the rest of the scan. -/
 theorem Ends.step {f : File} {k n : Nat} {a b : Boundary} (h : reaches f k a.state b = true) (rest : Ends f n b) :
     Ends f (n + k) a := by
-  intro m le
-  obtain ⟨r, ended⟩ := rest (m - k) (by omega)
-  refine ⟨r, ?_⟩
-  have split := reaches_sound quiet_empty h (m - k)
+  intro m le e
+  obtain ⟨e', split⟩ := reaches_sound quiet_empty h (m - k) e
   rw [Nat.sub_add_cancel (by omega)] at split
   rw [split]
-  exact ended
+  exact rest (m - k) (by omega) e'
 
 end VastitasOracle.ScanSegments

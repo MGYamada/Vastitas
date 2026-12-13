@@ -735,25 +735,25 @@ def indexedEnd (f : File) (indexed : Token) : Except String Token := do
   | _ => untilSymbol f ';' kind.after
 
 /-- The state of the exact-declaration scan between two steps: the cursor,
-the lexical scope, the module path in reverse, the external modules in source
-order and the request. -/
+the lexical scope, the module path in reverse and the request. No step reads
+the external modules found so far, so the scan collects them outside its state. -/
 structure ScanState where
   cursor : Cursor
   scope : Scope
   reversedPath : List String
-  external : Array (List String)
   checks : SourceChecks
 
 /-- One step of the scan: the state after the next token, item or resource
-function, or the external modules and the request at the end of the file. A
-declaration inside a function body cannot change the module path. -/
+function with the external module it declares, if any, or the request at the
+end of the file. A declaration inside a function body cannot change the module
+path. -/
 def scanStep (f : File) (pkg : String) (s : ScanState) :
-    Except String (ScanState ⊕ (Array (List String) × SourceChecks)) := do
-  let ⟨c, scope, reversedPath, external, checks⟩ := s
+    Except String ((ScanState × Option (List String)) ⊕ SourceChecks) := do
+  let ⟨c, scope, reversedPath, checks⟩ := s
   let t ← f.next c
   if let .eof := t.kind then
     unless scope.between && scope.modules == 0 do throw "unclosed source delimiter"
-    return .inr (external, checks)
+    return .inr checks
   let atDeclaration := scope.place == .declaration || scope.place == .afterPub
   let checks ← if atDeclaration && checks.edits.isSome && checks.unexpectedItem.isNone then do
     if ← itemStart f scope checks.flat t then pure checks else pure {checks with unexpectedItem := some t.span}
@@ -770,25 +770,25 @@ def scanStep (f : File) (pkg : String) (s : ScanState) :
       else checks
       match delimiter.kind with
       | .symbol ';' =>
-        return .inl ⟨delimiter.after,
-          {scope with place := .declaration}, reversedPath, (external.push path.reverse), checks⟩
+        return .inl (⟨delimiter.after,
+          {scope with place := .declaration}, reversedPath, checks⟩, some path.reverse)
       | .symbol '{' =>
-        return .inl ⟨delimiter.after,
-          {scope with place := .declaration, modules := scope.modules + 1}, path, external, checks⟩
+        return .inl (⟨delimiter.after,
+          {scope with place := .declaration, modules := scope.modules + 1}, path, checks⟩, none)
       | _ => throw "expected module body or semicolon"
     if let some edits := checks.edits then
       if let .word keyword := t.kind then
         if keyword == "use" then
           let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span .namespaceImport
-          return .inl ⟨t.after,
-            (← ordinary scope t.kind), reversedPath, external,
-            {checks with finiteSites := checks.finiteSites.insert t.span.start site}⟩
+          return .inl (⟨t.after,
+            (← ordinary scope t.kind), reversedPath,
+            {checks with finiteSites := checks.finiteSites.insert t.span.start site}⟩, none)
         if keyword == "indexed" then
           let kind ← indexedSite f t
           let site := FiniteSite.mk pkg reversedPath.reverse (scope.place == .afterPub) checks.fileIndex c t.span kind
           let checks := {checks with finiteSites := checks.finiteSites.insert t.span.start site}
           let last ← indexedEnd f t
-          return .inl ⟨last.after, {scope with place := .declaration}, reversedPath, external, checks⟩
+          return .inl (⟨last.after, {scope with place := .declaration}, reversedPath, checks⟩, none)
         if keyword == "assembly" then throw "retired assembly declaration"
         if keyword == "assemble" && (!checks.allowAssembly || scope.modules != 0 || scope.place == .afterPub) then
           throw "assemble is allowed only in the entry module of the root package"
@@ -799,15 +799,15 @@ def scanStep (f : File) (pkg : String) (s : ScanState) :
           if checks.flat && scope.place == .afterPub then throw "flat declarations have implicit visibility"
           let visible := scope.place == .afterPub || (checks.flat && keyword == "abstract")
           let site := FiniteSite.mk pkg reversedPath.reverse visible checks.fileIndex c t.span .hierarchy
-          return .inl ⟨t.after,
-            (← ordinary scope t.kind), reversedPath, external,
-            {checks with finiteSites := checks.finiteSites.insert t.span.start site}⟩
+          return .inl (⟨t.after,
+            (← ordinary scope t.kind), reversedPath,
+            {checks with finiteSites := checks.finiteSites.insert t.span.start site}⟩, none)
         if keyword == "fn" then
           if let some decl := edits.families[t.span.start]? then
             let (after, checks) ← checkFamily f c t pkg reversedPath.reverse (scope.place == .afterPub) checks decl
             let edits := {edits with families := edits.families.erase t.span.start}
-            return .inl ⟨after,
-              {scope with place := .declaration}, reversedPath, external, {checks with edits := some edits}⟩
+            return .inl (⟨after,
+              {scope with place := .declaration}, reversedPath, {checks with edits := some edits}⟩, none)
           let (target, next) ← path f t.after
           let key := (pkg, reversedPath.reverse, target)
           if target.length > 1 || edits.targets.contains key then
@@ -823,7 +823,7 @@ def scanStep (f : File) (pkg : String) (s : ScanState) :
           let site := FiniteSite.mk pkg reversedPath.reverse (checks.flat || scope.place == .afterPub)
             checks.fileIndex c t.span (if finite then .finiteFunction else .singleton)
           let checks := {checks with finiteSites := checks.finiteSites.insert t.span.start site}
-          return .inl ⟨close.after, {scope with place := .declaration}, reversedPath, external, checks⟩
+          return .inl (⟨close.after, {scope with place := .declaration}, reversedPath, checks⟩, none)
         if ["grant", "delegation", "transfer", "contribution"].contains keyword then
           let some h := edits.headers[t.span.start]? | throw "physical edit declaration missing from the request"
           unless h.packageSource == pkg && h.modulePath == reversedPath.reverse &&
@@ -836,9 +836,9 @@ def scanStep (f : File) (pkg : String) (s : ScanState) :
               let (after, checks) ← methods.foldlM (checkEditMethod f pkg h.modulePath (some name)) (headerEnd, checks)
               pure (← expectExact f after (.punctuation '}'), checks)
           unless sameSpan f t after h.span do throw "edit declaration span differs from the source"
-          return .inl ⟨after,
-            {scope with place := .declaration}, reversedPath, external,
-            {checks with edits := some {edits with headers := edits.headers.erase t.span.start}}⟩
+          return .inl (⟨after,
+            {scope with place := .declaration}, reversedPath,
+            {checks with edits := some {edits with headers := edits.headers.erase t.span.start}}⟩, none)
     else if let .word "indexed" := t.kind then
       if ← isExactHeader f t then
         let some h := checks.headers.get? t.span.start | throw "physical exact declaration missing from the request"
@@ -850,9 +850,9 @@ def scanStep (f : File) (pkg : String) (s : ScanState) :
         let semi ← f.next after
         requireSymbol semi ';'
         unless through t semi == h.span do throw "exact declaration span differs from the source"
-        return .inl ⟨semi.after,
-          {scope with place := .declaration}, reversedPath, external,
-          {checks with headers := checks.headers.erase t.span.start}⟩
+        return .inl (⟨semi.after,
+          {scope with place := .declaration}, reversedPath,
+          {checks with headers := checks.headers.erase t.span.start}⟩, none)
     if t.kind matches .word "resource" then
       let fnToken ← expectIdentifier f t.after "fn"
       let name ← f.next fnToken.after
@@ -864,20 +864,22 @@ def scanStep (f : File) (pkg : String) (s : ScanState) :
         let site := ResourceStatementSite.mk owner [] 0 checks.fileIndex c (through t close) (some (start.span.end, close)) none
         {checks with values := checks.values.insert t.span.start site}
       else checks
-      return .inl ⟨close.after, {scope with place := .declaration}, reversedPath, external, checks⟩
+      return .inl (⟨close.after, {scope with place := .declaration}, reversedPath, checks⟩, none)
   let next ← ordinary scope t.kind
   let path := if next.modules < scope.modules then reversedPath.drop 1 else reversedPath
-  return .inl ⟨t.after, next, path, external, checks⟩
+  return .inl (⟨t.after, next, path, checks⟩, none)
 
 /-- Scan a file in its lexical module, collecting external modules in source
-order. Each step consumes one unit of the byte-derived budget `fuel`. -/
-def scanExact (f : File) (pkg : String) : Nat → ScanState →
+order after `external`. Each step consumes one unit of the byte-derived budget
+`fuel`. -/
+def scanExact (f : File) (pkg : String) : Nat → ScanState → Array (List String) →
     Except String (Array (List String) × SourceChecks)
-  | 0, _ => .error "exact declaration scan exceeded its file extent"
-  | fuel + 1, s => do
+  | 0, _, _ => .error "exact declaration scan exceeded its file extent"
+  | fuel + 1, s, external => do
     match ← scanStep f pkg s with
-    | .inl next => scanExact f pkg fuel next
-    | .inr done => return done
+    | .inl (next, none) => scanExact f pkg fuel next external
+    | .inl (next, some path) => scanExact f pkg fuel next (external.push path)
+    | .inr checks => return (external, checks)
 
 def mayHaveExactHeaders (text : String) : Bool :=
   text.contains "resource" ||
@@ -887,7 +889,7 @@ def mayHaveExactHeaders (text : String) : Bool :=
 equal to `Reader.ofString` of the text. -/
 def checkExactHeadersIn (f : File) (pkg : String) (path : List String)
     (checks : SourceChecks) : Except String (Array (List String) × SourceChecks) :=
-  scanExact f pkg (f.input.utf8ByteSize + 1) ⟨{}, {}, path.reverse, #[], checks⟩
+  scanExact f pkg (f.input.utf8ByteSize + 1) ⟨{}, {}, path.reverse, checks⟩ #[]
 
 def checkExactHeaders (text : String) (base : Nat) (pkg : String) (path : List String)
     (checks : SourceChecks) : Except String (Array (List String) × SourceChecks) :=

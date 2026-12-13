@@ -1254,8 +1254,8 @@ def verify(args, work, report):
         for path, _, text in sources.files:
             if path in manifest_paths:
                 continue
-            source_program.check_source_text(text)
             source_texts.setdefault(text, len(source_texts))
+        source_program.check_source_texts(text for path, _, text in sources.files if path not in manifest_paths)
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"

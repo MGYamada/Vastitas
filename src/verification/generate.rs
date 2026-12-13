@@ -60,10 +60,18 @@ pub(crate) const FINITE_MODULE_BYTES: usize = 8192;
 pub(crate) const BIND_TEXT_CHARS: usize = 40;
 pub(crate) const LITERAL_LEAF_CHARS: usize = 24;
 pub(crate) const TRIGGERS: [&str; 2] = ["resource", "indexed"];
-/// The kernel scans each text with a trigger in one declaration, at a cost
-/// linear in its bytes. Larger texts are outside the certified fragment
-/// until the scan is split into bounded segments (#1038).
-pub(crate) const SCANNED_TEXT_BYTES: usize = 8192;
+/// The kernel checks the scan of each text with a trigger in segments. A
+/// segment spans at most this many bytes of text and module path names. A
+/// scan step reads one token with the comments and whitespace before it, and
+/// a string or a resource function is one step, so a longer step is outside
+/// the certified fragment (#1062).
+pub(crate) const SCAN_SEGMENT_BYTES: usize = 8192;
+/// The scan reads a text through chunks of at most this many bytes, so the
+/// cost of a peek does not grow with the text.
+pub(crate) const SCAN_CHUNK_BYTES: usize = 1024;
+/// The kernel's work and replay memory grow with the scanned bytes of the
+/// whole program, so the texts with a trigger share one budget (#1038).
+pub(crate) const SCANNED_BYTES: usize = 24576;
 /// Characters kept at each end of a scanned text, the longest trigger.
 pub(crate) const WINDOW: usize = 8;
 pub(crate) const INLINE_TEXT_CHARS: usize = 1024;
@@ -1382,21 +1390,25 @@ pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Ve
     };
     let mut texts: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
+    let mut scanned = 0;
     for file in &inputs.files {
         if manifests.contains(file.name.as_slice()) {
             continue;
         }
-        require(
-            quiet(&file.text) || file.text.len() <= SCANNED_TEXT_BYTES,
-            &format!(
-                "public source proof scans at most {SCANNED_TEXT_BYTES} bytes of a text with the \
-                 resource or indexed triggers"
-            ),
-        )?;
+        if !quiet(&file.text) {
+            scanned += file.text.len();
+        }
         if seen.insert(file.text.as_str()) {
             texts.push(file.text.clone());
         }
     }
+    require(
+        scanned <= SCANNED_BYTES,
+        &format!(
+            "public source proof scans at most {SCANNED_BYTES} bytes of texts with the resource \
+             or indexed triggers"
+        ),
+    )?;
     Ok(texts)
 }
 

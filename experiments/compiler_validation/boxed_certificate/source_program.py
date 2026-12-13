@@ -14,10 +14,18 @@ LITERAL_LEAF_CHARS = 24
 
 TRIGGERS = ("resource", "indexed")
 WINDOW = max(map(len, TRIGGERS))
-# The kernel scans each text with a trigger in one declaration, at a cost
-# linear in its bytes. Larger texts are outside the certified fragment
-# until the scan is split into bounded segments (#1038).
-SCANNED_TEXT_BYTES = 8192
+# The kernel checks the scan of each text with a trigger in segments. A
+# segment spans at most this many bytes of text and module path names. A
+# scan step reads one token with the comments and whitespace before it, and
+# a string or a resource function is one step, so a longer step is outside
+# the certified fragment (#1062).
+SCAN_SEGMENT_BYTES = 8192
+# The scan reads a text through chunks of at most this many bytes, so the
+# cost of a peek does not grow with the text.
+SCAN_CHUNK_BYTES = 1024
+# The kernel's work and replay memory grow with the scanned bytes of the
+# whole program, so the texts with a trigger share one budget (#1038).
+SCANNED_BYTES = 24576
 
 
 def quiet(text):
@@ -25,9 +33,11 @@ def quiet(text):
     return all(word not in text for word in TRIGGERS)
 
 
-def check_source_text(text):
-    require(quiet(text) or len(text.encode()) <= SCANNED_TEXT_BYTES,
-            f"public source proof scans at most {SCANNED_TEXT_BYTES} bytes of a text with the resource or "
+def check_source_texts(texts):
+    """The physical source texts outside the manifests share the scan budget."""
+    scanned = sum(len(text.encode()) for text in texts if not quiet(text))
+    require(scanned <= SCANNED_BYTES,
+            f"public source proof scans at most {SCANNED_BYTES} bytes of texts with the resource or "
             "indexed triggers")
 
 
@@ -290,8 +300,9 @@ def scanned_reader(text):
     spellings and a checked slot tree join along the same tree, so no declaration spells or encodes the whole
     text at once. A slot leaf covers a binding subtree of at most TEXT_CHARS_PER_LEAF characters and holds
     the slots of its characters from byte 0, so the kernel checks it alone, and equal subtrees share one
-    check. The reader peeks through the numeral of the whole tree, which the kernel assembles from the
-    checked leaves and which no declaration writes out."""
+    check. The reader peeks through a tree of chunks: each subtree of at most SCAN_CHUNK_BYTES bytes is read
+    through its numeral, which the kernel assembles from the checked leaves and which no declaration writes
+    out, and a larger one through its halves. A peek then costs the same in a text of any size."""
     lines = []
     leaves = {}
 
@@ -330,27 +341,56 @@ def scanned_reader(text):
             trees[chars] = f"tree{index}", f"holds{index}", size
         return trees[chars]
 
+    reads = {}
+
+    def reading(node):
+        """The reading tree of a node whose slot tree is checked, and its proof: a chunk through its
+        numeral, or a node over the reading trees of its halves."""
+        _, chars, _, part, children = node
+        if chars not in reads:
+            tree, holds, size = trees[chars]
+            if children is not None and size > SCAN_CHUNK_BYTES:
+                (left, left_holds), (right, right_holds) = map(reading, children)
+                index = len(reads)
+                lines.extend([f"def read{index} : SlotTree := .node {left} {len(children[0][3].encode())} {right} {size}",
+                              f"theorem readHolds{index} : read{index}.Spells {chars} := "
+                              f".node {left_holds} {right_holds} rfl rfl"])
+                reads[chars] = f"read{index}", f"readHolds{index}"
+            else:
+                reads[chars] = f"(.leaf {tree}.numeral {size})", f"{holds}.collapse"
+        return reads[chars]
+
     binding, chars, spelling, _, _ = root
-    checked, holds, size = slot(root)
+    slot(root)
+    read, holds = reading(root)
     lines.extend([
         f"def chars : List Char := {chars}",
         f"theorem spelling : physical = String.ofList chars := {spelling}",
-        f"def input := treeReader chars (.leaf {checked}.numeral {size})",
-        f"theorem reader : Reader.ofString physical = input := treeReader_eq physical spelling {holds}.collapse",
+        f"def input := treeReader chars {read}",
+        f"theorem reader : Reader.ofString physical = input := treeReader_eq physical spelling {holds}",
     ])
     return binding, lines
 
 
 # The places of the exact-declaration scan (`AssemblyText.Place`).
 SCAN_PLACES = ("declaration", "afterPub", "modKeyword", "modName", "other")
-SCAN_FIELDS = {"steps", "pos", "line", "column", "scope", "path", "external"}
+SCAN_FIELDS = {"steps", "pos", "line", "column", "scope", "path"}
 
 
-def scan_strings(value, size):
-    """A trace list of names as a Lean `List String`."""
+def scan_path(value, size):
+    """A trace module path as a Lean `List String`, and the bytes of its
+    names, which the kernel compares at the boundary."""
     require(type(value) is list and len(value) <= size
             and all(type(name) is str and len(name.encode()) <= size for name in value), "invalid scan path")
-    return "[" + ", ".join(map(official.lean_string, value)) + "]"
+    return "[" + ", ".join(map(official.lean_string, value)) + "]", sum(len(name.encode()) for name in value)
+
+
+def scan_segment(size, path):
+    """The kernel's work for a segment grows with its bytes and with the module
+    path at its start, at most `SCAN_SEGMENT_BYTES` together."""
+    require(size + path <= SCAN_SEGMENT_BYTES,
+            f"public source proof scans at most {SCAN_SEGMENT_BYTES} bytes in one segment of a text with the "
+            "resource or indexed triggers")
 
 
 def scan_segments(trace_path, size):
@@ -362,7 +402,7 @@ def scan_segments(trace_path, size):
     with `finishes`; the chain `ends0` needs no more steps than the public scan's
     fuel."""
     lines = ["abbrev boundary0 : Boundary := .initial"]
-    counts, pos, total = [], 0, 0
+    counts, pos, total, start_path = [], 0, 0, 0
     with trace_path.open() as proposals:
         for line in proposals:
             row = json.loads(line, object_pairs_hook=unique_fields)
@@ -373,6 +413,7 @@ def scan_segments(trace_path, size):
             counts.append(steps)
             if set(row) == {"steps", "done"}:
                 require(row["done"] is True and not proposals.readline(), "scan trace must end with its last segment")
+                scan_segment(size - pos, start_path)
                 break
             require(set(row) == SCAN_FIELDS, "unexpected scan trace field")
             stop, line_number, column, scope = row["pos"], row["line"], row["column"], row["scope"]
@@ -381,17 +422,15 @@ def scan_segments(trace_path, size):
             require(type(scope) is list and len(scope) == 7 and scope[4] in SCAN_PLACES
                     and all(type(n) is int and 0 <= n <= size for i, n in enumerate(scope) if i != 4),
                     "invalid scan scope")
-            external = row["external"]
-            require(type(external) is list and len(external) <= size, "invalid scan external modules")
+            path, path_bytes = scan_path(row["path"], size)
+            scan_segment(stop - pos, start_path)
             modules, braces, parens, brackets, place, edit_depth, events = scope
             index = len(counts)
             lines.append(f"def boundary{index} : Boundary := ⟨⟨⟨{stop}⟩, {line_number}, {column}⟩, "
-                         f"⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, "
-                         f"{scan_strings(row['path'], size)}, "
-                         f"#[{', '.join(scan_strings(path, size) for path in external)}]⟩")
+                         f"⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, {path}⟩")
             lines.append(f"theorem segment{index - 1} : reaches file {steps} boundary{index - 1}.state boundary{index} "
                          "= true := by decide +kernel")
-            pos = stop
+            pos, start_path = stop, path_bytes
         else:
             raise ValueError("incomplete scan trace")
     last = len(counts) - 1

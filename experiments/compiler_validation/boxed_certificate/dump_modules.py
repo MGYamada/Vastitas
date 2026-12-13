@@ -76,8 +76,8 @@ def dump(args, work):
         for path, _, text in sources.files:
             if path in manifest_paths:
                 continue
-            source_program.check_source_text(text)
             source_texts.setdefault(text, len(source_texts))
+        source_program.check_source_texts(text for path, _, text in sources.files if path not in manifest_paths)
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, scan_traces, trace_arguments, _ = verify.source_traces(

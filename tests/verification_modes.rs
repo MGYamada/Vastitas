@@ -11,6 +11,10 @@ const TARGET: [&str; 4] = [
     "--data-layout",
     "e-m:o-i64:64-n32:64-S128",
 ];
+/// The scan budget shared by the texts with a decoder trigger, and the bytes
+/// of one scan segment (`src/verification/generate.rs`).
+const SCANNED_BYTES: usize = 24576;
+const SCAN_SEGMENT_BYTES: usize = 8192;
 
 #[test]
 fn mode_flags_require_check_a_target_and_one_known_verifier() {
@@ -134,20 +138,20 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
     let s = Scratch::empty("verification mode native fragment");
     s.write("main.vast", "fn main() -> Int { 2 + 3 }");
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
-    // The kernel scans a text with a trigger up to 8,192 bytes; this one has
-    // a byte more, in a trailing comment.
-    let library = "fn main() -> Int { helper(2) }\n// indexed\n//";
+    // The kernel scans texts with a trigger up to the scan budget; this one
+    // has a byte more, in a trailing comment.
     s.write(
         "library.vast",
-        &format!("{library}{}", "x".repeat(8193 - library.len())),
+        &padded(
+            "fn main() -> Int { helper(2) }\n// indexed\n//",
+            SCANNED_BYTES + 1,
+        ),
     );
+    let budget = format!("scans at most {SCANNED_BYTES} bytes of texts");
     for mode in ["--mode=fast", "--mode=official"] {
         for (input, expected) in [
             (&["main.vast"][..], "outside the certified fragment"),
-            (
-                &["library.vast", "--lib", "lib.vast"],
-                "scans at most 8192 bytes",
-            ),
+            (&["library.vast", "--lib", "lib.vast"], budget.as_str()),
         ] {
             let output = s
                 .cli()
@@ -398,42 +402,70 @@ fn an_unbuilt_oracle_is_rejected_before_any_proof_worker() {
     }
 }
 
-/// The kernel scans a text with a decoder trigger in one declaration, so the
-/// public source proof admits such texts up to 8,192 bytes.
+/// The texts with a decoder trigger share one scan budget, so the public
+/// source proof rejects two texts that exceed it together before any proof,
+/// though each alone would fit.
 #[test]
-fn source_texts_with_triggers_beyond_the_scan_limit_fail_closed_before_any_proof() {
+fn source_texts_with_triggers_beyond_the_scan_budget_fail_closed_before_any_proof() {
     let s = Scratch::empty("verification mode triggers");
-    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
-    for (name, program) in [
-        (
-            "comment.vast",
-            "// a resource\nfn main() -> Int { helper(2) }\n//",
+    let half = SCANNED_BYTES / 2;
+    // A trigger in a comment of the library and in a name of the entry, each
+    // padded by a trailing comment.
+    s.write(
+        "lib.vast",
+        &padded(
+            "// a resource\nfn helper(x: Int) -> Int { x + 1 }\n//",
+            half,
         ),
-        (
-            "name.vast",
+    );
+    s.write(
+        "main.vast",
+        &padded(
             "fn reindexed(x: Int) -> Int { helper(x) }\nfn main() -> Int { reindexed(2) }\n//",
+            half + 1,
         ),
-    ] {
-        // One byte beyond the limit, in a trailing comment.
-        let text = format!("{program}{}", "x".repeat(8193 - program.len()));
-        assert_eq!(text.len(), 8193);
-        s.write(name, &text);
-        for mode in ["--mode=fast", "--mode=official"] {
-            let output = s
-                .cli()
-                .args(["check", name, "--lib", "lib.vast", mode])
-                .args(TARGET)
-                .output()
-                .unwrap();
-            let stderr = expect_code(&output, "E_VERIFY");
-            assert!(
-                stderr.contains("outside the certified source fragment")
-                    && stderr.contains("scans at most 8192 bytes"),
-                "{name}: {stderr}"
-            );
-            assert!(output.stdout.is_empty());
-        }
+    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "main.vast", "--lib", "lib.vast", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains("outside the certified source fragment")
+                && stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
+            "{stderr}"
+        );
+        assert!(output.stdout.is_empty());
     }
+}
+
+/// `text` followed by `x` up to `size` bytes.
+fn padded(text: &str, size: usize) -> String {
+    format!("{text}{}", "x".repeat(size - text.len()))
+}
+
+/// `program`, a decoder trigger and comment lines, exactly `size` bytes in
+/// all. A function follows each 22 comment lines, about 1 KiB, because the
+/// scan reads a run of comments with the token after it as one step. The
+/// proof of a program's operator names grows with its functions (#1061), so
+/// the text keeps them few and the scan dominates.
+fn scan_text(program: &str, size: usize) -> String {
+    let mut text = format!("{program}// indexed\n");
+    for index in 0.. {
+        let unit = format!(
+            "{}fn f{index}(x: Int) -> Int {{ x }}\n",
+            "// a line of comment text in a scanned file\n".repeat(22)
+        );
+        if text.len() + unit.len() + 2 > size {
+            break;
+        }
+        text.push_str(&unit);
+    }
+    text.push_str("//");
+    padded(&text, size)
 }
 
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
@@ -677,21 +709,109 @@ fn both_modes_scan_texts_with_triggers_in_the_kernel() {
 }
 
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it on Linux and macOS (#1038). The kernel checks the
+/// scan of a text with a decoder trigger in segments, so both modes prove
+/// texts of increasing size up to the scan budget and seal one
+/// certificate. A comment longer than a segment is one scan step, so both
+/// modes reject it. A file whose only function is `main` is outside the
+/// boxed fragment, so the rejected text has a helper. Each mode's workers are printed for the CI log.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn scanned_texts_prove_in_segments_up_to_the_scan_budget() {
+    let s = Scratch::empty("verification mode scan budget");
+    for size in [SCANNED_BYTES / 4, SCANNED_BYTES / 2, SCANNED_BYTES] {
+        let name = format!("scan{size}.vast");
+        s.write(&name, &scan_text("fn main() -> Int { 0 }\n", size));
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .args(["check", &name, mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert_eq!(receipt["integer_result"], "0");
+            print_workers(&format!("{name} {mode}"), seconds, &receipt);
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+            assert_eq!(fast[field], official[field], "{name} {field}");
+        }
+    }
+    s.write(
+        "step.vast",
+        &format!(
+            "// indexed\n//{}\nfn keep(x: Int) -> Int {{ x }}\nfn main() -> Int {{ keep(0) }}\n",
+            "x".repeat(SCAN_SEGMENT_BYTES)
+        ),
+    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "step.vast", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains(&format!(
+                "scans at most {SCAN_SEGMENT_BYTES} bytes in one segment"
+            )),
+            "{stderr}"
+        );
+        assert!(output.stdout.is_empty());
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
 /// proof jobs of CI run it on Linux and macOS (#1039). Ten of the 16 standard
 /// library modules that the package reads contain a decoder trigger, so the
-/// kernel scans their texts (#282). Both modes must seal the same certificate,
-/// and the CLI rejects the program when any proof worker exceeds its
-/// 120-second limit. Each mode's workers are printed for the CI log.
+/// kernel scans their texts (#282). The package's entry has a trigger too,
+/// and its comments fill the scan budget exactly (#1038); a byte more is
+/// rejected before any proof. Both modes must seal the same certificate, and
+/// the CLI rejects the program when any proof worker exceeds its 120-second
+/// limit. Each mode's workers are printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
     let s = Scratch::empty("verification mode stdlib");
     s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    let library = scanned_bytes(&s.0.join("stdlib"));
+    let program = "fn keep(x: Int) -> Int { x }\nfn twice(x: Int) -> Int { keep(x) + x }\n\
+                   fn main() -> Int { twice(21) - 42 }\n";
+    let manifest = "std = { path = \"../stdlib\" }";
     s.write_package(
         "app",
-        "fn keep(x: Int) -> Int { x }\nfn twice(x: Int) -> Int { keep(x) + x }\n\
-         fn main() -> Int { twice(21) - 42 }\n",
-        "std = { path = \"../stdlib\" }",
+        &scan_text(program, SCANNED_BYTES - library + 1),
+        manifest,
+    );
+    let output = s
+        .cli()
+        .args([
+            "check",
+            "--manifest-path",
+            "app/Vastitas.toml",
+            "--mode=fast",
+        ])
+        .args(TARGET)
+        .output()
+        .unwrap();
+    let stderr = expect_code(&output, "E_VERIFY");
+    assert!(
+        stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
+        "{stderr}"
+    );
+    s.write_package(
+        "app",
+        &scan_text(program, SCANNED_BYTES - library),
+        manifest,
     );
     let receipt = |mode| {
         let started = std::time::Instant::now();
@@ -721,6 +841,27 @@ fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
     ] {
         assert_eq!(fast[field], official[field], "{field}");
     }
+}
+
+/// The bytes of the source texts under `directory` that contain a decoder
+/// trigger.
+fn scanned_bytes(directory: &std::path::Path) -> usize {
+    let mut total = 0;
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            total += scanned_bytes(&path);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "vast")
+        {
+            let text = std::fs::read_to_string(&path).unwrap();
+            if text.contains("resource") || text.contains("indexed") {
+                total += text.len();
+            }
+        }
+    }
+    total
 }
 
 /// Prints the wall time, the exported declarations and each proof worker of

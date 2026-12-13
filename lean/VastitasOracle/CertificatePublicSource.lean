@@ -105,7 +105,7 @@ theorem segmentedCanSkip {p : ResourceSource.Program} {path : ByteArray} {offset
   refine Or.inr (Or.inr ?_)
   unfold AssemblyText.checkExactHeaders SourceText.File.ofText AssemblyText.checkExactHeadersIn
   rw [reader]
-  obtain ⟨r, ended⟩ := ends _ bound
+  obtain ⟨r, ended⟩ := ends _ bound #[]
   exact (congrArg Except.toBool ended).trans rfl
 
 private theorem scannedFiles (p : ResourceSource.Program) (fs : List PhysicalSources.File) (i : Nat)

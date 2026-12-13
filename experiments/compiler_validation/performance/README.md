@@ -18,7 +18,8 @@ equivalent C. It judges the timings against the declared budgets of
     generation of `build --llvm-preview`.
   - One C probe links the LLVM object or the matched C control. Both arms are
     compiled by the pinned Clang 23.1.4 with the same flags and run on one
-    thread. Each sample alternates them over 30 pairs after one warm-up pair.
+    thread. Each sample alternates them over 60 pairs after three untimed
+    warm-up pairs.
   - The record keeps every phase (checking, checking with emission, object
     generation, compilation, linking, verification and one bulk execution), the
     raw pairs, the runtime call sites of the module, the probe's result counter
@@ -35,8 +36,13 @@ equivalent C. It judges the timings against the declared budgets of
     pinned Clang as its native compiler. The same Clang builds each C program
     with the flags of the build's GEMM adapter. GEMM and tree programs link the
     pinned OpenBLAS in both arms; reuse programs only copy and link no BLAS.
-  - Each of the 30 pairs runs all four executables, alternating the arms. The
-    process scope times one whole run with the fewer calls. The reuse scope
+  - Each of the 60 pairs, after three untimed warm-up pairs, runs all four
+    executables. It runs both arms with one number of calls, then both with the
+    other, so the runs that the process scope compares are adjacent. The arms
+    and the numbers of calls alternate from one pair to the next. The more pairs
+    and the adjacent runs narrow the interval on a noisy host without changing
+    the verdict rule (#1034).
+  - The process scope times one whole run with the fewer calls. The reuse scope
     divides the difference between both runs by the extra calls, which removes
     process start, allocation and initialization. If, in any pair, the run with
     more calls is not slower, noise exceeds the extra calls: the per-call cost

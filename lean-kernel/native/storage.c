@@ -227,8 +227,22 @@ static inline void copy_element(void *dst, const void *src, uint64_t width) {
     }
 }
 
-/* Write `bytes` (a whole number of elements) of repeated payload bits. One
- * block is written with a constant element width, so each store loop has a
+/* Write `bytes` (a whole number of elements) of repeated payload bits; the
+ * payload's first `width` bytes are the element. */
+#if defined(__APPLE__)
+/* Darwin's C library fills a repeated 4-, 8- or 16-byte pattern with
+ * memset_pattern4/8/16, and Clang emits these calls for the equivalent C store
+ * loop of a constant. A fill then costs what the C program's fill costs, and
+ * writes each byte once without reading it back (#1034). */
+static void fill_run(unsigned char *target, uint64_t bytes, const Payload *payload, uint64_t width) {
+    switch (width) {
+    case 4: memset_pattern4(target, payload, (size_t)bytes); break;
+    case 8: memset_pattern8(target, payload, (size_t)bytes); break;
+    case 16: memset_pattern16(target, payload, (size_t)bytes); break;
+    }
+}
+#else
+/* One block is written with a constant element width, so each store loop has a
  * fixed copy size; the rest of the run copies that block, which stays in cache.
  * The block is a multiple of every element width. */
 enum { FILL_BLOCK_BYTES = 4096 };
@@ -242,6 +256,7 @@ static void fill_run(unsigned char *target, uint64_t bytes, const Payload *paylo
     for (uint64_t done = block; done < bytes; done += block)
         memcpy(target + done, target, (size_t)(bytes - done < block ? bytes - done : block));
 }
+#endif
 
 VStorageStatus vstorage_fill(VStorageArena *arena, uint32_t id, VStorageLayout view,
                             uint8_t scalar, uint64_t real, uint64_t imaginary) {

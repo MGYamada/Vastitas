@@ -135,9 +135,7 @@ def validate_program(record, load, budgets):
     runs = record["runs"]
     require(isinstance(runs, list) and len(runs) == harness.PAIRS, "the record lacks runs")
     for index, run in enumerate(runs, 1):
-        arms = list(harness.ARMS) if index % 2 else list(reversed(harness.ARMS))
-        counts = list(load.calls) if index % 2 else list(reversed(load.calls))
-        require(run.get("order") == [[arm, count] for arm in arms for count in counts], "the runs do not alternate")
+        require(run.get("order") == harness.program_order(index, load.calls), "the runs do not alternate")
         elapsed = run.get("elapsed_ns")
         require(isinstance(elapsed, dict) and set(elapsed) == set(harness.ARMS)
                 and all(set(times) == {str(c) for c in load.calls}

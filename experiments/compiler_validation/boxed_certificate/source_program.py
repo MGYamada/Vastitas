@@ -283,43 +283,65 @@ def slot_numeral(value):
 
 
 def scanned_reader(text):
-    """The physical binding of a scanned text and the definitions of its slot reader.
+    """The physical binding of a scanned text and the definitions of its slot tree reader.
 
     The binding has the shape of the text's own binding, and each leaf literal spells a character list. The
-    spellings join along the same tree, so no declaration spells the whole text at once."""
+    spellings and a checked slot tree join along the same tree, so no declaration spells or encodes the whole
+    text at once. A slot leaf covers a binding subtree of at most TEXT_CHARS_PER_LEAF characters and holds
+    the slots of its characters from byte 0, so the kernel checks it alone, and equal subtrees share one
+    check. The reader peeks through the numeral of the whole tree, which the kernel assembles from the
+    checked leaves and which no declaration writes out."""
     lines = []
+    leaves = {}
 
     def leaf(part):
-        index = len(lines) // 2
-        literal = official.lean_string(part)
-        lines.extend([f"def chars{index} : List Char := [{', '.join(map(char_literal, part))}]",
-                      f"theorem spell{index} : {literal} = String.ofList chars{index} := by with_unfolding_all rfl"])
-        return literal, f"chars{index}", f"spell{index}"
+        if part not in leaves:
+            index = len(leaves)
+            literal = official.lean_string(part)
+            lines.extend([f"def chars{index} : List Char := [{', '.join(map(char_literal, part))}]",
+                          f"theorem spell{index} : {literal} = String.ofList chars{index} := by with_unfolding_all rfl"])
+            leaves[part] = literal, f"chars{index}", f"spell{index}", part, None
+        return leaves[part]
 
     def join(a, b):
-        return f"({a[0]} ++ {b[0]})", f"({a[1]} ++ {b[1]})", f"(spelledAppend {a[2]} {b[2]})"
+        return f"({a[0]} ++ {b[0]})", f"({a[1]} ++ {b[1]})", f"(spelledAppend {a[2]} {b[2]})", a[3] + b[3], (a, b)
 
     if len(text) > INLINE_TEXT_CHARS:
         for root in sized_nodes(text, leaf, join):
             pass
     else:
         root = literal_tree(text, leaf, join)
-    binding, chars, spelling = root
-    size = len(text.encode())
-    numeral = slot_numeral(text)
+    trees = {}
+
+    def slot(node):
+        _, chars, _, part, children = node
+        if chars not in trees:
+            size = len(part.encode())
+            if children is None or len(part) <= TEXT_CHARS_PER_LEAF:
+                definition, proof = f".leaf {slot_numeral(part)} {size}", ".check (by decide +kernel)"
+            else:
+                (left, left_holds, left_size), (right, right_holds, _) = map(slot, children)
+                definition = f".node {left} {left_size} {right} {size}"
+                proof = f".node {left_holds} {right_holds} rfl rfl"
+            index = len(trees)
+            lines.extend([f"def tree{index} : SlotTree := {definition}",
+                          f"theorem holds{index} : tree{index}.Spells {chars} := {proof}"])
+            trees[chars] = f"tree{index}", f"holds{index}", size
+        return trees[chars]
+
+    binding, chars, spelling, _, _ = root
+    checked, holds, size = slot(root)
     lines.extend([
         f"def chars : List Char := {chars}",
         f"theorem spelling : physical = String.ofList chars := {spelling}",
-        f"theorem width : extent chars = {size} := by decide +kernel",
-        f"theorem encoded : slots chars 0 = {numeral} := by decide +kernel",
-        f"def input := slotReader chars {numeral} {size}",
-        "theorem reader : Reader.ofString physical = input := slotReader_eq physical spelling width encoded",
+        f"def input := treeReader chars (.leaf {checked}.numeral {size})",
+        f"theorem reader : Reader.ofString physical = input := treeReader_eq physical spelling {holds}.collapse",
     ])
     return binding, lines
 
 
 def scanned_file(previous, row, offset, text):
-    """The kernel scans a source text with a trigger through the slot reader of its characters.
+    """The kernel scans a source text with a trigger through the slot tree reader of its characters.
 
     `skip` holds for every file at this offset whose text the row proves equal to
     the binding, so no module looks a row up by its index."""

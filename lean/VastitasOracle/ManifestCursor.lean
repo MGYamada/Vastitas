@@ -442,16 +442,20 @@ def charsBetween (peek : String.Pos.Raw → Option Char) (e : Nat) : Nat → Nat
       | none => []
       | some c => c :: charsBetween peek e fuel (p + c.utf8Size)
 
-/-- `charReader chars size` with the peeks of the numeral `n`. Extraction between
-two character boundaries reads the slots. Other extractions, which the public
+/-- `charReader chars size` with the peeks of `peek`. Extraction between two
+character boundaries reads the peeks. Other extractions, which the public
 lexer does not request, read `chars`. -/
-def slotReader (chars : List Char) (n size : Nat) : Reader :=
-  ⟨size, slotPeek n, (fun pos => pos + (slotPeek n pos).getD default),
-    (fun pred pos => skipWith (fun p => (slotPeek n p).getD default) size pred (size - pos.byteIdx) pos),
+def peekReader (chars : List Char) (peek : String.Pos.Raw → Option Char) (size : Nat) : Reader :=
+  ⟨size, peek, (fun pos => pos + (peek pos).getD default),
+    (fun pred pos => skipWith (fun p => (peek p).getD default) size pred (size - pos.byteIdx) pos),
     (fun b e => if b.byteIdx ≥ e.byteIdx then "" else
-      if (slotPeek n b).isSome && (e.byteIdx == size || (slotPeek n e).isSome) then
-        String.ofList (charsBetween (slotPeek n) e.byteIdx (e.byteIdx - b.byteIdx) b.byteIdx)
+      if (peek b).isSome && (e.byteIdx == size || (peek e).isSome) then
+        String.ofList (charsBetween peek e.byteIdx (e.byteIdx - b.byteIdx) b.byteIdx)
       else (charReader chars size).extract b e)⟩
+
+/-- The reader of `chars` through the slots of the numeral `n`. -/
+def slotReader (chars : List Char) (n size : Nat) : Reader :=
+  peekReader chars (slotPeek n) size
 
 private theorem slot_char_bound (c : Char) : c.toNat + 1 < 2 ^ 21 := by
   have valid := c.valid
@@ -641,6 +645,133 @@ theorem slotReader_eq (t : String) {chars : List Char} {n size : Nat}
     exact congrArg (Reader.mk _ _ _ _) (funext fun b => funext fun e => extract b e)
   rw [whole, ← peek]
   rfl
+
+/-! ### Slot trees
+
+A slot tree holds the slots of a text one leaf at a time. Each leaf numeral
+holds the slots of its own characters from byte 0, so the kernel checks a
+leaf without the rest of the text, and leaves with the same characters share
+one check. A node sends a peek below its split to its left subtree and the
+rest, shifted by the split, to its right subtree. A peek reads one bounded
+numeral after a number of comparisons equal to the depth of the tree.
+`Spells.collapse` instead reads a checked tree through one numeral that the
+kernel assembles from its leaves, so each peek costs one shift. -/
+
+inductive SlotTree where
+  | leaf (slots size : Nat)
+  | node (left : SlotTree) (split : Nat) (right : SlotTree) (size : Nat)
+
+namespace SlotTree
+
+/-- The bytes that the tree covers. -/
+def size : SlotTree → Nat
+  | .leaf _ size | .node _ _ _ size => size
+
+/-- The character whose slot is at byte `p`, if one starts there. -/
+def peek : SlotTree → Nat → Option Char
+  | .leaf n _, p => slotPeek n ⟨p⟩
+  | .node left split right _, p => if p < split then left.peek p else right.peek (p - split)
+
+/-- The tree holds the slots of `cs`. -/
+inductive Spells : SlotTree → List Char → Prop
+  | leaf {cs : List Char} {n size : Nat} (encoded : slots cs 0 = n) (width : extent cs = size) :
+      Spells (.leaf n size) cs
+  | node {left right : SlotTree} {xs ys : List Char} {split size : Nat}
+      (l : Spells left xs) (r : Spells right ys) (atSplit : left.size = split)
+      (total : split + right.size = size) : Spells (.node left split right size) (xs ++ ys)
+
+/-- One kernel evaluation checks the numeral and the width of a leaf. -/
+theorem Spells.check {cs : List Char} {n size : Nat}
+    (checked : (Nat.beq (slots cs 0) n && Nat.beq (extent cs) size) = true) : Spells (.leaf n size) cs := by
+  simp only [Bool.and_eq_true] at checked
+  exact .leaf (Nat.eq_of_beq_eq_true checked.1) (Nat.eq_of_beq_eq_true checked.2)
+
+theorem Spells.width {t : SlotTree} {cs : List Char} (h : t.Spells cs) : extent cs = t.size := by
+  induction h with
+  | leaf _ width => exact width
+  | node _ _ atSplit total left right =>
+    rw [extent_append, left, right, atSplit]
+    exact total
+
+private theorem lookup_shift (cs : List Char) (i k p : Nat) :
+    String.Pos.Raw.utf8GetAux? cs ⟨i + k⟩ ⟨p + k⟩ = String.Pos.Raw.utf8GetAux? cs ⟨i⟩ ⟨p⟩ := by
+  induction cs generalizing i with
+  | nil => rfl
+  | cons c cs ih =>
+    have shifted : (⟨i + k⟩ : String.Pos.Raw) + c = ⟨(i + c.utf8Size) + k⟩ := by
+      simp only [String.Pos.Raw.ext_iff, String.Pos.Raw.byteIdx_add_char]
+      omega
+    have same : ((⟨i + k⟩ : String.Pos.Raw) = ⟨p + k⟩) = ((⟨i⟩ : String.Pos.Raw) = ⟨p⟩) := by
+      simp only [String.Pos.Raw.mk.injEq, Nat.add_right_cancel_iff]
+    simp only [String.Pos.Raw.utf8GetAux?, same, shifted, ih]
+    rfl
+
+/-- Every peek of a tree reads the characters that it spells. -/
+theorem Spells.peek {t : SlotTree} {cs : List Char} (h : t.Spells cs) (p : Nat) :
+    t.peek p = String.Pos.Raw.utf8GetAux? cs ⟨0⟩ ⟨p⟩ := by
+  induction h generalizing p with
+  | leaf encoded _ =>
+    subst encoded
+    exact (slotPeek_slots _ 0 ⟨p⟩).symm
+  | @node left right xs ys split size l _ atSplit _ ihl ihr =>
+    rw [SlotTree.peek, lookup_append, ← atSplit, ← l.width]
+    simp only [Nat.zero_add]
+    split
+    · exact ihl p
+    · rename_i after
+      have shifted := lookup_shift ys 0 (extent xs) (p - extent xs)
+      rw [Nat.zero_add, Nat.sub_add_cancel (by omega)] at shifted
+      rw [ihr, shifted]
+
+/-- The slots of the whole tree in one numeral. -/
+def numeral : SlotTree → Nat
+  | .leaf n _ => n
+  | .node left split right _ => left.numeral + right.numeral <<< (21 * split)
+
+private theorem slots_append (xs ys : List Char) (i : Nat) :
+    slots (xs ++ ys) i = slots xs i + slots ys (i + extent xs) := by
+  induction xs generalizing i with
+  | nil => simp [slots, extent]
+  | cons c xs ih =>
+    simp only [List.cons_append, slots, ih, extent, List.map_cons, List.sum_cons, Nat.add_assoc]
+
+private theorem slots_shift (cs : List Char) (i k : Nat) : slots cs (i + k) = slots cs i <<< (21 * k) := by
+  induction cs generalizing i with
+  | nil => simp [slots]
+  | cons c cs ih =>
+    simp only [slots, Nat.shiftLeft_eq, Nat.add_mul, Nat.mul_assoc, ← Nat.pow_add, Nat.mul_add]
+    rw [show i + k + c.utf8Size = i + c.utf8Size + k by omega, ih, Nat.shiftLeft_eq]
+
+theorem Spells.numeral {t : SlotTree} {cs : List Char} (h : t.Spells cs) : slots cs 0 = t.numeral := by
+  induction h with
+  | leaf encoded _ => exact encoded
+  | @node _ _ _ ys split _ l _ atSplit _ left right =>
+    have shifted := slots_shift ys 0 split
+    rw [Nat.zero_add] at shifted
+    rw [slots_append, Nat.zero_add, l.width, atSplit, shifted, left, right]
+    rfl
+
+/-- A subtree read through one numeral. The kernel assembles the numeral from
+the checked leaves with big-number shifts when a peek first needs it, so no
+character is checked again and no numeral of the whole subtree is written out. -/
+theorem Spells.collapse {t : SlotTree} {cs : List Char} (h : t.Spells cs) :
+    (SlotTree.leaf t.numeral t.size).Spells cs :=
+  .leaf h.numeral h.width
+
+end SlotTree
+
+/-- The reader of `chars` through the peeks of a slot tree. -/
+def treeReader (chars : List Char) (t : SlotTree) : Reader :=
+  peekReader chars (fun p => t.peek p.byteIdx) t.size
+
+/-- The tree reader of a spelled text is its public reader. -/
+theorem treeReader_eq (text : String) {chars : List Char} {t : SlotTree}
+    (spelling : text = String.ofList chars) (tree : t.Spells chars) : Reader.ofString text = treeReader chars t := by
+  rw [slotReader_eq text spelling tree.width rfl]
+  unfold slotReader treeReader
+  congr 1
+  funext p
+  rw [tree.peek, slotPeek_slots]
 
 /-- A checked transition consumes one unit of the public reader's byte-derived budget. -/
 theorem yieldStep {text : String} {n : Nat} {s t : Cursor} {p q : String.Pos.Raw}

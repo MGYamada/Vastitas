@@ -22,6 +22,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use super::decode::{INLINE_PACKAGES, Json, lean_string, parse_json};
 use super::generate::{
@@ -684,7 +685,7 @@ fn sized_nodes<N: Clone, E>(
 }
 
 /// `scanned_file`: the kernel scans the source text of file `row` (from 1),
-/// which contains a trigger, through the slot reader of its characters.
+/// which contains a trigger, through the slot tree reader of its characters.
 /// Emits `Scan{row}`, whose `skip` proves `CanSkip` for every file at
 /// `offset` whose text the row proves equal to `physical`, so no module looks
 /// a row up by its index. Updates `previous`.
@@ -726,57 +727,122 @@ end VastitasProof.{scope}
 }
 
 /// `scanned_reader`: the physical binding of a scanned text and the
-/// definitions of its slot reader `input` with `reader`. The binding has the
-/// shape of the text's own binding: balanced halves of short literals up to
-/// [`INLINE_TEXT_CHARS`] characters, and sized nodes above that. Each leaf
-/// literal spells a character list, and the spellings join along the same
-/// tree, so no declaration spells the whole text at once.
+/// definitions of its slot tree reader `input` with `reader`. The binding has
+/// the shape of the text's own binding: balanced halves of short literals up
+/// to [`INLINE_TEXT_CHARS`] characters, and sized nodes above that. Each leaf
+/// literal spells a character list, and the spellings and a checked slot tree
+/// join along the same tree, so no declaration spells or encodes the whole
+/// text at once. A slot leaf covers a binding subtree of at most
+/// [`TEXT_CHARS_PER_LEAF`] characters and holds the slots of its characters
+/// from byte 0, so the kernel checks it alone, and equal subtrees share one
+/// check. The reader peeks through the numeral of the whole tree, which the
+/// kernel assembles from the checked leaves and which no declaration writes
+/// out.
 fn scanned_reader<E: From<String>>(text: &str) -> Result<(String, Vec<String>), E> {
-    type Node = (String, String, String);
+    /// A node of the binding: its literal, its characters, the proof of its
+    /// spelling, its text, and its halves when it joins two nodes.
+    struct Spelled {
+        literal: String,
+        chars: String,
+        spelling: String,
+        part: String,
+        halves: Option<(Rc<Spelled>, Rc<Spelled>)>,
+    }
+    /// The checked slot tree of `node`, emitted after those of its halves.
+    fn slot(
+        node: &Spelled,
+        trees: &mut HashMap<String, (String, String, usize)>,
+        lines: &mut Vec<String>,
+    ) -> (String, String, usize) {
+        if let Some(found) = trees.get(&node.chars) {
+            return found.clone();
+        }
+        let size = node.part.len();
+        let (definition, proof) = match &node.halves {
+            Some((left, right)) if longer_than(&node.part, TEXT_CHARS_PER_LEAF) => {
+                let (left, left_holds, left_size) = slot(left, trees, lines);
+                let (right, right_holds, _) = slot(right, trees, lines);
+                (
+                    format!(".node {left} {left_size} {right} {size}"),
+                    format!(".node {left_holds} {right_holds} rfl rfl"),
+                )
+            }
+            _ => (
+                format!(".leaf {} {size}", slot_numeral(&node.part)),
+                ".check (by decide +kernel)".to_owned(),
+            ),
+        };
+        let index = trees.len();
+        lines.push(format!("def tree{index} : SlotTree := {definition}"));
+        lines.push(format!(
+            "theorem holds{index} : tree{index}.Spells {} := {proof}",
+            node.chars
+        ));
+        let made = (format!("tree{index}"), format!("holds{index}"), size);
+        trees.insert(node.chars.clone(), made.clone());
+        made
+    }
     let mut lines = Vec::new();
-    let mut leaf = |part: &str| -> Node {
-        let index = lines.len() / 2;
-        let characters: Vec<String> = part.chars().map(char_literal).collect();
-        let literal = lean_string(part);
-        lines.push(format!(
-            "def chars{index} : List Char := [{}]",
-            characters.join(", ")
-        ));
-        lines.push(format!(
-            "theorem spell{index} : {literal} = String.ofList chars{index} := by with_unfolding_all rfl"
-        ));
-        (literal, format!("chars{index}"), format!("spell{index}"))
+    let root = {
+        let mut leaves: HashMap<String, Rc<Spelled>> = HashMap::new();
+        let mut leaf = |part: &str| -> Rc<Spelled> {
+            if let Some(node) = leaves.get(part) {
+                return node.clone();
+            }
+            let index = leaves.len();
+            let literal = lean_string(part);
+            let characters: Vec<String> = part.chars().map(char_literal).collect();
+            lines.push(format!(
+                "def chars{index} : List Char := [{}]",
+                characters.join(", ")
+            ));
+            lines.push(format!(
+                "theorem spell{index} : {literal} = String.ofList chars{index} := by with_unfolding_all rfl"
+            ));
+            let node = Rc::new(Spelled {
+                literal,
+                chars: format!("chars{index}"),
+                spelling: format!("spell{index}"),
+                part: part.to_owned(),
+                halves: None,
+            });
+            leaves.insert(part.to_owned(), node.clone());
+            node
+        };
+        let mut join = |a: &Rc<Spelled>, b: &Rc<Spelled>| -> Rc<Spelled> {
+            Rc::new(Spelled {
+                literal: format!("({} ++ {})", a.literal, b.literal),
+                chars: format!("({} ++ {})", a.chars, b.chars),
+                spelling: format!("(spelledAppend {} {})", a.spelling, b.spelling),
+                part: format!("{}{}", a.part, b.part),
+                halves: Some((a.clone(), b.clone())),
+            })
+        };
+        if longer_than(text, INLINE_TEXT_CHARS) {
+            sized_nodes(text, &mut leaf, &mut join, &mut || Ok::<(), E>(()))?
+                .ok_or_else(|| fail::<E>("empty scanned text"))?
+        } else {
+            let characters: Vec<char> = text.chars().collect();
+            literal_tree(
+                &characters,
+                &mut |part| leaf(&part.iter().collect::<String>()),
+                &mut |a, b| join(&a, &b),
+            )
+        }
     };
-    let mut join = |a: &Node, b: &Node| -> Node {
-        (
-            format!("({} ++ {})", a.0, b.0),
-            format!("({} ++ {})", a.1, b.1),
-            format!("(spelledAppend {} {})", a.2, b.2),
-        )
-    };
-    let (binding, chars, spelling) = if longer_than(text, INLINE_TEXT_CHARS) {
-        sized_nodes(text, &mut leaf, &mut join, &mut || Ok::<(), E>(()))?
-            .ok_or_else(|| fail::<E>("empty scanned text"))?
-    } else {
-        let characters: Vec<char> = text.chars().collect();
-        literal_tree(
-            &characters,
-            &mut |part| leaf(&part.iter().collect::<String>()),
-            &mut |a, b| join(&a, &b),
-        )
-    };
-    let size = text.len();
-    let numeral = slot_numeral(text);
+    let (checked, holds, size) = slot(&root, &mut HashMap::new(), &mut lines);
     lines.extend([
-        format!("def chars : List Char := {chars}"),
-        format!("theorem spelling : physical = String.ofList chars := {spelling}"),
-        format!("theorem width : extent chars = {size} := by decide +kernel"),
-        format!("theorem encoded : slots chars 0 = {numeral} := by decide +kernel"),
-        format!("def input := slotReader chars {numeral} {size}"),
-        "theorem reader : Reader.ofString physical = input := slotReader_eq physical spelling width encoded"
-            .into(),
+        format!("def chars : List Char := {}", root.chars),
+        format!(
+            "theorem spelling : physical = String.ofList chars := {}",
+            root.spelling
+        ),
+        format!("def input := treeReader chars (.leaf {checked}.numeral {size})"),
+        format!(
+            "theorem reader : Reader.ofString physical = input := treeReader_eq physical spelling {holds}.collapse"
+        ),
     ]);
-    Ok((binding, lines))
+    Ok((root.literal.clone(), lines))
 }
 
 /// `manifest_reader`: binds the characters of a manifest to the same literal

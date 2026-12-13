@@ -31,6 +31,7 @@ python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout 
 python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-width.json
 python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-rows.json
 python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-declarations.json
+python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
 for name in source-package source-dependency source-width; do
   python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
 done
@@ -80,3 +81,7 @@ The source-program fixtures cover these cases:
   its first 128-character leaf. `quiet.vast` keeps the piecewise proof.
 - `source-scanned-single` is a single flat file, `llvm/fixtures/BoxedProgram.vast`
   after the comment `// indexed`, which uses `singleSkip`.
+- `finite-lookup` is one package whose entry is
+  `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
+  functions with arithmetic, comparisons, branches, switches, calls and a phi
+  node. Its certificate has the three finite helper modules.

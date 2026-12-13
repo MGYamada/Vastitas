@@ -234,7 +234,10 @@ with the `llvm-native` feature.
 
 The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
-byte of the LLVM module. The proof also covers the source files and manifests,
+byte of the LLVM module. For a finite program, the Lean kernel checks the
+complete module, runs its entry to the exit status of the integer result and
+prints every byte. The receipt then names the endpoint `finite execution
+model and complete LLVM bytes`. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
 reader. The command follows the dependency paths of the manifests from the
@@ -250,8 +253,11 @@ differ only in the checker that replays the sealed export of the proof:
 
 Rules:
 
-- A mode certifies only a program whose LLVM module is a boxed integer program
-  or a boxed control-flow program. Any other program is an error (`E_VERIFY`)
+- A mode certifies only a program whose LLVM module is a boxed integer
+  program, a boxed control-flow program or a finite program. A finite program
+  computes with finite carriers and tables, and its module may have at most
+  8,192 bytes ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)).
+  Any other program, or a longer finite module, is an error (`E_VERIFY`)
   before any proof starts.
 - The words `resource` and `indexed`, in code, names or comments alike, make
   the decoder scan a source file for exact declarations and realizations. For
@@ -274,7 +280,7 @@ A mode needs three things that `check` alone does not:
   [`audit-lean`](#audit-lean) does;
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
-  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
+  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
   The package on crates.io does not contain it;
 - the built [kernel root](#the-kernel-and-its-build-identity), whose library
   the proof imports.
@@ -287,7 +293,8 @@ larger manifest. One process elaborates up to four consecutive generated
 proof modules, each of bounded size. Each process may run for 120 seconds of wall
 time, and each Lean elaboration may use 6144 MiB of memory. A proof export beyond 1 GiB is
 an error (`E_VERIFY`). A small program needs about 160 MB of temporary files
-and about 40 seconds.
+and about 40 seconds. A finite program with the standard library, such as the
+S3 opposite program, needs about 320 MB and about two minutes.
 
 On success, `check` writes the receipt as one JSON object, and `build` writes
 it before its line `built OUTPUT`. It names the mode, the checker

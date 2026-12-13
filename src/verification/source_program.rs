@@ -1346,8 +1346,9 @@ mod tests {
     use std::fs;
 
     /// Fixtures of `dump_modules.py --require-source-program`.
-    const FIXTURES: [&str; 8] = [
+    const FIXTURES: [&str; 9] = [
         "branch-flow",
+        "finite-lookup",
         "source-package",
         "source-dependency",
         "source-width",
@@ -1384,10 +1385,10 @@ mod tests {
             Vec::new()
         };
         let model = parse_json(fixture.str_field("model").unwrap()).unwrap();
-        let model_module = if model.get("kind") == Some(&Json::Str("flow".into())) {
-            "FlowPrinting"
-        } else {
-            "Authority"
+        let model_module = match model.get("kind").and_then(Json::as_str) {
+            Some("flow") => "FlowPrinting",
+            Some("finite") => "FinitePrinting",
+            _ => "Authority",
         };
         let mut traces = BTreeMap::new();
         for (index, recorded) in fixture

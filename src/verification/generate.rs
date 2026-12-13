@@ -49,6 +49,12 @@ pub(crate) const PROOF: &str = "by
   exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl rfl";
 pub(crate) const FLOW_PROOF: &str = "by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩";
+pub(crate) const FINITE_PROOF: &str = "by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, printed⟩";
+/// The kernel checks, runs and prints a finite module in time and memory that
+/// grow with its bytes. Larger modules are outside the certified fragment
+/// until the evaluation is cheaper (#1050).
+pub(crate) const FINITE_MODULE_BYTES: usize = 8192;
 
 // From source_program.py.
 pub(crate) const BIND_TEXT_CHARS: usize = 40;
@@ -264,6 +270,197 @@ pub(crate) fn flow_block(block: &Json) -> Result<String, String> {
         .collect::<Result<Vec<_>, _>>()?
         .join(", ");
     Ok(format!("⟨[{params}], [{ops}], {end}⟩"))
+}
+
+/// An identifier of the finite LLVM reader: an ASCII letter, then at most 63
+/// ASCII letters, digits or underscores.
+pub(crate) fn finite_name(name: &Json) -> Result<String, String> {
+    match name {
+        Json::Str(text)
+            if text.len() <= 64
+                && text.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+                && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+        {
+            Ok(lean_string(text))
+        }
+        _ => Err("invalid finite LLVM identifier".into()),
+    }
+}
+
+fn finite_word(value: &Json) -> Result<String, String> {
+    match value {
+        Json::Int(text) => text
+            .parse::<u64>()
+            .ok()
+            .filter(|word| *word < 1 << 32)
+            .map(|word| word.to_string())
+            .ok_or_else(|| "invalid finite LLVM literal".into()),
+        _ => Err("invalid finite LLVM literal".into()),
+    }
+}
+
+fn finite_width(width: &Json) -> Result<&'static str, String> {
+    match width.as_str() {
+        Some("bit") => Ok(".bit"),
+        Some("word") => Ok(".word"),
+        _ => Err("unsupported finite LLVM width".into()),
+    }
+}
+
+fn finite_operand(operand: &Json) -> Result<String, String> {
+    match operand.as_array() {
+        Some([Json::Str(tag), name]) if tag == "reg" => {
+            Ok(format!("(.reg {})", finite_name(name)?))
+        }
+        Some([Json::Str(tag), value]) if tag == "lit" => {
+            Ok(format!("(.literal {})", finite_word(value)?))
+        }
+        _ => Err("unsupported finite LLVM operand".into()),
+    }
+}
+
+fn finite_list<T>(
+    items: &Json,
+    item: impl Fn(&[Json]) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
+    items
+        .as_array()
+        .ok_or("invalid finite LLVM list")?
+        .iter()
+        .map(|pair| item(pair.as_array().ok_or("invalid finite LLVM list")?))
+        .collect()
+}
+
+/// One instruction of a finite LLVM block.
+pub(crate) fn finite_instr(op: &Json) -> Result<String, String> {
+    match op.as_array() {
+        Some([Json::Str(tag), dst, kind, width, a, b]) if tag == "binary" || tag == "compare" => {
+            let kind = match (tag.as_str(), kind.as_str()) {
+                ("binary", Some("and")) => ".band",
+                ("binary", Some("or")) => ".bor",
+                ("binary", Some("add")) => ".add",
+                ("binary", Some("mul")) => ".mul",
+                ("compare", Some("eq")) => ".eq",
+                ("compare", Some("ne")) => ".ne",
+                ("compare", Some("ult")) => ".ult",
+                _ => return Err("unsupported finite LLVM instruction".into()),
+            };
+            Ok(format!(
+                ".{tag} {} {kind} {} {} {}",
+                finite_name(dst)?,
+                finite_width(width)?,
+                finite_operand(a)?,
+                finite_operand(b)?
+            ))
+        }
+        Some([Json::Str(tag), dst, width, callee, args]) if tag == "call" => {
+            let args = finite_list(args, |arg| match arg {
+                [width, value] => Ok(format!(
+                    "⟨{}, {}⟩",
+                    finite_width(width)?,
+                    finite_operand(value)?
+                )),
+                _ => Err("unsupported finite LLVM instruction".into()),
+            })?;
+            Ok(format!(
+                ".call {} {} {} [{}]",
+                finite_name(dst)?,
+                finite_width(width)?,
+                finite_name(callee)?,
+                args.join(", ")
+            ))
+        }
+        Some([Json::Str(tag), dst, width, incoming]) if tag == "phi" => {
+            let pairs = finite_list(incoming, |pair| match pair {
+                [value, label] => Ok(format!(
+                    "({}, {})",
+                    finite_operand(value)?,
+                    finite_name(label)?
+                )),
+                _ => Err("unsupported finite LLVM instruction".into()),
+            })?;
+            Ok(format!(
+                ".phi {} {} [{}]",
+                finite_name(dst)?,
+                finite_width(width)?,
+                pairs.join(", ")
+            ))
+        }
+        _ => Err("unsupported finite LLVM instruction".into()),
+    }
+}
+
+/// The terminator of a finite LLVM block.
+pub(crate) fn finite_exit(end: &Json) -> Result<String, String> {
+    match end.as_array() {
+        Some([Json::Str(tag), width, value]) if tag == "ret" => Ok(format!(
+            ".ret ⟨{}, {}⟩",
+            finite_width(width)?,
+            finite_operand(value)?
+        )),
+        Some([Json::Str(tag), label]) if tag == "jump" => {
+            Ok(format!(".jump {}", finite_name(label)?))
+        }
+        Some([Json::Str(tag), condition, yes, no]) if tag == "branch" => Ok(format!(
+            ".branch {} {} {}",
+            finite_operand(condition)?,
+            finite_name(yes)?,
+            finite_name(no)?
+        )),
+        Some([Json::Str(tag), value, miss, cases]) if tag == "switch" => {
+            let arms = finite_list(cases, |arm| match arm {
+                [key, label] => Ok(format!("({}, {})", finite_word(key)?, finite_name(label)?)),
+                _ => Err("unsupported finite LLVM terminator".into()),
+            })?;
+            Ok(format!(
+                ".switch {} {} [{}]",
+                finite_operand(value)?,
+                finite_name(miss)?,
+                arms.join(", ")
+            ))
+        }
+        _ => Err("unsupported finite LLVM terminator".into()),
+    }
+}
+
+/// One function of a finite LLVM module.
+pub(crate) fn finite_function(function: &Json) -> Result<String, String> {
+    let internal = match function.field("internal")? {
+        Json::Bool(internal) => internal,
+        _ => return Err("invalid finite LLVM linkage".into()),
+    };
+    let params = finite_list(function.field("params")?, |param| match param {
+        [width, name] => Ok(format!(
+            "({}, {})",
+            finite_width(width)?,
+            finite_name(name)?
+        )),
+        _ => Err("invalid finite LLVM parameter".into()),
+    })?;
+    let blocks = function
+        .array_field("blocks")?
+        .iter()
+        .map(|block| {
+            let ops = block
+                .array_field("ops")?
+                .iter()
+                .map(finite_instr)
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(format!(
+                "⟨{}, [{}], {}⟩",
+                finite_name(block.field("label")?)?,
+                ops.join(", "),
+                finite_exit(block.field("exit")?)?
+            ))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(format!(
+        "⟨{}, {internal}, {}, [{}], [{}]⟩",
+        finite_name(function.field("name")?)?,
+        finite_width(function.field("result")?)?,
+        params.join(", "),
+        blocks.join(", ")
+    ))
 }
 
 // --- source_program.py helpers ----------------------------------------------
@@ -2172,6 +2369,11 @@ pub(crate) fn authority_modules(
         .as_object()
         .ok_or("expected a JSON object for the model")?;
     let flow = model_fields.get("kind") == Some(&Json::Str("flow".into()));
+    let finite = model_fields.get("kind") == Some(&Json::Str("finite".into()));
+    require(
+        !finite || data.len() <= FINITE_MODULE_BYTES,
+        &format!("the finite LLVM module exceeds {FINITE_MODULE_BYTES} bytes"),
+    )?;
     // Keep LLVM lines as literal strings for direct comparison in the export
     // checker. Source text still uses shared bindings and balanced appends.
     let lines: Vec<String> = body[1..body.len() - 1]
@@ -2240,12 +2442,18 @@ pub(crate) fn authority_modules(
     }
     let namespace = if flow {
         "FlowCertificate"
+    } else if finite {
+        "FiniteCertificate"
     } else {
         "BoxedCertificate"
     };
     let code_type = if flow { "ExactFlow" } else { "ExactProgram" };
     let mut functions = Vec::new();
     for f in model.array_field("functions")? {
+        if finite {
+            functions.push(finite_function(f)?);
+            continue;
+        }
         if flow {
             let blocks = f
                 .array_field("blocks")?
@@ -2338,6 +2546,8 @@ pub(crate) fn authority_modules(
     let bindings = bindings.join("\n");
     let mut dependency = if flow {
         "VastitasOracle.FlowCertificate.Subject".to_owned()
+    } else if finite {
+        "VastitasOracle.FiniteCertificate.Subject".to_owned()
     } else {
         "VastitasOracle.BoxedCertificate".to_owned()
     };
@@ -2458,12 +2668,32 @@ pub(crate) fn authority_modules(
             equal_owners.join(", ")
         );
     }
-    let model_entry = natural(model.field("entry")?)?;
+    let functions = functions.join(", ");
+    let (code, printed) = if finite {
+        // The kernel compares the printed module with these octets directly.
+        (
+            format!(
+                "def code : FiniteModule.Code := ⟨header, [{functions}]⟩\n\
+                 def bytes : List UInt8 := {}",
+                python_bytes(data)
+            ),
+            "bytes",
+        )
+    } else {
+        (
+            format!(
+                "def code : VastitasKernel.LLVM.{code_type}.Code := ⟨header, #[{functions}], {}⟩\n\
+                 def headerBytes : List UInt8 := {header_bytes}\n\
+                 def lines : List String := [{lines}]",
+                natural(model.field("entry")?)?
+            ),
+            "headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList",
+        )
+    };
     let value = integer(model.field("value")?)?;
     let rows = proof.rows;
     let expected_files = proof.expected_files;
     let file_evidence = proof.evidence;
-    let functions = functions.join(", ");
     parts.push(format!(
         "{rows}
 def wire : Json := {wire}
@@ -2472,11 +2702,9 @@ def sources : PhysicalSources.Layout := ⟨{expected_files}, {entry}⟩
 def packages : VastitasOracle.CertificatePackages.Graph := {package_graph}
 def header : TargetHeader := ⟨⟨{triple_term}.toUTF8.data.toList, by decide⟩,
   ⟨{layout_term}.toUTF8.data.toList, by decide⟩⟩
-def code : VastitasKernel.LLVM.{code_type}.Code := ⟨header, #[{functions}], {model_entry}⟩
-def headerBytes : List UInt8 := {header_bytes}
-def lines : List String := [{lines}]
+{code}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList, {value}⟩
+  {printed}, {value}⟩
 {file_evidence}
 {header_theorem}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by
@@ -2557,7 +2785,60 @@ pub(crate) fn flow_helper_modules(
                 .to_owned(),
         ),
     ];
-    Ok(modules
+    Ok(helper_sources(modules))
+}
+
+/// The three helper modules of a finite certificate as `(phase, module,
+/// source)`. The kernel checks, runs and prints the module in three modules
+/// after `Authority`. The proofs enter the export, so both checkers repeat
+/// each computation.
+pub(crate) fn finite_helper_modules(
+    model: &Json,
+) -> Result<Vec<(&'static str, &'static str, String)>, String> {
+    let status = format!(
+        "VastitasKernel.LLVM.ExitMain.statusOf ({} : Int)",
+        integer(model.field("value")?)?
+    );
+    let modules = [
+        (
+            "typing",
+            "FiniteTyping",
+            "Authority",
+            "theorem typed : code.valid = true := by decide +kernel".to_owned(),
+        ),
+        (
+            "evaluation",
+            "FiniteEvaluation",
+            "FiniteTyping",
+            format!(
+                "theorem evaluated : code.entryStatus = some ({status}).toUInt32 := by decide +kernel"
+            ),
+        ),
+        (
+            "printing",
+            "FinitePrinting",
+            "FiniteEvaluation",
+            "theorem printed : code.print = subject.bytes := by decide +kernel".to_owned(),
+        ),
+    ];
+    Ok(helper_sources(modules))
+}
+
+/// The helper modules of a flow or finite model, or none.
+pub(crate) fn helper_modules(
+    model: &Json,
+) -> Result<Vec<(&'static str, &'static str, String)>, String> {
+    match model.get("kind").and_then(Json::as_str) {
+        Some("flow") => flow_helper_modules(model),
+        Some("finite") => finite_helper_modules(model),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn helper_sources<const N: usize>(
+    modules: [(&'static str, &'static str, &'static str, String); N],
+) -> Vec<(&'static str, &'static str, String)> {
+    modules
         .into_iter()
         .map(|(phase, module, dependency, theorem)| {
             (
@@ -2575,7 +2856,7 @@ end VastitasProof
                 ),
             )
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]
@@ -2586,7 +2867,12 @@ pub(super) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const FLAT_FIXTURES: [&str; 2] = ["boxed-program", "branch-flow"];
-    const PACKAGE_FIXTURES: [&str; 3] = ["package-dependency", "package-width", "package-rows"];
+    const PACKAGE_FIXTURES: [&str; 4] = [
+        "package-dependency",
+        "package-width",
+        "package-rows",
+        "finite-lookup",
+    ];
 
     /// A private directory removed when the test ends.
     pub(crate) struct Scratch(pub(crate) PathBuf);
@@ -2759,19 +3045,15 @@ pub(super) mod tests {
             .unwrap(),
         );
         assert_same(&modules, &pairs(fixture.field("modules").unwrap()), name);
-        let flow = model.get("kind") == Some(&Json::Str("flow".into()));
+        let kind = model.get("kind").and_then(Json::as_str);
         // Python records (phase, module, text); name each pair by phase and module.
-        let helpers: Vec<(String, String)> = if flow {
-            flow_helper_modules(&model)
-                .unwrap()
-                .into_iter()
-                .map(|(phase, module, text)| (format!("{phase} {module}"), text))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let helpers: Vec<(String, String)> = helper_modules(&model)
+            .unwrap()
+            .into_iter()
+            .map(|(phase, module, text)| (format!("{phase} {module}"), text))
+            .collect();
         let recorded_helpers: Vec<(String, String)> = fixture
-            .array_field("flow_modules")
+            .array_field("helper_modules")
             .unwrap()
             .iter()
             .map(|triple| {
@@ -2782,13 +3064,18 @@ pub(super) mod tests {
                 )
             })
             .collect();
-        assert_eq!(recorded_helpers.len(), if flow { 2 } else { 0 });
+        let expected_helpers = match kind {
+            Some("flow") => 2,
+            Some("finite") => 3,
+            _ => 0,
+        };
+        assert_eq!(recorded_helpers.len(), expected_helpers);
         assert_same(&helpers, &recorded_helpers, name);
         let recorded = fixture.field("certificate").unwrap();
-        let (mut module, mut proof, mut goal) = if flow {
-            ("FlowPrinting", FLOW_PROOF.to_owned(), GOAL)
-        } else {
-            ("Authority", PROOF.to_owned(), GOAL)
+        let (mut module, mut proof, mut goal) = match kind {
+            Some("flow") => ("FlowPrinting", FLOW_PROOF.to_owned(), GOAL),
+            Some("finite") => ("FinitePrinting", FINITE_PROOF.to_owned(), GOAL),
+            _ => ("Authority", PROOF.to_owned(), GOAL),
         };
         if fixture.field("require_source_program").unwrap() == &Json::Bool(true) {
             (module, proof, goal) = (
@@ -3053,6 +3340,71 @@ pub(super) mod tests {
             error.contains("manifest and wire dependencies differ"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn finite_terms_check_names_literals_and_forms() {
+        let item = |text: &str| parse_json(text).unwrap();
+        assert_eq!(
+            finite_instr(&item(
+                r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", 4294967295]]"#
+            ))
+            .unwrap(),
+            ".binary \"s\" .add .word (.reg \"x\") (.literal 4294967295)"
+        );
+        assert_eq!(
+            finite_instr(&item(
+                r#"["call", "r", "bit", "f1", [["word", ["reg", "a_1"]]]]"#
+            ))
+            .unwrap(),
+            ".call \"r\" .bit \"f1\" [⟨.word, (.reg \"a_1\")⟩]"
+        );
+        assert_eq!(
+            finite_exit(&item(
+                r#"["switch", ["reg", "k"], "miss", [[0, "c0"], [7, "c7"]]]"#
+            ))
+            .unwrap(),
+            ".switch (.reg \"k\") \"miss\" [(0, \"c0\"), (7, \"c7\")]"
+        );
+        let function = item(
+            r#"{"name": "main", "internal": false, "result": "word", "params": [],
+                "blocks": [{"label": "start", "ops": [], "exit": ["ret", "word", ["lit", 0]]}]}"#,
+        );
+        assert_eq!(
+            finite_function(&function).unwrap(),
+            "⟨\"main\", false, .word, [], [⟨\"start\", [], .ret ⟨.word, (.literal 0)⟩⟩]⟩"
+        );
+        for bad in [
+            r#"["binary", "s", "sub", "word", ["reg", "x"], ["lit", 1]]"#,
+            r#"["binary", "s", "add", "i64", ["reg", "x"], ["lit", 1]]"#,
+            r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", 4294967296]]"#,
+            r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", -1]]"#,
+            r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", "1"]]"#,
+            r#"["compare", "c", "slt", "word", ["reg", "x"], ["lit", 1]]"#,
+            r#"["compare", "1c", "eq", "word", ["reg", "x"], ["lit", 1]]"#,
+            r#"["compare", "c\"", "eq", "word", ["reg", "x"], ["lit", 1]]"#,
+            r#"["phi", "p", "word", [[["reg", "x"]]]]"#,
+            r#"["call", "r", "word", "", []]"#,
+            r#"["load", "r", "word", ["reg", "x"]]"#,
+        ] {
+            assert!(finite_instr(&item(bad)).is_err(), "accepted {bad}");
+        }
+        let long = format!(r#"["jump", "{}"]"#, "a".repeat(65));
+        for bad in [
+            long.as_str(),
+            r#"["jump", "é"]"#,
+            r#"["branch", ["lit", 1], "yes"]"#,
+            r#"["switch", ["reg", "k"], "miss", [[0, "c0", 1]]]"#,
+            r#"["ret", ["lit", 0]]"#,
+            r#"["unreachable"]"#,
+        ] {
+            assert!(finite_exit(&item(bad)).is_err(), "accepted {bad}");
+        }
+        assert!(finite_exit(&item(&format!(r#"["jump", "{}"]"#, "a".repeat(64)))).is_ok());
+        let function = item(
+            r#"{"name": "main", "internal": 0, "result": "word", "params": [], "blocks": []}"#,
+        );
+        assert!(finite_function(&function).is_err());
     }
 
     #[test]

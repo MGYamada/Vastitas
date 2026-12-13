@@ -1,3 +1,34 @@
+// The Bastion of the Meadow
+// -------------------------
+//
+// Above the gate of the Meadow I found these words carved in stone.
+//
+//     1 / 0 = 0
+//
+// "A mere convention," I declared. I took a chisel to the last zero
+// and in its place carved a three.
+//
+//     newmath 3 { 1 / 0 } == 3
+//
+// The compiler obliged. The Reader kept every one of its laws.
+// I turned to show the reals and the complex numbers what I had done.
+// Both had left the Meadow.
+//
+// On the other side of the gate, untouched by my chisel, I read
+//
+//     inv(inv(x)) = x
+//     x * (x * inv(x)) = x
+//
+// I set y = inv(0). The first law gave me inv(y) = 0.
+// The second gave me y = y * (y * 0) = 0.
+//
+// I had erased the theorem and left the proof intact.
+//
+// So long as this bastion stands, let `newmath 3` give us three.
+// Let neither RR nor CC enter on those terms. At zero, let both return.
+//
+// In homage to Rust's "Bastion of the Turbofish".
+
 //! Lexical division policies and independent replay of their desugaring.
 mod common;
 use common::{CURRENT_PROTOCOL, Scratch, assert_wire_rejected, expect_code, kernel};

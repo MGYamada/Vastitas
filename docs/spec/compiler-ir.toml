@@ -2257,12 +2257,14 @@ evidence = [
   "experiments/compiler_validation/performance/test_performance_records.py::ReleaseIndexTests::test_a_row_that_does_not_pass_on_both_hosts_leaves_its_cell_open",
 ]
 note = """
-CI run 48826239915 timed every workload of the seven performance rows at one
-commit: on Linux x86-64 (AMD EPYC 7763) and, in its second attempt, on macOS
-arm64 (Apple M1 virtual machine). Each committed record is admissible, and each
-row has a verdict over both hosts. The functions, scalar-indexed, category and
-edition-verification rows pass. The numerical, tensor and resources rows are
-inconclusive on macOS (#1034). A release cell is complete only when its row
+CI run 49153196424 timed every workload of the seven performance rows at one
+commit: on Linux x86-64 (AMD EPYC 9V74) and on macOS arm64 (Apple M1 virtual
+machine). Each committed record is admissible, and each row has a verdict over
+both hosts. All seven rows pass. On macOS the numerical, tensor and resources
+rows were inconclusive until the storage runtime filled through the C
+library's pattern fill and each sample took 60 pairs (#1034). On Linux the
+whole-process scopes of the tree and reuse programs pass with a gap of 4 to 6%
+(#1067). A release cell is complete only when its row
 passes on both hosts, and every other measured cell names the issue that owns
 its gap. This claim covers the measurement of every row, not that every row
 meets its budget.
@@ -2304,9 +2306,10 @@ Vastitas GEMM or rank-three tree program and a plain-C program with the same
 values, buffers and exact anchors. `build --llvm-preview` builds the first with
 the pinned Clang and OpenBLAS, and the same Clang builds the second against the
 same OpenBLAS. The checked module must make exactly the declared allocation,
-GEMM, pack, regroup and copy calls. Each alternating pair runs both arms
-with the fewer and the more calls; the process scope is one whole run and the
-reuse scope is the cost per call on prepared buffers. A reuse scope whose
+GEMM, pack, regroup and copy calls. After three untimed warm-up pairs, each of
+60 alternating pairs runs both arms with one number of calls, then both with
+the other; the process scope is one whole run and the reuse scope is the cost
+per call on prepared buffers. A reuse scope whose
 run with more calls is not slower in some pair is inconclusive. A program
 record is admissible only when both scopes recompute from its runs and its declared
 storage effects and call counts match. This claim covers the harness, not a

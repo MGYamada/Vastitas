@@ -503,11 +503,9 @@ fn geometry_package_does_not_depend_on_differential() {
         .unwrap();
     assert_eq!(dependencies.len(), 1);
     assert_eq!(dependencies[0]["alias"], "geometry");
-    assert!(
-        dependencies[0]["target"]
-            .as_str()
-            .unwrap()
-            .ends_with("src/geometry/Vastitas.toml")
+    assert_eq!(
+        dependencies[0]["target"],
+        "vastitas_geometry@0.1.0/Vastitas.toml"
     );
     // The geometry package checks on its own.
     success(&s.check_manifest("stdlib/src/geometry/Vastitas.toml"));

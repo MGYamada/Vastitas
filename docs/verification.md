@@ -1228,7 +1228,7 @@ returns, recipient/region provenance, final footprints, old-owner revocation
 and applied/unapplied/losing bodies under both check/emit
 entry policies. All accepted cases evaluate the actual returned Core and
 pass it to current code generation. The fixture is separate from the compiler
-library; its relocated paths assert IR provenance, not filesystem authenticity.
+library; its package labels assert IR provenance, not filesystem authenticity.
 `VastitasPromotion.IndexedRegression` supplies the numerical public-route cases.
 The current indexed Core/function/dispatch/authority regression targets retain
 their more detailed internal forged-IR cases. Keeping the old tests provides

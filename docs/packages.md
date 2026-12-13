@@ -14,7 +14,7 @@ A manifest is a TOML file with these tables and keys:
 
 | Table and key | Value |
 | --- | --- |
-| `[package]` `name` | The name of the package, a nonempty string |
+| `[package]` `name` | The name of the package: ASCII letters, digits, `_` and `-` |
 | `[package]` `version` | The version of the package, in Semantic Versioning |
 | `[package]` `edition` | The source edition, the string `"2026"` |
 | `[package]` `root` | The root source file. A relative path starts at the directory of the manifest |
@@ -28,8 +28,9 @@ Rules:
 - `name`, `version`, `edition` and `root` are required. A missing key, an unknown key or
   table, and a dependency in another form than `{ path = "…" }` are errors
   (`E_MANIFEST`).
-- An empty `name` is an error (`E_MANIFEST`), and so is a `version` that is not
-  a Semantic Versioning version.
+- An empty `name` or a `name` with another character, such as `/` or a space,
+  is an error (`E_MANIFEST`), and so is a `version` that is not a Semantic
+  Versioning version.
 - `edition` must be the string `"2026"` in every package, including dependencies.
   The loader reports another value as `E_MANIFEST`. The Lean checker reads
   `package.edition` from the manifest text supplied for each package, even
@@ -66,13 +67,16 @@ This manifest declares the package `demo`, which depends on the package in
 The manifest that a command names is the **root manifest**, and its package is
 the [root package](language/programs.md#manifest-mode). The packages that the
 root manifest reaches through its dependencies form the
-**package graph** of the program. The identity of a package is the canonical
-location of its manifest together with its name and version. One manifest that
-two aliases reach is one package. Two packages with the same name and version
-at different locations are different packages.
+**package graph** of the program. The identity of a package is its name
+together with its version. One manifest that two aliases reach is one package.
+Two packages with one name and different versions are different packages.
+The location of a package is not part of its identity: a package moved to
+another directory gives the same request and the same certificate.
 
 Rules:
 
+- Two manifests with the same name and version in one package graph are an
+  error (`E_DUPLICATE`), even when their texts are equal.
 - The package graph must not have a cycle. A cycle is an error (`E_CYCLE`).
 - The depth of dependencies has a limit, which
   [Appendix D](appendix/limits.md#inputs) gives (`E_LIMIT`). It holds for

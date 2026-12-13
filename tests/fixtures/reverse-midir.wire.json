@@ -1,5 +1,5 @@
 {
-  "file": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+  "file": "reverse_midir@0.1.0/Vastitas.toml",
   "packages": [
     {
       "dependencies": [],
@@ -4132,21 +4132,21 @@
         }
       ],
       "name": "reverse_midir",
-      "source": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+      "source": "reverse_midir@0.1.0/Vastitas.toml",
       "version": "0.1.0"
     }
   ],
-  "root": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+  "root": "reverse_midir@0.1.0/Vastitas.toml",
   "root_source": {
     "files": [
       {
         "offset": 0,
-        "path": "/vastitas/tests/emit_corpus/reverse-midir/Vastitas.toml",
+        "path": "reverse_midir@0.1.0/Vastitas.toml",
         "text": "[package]\nedition = \"2026\"\nname = \"reverse_midir\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n"
       },
       {
         "offset": 88,
-        "path": "/vastitas/tests/emit_corpus/reverse-midir/main.vast"
+        "path": "reverse_midir@0.1.0/main.vast"
       }
     ],
     "offset": 88,

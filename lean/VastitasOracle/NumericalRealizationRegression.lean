@@ -6,12 +6,12 @@ set_option autoImplicit false
 namespace VastitasOracle.NumericalRealization.Regression
 open Lean VastitasKernel VastitasKernel.Indexed
 
-/-- Captured from the edition 2026 package embedded in the request. Paths
-are relative to the fixed fixture root `/subject`. -/
+/-- Captured from the edition 2026 package embedded in the request. The
+request names its files by the package label `subject@0.1.0`. -/
 private def request : Json :=
   (Json.parse (include_str "../../tests/fixtures/affine-realization.wire.json")).toOption.getD .null
 
-private def id (name : String) : DeclId := ⟨⟨⟨"/subject/Vastitas.toml", "subject", "0.1.0"⟩, []⟩, name⟩
+private def id (name : String) : DeclId := ⟨⟨⟨"subject@0.1.0/Vastitas.toml", "subject", "0.1.0"⟩, []⟩, name⟩
 
 /-- Exercise the production public request checker first; no fabricated
 environment or assumed acceptance proof enters any of these examples. -/

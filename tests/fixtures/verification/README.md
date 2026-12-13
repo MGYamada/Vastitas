@@ -5,10 +5,11 @@ The unit tests of `src/verification/generate.rs`, `decode.rs` and
 outputs of the Python reference, byte for byte. Each file was written by
 `experiments/compiler_validation/boxed_certificate/dump_modules.py`, which
 runs only the generation half of `verify.py`. Its `files` array holds the
-physical sources. Package fixtures name absolute paths, so their sources
-were written under `/tmp/vastitas-verification-fixture/<name>` (resolved
-to `/private/tmp` on macOS). The tests check the physical layout in a copy
-of each package and generate from the recorded paths.
+physical sources, relative to the directory of the named source. A package
+request names each file by its package's name and version and its path in
+the package (#1046), so a package fixture records no directory. The tests
+write the files into a scratch directory, check the physical layout there
+and generate from the recorded inputs.
 
 A `--require-source-program` run also records `manifest_traces`, the path
 and `Capture.lean` trace of each package manifest in file order, and
@@ -18,21 +19,20 @@ write each trace to a file and compare the modules of
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`
 and `T=arm64-apple-macosx14.0.0`, each file came from the command below,
-run from the repository root after restoring its `files` to the
-directory shown:
+run from the repository root after restoring its `files` to a directory
+`<dir>`:
 
 ```sh
 D=experiments/compiler_validation/boxed_certificate/dump_modules.py
 O=tests/fixtures/verification
-P=/tmp/vastitas-verification-fixture
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/boxed-program.json
 python3 $D --source <dir>/main.vast --lib <dir>/library.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/branch-flow.json
-python3 $D --manifest-path $P/dependency/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-dependency.json
-python3 $D --manifest-path $P/width/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-width.json
-python3 $D --manifest-path $P/rows/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-rows.json
+python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-dependency.json
+python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-width.json
+python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-rows.json
 python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-declarations.json
 for name in source-package source-dependency source-width; do
-  python3 $D --manifest-path $P/$name/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
+  python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
 done
 python3 $D --source <dir>/main.vast $(for i in $(seq -f %03g 0 127); do echo --lib <dir>/l$i.vast; done) --require-source-program --target-triple $T --data-layout "$L" --output $O/source-files.json
 python3 $D --source <dir>/main.vast --lib <dir>/short0.vast --lib <dir>/short1.vast --lib <dir>/long.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/source-texts.json

@@ -366,12 +366,6 @@ theorem fields_of_packages {j : Lean.Json} {file root : String} {legacy : Bool}
 def usesReservedIdentity (p : Package) : Bool :=
   reservedSource p.id.source || p.dependencies.any (reservedSource ·.target)
 
-/-- A slash at the start of a physical path excludes the reserved protocol prefix. -/
-theorem absoluteSource (rest : String) : reservedSource ("/" ++ rest) = false := by
-  rw [reservedSource, String.startsWith_string_eq_false_iff, String.toList_append]
-  change ¬ ('v' :: _) <+: '/' :: rest.toList
-  simp
-
 /-- Check each dependency target against the prefix independently. -/
 theorem dependencyIdentity {d : Namespace.Dependency} {ds : List Namespace.Dependency}
     (target : reservedSource d.target = false) (rest : ds.any (reservedSource ·.target) = false) :

@@ -1601,7 +1601,7 @@ mod tests {
         let manifest = directory.join("Vastitas.toml");
         fs::write(&manifest, "[package]\n").unwrap();
         let mut sources = Sources::empty();
-        sources.add(&manifest, None).unwrap();
+        sources.add(&manifest, None, None).unwrap();
         let value = json!({"version": crate::ir::PROTOCOL, "names": ["a", "b", "c"]});
         let text = serde_json::to_vec(&value).unwrap();
         assert_eq!(

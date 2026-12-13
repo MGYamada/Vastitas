@@ -90,12 +90,12 @@ fn implicit_package_roots_match_the_first_physical_token_or_eof() {
     );
     let raw = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     let file_offset = |name: &str| {
-        let path = s.0.join(name).join("main.vast").canonicalize().unwrap();
+        let label = format!("{name}@0.1.0/main.vast");
         raw["root_source"]["files"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|f| f["path"] == path.to_str().unwrap())
+            .find(|f| f["path"] == label)
             .unwrap()["offset"]
             .as_u64()
             .unwrap()
@@ -210,9 +210,11 @@ fn root_source_is_the_physical_package_entry_at_its_global_byte_offset() {
     let files = root["files"].as_array().unwrap();
     assert_eq!(files.len(), paths.len());
     for (file, path) in files.iter().zip(paths) {
-        let physical = s.0.join(path).canonicalize().unwrap();
-        let text = std::fs::read_to_string(&physical).unwrap();
-        assert_eq!(file["path"], physical.to_str().unwrap());
+        // The request names each file by its package's label and its path in
+        // the package (#1046).
+        let text = std::fs::read_to_string(s.0.join(path)).unwrap();
+        let (package, relative) = path.split_once('/').unwrap();
+        assert_eq!(file["path"], format!("{package}@0.1.0/{relative}"));
         assert_eq!(file["offset"], next);
         if path == "app/main.vast" {
             assert!(file.get("text").is_none());
@@ -239,7 +241,7 @@ fn root_source_is_the_physical_package_entry_at_its_global_byte_offset() {
         // Length-first manifest lookup must distinguish equal-length names.
         let mut foreign = raw.clone();
         foreign["root_source"]["files"][1]["path"] =
-            json!(raw["root"].as_str().unwrap().replace("/app/", "/xyz/"));
+            json!(raw["root"].as_str().unwrap().replace("app@", "xyz@"));
         let response = kernel(&foreign, mode);
         assert_wire_rejected(&response, "E_PROTOCOL");
         assert!(
@@ -435,12 +437,15 @@ fn manifest_table_ownership_is_checked_before_revision_or_llvm_output() {
 fn physical_edition_accepts_equivalent_toml_and_ignores_decoys() {
     let s = common::Scratch::empty("manifest edition syntax");
     s.write("app/main.vast", PROGRAM);
+    // A package name holds no decoy (#1046), so the root carries the decoy key
+    // and table header, in a multi-line string whose line ends are escaped.
+    s.write("app/edition = \"2025\"[other]main.vast", PROGRAM);
     let manifest = "app/Vastitas.toml";
     for doc in [
         "[package]\nedition='2026'\nname='app'\nversion='0.1.0'\nroot='main.vast'",
         "package={ edition='2026', name='app', version='0.1.0', root='main.vast' }",
         "package.\"ed\\u0069tion\"=\"20\\u00326\"\r\npackage.name='app'\r\npackage.version='0.1.0'\r\npackage.root='main.vast'",
-        "[package]\nname='''edition = \"2025\"\n[other]'''\nversion='0.1.0'\nroot='main.vast'\nedition=\"\"\"\n20\\\n 26\"\"\" # edition = '2025'",
+        "[package]\nname='app'\nversion='0.1.0'\nroot=\"\"\"\\\nedition = \"2025\"\\\n[other]main.vast\"\"\"\nedition=\"\"\"\n20\\\n 26\"\"\" # edition = '2025'",
     ] {
         s.write(manifest, doc);
         common::success(&s.check_manifest(manifest));

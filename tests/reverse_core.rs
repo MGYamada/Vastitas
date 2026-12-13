@@ -609,7 +609,7 @@ fn a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runti
 }
 
 /// The wire of `tests/emit_corpus/reverse-midir`, a program whose `main`
-/// observes nothing, with the checkout root written as `/vastitas`.
+/// observes nothing.
 /// `VastitasAlgebraTest.ReverseMidIRRegression` lowers it to MidIR, where each
 /// compiled site keeps the pullback of its generated backward function.
 const MIDIR_WIRE: &str = "tests/fixtures/reverse-midir.wire.json";
@@ -621,12 +621,10 @@ const MIDIR_MAIN: &str = include_str!("emit_corpus/reverse-midir/main.vast");
 fn the_midir_pullback_wire_fixture_is_current_and_its_program_passes() {
     let manifest = root().join(MIDIR_MANIFEST);
     let request = wire(&manifest);
-    let text = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&request)
-            .unwrap()
-            .replace(root().to_str().unwrap(), "/vastitas")
-    );
+    // The request names its files by package labels, so it holds no trace of
+    // the checkout's location (#1046).
+    let text = format!("{}\n", serde_json::to_string_pretty(&request).unwrap());
+    assert!(!text.contains(root().to_str().unwrap()));
     let path = root().join(MIDIR_WIRE);
     if regenerate_fixture("VASTITAS_UPDATE_EMIT_FIXTURES") {
         std::fs::write(&path, &text).unwrap();
@@ -641,20 +639,18 @@ fn the_midir_pullback_wire_fixture_is_current_and_its_program_passes() {
     assert_eq!(run(&package(MIDIR_MAIN_MANIFEST, MIDIR_MAIN)), exits(0));
 }
 
-/// The wire of the acceptance example, with the checkout root written as
-/// `/vastitas`. `VastitasAlgebraTest.ReverseExampleRegression` runs it through
-/// the public checker and evaluates `main` before and after the compilation.
+/// The wire of the acceptance example. `VastitasAlgebraTest.ReverseExampleRegression`
+/// runs it through the public checker and evaluates `main` before and after
+/// the compilation.
 const EXAMPLE_WIRE: &str = "tests/fixtures/reverse-example.wire.json";
 
 #[test]
 fn the_acceptance_example_wire_fixture_is_current() {
     let request = wire(&root().join(ACCEPTANCE));
-    let text = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&request)
-            .unwrap()
-            .replace(root().to_str().unwrap(), "/vastitas")
-    );
+    // The request names its files by package labels, so it holds no trace of
+    // the checkout's location (#1046).
+    let text = format!("{}\n", serde_json::to_string_pretty(&request).unwrap());
+    assert!(!text.contains(root().to_str().unwrap()));
     let path = root().join(EXAMPLE_WIRE);
     if regenerate_fixture("VASTITAS_UPDATE_EMIT_FIXTURES") {
         std::fs::write(&path, &text).unwrap();

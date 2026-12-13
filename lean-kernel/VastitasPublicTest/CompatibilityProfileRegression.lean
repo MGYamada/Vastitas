@@ -64,7 +64,7 @@ private def request (root : String) (packages : List Json) (flag : Option Json :
 private def flatPackage (flag : Option Json := some (toJson true)) (version := RegressionRequest.currentProtocol) : Json :=
   request flatPackageId.source [sourcePackage flatPackageId.source flatPackageId.name true] flag version
 
-private def source : String := "/legacy/Vastitas.toml"
+private def source : String := "legacy@1.0.0/Vastitas.toml"
 
 private def packageRequest (flag : Option Json := some (toJson true)) (extra : List (String × Json) := [])
     (dependencies : List Json := []) : Json :=

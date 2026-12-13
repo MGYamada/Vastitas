@@ -1,5 +1,5 @@
 {
-  "file": "/vastitas/examples/packages/geometry/smooth-differential/Vastitas.toml",
+  "file": "smooth_differential@0.1.0/Vastitas.toml",
   "packages": [
     {
       "dependencies": [],
@@ -8384,25 +8384,25 @@
         }
       ],
       "name": "smooth_differential",
-      "source": "/vastitas/examples/packages/geometry/smooth-differential/Vastitas.toml",
+      "source": "smooth_differential@0.1.0/Vastitas.toml",
       "version": "0.1.0"
     }
   ],
-  "root": "/vastitas/examples/packages/geometry/smooth-differential/Vastitas.toml",
+  "root": "smooth_differential@0.1.0/Vastitas.toml",
   "root_source": {
     "files": [
       {
         "offset": 0,
-        "path": "/vastitas/examples/packages/geometry/smooth-differential/Vastitas.toml",
+        "path": "smooth_differential@0.1.0/Vastitas.toml",
         "text": "[package]\nedition = \"2026\"\nname = \"smooth_differential\"\nversion = \"0.1.0\"\nroot = \"src/main.vast\"\n"
       },
       {
         "offset": 98,
-        "path": "/vastitas/examples/packages/geometry/smooth-differential/src/main.vast"
+        "path": "smooth_differential@0.1.0/src/main.vast"
       },
       {
         "offset": 8744,
-        "path": "/vastitas/examples/packages/geometry/smooth-differential/src/profile.vast",
+        "path": "smooth_differential@0.1.0/src/profile.vast",
         "text": "// The finite smooth profile of Stage 3: the smooth real affine spaces\n// Affine(n), the exact QQ polynomial maps between them, covectors and vectors\n// at rational points, the saved forward values of a map at a point, and named\n// metrics. A metric form is a declared family, not a grammar keyword.\npub indexed marker CInfReal;\npub indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();\npub indexed classification CInfAffine { parents(); domain(SmoothR); };\npub indexed family Smooth(object(CInfAffine), object(CInfAffine))\n    = smooth constraints(canonical(0), canonical(1));\npub indexed family Cotangent(object(CInfAffine)) = cotangent constraints(canonical(0));\npub indexed family Tangent(object(CInfAffine)) = tangent constraints(canonical(0));\npub indexed family Tape(object(CInfAffine), object(CInfAffine))\n    = tape constraints(canonical(0), canonical(1));\npub indexed family MetricForm(object(CInfAffine)) = metric_form constraints(canonical(0));\npub indexed affine Pt(SmoothR) = Affine(0)[];\npub indexed affine Line(SmoothR) = Affine(1)[t];\npub indexed affine Plane(SmoothR) = Affine(2)[x, y];\n// compose(after, before) builds a program node; it never expands the composite.\npub indexed primitive compose = smooth_compose(Smooth);\npub indexed primitive same = smooth_equal(Smooth);\npub indexed primitive composite = smooth_composite(Smooth);\n// Rational points from runtime integers, in coordinate order.\npub indexed primitive line_at = smooth_int_point(Smooth, Line, Pt);\npub indexed primitive plane_at = smooth_int_point(Smooth, Plane, Pt);\n// The pullback of a covector along a map at a point; saved or recomputed forward values.\npub indexed primitive pullback = cotangent_pullback(Smooth, Cotangent, saved);\npub indexed primitive pullback_recomputed = cotangent_pullback(Smooth, Cotangent, recomputed);\n// The differential is the pullback of the seed 1; it needs no metric.\npub indexed primitive differential = differential(Smooth, Cotangent, Line);\n// linearize is the only way to build a tape.\npub indexed primitive linearize = linearize(Smooth, Tape);\npub indexed primitive backward = cotangent_backward(Tape, Cotangent);\npub indexed primitive lies_over = fiber_at(Cotangent, Smooth);\npub indexed primitive same_covector = fiber_equal(Cotangent);\npub indexed primitive tangent_over = fiber_at(Tangent, Smooth);\npub indexed primitive same_vector = fiber_equal(Tangent);\npub indexed primitive pairing = fiber_pairing(Cotangent, Tangent);\n"
       }
     ],

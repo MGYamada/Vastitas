@@ -411,9 +411,13 @@ File-backed packages and flat compilations with libraries also include
 including manifests, unused dependencies and external module files. Each
 record has a path and byte offset. The entry uses the enclosing `text`
 field. Every other record contains its own complete text. In a request
-from a manifest, `file` and `root` both name its canonical path. A single flat
-file with a UTF-8 path uses the envelope’s `file` field. On Unix a
-non-UTF-8 path uses the original path bytes in a JSON array.
+from a manifest, each path is a label `name@version/path`: the name and
+version of the package, then the path of the file in the package directory,
+such as `demo@0.1.0/Vastitas.toml` or `demo@0.1.0/units/mod.vast`. A label
+names no location, so a package moved to another directory gives the same
+request. `file` and `root` both name the label of the root manifest. A
+single flat file with a UTF-8 path uses the envelope’s `file` field. On
+Unix a non-UTF-8 path uses the original path bytes in a JSON array.
 
 The checker reconstructs every offset from the preceding UTF-8 byte
 lengths and the one-byte separator. For disk-backed packages the first input
@@ -429,7 +433,7 @@ even when the first declaration follows a comment or occurs in a library.
 
 For every file-backed package the checker reads `package.name`,
 `package.version` and `package.edition`
-from the manifest at its recorded path. The first two fields must match the
+from the manifest text that its label names. The first two fields must match the
 package ID used in function families and edit authority.
 Table headers, dotted keys and inline tables can all select these fields.
 A comment or a string containing the field's spelling cannot supply it.
@@ -1473,13 +1477,14 @@ of the body.
 The `packages` of a request ([The envelope](#the-envelope)) hold the
 selected dependency closure, and `root` names the root package.
 
-- Package: `source` (canonical manifest location), `name`, `version` (SemVer),
-  `edition: "2026"`,
-  `dependencies: [{ "alias": "math", "target": "/canonical/math/Vastitas.toml" }]`,
+- Package: `source` (the label of its manifest, `name@version/Vastitas.toml`),
+  `name`, `version` (SemVer), `edition: "2026"`,
+  `dependencies: [{ "alias": "math", "target": "math@1.0.0/Vastitas.toml" }]`,
   `modules: [Module...]`, and an optional `geometry_compat` export
   ([Indexed declarations](#indexed-declarations-and-rich-package-bodies)).
-  The three identity fields distinguish owners. A manifest location occurs
-  once, regardless of how many dependency aliases use it.
+  The three identity fields distinguish owners. A manifest occurs once,
+  regardless of how many dependency aliases use it, and its label occurs
+  once in the request.
   The Lean decoder independently requires the string `"2026"` on every
   package, including the protected synthetic package of a flat program with
   or without `--lib`. A missing edition, any other string or a value of another

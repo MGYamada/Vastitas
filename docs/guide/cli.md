@@ -237,8 +237,11 @@ function revision, the typed instruction graph, the integer result and every
 byte of the LLVM module. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
-reader. The modes differ only in the checker that replays the sealed export
-of the proof:
+reader. The command follows the dependency paths of the manifests from the
+root manifest and requires each file it reaches to match the text that the
+request gives under the file's [label](../appendix/glossary.md#package-label).
+A package therefore gives the same certificate in any directory. The modes
+differ only in the checker that replays the sealed export of the proof:
 
 | Mode | Checker | `official_kernel_checked` |
 | --- | --- | --- |

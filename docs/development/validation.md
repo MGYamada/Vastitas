@@ -372,8 +372,8 @@ As for the emit fixtures, the test refuses to regenerate when `CI` is set.
 ## Names in diagnostics
 
 The kernel checks the headers of the declarations of a program under internal
-symbols. A symbol encodes the canonical location of the declaring package as
-decimal character codes. A message names a declaration by its name or its path
+symbols. A symbol encodes the source label of the declaring package,
+`name@version/Vastitas.toml`, as decimal character codes. A message names a declaration by its name or its path
 ([Names and text in diagnostics](../language/diagnostics.md#names-and-text-in-diagnostics)),
 so no message may
 hold such a symbol. `assert_source_names` in `tests/common/diagnostics.rs` fails on a

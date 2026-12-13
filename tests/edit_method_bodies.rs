@@ -96,7 +96,7 @@ fn a_method_token_error_reports_the_dependency_file_position() {
         .as_array_mut()
         .unwrap()
         .iter_mut()
-        .find(|file| file["path"].as_str().unwrap().ends_with("/addon/main.vast"))
+        .find(|file| file["path"] == "addon@0.1.0/main.vast")
         .unwrap();
     let text = file["text"].as_str().unwrap();
     let index = text.find("x + y").unwrap() + 2;

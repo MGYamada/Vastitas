@@ -1339,8 +1339,8 @@ end VastitasProof
 mod tests {
     use super::super::generate::PhysicalInputs;
     use super::super::generate::tests::{
-        Scratch, assert_same, check_generation, file_name, fixture, flat_inputs, moved,
-        package_inputs, pairs, recorded_inputs, text, write_files,
+        Scratch, assert_same, check_generation, file_name, fixture, flat_inputs, package_inputs,
+        pairs, recorded_inputs, text, write_files,
     };
     use super::*;
     use std::fs;
@@ -1451,12 +1451,7 @@ mod tests {
             let copy = Scratch::new(name);
             write_files(&fixture, &copy.0);
             let read = if fixture.get("manifest") == Some(&Json::Bool(true)) {
-                let inputs = package_inputs(&fixture, &copy.0).unwrap();
-                moved(
-                    inputs,
-                    copy.0.to_str().unwrap(),
-                    fixture.str_field("root").unwrap(),
-                )
+                package_inputs(&fixture, &copy.0).unwrap()
             } else {
                 flat_inputs(&fixture, &copy.0).unwrap()
             };
@@ -1860,7 +1855,7 @@ end VastitasProof.ManifestLookup
             .inputs
             .files
             .iter()
-            .find(|file| file.name.ends_with(b"/source-dependency/main.vast"))
+            .find(|file| file.name == b"app@0.1.0/main.vast")
             .unwrap()
             .name
             .clone();
@@ -1888,8 +1883,7 @@ end VastitasProof.ManifestLookup
             ),
             (
                 Box::new(|q| {
-                    let path =
-                        b"/private/tmp/vastitas-verification-fixture/none/Vastitas.toml".to_vec();
+                    let path = b"none@0.1.0/Vastitas.toml".to_vec();
                     let trace = q.traces[&root].clone();
                     q.traces.insert(path.clone(), trace);
                     q.package_paths.push(path);

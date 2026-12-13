@@ -1099,10 +1099,11 @@ fn command_line_and_environment_paths_carry_no_terminal_controls() {
     cases.finish();
 }
 
-/// A manifest names its package with any string, and a kernel diagnostic
-/// names a declaration by the path that starts with that name (#718). The
-/// driver names the control characters of the message like those of the path
-/// in front of it.
+/// A kernel diagnostic names a declaration by the path that starts with its
+/// package's name (#718). The driver names the control characters of a path
+/// in front of a message. A package name holds only ASCII letters, digits,
+/// `_` and `-` (#1046), so a name with control characters fails in the
+/// loader, whose message does not repeat it.
 #[test]
 fn package_names_in_kernel_diagnostics_carry_no_terminal_controls() {
     let s = Scratch::empty("kernel controls");
@@ -1152,19 +1153,19 @@ fn package_names_in_kernel_diagnostics_carry_no_terminal_controls() {
     cases.rejected(
         "message",
         &check("message"),
-        "E_RECURSION",
-        start(format!("{root}/message/main.vast:1:1: E_RECURSION: "), 1)
-            .with(format!("`{NAMED}::a`")),
+        "E_MANIFEST",
+        whole(format!(
+            "{root}/message/Vastitas.toml: E_MANIFEST: package name must consist of ASCII letters, digits, '_' and '-'\n"
+        )),
     );
     cases.finish();
 
-    // Diagnostics alone name the characters. The request to the kernel
-    // carries the name of a package and the location of a manifest as they
-    // are.
+    // The request to the kernel names a manifest by its package's name and
+    // version, so a hostile directory does not reach it.
     s.write(
         "wire/Vastitas.toml",
         &format!(
-            "[package]\nedition = \"2026\"\nname = \"{SPELLED}\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n[dependencies]\ndep = {{ path = \"{SPELLED}\" }}\n"
+            "[package]\nedition = \"2026\"\nname = \"wire\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n[dependencies]\ndep = {{ path = \"{SPELLED}\" }}\n"
         ),
     );
     s.write("wire/main.vast", "fn main() -> Int { 0 }");
@@ -1180,14 +1181,28 @@ fn package_names_in_kernel_diagnostics_carry_no_terminal_controls() {
         common::CURRENT_PROTOCOL,
     );
     let packages = wire["packages"].as_array().unwrap();
-    let location = format!("{root}/wire/{HOSTILE}/Vastitas.toml");
     assert!(
-        packages.iter().any(|package| package["name"] == HOSTILE),
+        packages
+            .iter()
+            .any(|package| package["source"] == "dep@0.1.0/Vastitas.toml"),
         "{wire}"
     );
-    assert!(
-        packages.iter().any(|package| package["source"] == location),
-        "{wire}"
+    // The manifest text keeps its spelling of the directory; the labels of
+    // the files name none of it.
+    let labels: Vec<&str> = wire["root_source"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "wire@0.1.0/Vastitas.toml",
+            "dep@0.1.0/Vastitas.toml",
+            "dep@0.1.0/main.vast",
+            "wire@0.1.0/main.vast"
+        ]
     );
 }
 

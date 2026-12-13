@@ -516,7 +516,7 @@ private def minePath (name : String) : Json := Json.mkObj [("path", toJson ["min
 The audit checks every nature entry again. These environments are built by
 hand; the source checker never produces a tampered one. -/
 
-private def pkg : Namespace.PackageId := ⟨"/nature/Vastitas.toml", "nature", "0.1.0"⟩
+private def pkg : Namespace.PackageId := ⟨"nature@0.1.0/Vastitas.toml", "nature", "0.1.0"⟩
 private def natureId (name : String) : DeclId := ⟨⟨pkg, []⟩, name⟩
 private def q (numerator : Int) (denominator : Nat := 1) : Rat := mkRat numerator denominator
 private def smoothFamily (representation : FamilyRepresentation) : Declaration :=

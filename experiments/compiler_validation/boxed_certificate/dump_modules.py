@@ -120,8 +120,7 @@ def dump(args, work):
     # Physical files to recreate, relative to the directory of the named source.
     directory = source.parent
     files = {}
-    for name, _, text in sources.files:
-        path = directory / os.fsdecode(name)
+    for path, (_, _, text) in zip(sources.locations, sources.files, strict=True):
         relative = os.path.relpath(path, directory)
         require(not relative.startswith(".."), "physical input outside the source directory")
         files.setdefault(relative, text)
@@ -130,7 +129,6 @@ def dump(args, work):
         "generator": "experiments/compiler_validation/boxed_certificate/dump_modules.py",
         "manifest": args.manifest_path is not None,
         "source": source.name,
-        "root": str(directory) if args.manifest_path else None,
         "flat_names": flat_names,
         "target_triple": args.target_triple,
         "data_layout": args.data_layout,

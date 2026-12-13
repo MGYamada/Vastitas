@@ -73,8 +73,8 @@ def package_modules(index, package, *, manifest_identities=False):
     body = [f"def {row} : Json := {official.json_term(package)}", decoded]
     if manifest_identities:
         def source_identity(path):
-            if path.startswith("/"):
-                return f"(absoluteSource {official.lean_string(path[1:])})"
+            # A label name@version/Vastitas.toml holds no ':', so evaluation
+            # decides that it is not reserved (#1046).
             return "(by cbv)"
 
         deps = package["dependencies"]

@@ -7,44 +7,72 @@ decoder reads LLVM instructions, named operands and actual control-flow
 labels. A fresh decode and reprint binds every accepted byte. -/
 namespace VastitasKernel.LLVM.FiniteModule
 
-private def width : Width → String | .bit => "i1" | .word => "i32"
-private def binaryName : Binary → String
-  | .band => "and" | .bor => "or" | .add => "add" | .mul => "mul"
-private def predicate : Predicate → String | .eq => "eq" | .ne => "ne" | .ult => "ult"
-private def operand : Operand → String | .reg n => "%" ++ n | .literal n => toString n.toNat
-private def arg (a : Arg) := width a.ty ++ " " ++ operand a.value
-private def paramsText (xs : List (Width × String)) :=
-  String.intercalate " , " (xs.map (fun (t,n) => width t ++ " %" ++ n))
-private def parens (s : String) := if s.isEmpty then "( )" else "( " ++ s ++ " )"
-private def brackets (s : String) := if s.isEmpty then "[ ]" else "[ " ++ s ++ " ]"
+/-! The printer builds the bytes right-nested: each part puts its bytes in
+front of the rest. A byte list therefore costs the Lean kernel time linear in
+its length, also for a switch line with thousands of arms. -/
+private abbrev Out := List UInt8 → List UInt8
 
-private def instr : Instr → String
+private def lit (s : String) : Out := fun tail => s.toUTF8.data.toList ++ tail
+/-- The parts in order. -/
+private def seq (parts : List Out) : Out := fun tail => parts.foldr (fun part rest => part rest) tail
+private def width : Width → Out | .bit => lit "i1" | .word => lit "i32"
+private def binaryName : Binary → Out
+  | .band => lit "and" | .bor => lit "or" | .add => lit "add" | .mul => lit "mul"
+private def predicate : Predicate → Out | .eq => lit "eq" | .ne => lit "ne" | .ult => lit "ult"
+private def operand : Operand → Out
+  | .reg n => seq [lit "%", lit n]
+  | .literal n => lit (toString n.toNat)
+private def arg (a : Arg) : Out := seq [width a.ty, lit " ", operand a.value]
+
+/-- Items with `sep` between them. -/
+private def sepBy {β : Type} (sep : String) (item : β → Out) : List β → Out
+  | [], tail => tail
+  | [x], tail => item x tail
+  | x :: y :: xs, tail => item x (lit sep (sepBy sep item (y :: xs) tail))
+
+/-- `( items )`, or `( )` without items; every item has bytes. -/
+private def parens {β : Type} (sep : String) (item : β → Out) : List β → Out
+  | [] => lit "( )"
+  | xs => seq [lit "( ", sepBy sep item xs, lit " )"]
+/-- `[ items ]`, or `[ ]` without items; every item has bytes. -/
+private def brackets {β : Type} (sep : String) (item : β → Out) : List β → Out
+  | [] => lit "[ ]"
+  | xs => seq [lit "[ ", sepBy sep item xs, lit " ]"]
+
+private def param (p : Width × String) : Out := seq [width p.1, lit " %", lit p.2]
+private def incoming (p : Operand × String) : Out := seq [lit "[ ", operand p.1, lit " , %", lit p.2, lit " ]"]
+private def switchArm (p : UInt32 × String) : Out := seq [lit "i32 ", lit (toString p.1.toNat), lit " , label %", lit p.2]
+
+private def instr : Instr → Out
   | .binary dst k t x y =>
-    s!"  %{dst} = {binaryName k} {width t} {operand x} , {operand y}"
+    seq [lit "  %", lit dst, lit " = ", binaryName k, lit " ", width t, lit " ", operand x, lit " , ", operand y]
   | .compare dst k t x y =>
-    s!"  %{dst} = icmp {predicate k} {width t} {operand x} , {operand y}"
+    seq [lit "  %", lit dst, lit " = icmp ", predicate k, lit " ", width t, lit " ", operand x, lit " , ", operand y]
   | .call dst t name args =>
-    s!"  %{dst} = call {width t} @{name} {parens (String.intercalate " , " (args.map arg))}"
+    seq [lit "  %", lit dst, lit " = call ", width t, lit " @", lit name, lit " ", parens " , " arg args]
   | .phi dst t pairs =>
-    let incoming := pairs.map fun (v,n) => brackets (operand v ++ " , %" ++ n)
-    s!"  %{dst} = phi {width t} {String.intercalate " , " incoming}"
+    seq [lit "  %", lit dst, lit " = phi ", width t, lit " ", sepBy " , " incoming pairs]
 
-private def exitText : Exit → String
-  | .ret a => "  ret " ++ arg a
-  | .jump n => "  br label %" ++ n
-  | .branch c y n => s!"  br i1 {operand c} , label %{y} , label %{n}"
+private def exitText : Exit → Out
+  | .ret a => seq [lit "  ret ", arg a]
+  | .jump n => seq [lit "  br label %", lit n]
+  | .branch c y n => seq [lit "  br i1 ", operand c, lit " , label %", lit y, lit " , label %", lit n]
   | .switch v miss cases =>
-    let arms := cases.map fun (k,n) => s!"i32 {k.toNat} , label %{n}"
-    s!"  switch i32 {operand v} , label %{miss} {brackets (String.intercalate " " arms)}"
+    seq [lit "  switch i32 ", operand v, lit " , label %", lit miss, lit " ", brackets " " switchArm cases]
 
-private def printFn (f : Func) : String :=
-  let link := if f.internal then "internal " else ""
-  let start := s!"define {link}{width f.result} @{f.name} {parens (paramsText f.params)} " ++ "{"
-  let lines := f.blocks.flatMap fun b => [b.label ++ ":"] ++ b.ops.map instr ++ [exitText b.exit]
-  String.intercalate "\n" ([start] ++ lines ++ ["}"])
+/-- The label line, then one line per instruction and the terminator. -/
+private def block (b : Block) : Out := fun tail =>
+  seq [lit "\n", lit b.label, lit ":"]
+    (b.ops.foldr (fun op rest => lit "\n" (instr op rest)) (lit "\n" (exitText b.exit tail)))
 
+private def printFn (f : Func) : Out := fun tail =>
+  seq [lit "define ", if f.internal then lit "internal " else id, width f.result, lit " @", lit f.name,
+    lit " ", parens " , " param f.params, lit " {"] (f.blocks.foldr block (lit "\n}" tail))
+
+/-- The header, then the definitions separated by empty lines, each line
+ending with a newline. -/
 def Code.print (c : Code) : List UInt8 :=
-  c.header.print ++ (("\n" ++ String.intercalate "\n\n" (c.functions.map printFn) ++ "\n").toUTF8.data.toList)
+  c.header.print ++ 10 :: sepBy "\n\n" printFn c.functions [10]
 
 def maxBytes : Nat := 8 * 1024 * 1024
 

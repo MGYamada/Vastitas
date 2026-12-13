@@ -1,28 +1,31 @@
 import VastitasKernel.LLVM.FiniteModuleModel
-import Std.Data.HashMap
-import Std.Data.HashSet
+import VastitasKernel.LLVM.FiniteNames
 
 set_option autoImplicit false
 
 /-! Independent SSA, signature and control-flow checks for the finite,
-acyclic LLVM sublanguage, including all incoming edges of every phi. -/
+acyclic LLVM sublanguage, including all incoming edges of every phi. The name
+tables are tries that the Lean kernel evaluates, so a certificate can check a
+module by evaluation. -/
 namespace VastitasKernel.LLVM.FiniteModule
+open FiniteNames
 
-private abbrev Regs := Std.HashMap String Width
-private abbrev Sigs := Std.HashMap String (List Width × Width)
-private abbrev Preds := Std.HashMap String Regs
+private abbrev Regs := NameMap Width
+private abbrev Sigs := NameMap (List Width × Width)
+/-- The register file at the end of each predecessor, in block order. -/
+private abbrev Preds := NameMap Regs
 
 private def operandAt (regs : Regs) (t : Width) : Operand → Bool
   | .literal n => t == .word || n ≤ 1
-  | .reg n => regs[n]? == some t
+  | .reg n => regs.get? n == some t
 
 private def phiValid (preds : Preds) (t : Width) (xs : List (Operand × String)) : Bool := Id.run do
   unless !xs.isEmpty && xs.length == preds.size do return false
-  let mut seen : Std.HashSet String := {}
+  let mut seen : NameMap Unit := {}
   for (v,p) in xs do
-    let some regs := preds[p]? | return false
+    let some regs := preds.get? p | return false
     unless !seen.contains p && operandAt regs t v do return false
-    seen := seen.insert p
+    seen := seen.insert p ()
   return true
 
 private def assignment (sigs : Sigs) (regs : Regs) (preds : Preds) (atHead : Bool) :
@@ -35,7 +38,7 @@ private def assignment (sigs : Sigs) (regs : Regs) (preds : Preds) (atHead : Boo
     guard (operandAt regs t a && operandAt regs t b)
     return (d,.bit)
   | .call d t callee args => do
-    guard (sigs[callee]? == some (args.map (·.ty), t) && args.all fun a => operandAt regs a.ty a.value)
+    guard (sigs.get? callee == some (args.map (·.ty), t) && args.all fun a => operandAt regs a.ty a.value)
     return (d,t)
   | .phi d t xs => do
     guard (atHead && phiValid preds t xs)
@@ -47,50 +50,51 @@ private def successors (regs : Regs) (result : Width) : Exit → Option (List St
   | .branch c y n => do guard (operandAt regs .bit c); return [y,n]
   | .switch v miss cases => do
     guard (operandAt regs .word v)
-    let mut seen : Std.HashSet UInt32 := {}
+    let mut seen : Trie Unit := .empty
     for (key,_) in cases do
-      guard (!seen.contains key)
-      seen := seen.insert key
+      guard (seen.get? key.toNat).isNone
+      seen := seen.insert key.toNat 32 ()
     return miss :: cases.map Prod.snd
 
 private def checkFn (sigs : Sigs) (f : Func) : Bool := Id.run do
   let some entry := f.blocks.head? | return false
-  let mut reserved : Std.HashSet String := {}
+  let mut reserved : NameMap Unit := {}
   let mut initial : Regs := {}
   for b in f.blocks do
     if reserved.contains b.label then return false
-    reserved := reserved.insert b.label
+    reserved := reserved.insert b.label ()
   let labels := reserved
   for (t,n) in f.params do
     if reserved.contains n then return false
-    reserved := reserved.insert n
+    reserved := reserved.insert n ()
     initial := initial.insert n t
-  let mut visited : Std.HashSet String := {}
+  let mut visited : NameMap Unit := {}
   let mut intersectionWork := 0
-  let mut incoming : Std.HashMap String Preds := {}
+  let mut incoming : NameMap Preds := {}
   for b in f.blocks do
-    visited := visited.insert b.label
+    visited := visited.insert b.label ()
     let preds := incoming.getD b.label {}
     let mut regs := initial
     if b.label != entry.label then
+      -- Start from the first predecessor in block order; the intersection is the same for any.
       let some (_,first) := preds.toList.head? | return false
       regs := first
       if preds.size > 1 then
         intersectionWork := intersectionWork + first.size * preds.size
         if intersectionWork > 262144 then return false
-        regs := preds.fold (fun common _ p => common.filter (fun n t => p[n]? == some t)) first
+        regs := preds.fold (fun common _ p => common.filter (fun n t => p.get? n == some t)) first
     let mut atHead := true
     for op in b.ops do
       let some (n,t) := assignment sigs regs preds atHead op | return false
       if reserved.contains n then return false
-      reserved := reserved.insert n
+      reserved := reserved.insert n ()
       regs := regs.insert n t
       match op with | .phi .. => pure () | _ => atHead := false
     let some dests := successors regs f.result b.exit | return false
-    let mut edgeLabels : Std.HashSet String := {}
+    let mut edgeLabels : NameMap Unit := {}
     for dst in dests do
       if edgeLabels.contains dst || visited.contains dst || !labels.contains dst then return false
-      edgeLabels := edgeLabels.insert dst
+      edgeLabels := edgeLabels.insert dst ()
       incoming := incoming.insert dst ((incoming.getD dst {}).insert b.label regs)
   return true
 
@@ -101,6 +105,6 @@ def Code.valid (c : Code) : Bool := Id.run do
   for f in c.functions do
     if (f.internal == (f.name == "main")) || sigs.contains f.name || !checkFn sigs f then return false
     sigs := sigs.insert f.name (f.params.map Prod.fst, f.result)
-  return sigs["main"]? == some ([], .word)
+  return sigs.get? "main" == some ([], .word)
 
 end VastitasKernel.LLVM.FiniteModule

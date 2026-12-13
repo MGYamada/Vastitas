@@ -96,8 +96,8 @@ end ManifestTrace
 section ScanTrace
 open Lean VastitasKernel.SourceText VastitasKernel.AssemblyText
 
-/-- A scan segment ends at the first step boundary at least this many bytes
-past the previous one. -/
+/-- A scan segment ends before the first step that would end more than this
+many bytes past its start, so a longer segment is a single step. -/
 private def segmentBytes : Nat := 1024
 
 private def placeName : Place → String
@@ -110,7 +110,7 @@ private def boundary (steps : Nat) (s : ScanState) : Json :=
     ("column", toJson s.cursor.column),
     ("scope", Json.arr #[toJson scope.modules, toJson scope.braces, toJson scope.parens, toJson scope.brackets,
       toJson (placeName scope.place), toJson scope.editDepth, toJson scope.events]),
-    ("path", toJson s.reversedPath), ("external", toJson s.external)]
+    ("path", toJson s.reversedPath)]
 
 /-- Write the untrusted segment boundaries of the empty-request scan of the
 source text `file`, at layout offset `offset`, to `trace`, one JSON line
@@ -121,22 +121,26 @@ private def traceScan (file : String) (offset : Nat) (trace : String) : IO Unit 
   let text ← IO.FS.readFile file
   let f : File := .ofText text offset
   IO.FS.withFile trace .write fun out => do
-    let mut state : ScanState := ⟨{}, {}, [], #[], {}⟩
+    let mut state : ScanState := ⟨{}, {}, [], {}⟩
     let mut steps := 0
     let mut mark := 0
     for _ in [:text.utf8ByteSize + 1] do
-      match scanStep f "" state with
+      let step := scanStep f "" state
+      let stop := match step with
+        | .ok (.inl (next, _)) => next.cursor.pos.byteIdx
+        | _ => text.utf8ByteSize
+      if steps > 0 && stop > mark + segmentBytes then
+        out.putStrLn (boundary steps state).compress
+        steps := 0
+        mark := state.cursor.pos.byteIdx
+      match step with
       | .error e => throw (IO.userError s!"scan of a source text failed: {e}")
       | .ok (.inr _) =>
         out.putStrLn (Json.mkObj [("steps", toJson (steps + 1)), ("done", toJson true)]).compress
         return
-      | .ok (.inl next) =>
+      | .ok (.inl (next, _)) =>
         steps := steps + 1
         state := next
-        if next.cursor.pos.byteIdx ≥ mark + segmentBytes then
-          out.putStrLn (boundary steps next).compress
-          steps := 0
-          mark := next.cursor.pos.byteIdx
     throw (IO.userError "source scan budget exhausted")
 
 end ScanTrace

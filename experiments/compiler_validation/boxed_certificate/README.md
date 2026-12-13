@@ -536,10 +536,15 @@ tree. Each of its leaves covers at most 128 characters and holds the slots of
 its characters from byte 0, so one `decide +kernel` checks its numeral and
 byte extent alone, and equal subtrees share that check. A node records the
 byte extent of its left subtree. `treeReader_eq` proves that the reader is the
-public reader of the text. Its peeks read the numeral of the whole tree, which
+public reader of the text. Its peeks read through chunks of at most 1,024
+bytes. Each subtree of at most that size is read through its numeral, which
 the kernel assembles with big-number shifts from the checked leaves the first
-time a peek needs it, so no declaration writes that numeral out. Each peek is
-then one shift and one remainder. Lean rejects a leaf numeral or extent that
+time a peek needs it, so no declaration writes that numeral out. A larger
+subtree is read through its halves. A peek compares its position with the
+splits above its chunk, then takes one shift and one remainder of the chunk's
+numeral, whatever the size of the text. When peeks read the numeral of the
+whole tree, each shift copied a number as large as the text, and nanoda
+replayed a 32 KiB scan in 68 seconds against 9 seconds at 8 KiB. Lean rejects a leaf numeral or extent that
 does not encode its characters and a node whose split is not its left extent.
 The statement of each scan holds for any path at the text's offset, so the
 row proof only checks that the physical text equals the binding and never
@@ -547,12 +552,14 @@ looks a row up by its index.
 
 The kernel checks the scan in segments
 ([#1038](https://github.com/MGYamada/Vastitas/issues/1038)). The kernel's scan
-is a step function over an explicit state: cursor, scope, module path,
-external modules and request. The request of this scan has no edit
-declarations, exact headers or realizations, so no step changes it
-(`ScanSegments.scanStep_quiet`). The capture runs the same scan and ends a
-segment at the first step that leaves the cursor at least 1,024 bytes past
-the previous boundary. Its trace records the steps of each segment and the
+is a step function over an explicit state: cursor, scope, module path and
+request. No step reads the external modules found so far, so the step
+returns the one it declares, if any, and the scan collects them outside the
+state. The request of this scan has no edit declarations, exact headers or
+realizations, so no step changes it (`ScanSegments.scanStep_quiet`). The
+capture runs the same scan and ends a segment before the first step that
+would end more than 1,024 bytes past its start, so a longer segment is a
+single step. Its trace records the steps of each segment and the
 state after it without the request. For each segment, one `decide +kernel`
 evaluates `reaches`, which runs that many steps from the previous boundary
 and compares the state it reaches with the next boundary. The last segment
@@ -562,7 +569,14 @@ proves the text's `CanSkip` when the steps of all segments are at most the
 fuel of the public scan. The trace only proposes states: Lean rejects a
 forged boundary, an extra step, a skipped boundary and an early end. The
 kernel holds the states of one segment at a time, so the memory of a scan no
-longer grows with its text.
+longer grows with its text. The work of a segment grows with its bytes and
+with the module path at its start, which the kernel compares at the boundary,
+so the verifier requires at most 8,192 bytes of both together. A step reads
+one token with the comments and whitespace before it, and a string or a
+`resource` function is one step. A step cannot be split, so 8,192 bytes of
+consecutive comment lines, or a longer string or `resource` function, fail
+before any proof module is checked. The texts of a program
+with a trigger share a budget of 24,576 bytes, checked before any proof.
 
 The previous reader looked characters up through the certified pieces of a
 manifest, about 3 milliseconds for each peek. Its scan of a 1,105-byte
@@ -571,20 +585,35 @@ reader's takes 0.3 seconds. Each scan below is measured on macOS arm64 as one
 module elaborated alone, then exported and replayed. The export of a scan also
 holds the closure of the scanner, the reader and `segmentedCanSkip`. Replaying
 that closure alone takes about 3 seconds and 0.2 GiB in nanoda and 4 seconds
-and 0.14 GiB in `leanchecker`. A dense text of one-line functions elaborates in
-1.4, 2.0, 3.3 and 6.7 seconds at 1, 2, 4 and 8 KiB, with 1.03 to 1.22 GiB of
-peak RSS. Its replay takes 3.5, 3.5, 4.9 and 7.9 seconds in nanoda and 4.6,
-5.3, 6.6 and 8.9 seconds in `leanchecker`. The peak RSS of `leanchecker` stays
-between 0.25 and 0.33 GiB, but that of nanoda still grows with the scanned
-bytes: 0.37, 0.51, 0.73 and 1.16 GiB. One `decide +kernel` over the whole
-8 KiB text took about the same time, but elaboration needed 2.40 GiB, nanoda
-1.64 GiB and `leanchecker` 1.49 GiB. The most expensive measured text repeats
-a one-letter word 4,090 times. Its segments elaborate in 5.2 seconds with
-1.12 GiB and replay in 9.4 seconds with 1.32 GiB in nanoda and in 8.9 seconds
-with 0.35 GiB in `leanchecker`. The whole scan of that text needed 2.64, 1.82
-and 1.86 GiB. The verifier still rejects a text with a trigger of more than
-8,192 bytes before any proof
-([#1038](https://github.com/MGYamada/Vastitas/issues/1038)).
+and 0.14 GiB in `leanchecker`. The costliest measured text repeats a
+one-letter word on each line. At 8, 16, 24 and 32 KiB its segments elaborate
+in 7.6, 14.6, 22.0 and 28.1 seconds with at most 1.20 GiB of peak RSS. They
+replay in 9.0, 17.9, 21.4 and 28.0 seconds in nanoda and in 11.8, 17.7, 25.7
+and 34.5 seconds in `leanchecker`. The peak RSS of `leanchecker` stays at
+0.40 GiB, but that of nanoda grows with the scanned bytes: 1.45, 2.94, 4.05
+and 4.56 GiB. One-line functions, and functions in modules nested eight deep
+with 40-byte names, cost a little less. Comment lines and multibyte
+characters cost a third or less. Comment steps of almost 8 KiB each, the
+longest segments, elaborate with 1.48 GiB.
+
+The replay of a program checks its whole export in one worker, within 120
+seconds and 6 GiB. The standard library package below replays in 18.6 seconds
+in nanoda and 28.7 seconds in `leanchecker`, including about 11 KiB of
+scanned text, and the macOS runner of CI has replayed it 2.4 to 2.9 times
+slower. From these figures, 24 KiB of the costliest text in all would replay
+there in about 85 seconds in nanoda and 100 seconds in `leanchecker`, and
+32 KiB would exceed 120 seconds. So the texts of a program with a trigger,
+its dependencies' included, share a budget of 24,576 bytes. Through the
+public CLI, a flat 24 KiB text of comment lines with a function in each KiB
+proves in 46.0 seconds in Fast, of which nanoda takes 9.5 seconds and
+1.58 GiB, and in 49.8 seconds in Official, of which `leanchecker` takes 13.3
+seconds. `scanned_texts_prove_in_segments_up_to_the_scan_budget` proves such
+texts of 6, 12 and 24 KiB in both modes. Dense code meets
+other bounds first: the proof of operator names for 8 KiB of it needs
+5.3 GiB with or without a trigger
+([#1061](https://github.com/MGYamada/Vastitas/issues/1061)). Texts up to the
+16 MiB file limit need a cheaper scan in the kernel and in nanoda
+([#1062](https://github.com/MGYamada/Vastitas/issues/1062)).
 
 A package that depends on the standard library and returns 0 reads 23
 physical files: six manifests, its entry and 16 standard library modules.
@@ -593,7 +622,10 @@ kernel scans each of them in segments. The public `check --mode=fast` of a
 debug build sealed a certificate of 17,247 exported declarations in 106
 seconds, of which nanoda took 18.6 seconds and 1.65 GiB of peak RSS.
 `check --mode=official` sealed the same certificate in 115 seconds, of which
-`leanchecker` took 28.7 seconds and 1.33 GiB. Three changes of
+`leanchecker` took 28.7 seconds and 1.33 GiB. When the entry also holds a
+trigger and comment lines that fill the scan budget, the certificate has
+17,900 declarations: nanoda takes 20.7 seconds and 1.68 GiB, and
+`leanchecker` 32.4 seconds and 1.33 GiB. Three changes of
 [#1039](https://github.com/MGYamada/Vastitas/issues/1039) brought the replays
 near these times. While each
 manifest module indexed the file array of its own row, nanoda compared that

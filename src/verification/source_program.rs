@@ -26,9 +26,9 @@ use std::rc::Rc;
 
 use super::decode::{INLINE_PACKAGES, Json, lean_string, parse_json};
 use super::generate::{
-    BIND_TEXT_CHARS, INLINE_TEXT_CHARS, PhysicalFile, SCANNER, TEXT_CHARS_PER_LEAF,
-    TEXT_NODES_PER_MODULE, UNPACK_CHARS, char_literal, chars_literal, head, literal_tree,
-    packed_chars, quiet, slot_numeral, string_literal, tail,
+    BIND_TEXT_CHARS, INLINE_TEXT_CHARS, PhysicalFile, SCAN_CHUNK_BYTES, SCAN_SEGMENT_BYTES,
+    SCANNER, TEXT_CHARS_PER_LEAF, TEXT_NODES_PER_MODULE, UNPACK_CHARS, char_literal, chars_literal,
+    head, literal_tree, packed_chars, quiet, slot_numeral, string_literal, tail,
 };
 
 /// Upper bound on the character set proposed to the kernel for a subtree.
@@ -749,25 +749,38 @@ end VastitasProof.{scope}
 /// The places of the exact-declaration scan (`AssemblyText.Place`).
 const SCAN_PLACES: [&str; 5] = ["declaration", "afterPub", "modKeyword", "modName", "other"];
 /// The fields of a scan boundary in a trace.
-const SCAN_FIELDS: [&str; 7] = [
-    "column", "external", "line", "path", "pos", "scope", "steps",
-];
+const SCAN_FIELDS: [&str; 6] = ["column", "line", "path", "pos", "scope", "steps"];
 
-/// `scan_strings`: a trace list of names as a Lean `List String`.
-fn scan_strings(value: &Json, size: usize) -> Result<String, String> {
+/// `scan_path`: a trace module path as a Lean `List String`, and the bytes of
+/// its names, which the kernel compares at the boundary.
+fn scan_path(value: &Json, size: usize) -> Result<(String, usize), String> {
     let names = value
         .as_array()
         .filter(|names| names.len() <= size)
         .ok_or("invalid scan path")?;
     let mut spelled = Vec::with_capacity(names.len());
+    let mut bytes = 0;
     for name in names {
         let name = name
             .as_str()
             .filter(|name| name.len() <= size)
             .ok_or("invalid scan path")?;
+        bytes += name.len();
         spelled.push(lean_string(name));
     }
-    Ok(format!("[{}]", spelled.join(", ")))
+    Ok((format!("[{}]", spelled.join(", ")), bytes))
+}
+
+/// The kernel's work for a segment grows with its bytes and with the module
+/// path at its start, at most [`SCAN_SEGMENT_BYTES`] together.
+fn scan_segment(bytes: usize, path: usize) -> Result<(), String> {
+    require(
+        bytes + path <= SCAN_SEGMENT_BYTES,
+        &format!(
+            "public source proof scans at most {SCAN_SEGMENT_BYTES} bytes in one segment of a \
+             text with the resource or indexed triggers"
+        ),
+    )
 }
 
 /// `scan_segments`: the checked segments of the empty-request scan of a text
@@ -779,7 +792,7 @@ fn scan_strings(value: &Json, size: usize) -> Result<String, String> {
 fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
     let mut lines = vec!["abbrev boundary0 : Boundary := .initial".to_owned()];
     let mut counts: Vec<usize> = Vec::new();
-    let (mut pos, mut total) = (0, 0);
+    let (mut pos, mut total, mut start_path) = (0, 0, 0);
     let mut proposals = Trace::open(trace, "scan trace")?;
     loop {
         let Some(row) = proposals.next_row()? else {
@@ -799,6 +812,7 @@ fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
                 fields["done"] == Json::Bool(true) && proposals.next_line()?.is_none(),
                 "scan trace must end with its last segment",
             )?;
+            scan_segment(size - pos, start_path)?;
             break;
         }
         require::<String>(
@@ -824,16 +838,8 @@ fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
                 counters.push(position(value, 0, size).ok_or("invalid scan scope")?);
             }
         }
-        let external = fields["external"]
-            .as_array()
-            .filter(|external| external.len() <= size)
-            .ok_or("invalid scan external modules")?;
-        let path = scan_strings(&fields["path"], size)?;
-        let external = external
-            .iter()
-            .map(|path| scan_strings(path, size))
-            .collect::<Result<Vec<_>, _>>()?
-            .join(", ");
+        let (path, path_bytes) = scan_path(&fields["path"], size)?;
+        scan_segment(stop - pos, start_path)?;
         let index = counts.len();
         let [modules, braces, parens, brackets, edit_depth, events] = counters[..] else {
             unreachable!("six scope counters")
@@ -841,7 +847,7 @@ fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
         lines.push(format!(
             "def boundary{index} : Boundary := ⟨⟨⟨{stop}⟩, {line}, {column}⟩, \
              ⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, \
-             {path}, #[{external}]⟩"
+             {path}⟩"
         ));
         lines.push(format!(
             "theorem segment{} : reaches file {steps} boundary{}.state boundary{index} \
@@ -850,6 +856,7 @@ fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
             index - 1
         ));
         pos = stop;
+        start_path = path_bytes;
     }
     let last = counts.len() - 1;
     lines.push(format!(
@@ -881,9 +888,11 @@ fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
 /// text at once. A slot leaf covers a binding subtree of at most
 /// [`TEXT_CHARS_PER_LEAF`] characters and holds the slots of its characters
 /// from byte 0, so the kernel checks it alone, and equal subtrees share one
-/// check. The reader peeks through the numeral of the whole tree, which the
-/// kernel assembles from the checked leaves and which no declaration writes
-/// out.
+/// check. The reader peeks through a tree of chunks: each subtree of at most
+/// [`SCAN_CHUNK_BYTES`] bytes is read through its numeral, which the kernel
+/// assembles from the checked leaves and which no declaration writes out, and
+/// a larger one through its halves. A peek then costs the same in a text of
+/// any size.
 fn scanned_reader<E: From<String>>(text: &str) -> Result<(String, Vec<String>), E> {
     /// A node of the binding: its literal, its characters, the proof of its
     /// spelling, its text, and its halves when it joins two nodes.
@@ -926,6 +935,43 @@ fn scanned_reader<E: From<String>>(text: &str) -> Result<(String, Vec<String>), 
         ));
         let made = (format!("tree{index}"), format!("holds{index}"), size);
         trees.insert(node.chars.clone(), made.clone());
+        made
+    }
+    /// The reading tree of `node`, whose slot tree is checked, and its proof:
+    /// a chunk through its numeral, or a node over the reading trees of its
+    /// halves.
+    fn reading(
+        node: &Spelled,
+        trees: &HashMap<String, (String, String, usize)>,
+        reads: &mut HashMap<String, (String, String)>,
+        lines: &mut Vec<String>,
+    ) -> (String, String) {
+        if let Some(found) = reads.get(&node.chars) {
+            return found.clone();
+        }
+        let (tree, holds, size) = &trees[&node.chars];
+        let made = match &node.halves {
+            Some((left, right)) if *size > SCAN_CHUNK_BYTES => {
+                let (left_read, left_holds) = reading(left, trees, reads, lines);
+                let (right_read, right_holds) = reading(right, trees, reads, lines);
+                let index = reads.len();
+                lines.push(format!(
+                    "def read{index} : SlotTree := .node {left_read} {} {right_read} {size}",
+                    left.part.len()
+                ));
+                lines.push(format!(
+                    "theorem readHolds{index} : read{index}.Spells {} := \
+                     .node {left_holds} {right_holds} rfl rfl",
+                    node.chars
+                ));
+                (format!("read{index}"), format!("readHolds{index}"))
+            }
+            _ => (
+                format!("(.leaf {tree}.numeral {size})"),
+                format!("{holds}.collapse"),
+            ),
+        };
+        reads.insert(node.chars.clone(), made.clone());
         made
     }
     let mut lines = Vec::new();
@@ -976,16 +1022,18 @@ fn scanned_reader<E: From<String>>(text: &str) -> Result<(String, Vec<String>), 
             )
         }
     };
-    let (checked, holds, size) = slot(&root, &mut HashMap::new(), &mut lines);
+    let mut trees = HashMap::new();
+    slot(&root, &mut trees, &mut lines);
+    let (read, holds) = reading(&root, &trees, &mut HashMap::new(), &mut lines);
     lines.extend([
         format!("def chars : List Char := {}", root.chars),
         format!(
             "theorem spelling : physical = String.ofList chars := {}",
             root.spelling
         ),
-        format!("def input := treeReader chars (.leaf {checked}.numeral {size})"),
+        format!("def input := treeReader chars {read}"),
         format!(
-            "theorem reader : Reader.ofString physical = input := treeReader_eq physical spelling {holds}.collapse"
+            "theorem reader : Reader.ofString physical = input := treeReader_eq physical spelling {holds}"
         ),
     ]);
     Ok((root.literal.clone(), lines))

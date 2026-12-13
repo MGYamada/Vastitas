@@ -262,9 +262,16 @@ Rules:
 - The words `resource` and `indexed`, in code, names or comments alike, make
   the decoder scan a source file for exact declarations and realizations. For
   a source file that contains either word, the proof runs that scan in the
-  Lean kernel. Such a file may have at most 8,192 bytes. A longer one is an
-  error (`E_VERIFY`) before any proof starts
-  ([#1038](https://github.com/MGYamada/Vastitas/issues/1038)). The text of a
+  Lean kernel, in segments. The source files of a program that contain either
+  word may have at most 24,576 bytes in all, those of its dependencies
+  included, and the standard library's take about 11 KiB of that. More is an
+  error (`E_VERIFY`) before any proof starts. A segment may span at most 8,192
+  bytes, counting the names of the module path at its start. One step of the
+  scan cannot be split: it reads one token with the comments and whitespace
+  before it, and a string or a `resource` function is one step. So 8,192
+  bytes of consecutive comment lines, or a longer string or `resource`
+  function, is an error (`E_VERIFY`) before any proof module is checked
+  ([#1062](https://github.com/MGYamada/Vastitas/issues/1062)). The text of a
   manifest may contain either word without a scan.
 - A failure in either mode is an error (`E_VERIFY`). The command never retries
   in the other mode.

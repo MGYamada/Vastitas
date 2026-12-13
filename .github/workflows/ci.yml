@@ -430,6 +430,9 @@ jobs:
       - name: Prove a std-dependent package in both modes
         if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
+      - name: Prove scanned texts up to the scan budget in both modes
+        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
       - name: Prove the finite S3 and closure Monad programs in both modes
         if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
@@ -493,6 +496,8 @@ jobs:
         run: cargo test --locked --test verification_modes both_modes_scan_texts_with_triggers_in_the_kernel -- --ignored --exact
       - name: Prove a std-dependent package in both modes
         run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
+      - name: Prove scanned texts up to the scan budget in both modes
+        run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
       - name: Prove the finite S3 and closure Monad programs in both modes
         run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
       - name: Retain macOS compiler proof qualification results

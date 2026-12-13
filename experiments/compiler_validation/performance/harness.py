@@ -53,7 +53,9 @@ import storage_tree  # noqa: E402
 import verdict  # noqa: E402
 
 SCHEMA = 1
-PAIRS = 30
+# Timed pairs of each sample, after WARMUP_PAIRS untimed ones (#1034).
+PAIRS = 60
+WARMUP_PAIRS = 3
 ARMS = ("llvm", "plain_c")
 SCOPES = ("prepared", "full")
 
@@ -221,10 +223,10 @@ def s3_expected():
 
 
 def sample(work, programs, inputs, passes, scope, budgets):
-    """Alternate both arms; the first pair warms them and is excluded."""
+    """Alternate both arms; the warm-up pairs are excluded."""
     rows = []
     counter = None
-    for index in range(PAIRS + 1):
+    for index in range(1 - WARMUP_PAIRS, PAIRS + 1):
         order = list(ARMS) if index % 2 else list(reversed(ARMS))
         times = {}
         for arm in order:
@@ -233,7 +235,7 @@ def sample(work, programs, inputs, passes, scope, budgets):
                 raise ValueError("invalid timing sample or different result")
             counter = value
             times[arm] = elapsed
-        if index:
+        if index > 0:
             rows.append({"order": order, "elapsed_ns": times})
     judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9) for r in rows],
                                   budgets, passes)
@@ -336,13 +338,22 @@ def measure(name, work, args, budgets):
     }
 
 
+def program_order(index, calls):
+    """The four runs of pair `index`: both arms with one number of calls, then both with the other.
+
+    The runs that the process scope compares are adjacent, and each arm's two
+    runs are two places apart. The arms and the numbers of calls alternate
+    from one pair to the next (#1034)."""
+    arms = list(ARMS) if index % 2 else list(reversed(ARMS))
+    counts = list(calls) if index % 2 else list(reversed(calls))
+    return [[arm, count] for count in counts for arm in arms]
+
+
 def time_programs(programs, calls):
-    """Alternate both arms, each with the fewer and the more calls; drop the warm-up pair."""
+    """Alternate both arms, each with the fewer and the more calls; drop the warm-up pairs."""
     runs = []
-    for index in range(PAIRS + 1):
-        arms = list(ARMS) if index % 2 else list(reversed(ARMS))
-        counts = list(calls) if index % 2 else list(reversed(calls))
-        order = [[arm, count] for arm in arms for count in counts]
+    for index in range(1 - WARMUP_PAIRS, PAIRS + 1):
+        order = program_order(index, calls)
         elapsed = {arm: {} for arm in ARMS}
         for arm, count in order:
             start = time.perf_counter_ns()
@@ -350,7 +361,7 @@ def time_programs(programs, calls):
             elapsed[arm][str(count)] = time.perf_counter_ns() - start
             if result.returncode != 0:
                 raise ValueError(f"{arm} with {count} calls failed its exact check")
-        if index:
+        if index > 0:
             runs.append({"order": order, "elapsed_ns": elapsed})
     return runs
 
@@ -361,7 +372,7 @@ def program_samples(runs, load, budgets):
     scopes = [("process", 1, lambda e: e[str(low)]), ("reuse", high - low, lambda e: e[str(high)] - e[str(low)])]
     samples = []
     for scope, passes, value in scopes:
-        rows = [{"order": [arm for arm, _ in run["order"][::len(load.calls)]],
+        rows = [{"order": [arm for arm, _ in run["order"][:len(ARMS)]],
                  "elapsed_ns": {arm: value(run["elapsed_ns"][arm]) for arm in ARMS}} for run in runs]
         if all(t > 0 for row in rows for t in row["elapsed_ns"].values()):
             judged = verdict.bulk_verdict([(r["elapsed_ns"]["llvm"] / 1e9, r["elapsed_ns"]["plain_c"] / 1e9)

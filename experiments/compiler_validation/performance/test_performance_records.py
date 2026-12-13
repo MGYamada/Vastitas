@@ -57,12 +57,10 @@ def synthetic_program(workload, host="linux-x86_64", ratio=1.0, call_ns=4_000_00
     phases = {name: dict(record["phases"]["check"]) for name in records.phase_names(load)}
     runs = []
     for index in range(1, harness.PAIRS + 1):
-        arms = list(harness.ARMS) if index % 2 else list(reversed(harness.ARMS))
-        counts = list(load.calls) if index % 2 else list(reversed(load.calls))
         noise = 1000 * (index % 7)
         elapsed = {arm: {str(c): start_ns + noise + round(c * call_ns * (ratio if arm == "llvm" else 1.0))
                          for c in load.calls} for arm in harness.ARMS}
-        runs.append({"order": [[arm, c] for arm in arms for c in counts], "elapsed_ns": elapsed})
+        runs.append({"order": harness.program_order(index, load.calls), "elapsed_ns": elapsed})
     record.update(workload=workload, rows=list(load.rows), phases=phases, runs=runs,
                   sources={s: harness.digest(harness.ROOT / s) for s in records.workload_sources(load)},
                   samples=harness.program_samples(runs, load, verdict.load()))

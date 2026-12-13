@@ -592,6 +592,8 @@ struct Parser {
     nesting: usize,
     packages: bool,
     indexed: bool,
+    // Byte position of the innermost active division policy, if any.
+    division_policy: Option<usize>,
     // Open `else if` links. Each consumes one level of the nesting budget.
     else_if_links: usize,
     // The source and the byte position of its start, for the labels of
@@ -639,6 +641,7 @@ impl Parser {
             nesting: 0,
             packages,
             indexed: false,
+            division_policy: None,
             else_if_links: 0,
             text: input.source.into(),
             text_offset: input.offset,

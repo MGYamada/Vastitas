@@ -1,0 +1,34 @@
+use monad::newmath;
+
+indexed carrier Cauchy = cauchy_qq;
+indexed carrier Pairs = complex_pairs(Cauchy);
+indexed meadow RR = real_meadow(Cauchy);
+indexed meadow CC = complex_meadow(Pairs, RR);
+
+fn ordinary() -> Int { 1 / 0 }
+
+fn again(a: Int, k: Int) -> Int { newmath k { a / 0 } }
+
+fn main() -> Int {
+    // ANCHOR: choices
+    let three = show!(newmath 3 { 1 / 0 });
+    let zero = show!(newmath 0 { 1 / 0 });
+    let meadow = show!(newmath 3 { newmath::admits_meadow(1 / 0) });
+    // ANCHOR_END: choices
+    let nested = newmath -2 {
+        let restore = newmath 0 { 1 / 0 };
+        let inner = newmath 7 { 1 / 0 };
+        restore + inner + 2 / 0
+    };
+    let huge = newmath 123456789012345678901234567890123456789 { 1 / 0 };
+    let n: Nat = 4;
+    let d: Nat = 0;
+    let usual: Nat = newmath 0 { n / d };
+    if three == 3 && zero == 0 && !meadow && newmath::admits_meadow(zero)
+        && nested == 3 && 1 / 0 == 0 && newmath 3 { ordinary() } == 0
+        && huge == 123456789012345678901234567890123456789
+        && newmath 3 { 0 / 0 == 0 && -7 / 3 == -3 && 2 / 0 / 0 == 18 }
+        && newmath -3 { n / d == -12 && n / 0 == -12 && 1 / d == -3 }
+        && usual == d && newmath::bind(-5, newmath::ask, again) == 25
+    { 0 } else { 1 }
+}

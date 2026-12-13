@@ -134,7 +134,7 @@ Chapter: [Expressions](../language/expressions.md).
 
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
-    | GroupedExpression | BlockExpression | IfExpression | CallExpression
+    | GroupedExpression | BlockExpression | NewmathExpression | IfExpression | CallExpression
     | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression | FiniteCallExpression
 ```
 
@@ -162,6 +162,12 @@ GroupedExpression -> `(` Expression `)`
 
 ```text
 BlockExpression -> `{` Statement* Expression? `}`
+```
+
+[Scoped division with `newmath`](../language/expressions.md#scoped-division-with-newmath):
+
+```text
+NewmathExpression -> `newmath` `-`? ( INTEGER_LITERAL | IDENTIFIER ) BlockExpression
 ```
 
 [`if` expressions](../language/expressions.md#if-expressions):

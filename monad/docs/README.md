@@ -11,6 +11,7 @@ The [float reference profiles](#float-reference-profiles) below give proofs for 
 | --- | --- | --- |
 | `kleisli` | module | Apply the unit, bind, composition and lift of the selected Monad. [API and example](kleisli.md) |
 | `safediv` | reference module | Divide exact rationals with a single recoverable error. [API and example](safediv.md) |
+| `newmath` | joke library | Choose the value of `1 / 0` for one block. [API and example](newmath.md) |
 
 ## Float reference profiles
 

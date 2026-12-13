@@ -256,15 +256,15 @@ note = "The publication theorem binds the full bytes of each emitted finite look
 document = ""
 
 [row.dimension.official]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.finite-models@laws", "compiler-ir.finite-models@category-equations", "compiler-ir.finite-models@isomorphism-equations", "compiler-ir.finite-models@opposite-equations", "compiler-ir.finite-models@functor-equations", "compiler-ir.finite-models@transformation-monad-equations", "compiler-ir.finite-models@kleisli-equations", "compiler-ir.finite-binders@typed-substitution", "compiler-ir.llvm-bytes@unary-function", "compiler-ir.llvm-bytes@finite-entry"]
-note = "On the accepted declaration environment the Oracle proves table lookup, category laws and the endpoint, identity and composition diagrams of the selected functor. The selected component endpoints, naturality and Monad diagrams also have checked equations. The selected finite Monad supplies both Kleisli identities and associativity, and its bind reads the exact selected rows. Each admitted view recovers the same revision, Monad structure, Kleisli laws and table rows. Canonical specializations of all five operational templates evaluate to the selected mathematical operations. The finite entry theorem relates the integer from the original Core to both MidIR evaluations and the exit from the parsed bytes. For each named isomorphism the public checker proves both inverse equations on the selected endpoint-typed arrows. The two-object groupoid exercises both compositions. The public theorem for a functor from the named opposite recovers reversed composition on the selected base graph. The Core lookup returns its reversed row. Per-compilation Official replay for the full package remains."
+note = "On the accepted declaration environment the Oracle proves table lookup, category laws and the endpoint, identity and composition diagrams of the selected functor. The selected component endpoints, naturality and Monad diagrams also have checked equations. The selected finite Monad supplies both Kleisli identities and associativity, and its bind reads the exact selected rows. Each admitted view recovers the same revision, Monad structure, Kleisli laws and table rows. Canonical specializations of all five operational templates evaluate to the selected mathematical operations. The finite entry theorem relates the integer from the original Core to both MidIR evaluations and the exit from the parsed bytes. For each named isomorphism the public checker proves both inverse equations on the selected endpoint-typed arrows. The two-object groupoid exercises both compositions. The public theorem for a functor from the named opposite recovers reversed composition on the selected base graph. The Core lookup returns its reversed row. With the standard library, `check --mode=official` replays the complete certificate of the S3 opposite program and of the closure Monad in the official Lean kernel. Each certificate covers the physical sources and manifests, the revision, the integer result and every byte of the finite LLVM module. The kernel checks, runs and prints that module. Modules beyond 8,192 bytes wait for a cheaper evaluation (#1050)."
 document = ""
 
 [row.dimension.fast]
-state = "planned"
+state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "With the standard library, `check --mode=fast` replays in nanoda the same certificate as Official for the S3 opposite program and for the closure Monad. CI runs both modes on both programs on Linux and macOS, and each proof worker stays within its 120-second and 6 GiB limits. A finite module beyond 8,192 bytes fails before any proof (#1050)."
 document = ""
 
 [row.dimension.native]

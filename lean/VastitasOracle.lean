@@ -85,6 +85,7 @@ import VastitasOracle.CertificatePublicSource
 import VastitasOracle.SourceScanRegression
 import VastitasOracle.ExactProgram
 import VastitasOracle.FlowCertificate
+import VastitasOracle.FiniteCertificate
 import VastitasOracle.MidIRRegression
 import VastitasOracle.MidIRRegistry
 import VastitasOracle.MidIRHeld

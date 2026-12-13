@@ -175,7 +175,8 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
                     print(f"{label} {result['phase']}: {result['status']}, {result['wall_seconds']:.2f}s, "
                           f"{result['peak_rss_bytes'] / 1024**2:.1f} MiB peak RSS", flush=True)
             for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean",
-                         "FlowEvaluation.olean", "FlowPrinting.olean"):
+                         "FlowEvaluation.olean", "FlowPrinting.olean",
+                         "FiniteTyping.olean", "FiniteEvaluation.olean", "FinitePrinting.olean"):
                 (private / name).unlink(missing_ok=True)
             if not keep_authority:
                 (private / "Authority.olean").unlink(missing_ok=True)
@@ -228,6 +229,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         return
     if suite == "inputs":
         check_physical_inputs(work, args, source, check)
+        return
+    if suite == "finite":
+        check_finite_program(work, args, check)
         return
     if suite in {"assembly", "host"}:
         args.source = None
@@ -425,6 +429,65 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
                      rejection="declaration environment differs")
     require(single["llvm_sha256"] == stale["llvm_sha256"] and single["revision_sha256"] != stale["revision_sha256"],
             "changing the last source chunk must preserve the module and invalidate its certificate")
+
+
+def check_finite_program(work, args, check):
+    """Both modes replay one finite certificate. The kernel rejects a changed
+    LLVM byte, integer result or module in its helper module."""
+    package = work / "finite"
+    package.mkdir()
+    (package / "main.vast").write_bytes((verify.ROOT / "llvm/fixtures/StructuredLookup.vast").read_bytes())
+    args.source = None
+    args.manifest_path = package / "Vastitas.toml"
+    args.manifest_path.write_text('[package]\nname = "structured_lookup"\nversion = "0.1.0"\n'
+                                  'edition = "2026"\nroot = "main.vast"\n')
+    generated, _ = check("finite-fast", "fast", keep_authority=True)
+    producer = work / "finite-fast"
+    replay, _ = check("finite-official", "official", candidate=producer / "sealed.ndjson")
+    require(generated["integer_result"] == "42" and generated["functions"] == 7
+            and generated["endpoint"] == "finite execution model and complete LLVM bytes"
+            and replay["official_replay"] and replay["certificate"] == generated["certificate"],
+            "both modes must replay the same finite certificate")
+    (producer / "sealed.ndjson").unlink()
+
+    prefix = fast.pinned_tools()
+    lean = verify.lean_command(prefix, args.memory)
+    revision = published_revision(producer)
+    model = json.loads((producer / "capture.stdout").read_bytes())
+    data = (producer / "preview.ll").read_bytes()
+    sources = verify.read_sources(revision["input"], args.manifest_path.resolve(strict=True), None)
+
+    def reject(label, data, model, failing):
+        # Regenerate the subject from the changed input and let the kernel decide.
+        altered = work / label
+        altered.mkdir()
+        for path in producer.glob("Source*.olean"):
+            os.link(path, altered / path.name)
+        env = verify.environment(altered, prefix)
+        modules = [*verify.authority_modules(revision, model, args.target_triple, args.data_layout, data, sources),
+                   *((module, text) for _, module, text in verify.finite_helper_modules(model))]
+        for name, text in modules:
+            (altered / f"{name}.lean").write_text(text)
+            result = run_proof_worker([*lean, "-DwarningAsError=true", "-o", f"{name}.olean", f"{name}.lean"],
+                                      cwd=altered, env=env, timeout=args.timeout, capture_output=True, text=True)
+            if result.returncode != 0:
+                require(name == failing and "decide" in result.stdout,
+                        f"{label}: {name} failed instead of {failing}: {result.stdout[:600]}")
+                print(f"{label} rejected by the kernel in {name}", flush=True)
+                shutil.rmtree(altered)
+                return
+        raise ValueError(f"{label} must fail its proof")
+
+    old = b"define internal"
+    require(data.count(old) > 1, "expected internal functions")
+    reject("finite-changed-byte", data.replace(old, b"define interval", 1), model, "FinitePrinting")
+    reject("finite-changed-result", data, {**model, "value": "43"}, "FiniteEvaluation")
+    # Read a register that no instruction defines.
+    changed = deepcopy(model)
+    used = next(op for f in changed["functions"] for b in f["blocks"] for op in b["ops"]
+                if op[0] in ("binary", "compare") and op[4][0] == "reg")
+    used[4] = ["reg", "undefinedRegister"]
+    reject("finite-undefined-register", data, changed, "FiniteTyping")
 
 
 def write_padded_source(path, program, size, *, comment=b"//", suffix=b"", seed=None):
@@ -1364,7 +1427,7 @@ if __name__ == "__main__":
                            help="qualify dependency chains ending in a shared leaf at increasing depths")
     selection.add_argument("--package-widths", type=int, nargs="+", metavar="N",
                            help="check the public decoder with N distinct direct dependencies in both modes")
-    selection.add_argument("--suite", choices=[*suites, "host"], help="run one suite (default: all full suites)")
+    selection.add_argument("--suite", choices=[*suites, "host", "finite"], help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")
     parser.add_argument("--distinct-aggregate-comments", action="store_true",

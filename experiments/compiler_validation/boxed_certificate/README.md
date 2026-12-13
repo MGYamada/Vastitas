@@ -243,6 +243,15 @@ Each verifier includes both proofs and their dependencies in the regenerated
 declaration prefix. The assembly log
 reports elapsed seconds and peak resident memory for each worker.
 
+A finite program, one that computes with finite carriers and tables, has a
+certificate of its own. Its subject holds the complete finite LLVM module and its
+bytes as one list of octets. Three modules let the kernel check the module,
+run its entry to the exit status of the integer result and print every byte.
+The publication theorem relates that integer to the original Core and both MidIR
+phases. A finite module of more than 8,192 bytes is rejected before any proof
+([#1050](https://github.com/MGYamada/Vastitas/issues/1050)).
+[Certificate subject](../../../lean/VastitasOracle/FiniteCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FiniteCertificate.lean)
+
 On macOS arm64, the uncalled-operator package replayed 11,680 declarations and
 all 1,829 LLVM bytes with a 1,536 MiB Lean allocator limit and a 120-second
 per-worker timeout. The verifier processes used 415 MiB peak RSS for Official

@@ -77,9 +77,10 @@ const REASON_CHARS: usize = 1200;
 /// and proposes the cursor transitions of package manifests.
 const CAPTURE: &str = include_str!("Capture.lean");
 /// The oracle modules that the generated proofs import, with their imports.
-const ORACLE_MODULES: [&str; 4] = [
+const ORACLE_MODULES: [&str; 5] = [
     "VastitasOracle.BoxedCertificate",
     "VastitasOracle.FlowCertificate",
+    "VastitasOracle.FiniteCertificate",
     "VastitasOracle.CertificatePublicSource",
     "VastitasOracle.ManifestCursor",
 ];
@@ -438,12 +439,17 @@ fn verify(
     let graph = match kind {
         "boxed-control-flow" => "flow",
         "boxed-exact-program" => "program",
+        "finite-program" => "finite",
         _ => {
             return Err(Error::Rejected(format!(
-                "the program is outside the certified boxed fragment (LLVM publication {kind})"
+                "the program is outside the certified fragment (LLVM publication {kind})"
             )));
         }
     };
+    if graph == "finite" {
+        report.set("endpoint", "finite execution model and complete LLVM bytes")?;
+        report.set("runtime_abi", "hosted i32 exit status")?;
+    }
     let flag = |key: &str| llvm.get(key) == Some(&Json::Bool(false));
     require(
         llvm.get("triple").and_then(Json::as_str) == Some(invocation.triple)
@@ -453,9 +459,17 @@ fn verify(
             && llvm.get("verifier").and_then(Json::as_str) == Some("compiled-lean-checker")
             && flag("official_kernel_checked")
             && flag("native_generated"),
-        "expected the compiled checker's boxed LLVM publication for this target",
+        "expected the compiled checker's LLVM publication for this target",
     )?;
     let data = llvm.str_field("ir").map_err(rejected)?.as_bytes();
+    if graph == "finite" && data.len() > generate::FINITE_MODULE_BYTES {
+        return Err(Error::Rejected(format!(
+            "the program is outside the certified fragment: the kernel evaluates \
+             finite LLVM modules of at most {} bytes, and this one has {}",
+            generate::FINITE_MODULE_BYTES,
+            data.len()
+        )));
+    }
 
     // The physical inputs, read again from disk independently of the model.
     let sources = match (invocation.manifest, invocation.input) {
@@ -606,26 +620,37 @@ fn verify(
     for (module, text) in modules {
         batches.push(module, text, &mut workers.elaborate(report))?;
     }
-    let namespace = if graph == "flow" {
-        "FlowCertificate"
-    } else {
-        "BoxedCertificate"
+    let namespace = match graph {
+        "flow" => "FlowCertificate",
+        "finite" => "FiniteCertificate",
+        _ => "BoxedCertificate",
     };
     let mut roots: Vec<String> = generate::ROOTS
         .iter()
         .map(|root| root.replace("BoxedCertificate", namespace))
+        // The finite printer needs no line lemma.
+        .filter(|root| root != "VastitasOracle.FiniteCertificate.printedLines")
         .collect();
-    let (module, proof) = if graph == "flow" {
-        for (_, module, text) in generate::flow_helper_modules(&model).map_err(rejected)? {
-            batches.push(module.to_owned(), text, &mut workers.elaborate(report))?;
+    for (_, module, text) in generate::helper_modules(&model).map_err(rejected)? {
+        batches.push(module.to_owned(), text, &mut workers.elaborate(report))?;
+    }
+    let (module, proof) = match graph {
+        "flow" => {
+            roots.extend([
+                "VastitasProof.evaluated".into(),
+                "VastitasProof.printed".into(),
+            ]);
+            ("FlowPrinting", generate::FLOW_PROOF)
         }
-        roots.extend([
-            "VastitasProof.evaluated".into(),
-            "VastitasProof.printed".into(),
-        ]);
-        ("FlowPrinting", generate::FLOW_PROOF)
-    } else {
-        ("Authority", generate::PROOF)
+        "finite" => {
+            roots.extend([
+                "VastitasProof.typed".into(),
+                "VastitasProof.evaluated".into(),
+                "VastitasProof.printed".into(),
+            ]);
+            ("FinitePrinting", generate::FINITE_PROOF)
+        }
+        _ => ("Authority", generate::PROOF),
     };
 
     source_program::program_modules(

@@ -166,6 +166,16 @@ PROOF = """by
 FLOW_PROOF = """by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩"""
 
+FINITE_PROOF = """by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, printed⟩"""
+# The kernel checks, runs and prints a finite module in time and memory that
+# grow with its bytes. Larger modules are outside the certified fragment
+# until the evaluation is cheaper (#1050).
+FINITE_MODULE_BYTES = 8192
+FINITE_WIDTHS = {"bit": ".bit", "word": ".word"}
+FINITE_BINARY = {"and": ".band", "or": ".bor", "add": ".add", "mul": ".mul"}
+FINITE_PREDICATES = {"eq": ".eq", "ne": ".ne", "ult": ".ult"}
+
 
 def natural(value):
     require(type(value) is int and value >= 0, "invalid SSA index")
@@ -223,6 +233,67 @@ def flow_block(b):
     params = ", ".join(KINDS[k] for k in b["params"])
     ops = ", ".join(map(flow_op, b["ops"]))
     return f"⟨[{params}], [{ops}], {end}⟩"
+
+
+def finite_name(name):
+    # The finite LLVM reader admits these identifiers only.
+    require(type(name) is str and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name, re.ASCII),
+            "invalid finite LLVM identifier")
+    return official.lean_string(name)
+
+
+def finite_word(value):
+    require(type(value) is int and 0 <= value < 2**32, "invalid finite LLVM literal")
+    return str(value)
+
+
+def finite_operand(operand):
+    match operand:
+        case ["reg", name]:
+            return f"(.reg {finite_name(name)})"
+        case ["lit", value]:
+            return f"(.literal {finite_word(value)})"
+    raise ValueError("unsupported finite LLVM operand")
+
+
+def finite_instr(op):
+    match op:
+        case ["binary", dst, kind, width, a, b]:
+            return (f".binary {finite_name(dst)} {FINITE_BINARY[kind]} {FINITE_WIDTHS[width]} "
+                    f"{finite_operand(a)} {finite_operand(b)}")
+        case ["compare", dst, kind, width, a, b]:
+            return (f".compare {finite_name(dst)} {FINITE_PREDICATES[kind]} {FINITE_WIDTHS[width]} "
+                    f"{finite_operand(a)} {finite_operand(b)}")
+        case ["call", dst, width, callee, list(args)]:
+            args = ", ".join(f"⟨{FINITE_WIDTHS[w]}, {finite_operand(v)}⟩" for w, v in args)
+            return f".call {finite_name(dst)} {FINITE_WIDTHS[width]} {finite_name(callee)} [{args}]"
+        case ["phi", dst, width, list(incoming)]:
+            pairs = ", ".join(f"({finite_operand(v)}, {finite_name(label)})" for v, label in incoming)
+            return f".phi {finite_name(dst)} {FINITE_WIDTHS[width]} [{pairs}]"
+    raise ValueError("unsupported finite LLVM instruction")
+
+
+def finite_exit(end):
+    match end:
+        case ["ret", width, value]:
+            return f".ret ⟨{FINITE_WIDTHS[width]}, {finite_operand(value)}⟩"
+        case ["jump", label]:
+            return ".jump " + finite_name(label)
+        case ["branch", condition, yes, no]:
+            return f".branch {finite_operand(condition)} {finite_name(yes)} {finite_name(no)}"
+        case ["switch", value, miss, list(cases)]:
+            arms = ", ".join(f"({finite_word(key)}, {finite_name(label)})" for key, label in cases)
+            return f".switch {finite_operand(value)} {finite_name(miss)} [{arms}]"
+    raise ValueError("unsupported finite LLVM terminator")
+
+
+def finite_function(f):
+    require(type(f["internal"]) is bool, "invalid finite LLVM linkage")
+    params = ", ".join(f"({FINITE_WIDTHS[w]}, {finite_name(n)})" for w, n in f["params"])
+    blocks = ", ".join(f"⟨{finite_name(b['label'])}, [{', '.join(map(finite_instr, b['ops']))}], "
+                       f"{finite_exit(b['exit'])}⟩" for b in f["blocks"])
+    return (f"⟨{finite_name(f['name'])}, {str(f['internal']).lower()}, {FINITE_WIDTHS[f['result']]}, "
+            f"[{params}], [{blocks}]⟩")
 
 
 def resolve_module(base, logical, names, listings):
@@ -861,6 +932,9 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
     body = header_lines[2].decode("utf-8").split("\n")
     require(len(body) >= 3 and body[0] == body[-1] == "", "noncanonical body delimiters")
     flow = model.get("kind") == "flow"
+    finite = model.get("kind") == "finite"
+    require(not finite or len(data) <= FINITE_MODULE_BYTES,
+            f"the finite LLVM module exceeds {FINITE_MODULE_BYTES} bytes")
     # Keep LLVM lines as literal strings for direct comparison in the export
     # checker. Source text still uses shared bindings and balanced appends.
     lines = ", ".join(map(official.lean_string, body[1:-1]))
@@ -886,10 +960,13 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
         except UnicodeDecodeError:
             label = f"ByteArray.mk #{list(path)}"
         physical.append(f"⟨{label}, {natural(offset)}, {quote(text)}⟩")
-    namespace = "FlowCertificate" if flow else "BoxedCertificate"
+    namespace = "FlowCertificate" if flow else "FiniteCertificate" if finite else "BoxedCertificate"
     code_type = "ExactFlow" if flow else "ExactProgram"
     functions = []
     for f in model["functions"]:
+        if finite:
+            functions.append(finite_function(f))
+            continue
         if flow:
             blocks = ", ".join(map(flow_block, f["blocks"]))
             functions.append(f"⟨{KINDS[f['result']]}, #[{blocks}]⟩")
@@ -921,7 +998,8 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
         return string_literal(value)
 
     bindings = "\n".join(f"def {name} : String := {binding(value)}" for value, name in strings.items())
-    dependency = "VastitasOracle.FlowCertificate.Subject" if flow else "VastitasOracle.BoxedCertificate"
+    dependency = ("VastitasOracle.FlowCertificate.Subject" if flow else
+                  "VastitasOracle.FiniteCertificate.Subject" if finite else "VastitasOracle.BoxedCertificate")
 
     def module_source(dependency, body, *extra_imports):
         imports = "\n".join(f"import {name}" for name in (dependency, *extra_imports))
@@ -984,6 +1062,17 @@ end VastitasProof
         graph_evidence = ("by\n  rw [VastitasOracle.CertificatePackages.graph_of_header sameHeader Source.fields]\n"
                           "  unfold VastitasOracle.CertificatePackages.ofProgram Source.raw packages\n"
                           f"  simp only [List.map_cons, List.map_nil, {equal_owners}] <;> with_unfolding_all rfl")
+    if finite:
+        # The kernel compares the printed module with these octets directly.
+        code = (f"def code : FiniteModule.Code := ⟨header, [{', '.join(functions)}]⟩\n"
+                f"def bytes : List UInt8 := {list(data)}")
+        printed = "bytes"
+    else:
+        code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
+                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}⟩\n"
+                f"def headerBytes : List UInt8 := {header_bytes}\n"
+                f"def lines : List String := [{lines}]")
+        printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
     parts.append(f"""{rows}
 def wire : Json := {wire}
 def revision : Json := Json.mkObj [{rev}]
@@ -991,11 +1080,9 @@ def sources : PhysicalSources.Layout := ⟨{expected_files}, {natural(entry)}⟩
 def packages : VastitasOracle.CertificatePackages.Graph := {package_graph}
 def header : TargetHeader := ⟨⟨{triple_term}.toUTF8.data.toList, by decide⟩,
   ⟨{layout_term}.toUTF8.data.toList, by decide⟩⟩
-def code : VastitasKernel.LLVM.{code_type}.Code := ⟨header, #[{', '.join(functions)}], {natural(model['entry'])}⟩
-def headerBytes : List UInt8 := {header_bytes}
-def lines : List String := [{lines}]
+{code}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList, {integer(model['value'])}⟩
+  {printed}, {integer(model['value'])}⟩
 {file_evidence}
 {header_theorem}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by
@@ -1044,11 +1131,32 @@ end VastitasProof
 """) for name, module, dependency, theorem in modules]
 
 
-def flow_helpers(model, work, lean, phase):
-    """Elaborate each flow helper module in its own worker."""
-    for name, module, source in flow_helper_modules(model):
-        (work / f"{module}.lean").write_text(source)
-        phase(name, [*lean, "-DwarningAsError=true", "-o", f"{module}.olean", f"{module}.lean"])
+def finite_helper_modules(model):
+    """The (phase, module, text) of the three finite helper modules."""
+    # The kernel checks, runs and prints the module in three modules after Authority.
+    # The proofs enter the export, so both checkers repeat each computation.
+    status = f"VastitasKernel.LLVM.ExitMain.statusOf ({integer(model['value'])} : Int)"
+    modules = [
+        ("typing", "FiniteTyping", "Authority", "theorem typed : code.valid = true := by decide +kernel"),
+        ("evaluation", "FiniteEvaluation", "FiniteTyping",
+         f"theorem evaluated : code.entryStatus = some ({status}).toUInt32 := by decide +kernel"),
+        ("printing", "FinitePrinting", "FiniteEvaluation",
+         "theorem printed : code.print = subject.bytes := by decide +kernel"),
+    ]
+    return [(name, module, f"""import {dependency}
+set_option autoImplicit false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof
+{theorem}
+end VastitasProof
+""") for name, module, dependency, theorem in modules]
+
+
+def helper_modules(model):
+    """The helper modules of a flow or finite model, or none."""
+    kind = model.get("kind")
+    return flow_helper_modules(model) if kind == "flow" else finite_helper_modules(model) if kind == "finite" else []
 
 
 def snapshot(candidate, authority_path, destination):
@@ -1143,15 +1251,17 @@ def verify(args, work, report):
                 continue
             source_program.check_source_text(text)
             source_texts.setdefault(text, len(source_texts))
-    kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}
+    kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"
             and llvm["official_kernel_checked"] is False and llvm["native_generated"] is False,
-            "expected the compiled checker's boxed LLVM publication for this target")
+            "expected the compiled checker's LLVM publication for this target")
     graph = kinds[llvm["kind"]]
+    if graph == "finite":
+        report.update(endpoint="finite execution model and complete LLVM bytes", runtime_abi="hosted i32 exit status")
     data = llvm["ir"].encode("utf-8")
     (work / "preview.ll").write_bytes(data)
-    namespace = "FlowCertificate" if graph == "flow" else "BoxedCertificate"
+    namespace = {"flow": "FlowCertificate", "finite": "FiniteCertificate"}.get(graph, "BoxedCertificate")
     traces, trace_arguments, trace_names = manifest_traces(work, sources.files,
                                                            manifest_paths if check_program else set())
     model = json.loads(phase("capture", [*lean, "--run", CAPTURE, "capture", proof_input, args.target_triple,
@@ -1184,6 +1294,14 @@ def verify(args, work, report):
         module = "FlowPrinting"
         proof = FLOW_PROOF
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
+    if graph == "finite":
+        for name, helper, text in finite_helper_modules(model):
+            batches.push(helper, text, name)
+        module = "FinitePrinting"
+        proof = FINITE_PROOF
+        # The finite printer needs no line lemma.
+        required_roots.remove("VastitasOracle.FiniteCertificate.printedLines")
+        required_roots.extend(["VastitasProof.typed", "VastitasProof.evaluated", "VastitasProof.printed"])
     if check_program:
         for name, body in source_program.program_modules(sources.files, module, traces, package_paths, source_texts):
             batches.push(name, body)

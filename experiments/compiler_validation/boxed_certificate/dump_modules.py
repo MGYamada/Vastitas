@@ -78,7 +78,7 @@ def dump(args, work):
                 continue
             source_program.check_source_text(text)
             source_texts.setdefault(text, len(source_texts))
-    graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program"}[llvm["kind"]]
+    graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, trace_arguments, _ = verify.manifest_traces(
         work, sources.files, manifest_paths if args.require_source_program else set())
@@ -96,15 +96,12 @@ def dump(args, work):
     modules = list(chain(declaration_modules(revision["input"]),
                          verify.authority_modules(revision, model, args.target_triple, args.data_layout, data,
                                                   sources, source_texts)))
-    flow = []
-
-    def record(name, command):
-        flow.append([name, command[-1].removesuffix(".lean"), (work / command[-1]).read_text()])
-
+    helpers = [list(helper) for helper in verify.helper_modules(model)]
     module, proof, goal = "Authority", verify.PROOF, verify.GOAL
     if graph == "flow":
-        verify.flow_helpers(model, work, lean, record)
         module, proof = "FlowPrinting", verify.FLOW_PROOF
+    elif graph == "finite":
+        module, proof = "FinitePrinting", verify.FINITE_PROOF
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest,
@@ -146,7 +143,7 @@ def dump(args, work):
         },
         "source_texts": list(source_texts),
         "modules": [[name, text] for name, text in modules],
-        "flow_modules": flow,
+        "helper_modules": helpers,
         "certificate": {"proof": proof, "module": module, "goal": goal,
                         "text": verify.certificate(proof, module, goal)},
         **source_proof,

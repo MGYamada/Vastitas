@@ -143,7 +143,7 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
     );
     for mode in ["--mode=fast", "--mode=official"] {
         for (input, expected) in [
-            (&["main.vast"][..], "outside the certified boxed fragment"),
+            (&["main.vast"][..], "outside the certified fragment"),
             (
                 &["library.vast", "--lib", "lib.vast"],
                 "scans at most 8192 bytes",
@@ -210,6 +210,49 @@ fn build_modes_prove_the_linked_llvm_bytes_before_installing() {
     }
 }
 
+/// Needs the pinned Lean toolchain, the built proof oracle and LLVM 23.1. The
+/// S3 opposite program links with the host compiler after the replay.
+#[cfg(feature = "llvm-native")]
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn build_modes_prove_finite_programs_before_installing() {
+    let s = Scratch::empty("verification mode finite build");
+    s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    s.write_package(
+        "s3",
+        include_str!("../llvm/fixtures/opposite-s3/main.vast"),
+        "std = { path = \"../stdlib\" }",
+    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["build", "--manifest-path", "s3/Vastitas.toml"])
+            .args(["--llvm-preview", mode, "-o", "program"])
+            .output()
+            .unwrap();
+        common::success(&output);
+        let stdout = std::str::from_utf8(&output.stdout).unwrap();
+        let (receipt, built) = stdout.trim_end().rsplit_once('\n').unwrap();
+        assert!(
+            built.starts_with("built ") && built.ends_with("program"),
+            "{stdout}"
+        );
+        let receipt: serde_json::Value = serde_json::from_str(receipt).unwrap();
+        assert_eq!(receipt["status"], "passed");
+        assert_eq!(
+            receipt["endpoint"],
+            "finite execution model and complete LLVM bytes"
+        );
+        assert_eq!(receipt["integer_result"], "42");
+        let path = s.0.join("program");
+        assert_eq!(
+            std::process::Command::new(&path).status().unwrap().code(),
+            Some(42)
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
 #[test]
 fn both_modes_fail_closed_outside_the_certified_fragment() {
     let s = Scratch::empty("verification mode fragment");
@@ -230,12 +273,107 @@ fn both_modes_fail_closed_outside_the_certified_fragment() {
                 .unwrap();
             let stderr = expect_code(&output, "E_VERIFY");
             assert!(
-                stderr.contains(
-                    "outside the certified boxed fragment (LLVM publication entry-status)"
-                ),
+                stderr.contains("outside the certified fragment (LLVM publication entry-status)"),
                 "{stderr}"
             );
             assert!(output.stdout.is_empty());
+        }
+    }
+}
+
+/// The kernel checks, runs and prints a finite module of at most 8,192 bytes.
+/// An addition table on 14 values has 196 rows and a longer module.
+#[test]
+fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
+    let s = Scratch::empty("verification mode finite bound");
+    let names: Vec<String> = (0..14).map(|i| format!("d{i}")).collect();
+    let mut source = format!(
+        "indexed finite D {{ {}; }}\nindexed table plus(D, D) -> D {{\n",
+        names.join("; ")
+    );
+    for (i, a) in names.iter().enumerate() {
+        for (j, b) in names.iter().enumerate() {
+            source.push_str(&format!("    ({a}, {b}) => d{};\n", (i + j) % 14));
+        }
+    }
+    source.push_str(
+        "}\nfn main() -> Int { if finite::lookup::<plus>(D::d5, D::d9) == D::d0 { 0 } else { 1 } }\n",
+    );
+    s.write_package("app", &source, "");
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains("finite LLVM modules of at most 8192 bytes"),
+            "{stderr}"
+        );
+        assert!(output.stdout.is_empty());
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove the S3 opposite program and the
+/// closure Monad of the Kleisli example with the standard library. The kernel
+/// checks, runs and prints each complete finite module.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn finite_category_programs_prove_their_modules_in_both_modes() {
+    let s = Scratch::empty("verification mode finite");
+    s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    s.copy_sources(&common::root().join("monad"), "monad", &[]);
+    s.write_package(
+        "s3",
+        include_str!("../llvm/fixtures/opposite-s3/main.vast"),
+        "std = { path = \"../stdlib\" }",
+    );
+    s.write_package(
+        "closure",
+        include_str!("../examples/packages/finite-kleisli/src/main.vast"),
+        "std = { path = \"../stdlib\" }\nmonad = { path = \"../monad\" }",
+    );
+    for (package, value) in [("s3", "42"), ("closure", "0")] {
+        let manifest = format!("{package}/Vastitas.toml");
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .args(["check", "--manifest-path", &manifest, mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(
+                receipt["endpoint"],
+                "finite execution model and complete LLVM bytes"
+            );
+            assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert_eq!(receipt["integer_result"], value);
+            print_workers(&format!("{package} {mode}"), seconds, &receipt);
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        assert_eq!(official["official_replay"], true);
+        for field in [
+            "llvm_sha256",
+            "revision_sha256",
+            "certificate",
+            "bytes",
+            "functions",
+            "exported_declarations",
+            "physical_inputs",
+        ] {
+            assert!(!fast[field].is_null(), "{field}");
+            assert_eq!(fast[field], official[field], "{field}");
         }
     }
 }

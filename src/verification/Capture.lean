@@ -1,5 +1,6 @@
 import VastitasOracle.BoxedCertificate
 import VastitasOracle.FlowCertificate
+import VastitasOracle.FiniteCertificate
 import VastitasKernel.ManifestMetadata
 
 /-! Capture the checked program of a proof input, and trace package
@@ -128,6 +129,45 @@ private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
 private def flowFunction (f : ExactFlow.Func) := Json.mkObj [
   ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))]
 
+section FiniteModel
+open VastitasKernel.LLVM.FiniteModule
+
+private def width : Width → Json | .bit => toJson "bit" | .word => toJson "word"
+
+private def operand : Operand → Json
+  | .reg n => Json.arr #[toJson "reg", toJson n]
+  | .literal n => Json.arr #[toJson "lit", toJson n.toNat]
+
+private def finiteInstr : Instr → Json
+  | .binary d k t a b =>
+    let op := match k with | .band => "and" | .bor => "or" | .add => "add" | .mul => "mul"
+    Json.arr #[toJson "binary", toJson d, toJson op, width t, operand a, operand b]
+  | .compare d k t a b =>
+    let p := match k with | .eq => "eq" | .ne => "ne" | .ult => "ult"
+    Json.arr #[toJson "compare", toJson d, toJson p, width t, operand a, operand b]
+  | .call d t callee args =>
+    Json.arr #[toJson "call", toJson d, width t, toJson callee,
+      Json.arr (args.map fun a => Json.arr #[width a.ty, operand a.value]).toArray]
+  | .phi d t xs =>
+    Json.arr #[toJson "phi", toJson d, width t,
+      Json.arr (xs.map fun (v, l) => Json.arr #[operand v, toJson l]).toArray]
+
+private def finiteExit : Exit → Json
+  | .ret a => Json.arr #[toJson "ret", width a.ty, operand a.value]
+  | .jump l => Json.arr #[toJson "jump", toJson l]
+  | .branch c y n => Json.arr #[toJson "branch", operand c, toJson y, toJson n]
+  | .switch v miss cases =>
+    Json.arr #[toJson "switch", operand v, toJson miss,
+      Json.arr (cases.map fun (k, l) => Json.arr #[toJson k.toNat, toJson l]).toArray]
+
+private def finiteFunction (f : Func) := Json.mkObj [
+  ("name", toJson f.name), ("internal", toJson f.internal), ("result", width f.result),
+  ("params", Json.arr (f.params.map fun (t, n) => Json.arr #[width t, toJson n]).toArray),
+  ("blocks", Json.arr (f.blocks.map fun b => Json.mkObj [("label", toJson b.label),
+    ("ops", Json.arr (b.ops.map finiteInstr).toArray), ("exit", finiteExit b.exit)]).toArray)]
+
+end FiniteModel
+
 /-- Print independent witness data from the actual linked program. The
 driver compares its entire revision and bytes with the public CLI capture. -/
 private def captureModel (file triple layout kind : String) : IO Unit := do
@@ -141,6 +181,11 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
       let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked control-flow program")
       pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map flowFunction)
+    | "finite" => do
+      let some ⟨s,_⟩ := VastitasOracle.FiniteCertificate.capture wire ⟨t,l⟩ true
+        | throw (IO.userError "expected a checked finite program")
+      let entry := (s.code.functions.findIdx? (·.name == "main")).getD s.code.functions.length
+      pure (s.revision,s.bytes,entry,s.value,s.code.functions.toArray.map finiteFunction)
     | "program" => do
       let some ⟨s,_⟩ := capture wire ⟨t,l⟩ true | throw (IO.userError "expected a checked boxed program")
       pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map body)

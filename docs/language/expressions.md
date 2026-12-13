@@ -9,7 +9,7 @@ have arbitrary precision, so arithmetic never overflows.
 >
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
->     | GroupedExpression | BlockExpression | IfExpression | CallExpression
+>     | GroupedExpression | BlockExpression | NewmathExpression | IfExpression | CallExpression
 >     | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression | FiniteCallExpression
 > ```
 
@@ -141,6 +141,38 @@ let total: Int = {
 };
 ```
 
+## Scoped division with `newmath`
+
+> **Syntax**
+>
+> ```text
+> NewmathExpression -> `newmath` `-`? ( INTEGER_LITERAL | IDENTIFIER ) BlockExpression
+> ```
+
+In manifest mode, `use monad::newmath;` brings the joke library into scope.
+The block reads its signed `Int` parameter once through `newmath::ask`.
+Inside `newmath 3 { 1 / 0 }` the quotient is 3. In flat mode the block form
+is an error (`E_PARSE`).
+
+- Within the block each infix `a / b` calls `newmath::div(k, a, b)` with the
+  selected integer `k`. The library returns `a * k` at a zero divisor and the
+  ordinary Euclidean quotient otherwise. Its result is `Int`, including for
+  two `Nat` operands, since the parameter can be negative.
+- A literal zero, including `-0`, restores the ordinary operator and its
+  result type. A binding whose value is zero gives the same numerical result
+  with the library's `Int` result type.
+- The innermost block sets the policy. Leaving it restores the enclosing
+  policy. Independent functions and lambdas start with ordinary division.
+  Explicit calls such as `std::operator::div(a, b)` keep their named target.
+- The form uses ordinary module resolution and gives no edit authority.
+  The library rejects every ordinary [exact meadow](../indexed-source.md#exact-models-and-affine-coordinates)
+  for a nonzero parameter. Their inverse of zero is zero. The declarations
+  outside the block keep their original meaning.
+
+```vast
+{{#include ../../examples/packages/newmath/src/main.vast:choices}}
+```
+
 ## `if` expressions
 
 > **Syntax**
@@ -248,8 +280,8 @@ Each operator accepts the operand types in this table:
 `true`, and `a || b` is `true` when at least one operand is `true`.
 
 The arithmetic prelude binds `add`, `sub`, `mul`, `neg` and `div`
-to the corresponding families in `std::operator`. Each short name, its
-qualified name and its glyph select the same operation. A package can also
+to the corresponding families in `std::operator`. Outside [scoped division](#scoped-division-with-newmath),
+each short name, its qualified name and its glyph select the same operation. A package can also
 import the family under a fresh name with `use std::operator::sub as cut;`.
 Using a short name for a different declaration, imported family or local
 binding is an error (`E_NAME`). To call a module's own `sub`, write

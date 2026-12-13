@@ -1357,3 +1357,11 @@ id = "package.safediv"
 kind = "package"
 path = "packages/safediv/Vastitas.toml"
 expect = "accept"
+
+[[case]]
+id = "package.newmath"
+kind = "package"
+path = "packages/newmath/Vastitas.toml"
+expect = "accept"
+stdout = ""
+stderr = "newmath 3 { 1 / 0 } = 3\nnewmath 0 { 1 / 0 } = 0\nnewmath 3 { newmath::admits_meadow(1 / 0) } = false\n"

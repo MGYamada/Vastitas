@@ -213,6 +213,14 @@ const BOOK_PROGRAMS: &[(&str, &[&str], &[&str])] = &[
 /// export cannot use `show!`; they write nothing.
 const BOOK_PACKAGES: &[(&str, &[&str])] = &[
     (
+        "examples/packages/newmath/Vastitas.toml",
+        &[
+            "newmath 3 { 1 / 0 } = 3",
+            "newmath 0 { 1 / 0 } = 0",
+            "newmath 3 { newmath::admits_meadow(1 / 0) } = false",
+        ],
+    ),
+    (
         "examples/packages/core/hello/Vastitas.toml",
         &["40 + 2 = 42"],
     ),

@@ -412,6 +412,11 @@ def has_path(node):
 FLAT_LOCAL_OPERATORS = {("self", "::", name) for name in ("add", "sub", "mul", "neg", "div")}
 
 
+def flat_newmath(tree, mode, grammar):
+    if mode == "flat":
+        yield from (node for node in tree.nodes() if node.name == "NewmathExpression")
+
+
 def flat_expression_path(tree, mode, grammar):
     if mode == "flat":
         for node in tree.nodes():
@@ -535,6 +540,8 @@ RULES = (
          "that the table marks No is an error", "E_UNSUPPORTED", flat_item),
     Rule("pub in flat mode", "Items, Visibility: pub before an item is an error in flat mode",
          "E_UNSUPPORTED", flat_pub),
+    Rule("scoped division in flat mode", "Expressions, Scoped division with newmath: the block form "
+         "requires manifest mode", "E_PARSE", flat_newmath),
     Rule("path in an expression or a method name in flat mode", "Names and paths, Resolution: in flat "
          "mode a qualified user path is E_PARSE in an expression and in the name of a method", "E_PARSE",
          flat_expression_path),

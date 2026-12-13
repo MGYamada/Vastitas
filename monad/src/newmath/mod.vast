@@ -1,0 +1,19 @@
+// Reader<Int, A>. The environment is the chosen value of 1/0.
+// No mathematicians are consulted during evaluation.
+pub fn ask(k: Int) -> Int { k }
+
+pub fn bind(k: Int, first: Fn<Int, Int>, next: Fn<(Int, Int), Int>) -> Int {
+    next(first(k), k)
+}
+
+// Keep a/b = a * inv(b) at zero. Everywhere else use ordinary Euclidean division.
+pub fn div(k: Int, a: Int, b: Int) -> Int {
+    if b == 0 { a * k } else { a / b }
+}
+
+pub fn div(k: Int, a: Nat, b: Int) -> Int { self::div(k, int(a), b) }
+pub fn div(k: Int, a: Int, b: Nat) -> Int { self::div(k, a, int(b)) }
+pub fn div(k: Int, a: Nat, b: Nat) -> Int { self::div(k, int(a), int(b)) }
+
+// Every ordinary Meadow has inv(0) = 0. Check the proposed operation itself.
+pub fn admits_meadow(k: Int) -> Bool { self::div(k, 1, 0) == 0 }

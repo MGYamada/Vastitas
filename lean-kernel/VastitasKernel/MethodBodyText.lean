@@ -14,6 +14,8 @@ open SourceText Indexed FunctionSource
 private structure Stream where
   last : Token
   ahead : Option (String × Token) := none
+  -- The innermost policy wins. A literal zero restores ordinary division.
+  policies : List (String × Bool) := []
 
 private abbrev Parser := ReaderT File (EStateM String Stream)
 
@@ -45,7 +47,7 @@ private def here : Parser Span := do return (← look).2.span
 private def takeText (s : String) : Parser Unit := do
   let (found, t) ← look
   unless found == s do throw "function token differs from its source"
-  set (Stream.mk t none)
+  modify fun s => {s with last := t, ahead := none}
 
 private def spell (tokens : List String) : Parser Unit :=
   tokens.forM takeText
@@ -201,11 +203,57 @@ private def operator (op : String) : Parser Unit := do
   for ch in op.toList do takeText (String.singleton ch)
   unless start.start + op.utf8ByteSize == (← get).last.span.end do throw "spaced method operator"
 
+private def withPolicies (policies : List (String × Bool)) (body : Parser Unit) : Parser Unit := do
+  let outer := (← get).policies
+  modify fun s => {s with policies}
+  body
+  modify fun s => {s with policies := outer}
+
+/-- A generated policy binding cannot be read by spelling its internal name. -/
+private def variableName (name : String) : Parser Unit := do
+  if (← get).policies.any (·.1 == name) then throw "unexpected reference to a division policy"
+  identifier name
+
+/-- Replay the one synthetic let against the signed integer or binding in
+the header. The boolean is true exactly when slash uses the library call. -/
+private def policyHeader (stmt : Stmt) : Parser (String × Bool) := do
+  let start ← here
+  takeText "newmath"
+  let .letE name none (.call callee [key] span) header := stmt
+    | throw "expected a division policy binding"
+  unless name == s!"_newmath_{start.start}" && callee.path == ["newmath", "ask"] && span == header do
+    throw "invalid division policy binding"
+  let first ← here
+  let arg ← match key with
+    | .unary "-" x _ => takeText "-"; pure x
+    | x => pure x
+  let place ← here
+  let active ← match arg with
+    | .integer n _ => decimal n; pure (n != "0")
+    | .variable n _ => variableName n; pure true
+    | _ => throw "expected an integer or a binding for newmath"
+  sameSpan place arg.span
+  sameSpan first key.span
+  sameSpan start header
+  return (name, active)
+
+/-- Only a call with the innermost generated key can replay as infix slash.
+Explicit library calls still consume their full written path and arguments. -/
+private def slashView (policies : List (String × Bool)) (e : Expr) : Except String (Expr × Option Span) := do
+  let (name, true) :: _ := policies | return (e, none)
+  match e with
+  | .binary "/" .. => throw "ordinary slash under an active division policy"
+  | .call callee [.variable k site, a, b] span =>
+    if k == name && callee.path == ["newmath", "div"] then return (.binary "/" a b span, some site)
+    return (e, none)
+  | _ => return (e, none)
+
 mutual
   private def expr : Nat → Nat → Expr → Parser Unit
     | 0, _, _ => throw "method expression nesting limit"
     | fuel + 1, minPower, e => do
       let start ← here
+      let .ok (e, slash) := slashView (← get).policies e | throw "missing scoped division call"
       let firstOperand := match e with
         | .binary _ left _ _ | .invoke left _ _ => some left.span.start
         | _ => none
@@ -215,7 +263,7 @@ mutual
       | .integer n _ => decimal n
       | .boolean b _ => takeText (if b then "true" else "false")
       | .unit _ => unless grouped > 0 do throw "expected a unit expression"
-      | .variable name _ => identifier name
+      | .variable name _ => variableName name
       | .functionValue p _ => path p.path
       | .call callee args _ =>
         if callee.path == ["generic"] then throw "generic alone is not a callee"
@@ -247,7 +295,7 @@ mutual
         separated params parameter ")"
         operator "->"
         fnType result
-        block [] fuel body
+        withPolicies [] (block [] fuel body)
       | .lifted .. => throw "a lifted symbol has no source spelling"
       | .unary op operand _ =>
         unless ["!", "-"].contains op && required ≤ 13 do throw "invalid unary operator or grouping"
@@ -257,6 +305,8 @@ mutual
         let some power := precedence op | throw "unrecognized method operator"
         unless required ≤ power do throw "method operator grouping differs from source"
         expr fuel (if power == 5 then power + 1 else power) left
+        if let some site := slash then
+          unless site == (← here) do throw "division policy reference differs from slash site"
         operator op
         expr fuel (power + 1) right
       | .branch condition yes no _ =>
@@ -269,7 +319,12 @@ mutual
           unless (inner matches .branch ..) && inner.span == s do throw "invalid synthetic else-if span"
           expr fuel 0 inner
         else block [] fuel no
-      | .block body _ => block [] fuel body
+      | .block body _ =>
+        if (← peek) == "newmath" then
+          let .mk (header :: rest) result span := body | throw "missing division policy binding"
+          let policy ← policyHeader header
+          withPolicies (policy :: (← get).policies) (block [] fuel (.mk rest result span))
+        else block [] fuel body
       | .pack ty witness fields _ =>
         takeText "pack"
         if ty matches .inferredPackage then
@@ -394,7 +449,7 @@ def checkFunction (file : File) (first : Token) (function : Function) (shown : L
   let code := if function.finiteBinders.isEmpty then "E_FUNCTION_SOURCE" else "E_FINITE_SOURCE"
   unless first.kind matches .word "fn" do
     throw ⟨code, "expected a named function", first.span, []⟩
-  match check.run file ⟨first, some ("fn", first)⟩ with
+  match check.run file ⟨first, some ("fn", first), []⟩ with
   | .ok _ _ => return ()
   | .error message state =>
     let token := state.ahead.map Prod.snd |>.getD state.last
@@ -407,7 +462,7 @@ def check (f : File) (opening : Span) (body : Block) : Except Diagnostic Token :
   let first ← (f.next ⟨⟨opening.start - f.base⟩, opening.line, opening.column⟩).mapError (errorAt opening)
   unless (first.kind matches .symbol '{') && first.span == opening do
     throw (errorAt first.span "missing method opening brace")
-  match (block [] Limits.sourceNesting body).run f ⟨first, some ("{", first)⟩ with
+  match (block [] Limits.sourceNesting body).run f ⟨first, some ("{", first), []⟩ with
   | .ok _ state => return state.last
   | .error message state =>
     let token := state.ahead.map Prod.snd |>.getD state.last

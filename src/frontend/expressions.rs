@@ -274,17 +274,30 @@ impl Parser {
                 ));
             }
             let op = op.to_string();
-            self.advance();
+            let operator = self.advance().span;
             let (right, right_depth) = self.expression_with_depth(power + 1)?;
             let span = left.span.through(right.span);
-            left = Expr {
-                kind: ExprKind::Binary {
+            let kind = if op == "/"
+                && let Some(start) = self.division_policy
+            {
+                let policy = Expr {
+                    kind: ExprKind::Variable {
+                        name: format!("_newmath_{start}"),
+                    },
+                    span: operator,
+                };
+                ExprKind::Call {
+                    callee: "newmath::div".into(),
+                    args: vec![policy, left, right],
+                }
+            } else {
+                ExprKind::Binary {
                     op,
                     left: Box::new(left),
                     right: Box::new(right),
-                },
-                span,
+                }
             };
+            left = Expr { kind, span };
             comparison = next_comparison;
             depth = Self::tree_depth(depth.max(right_depth), span)?;
         }
@@ -378,6 +391,9 @@ impl Parser {
                 0,
             ),
             TokenKind::Name(ref name) if name == "if" => self.conditional()?,
+            TokenKind::Name(ref name) if name == "newmath" && self.newmath_header() => {
+                self.newmath_block(start)?
+            }
             TokenKind::Name(ref name) if name == "pack" => {
                 if self.packages && !self.peek().is("{") {
                     self.indexed_pack()?
@@ -472,6 +488,76 @@ impl Parser {
         Ok((Expr { kind, span }, Self::tree_depth(children, span)?))
     }
 
+    // Contextual in packages only. A path, call or plain variable named
+    // newmath still parses as before.
+    fn newmath_header(&self) -> bool {
+        if !self.packages {
+            return false;
+        }
+        let negative = self.peek().is("-");
+        let key = self.position + usize::from(negative);
+        if !self
+            .tokens
+            .get(key)
+            .is_some_and(|t| matches!(t.kind, TokenKind::Number(_) | TokenKind::Name(_)))
+            || !self.tokens.get(key + 1).is_some_and(|t| t.is("{"))
+        {
+            return false;
+        }
+        // In `if x == newmath - 1 { ... } else ...` the brace belongs
+        // to the conditional. Only signed headers have this ambiguity.
+        if negative {
+            let mut depth = 0;
+            for (i, token) in self.tokens.iter().enumerate().skip(key + 1) {
+                if token.is("{") {
+                    depth += 1;
+                } else if token.is("}") {
+                    depth -= 1;
+                    if depth == 0 {
+                        return !self.tokens[i + 1].is("else");
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    // Evaluate even a very long integer just once. The synthetic let and
+    // each slash are independently reconstructed by MethodBodyText in Lean.
+    #[inline(never)]
+    fn newmath_block(&mut self, start: Span) -> Result<(ExprKind, usize), Diagnostic> {
+        let (key, depth) = self.expression_with_depth(13)?;
+        let zero = matches!(&key.kind, ExprKind::Integer { value } if value == "0")
+            || matches!(&key.kind, ExprKind::Unary { op, operand } if op == "-"
+                && matches!(&operand.kind, ExprKind::Integer { value } if value == "0"));
+        let header = start.through(key.span);
+        let outer = self.division_policy;
+        self.division_policy = (!zero).then_some(start.start);
+        let parsed = self.block_with_depth();
+        self.division_policy = outer;
+        let (mut body, body_depth) = parsed?;
+        let value = Expr {
+            kind: ExprKind::Call {
+                callee: "newmath::ask".into(),
+                args: vec![key],
+            },
+            span: header,
+        };
+        body.statements.insert(
+            0,
+            Statement {
+                kind: StatementKind::Let {
+                    name: format!("_newmath_{}", start.start),
+                    annotation: None,
+                    value,
+                },
+                span: header,
+            },
+        );
+        // The call, let and block each contribute an edge above the key.
+        Ok((ExprKind::Block { body }, body_depth.max(depth + 3)))
+    }
+
     #[inline(never)]
     fn conditional(&mut self) -> Result<(ExprKind, usize), Diagnostic> {
         let (condition, condition_depth) = self.expression_with_depth(0)?;
@@ -526,7 +612,11 @@ impl Parser {
         let params = self.lambda_parameters()?;
         self.expect("->")?;
         let return_type = self.ty()?;
-        let (body, depth) = self.block_with_depth()?;
+        // Independent lambdas cannot capture the enclosing Reader.
+        let outer = self.division_policy.take();
+        let parsed = self.block_with_depth();
+        self.division_policy = outer;
+        let (body, depth) = parsed?;
         let kind = ExprKind::Lambda {
             params,
             return_type,

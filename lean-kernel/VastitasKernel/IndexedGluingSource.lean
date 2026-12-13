@@ -70,11 +70,11 @@ def elaborateSmoothOpens (sources : List (DeclId × Span × Body)) (env : Core.D
         let presentation := localizationPresentation object x element inverse
         match AlgebraDeclarations.elaborate presentation.generators presentation.relations presentation.base
             presentation.bindings (some x) (.localization object element inverse presentation.relations) with
-        | .ok data => indexed := indexed ++ [⟨entry.id, .smoothOpen implementation data⟩]
+        | .ok data => indexed := ⟨entry.id, .smoothOpen implementation data⟩ :: indexed
         | .error error => algebraProblem span error
-      | _, _ => indexed := indexed ++ [entry]
-    | _ => indexed := indexed ++ [entry]
-  pure { env with indexed }
+      | _, _ => indexed := entry :: indexed
+    | _ => indexed := entry :: indexed
+  pure { env with indexed := indexed.reverse }
 
 /-- How a message names the kind of a declaration that is not an open. -/
 private def openKind (env : Environment) (id : DeclId) : String :=
@@ -217,25 +217,35 @@ def elaborateProjectiveChart (span : Span) (homogeneous : List String) (o : Open
     | .error error => algebraProblem span error
   pure { chart := o.chart, dehomogenized := index, image, inverse }
 
-/-- Elaborate every glued object and cover, and then every claim. -/
+/-- Elaborate every glued object and cover, and then every claim. Only these
+declarations look up their source, and each loop conses its entries and
+reverses them once, so other declarations cost one step each (#1037). -/
 def elaborateGluing (sources : List (DeclId × Span × Body)) (env : Core.Declarations) :
     Namespace.Result Core.Declarations := do
   let mut indexed := env.indexed
   -- Glued objects and covers read opens and charts only.
   let mut first := []
   for entry in indexed do
-    let span := spanOf sources entry.id
-    let body := bodyOf sources entry.id
     match entry.declaration with
     | .glued implementation a b _ _ =>
-      first := first ++ [⟨entry.id, ← elaborateGlued indexed span implementation a b body⟩]
+      let glued ← elaborateGlued indexed (spanOf sources entry.id) implementation a b
+        (bodyOf sources entry.id)
+      first := ⟨entry.id, glued⟩ :: first
     | .cover object opens _ =>
-      first := first ++ [⟨entry.id, ← elaborateCover indexed span object opens body⟩]
-    | _ => first := first ++ [entry]
-  indexed := first
+      let cover ← elaborateCover indexed (spanOf sources entry.id) object opens
+        (bodyOf sources entry.id)
+      first := ⟨entry.id, cover⟩ :: first
+    | _ => first := entry :: first
+  indexed := first.reverse
   -- Claims read the transition of their glued object.
   let mut second := []
   for entry in indexed do
+    let claim := match entry.declaration with
+      | .separated .. | .manifold .. | .projective .. => true
+      | _ => false
+    unless claim do
+      second := entry :: second
+      continue
     let span := spanOf sources entry.id
     let body := bodyOf sources entry.id
     match entry.declaration, body with
@@ -244,7 +254,7 @@ def elaborateGluing (sources : List (DeclId × Span × Body)) (env : Core.Declar
       let witness ← witnessOf span a b inverse witness
       runGlue span s!"the witness for `{Namespace.Owner.qualified glued}`"
         (checkSeparation a.data a.chartData.arity b.chartData.arity forward witness)
-      second := second ++ [⟨entry.id, .separated glued witness⟩]
+      second := ⟨entry.id, .separated glued witness⟩ :: second
     | .manifold glued dimension _, some (.manifold _ _ inverse witness) =>
       let (a, b, forward) ← requireGlued indexed span "manifold(…)" .smooth glued
       unless a.chartData.arity == dimension && b.chartData.arity == dimension do
@@ -254,7 +264,7 @@ def elaborateGluing (sources : List (DeclId × Span × Body)) (env : Core.Declar
       let witness ← witnessOf span a b inverse witness
       runGlue span s!"the witness for `{Namespace.Owner.qualified glued}`"
         (checkSeparation a.data a.chartData.arity b.chartData.arity forward witness)
-      second := second ++ [⟨entry.id, .manifold glued dimension witness⟩]
+      second := ⟨entry.id, .manifold glued dimension witness⟩ :: second
     | .projective glued homogeneous charts, some (.projective _ _ sourceCharts) =>
       let (a, b, forward) ← requireGlued indexed span "proj(…)" .zariski glued
       unless homogeneous.length == 2 && homogeneous.Nodup do
@@ -272,8 +282,8 @@ def elaborateGluing (sources : List (DeclId × Span × Body)) (env : Core.Declar
       let c₂ ← elaborateProjectiveChart span homogeneous b s₂
       runGlue span s!"the projective claim for `{Namespace.Owner.qualified glued}`"
         (checkProjectiveCharts a b forward c₁ c₂)
-      second := second ++ [⟨entry.id, .projective glued homogeneous [c₁, c₂]⟩]
-    | _, _ => second := second ++ [entry]
-  pure { env with indexed := second }
+      second := ⟨entry.id, .projective glued homogeneous [c₁, c₂]⟩ :: second
+    | _, _ => second := entry :: second
+  pure { env with indexed := second.reverse }
 
 end VastitasKernel.Indexed.Source

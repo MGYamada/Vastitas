@@ -2690,7 +2690,11 @@ The compiled declaration audit checks equal evidence declarations once. The
 kernel theorem `Indexed.validEnvironment_eq_once` proves that it computes
 `validEnvironment`. Lean uses this `csimp` equation for executable checking,
 and `validEnvironment` remains the definition that `validEnvironment_iff` and
-the theorems above read.
+the theorems above read. `validEnvironment` and `Indexed.Core.validDeclarations`
+check that declaration IDs are distinct with `Namespace.distinctIds`, which
+sorts the IDs field by field and compares neighbours. The kernel theorem
+`Namespace.distinctIds_iff` proves that it decides `List.Nodup`, so both
+`_iff` theorems keep their statements.
 
 [Primitive registry evidence](#primitive-registry-evidence) lists the
 theorems that cover every registry entry, the instances above included,
@@ -3540,6 +3544,9 @@ each comes from.
   [The public checker route](#the-public-checker-route) and
   [Legacy translation](#legacy-translation), and "Edit authority acceptance
   (protocol 6)" became [Edit authority acceptance](#edit-authority-acceptance).
+- **Oracle theorems.** The sorted check `Namespace.distinctIds` of declaration
+  IDs replaced a comparison of every pair in
+  [#1037](https://github.com/MGYamada/Vastitas/issues/1037).
 
 The rewrite of the book ([#605](https://github.com/MGYamada/Vastitas/issues/605)) retitled these sections and
 kept their former anchors:

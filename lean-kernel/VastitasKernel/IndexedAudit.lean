@@ -36,7 +36,7 @@ theorem validEntry_iff (env : Environment) (ranks : List (DeclId × Nat)) (entry
 theorem validEnvironment_iff (env : Environment) :
     validEnvironment env = true ↔ env.Valid := by
   simp only [validEnvironment, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
-    validEntry_iff, and_assoc]
+    validEntry_iff, Namespace.distinctIds_iff, and_assoc]
   exact ⟨fun ⟨bounded, unique, declarations⟩ => ⟨bounded, unique, declarations⟩,
     fun valid => ⟨valid.bounded, valid.unique, valid.declarations⟩⟩
 

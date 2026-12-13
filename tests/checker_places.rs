@@ -132,6 +132,28 @@ indexed family Same(object(Grid), object(Grid)) = token constraints(same_object(
     }
 }
 
+/// Up to 4096 indexed declarations are accepted. The kernel checks that
+/// their IDs are distinct by sorting them (#1037); comparing every pair
+/// made the check of 4096 carriers nine times as long as that of 1024.
+#[test]
+fn indexed_declarations_up_to_the_limit_are_accepted() {
+    let s = Scratch::empty("checker places limit");
+    s.write(
+        "Vastitas.toml",
+        "[package]\nedition = \"2026\"\nname = \"places\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n",
+    );
+    for count in [1024, 4096] {
+        let carriers = (0..count)
+            .map(|i| format!("indexed carrier C{i} = cauchy_qq;\n"))
+            .collect::<String>();
+        s.write(
+            "main.vast",
+            &format!("{carriers}fn main() -> Int {{ 0 }}\n"),
+        );
+        common::success(&s.check_manifest("Vastitas.toml"));
+    }
+}
+
 /// More than 4096 indexed declarations are reported at the 4097th, whose
 /// place is its keyword `indexed`.
 #[test]

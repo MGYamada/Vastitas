@@ -8,7 +8,7 @@ open VastitasKernel.Indexed.Audit
 
 theorem validDeclarations_iff (env : Declarations) : validDeclarations env = true ↔ env.Valid := by
   simp only [validDeclarations, Bool.and_eq_true, List.all_eq_true, validEnvironment_iff,
-    decide_eq_true_eq, validPrimitiveBinding_iff, and_assoc]
+    decide_eq_true_eq, validPrimitiveBinding_iff, Namespace.distinctIds_iff, and_assoc]
   exact ⟨fun ⟨indexed, bounded, unique, packages, primitives⟩ => ⟨indexed, bounded, unique, packages, primitives⟩,
     fun valid => ⟨valid.indexed, valid.bounded, valid.unique, valid.packages, valid.primitives⟩⟩
 

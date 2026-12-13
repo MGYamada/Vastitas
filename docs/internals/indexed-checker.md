@@ -162,7 +162,14 @@ Those checks read the environment through the views of `Indexed`, so
 `IndexedValidity` imports them and they import `Indexed`. The compiled audit
 checks equal evidence declarations once; the kernel theorem
 `validEnvironment_eq_once`, with the attribute `csimp`, proves that it
-computes `validEnvironment`.
+computes `validEnvironment`. Both audits and `Indexed.Core.validDeclarations`
+check that declaration IDs are distinct with `Namespace.distinctIds` from
+`OrderedDistinct.lean`. It sorts the IDs field by field with a merge sort
+whose recursion is structural or bounded by fuel, and requires each ID to be
+below the next, so it makes O(n log n) comparisons, and the Lean kernel
+evaluates it. The hash-set check `Finite.distinct` is linear, but the kernel
+cannot evaluate hashes. Comparing every pair made the check of 4,096
+declarations the largest cost of `vastitas check`.
 
 Implementation capability records contain the closed `origin` and
 `dimension` tags for the finite affine descriptor representation; the source
@@ -947,6 +954,8 @@ native-toolchain refinement remain pending.
   ([#605](https://github.com/MGYamada/Vastitas/issues/605)) moved it here and
   put the rules of the language into the Reference chapter
   [Indexed declarations](../indexed-source.md).
+- The sorted check of declaration IDs replaced a comparison of every pair in
+  [#1037](https://github.com/MGYamada/Vastitas/issues/1037).
 
 ### Finite geometry migration acceptance
 

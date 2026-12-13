@@ -1,6 +1,7 @@
 import VastitasKernel.FiniteLookup
 import VastitasKernel.Core
 import VastitasKernel.IndexedContractAudit
+import VastitasKernel.OrderedDistinct
 
 /-! The declaration-driven Core data model. IndexedTypeAudit independently
 checks complete modules and IndexedCodegen lowers them to the minimal runtime.
@@ -59,7 +60,7 @@ structure Declarations.Valid (env : Declarations) : Prop where
   primitives : ∀ declaration ∈ env.primitives, declaration.binding.Valid env.indexed
 
 def validDeclarations (env : Declarations) : Bool :=
-  validEnvironment env.indexed && env.ids.length ≤ 4096 && decide env.ids.Nodup &&
+  validEnvironment env.indexed && env.ids.length ≤ 4096 && Namespace.distinctIds env.ids &&
     env.packages.all (fun declaration => decide (declaration.Valid env.indexed)) &&
     env.primitives.all (fun declaration => validPrimitiveBinding env.indexed declaration.binding)
 

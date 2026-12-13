@@ -1,4 +1,5 @@
 import VastitasKernel.FrameDeclarations
+import VastitasKernel.OrderedDistinct
 import VastitasKernel.NatureDimension
 import VastitasKernel.SpectralDeclarations
 import VastitasKernel.NatureModel
@@ -218,7 +219,8 @@ structure Environment.Valid (env : Environment) : Prop where
   declarations : ∀ entry ∈ env, entry.Valid env (classRanks env)
 
 def validEnvironment (env : Environment) : Bool :=
-  decide (env.length ≤ 4096) && decide (env.map Entry.id).Nodup && env.all (validEntry env (classRanks env))
+  decide (env.length ≤ 4096) && Namespace.distinctIds (env.map Entry.id) &&
+    env.all (validEntry env (classRanks env))
 
 /-! ### One check for each distinct evidence declaration
 
@@ -282,7 +284,7 @@ theorem validEntriesOnce_eq_all (env : Environment) (ranks : List (DeclId × Nat
 
 /-- `validEnvironment`, with one check for each distinct evidence declaration. -/
 def validEnvironmentOnce (env : Environment) : Bool :=
-  decide (env.length ≤ 4096) && decide (env.map Entry.id).Nodup &&
+  decide (env.length ≤ 4096) && Namespace.distinctIds (env.map Entry.id) &&
     validEntriesOnce env (classRanks env) [] env
 
 /-- The compiled audit is `validEnvironment`. -/

@@ -524,7 +524,9 @@ fn both_modes_prove_the_same_obligations_and_name_their_checker() {
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
 /// proof job of CI runs it. The capture process also traces the package
 /// manifests up to 1 MiB in all, and a larger manifest has a trace process of
-/// its own (#1029).
+/// its own (#1029). The app depends on a package that it never calls and
+/// whose root module is one comment; its proof once failed in Lean, with and
+/// without the large manifest (#1032).
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn package_manifests_are_traced_with_the_capture_or_alone() {
@@ -532,8 +534,9 @@ fn package_manifests_are_traced_with_the_capture_or_alone() {
     s.write_package(
         "app",
         include_str!("../llvm/fixtures/BoxedProgram.vast"),
-        "",
+        "dep = { path = \"../dep\" }",
     );
+    s.write_package("dep", "// A dependency.\n", "");
     let receipt = || {
         let output = s
             .cli()

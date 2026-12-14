@@ -669,7 +669,11 @@ fn verify(
             ]);
             ("FinitePrinting", generate::FINITE_PROOF)
         }
-        _ => ("Authority", generate::PROOF),
+        _ => {
+            // The printed lines are checked in their own declarations (#1061).
+            roots.push("VastitasProof.linesChecked".into());
+            ("Authority", generate::PROOF)
+        }
     };
 
     source_program::program_modules(

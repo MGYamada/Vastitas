@@ -38,12 +38,13 @@ private theorem envelope (location : Json) (position : Span) (h : spanAt locatio
 
 attribute [local irreducible] decodeModuleEnvelope in
 private theorem indexed (location : Json) (position : Span) (h : spanAt location = .ok position) :
-    Indexed.Wire.module (rootRow location) = .ok (rootModule position).pureModule := by
+    Indexed.Wire.moduleWith (·.mapM Indexed.Wire.function) (rootRow location) =
+      .ok (rootModule position).pureModule := by
   conv => lhs; whnf
   rw (config := {transparency := .all}) [envelope location position h]
   with_unfolding_all rfl
 
-attribute [local irreducible] Indexed.Wire.module in
+attribute [local irreducible] Indexed.Wire.moduleWith in
 private theorem decoded (location : Json) (position : Span) (h : spanAt location = .ok position) :
     Wire.module (rootRow location) = .ok (rootModule position) := by
   conv => lhs; whnf

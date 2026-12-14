@@ -1226,7 +1226,8 @@ def check_observed_rows(directory, args):
                                   timeout=args.timeout, capture_output=True, text=True)
         require(result.returncode == 0, f"{name}: {result.stdout[:1200]}{result.stderr[:400]}")
     funcs[-1]["observations"][-1]["label"] = 42
-    changed = next(body for name, body in verify.declaration_modules(wire) if name == "SourcePackage0")
+    # The function rows are decoded in chunk modules; the last holds `main` (#1061).
+    changed = [body for name, body in verify.declaration_modules(wire) if name.startswith("SourceChunk0_")][-1]
     reject_lean_control(directory, args, "ChangedObservation.lean", changed,
                         "malformed annotation on the final function", "the decoder rejects its input")
 

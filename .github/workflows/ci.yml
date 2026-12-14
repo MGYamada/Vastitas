@@ -421,6 +421,12 @@ jobs:
         run: |
           python3 experiments/compiler_validation/official_exit/run.py --artifact --timeout 120 --memory 2500 \
             --output "$RUNNER_TEMP/proof-signed-literal.json"
+      # Pull requests run it too: it is the capacity check of #1061.
+      - name: Prove flat programs of growing code size within the worker limits in both modes
+        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: |
+          cargo test --locked --test verification_modes flat_programs_prove_within_the_worker_limits_as_code_grows \
+            -- --ignored --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/proof-code-size.log"
       - name: Replay the Lean-verified LLVM corpus
         if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 -u llvm/check.py 2>&1 | tee "$RUNNER_TEMP/proof-corpus.log"
@@ -454,6 +460,7 @@ jobs:
           name: compiler-proof-qualification-linux-${{ matrix.suite }}
           path: |
             ${{ runner.temp }}/proof-signed-literal.json
+            ${{ runner.temp }}/proof-code-size.log
             ${{ runner.temp }}/proof-corpus.log
             ${{ runner.temp }}/proof-boxed.log
             ${{ runner.temp }}/proof-finite.log

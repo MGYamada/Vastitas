@@ -18,6 +18,11 @@ use std::fmt::Write as _;
 /// package's owner and dependency targets in its own worker.
 pub(crate) const INLINE_PACKAGES: usize = 3;
 const ORACLE: &str = "import VastitasOracle.CertificatePackages";
+const PACKAGES: &str = "VastitasOracle.CertificatePackages";
+/// The kernel decodes consecutive function rows of at most this many bytes of
+/// Lean text in one declaration and module (#1061); a longer row is decoded
+/// alone.
+pub(crate) const FUNCTION_CHUNK_BYTES: usize = 49152;
 /// Nested arrays and objects accepted by [`parse_json`]. The reference renders
 /// every nested value recursively and stops near 500 levels.
 pub(crate) const MAX_JSON_DEPTH: usize = 1024;
@@ -616,13 +621,174 @@ fn source_identity(_path: &str) -> String {
     "(by cbv)".into()
 }
 
-/// The package module, which decodes the package by kernel evaluation, once,
-/// in one worker.
-fn package_module(
+/// Right-nests `items` with the binary term `join`, such as `a ++ (b ++ c)`.
+fn nested(items: &[String], join: impl Fn(&str, &str) -> String) -> String {
+    let mut iter = items.iter().rev();
+    let mut term = iter.next().cloned().unwrap_or_default();
+    for item in iter {
+        term = join(item, &term);
+    }
+    term
+}
+
+/// Whether each module of the package has an array of function rows to split.
+/// A malformed package is decoded whole, so that the kernel rejects it
+/// (`source_decode.py` `splittable`).
+fn splittable(package: &Json) -> bool {
+    package
+        .get("modules")
+        .and_then(Json::as_array)
+        .is_some_and(|modules| {
+            modules.iter().all(|m| {
+                m.as_object().is_some() && m.get("functions").and_then(Json::as_array).is_some()
+            })
+        })
+}
+
+/// One module's function rows: their names in order, and each chunk
+/// declaration with the rows that it decodes.
+struct ModuleRows {
+    names: Vec<String>,
+    chunks: Vec<(String, Vec<String>)>,
+}
+
+/// Generated Lean modules, each a name and its text.
+type Modules = Vec<(String, String)>;
+
+/// Splits each module's function rows into chunk modules of at most
+/// [`FUNCTION_CHUNK_BYTES`] bytes of Lean text, apart from a longer single row
+/// (`source_decode.py` `function_chunks`).
+fn function_chunks(index: usize, package: &Json) -> Result<(Modules, Vec<ModuleRows>), String> {
+    let mut chunks: Modules = Vec::new();
+    let mut modules = Vec::new();
+    for (m, module_row) in package.array_field("modules")?.iter().enumerate() {
+        let mut rows = ModuleRows {
+            names: Vec::new(),
+            chunks: Vec::new(),
+        };
+        let mut pending: Vec<(String, String)> = Vec::new();
+        let mut pending_bytes = 0;
+        let flush = |pending: &mut Vec<(String, String)>,
+                     rows: &mut ModuleRows,
+                     chunks: &mut Vec<(String, String)>| {
+            if pending.is_empty() {
+                return;
+            }
+            let c = chunks.len();
+            let names: Vec<String> = pending.iter().map(|(row, _)| row.clone()).collect();
+            let list = names.join(", ");
+            let mut body: Vec<String> = pending.iter().map(|(_, text)| text.clone()).collect();
+            body.push(format!(
+                "def fnChunk{index}_{c} : {{fs : List Indexed.FunctionSource.Function // \
+                 [{list}].mapM Indexed.Wire.function = .ok fs}} :=\n  \
+                 kernel_decode% ([{list}].mapM Indexed.Wire.function)"
+            ));
+            chunks.push((
+                format!("SourceChunk{index}_{c}"),
+                module(ORACLE, &body.join("\n")),
+            ));
+            rows.chunks.push((format!("fnChunk{index}_{c}"), names));
+            pending.clear();
+        };
+        for (k, function) in module_row.array_field("functions")?.iter().enumerate() {
+            let mut row = format!("fnRow{index}_{m}_{k}");
+            let mut text = format!("def {row} : Json := {}", json_literal(function)?);
+            rows.names.push(row.clone());
+            if function.get("observations").is_some() {
+                // The pure decoder reads the row without its observations.
+                let bare = format!("fnBare{index}_{m}_{k}");
+                let _ = write!(
+                    text,
+                    "\ndef {bare} : Json := \
+                     ((Wire.observedFunction {row}).map Prod.fst).toOption.getD .null"
+                );
+                row = bare;
+            }
+            let size = text.len();
+            if !pending.is_empty() && pending_bytes + size > FUNCTION_CHUNK_BYTES {
+                flush(&mut pending, &mut rows, &mut chunks);
+                pending_bytes = 0;
+            }
+            pending.push((row, text));
+            pending_bytes += size;
+        }
+        flush(&mut pending, &mut rows, &mut chunks);
+        modules.push(rows);
+    }
+    Ok((chunks, modules))
+}
+
+/// Each module's row and its decoder equation from the decoded chunks
+/// (`source_decode.py` `module_definitions`).
+fn module_definitions(
+    index: usize,
+    package: &Json,
+    modules: &[ModuleRows],
+) -> Result<Vec<String>, String> {
+    let mut body = Vec::new();
+    for (m, (module_row, rows)) in package
+        .array_field("modules")?
+        .iter()
+        .zip(modules)
+        .enumerate()
+    {
+        let row = format!("moduleRow{index}_{m}");
+        let functions = format!(".arr #[{}]", rows.names.join(", "));
+        body.push(format!(
+            "def {row} : Json := {}",
+            json_object(
+                object(module_row, "a module")?,
+                &[("functions", &functions)],
+                &mut |text| lean_string(text),
+            )?
+        ));
+        let (list, values, decoded) = if rows.chunks.is_empty() {
+            ("[]".to_owned(), "[]".to_owned(), "(by rfl)".to_owned())
+        } else {
+            let lists: Vec<String> = rows
+                .chunks
+                .iter()
+                .map(|(_, names)| format!("[{}]", names.join(", ")))
+                .collect();
+            let values: Vec<String> = rows
+                .chunks
+                .iter()
+                .map(|(chunk, _)| format!("{chunk}.val"))
+                .collect();
+            let decoded: Vec<String> = rows
+                .chunks
+                .iter()
+                .map(|(chunk, _)| format!("{chunk}.property"))
+                .collect();
+            (
+                nested(&lists, |a, b| format!("{a} ++ ({b})")),
+                nested(&values, |a, b| format!("{a} ++ ({b})")),
+                nested(&decoded, |a, b| format!("({PACKAGES}.append_rows {a} {b})")),
+            )
+        };
+        let result = format!("moduleResult{index}_{m}");
+        let rest = format!("Wire.moduleWith (fun _ => .ok ({values})) {row}");
+        body.push(format!(
+            "def {result} : {{m : ResourceSource.Module // {rest} = .ok m}} :=\n  \
+             kernel_decode% ({rest})"
+        ));
+        body.push(format!(
+            "theorem moduleDecoded{index}_{m} : Wire.module {row} = .ok {result}.val :=\n  \
+             {PACKAGES}.module_of_rows (rows := {list}) kernel_rfl%\n    \
+             {decoded} {result}.property"
+        ));
+    }
+    Ok(body)
+}
+
+/// The chunk modules of a package's function rows, then the package module,
+/// which decodes the rest of the package by kernel evaluation and assembles
+/// the package's decoder equation (`source_decode.py` `package_modules`).
+fn package_modules(
     index: usize,
     package: &Json,
     manifest_identities: bool,
-) -> Result<(String, String), String> {
+) -> Result<Vec<(String, String)>, String> {
     let row = format!("packageRow{index}");
     let result = format!("packageResult{index}");
     // A package of module envelopes alone has no rows to decode.
@@ -631,13 +797,19 @@ fn package_module(
     } else {
         None
     };
-    let decoded = match empty {
-        Some((value, equation)) => format!(
-            "def packageValue{index} : Package := {value}\n\
-             def {result} : {{p : Package // Wire.package {row} = .ok p}} := \
-             ⟨packageValue{index}, {equation}⟩"
-        ),
-        None => {
+    let mut chunks = Vec::new();
+    let mut body = Vec::new();
+    match empty {
+        Some((value, equation)) => {
+            body.push(format!("def {row} : Json := {}", json_literal(package)?));
+            body.push(format!(
+                "def packageValue{index} : Package := {value}\n\
+                 def {result} : {{p : Package // Wire.package {row} = .ok p}} := \
+                 ⟨packageValue{index}, {equation}⟩"
+            ));
+        }
+        None if !splittable(package) => {
+            body.push(format!("def {row} : Json := {}", json_literal(package)?));
             let mut decoded = format!(
                 "def {result} : {{p : Package // Wire.package {row} = .ok p}} :=\n  \
                  kernel_decode% (Wire.package {row})"
@@ -645,13 +817,47 @@ fn package_module(
             if manifest_identities {
                 let _ = write!(decoded, "\nabbrev packageValue{index} := {result}.val");
             }
-            decoded
+            body.push(decoded);
         }
-    };
-    let mut body = vec![
-        format!("def {row} : Json := {}", json_literal(package)?),
-        decoded,
-    ];
+        None => {
+            let modules;
+            (chunks, modules) = function_chunks(index, package)?;
+            body = module_definitions(index, package, &modules)?;
+            let module_rows: Vec<String> = (0..modules.len())
+                .map(|m| format!("moduleRow{index}_{m}"))
+                .collect();
+            let module_rows = module_rows.join(", ");
+            let modules_term = format!(".arr #[{module_rows}]");
+            body.push(format!(
+                "def {row} : Json := {}",
+                json_object(
+                    object(package, "a package")?,
+                    &[("modules", &modules_term)],
+                    &mut |text| lean_string(text),
+                )?
+            ));
+            let header = format!("packageHeader{index}");
+            body.push(format!(
+                "def {header} : {{h : Indexed.Wire.PackageMetadata // \
+                 Indexed.Wire.packageMetadata {row} = .ok h}} :=\n  \
+                 kernel_decode% (Indexed.Wire.packageMetadata {row})"
+            ));
+            let mut mapped = String::new();
+            for m in 0..modules.len() {
+                let _ = write!(mapped, "({PACKAGES}.map_row moduleDecoded{index}_{m} ");
+            }
+            let _ = write!(mapped, "(by rfl){}", ")".repeat(modules.len()));
+            let mut decoded = format!(
+                "def {result} : {{p : Package // Wire.package {row} = .ok p}} :=\n  \
+                 ⟨_, {PACKAGES}.package_of_modules (rows := [{module_rows}]) kernel_rfl%\n    \
+                 {mapped} {header}.property⟩"
+            );
+            if manifest_identities {
+                let _ = write!(decoded, "\nabbrev packageValue{index} := {result}.val");
+            }
+            body.push(decoded);
+        }
+    }
     if manifest_identities {
         let deps = package.array_field("dependencies")?;
         let mut targets = String::new();
@@ -670,10 +876,14 @@ fn package_module(
             ")".repeat(deps.len())
         ));
     }
-    Ok((
+    let mut imports = vec![ORACLE.to_owned()];
+    imports.extend(chunks.iter().map(|(name, _)| format!("import {name}")));
+    let package_module = (
         format!("SourcePackage{index}"),
-        module(ORACLE, &body.join("\n")),
-    ))
+        module(&imports.join("\n"), &body.join("\n")),
+    );
+    chunks.push(package_module);
+    Ok(chunks)
 }
 
 /// Decodes each package once, then checks the identities and operator names
@@ -690,7 +900,7 @@ pub(crate) fn declaration_modules(wire: &Json) -> Result<Vec<(String, String)>, 
     let mut values = Vec::new();
     let mut steps = String::new();
     for (i, package) in packages.iter().enumerate() {
-        out.push(package_module(i, package, manifest_identities)?);
+        out.extend(package_modules(i, package, manifest_identities)?);
         imports.push(format!("import SourcePackage{i}"));
         rows.push(format!("packageRow{i}"));
         values.push(if manifest_identities {
@@ -810,10 +1020,19 @@ mod tests {
         for (generated, expected) in generated.iter().zip(&expected) {
             assert_eq!(generated, expected);
         }
-        // The package's observations reach the kernel's decoder unchanged.
+        // The package's observations reach the kernel's decoder unchanged: a
+        // chunk decodes the row without them, and the package module reads
+        // the rows and observations through `Wire.moduleWith`.
+        assert!(
+            expected
+                .iter()
+                .any(|(name, text)| name.starts_with("SourceChunk0_")
+                    && text.contains("(\"observations\", .arr #[")
+                    && text.contains("(Wire.observedFunction fnRow0_0_"))
+        );
         assert!(expected.iter().any(|(name, text)| name == "SourcePackage0"
-            && text.contains("kernel_decode% (Wire.package packageRow0)")
-            && text.contains("(\"observations\", .arr #[")));
+            && text.contains("module_of_rows")
+            && text.contains("kernel_decode% (Wire.moduleWith")));
     }
 
     #[test]

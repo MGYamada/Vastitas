@@ -622,6 +622,19 @@ reports `official_kernel_checked: false`. Official replays it with
 A rejected replay is an error in either mode, and neither mode falls back to
 the other.
 
+The driver splits the proof by function so that each Lean process
+elaborates a bounded piece of a program. The kernel
+decodes the function rows of a package in chunks of at most 48 KiB of row
+text, then decodes each module around the decoded functions. It compares the
+printed LLVM lines of consecutive functions in chunks of at most 16 KiB.
+Lemmas of `VastitasOracle.CertificatePackages` and
+`VastitasOracle.BoxedCertificate` join the chunks. The certificate's wire
+names the package rows of the decoder instead of spelling them again. A
+single function is one piece, so the size of one function still has a bound.
+The checker of each mode replays the whole sealed export in one process, so
+its time grows with the program.
+[Verification modes](guide/cli.md#verification-modes) gives the measured sizes.
+
 The driver's verifier is a port of the qualification verifier under
 `experiments/compiler_validation/boxed_certificate`. Unit tests compare every
 generated Lean module with the reference text, and CI requires the receipts
@@ -3457,6 +3470,12 @@ each comes from.
   the reference [#580](https://github.com/MGYamada/Vastitas/issues/580). The
   `KernelDecode` evaluator and its derived `ToExpr` functions came with
   [#1039](https://github.com/MGYamada/Vastitas/issues/1039).
+- **Public verification modes.** The split of the proof by function came
+  with [#1061](https://github.com/MGYamada/Vastitas/issues/1061). The bound
+  on the size of one function is
+  [#1068](https://github.com/MGYamada/Vastitas/issues/1068), and the bound
+  that the checkers' replay sets on a program is
+  [#1069](https://github.com/MGYamada/Vastitas/issues/1069).
 - **Independent internal Lean export audit.** Until
   [#539](https://github.com/MGYamada/Vastitas/issues/539), Vastitas compiled a vendored copy of nanoda_lib 0.4.31.
   Since that change it neither bundles nor builds a checker. The Planned

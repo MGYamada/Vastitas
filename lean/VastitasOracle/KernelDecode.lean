@@ -69,6 +69,7 @@ elab "derive_kernel_to_expr " root:ident : command => do
     elabCommand (← `(deriving instance Lean.ToExpr for $types,*))
 
 derive_kernel_to_expr VastitasKernel.ResourceSource.Package
+derive_kernel_to_expr VastitasKernel.Indexed.Wire.PackageMetadata
 
 private unsafe def evalSpellingImpl (e : Expr) : MetaM (Except String Expr) :=
   evalExpr (Except String Expr)
@@ -102,5 +103,14 @@ elab "kernel_decode% " t:term : term => do
     { name, levelParams := [], type := ← mkEq e (← ok v), value := ← mkEqRefl e }
   let property ← withLocalDeclD `p α fun p => do mkLambdaFVars #[p] (← mkEq e (← ok p))
   mkAppOptM ``Subtype.mk #[α, property, v, mkConst name]
+
+/-- `kernel_rfl%` proves the expected closed equation `a = b` by `rfl` in an
+auxiliary theorem that only the kernel checks, by evaluation. The elaborator
+does not reduce either side. -/
+elab "kernel_rfl%" : term <= expected => do
+  let expected ← tryPostponeIfHasMVars expected "kernel_rfl% needs a closed equation"
+  if expected.hasFVar then throwError "kernel_rfl% needs a closed equation"
+  let some (_, lhs, _) := expected.eq? | throwError "kernel_rfl% needs an equation, not{indentExpr expected}"
+  mkAuxTheorem expected (← mkEqRefl lhs)
 
 end VastitasOracle.KernelDecode

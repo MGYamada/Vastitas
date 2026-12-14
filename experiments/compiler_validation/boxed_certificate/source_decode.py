@@ -5,6 +5,10 @@ from fast_check import official
 # The existing assembly fixtures have up to three packages and replay directly.
 INLINE_PACKAGES = 3
 ORACLE = "import VastitasOracle.CertificatePackages"
+PACKAGES = "VastitasOracle.CertificatePackages"
+# The kernel decodes consecutive function rows of at most this many bytes of
+# Lean text in one declaration and module (#1061); a longer row is decoded alone.
+FUNCTION_CHUNK_BYTES = 49152
 
 
 def json_object(fields, replacements, quote=official.lean_string):
@@ -55,22 +59,124 @@ def empty_package_witness(package):
     return f"{{id := ⟨{identity}⟩, dependencies := [{deps}], modules := [{', '.join(modules)}]}}", equation
 
 
+def nested(items, join):
+    """Right-nest `items` with the binary term `join`, such as `a ++ (b ++ c)`."""
+    term = items[-1]
+    for item in reversed(items[:-1]):
+        term = join(item, term)
+    return term
+
+
+def splittable(package):
+    """Whether each module of the package has an array of function rows to split.
+    A malformed package is decoded whole, so that the kernel rejects it."""
+    modules = package.get("modules") if type(package) is dict else None
+    return type(modules) is list and all(
+        type(m) is dict and type(m.get("functions")) is list for m in modules)
+
+
+def function_chunks(index, package):
+    """Split each module's function rows into chunk modules of bounded text.
+
+    Returns the chunk modules and, per module, the row and chunk names that the
+    package module uses."""
+    chunks, modules = [], []
+    for m, module_row in enumerate(package["modules"]):
+        names, pending, pending_bytes, own = [], [], 0, []
+
+        def flush():
+            nonlocal pending, pending_bytes
+            if pending:
+                c = len(chunks)
+                rows = ", ".join(row for row, _ in pending)
+                body = [text for _, text in pending]
+                body.append(f"def fnChunk{index}_{c} : {{fs : List Indexed.FunctionSource.Function // "
+                            f"[{rows}].mapM Indexed.Wire.function = .ok fs}} :=\n"
+                            f"  kernel_decode% ([{rows}].mapM Indexed.Wire.function)")
+                chunks.append((f"SourceChunk{index}_{c}", module(ORACLE, "\n".join(body))))
+                own.append((f"fnChunk{index}_{c}", [row for row, _ in pending]))
+                pending, pending_bytes = [], 0
+
+        for k, function in enumerate(module_row["functions"]):
+            row = f"fnRow{index}_{m}_{k}"
+            text = f"def {row} : Json := {official.json_term(function)}"
+            names.append(row)
+            if type(function) is dict and "observations" in function:
+                # The pure decoder reads the row without its observations.
+                bare = f"fnBare{index}_{m}_{k}"
+                text += (f"\ndef {bare} : Json := "
+                         f"((Wire.observedFunction {row}).map Prod.fst).toOption.getD .null")
+                row = bare
+            size = len(text.encode())
+            if pending and pending_bytes + size > FUNCTION_CHUNK_BYTES:
+                flush()
+            pending.append((row, text))
+            pending_bytes += size
+        flush()
+        modules.append((names, own))
+    return chunks, modules
+
+
+def module_definitions(index, package, modules):
+    """Each module's row and its decoder equation from the decoded chunks."""
+    body = []
+    for m, (module_row, (names, own)) in enumerate(zip(package["modules"], modules)):
+        row = f"moduleRow{index}_{m}"
+        functions = ".arr #[" + ", ".join(names) + "]"
+        body.append(f"def {row} : Json := {json_object(module_row, {'functions': functions})}")
+        if own:
+            rows = nested(["[" + ", ".join(chunk_rows) + "]" for _, chunk_rows in own],
+                          lambda a, b: f"{a} ++ ({b})")
+            values = nested([f"{chunk}.val" for chunk, _ in own], lambda a, b: f"{a} ++ ({b})")
+            decoded = nested([f"{chunk}.property" for chunk, _ in own],
+                             lambda a, b: f"({PACKAGES}.append_rows {a} {b})")
+        else:
+            rows, values, decoded = "[]", "[]", "(by rfl)"
+        result = f"moduleResult{index}_{m}"
+        rest = f"Wire.moduleWith (fun _ => .ok ({values})) {row}"
+        body.append(f"def {result} : {{m : ResourceSource.Module // {rest} = .ok m}} :=\n  kernel_decode% ({rest})")
+        body.append(f"theorem moduleDecoded{index}_{m} : Wire.module {row} = .ok {result}.val :=\n"
+                    f"  {PACKAGES}.module_of_rows (rows := {rows}) kernel_rfl%\n"
+                    f"    {decoded} {result}.property")
+    return body
+
+
 def package_modules(index, package, *, manifest_identities=False):
-    """Decode the package by kernel evaluation, once, in one worker."""
+    """Decode the package by kernel evaluation, with its function rows in
+    chunk modules. Returns the chunk modules and then the package module."""
     name, row, result = f"SourcePackage{index}", f"packageRow{index}", f"packageResult{index}"
     # A package of module envelopes alone has no rows to decode.
     empty = empty_package_witness(package) if manifest_identities else None
+    chunks = []
     if empty is not None:
         value, equation = empty
+        definitions = [f"def {row} : Json := {official.json_term(package)}"]
         decoded = (f"def packageValue{index} : Package := {value}\n"
                    f"def {result} : {{p : Package // Wire.package {row} = .ok p}} := "
                    f"⟨packageValue{index}, {equation}⟩")
-    else:
+    elif not splittable(package):
+        definitions = [f"def {row} : Json := {official.json_term(package)}"]
         decoded = (f"def {result} : {{p : Package // Wire.package {row} = .ok p}} :=\n"
                    f"  kernel_decode% (Wire.package {row})")
         if manifest_identities:
             decoded += f"\nabbrev packageValue{index} := {result}.val"
-    body = [f"def {row} : Json := {official.json_term(package)}", decoded]
+    else:
+        chunks, modules = function_chunks(index, package)
+        definitions = module_definitions(index, package, modules)
+        module_rows = ", ".join(f"moduleRow{index}_{m}" for m in range(len(modules)))
+        definitions.append(f"def {row} : Json := {json_object(package, {'modules': f'.arr #[{module_rows}]'})}")
+        header = f"packageHeader{index}"
+        definitions.append(f"def {header} : {{h : Indexed.Wire.PackageMetadata // "
+                           f"Indexed.Wire.packageMetadata {row} = .ok h}} :=\n"
+                           f"  kernel_decode% (Indexed.Wire.packageMetadata {row})")
+        mapped = "".join(f"({PACKAGES}.map_row moduleDecoded{index}_{m} " for m in range(len(modules)))
+        mapped += "(by rfl)" + ")" * len(modules)
+        decoded = (f"def {result} : {{p : Package // Wire.package {row} = .ok p}} :=\n"
+                   f"  ⟨_, {PACKAGES}.package_of_modules (rows := [{module_rows}]) kernel_rfl%\n"
+                   f"    {mapped} {header}.property⟩")
+        if manifest_identities:
+            decoded += f"\nabbrev packageValue{index} := {result}.val"
+    body = [*definitions, decoded]
     if manifest_identities:
         def source_identity(path):
             # A label name@version/Vastitas.toml holds no ':', so evaluation
@@ -82,7 +188,8 @@ def package_modules(index, package, *, manifest_identities=False):
         body.append(f"open VastitasOracle.CertificatePackages in\n"
                     f"theorem identity{index} : usesReservedIdentity packageValue{index} = false :=\n"
                     f"  ownerIdentity _ {source_identity(package['source'])} {targets}rfl{')' * len(deps)}")
-    return name, module(ORACLE, "\n".join(body))
+    imports = "\n".join([ORACLE, *(f"import {chunk}" for chunk, _ in chunks)])
+    return [*chunks, (name, module(imports, "\n".join(body)))]
 
 
 def declaration_modules(wire):
@@ -90,7 +197,7 @@ def declaration_modules(wire):
     imports, rows, values, steps = [], [], [], []
     manifest_identities = len(wire["packages"]) > INLINE_PACKAGES
     for i, package in enumerate(wire["packages"]):
-        yield package_modules(i, package, manifest_identities=manifest_identities)
+        yield from package_modules(i, package, manifest_identities=manifest_identities)
         imports.append(f"import SourcePackage{i}")
         rows.append(f"packageRow{i}")
         values.append(f"packageValue{i}" if manifest_identities else f"packageResult{i}.val")

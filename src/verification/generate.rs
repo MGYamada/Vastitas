@@ -46,7 +46,7 @@ pub(crate) const ROOTS: [&str; 11] = [
 ];
 pub(crate) const PROOF: &str = "by
   refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩
-  exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl rfl";
+  exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl linesChecked";
 pub(crate) const FLOW_PROOF: &str = "by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩";
 pub(crate) const FINITE_PROOF: &str = "by
@@ -55,6 +55,10 @@ pub(crate) const FINITE_PROOF: &str = "by
 /// grow with its bytes. Larger modules are outside the certified fragment
 /// until the evaluation is cheaper (#1050).
 pub(crate) const FINITE_MODULE_BYTES: usize = 8192;
+/// The kernel compares the printed lines of consecutive boxed functions of at
+/// most this many bytes of LLVM text in one declaration and module (#1061); a
+/// longer function is compared alone.
+pub(crate) const LINE_CHUNK_BYTES: usize = 16384;
 
 // From source_program.py.
 pub(crate) const BIND_TEXT_CHARS: usize = 40;
@@ -2266,16 +2270,23 @@ fn physical_wire(wire: &Json, q: &mut Quoter, package_rows: &[String]) -> Result
     let root_fields = root_source
         .as_object()
         .ok_or("invalid physical input rows")?;
-    if !root_fields.contains_key("files") {
-        return q.term(wire);
-    }
-    let root = json_object(root_fields, &[("files", ".arr rows")], &mut |text| {
-        q.quote(text)
-    })?;
-    let packages = format!(".arr #[{}]", package_rows.join(", "));
-    let mut replacements = vec![("root_source", root.as_str())];
-    if !package_rows.is_empty() {
-        replacements.push(("packages", packages.as_str()));
+    // Each package is the row the source modules declare, so the authority
+    // spells no second copy of the functions (#1061).
+    let rows: Vec<String> = if package_rows.is_empty() {
+        (0..wire.array_field("packages")?.len())
+            .map(|i| format!("Source.packageRow{i}"))
+            .collect()
+    } else {
+        package_rows.to_vec()
+    };
+    let packages = format!(".arr #[{}]", rows.join(", "));
+    let root;
+    let mut replacements = vec![("packages", packages.as_str())];
+    if root_fields.contains_key("files") {
+        root = json_object(root_fields, &[("files", ".arr rows")], &mut |text| {
+            q.quote(text)
+        })?;
+        replacements.push(("root_source", root.as_str()));
     }
     let fields = wire
         .as_object()
@@ -2292,25 +2303,20 @@ struct Projections {
 
 /// Checks each captured JSON row against its decoded package and each
 /// physical owner against its metadata.
-fn package_projections(
-    packages: &[Json],
-    graph_rows: &[String],
-    q: &mut Quoter,
-) -> Result<Projections, String> {
+fn package_projections(packages: &[Json], graph_rows: &[String]) -> Result<Projections, String> {
     let mut definitions = Vec::new();
     let mut wire_rows = Vec::new();
     let mut owners = Vec::new();
-    for (i, (row, graph_row)) in packages.iter().zip(graph_rows).enumerate() {
+    for (i, graph_row) in graph_rows.iter().enumerate().take(packages.len()) {
         let wire_name = format!("capturedPackage{i}");
         let owner = format!("physicalOwner{i}");
         let value = format!("Source.packageValue{i}");
         definitions.push(format!(
-            "def {wire_name} : Json := {}\n\
+            "def {wire_name} : Json := Source.packageRow{i}\n\
              theorem samePackage{i} : {wire_name} = Source.packageRow{i} := by with_unfolding_all rfl\n\
              def {owner} : Namespace.PackageId × List (String × String) := {graph_row}\n\
              theorem sameOwner{i} : ({value}.id, VastitasOracle.CertificatePackages.edges \
-             {value}.dependencies) = {owner} := by with_unfolding_all rfl",
-            q.term(row)?
+             {value}.dependencies) = {owner} := by with_unfolding_all rfl"
         ));
         wire_rows.push(wire_name);
         owners.push(owner);
@@ -2324,6 +2330,62 @@ fn package_projections(
         wire_rows,
         owners,
     })
+}
+
+/// Right-nests `items` with the binary term `join`, such as `a ++ (b ++ c)`.
+fn nested(items: &[String], join: impl Fn(&str, &str) -> String) -> String {
+    let mut iter = items.iter().rev();
+    let mut term = iter.next().cloned().unwrap_or_default();
+    for item in iter {
+        term = join(item, &term);
+    }
+    term
+}
+
+/// The prelude, the section of each function and `main` of printed lines.
+type Sections<'a> = (&'a [&'a str], Vec<&'a [&'a str]>, &'a [&'a str]);
+
+/// The printed body lines split into the prelude, one section per function
+/// and `main`, where the kernel's reader splits them (`verify.py`
+/// `function_sections`).
+fn function_sections<'a>(lines: &'a [&'a str], count: usize) -> Result<Sections<'a>, String> {
+    let starts: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].starts_with("; boxed ("))
+        .collect();
+    let mains: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i] == "define i32 @main() {")
+        .collect();
+    require(
+        starts.len() == count
+            && mains.len() == 1
+            && starts.last().is_none_or(|&last| mains[0] > last),
+        "unexpected boxed function lines",
+    )?;
+    let mut bounds = starts;
+    bounds.push(mains[0]);
+    let sections = bounds.windows(2).map(|w| &lines[w[0]..w[1]]).collect();
+    Ok((&lines[..bounds[0]], sections, &lines[mains[0]..]))
+}
+
+/// Consecutive functions whose printed lines fill at most
+/// [`LINE_CHUNK_BYTES`] (`verify.py` `line_chunks`).
+fn line_chunks(sections: &[&[&str]]) -> Vec<Vec<usize>> {
+    let mut chunks = Vec::new();
+    let mut pending: Vec<usize> = Vec::new();
+    let mut size = 0;
+    for (index, section) in sections.iter().enumerate() {
+        let length: usize = section.iter().map(|line| line.len() + 1).sum();
+        if !pending.is_empty() && size + length > LINE_CHUNK_BYTES {
+            chunks.push(std::mem::take(&mut pending));
+            size = 0;
+        }
+        pending.push(index);
+        size += length;
+    }
+    if !pending.is_empty() {
+        chunks.push(pending);
+    }
+    chunks
 }
 
 fn module_source(namespace: &str, dependency: &str, body: &str, extra: &[&str]) -> String {
@@ -2388,11 +2450,14 @@ pub(crate) fn authority_modules(
     )?;
     // Keep LLVM lines as literal strings for direct comparison in the export
     // checker. Source text still uses shared bindings and balanced appends.
-    let lines: Vec<String> = body[1..body.len() - 1]
-        .iter()
-        .map(|line| lean_string(line))
-        .collect();
-    let lines = lines.join(", ");
+    let body_lines = &body[1..body.len() - 1];
+    let literal = |rows: &[&str]| -> String {
+        rows.iter()
+            .map(|line| lean_string(line))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let lines = literal(body_lines);
     let revision_fields = revision
         .as_object()
         .ok_or("expected a JSON object for the revision")?;
@@ -2431,8 +2496,7 @@ pub(crate) fn authority_modules(
     let mut captured_rows = Vec::new();
     let wire_input = revision.field("input")?;
     if graph.packages.len() > INLINE_PACKAGES {
-        let projections =
-            package_projections(wire_input.array_field("packages")?, &package_rows, &mut q)?;
+        let projections = package_projections(wire_input.array_field("packages")?, &package_rows)?;
         package_definitions = projections.definitions;
         captured_rows = projections.wire_rows;
         package_rows = projections.owners;
@@ -2643,6 +2707,49 @@ pub(crate) fn authority_modules(
             parts.clear();
         }
     }
+    // Each module checks the printed lines of consecutive boxed functions.
+    let mut boxed_lines = None;
+    if !flow && !finite {
+        let (prelude, sections, closing) = function_sections(body_lines, functions.len())?;
+        let chunks = line_chunks(&sections);
+        for (c, members) in chunks.iter().enumerate() {
+            let name = format!("LLVMLines{c}");
+            let fns: Vec<&str> = members.iter().map(|&i| functions[i].as_str()).collect();
+            let printed: Vec<&str> = members
+                .iter()
+                .flat_map(|&i| sections[i].iter().copied())
+                .collect();
+            let body = format!(
+                "def llvmFns{c} : List ExactProgram.Function := [{}]\n\
+                 def linesChunk{c} : List String := [{}]\n\
+                 theorem printedChunk{c} : ExactProgram.functionsLines llvmFns{c} {} = \
+                 linesChunk{c} := kernel_rfl%",
+                fns.join(", "),
+                literal(&printed),
+                members[0]
+            );
+            out.push((
+                name.clone(),
+                module_source(namespace, &dependency, &body, &[]),
+            ));
+            dependency = name;
+        }
+        let names = |prefix: &str| -> Vec<String> {
+            (0..chunks.len()).map(|c| format!("{prefix}{c}")).collect()
+        };
+        let fns = nested(&names("llvmFns"), |a, b| format!("{a} ++ ({b})"));
+        let chunk_lines = nested(&names("linesChunk"), |a, b| format!("{a} ++ ({b})"));
+        let chained = nested(&names("printedChunk"), |a, b| {
+            format!("(VastitasOracle.BoxedCertificate.lines_append {a} kernel_rfl% {b})")
+        });
+        boxed_lines = Some((
+            fns,
+            literal(prelude),
+            literal(closing),
+            chunk_lines,
+            chained,
+        ));
+    }
     let mut header_theorem = String::new();
     let mut header_match =
         String::from("(by with_unfolding_all rfl : ResourceSource.Wire.requestFields wire = _)");
@@ -2690,6 +2797,23 @@ pub(crate) fn authority_modules(
                 python_bytes(data)
             ),
             "bytes",
+        )
+    } else if let Some((fns, prelude, closing, chunk_lines, chained)) = boxed_lines {
+        (
+            format!(
+                "def code : VastitasKernel.LLVM.{code_type}.Code := ⟨header, ⟨{fns}⟩, {}⟩\n\
+                 def headerBytes : List UInt8 := {header_bytes}\n\
+                 def linesPrelude : List String := [{prelude}]\n\
+                 def linesMain : List String := [{closing}]\n\
+                 def lines : List String := linesPrelude ++ ({chunk_lines}) ++ linesMain\n\
+                 theorem linesChecked : code.bodyLines = lines :=\n  \
+                 VastitasOracle.BoxedCertificate.bodyLines_of_parts (fs := {fns}) \
+                 (prelude := linesPrelude)\n    \
+                 (body := {chunk_lines}) (closing := linesMain) rfl kernel_rfl%\n    \
+                 {chained} kernel_rfl%",
+                natural(model.field("entry")?)?
+            ),
+            "headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList",
         )
     } else {
         (
@@ -2878,7 +3002,7 @@ pub(super) mod tests {
     use sha2::Digest as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    const FLAT_FIXTURES: [&str; 2] = ["boxed-program", "branch-flow"];
+    const FLAT_FIXTURES: [&str; 3] = ["boxed-program", "branch-flow", "chunked-program"];
     const PACKAGE_FIXTURES: [&str; 4] = [
         "package-dependency",
         "package-width",
@@ -3133,6 +3257,64 @@ pub(super) mod tests {
             assert_eq!(inputs, recorded_inputs(&fixture), "{name}: physical inputs");
             check_generation(name, &fixture, &inputs);
         }
+    }
+
+    /// Sixty one-line functions and `main` fill two chunks of function rows
+    /// of at most `FUNCTION_CHUNK_BYTES` and two chunks of printed lines of
+    /// at most `LINE_CHUNK_BYTES` (#1061). The certificate assembles both.
+    #[test]
+    fn chunked_program_splits_rows_and_lines() {
+        use super::super::decode::FUNCTION_CHUNK_BYTES;
+        let fixture = fixture("chunked-program");
+        let modules: Vec<(String, String)> = fixture
+            .array_field("modules")
+            .unwrap()
+            .iter()
+            .map(|pair| {
+                let pair = pair.as_array().unwrap();
+                (text(&pair[0]), text(&pair[1]))
+            })
+            .collect();
+        let named = |prefix: &str| -> Vec<&(String, String)> {
+            modules
+                .iter()
+                .filter(|(name, _)| name.starts_with(prefix))
+                .collect()
+        };
+        let sum = |text: &str, prefix: &str| -> usize {
+            text.lines()
+                .filter(|line| line.starts_with(prefix))
+                .map(str::len)
+                .sum()
+        };
+        let rows = named("SourceChunk0_");
+        assert_eq!(rows.len(), 2);
+        for (_, text) in &rows {
+            assert!(sum(text, "def fnRow") <= FUNCTION_CHUNK_BYTES);
+        }
+        let lines = named("LLVMLines");
+        assert_eq!(lines.len(), 2);
+        let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
+        let ir = publication.field("llvm").unwrap().str_field("ir").unwrap();
+        assert!(ir.len() > LINE_CHUNK_BYTES);
+        assert!(
+            lines[1]
+                .1
+                .contains("theorem printedChunk1 : ExactProgram.functionsLines llvmFns1 ")
+        );
+        let (_, authority) = modules.last().unwrap();
+        assert!(authority.contains("⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, 60⟩"));
+        assert!(authority.contains(
+            "(VastitasOracle.BoxedCertificate.lines_append printedChunk0 kernel_rfl% printedChunk1)"
+        ));
+        assert!(
+            fixture
+                .field("certificate")
+                .unwrap()
+                .str_field("text")
+                .unwrap()
+                .contains("linesChecked")
+        );
     }
 
     /// The fixture's publication and its root manifest, written under `dir`.

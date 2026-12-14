@@ -166,7 +166,11 @@ def lean_command(prefix, memory):
 
 PROOF = """by
   refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩
-  exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl rfl"""
+  exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl linesChecked"""
+# The kernel compares the printed lines of consecutive boxed functions of at
+# most this many bytes of LLVM text in one declaration and module (#1061); a
+# longer function is compared alone.
+LINE_CHUNK_BYTES = 16384
 
 FLOW_PROOF = """by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩"""
@@ -894,23 +898,23 @@ def physical_proof(wire, inputs, quote, physical, sized_texts, key_facts):
 
 
 def physical_wire(wire, quote, package_rows=()):
-    # Reuse the exact checked rows, preserving every other field of both objects.
-    if "files" not in wire["root_source"]:
-        return official.json_term(wire, quote)
-    root = json_object(wire["root_source"], {"files": ".arr rows"}, quote)
-    replacements = {"root_source": root}
-    if package_rows:
-        replacements["packages"] = ".arr #[" + ", ".join(package_rows) + "]"
+    # Reuse the exact checked rows, preserving every other field of both
+    # objects. Each package is the row the source modules declare, so the
+    # authority spells no second copy of the functions (#1061).
+    rows = list(package_rows) or [f"Source.packageRow{i}" for i in range(len(wire["packages"]))]
+    replacements = {"packages": ".arr #[" + ", ".join(rows) + "]"}
+    if "files" in wire["root_source"]:
+        replacements["root_source"] = json_object(wire["root_source"], {"files": ".arr rows"}, quote)
     return json_object(wire, replacements, quote)
 
 
-def package_projections(packages, graph_rows, quote):
+def package_projections(packages, graph_rows):
     """Check each captured JSON row against its decoded package and each physical owner against its metadata."""
     definitions, wire_rows, owners = [], [], []
-    for i, (row, graph_row) in enumerate(zip(packages, graph_rows, strict=True)):
+    for i, (_, graph_row) in enumerate(zip(packages, graph_rows, strict=True)):
         wire_name, owner = f"capturedPackage{i}", f"physicalOwner{i}"
         value = f"Source.packageValue{i}"
-        definitions.append(f"def {wire_name} : Json := {official.json_term(row, quote)}\n"
+        definitions.append(f"def {wire_name} : Json := Source.packageRow{i}\n"
                            f"theorem samePackage{i} : {wire_name} = Source.packageRow{i} := by with_unfolding_all rfl\n"
                            f"def {owner} : Namespace.PackageId × List (String × String) := {graph_row}\n"
                            f"theorem sameOwner{i} : ({value}.id, VastitasOracle.CertificatePackages.edges "
@@ -918,6 +922,41 @@ def package_projections(packages, graph_rows, quote):
         wire_rows.append(wire_name)
         owners.append(owner)
     return definitions, wire_rows, owners
+
+
+def nested(items, join):
+    """Right-nest `items` with the binary term `join`, such as `a ++ (b ++ c)`."""
+    term = items[-1]
+    for item in reversed(items[:-1]):
+        term = join(item, term)
+    return term
+
+
+def function_sections(lines, count):
+    """Split printed body lines into the prelude, one section per function and
+    `main`, where the kernel's reader splits them."""
+    starts = [i for i, line in enumerate(lines) if line.startswith("; boxed (")]
+    mains = [i for i, line in enumerate(lines) if line == "define i32 @main() {"]
+    require(len(starts) == count and len(mains) == 1 and (not starts or mains[0] > starts[-1]),
+            "unexpected boxed function lines")
+    bounds = [*starts, mains[0]]
+    sections = [lines[a:b] for a, b in zip(bounds, bounds[1:])]
+    return lines[:bounds[0]], sections, lines[mains[0]:]
+
+
+def line_chunks(sections):
+    """Consecutive functions whose printed lines fill at most LINE_CHUNK_BYTES."""
+    chunks, pending, size = [], [], 0
+    for index, section in enumerate(sections):
+        length = sum(len(line.encode()) + 1 for line in section)
+        if pending and size + length > LINE_CHUNK_BYTES:
+            chunks.append(pending)
+            pending, size = [], 0
+        pending.append(index)
+        size += length
+    if pending:
+        chunks.append(pending)
+    return chunks
 
 
 def authority_modules(revision, model, triple, layout, data, sources, source_texts=None):
@@ -956,7 +995,7 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
     wire_input = revision["input"]
     if len(graph.packages) > INLINE_PACKAGES:
         package_definitions, captured_rows, package_rows = package_projections(
-            wire_input["packages"], package_rows, quote)
+            wire_input["packages"], package_rows)
     package_graph = f"⟨{quote(graph.file)}, {quote(graph.root)}, {str(graph.legacy_geometry).lower()}, [{', '.join(package_rows)}]⟩"
     physical = []
     for path, offset, text in files:
@@ -1050,6 +1089,23 @@ end VastitasProof
             yield name, module_source(dependency, "\n".join(parts), *source_import)
             dependency = name
             parts = []
+    if not flow and not finite:
+        # Each module checks the printed lines of consecutive functions.
+        prelude, sections, closing = function_sections(body[1:-1], len(functions))
+        chunks = line_chunks(sections)
+        for c, members in enumerate(chunks):
+            name = f"LLVMLines{c}"
+            printed_lines = ", ".join(official.lean_string(line) for i in members for line in sections[i])
+            yield name, module_source(dependency, "\n".join([
+                f"def llvmFns{c} : List ExactProgram.Function := [{', '.join(functions[i] for i in members)}]",
+                f"def linesChunk{c} : List String := [{printed_lines}]",
+                f"theorem printedChunk{c} : ExactProgram.functionsLines llvmFns{c} {members[0]} = linesChunk{c} := "
+                "kernel_rfl%"]))
+            dependency = name
+        fns = nested([f"llvmFns{c}" for c in range(len(chunks))], lambda a, b: f"{a} ++ ({b})")
+        chunk_lines = nested([f"linesChunk{c}" for c in range(len(chunks))], lambda a, b: f"{a} ++ ({b})")
+        chained = nested([f"printedChunk{c}" for c in range(len(chunks))],
+                         lambda a, b: f"(VastitasOracle.BoxedCertificate.lines_append {a} kernel_rfl% {b})")
     header_theorem = ""
     header_match = "(by with_unfolding_all rfl : ResourceSource.Wire.requestFields wire = _)"
     graph_evidence = "by with_unfolding_all rfl"
@@ -1072,11 +1128,24 @@ end VastitasProof
         code = (f"def code : FiniteModule.Code := ⟨header, [{', '.join(functions)}]⟩\n"
                 f"def bytes : List UInt8 := {list(data)}")
         printed = "bytes"
-    else:
+    elif flow:
         code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
                 f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}⟩\n"
                 f"def headerBytes : List UInt8 := {header_bytes}\n"
                 f"def lines : List String := [{lines}]")
+        printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
+    else:
+        literal = lambda rows: ", ".join(map(official.lean_string, rows))
+        code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
+                f"⟨header, ⟨{fns}⟩, {natural(model['entry'])}⟩\n"
+                f"def headerBytes : List UInt8 := {header_bytes}\n"
+                f"def linesPrelude : List String := [{literal(prelude)}]\n"
+                f"def linesMain : List String := [{literal(closing)}]\n"
+                f"def lines : List String := linesPrelude ++ ({chunk_lines}) ++ linesMain\n"
+                f"theorem linesChecked : code.bodyLines = lines :=\n"
+                f"  VastitasOracle.BoxedCertificate.bodyLines_of_parts (fs := {fns}) (prelude := linesPrelude)\n"
+                f"    (body := {chunk_lines}) (closing := linesMain) rfl kernel_rfl%\n"
+                f"    {chained} kernel_rfl%")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
     parts.append(f"""{rows}
 def wire : Json := {wire}
@@ -1293,6 +1362,9 @@ def verify(args, work, report):
     proof = PROOF
     goal = GOAL
     required_roots = [root.replace("BoxedCertificate", namespace) for root in ROOTS]
+    if graph not in ("flow", "finite"):
+        # The printed lines are checked in their own declarations (#1061).
+        required_roots.append("VastitasProof.linesChecked")
     if graph == "flow":
         for name, helper, text in flow_helper_modules(model):
             batches.push(helper, text, name)

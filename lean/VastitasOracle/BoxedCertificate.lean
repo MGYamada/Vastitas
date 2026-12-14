@@ -40,6 +40,23 @@ theorem printedLines (c : LLVM.ExactProgram.Code) (header : List UInt8) (lines :
   unfold LLVM.ExactProgram.Code.print
   rw [h, l]
 
+/-- The body lines of a module whose functions `fs` print as `body` in other
+declarations (#1061). -/
+theorem bodyLines_of_parts {c : LLVM.ExactProgram.Code} {fs : List LLVM.ExactProgram.Function}
+    {prelude body closing : List String} (functions : c.functions.toList = fs)
+    (first : c.preludeLines = prelude) (printed : LLVM.ExactProgram.functionsLines fs 0 = body)
+    (last : c.mainLines = closing) : c.bodyLines = prelude ++ body ++ closing := by
+  unfold LLVM.ExactProgram.Code.bodyLines
+  rw [first, functions, printed, last]
+
+/-- Functions printed in two separate declarations print their concatenation. -/
+theorem lines_append {xs ys : List LLVM.ExactProgram.Function} {start next : Nat}
+    {firstLines restLines : List String}
+    (first : LLVM.ExactProgram.functionsLines xs start = firstLines)
+    (count : start + xs.length = next) (rest : LLVM.ExactProgram.functionsLines ys next = restLines) :
+    LLVM.ExactProgram.functionsLines (xs ++ ys) start = firstLines ++ restLines := by
+  rw [LLVM.ExactProgram.functionsLines_append, first, count, rest]
+
 /-- Witnesses that this particular subject came from the exact public result. -/
 structure Publication (s : Subject) (requireMain : Bool) where
   main : Bool

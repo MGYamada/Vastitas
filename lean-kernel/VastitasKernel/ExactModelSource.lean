@@ -46,31 +46,40 @@ def storageRepresentation (r : Storage.Scalar) : List ExactLexeme :=
 private def precision (r : ResourceSource.FloatRepresentation) : List ExactLexeme :=
   [.separator, .punctuation '<'] ++ storageRepresentation r.scalar ++ [.punctuation '>']
 
+mutual
+/-- Collect the realization statements of a body. Structural recursion lets
+certificates evaluate the collection by reduction. -/
 private def collectCalls (owner : ResourceOwner) (branches : List ResourceBranch) (index : Nat) :
     List ResourceSource.Statement → SourceChecks → Except String SourceChecks
   | [], checks => pure checks
   | first :: tail, checks => do
-    let checks ← match first with
-      | .affineRealization callee site result => do
-        if checks.calls.contains site.span.start then throw "duplicate physical realization statement"
-        let tokens := [.ident "let", .ident result, .punctuation '=', ref callee, .punctuation '('] ++
-          storageRepresentation site.representation.scalar ++ [.punctuation ',', .dimension site.dimension, .closeList ')' true]
-        pure {checks with calls := checks.calls.insert site.span.start ⟨owner, branches, index, site.span, tokens⟩}
-      | .realization callee rep args result into span => do
-        if checks.calls.contains span.start then throw "duplicate physical realization statement"
-        let binding := if into then [] else [.ident "let", .ident result, .punctuation '=']
-        let destination := if into then [.arrow, .ident result] else []
-        let lexemes := binding ++ [ref callee] ++ (rep.map precision).getD [] ++ [.punctuation '('] ++
-          (args.map ref).intersperse (.punctuation ',') ++ [.closeList ')' (!args.isEmpty)] ++ destination
-        pure {checks with calls := checks.calls.insert span.start ⟨owner, branches, index, span, lexemes⟩}
-      | .branch b yes no _ => do
-        let checks ← collectCalls owner (⟨index, .literal b, true⟩ :: branches) 0 yes checks
-        collectCalls owner (⟨index, .literal b, false⟩ :: branches) 0 no checks
-      | .branchValue name yes no _ => do
-        let checks ← collectCalls owner (⟨index, .binding name, true⟩ :: branches) 0 yes checks
-        collectCalls owner (⟨index, .binding name, false⟩ :: branches) 0 no checks
-      | _ => pure checks
+    let checks ← collectStatement owner branches index first checks
     collectCalls owner branches (index + 1) tail checks
+  termination_by structural statements => statements
+
+private def collectStatement (owner : ResourceOwner) (branches : List ResourceBranch) (index : Nat) :
+    ResourceSource.Statement → SourceChecks → Except String SourceChecks
+  | .affineRealization callee site result, checks => do
+    if checks.calls.contains site.span.start then throw "duplicate physical realization statement"
+    let tokens := [.ident "let", .ident result, .punctuation '=', ref callee, .punctuation '('] ++
+      storageRepresentation site.representation.scalar ++ [.punctuation ',', .dimension site.dimension, .closeList ')' true]
+    pure {checks with calls := checks.calls.insert site.span.start ⟨owner, branches, index, site.span, tokens⟩}
+  | .realization callee rep args result into span, checks => do
+    if checks.calls.contains span.start then throw "duplicate physical realization statement"
+    let binding := if into then [] else [.ident "let", .ident result, .punctuation '=']
+    let destination := if into then [.arrow, .ident result] else []
+    let lexemes := binding ++ [ref callee] ++ (rep.map precision).getD [] ++ [.punctuation '('] ++
+      (args.map ref).intersperse (.punctuation ',') ++ [.closeList ')' (!args.isEmpty)] ++ destination
+    pure {checks with calls := checks.calls.insert span.start ⟨owner, branches, index, span, lexemes⟩}
+  | .branch b yes no _, checks => do
+    let checks ← collectCalls owner (⟨index, .literal b, true⟩ :: branches) 0 yes checks
+    collectCalls owner (⟨index, .literal b, false⟩ :: branches) 0 no checks
+  | .branchValue name yes no _, checks => do
+    let checks ← collectCalls owner (⟨index, .binding name, true⟩ :: branches) 0 yes checks
+    collectCalls owner (⟨index, .binding name, false⟩ :: branches) 0 no checks
+  | _, checks => pure checks
+  termination_by structural statement => statement
+end
 
 def hasAssembly (program : ResourceSource.Program) : Bool :=
   program.packages.any fun pkg =>

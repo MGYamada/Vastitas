@@ -382,6 +382,110 @@ fn finite_category_programs_prove_their_modules_in_both_modes() {
     }
 }
 
+/// The kernel prints a storage module of at most 10,240 bytes. The numerical
+/// example of the book prints 13,773 bytes (#1071).
+#[test]
+fn storage_modules_beyond_the_kernel_bound_fail_before_any_proof() {
+    let s = Scratch::empty("verification mode storage bound");
+    s.copy_sources(
+        &common::root().join("examples/packages/numerical/numerical"),
+        "app",
+        &[],
+    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains("storage LLVM modules of at most 10240 bytes"),
+            "{stderr}"
+        );
+        assert!(output.stdout.is_empty());
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove two storage programs of the
+/// resources row, owned F64 and complex payloads and a nested literal branch
+/// with a shared join, and two of the tensor row, the complex binary32
+/// matrix-column contraction and the real rank-three packing and contraction
+/// of the book's example. The kernel checks the step graph and prints every
+/// byte of each storage module.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn storage_programs_prove_their_modules_in_both_modes() {
+    let s = Scratch::empty("verification mode storage");
+    let root = common::root();
+    let packing = root.join("examples/packages/numerical/tensor-packing/src");
+    s.copy_sources(&root.join("examples/packages/storage/payloads"), "payloads", &[]);
+    s.write_package(
+        "branch",
+        include_str!("../llvm/fixtures/StorageBranch.vast"),
+        "",
+    );
+    s.copy_sources(&root.join("llvm/fixtures/tensor-column"), "column", &[]);
+    // The real half of the packing example prints 9,047 bytes; the whole
+    // example prints 17,033 (#1071).
+    s.write_package(
+        "packing",
+        "mod profiles; mod real;\nresource fn main() -> Int {\n    call real::product() -> ();\n    value { 0 }\n}\n",
+        "",
+    );
+    s.copy_sources(&packing.join("profiles"), "packing/profiles", &[]);
+    s.copy_sources(&packing.join("real"), "packing/real", &[]);
+    for (package, value) in [
+        ("payloads", "0"),
+        ("branch", "42"),
+        ("column", "0"),
+        ("packing", "0"),
+    ] {
+        let manifest = format!("{package}/Vastitas.toml");
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .args(["check", "--manifest-path", &manifest, mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(
+                receipt["endpoint"],
+                "checked storage call schedule and complete LLVM bytes"
+            );
+            assert_eq!(
+                receipt["runtime_abi"],
+                "hosted storage runtime calls and i32 exit status"
+            );
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert_eq!(receipt["integer_result"], value);
+            print_workers(&format!("{package} {mode}"), seconds, &receipt);
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        assert_eq!(official["official_replay"], true);
+        for field in [
+            "llvm_sha256",
+            "revision_sha256",
+            "certificate",
+            "bytes",
+            "exported_declarations",
+            "physical_inputs",
+        ] {
+            assert!(!fast[field].is_null(), "{field}");
+            assert_eq!(fast[field], official[field], "{field}");
+        }
+    }
+}
+
 #[test]
 fn an_unbuilt_oracle_is_rejected_before_any_proof_worker() {
     let s = Scratch::empty("verification mode oracle");

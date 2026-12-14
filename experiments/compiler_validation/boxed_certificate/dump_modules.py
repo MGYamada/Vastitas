@@ -78,7 +78,8 @@ def dump(args, work):
                 continue
             source_texts.setdefault(text, len(source_texts))
         source_program.check_source_texts(text for path, _, text in sources.files if path not in manifest_paths)
-    graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite"}[llvm["kind"]]
+    graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
+             "storage-program": "storage", "storage-gemm-program": "storage"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, scan_traces, trace_arguments, _ = verify.source_traces(
         work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program)
@@ -102,6 +103,8 @@ def dump(args, work):
         module, proof = "FlowPrinting", verify.FLOW_PROOF
     elif graph == "finite":
         module, proof = "FinitePrinting", verify.FINITE_PROOF
+    elif graph == "storage":
+        module, proof = "StorageGraph", verify.STORAGE_PROOF
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest

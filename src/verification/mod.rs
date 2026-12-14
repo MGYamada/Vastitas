@@ -78,10 +78,11 @@ const REASON_CHARS: usize = 1200;
 /// and proposes the cursor transitions of package manifests.
 const CAPTURE: &str = include_str!("Capture.lean");
 /// The oracle modules that the generated proofs import, with their imports.
-const ORACLE_MODULES: [&str; 5] = [
+const ORACLE_MODULES: [&str; 6] = [
     "VastitasOracle.BoxedCertificate",
     "VastitasOracle.FlowCertificate",
     "VastitasOracle.FiniteCertificate",
+    "VastitasOracle.StorageCertificate",
     "VastitasOracle.CertificatePublicSource",
     "VastitasOracle.ManifestCursor",
 ];
@@ -440,6 +441,7 @@ fn verify(
         "boxed-control-flow" => "flow",
         "boxed-exact-program" => "program",
         "finite-program" => "finite",
+        "storage-program" | "storage-gemm-program" => "storage",
         _ => {
             return Err(Error::Rejected(format!(
                 "the program is outside the certified fragment (LLVM publication {kind})"
@@ -449,6 +451,16 @@ fn verify(
     if graph == "finite" {
         report.set("endpoint", "finite execution model and complete LLVM bytes")?;
         report.set("runtime_abi", "hosted i32 exit status")?;
+    }
+    if graph == "storage" {
+        report.set(
+            "endpoint",
+            "checked storage call schedule and complete LLVM bytes",
+        )?;
+        report.set(
+            "runtime_abi",
+            "hosted storage runtime calls and i32 exit status",
+        )?;
     }
     let flag = |key: &str| llvm.get(key) == Some(&Json::Bool(false));
     require(
@@ -462,6 +474,14 @@ fn verify(
         "expected the compiled checker's LLVM publication for this target",
     )?;
     let data = llvm.str_field("ir").map_err(rejected)?.as_bytes();
+    if graph == "storage" && data.len() > generate::STORAGE_MODULE_BYTES {
+        return Err(Error::Rejected(format!(
+            "the program is outside the certified fragment: the kernel prints \
+             storage LLVM modules of at most {} bytes, and this one has {}",
+            generate::STORAGE_MODULE_BYTES,
+            data.len()
+        )));
+    }
     if graph == "finite" && data.len() > generate::FINITE_MODULE_BYTES {
         return Err(Error::Rejected(format!(
             "the program is outside the certified fragment: the kernel evaluates \
@@ -642,6 +662,7 @@ fn verify(
     let namespace = match graph {
         "flow" => "FlowCertificate",
         "finite" => "FiniteCertificate",
+        "storage" => "StorageCertificate",
         _ => "BoxedCertificate",
     };
     let mut roots: Vec<String> = generate::ROOTS
@@ -668,6 +689,14 @@ fn verify(
                 "VastitasProof.printed".into(),
             ]);
             ("FinitePrinting", generate::FINITE_PROOF)
+        }
+        "storage" => {
+            roots.extend([
+                "VastitasProof.linesChecked".into(),
+                "VastitasProof.graphChecked".into(),
+                "VastitasProof.statusChecked".into(),
+            ]);
+            ("StorageGraph", generate::STORAGE_PROOF)
         }
         _ => {
             // The printed lines are checked in their own declarations (#1061).

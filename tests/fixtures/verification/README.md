@@ -34,6 +34,7 @@ python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout 
 python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-declarations.json
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/chunked-program.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
+python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-payloads.json
 for name in source-package source-dependency source-width; do
   python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
 done
@@ -93,3 +94,8 @@ The source-program fixtures cover these cases:
   node. Its certificate has the three finite helper modules. The entry
   contains a scan trigger, and its scan has two segments. Its reader has one
   node above two chunks.
+- `storage-payloads` is the package `examples/packages/storage/payloads`.
+  Its storage LLVM module has ten calls in one chunk of printed step lines,
+  and its certificate has the storage graph helper module. Its entry is a
+  `resource` function, so its text contains a scan trigger; the scan is one
+  segment.

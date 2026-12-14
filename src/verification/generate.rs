@@ -55,6 +55,16 @@ pub(crate) const FINITE_PROOF: &str = "by
 /// grow with its bytes. Larger modules are outside the certified fragment
 /// until the evaluation is cheaper (#1050).
 pub(crate) const FINITE_MODULE_BYTES: usize = 8192;
+pub(crate) const STORAGE_PROOF: &str = "by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, graphChecked, statusChecked,
+    VastitasOracle.StorageCertificate.printedLines code headerBytes lines rfl linesChecked⟩";
+/// The kernel prints a storage module in time and memory that grow with its
+/// bytes. Larger modules are outside the certified fragment until printing
+/// in the kernel is cheaper.
+pub(crate) const STORAGE_MODULE_BYTES: usize = 10240;
+/// The kernel compares the printed lines of consecutive storage steps of at
+/// most this many bytes of LLVM text in one declaration and module.
+pub(crate) const STORAGE_CHUNK_BYTES: usize = 4096;
 /// The kernel compares the printed lines of consecutive boxed functions of at
 /// most this many bytes of LLVM text in one declaration and module (#1061); a
 /// longer function is compared alone.
@@ -473,6 +483,97 @@ pub(crate) fn finite_function(function: &Json) -> Result<String, String> {
         params.join(", "),
         blocks.join(", ")
     ))
+}
+
+/// The callee of a storage call named by its ABI suffix.
+fn storage_callee(name: &Json) -> Result<&'static str, String> {
+    Ok(match name.as_str() {
+        Some("allocate") => ".allocate",
+        Some("drop") => ".drop",
+        Some("fill") => ".fill",
+        Some("store") => ".store",
+        Some("expect") => ".expect",
+        Some("copy") => ".copy",
+        Some("gemm") => ".gemm",
+        Some("pack3") => ".pack3",
+        Some("regroup3") => ".regroup3",
+        Some("diagonal_scale") => ".diagonalScale",
+        Some("diagonal_adjoint") => ".diagonalAdjoint",
+        Some("diagonal_pair") => ".diagonalPair",
+        _ => return Err("unknown storage callee".into()),
+    })
+}
+
+/// A word of a storage call or coefficient table, below 2^64.
+fn storage_word(value: &Json) -> Result<String, String> {
+    match value {
+        Json::Int(text) => text
+            .parse::<u64>()
+            .map(|word| word.to_string())
+            .map_err(|_| "invalid storage word".into()),
+        _ => Err("invalid storage word".into()),
+    }
+}
+
+fn storage_words(values: &Json) -> Result<String, String> {
+    let words = values
+        .as_array()
+        .ok_or("invalid storage words")?
+        .iter()
+        .map(storage_word)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(words.join(", "))
+}
+
+/// One step of a storage module: a call, a constant branch or a jump.
+pub(crate) fn storage_op(op: &Json) -> Result<String, String> {
+    match op.as_array() {
+        Some([Json::Str(tag), name, arguments, tables]) if tag == "call" => {
+            let tables = tables
+                .as_array()
+                .ok_or("invalid storage coefficient tables")?
+                .iter()
+                .map(|table| match table.as_array() {
+                    Some([Json::Bool(uniform), entries]) => {
+                        Ok(format!("⟨{uniform}, [{}]⟩", storage_words(entries)?))
+                    }
+                    _ => Err("invalid storage coefficient table".to_owned()),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(format!(
+                ".call ⟨{}, [{}], [{}]⟩",
+                storage_callee(name)?,
+                storage_words(arguments)?,
+                tables.join(", ")
+            ))
+        }
+        Some([Json::Str(tag), Json::Bool(condition), target]) if tag == "branch" => {
+            Ok(format!(".branch {condition} {}", natural(target)?))
+        }
+        Some([Json::Str(tag), target]) if tag == "jump" => {
+            Ok(format!(".jump {}", natural(target)?))
+        }
+        _ => Err("unsupported storage step".into()),
+    }
+}
+
+/// The printed body lines of a storage module with `count` steps split into
+/// the prelude, one section per step and the exits (`verify.py`
+/// `step_sections`).
+fn step_sections<'a>(lines: &'a [&'a str], count: usize) -> Result<Sections<'a>, String> {
+    let mut bounds = Vec::with_capacity(count + 1);
+    for step in 0..=count {
+        let label = format!("next{step}:");
+        let found: Vec<usize> = (0..lines.len()).filter(|&i| lines[i] == label).collect();
+        require(found.len() == 1, "unexpected storage step lines")?;
+        bounds.push(found[0]);
+    }
+    require(
+        bounds.windows(2).all(|w| w[0] < w[1]),
+        "unexpected storage step lines",
+    )?;
+    let sections = bounds.windows(2).map(|w| &lines[w[0]..w[1]]).collect();
+    Ok((&lines[..bounds[0]], sections, &lines[bounds[count]..]))
 }
 
 // --- source_program.py helpers ----------------------------------------------
@@ -2370,12 +2471,18 @@ fn function_sections<'a>(lines: &'a [&'a str], count: usize) -> Result<Sections<
 /// Consecutive functions whose printed lines fill at most
 /// [`LINE_CHUNK_BYTES`] (`verify.py` `line_chunks`).
 fn line_chunks(sections: &[&[&str]]) -> Vec<Vec<usize>> {
+    chunks_within(sections, LINE_CHUNK_BYTES)
+}
+
+/// Consecutive sections whose printed lines fill at most `budget` bytes; a
+/// longer section forms a chunk alone.
+fn chunks_within(sections: &[&[&str]], budget: usize) -> Vec<Vec<usize>> {
     let mut chunks = Vec::new();
     let mut pending: Vec<usize> = Vec::new();
     let mut size = 0;
     for (index, section) in sections.iter().enumerate() {
         let length: usize = section.iter().map(|line| line.len() + 1).sum();
-        if !pending.is_empty() && size + length > LINE_CHUNK_BYTES {
+        if !pending.is_empty() && size + length > budget {
             chunks.push(std::mem::take(&mut pending));
             size = 0;
         }
@@ -2447,6 +2554,11 @@ pub(crate) fn authority_modules(
     require(
         !finite || data.len() <= FINITE_MODULE_BYTES,
         &format!("the finite LLVM module exceeds {FINITE_MODULE_BYTES} bytes"),
+    )?;
+    let storage = model_fields.get("kind") == Some(&Json::Str("storage".into()));
+    require(
+        !storage || data.len() <= STORAGE_MODULE_BYTES,
+        &format!("the storage LLVM module exceeds {STORAGE_MODULE_BYTES} bytes"),
     )?;
     // Keep LLVM lines as literal strings for direct comparison in the export
     // checker. Source text still uses shared bindings and balanced appends.
@@ -2520,6 +2632,8 @@ pub(crate) fn authority_modules(
         "FlowCertificate"
     } else if finite {
         "FiniteCertificate"
+    } else if storage {
+        "StorageCertificate"
     } else {
         "BoxedCertificate"
     };
@@ -2624,6 +2738,8 @@ pub(crate) fn authority_modules(
         "VastitasOracle.FlowCertificate.Subject".to_owned()
     } else if finite {
         "VastitasOracle.FiniteCertificate.Subject".to_owned()
+    } else if storage {
+        "VastitasOracle.StorageCertificate.Subject".to_owned()
     } else {
         "VastitasOracle.BoxedCertificate".to_owned()
     };
@@ -2707,9 +2823,75 @@ pub(crate) fn authority_modules(
             parts.clear();
         }
     }
+    // The steps of a storage module, then one module per chunk of
+    // consecutive steps that checks their printed lines.
+    let mut storage_lines = None;
+    if storage {
+        let ops = model
+            .array_field("steps")?
+            .iter()
+            .map(storage_op)
+            .collect::<Result<Vec<_>, _>>()?;
+        if ops.is_empty() {
+            storage_lines = Some(None);
+        } else {
+            let (prelude, sections, closing) = step_sections(body_lines, ops.len())?;
+            let chunks = chunks_within(&sections, STORAGE_CHUNK_BYTES);
+            let names = |prefix: &str| -> Vec<String> {
+                (0..chunks.len()).map(|c| format!("{prefix}{c}")).collect()
+            };
+            let all_ops = nested(&names("storageOps"), |a, b| format!("{a} ++ ({b})"));
+            let mut steps = Vec::new();
+            for (c, members) in chunks.iter().enumerate() {
+                let terms: Vec<&str> = members.iter().map(|&i| ops[i].as_str()).collect();
+                steps.push(format!(
+                    "def storageOps{c} : List MidIR.StorageEffects.Op := [{}]",
+                    terms.join(", ")
+                ));
+            }
+            steps.push(format!(
+                "def storagePool : DiagonalConstant.Pool := StorageModule.constantsOf ({all_ops})"
+            ));
+            out.push((
+                "StorageSteps".to_owned(),
+                module_source(namespace, &dependency, &steps.join("\n"), &[]),
+            ));
+            dependency = "StorageSteps".to_owned();
+            for (c, members) in chunks.iter().enumerate() {
+                let name = format!("StorageLines{c}");
+                let printed: Vec<&str> = members
+                    .iter()
+                    .flat_map(|&i| sections[i].iter().copied())
+                    .collect();
+                let body = format!(
+                    "def linesChunk{c} : List String := [{}]\n\
+                     theorem printedChunk{c} : StorageModule.stepLines storagePool {} storageOps{c} = \
+                     linesChunk{c} := kernel_rfl%",
+                    literal(&printed),
+                    members[0]
+                );
+                out.push((
+                    name.clone(),
+                    module_source(namespace, &dependency, &body, &[]),
+                ));
+                dependency = name;
+            }
+            let chunk_lines = nested(&names("linesChunk"), |a, b| format!("{a} ++ ({b})"));
+            let chained = nested(&names("printedChunk"), |a, b| {
+                format!("(VastitasOracle.StorageCertificate.lines_append {a} kernel_rfl% {b})")
+            });
+            storage_lines = Some(Some((
+                all_ops,
+                literal(prelude),
+                literal(closing),
+                chunk_lines,
+                chained,
+            )));
+        }
+    }
     // Each module checks the printed lines of consecutive boxed functions.
     let mut boxed_lines = None;
-    if !flow && !finite {
+    if !flow && !finite && !storage {
         let (prelude, sections, closing) = function_sections(body_lines, functions.len())?;
         let chunks = line_chunks(&sections);
         for (c, members) in chunks.iter().enumerate() {
@@ -2798,6 +2980,41 @@ pub(crate) fn authority_modules(
             ),
             "bytes",
         )
+    } else if let Some(parts) = storage_lines {
+        let status = natural(model.field("status")?)?;
+        let checks = format!(
+            "theorem statusChecked : code.status = ExitMain.statusOf ({} : Int) := by decide",
+            integer(model.field("value")?)?
+        );
+        let printed = "headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList";
+        match parts {
+            None => (
+                format!(
+                    "def code : StorageModule.Code := ⟨header, [], {status}⟩\n\
+                     def headerBytes : List UInt8 := {header_bytes}\n\
+                     def lines : List String := [{lines}]\n\
+                     theorem linesChecked : code.bodyLines = lines := kernel_rfl%\n\
+                     {checks}"
+                ),
+                printed,
+            ),
+            Some((ops, prelude, closing, chunk_lines, chained)) => (
+                format!(
+                    "def code : StorageModule.Code := ⟨header, {ops}, {status}⟩\n\
+                     def headerBytes : List UInt8 := {header_bytes}\n\
+                     def linesPrelude : List String := [{prelude}]\n\
+                     def linesClosing : List String := [{closing}]\n\
+                     def lines : List String := linesPrelude ++ ({chunk_lines}) ++ linesClosing\n\
+                     theorem linesChecked : code.bodyLines = lines :=\n  \
+                     VastitasOracle.StorageCertificate.bodyLines_of_parts (ops := {ops}) \
+                     (pool := storagePool)\n    \
+                     rfl rfl rfl kernel_rfl%\n    \
+                     {chained} kernel_rfl%\n\
+                     {checks}"
+                ),
+                printed,
+            ),
+        }
     } else if let Some((fns, prelude, closing, chunk_lines, chained)) = boxed_lines {
         (
             format!(
@@ -2960,13 +3177,27 @@ pub(crate) fn finite_helper_modules(
     Ok(helper_sources(modules))
 }
 
-/// The helper modules of a flow or finite model, or none.
+/// The helper module of a storage certificate as `(phase, module, source)`.
+/// The kernel checks the step graph of the module after `Authority`.
+pub(crate) fn storage_helper_modules() -> Vec<(&'static str, &'static str, String)> {
+    helper_sources([(
+        "graph",
+        "StorageGraph",
+        "Authority",
+        "theorem graphChecked : VastitasKernel.MidIR.StorageEffects.validGraph code.steps = true := \
+         by decide +kernel"
+            .to_owned(),
+    )])
+}
+
+/// The helper modules of a flow, finite or storage model, or none.
 pub(crate) fn helper_modules(
     model: &Json,
 ) -> Result<Vec<(&'static str, &'static str, String)>, String> {
     match model.get("kind").and_then(Json::as_str) {
         Some("flow") => flow_helper_modules(model),
         Some("finite") => finite_helper_modules(model),
+        Some("storage") => Ok(storage_helper_modules()),
         _ => Ok(Vec::new()),
     }
 }
@@ -3003,11 +3234,12 @@ pub(super) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const FLAT_FIXTURES: [&str; 3] = ["boxed-program", "branch-flow", "chunked-program"];
-    const PACKAGE_FIXTURES: [&str; 4] = [
+    const PACKAGE_FIXTURES: [&str; 5] = [
         "package-dependency",
         "package-width",
         "package-rows",
         "finite-lookup",
+        "storage-payloads",
     ];
 
     /// A private directory removed when the test ends.
@@ -3203,6 +3435,7 @@ pub(super) mod tests {
         let expected_helpers = match kind {
             Some("flow") => 2,
             Some("finite") => 3,
+            Some("storage") => 1,
             _ => 0,
         };
         assert_eq!(recorded_helpers.len(), expected_helpers);
@@ -3211,6 +3444,7 @@ pub(super) mod tests {
         let (mut module, mut proof, mut goal) = match kind {
             Some("flow") => ("FlowPrinting", FLOW_PROOF.to_owned(), GOAL),
             Some("finite") => ("FinitePrinting", FINITE_PROOF.to_owned(), GOAL),
+            Some("storage") => ("StorageGraph", STORAGE_PROOF.to_owned(), GOAL),
             _ => ("Authority", PROOF.to_owned(), GOAL),
         };
         if fixture.field("require_source_program").unwrap() == &Json::Bool(true) {

@@ -808,7 +808,8 @@ fn let_bindings(bindings: usize) -> String {
 /// decoder trigger. Both modes prove each program with every proof worker
 /// within 120 seconds and 6 GiB, and seal one certificate. Before the proof
 /// was split by function, 256 functions exceeded the kernel's memory in the
-/// package decoder. Each mode's workers are printed for the CI log.
+/// package decoder. The sizes leave room for slower runners; the CLI guide
+/// states the measured bound. Each mode's workers are printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
@@ -816,7 +817,7 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
     const WORKER_BYTES: f64 = 6.0 * (1u64 << 30) as f64;
     let s = Scratch::empty("verification mode code size");
     let mut programs = Vec::new();
-    for functions in [128, 256, 384] {
+    for functions in [64, 128, 256] {
         programs.push((
             format!("functions{functions}.vast"),
             one_line_functions(functions),

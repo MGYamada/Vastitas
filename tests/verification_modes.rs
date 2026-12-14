@@ -879,8 +879,9 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
 /// proof jobs of CI run it on Linux and macOS (#1039). Ten of the 16 standard
 /// library modules that the package reads contain a decoder trigger, so the
 /// kernel scans their texts (#282). The package's entry has a trigger too,
-/// and its comments fill the scan budget exactly (#1038); a byte more is
-/// rejected before any proof. Both modes must seal the same certificate, and
+/// and its comments fill the scan budget exactly (#1038); both modes reject
+/// a byte more before any proof (#1062). Both modes must seal the same
+/// certificate, and
 /// the CLI rejects the program when any proof worker exceeds its 120-second
 /// limit. Each mode's workers are printed for the CI log.
 #[test]
@@ -897,22 +898,20 @@ fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
         &scan_text(program, SCANNED_BYTES - library + 1),
         manifest,
     );
-    let output = s
-        .cli()
-        .args([
-            "check",
-            "--manifest-path",
-            "app/Vastitas.toml",
-            "--mode=fast",
-        ])
-        .args(TARGET)
-        .output()
-        .unwrap();
-    let stderr = expect_code(&output, "E_VERIFY");
-    assert!(
-        stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
-        "{stderr}"
-    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
+            "{mode}: {stderr}"
+        );
+        assert!(output.stdout.is_empty(), "{mode}: unexpected proof receipt");
+    }
     s.write_package(
         "app",
         &scan_text(program, SCANNED_BYTES - library),

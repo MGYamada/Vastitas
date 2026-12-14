@@ -421,7 +421,11 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     let s = Scratch::empty("verification mode storage");
     let root = common::root();
     let packing = root.join("examples/packages/numerical/tensor-packing/src");
-    s.copy_sources(&root.join("examples/packages/storage/payloads"), "payloads", &[]);
+    s.copy_sources(
+        &root.join("examples/packages/storage/payloads"),
+        "payloads",
+        &[],
+    );
     s.write_package(
         "branch",
         include_str!("../llvm/fixtures/StorageBranch.vast"),

@@ -503,10 +503,39 @@ private def observedModule (j : Json) :
   let functions ← (← array j "functions").mapM observedFunction
   return (j.setObjVal! "functions" (toJson (functions.map (·.1))), functions.filterMap (·.2))
 
-def module (j : Json) : Except String Module := do
+/-- The rows of a module's pure functions as the pure decoder reads them,
+without their observations. -/
+def functionRows (j : Json) : Except String (List Json) := do
+  let (j, _) ← observedModule j
+  array (← without j "resource_functions") "functions"
+
+/-- A module whose pure function rows `functions` decodes. -/
+def moduleWith (functions : List Json → Except String (List Indexed.FunctionSource.Function))
+    (j : Json) : Except String Module := do
   let (j, observations) ← observedModule j
-  let pureModule ← Indexed.Wire.module (← without j "resource_functions")
+  let pureModule ← Indexed.Wire.moduleWith functions (← without j "resource_functions")
   return ⟨pureModule, ← (← optionalArray j "resource_functions").mapM function, observations⟩
+
+def module (j : Json) : Except String Module :=
+  moduleWith (·.mapM Indexed.Wire.function) j
+
+/-- Two decoders that agree on the module's pure function rows decode the
+module alike (#1061). -/
+theorem moduleWith_congr {F G : List Json → Except String (List Indexed.FunctionSource.Function)}
+    {j : Json} (agree : ∀ rows, functionRows j = .ok rows → F rows = G rows) :
+    moduleWith F j = moduleWith G j := by
+  unfold moduleWith
+  unfold functionRows at agree
+  cases observed : observedModule j with
+  | error e => simp [bind, Except.bind]
+  | ok pair =>
+    obtain ⟨j', observations⟩ := pair
+    cases stripped : without j' "resource_functions" with
+    | error e => simp [stripped, bind, Except.bind]
+    | ok j'' =>
+      have same := Indexed.Wire.moduleWith_congr (F := F) (G := G) (j := j'')
+        fun rows found => agree rows (by simp [observed, stripped, found, bind, Except.bind])
+      simp [stripped, same, bind, Except.bind]
 
 def package (j : Json) : Except String Package := do
   let modules ← (← array j "modules").mapM module

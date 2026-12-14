@@ -773,12 +773,116 @@ fn scanned_texts_prove_in_segments_up_to_the_scan_budget() {
     }
 }
 
+/// Flat programs of `functions` one-line functions, whose `main` returns 0.
+fn one_line_functions(functions: usize) -> String {
+    use std::fmt::Write as _;
+    let mut source = String::new();
+    for i in 0..functions {
+        writeln!(source, "fn f{i}(x: Int) -> Int {{ x + {i} }}").unwrap();
+    }
+    writeln!(
+        source,
+        "fn main() -> Int {{ f{}(1) - {functions} }}",
+        functions - 1
+    )
+    .unwrap();
+    source
+}
+
+/// A flat program of one function with `bindings` `let` bindings of one
+/// addition each, whose `main` returns 0.
+fn let_bindings(bindings: usize) -> String {
+    use std::fmt::Write as _;
+    let mut body = String::new();
+    let mut sum = 1;
+    for i in 0..bindings {
+        write!(body, "let a{} = a{i} + {}; ", i + 1, i % 10).unwrap();
+        sum += i % 10;
+    }
+    format!("fn f(a0: Int) -> Int {{ {body}a{bindings} }}\nfn main() -> Int {{ f(1) - {sum} }}\n")
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the Linux
+/// compiler proof job of CI runs it (#1061). The number of functions and the
+/// operator uses of one function grow separately, in flat programs without a
+/// decoder trigger. Both modes prove each program with every proof worker
+/// within 120 seconds and 6 GiB, and seal one certificate. Before the proof
+/// was split by function, 256 functions exceeded the kernel's memory in the
+/// package decoder. The sizes leave room for slower runners; the CLI guide
+/// states the measured bound. Each mode's workers are printed for the CI log.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
+    const WORKER_SECONDS: f64 = 120.0;
+    const WORKER_BYTES: f64 = 6.0 * (1u64 << 30) as f64;
+    let s = Scratch::empty("verification mode code size");
+    let mut programs = Vec::new();
+    for functions in [64, 128, 256] {
+        programs.push((
+            format!("functions{functions}.vast"),
+            one_line_functions(functions),
+            functions + 1,
+        ));
+    }
+    for bindings in [32, 64, 128] {
+        programs.push((
+            format!("bindings{bindings}.vast"),
+            let_bindings(bindings),
+            2,
+        ));
+    }
+    for (name, source, functions) in programs {
+        assert!(!source.contains("resource") && !source.contains("indexed"));
+        s.write(&name, &source);
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .args(["check", &name, mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert_eq!(receipt["integer_result"], "0");
+            assert_eq!(receipt["functions"], functions, "{name}");
+            assert_eq!(
+                receipt["official_kernel_checked"],
+                mode == "--mode=official"
+            );
+            print_workers(&format!("{name} {mode}"), seconds, &receipt);
+            for phase in receipt["phases"].as_array().unwrap() {
+                let label = format!("{name} {mode} {}", phase["phase"]);
+                assert!(
+                    phase["wall_seconds"].as_f64().unwrap() <= WORKER_SECONDS,
+                    "{label}"
+                );
+                assert!(
+                    phase["peak_rss_bytes"].as_f64().unwrap() <= WORKER_BYTES,
+                    "{label}"
+                );
+            }
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+            assert!(!fast[field].is_null(), "{name}: missing {field}");
+            assert_eq!(fast[field], official[field], "{name} {field}");
+        }
+    }
+}
+
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
 /// proof jobs of CI run it on Linux and macOS (#1039). Ten of the 16 standard
 /// library modules that the package reads contain a decoder trigger, so the
 /// kernel scans their texts (#282). The package's entry has a trigger too,
-/// and its comments fill the scan budget exactly (#1038); a byte more is
-/// rejected before any proof. Both modes must seal the same certificate, and
+/// and its comments fill the scan budget exactly (#1038); both modes reject
+/// a byte more before any proof (#1062). Both modes must seal the same
+/// certificate, and
 /// the CLI rejects the program when any proof worker exceeds its 120-second
 /// limit. Each mode's workers are printed for the CI log.
 #[test]
@@ -795,22 +899,20 @@ fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
         &scan_text(program, SCANNED_BYTES - library + 1),
         manifest,
     );
-    let output = s
-        .cli()
-        .args([
-            "check",
-            "--manifest-path",
-            "app/Vastitas.toml",
-            "--mode=fast",
-        ])
-        .args(TARGET)
-        .output()
-        .unwrap();
-    let stderr = expect_code(&output, "E_VERIFY");
-    assert!(
-        stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
-        "{stderr}"
-    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
+            "{mode}: {stderr}"
+        );
+        assert!(output.stdout.is_empty(), "{mode}: unexpected proof receipt");
+    }
     s.write_package(
         "app",
         &scan_text(program, SCANNED_BYTES - library),

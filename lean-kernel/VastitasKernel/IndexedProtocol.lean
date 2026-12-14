@@ -8,8 +8,10 @@ namespace VastitasKernel.Indexed.Wire
 open Lean JsonDecode
 
 /-- A module of the package envelope, with its indexed declarations and its
-function, method and contribution bodies. -/
-def module (j : Json) : Except String DispatchSource.Module := do
+function, method and contribution bodies, where `functions` decodes the rows
+of the module's functions. -/
+def moduleWith (functions : List Json → Except String (List FunctionSource.Function))
+    (j : Json) : Except String DispatchSource.Module := do
   fields j ["path", "public", "span", "imports", "functions", "generics", "methods",
     "abstract_types", "subtypes", "abstract_methods", "grants", "contributions",
     "assembly", "delegations", "transfers", "indexed_declarations"]
@@ -21,9 +23,24 @@ def module (j : Json) : Except String DispatchSource.Module := do
   return {
     module := ← decodeModuleEnvelope metadata,
     declarations := ← (← optionalArray j "indexed_declarations").mapM declaration,
-    functions := ← (← array j "functions").mapM function,
+    functions := ← functions (← array j "functions"),
     methods := ← (← array j "methods").mapM method,
     contributions := ← (← optionalArray j "contributions").mapM contribution }
+
+/-- A module of the package envelope, with each function row decoded by `function`. -/
+def module (j : Json) : Except String DispatchSource.Module :=
+  moduleWith (·.mapM function) j
+
+/-- Two function decoders that agree on a module's function rows decode the
+module alike. Certificates decode the rows of large modules in separate
+declarations and substitute the values (#1061). -/
+theorem moduleWith_congr {F G : List Json → Except String (List FunctionSource.Function)} {j : Json}
+    (agree : ∀ rows, array j "functions" = .ok rows → F rows = G rows) :
+    moduleWith F j = moduleWith G j := by
+  unfold moduleWith
+  cases found : array j "functions" with
+  | error e => simp [bind, Except.bind]
+  | ok rows => simp [bind, Except.bind, agree rows found]
 
 /-- A setting of a `geometry_compat` export. The wire spells the slot of the
 operation `dim` as `dim` (#778); it is the setting's `dimension`. -/

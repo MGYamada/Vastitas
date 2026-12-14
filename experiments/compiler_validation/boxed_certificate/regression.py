@@ -378,33 +378,40 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     model = json.loads((producer / "capture.stdout").read_bytes())
     sources = verify.read_sources(revision["input"], source, [source.name])
 
-    def reject_obligation(label, data, inputs, diagnostic, *, authority_fails=False):
+    def reject_obligation(label, data, inputs, diagnostic, failing):
+        """Compile the authority modules in order; the module `failing`, or the
+        module whose text contains it, must be the first to fail."""
         altered = work / label
         altered.mkdir()
-        [(name, declaration)] = verify.authority_modules(revision, model, args.target_triple, args.data_layout, data, inputs)
-        require(name == "Authority", "single-file mutation must use one authority module")
+        modules = list(verify.authority_modules(revision, model, args.target_triple, args.data_layout, data, inputs))
+        require([name for name, _ in modules][-1] == "Authority" and
+                all(name == "Authority" or name.startswith("LLVMLines") for name, _ in modules),
+                "single-file mutation must use line and authority modules")
         for path in producer.glob("Source*.olean"):
             os.link(path, altered / path.name)
-        (altered / "Authority.lean").write_text(declaration)
-        (altered / "Certificate.lean").write_text(verify.certificate())
         env = verify.environment(altered, prefix)
-        result = run_proof_worker([*lean, "-o", "Authority.olean", "Authority.lean"], cwd=altered,
-                                  env=env, timeout=args.timeout, capture_output=True, text=True)
-        if not authority_fails:
-            result.check_returncode()
-            result = run_proof_worker([*lean, "-DwarningAsError=true", "Certificate.lean"], cwd=altered,
+        for name, text in [*modules, ("Certificate", verify.certificate())]:
+            (altered / f"{name}.lean").write_text(text)
+            warnings = ["-DwarningAsError=true"] if name == "Certificate" else []
+            result = run_proof_worker([*lean, *warnings, "-o", f"{name}.olean", f"{name}.lean"], cwd=altered,
                                       env=env, timeout=args.timeout, capture_output=True, text=True)
-        require(result.returncode != 0 and diagnostic in result.stdout, f"{label} must fail its proof")
-        print(f"{label} rejected by Lean", flush=True)
+            if name == failing or failing in text:
+                break
+            result.check_returncode()
+        require(result.returncode != 0 and diagnostic in result.stdout, f"{label} must fail its proof in {name}")
+        print(f"{label} rejected by Lean in {name}", flush=True)
 
-    reject_obligation("one-changed-LLVM-byte", changed, sources, "printedLines")
+    # The kernel compares the printed lines of each chunk of functions (#1061).
+    changed_call = old.replace(b"%v1", b"%v0")
+    require(changed.count(changed_call) == 1, "expected one changed boxed addition")
+    reject_obligation("one-changed-LLVM-byte", changed, sources, "printedChunk", changed_call.decode())
     [(path, offset, source_text)] = sources.files
     reject_obligation("substituted-physical-source", preview,
-                      sources._replace(files=[(path, offset, source_text + " ")]), "PhysicalSources.layout", authority_fails=True)
+                      sources._replace(files=[(path, offset, source_text + " ")]), "PhysicalSources.layout", "Authority")
     owner, name, version, dependencies = sources.graph.packages[0]
     changed_graph = sources.graph._replace(packages=[(owner, name, version + "1", dependencies)])
     reject_obligation("substituted-package-version", preview, sources._replace(graph=changed_graph),
-                      "CertificatePackages.read", authority_fails=True)
+                      "CertificatePackages.read", "Authority")
     # Appending a source comment preserves every LLVM byte while changing the revision.
     with source.open("ab") as out:
         out.write(b"\n// different source revision\n")
@@ -1226,7 +1233,8 @@ def check_observed_rows(directory, args):
                                   timeout=args.timeout, capture_output=True, text=True)
         require(result.returncode == 0, f"{name}: {result.stdout[:1200]}{result.stderr[:400]}")
     funcs[-1]["observations"][-1]["label"] = 42
-    changed = next(body for name, body in verify.declaration_modules(wire) if name == "SourcePackage0")
+    # The function rows are decoded in chunk modules; the last holds `main` (#1061).
+    changed = [body for name, body in verify.declaration_modules(wire) if name.startswith("SourceChunk0_")][-1]
     reject_lean_control(directory, args, "ChangedObservation.lean", changed,
                         "malformed annotation on the final function", "the decoder rejects its input")
 

@@ -354,6 +354,41 @@ theorem map_row {α β : Type} {readRow : α → Except String β} {row : α} {r
     (row :: rows).mapM readRow = .ok (value :: values) := by
   simp [List.mapM_cons, first, rest, bind, Except.bind, pure, Except.pure]
 
+/-- Rows decoded in two separate declarations decode their concatenation (#1061). -/
+theorem append_rows {α β : Type} {readRow : α → Except String β} {xs ys : List α}
+    {firstValues restValues : List β} (first : xs.mapM readRow = .ok firstValues)
+    (rest : ys.mapM readRow = .ok restValues) :
+    (xs ++ ys).mapM readRow = .ok (firstValues ++ restValues) := by
+  induction xs generalizing firstValues with
+  | nil => cases first; simpa using rest
+  | cons x xs ih =>
+    rw [List.mapM_cons] at first
+    cases hx : readRow x <;> simp [hx, bind, Except.bind] at first
+    cases hxs : xs.mapM readRow <;> simp [hxs, pure, Except.pure] at first
+    cases first
+    simp [List.mapM_cons, hx, ih hxs, bind, Except.bind, pure, Except.pure]
+
+/-- A module whose pure function rows decode to `values` in other declarations:
+the rest of the module decodes with those values (#1061). -/
+theorem module_of_rows {j : Lean.Json} {rows : List Lean.Json}
+    {values : List Indexed.FunctionSource.Function} {m : Module}
+    (found : Wire.functionRows j = .ok rows) (decoded : rows.mapM Indexed.Wire.function = .ok values)
+    (rest : Wire.moduleWith (fun _ => .ok values) j = .ok m) : Wire.module j = .ok m := by
+  unfold Wire.module
+  rw [Wire.moduleWith_congr (G := fun _ => .ok values) fun other h => by
+    rw [found] at h
+    cases h
+    exact decoded]
+  exact rest
+
+/-- A package whose module rows decode in other declarations (#1061). -/
+theorem package_of_modules {j : Lean.Json} {rows : List Lean.Json} {modules : List Module}
+    {metadata : Indexed.Wire.PackageMetadata}
+    (found : JsonDecode.array j "modules" = .ok rows) (decoded : rows.mapM Wire.module = .ok modules)
+    (header : Indexed.Wire.packageMetadata j = .ok metadata) :
+    Wire.package j = .ok ⟨metadata.id, metadata.dependencies, modules, metadata.geometryCompat⟩ := by
+  simp [Wire.package, found, decoded, header, bind, Except.bind, pure, Except.pure]
+
 /-- Every decoded package occurs in the same position in the program as in the wire. -/
 theorem fields_of_packages {j : Lean.Json} {file root : String} {legacy : Bool}
     {rows : List Lean.Json} {packages : List Package}

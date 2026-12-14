@@ -273,6 +273,18 @@ Rules:
   function, is an error (`E_VERIFY`) before any proof module is checked
   ([#1062](https://github.com/MGYamada/Vastitas/issues/1062)). The text of a
   manifest may contain either word without a scan.
+- The proof checks a program in pieces of bounded size, function by
+  function ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
+  One function is one piece, and the checker of each mode replays the whole
+  proof in one process. So the code that fits the limits below has a size,
+  which is measured, not proved. On a 16 GiB Apple-silicon Mac, both modes
+  proved 650 one-line functions, 25 KB of code. They also proved one function
+  of 128 `let` bindings of one addition each. Eleven functions of 48 such
+  bindings, 10 KB of code, took `leanchecker` 86 seconds. Twice as many
+  exceed the 120 seconds of `leanchecker`, and one function of 192 bindings
+  exceeds a limit in either mode
+  ([#1068](https://github.com/MGYamada/Vastitas/issues/1068),
+  [#1069](https://github.com/MGYamada/Vastitas/issues/1069)).
 - A failure in either mode is an error (`E_VERIFY`). The command never retries
   in the other mode.
 - The proof axioms must be among `propext`, `Classical.choice` and

@@ -50,14 +50,30 @@ private def body (f : Function) (id : Nat) : List String := Id.run do
   return [signature] ++ constants ++ [s!"define internal ptr {fnName id}({params}) " ++ "{","entry:"] ++
     calls ++ keep ++ drops.map (rcCall "release") ++ ["  ret " ++ arg f.result,"}"]
 
-def Code.bodyLines (c : Code) : List String :=
+/-- The runtime declarations and the distinct primitive declarations. -/
+def Code.preludeLines (c : Code) : List String :=
   let calls := (c.functions.toList.flatMap fun f => f.ops.filterMap declaration).eraseDups
   let declarations := ["declare void @vastitas_initialize_v1()", "declare i32 @vastitas_exit_status_v1(ptr)",
     "declare void @vastitas_retain_v1(ptr)", "declare void @vastitas_release_v1(ptr)"]
-  let main := ["define i32 @main() {","entry:","  call void @vastitas_initialize_v1()",
+  declarations ++ calls
+
+/-- The lines of the functions `fs`, numbered from `start`. -/
+def functionsLines (fs : List Function) (start : Nat) : List String :=
+  (fs.zipIdx start).flatMap fun (f,i) => body f i
+
+def Code.mainLines (c : Code) : List String :=
+  ["define i32 @main() {","entry:","  call void @vastitas_initialize_v1()",
     "  %result = call ptr " ++ fnName c.entry ++ "()", "  %status = call i32 @vastitas_exit_status_v1(ptr %result)",
     "  ret i32 %status","}"]
-  declarations ++ calls ++ (c.functions.toList.zipIdx.flatMap fun (f,i) => body f i) ++ main
+
+def Code.bodyLines (c : Code) : List String :=
+  c.preludeLines ++ functionsLines c.functions.toList 0 ++ c.mainLines
+
+/-- The lines of consecutive functions split at any function, so that a
+certificate checks them in separate declarations (#1061). -/
+theorem functionsLines_append (xs ys : List Function) (start : Nat) :
+    functionsLines (xs ++ ys) start = functionsLines xs start ++ functionsLines ys (start + xs.length) := by
+  simp [functionsLines, List.zipIdx_append, List.flatMap_append]
 
 def Code.print (c : Code) : List UInt8 :=
   c.header.print ++ ("\n" ++ String.intercalate "\n" c.bodyLines ++ "\n").toUTF8.data.toList

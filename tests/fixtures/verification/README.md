@@ -32,6 +32,7 @@ python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout 
 python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-width.json
 python3 $D --manifest-path <dir>/Vastitas.toml --target-triple $T --data-layout "$L" --output $O/package-rows.json
 python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-declarations.json
+python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/chunked-program.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
 for name in source-package source-dependency source-width; do
   python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
@@ -49,7 +50,10 @@ after a long ASCII comment, with one library. `package-dependency` and
 come from `dependency_files` and `write_package_width` in `regression.py`. `package-rows` has nine
 functions, a BOM and CRLF manifest and a long entry. `observed-declarations`
 uses `show!`, which is outside the boxed fragment, so it records only the
-declaration modules.
+declaration modules. `chunked-program` has 60 one-line functions and `main`
+(#1061). Their function rows fill two `SourceChunk` modules of at most
+`FUNCTION_CHUNK_BYTES`, and their printed LLVM lines fill two `LLVMLines`
+modules of at most `LINE_CHUNK_BYTES`.
 
 The source-program fixtures cover these cases:
 

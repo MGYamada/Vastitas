@@ -1256,8 +1256,26 @@ example = "Replacing a returned NaN's bits in a stage witness is rejected even w
 example_not_executed = "The reference laws below concern numerical results and local flags. The stage witness checks for arithmetic rewrites remain pending."
 
 [property."compiler-ir.numeric-order".claim.reference]
-status = "planned"
-issue = 758
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.BinaryFloat.roundRNE_nearest",
+  "VastitasOracle.BinaryFloat.roundRNE_tie_even",
+  "VastitasOracle.BinaryFloat.roundRNE_infinite_iff",
+  "VastitasOracle.BinaryFloat.roundRNE_inexact_iff",
+  "VastitasOracle.BinaryFloat.roundRNE_exact",
+  "VastitasOracle.BinaryFloat.add_finite",
+  "VastitasOracle.BinaryFloat.sub_finite",
+  "VastitasOracle.BinaryFloat.mul_finite",
+  "VastitasOracle.BinaryFloat.ieeeDiv_finite",
+  "VastitasOracle.BinaryFloat.realDiv_zero",
+  "VastitasOracle.BinaryFloat.realDiv_nonzero",
+  "VastitasOracle.BinaryFloat.denote_negate",
+  "VastitasOracle.BinaryFloat.eqIEEE_finite",
+  "VastitasOracle.BinaryFloat.ltIEEE_finite",
+  "VastitasOracle.BinaryFloat.Weight.scalar_exact",
+]
+premises = ["The binary32 or binary64 reference profile uses ties-to-even and gradual underflow. The arithmetic and comparison laws concern finite operands, and IEEE division also a divisor that is not a signed zero. Values are compared through the partial rational decoder, which gives no value to infinities and NaNs."]
+note = "Rounding returns a finite value nearest to its rational argument among all finite values of the format. On a tie with another finite value its encoding is even. It returns an infinity exactly when the magnitude of the argument reaches (4 × 2^p − 1) × 2^(bias − p − 1), with p fraction bits: 2^128 − 2^103 for binary32 and 2^1024 − 2^970 for binary64. Inexact is raised exactly when the result does not denote the argument, and a value of the format rounds to itself with no flag. Addition, subtraction, multiplication and IEEE division of finite operands round the exact rational result, so each is correctly rounded. An exact zero sum is negative only for two negative addends. Totalized division takes the product at a signed-zero divisor and IEEE division otherwise. Negation negates the decoded value. On finite operands IEEE equality and strict order are equality and order of the decoded values. Every admitted diagonal weight denotes its integer exactly. The dot update, diagonal scale, adjoint and complex quotient graph compose these primitives in a fixed order, and the reference-boundaries claim gives their zero and signed-zero cases. The underflow and divide-by-zero flags have no theorem beyond their definitions. Lean checks literal spellings against the same decoder under compiler-ir.edition@resource-cell-source. The native comparisons of scripts/check_float_kernels.py and scripts/check_dot_kernel.py are Tested evidence, reported separately."
 
 [property."compiler-ir.numeric-order".claim.one-step]
 status = "proved-oracle"

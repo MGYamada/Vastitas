@@ -923,6 +923,8 @@ fn let_bindings(bindings: usize) -> String {
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
     const WORKER_SECONDS: f64 = 120.0;
+    // The Official replay has its own limit (#1073).
+    const OFFICIAL_REPLAY_SECONDS: f64 = 240.0;
     const WORKER_BYTES: f64 = 6.0 * (1u64 << 30) as f64;
     let s = Scratch::empty("verification mode code size");
     let mut programs = Vec::new();
@@ -965,10 +967,12 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
             print_workers(&format!("{name} {mode}"), seconds, &receipt);
             for phase in receipt["phases"].as_array().unwrap() {
                 let label = format!("{name} {mode} {}", phase["phase"]);
-                assert!(
-                    phase["wall_seconds"].as_f64().unwrap() <= WORKER_SECONDS,
-                    "{label}"
-                );
+                let limit = if phase["phase"] == "official_export" {
+                    OFFICIAL_REPLAY_SECONDS
+                } else {
+                    WORKER_SECONDS
+                };
+                assert!(phase["wall_seconds"].as_f64().unwrap() <= limit, "{label}");
                 assert!(
                     phase["peak_rss_bytes"].as_f64().unwrap() <= WORKER_BYTES,
                     "{label}"

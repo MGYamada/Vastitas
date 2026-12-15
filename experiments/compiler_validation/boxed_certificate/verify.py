@@ -21,6 +21,10 @@ HERE = Path(__file__).resolve().parent
 # The public driver runs the same capture script (src/verification), which
 # also traces package manifests.
 CAPTURE = HERE.parents[2] / "src/verification/Capture.lean"
+# Wall seconds of the Official replay, as OFFICIAL_TIMEOUT in
+# src/verification/mod.rs: leanchecker replays the whole export, and on Linux
+# CI it took more than 120 seconds for the closure Monad (#1073).
+OFFICIAL_TIMEOUT = 240
 sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
 from fast_check import official, require
@@ -1411,8 +1415,8 @@ def verify(args, work, report):
     env = environment(work, prefix)
     reduction = official.load_reduction()
 
-    def phase(name, command, output=None, *, run_from=None):
-        result = reduction.measure(list(map(str, command)), work, env, name, args.timeout,
+    def phase(name, command, output=None, *, run_from=None, timeout=None):
+        result = reduction.measure(list(map(str, command)), work, env, name, timeout or args.timeout,
                                    stdout=output, run_from=run_from)
         report["phases"].append(result)
         if result["status"] != "passed":
@@ -1550,7 +1554,8 @@ def verify(args, work, report):
     if args.mode == "official":
         # --from-export replays the constMap in an empty official kernel
         # environment and checks the reconstructed quotient primitives.
-        out = phase("official_export", [prefix / "bin/leanchecker", "--from-export", sealed])
+        out = phase("official_export", [prefix / "bin/leanchecker", "--from-export", sealed],
+                    timeout=getattr(args, "official_timeout", OFFICIAL_TIMEOUT))
         require(out == "Lean default kernel accepts the solution\n" and not (work / "official_export.stderr").read_bytes(),
                 "missing official replay of the complete export")
         report["official_replay"] = True
@@ -1586,13 +1591,15 @@ def main():
                    help="also prove that the public wire program decoder accepts the physical source files and package manifests")
     p.add_argument("--save-candidate", type=Path)
     p.add_argument("--timeout", type=int, default=120, help="wall seconds per worker")
+    p.add_argument("--official-timeout", type=int, default=OFFICIAL_TIMEOUT,
+                   help="wall seconds of the Official replay")
     p.add_argument("--modules-per-worker", type=int, default=1,
                    help=f"elaborate consecutive generated modules together, as the public driver does with {MODULES_PER_WORKER}")
     add_memory_argument(p)
     args = p.parse_args()
     if args.manifest_path and args.lib:
         p.error("--lib requires a flat source")
-    if args.timeout <= 0:
+    if args.timeout <= 0 or args.official_timeout <= 0:
         p.error("positive timeout required")
     if args.modules_per_worker <= 0:
         p.error("positive --modules-per-worker required")

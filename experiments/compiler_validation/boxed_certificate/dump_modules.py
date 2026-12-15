@@ -82,7 +82,8 @@ def dump(args, work):
                                           bool(args.manifest_path), request)
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
              "storage-program": "storage", "storage-gemm-program": "storage", "entry-status": "entry",
-             "assembled-bool": "dispatch"}[llvm["kind"]]
+             "assembled-bool": "dispatch", "boxed-exact-library": "library", "static-call": "forward",
+             "unary-lookup": "lookup", "binary-lookup": "binary"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, scan_traces, trace_arguments, _ = verify.source_traces(
         work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program,
@@ -115,6 +116,10 @@ def dump(args, work):
         module, proof = "EntryPrinting", verify.ENTRY_PROOF
     elif graph == "dispatch":
         module, proof = "DispatchPrinting", verify.ENTRY_PROOF
+    elif graph == "library":
+        module, proof = "LibraryPrinting", verify.LIBRARY_PROOF
+    elif graph in verify.TABLE_PRINTERS:
+        module, proof = verify.TABLE_PRINTERS[graph][0], verify.TABLE_PROOF
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest

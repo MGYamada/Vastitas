@@ -194,6 +194,21 @@ ENTRY_PROOF = """by
 # bytes, mostly its sibling methods. Larger modules are outside the certified
 # fragment.
 DISPATCH_MODULE_BYTES = 8192
+# The proof of a boxed exact library without `main`: the kernel compares the
+# printed body lines of the module in one helper module. A library has no
+# integer result.
+LIBRARY_PROOF = """by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl,
+    VastitasOracle.LibraryCertificate.printedLines code headerBytes lines rfl linesChecked⟩"""
+# The proof of a table lookup library without `main`, unary, binary or behind
+# a forwarding call: the kernel prints the module in one helper module.
+TABLE_PROOF = """by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, printed⟩"""
+# The kernel prints a boxed exact library or a lookup table in time and
+# memory that grow with its bytes: on a 16 GiB Apple-silicon Mac, the lines of
+# a 15 KB library took 3.2 GB. Larger modules are outside the certified
+# fragment (#1077).
+LIBRARY_MODULE_BYTES = 16384
 STORAGE_PROOF = """by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, graphChecked, statusChecked,
     VastitasOracle.StorageCertificate.printedLines code headerBytes lines rfl linesChecked⟩"""
@@ -283,6 +298,55 @@ def dispatch_body(body):
         return "DispatchBool.Body.argument"
     require(type(body) is bool, "invalid dispatch method body")
     return f"(DispatchBool.Body.constant {str(body).lower()})"
+
+
+def library_step(step):
+    """One step of a straight-line boxed exact library."""
+    term = flow_op(step)
+    require(term.startswith(".exact "), "unsupported library step")
+    return term.removeprefix(".exact ")
+
+
+def library_fields(model):
+    """The fields of a captured boxed exact library after its header."""
+    def kind(name):
+        require(type(name) is str and name in KINDS, "unsupported value kind")
+        return KINDS[name]
+    require(type(model.get("params")) is list and type(model.get("steps")) is list, "expected a JSON array")
+    params = ", ".join(kind(name) for name in model["params"])
+    steps = ", ".join(library_step(step) for step in model["steps"])
+    return f"[{params}], {kind(model['result'])}, [{steps}], {natural(model['slot'])}"
+
+
+def output_tags(model):
+    """The output tags of a captured table."""
+    require(type(model.get("outputs")) is list, "expected a JSON array")
+    outputs = model["outputs"]
+    require(all(type(tag) is int and 0 <= tag < 4096 for tag in outputs), "invalid output tag")
+    return outputs
+
+
+def table_fields(model):
+    """The fields of a captured unary table, from its header, with the
+    kernel's proof that it has at most 4096 rows."""
+    outputs = output_tags(model)
+    require(len(outputs) <= 4096, "a table has at most 4096 rows")
+    return f"header, [{', '.join(map(str, outputs))}], by decide"
+
+
+def binary_fields(model):
+    """The fields of a captured binary table, from its header, with the
+    kernel's proofs that it is rectangular and has at most 4096 entries."""
+    height, width = model.get("height"), model.get("width")
+    for side in ("height", "width"):
+        value = model.get(side)
+        require(type(value) is int and 0 <= value <= 4096, f"invalid table {side}")
+    outputs = output_tags(model)
+    require(len(outputs) == height * width and len(outputs) <= 4096,
+            "a binary table has height times width entries, at most 4096")
+    require(type(model.get("swapped")) is bool, "invalid table orientation")
+    swapped = "true" if model["swapped"] else "false"
+    return f"header, {height}, {width}, [{', '.join(map(str, outputs))}], by decide, by decide, {swapped}"
 
 
 def dispatch_fields(model):
@@ -1079,6 +1143,16 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
     dispatch = model.get("kind") == "dispatch"
     require(not dispatch or len(data) <= DISPATCH_MODULE_BYTES,
             f"the dispatch LLVM module exceeds {DISPATCH_MODULE_BYTES} bytes")
+    library = model.get("kind") == "library"
+    forward = model.get("kind") == "forward"
+    lookup = model.get("kind") == "lookup"
+    binary = model.get("kind") == "binary"
+    # A library without `main` has no integer result.
+    no_main = library or forward or lookup or binary
+    require(not no_main or len(data) <= LIBRARY_MODULE_BYTES,
+            f"the library LLVM module exceeds {LIBRARY_MODULE_BYTES} bytes")
+    # These kinds state their module in fields of their own.
+    own_module = entry_status or dispatch or no_main
     # Keep LLVM lines as literal strings for direct comparison in the export
     # checker. Source text still uses shared bindings and balanced appends.
     lines = ", ".join(map(official.lean_string, body[1:-1]))
@@ -1106,12 +1180,14 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
         physical.append(f"⟨{label}, {natural(offset)}, {quote(text)}⟩")
     namespace = ("FlowCertificate" if flow else "FiniteCertificate" if finite else
                  "StorageCertificate" if storage else "EntryCertificate" if entry_status else
-                 "DispatchCertificate" if dispatch else "BoxedCertificate")
+                 "DispatchCertificate" if dispatch else "LibraryCertificate" if library else
+                 "ForwardCertificate" if forward else "LookupCertificate" if lookup else
+                 "BinaryCertificate" if binary else "BoxedCertificate")
     code_type = "ExactFlow" if flow else "ExactProgram"
     functions = []
-    # An exit-status entry or a Bool dispatch states its module in fields of
-    # its own; its function names only count the printed definitions.
-    for f in [] if entry_status or dispatch else model["functions"]:
+    # An exit-status entry, a Bool dispatch or a library states its module in
+    # fields of its own; its function names only count the printed definitions.
+    for f in [] if own_module else model["functions"]:
         if finite:
             functions.append(finite_function(f))
             continue
@@ -1150,7 +1226,11 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
                   "VastitasOracle.FiniteCertificate.Subject" if finite else
                   "VastitasOracle.StorageCertificate.Subject" if storage else
                   "VastitasOracle.EntryCertificate.Subject" if entry_status else
-                  "VastitasOracle.DispatchCertificate.Subject" if dispatch else "VastitasOracle.BoxedCertificate")
+                  "VastitasOracle.DispatchCertificate.Subject" if dispatch else
+                  "VastitasOracle.LibraryCertificate.Subject" if library else
+                  "VastitasOracle.ForwardCertificate.Subject" if forward else
+                  "VastitasOracle.LookupCertificate.Subject" if lookup else
+                  "VastitasOracle.BinaryCertificate.Subject" if binary else "VastitasOracle.BoxedCertificate")
 
     def module_source(dependency, body, *extra_imports):
         imports = "\n".join(f"import {name}" for name in (dependency, *extra_imports))
@@ -1223,7 +1303,7 @@ end VastitasProof
             chained = nested([f"printedChunk{c}" for c in range(len(chunks))],
                              lambda a, b: f"(VastitasOracle.StorageCertificate.lines_append {a} kernel_rfl% {b})")
             storage_parts = (all_ops, literal(prelude), literal(closing), chunk_lines, chained)
-    if not flow and not finite and not storage and not entry_status and not dispatch:
+    if not flow and not finite and not storage and not own_module:
         # Each module checks the printed lines of consecutive functions.
         prelude, sections, closing = function_sections(body[1:-1], len(functions))
         chunks = line_chunks(sections)
@@ -1257,7 +1337,21 @@ end VastitasProof
         graph_evidence = ("by\n  rw [VastitasOracle.CertificatePackages.graph_of_header sameHeader Source.fields]\n"
                           "  unfold VastitasOracle.CertificatePackages.ofProgram Source.raw packages\n"
                           f"  simp only [List.map_cons, List.map_nil, {equal_owners}] <;> with_unfolding_all rfl")
-    if entry_status:
+    if library:
+        # The kernel compares the printed body lines with these lines.
+        code = (f"def code : VastitasKernel.LLVM.ExactLibrary.Code := ⟨header, {library_fields(model)}⟩\n"
+                f"def headerBytes : List UInt8 := {header_bytes}\n"
+                f"def lines : List String := [{lines}]")
+        printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
+    elif forward or lookup or binary:
+        # The kernel compares the printed module with these octets directly.
+        module, fields = (("ForwardCall.Module", f"⟨{table_fields(model)}⟩") if forward
+                          else ("TableSwitch.Module", table_fields(model)) if lookup
+                          else ("BinaryTable.Module", binary_fields(model)))
+        code = (f"def code : VastitasKernel.LLVM.{module} := ⟨{fields}⟩\n"
+                f"def bytes : List UInt8 := {list(data)}")
+        printed = "bytes"
+    elif entry_status:
         # The kernel compares the printed module with these octets directly.
         code = (f"def code : ExitMain.Module := ⟨header, {status_byte(model['status'])}⟩\n"
                 f"def bytes : List UInt8 := {list(data)}")
@@ -1311,6 +1405,12 @@ end VastitasProof
                 f"    (body := {chunk_lines}) (closing := linesMain) rfl kernel_rfl%\n"
                 f"    {chained} kernel_rfl%")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
+    # A library has no integer result, and its subject has no value field.
+    if no_main:
+        require(model["value"] is None, "a library has no integer result")
+        value = ""
+    else:
+        value = f", {integer(model['value'])}"
     parts.append(f"""{rows}
 def wire : Json := {wire}
 def revision : Json := Json.mkObj [{rev}]
@@ -1320,7 +1420,7 @@ def header : TargetHeader := ⟨⟨{triple_term}.toUTF8.data.toList, by decide�
   ⟨{layout_term}.toUTF8.data.toList, by decide⟩⟩
 {code}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  {printed}, {integer(model['value'])}⟩
+  {printed}{value}⟩
 {file_evidence}
 {header_theorem}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by
@@ -1430,12 +1530,44 @@ end VastitasProof
 """)]
 
 
+# The helper module and kernel printer of each table lookup library.
+TABLE_PRINTERS = {"forward": ("ForwardPrinting", "ForwardCall"), "lookup": ("LookupPrinting", "TableSwitch"),
+                  "binary": ("BinaryPrinting", "BinaryTable")}
+
+
+def library_helper_modules(model):
+    """The (phase, module, text) of the helper module of a library without `main`."""
+    # After Authority, the kernel compares the body lines of a boxed exact
+    # library or prints a table module.
+    kind = model.get("kind")
+    require(kind in TABLE_PRINTERS or kind == "library", "expected a library without main")
+    if kind == "library":
+        module, theorem = ("LibraryPrinting", "theorem linesChecked : "
+                           "VastitasOracle.LibraryCertificate.libraryLines code = lines := by decide +kernel")
+    else:
+        module, printer = TABLE_PRINTERS[kind]
+        theorem = f"theorem printed : VastitasKernel.LLVM.{printer}.print code = subject.bytes := by decide +kernel"
+    return [("printing", module, f"""import Authority
+set_option autoImplicit false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof
+{theorem}
+end VastitasProof
+""")]
+
+
+# The model kinds of libraries without `main`.
+NO_MAIN = ("library", "forward", "lookup", "binary")
+
+
 def helper_modules(model):
-    """The helper modules of a flow, finite, storage, entry or dispatch model, or none."""
+    """The helper modules of a flow, finite, storage, entry, dispatch or library model, or none."""
     kind = model.get("kind")
     return (flow_helper_modules(model) if kind == "flow" else finite_helper_modules(model) if kind == "finite"
             else storage_helper_modules() if kind == "storage"
-            else entry_helper_modules(model) if kind in ("entry", "dispatch") else [])
+            else entry_helper_modules(model) if kind in ("entry", "dispatch")
+            else library_helper_modules(model) if kind in NO_MAIN else [])
 
 
 def snapshot(candidate, authority_path, destination):
@@ -1536,7 +1668,8 @@ def verify(args, work, report):
                                           bool(args.manifest_path), request)
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
              "storage-program": "storage", "storage-gemm-program": "storage", "entry-status": "entry",
-             "assembled-bool": "dispatch"}
+             "assembled-bool": "dispatch", "boxed-exact-library": "library", "static-call": "forward",
+             "unary-lookup": "lookup", "binary-lookup": "binary"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"
             and llvm["official_kernel_checked"] is False and llvm["native_generated"] is False,
@@ -1546,13 +1679,18 @@ def verify(args, work, report):
         report.update(endpoint="finite execution model and complete LLVM bytes", runtime_abi="hosted i32 exit status")
     if graph in ("entry", "dispatch"):
         report.update(endpoint="exit-status entry model and complete LLVM bytes", runtime_abi="hosted i32 exit status")
+    if graph in TABLE_PRINTERS:
+        report.update(endpoint=f"{'binary' if graph == 'binary' else 'unary'} table lookup model and complete LLVM bytes",
+                      runtime_abi="i32 carrier tags with the 0xFFFFFFFF sentinel")
     data = llvm["ir"].encode("utf-8")
     (work / "preview.ll").write_bytes(data)
     if graph == "storage":
         report.update(endpoint="checked storage call schedule and complete LLVM bytes",
                       runtime_abi="hosted storage runtime calls and i32 exit status")
     namespace = {"flow": "FlowCertificate", "finite": "FiniteCertificate", "storage": "StorageCertificate",
-                 "entry": "EntryCertificate", "dispatch": "DispatchCertificate"}.get(graph, "BoxedCertificate")
+                 "entry": "EntryCertificate", "dispatch": "DispatchCertificate", "library": "LibraryCertificate",
+                 "forward": "ForwardCertificate", "lookup": "LookupCertificate",
+                 "binary": "BinaryCertificate"}.get(graph, "BoxedCertificate")
     traces, scan_traces, trace_arguments, trace_names = source_traces(
         work, sources.files, manifest_paths if check_program else set(), check_program, request)
     request_trace = work / "requests.jsonl" if request else None
@@ -1569,7 +1707,10 @@ def verify(args, work, report):
     for piece in json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":")).iterencode(revision):
         digest.update(piece.encode("utf-8"))
     report.update(bytes=len(data), llvm_sha256=official.digest(data), revision_sha256=digest.hexdigest(),
-                  functions=len(model["functions"]), integer_result=integer(model["value"]))
+                  functions=len(model["functions"]),
+                  # A library has no integer result.
+                  integer_result=None if graph in NO_MAIN and model["value"] is None
+                  else integer(model["value"]))
     def elaborate(name, module, text):
         (work / (module + ".lean")).write_text(text)
         phase(name, [*lean, "-DwarningAsError=true", "-o", module + ".olean", module + ".lean"])
@@ -1582,7 +1723,7 @@ def verify(args, work, report):
     proof = PROOF
     goal = GOAL
     required_roots = [root.replace("BoxedCertificate", namespace) for root in ROOTS]
-    if graph not in ("flow", "finite", "entry", "dispatch"):
+    if graph not in ("flow", "finite", "entry", "dispatch", *NO_MAIN):
         # The printed lines are checked in their own declarations (#1061).
         required_roots.append("VastitasProof.linesChecked")
     if graph == "flow":
@@ -1613,6 +1754,16 @@ def verify(args, work, report):
         # The entry and dispatch printers need no line lemma.
         required_roots.remove(f"VastitasOracle.{namespace}.printedLines")
         required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
+    if graph in NO_MAIN:
+        for name, helper, text in library_helper_modules(model):
+            batches.push(helper, text, name)
+        module = helper
+        proof = LIBRARY_PROOF if graph == "library" else TABLE_PROOF
+        # The boxed library checks its lines with its own line lemma; the
+        # table printers need none.
+        if graph != "library":
+            required_roots.remove(f"VastitasOracle.{namespace}.printedLines")
+        required_roots.append("VastitasProof.linesChecked" if graph == "library" else "VastitasProof.printed")
     if check_program:
         for name, body in source_program.program_modules(sources.files, module, traces, scan_traces,
                                                             request_trace, package_paths, source_texts):

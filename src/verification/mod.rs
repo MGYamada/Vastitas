@@ -82,13 +82,17 @@ const REASON_CHARS: usize = 1200;
 /// and proposes the cursor transitions of package manifests.
 const CAPTURE: &str = include_str!("Capture.lean");
 /// The oracle modules that the generated proofs import, with their imports.
-const ORACLE_MODULES: [&str; 8] = [
+const ORACLE_MODULES: [&str; 12] = [
     "VastitasOracle.BoxedCertificate",
     "VastitasOracle.FlowCertificate",
     "VastitasOracle.FiniteCertificate",
     "VastitasOracle.StorageCertificate",
     "VastitasOracle.EntryCertificate",
     "VastitasOracle.DispatchCertificate",
+    "VastitasOracle.LibraryCertificate",
+    "VastitasOracle.ForwardCertificate",
+    "VastitasOracle.LookupCertificate",
+    "VastitasOracle.BinaryCertificate",
     "VastitasOracle.CertificatePublicSource",
     "VastitasOracle.ManifestCursor",
 ];
@@ -463,6 +467,10 @@ fn verify(
         "storage-program" | "storage-gemm-program" => "storage",
         "entry-status" => "entry",
         "assembled-bool" => "dispatch",
+        "boxed-exact-library" => "library",
+        "static-call" => "forward",
+        "unary-lookup" => "lookup",
+        "binary-lookup" => "binary",
         _ => {
             return Err(Error::Rejected(format!(
                 "the program is outside the certified fragment (LLVM publication {kind})"
@@ -507,6 +515,27 @@ fn verify(
             "the program is outside the certified fragment: the kernel prints \
              storage LLVM modules of at most {} bytes, and this one has {}",
             generate::STORAGE_MODULE_BYTES,
+            data.len()
+        )));
+    }
+    if matches!(graph, "forward" | "lookup" | "binary") {
+        let endpoint = if graph == "binary" {
+            "binary table lookup model and complete LLVM bytes"
+        } else {
+            "unary table lookup model and complete LLVM bytes"
+        };
+        report.set("endpoint", endpoint)?;
+        report.set(
+            "runtime_abi",
+            "i32 carrier tags with the 0xFFFFFFFF sentinel",
+        )?;
+    }
+    let no_main = matches!(graph, "library" | "forward" | "lookup" | "binary");
+    if no_main && data.len() > generate::LIBRARY_MODULE_BYTES {
+        return Err(Error::Rejected(format!(
+            "the program is outside the certified fragment: the kernel prints \
+             library LLVM modules of at most {} bytes, and this one has {}",
+            generate::LIBRARY_MODULE_BYTES,
             data.len()
         )));
     }
@@ -678,10 +707,14 @@ fn verify(
         "functions",
         model.array_field("functions").map_err(rejected)?.len(),
     )?;
-    report.set(
-        "integer_result",
-        generate::integer(model.field("value").map_err(rejected)?).map_err(rejected)?,
-    )?;
+    // A library has no integer result.
+    match model.field("value").map_err(rejected)? {
+        Json::Null if no_main => report.set("integer_result", serde_json::Value::Null)?,
+        value => report.set(
+            "integer_result",
+            generate::integer(value).map_err(rejected)?,
+        )?,
+    }
 
     // The declaration and authority modules, then the flow helpers and the
     // source-program modules, elaborated in batches of consecutive modules.
@@ -708,14 +741,21 @@ fn verify(
         "storage" => "StorageCertificate",
         "entry" => "EntryCertificate",
         "dispatch" => "DispatchCertificate",
+        "library" => "LibraryCertificate",
+        "forward" => "ForwardCertificate",
+        "lookup" => "LookupCertificate",
+        "binary" => "BinaryCertificate",
         _ => "BoxedCertificate",
     };
     let mut roots: Vec<String> = generate::ROOTS
         .iter()
         .map(|root| root.replace("BoxedCertificate", namespace))
-        // The finite, entry and dispatch printers need no line lemma.
+        // The finite, entry, dispatch and forwarding printers need no line lemma.
         .filter(|root| {
-            !matches!(graph, "finite" | "entry" | "dispatch") || !root.ends_with(".printedLines")
+            !matches!(
+                graph,
+                "finite" | "entry" | "dispatch" | "forward" | "lookup" | "binary"
+            ) || !root.ends_with(".printedLines")
         })
         .collect();
     for (_, module, text) in generate::helper_modules(&model).map_err(rejected)? {
@@ -756,6 +796,19 @@ fn verify(
                 "DispatchPrinting"
             };
             (module, generate::ENTRY_PROOF)
+        }
+        "library" => {
+            roots.push("VastitasProof.linesChecked".into());
+            ("LibraryPrinting", generate::LIBRARY_PROOF)
+        }
+        "forward" | "lookup" | "binary" => {
+            roots.push("VastitasProof.printed".into());
+            let module = match graph {
+                "forward" => "ForwardPrinting",
+                "lookup" => "LookupPrinting",
+                _ => "BinaryPrinting",
+            };
+            (module, generate::TABLE_PROOF)
         }
         _ => {
             // The printed lines are checked in their own declarations (#1061).

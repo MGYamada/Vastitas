@@ -63,6 +63,22 @@ pub(crate) const ENTRY_PROOF: &str = "by
 /// bytes, mostly its sibling methods. Larger modules are outside the
 /// certified fragment.
 pub(crate) const DISPATCH_MODULE_BYTES: usize = 8192;
+/// The proof of a boxed exact library without `main`: the kernel compares the
+/// printed body lines of the module in one helper module. A library has no
+/// integer result.
+pub(crate) const LIBRARY_PROOF: &str = "by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl,
+    VastitasOracle.LibraryCertificate.printedLines code headerBytes lines rfl linesChecked⟩";
+/// The proof of a table lookup library without `main`, unary, binary or
+/// behind a forwarding call: the kernel prints the module in one helper
+/// module.
+pub(crate) const TABLE_PROOF: &str = "by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, printed⟩";
+/// The kernel prints a boxed exact library or a lookup table in time and
+/// memory that grow with its bytes: on a 16 GiB Apple-silicon Mac, the lines
+/// of a 15 KB library took 3.2 GB. Larger modules are outside the certified
+/// fragment (#1077).
+pub(crate) const LIBRARY_MODULE_BYTES: usize = 16384;
 pub(crate) const STORAGE_PROOF: &str = "by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, graphChecked, statusChecked,
     VastitasOracle.StorageCertificate.printedLines code headerBytes lines rfl linesChecked⟩";
@@ -214,6 +230,87 @@ pub(crate) fn dispatch_fields(model: &Json) -> Result<String, String> {
         flag("argument")?,
         status_byte(model.field("yes")?)?,
         status_byte(model.field("no")?)?
+    ))
+}
+
+/// One step of a straight-line boxed exact library.
+fn library_step(step: &Json) -> Result<String, String> {
+    flow_op(step)?
+        .strip_prefix(".exact ")
+        .map(str::to_owned)
+        .ok_or_else(|| "unsupported library step".to_owned())
+}
+
+/// The fields of a captured boxed exact library after its header.
+pub(crate) fn library_fields(model: &Json) -> Result<String, String> {
+    let kind = |name: &Json| {
+        name.as_str()
+            .and_then(kind_term)
+            .ok_or_else(|| "unsupported value kind".to_owned())
+    };
+    let params = model
+        .array_field("params")?
+        .iter()
+        .map(kind)
+        .collect::<Result<Vec<_>, _>>()?;
+    let steps = model
+        .array_field("steps")?
+        .iter()
+        .map(library_step)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(format!(
+        "[{}], {}, [{}], {}",
+        params.join(", "),
+        kind(model.field("result")?)?,
+        steps.join(", "),
+        natural(model.field("slot")?)?
+    ))
+}
+
+/// The output tags of a captured table.
+fn output_tags(model: &Json) -> Result<Vec<String>, String> {
+    model
+        .array_field("outputs")?
+        .iter()
+        .map(|tag| {
+            natural(tag)
+                .ok()
+                .filter(|text| text.parse::<u16>().is_ok_and(|n| n < 4096))
+                .ok_or_else(|| "invalid output tag".to_owned())
+        })
+        .collect()
+}
+
+/// The fields of a captured unary table, from its header, with the kernel's
+/// proof that it has at most 4096 rows.
+pub(crate) fn table_fields(model: &Json) -> Result<String, String> {
+    let outputs = output_tags(model)?;
+    require(outputs.len() <= 4096, "a table has at most 4096 rows")?;
+    Ok(format!("header, [{}], by decide", outputs.join(", ")))
+}
+
+/// The fields of a captured binary table, from its header, with the kernel's
+/// proofs that it is rectangular and has at most 4096 entries.
+pub(crate) fn binary_fields(model: &Json) -> Result<String, String> {
+    let side = |key: &str| {
+        natural(model.field(key)?)
+            .ok()
+            .and_then(|text| text.parse::<u16>().ok().filter(|n| *n <= 4096))
+            .ok_or_else(|| format!("invalid table {key}"))
+    };
+    let (height, width) = (side("height")?, side("width")?);
+    let outputs = output_tags(model)?;
+    require(
+        outputs.len() == usize::from(height) * usize::from(width) && outputs.len() <= 4096,
+        "a binary table has height times width entries, at most 4096",
+    )?;
+    let swapped = match model.get("swapped") {
+        Some(Json::Bool(value)) => value,
+        _ => return Err("invalid table orientation".into()),
+    };
+    Ok(format!(
+        "header, {height}, {width}, [{}], by decide, by decide, {swapped}",
+        outputs.join(", ")
     ))
 }
 
@@ -2651,6 +2748,18 @@ pub(crate) fn authority_modules(
         !dispatch || data.len() <= DISPATCH_MODULE_BYTES,
         &format!("the dispatch LLVM module exceeds {DISPATCH_MODULE_BYTES} bytes"),
     )?;
+    let library = model_fields.get("kind") == Some(&Json::Str("library".into()));
+    let forward = model_fields.get("kind") == Some(&Json::Str("forward".into()));
+    let lookup = model_fields.get("kind") == Some(&Json::Str("lookup".into()));
+    let binary = model_fields.get("kind") == Some(&Json::Str("binary".into()));
+    // A library without `main` has no integer result.
+    let no_main = library || forward || lookup || binary;
+    require(
+        !no_main || data.len() <= LIBRARY_MODULE_BYTES,
+        &format!("the library LLVM module exceeds {LIBRARY_MODULE_BYTES} bytes"),
+    )?;
+    // These kinds state their module in fields of their own.
+    let own_module = entry_status || dispatch || no_main;
     // Keep LLVM lines as literal strings for direct comparison in the export
     // checker. Source text still uses shared bindings and balanced appends.
     let body_lines = &body[1..body.len() - 1];
@@ -2729,14 +2838,23 @@ pub(crate) fn authority_modules(
         "EntryCertificate"
     } else if dispatch {
         "DispatchCertificate"
+    } else if library {
+        "LibraryCertificate"
+    } else if forward {
+        "ForwardCertificate"
+    } else if lookup {
+        "LookupCertificate"
+    } else if binary {
+        "BinaryCertificate"
     } else {
         "BoxedCertificate"
     };
     let code_type = if flow { "ExactFlow" } else { "ExactProgram" };
     let mut functions = Vec::new();
-    // An exit-status entry or a Bool dispatch states its module in fields of
-    // its own; its function names only count the printed definitions.
-    let boxed_functions: &[Json] = if entry_status || dispatch {
+    // An exit-status entry, a Bool dispatch or a library states its module in
+    // fields of its own; its function names only count the printed
+    // definitions.
+    let boxed_functions: &[Json] = if own_module {
         &[]
     } else {
         model.array_field("functions")?
@@ -2846,6 +2964,14 @@ pub(crate) fn authority_modules(
         "VastitasOracle.EntryCertificate.Subject".to_owned()
     } else if dispatch {
         "VastitasOracle.DispatchCertificate.Subject".to_owned()
+    } else if library {
+        "VastitasOracle.LibraryCertificate.Subject".to_owned()
+    } else if forward {
+        "VastitasOracle.ForwardCertificate.Subject".to_owned()
+    } else if lookup {
+        "VastitasOracle.LookupCertificate.Subject".to_owned()
+    } else if binary {
+        "VastitasOracle.BinaryCertificate.Subject".to_owned()
     } else {
         "VastitasOracle.BoxedCertificate".to_owned()
     };
@@ -2997,7 +3123,7 @@ pub(crate) fn authority_modules(
     }
     // Each module checks the printed lines of consecutive boxed functions.
     let mut boxed_lines = None;
-    if !flow && !finite && !storage && !entry_status && !dispatch {
+    if !flow && !finite && !storage && !own_module {
         let (prelude, sections, closing) = function_sections(body_lines, functions.len())?;
         let chunks = line_chunks(&sections);
         for (c, members) in chunks.iter().enumerate() {
@@ -3076,7 +3202,35 @@ pub(crate) fn authority_modules(
         );
     }
     let functions = functions.join(", ");
-    let (code, printed) = if entry_status {
+    let (code, printed) = if library {
+        // The kernel compares the printed body lines with these lines.
+        (
+            format!(
+                "def code : VastitasKernel.LLVM.ExactLibrary.Code := ⟨header, {}⟩\n\
+                 def headerBytes : List UInt8 := {header_bytes}\n\
+                 def lines : List String := [{lines}]",
+                library_fields(model)?,
+            ),
+            "headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList",
+        )
+    } else if forward || lookup || binary {
+        // The kernel compares the printed module with these octets directly.
+        let (module, fields) = if forward {
+            ("ForwardCall.Module", format!("⟨{}⟩", table_fields(model)?))
+        } else if lookup {
+            ("TableSwitch.Module", table_fields(model)?)
+        } else {
+            ("BinaryTable.Module", binary_fields(model)?)
+        };
+        (
+            format!(
+                "def code : VastitasKernel.LLVM.{module} := ⟨{fields}⟩\n\
+                 def bytes : List UInt8 := {}",
+                python_bytes(data)
+            ),
+            "bytes",
+        )
+    } else if entry_status {
         // The kernel compares the printed module with these octets directly.
         (
             format!(
@@ -3170,7 +3324,16 @@ pub(crate) fn authority_modules(
             "headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList",
         )
     };
-    let value = integer(model.field("value")?)?;
+    // A library has no integer result, and its subject has no value field.
+    let value = if no_main {
+        require(
+            model.field("value")? == &Json::Null,
+            "a library has no integer result",
+        )?;
+        String::new()
+    } else {
+        format!(", {}", integer(model.field("value")?)?)
+    };
     let rows = proof.rows;
     let expected_files = proof.expected_files;
     let file_evidence = proof.evidence;
@@ -3184,7 +3347,7 @@ def header : TargetHeader := ⟨⟨{triple_term}.toUTF8.data.toList, by decide�
   ⟨{layout_term}.toUTF8.data.toList, by decide⟩⟩
 {code}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  {printed}, {value}⟩
+  {printed}{value}⟩
 {file_evidence}
 {header_theorem}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by
@@ -3351,8 +3514,35 @@ pub(crate) fn entry_helper_modules(
     )]))
 }
 
-/// The helper modules of a flow, finite, storage, entry or dispatch model,
-/// or none.
+/// The helper module of a library without `main` as `(phase, module,
+/// source)`. After `Authority`, the kernel compares the body lines of a boxed
+/// exact library or prints a table module.
+pub(crate) fn library_helper_modules(
+    model: &Json,
+) -> Result<Vec<(&'static str, &'static str, String)>, String> {
+    let printed = |module: &str| {
+        format!(
+            "theorem printed : VastitasKernel.LLVM.{module}.print code = subject.bytes := \
+             by decide +kernel"
+        )
+    };
+    let (module, theorem) = match model.get("kind").and_then(Json::as_str) {
+        Some("library") => (
+            "LibraryPrinting",
+            "theorem linesChecked : VastitasOracle.LibraryCertificate.libraryLines code = lines := \
+             by decide +kernel"
+                .to_owned(),
+        ),
+        Some("forward") => ("ForwardPrinting", printed("ForwardCall")),
+        Some("lookup") => ("LookupPrinting", printed("TableSwitch")),
+        Some("binary") => ("BinaryPrinting", printed("BinaryTable")),
+        _ => return Err("expected a library without main".into()),
+    };
+    Ok(helper_sources([("printing", module, "Authority", theorem)]))
+}
+
+/// The helper modules of a flow, finite, storage, entry, dispatch or library
+/// model, or none.
 pub(crate) fn helper_modules(
     model: &Json,
 ) -> Result<Vec<(&'static str, &'static str, String)>, String> {
@@ -3361,6 +3551,7 @@ pub(crate) fn helper_modules(
         Some("finite") => finite_helper_modules(model),
         Some("storage") => Ok(storage_helper_modules()),
         Some("entry" | "dispatch") => entry_helper_modules(model),
+        Some("library" | "forward" | "lookup" | "binary") => library_helper_modules(model),
         _ => Ok(Vec::new()),
     }
 }
@@ -3396,13 +3587,14 @@ pub(super) mod tests {
     use sha2::Digest as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    const FLAT_FIXTURES: [&str; 4] = [
+    const FLAT_FIXTURES: [&str; 5] = [
         "boxed-program",
         "branch-flow",
         "chunked-program",
         "entry-status",
+        "boxed-library",
     ];
-    const PACKAGE_FIXTURES: [&str; 7] = [
+    const PACKAGE_FIXTURES: [&str; 10] = [
         "package-dependency",
         "package-width",
         "package-rows",
@@ -3410,6 +3602,9 @@ pub(super) mod tests {
         "storage-payloads",
         "source-request",
         "assembled-bool",
+        "unary-lookup",
+        "binary-lookup",
+        "static-call",
     ];
 
     /// A private directory removed when the test ends.
@@ -3657,6 +3852,7 @@ pub(super) mod tests {
             Some("flow") => 2,
             Some("finite") => 3,
             Some("storage" | "entry" | "dispatch") => 1,
+            Some("library" | "forward" | "lookup" | "binary") => 1,
             _ => 0,
         };
         assert_eq!(recorded_helpers.len(), expected_helpers);
@@ -3668,6 +3864,10 @@ pub(super) mod tests {
             Some("storage") => ("StorageGraph", STORAGE_PROOF.to_owned(), GOAL),
             Some("entry") => ("EntryPrinting", ENTRY_PROOF.to_owned(), GOAL),
             Some("dispatch") => ("DispatchPrinting", ENTRY_PROOF.to_owned(), GOAL),
+            Some("library") => ("LibraryPrinting", LIBRARY_PROOF.to_owned(), GOAL),
+            Some("forward") => ("ForwardPrinting", TABLE_PROOF.to_owned(), GOAL),
+            Some("lookup") => ("LookupPrinting", TABLE_PROOF.to_owned(), GOAL),
+            Some("binary") => ("BinaryPrinting", TABLE_PROOF.to_owned(), GOAL),
             _ => ("Authority", PROOF.to_owned(), GOAL),
         };
         if fixture.field("require_source_program").unwrap() == &Json::Bool(true) {
@@ -3991,6 +4191,63 @@ pub(super) mod tests {
             error.contains("manifest and wire dependencies differ"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn library_terms_fail_closed() {
+        let item = |text: &str| parse_json(text).unwrap();
+        let library = r#"{"kind": "library", "params": ["Nat", "Int"], "result": "Int",
+            "steps": [["nat", "5"], ["apply", "nat_sub", [0, 2]], ["compare", "Int", "exact.le.v1", 1, 1]],
+            "slot": 3, "value": null}"#;
+        assert_eq!(
+            library_fields(&item(library)).unwrap(),
+            "[.nat, .int], .int, [(.nat (5)), (.apply (.nat .sub) [0, 2]), \
+             (.compare .int .le 1 1)], 3"
+        );
+        for (from, to) in [
+            ("[\"Nat\", \"Int\"]", "[\"Nat\", \"Real\"]"),
+            ("\"result\": \"Int\"", "\"result\": 1"),
+            ("[\"nat\", \"5\"]", "[\"nat\", \"-5\"]"),
+            ("[\"nat\", \"5\"]", "[\"invoke\", 0, []]"),
+            ("[\"nat\", \"5\"]", "[\"bool\", true]"),
+            ("\"slot\": 3", "\"slot\": -3"),
+            ("\"params\": [\"Nat\", \"Int\"]", "\"params\": {}"),
+        ] {
+            assert!(library.contains(from), "{from}");
+            let edited = item(&library.replacen(from, to, 1));
+            assert!(library_fields(&edited).is_err(), "{to}");
+        }
+        let forward = item(r#"{"kind": "forward", "outputs": [1, 0, 4095], "value": null}"#);
+        assert_eq!(
+            table_fields(&forward).unwrap(),
+            "header, [1, 0, 4095], by decide"
+        );
+        for bad in ["[4096]", "[-1]", "[\"1\"]", "{}"] {
+            let model = item(&format!(r#"{{"kind": "forward", "outputs": {bad}}}"#));
+            assert!(table_fields(&model).is_err(), "{bad}");
+        }
+        let mut long = forward.clone();
+        if let Json::Obj(fields) = &mut long {
+            fields.insert(
+                "outputs".into(),
+                Json::Arr(vec![Json::Int("0".into()); 4097]),
+            );
+        }
+        assert_eq!(
+            table_fields(&long).unwrap_err(),
+            "a table has at most 4096 rows"
+        );
+        // The helper module prints the module of its kind, and nothing else
+        // has a library helper.
+        let helpers = library_helper_modules(&forward).unwrap();
+        assert_eq!(
+            (helpers[0].0, helpers[0].1),
+            ("printing", "ForwardPrinting")
+        );
+        assert!(helpers[0].2.contains(
+            "theorem printed : VastitasKernel.LLVM.ForwardCall.print code = subject.bytes"
+        ));
+        assert!(library_helper_modules(&item(r#"{"kind": "entry"}"#)).is_err());
     }
 
     #[test]

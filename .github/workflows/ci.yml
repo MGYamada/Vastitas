@@ -403,7 +403,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate \
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
               VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle
@@ -463,7 +463,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate \
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
               VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle
@@ -524,7 +524,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate \
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
               VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle
@@ -540,6 +540,13 @@ jobs:
       - name: Reject forged entry and dispatch subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite entry --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-entry.log"
+      - name: Prove the libraries without main in both modes
+        run: cargo test --locked --test verification_modes library_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Prove libraries up to the kernel bound in both modes
+        run: cargo test --locked --test verification_modes libraries_prove_up_to_the_kernel_bound -- --ignored --exact --nocapture
+      - name: Reject forged library subjects in the kernel
+        if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite library --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-library.log"
       - name: Retain compiler proof qualification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -548,6 +555,7 @@ jobs:
           path: |
             ${{ runner.temp }}/proof-finite.log
             ${{ runner.temp }}/proof-entry.log
+            ${{ runner.temp }}/proof-library.log
           if-no-files-found: warn
 
   compiler-proof-storage:
@@ -570,7 +578,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate \
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
               VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle
@@ -609,7 +617,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate \
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
               VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle

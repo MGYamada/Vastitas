@@ -264,7 +264,7 @@ document = ""
 [row.dimension.fast]
 state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "With the standard library, `check --mode=fast` replays in nanoda the same certificate as Official for the S3 opposite program and for the closure Monad. CI runs both modes on both programs on Linux and macOS, and each proof worker stays within its 120-second and 6 GiB limits. A finite module beyond 8,192 bytes fails before any proof (#1050)."
+note = "With the standard library, `check --mode=fast` replays in nanoda the same certificate as Official for the S3 opposite program and for the closure Monad. CI runs both modes on both programs on Linux for every pull request and on macOS every week, and each proof worker stays within its 120-second and 6 GiB limits. On a slow Linux runner the Official replay of the closure Monad can exceed its 120 seconds ([#1073](https://github.com/MGYamada/Vastitas/issues/1073)). A finite module beyond 8,192 bytes fails before any proof (#1050)."
 document = ""
 
 [row.dimension.native]
@@ -324,7 +324,7 @@ document = ""
 [row.dimension.fast]
 state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "`check --mode=fast` replays in nanoda the same certificate as Official for the complex binary32 matrix-column contraction, with one GEMM, and for the real rank-three packing and contraction of the packing example, with 9,047 LLVM bytes. The Lean kernel checks the graph of each storage call schedule and prints every byte of its module from that graph. CI runs both modes on both programs on Linux and macOS, and each proof worker stays within its 120-second and 6 GiB limits. A storage module beyond 10,240 bytes, such as the whole packing example or the contraction tree, fails before any proof ([#1071](https://github.com/MGYamada/Vastitas/issues/1071))."
+note = "`check --mode=fast` replays in nanoda the same certificate as Official for the complex binary32 matrix-column contraction, with one GEMM, and for the real rank-three packing and contraction of the packing example, with 9,047 LLVM bytes. The Lean kernel checks the graph of each storage call schedule and prints every byte of its module from that graph. CI runs both modes on both programs on Linux for every pull request and on macOS every week, and each proof worker stays within its 120-second and 6 GiB limits. A storage module beyond 10,240 bytes, such as the whole packing example or the contraction tree, fails before any proof ([#1071](https://github.com/MGYamada/Vastitas/issues/1071))."
 document = ""
 
 [row.dimension.native]
@@ -504,7 +504,7 @@ document = ""
 [row.dimension.fast]
 state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "`check --mode=fast` replays in nanoda the same certificate as Official for owned F64 and complex payloads and for a nested literal branch whose arms allocate, drop and fill one shared loan before the join. The Lean kernel checks the graph of each storage call schedule, both arms included, and prints every byte of its module from that graph. CI runs both modes on both programs on Linux and macOS, and each proof worker stays within its 120-second and 6 GiB limits. On Linux the kernel also rejects a changed byte of a step, a changed integer result and a backward jump whose printed lines match the changed bytes. A storage module beyond 10,240 bytes fails before any proof ([#1071](https://github.com/MGYamada/Vastitas/issues/1071))."
+note = "`check --mode=fast` replays in nanoda the same certificate as Official for owned F64 and complex payloads and for a nested literal branch whose arms allocate, drop and fill one shared loan before the join. The Lean kernel checks the graph of each storage call schedule, both arms included, and prints every byte of its module from that graph. CI runs both modes on both programs on Linux for every pull request and on macOS every week, and each proof worker stays within its 120-second and 6 GiB limits. On Linux the kernel also rejects a changed byte of a step, a changed integer result and a backward jump whose printed lines match the changed bytes. A storage module beyond 10,240 bytes fails before any proof ([#1071](https://github.com/MGYamada/Vastitas/issues/1071))."
 document = ""
 
 [row.dimension.native]

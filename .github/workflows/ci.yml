@@ -378,14 +378,15 @@ jobs:
             python3 scripts/check_numerical_harness.py --prefix "$RUNNER_TEMP/vastitas-openblas"
           fi
 
-  compiler-proof-linux:
-    name: Compiler proofs (Linux, ${{ matrix.suite }})
+  # Pull requests prove on Linux only; the macOS proof workflow,
+  # proofs-macos.yml, runs the public mode tests on macOS arm64 every week and
+  # on demand. Each suite is a job of its own, without a matrix, so that the
+  # steps that run the tests cited by the specifications have no condition and
+  # count as run (scripts/spec_workflows.py).
+  compiler-proof-assembly:
+    name: Compiler proofs (Linux, assembly)
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [assembly, inputs, storage]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -409,77 +410,42 @@ jobs:
           fi
           cargo build --locked --bin vastitas
       - name: Replay the selected and default Boolean methods in both modes
-        if: matrix.suite == 'assembly' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request'
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Verify the assembled method and its operator in the published revision
-        if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite assembly --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       # Pull requests run this replay too: a kernel change that breaks one of
       # its modules otherwise surfaces only after the merge.
       - name: Replay the signed literal from the public request through the complete bytes
-        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: |
           python3 experiments/compiler_validation/official_exit/run.py --artifact --timeout 120 --memory 2500 \
             --output "$RUNNER_TEMP/proof-signed-literal.json"
       # Pull requests run it too: it is the capacity check of #1061.
       - name: Prove flat programs of growing code size within the worker limits in both modes
-        if: ${{ matrix.suite == 'assembly' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: |
           cargo test --locked --test verification_modes flat_programs_prove_within_the_worker_limits_as_code_grows \
             -- --ignored --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/proof-code-size.log"
       - name: Replay the Lean-verified LLVM corpus
-        if: ${{ matrix.suite == 'assembly' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 -u llvm/check.py 2>&1 | tee "$RUNNER_TEMP/proof-corpus.log"
-      - name: Check the boxed program and proof substitutions in both modes
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite boxed --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-boxed.log"
-      - name: Prove a std-dependent package in both modes
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
-      - name: Prove scanned texts up to the scan budget in both modes
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
-      - name: Prove the finite S3 and closure Monad programs in both modes
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
-      - name: Reject forged finite subjects in the kernel
-        if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite finite --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-finite.log"
-      - name: Prove the storage programs of the resources and tensor rows in both modes
-        if: ${{ matrix.suite == 'storage' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
-      - name: Reject forged storage subjects in the kernel
-        if: ${{ matrix.suite == 'storage' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite storage --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-storage.log"
-      - name: Check library and manifest revisions in both modes
-        if: ${{ matrix.suite == 'inputs' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite inputs --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-inputs.log"
-      - name: Replay the packaged entry and flat aggregate at their byte limits
-        if: ${{ matrix.suite == 'inputs' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
-        run: |
-          python3 -u experiments/compiler_validation/boxed_certificate/regression.py --package-entry-bytes 16777216 --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-entry-limit.log"
-          python3 -u experiments/compiler_validation/boxed_certificate/regression.py --aggregate-bytes 67108864 --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-aggregate-limit.log"
       - name: Retain compiler proof qualification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: compiler-proof-qualification-linux-${{ matrix.suite }}
+          name: compiler-proof-qualification-linux-assembly
           path: |
+            ${{ runner.temp }}/proof-assembly.log
             ${{ runner.temp }}/proof-signed-literal.json
             ${{ runner.temp }}/proof-code-size.log
             ${{ runner.temp }}/proof-corpus.log
-            ${{ runner.temp }}/proof-boxed.log
-            ${{ runner.temp }}/proof-finite.log
-            ${{ runner.temp }}/proof-storage.log
-            ${{ runner.temp }}/proof-inputs.log
-            ${{ runner.temp }}/proof-assembly.log
-            ${{ runner.temp }}/proof-entry-limit.log
-            ${{ runner.temp }}/proof-aggregate-limit.log
           if-no-files-found: warn
 
-  compiler-proof-macos:
-    name: Public compiler proof qualification (macos-latest)
-    runs-on: macos-latest
+  compiler-proof-inputs:
+    name: Compiler proofs (Linux, inputs)
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -493,13 +459,19 @@ jobs:
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
+        id: build_tools
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
-            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
+          else
+            lake -d lean build VastitasOracle
+          fi
           cargo build --locked --bin vastitas
-      - name: Replay the selected and default Boolean methods on macOS in both modes
-        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
+      - name: Check the boxed program and proof substitutions in both modes
+        if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite boxed --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-boxed.log"
       - name: Prove one boxed program through the public CLI in both modes
         run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
       - name: Trace package manifests with the capture or alone
@@ -512,21 +484,29 @@ jobs:
         run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
       - name: Prove scanned texts up to the scan budget in both modes
         run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
-      - name: Prove the finite S3 and closure Monad programs in both modes
-        run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
-      - name: Retain macOS compiler proof qualification results
+      - name: Check library and manifest revisions in both modes
+        if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite inputs --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-inputs.log"
+      - name: Replay the packaged entry and flat aggregate at their byte limits
+        if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: |
+          python3 -u experiments/compiler_validation/boxed_certificate/regression.py --package-entry-bytes 16777216 --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-entry-limit.log"
+          python3 -u experiments/compiler_validation/boxed_certificate/regression.py --aggregate-bytes 67108864 --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-aggregate-limit.log"
+      - name: Retain compiler proof qualification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: compiler-proof-qualification-macos-latest
-          path: ${{ runner.temp }}/proof-assembly.log
+          name: compiler-proof-qualification-linux-inputs
+          path: |
+            ${{ runner.temp }}/proof-boxed.log
+            ${{ runner.temp }}/proof-inputs.log
+            ${{ runner.temp }}/proof-entry-limit.log
+            ${{ runner.temp }}/proof-aggregate-limit.log
           if-no-files-found: warn
 
-  # The storage programs take about half an hour in both modes, so they run
-  # beside the macOS qualification job instead of after it.
-  compiler-proof-macos-storage:
-    name: Storage compiler proofs (macos-latest)
-    runs-on: macos-latest
+  compiler-proof-finite:
+    name: Compiler proofs (Linux, finite)
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -540,18 +520,74 @@ jobs:
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-rust
       - name: Build the revision-matched checker, frontend and proof imports
+        id: build_tools
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
-            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
+          else
+            lake -d lean build VastitasOracle
+          fi
+          cargo build --locked --bin vastitas
+      - name: Prove the finite S3 and closure Monad programs in both modes
+        run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Reject forged finite subjects in the kernel
+        if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite finite --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-finite.log"
+      - name: Retain compiler proof qualification results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compiler-proof-qualification-linux-finite
+          path: |
+            ${{ runner.temp }}/proof-finite.log
+          if-no-files-found: warn
+
+  compiler-proof-storage:
+    name: Compiler proofs (Linux, storage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-rust
+      - name: Build the revision-matched checker, frontend and proof imports
+        id: build_tools
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
+          else
+            lake -d lean build VastitasOracle
+          fi
           cargo build --locked --bin vastitas
       - name: Prove the storage programs of the resources and tensor rows in both modes
         run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Reject forged storage subjects in the kernel
+        if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite storage --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-storage.log"
+      - name: Retain compiler proof qualification results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compiler-proof-qualification-linux-storage
+          path: |
+            ${{ runner.temp }}/proof-storage.log
+          if-no-files-found: warn
 
   compiler-proofs:
     name: Public compiler proof qualification (ubuntu-latest)
     runs-on: ubuntu-latest
-    needs: compiler-proof-linux
+    needs: [compiler-proof-assembly, compiler-proof-inputs, compiler-proof-finite, compiler-proof-storage]
     if: always()
     timeout-minutes: 5
     steps:
@@ -563,8 +599,11 @@ jobs:
       - name: Require every Linux proof suite
         if: always()
         env:
-          RESULT: ${{ needs.compiler-proof-linux.result }}
-        run: test "$RESULT" = success
+          ASSEMBLY: ${{ needs.compiler-proof-assembly.result }}
+          INPUTS: ${{ needs.compiler-proof-inputs.result }}
+          FINITE: ${{ needs.compiler-proof-finite.result }}
+          STORAGE: ${{ needs.compiler-proof-storage.result }}
+        run: test "$ASSEMBLY $INPUTS $FINITE $STORAGE" = "success success success success"
 
   oracle:
     # Preserve the repository's required-check name; this job is Mathlib-free.

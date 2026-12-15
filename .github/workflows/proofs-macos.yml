@@ -1,0 +1,94 @@
+name: macOS compiler proofs
+
+# Pull requests prove on Linux only (the compiler proof suites of ci.yml).
+# This workflow runs the public mode tests on macOS arm64 every Monday and on
+# demand, for example before a release. Its jobs are not required checks.
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  compiler-proof-macos:
+    name: Public compiler proof qualification (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-rust
+      - name: Build the revision-matched checker, frontend and proof imports
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          cargo build --locked --bin vastitas
+      - name: Replay the selected and default Boolean methods on macOS in both modes
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
+      - name: Prove one boxed program through the public CLI in both modes
+        run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
+      - name: Trace package manifests with the capture or alone
+        run: cargo test --locked --test verification_modes package_manifests_are_traced_with_the_capture_or_alone -- --ignored --exact
+      - name: Seal one certificate for packages at two locations
+        run: cargo test --locked --test verification_modes packages_at_two_locations_seal_one_certificate -- --ignored --exact
+      - name: Scan texts with decoder triggers in the kernel in both modes
+        run: cargo test --locked --test verification_modes both_modes_scan_texts_with_triggers_in_the_kernel -- --ignored --exact
+      - name: Prove a std-dependent package in both modes
+        run: cargo test --locked --test verification_modes std_dependent_packages_scan_texts_with_triggers_in_the_kernel -- --ignored --exact --nocapture
+      - name: Prove scanned texts up to the scan budget in both modes
+        run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
+      - name: Prove the finite S3 and closure Monad programs in both modes
+        run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Retain macOS compiler proof qualification results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compiler-proof-qualification-macos-latest
+          path: ${{ runner.temp }}/proof-assembly.log
+          if-no-files-found: warn
+
+  # The storage programs run beside the qualification job, not after it.
+  compiler-proof-macos-storage:
+    name: Storage compiler proofs (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-rust
+      - name: Build the revision-matched checker, frontend and proof imports
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          cargo build --locked --bin vastitas
+      - name: Prove the storage programs of the resources and tensor rows in both modes
+        run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture

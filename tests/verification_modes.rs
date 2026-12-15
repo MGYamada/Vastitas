@@ -819,13 +819,14 @@ fn both_modes_scan_texts_with_triggers_in_the_kernel() {
     }
 }
 
-/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
-/// proof jobs of CI run it on Linux and macOS (#1038). The kernel checks the
-/// scan of a text with a decoder trigger in segments, so both modes prove
-/// texts of increasing size up to the scan budget and seal one
+/// Needs the pinned Lean toolchain and the built proof oracle; CI runs it on
+/// Linux for every pull request and on macOS every week (#1038). The kernel
+/// checks the scan of a text with a decoder trigger in segments, so both modes
+/// prove texts of increasing size up to the scan budget and seal one
 /// certificate. A comment longer than a segment is one scan step, so both
-/// modes reject it. A file whose only function is `main` is outside the
-/// boxed fragment, so the rejected text has a helper. Each mode's workers are printed for the CI log.
+/// modes reject it. A file whose only function is `main` is outside the boxed
+/// fragment, so the rejected text has a helper. Each mode's workers are
+/// printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn scanned_texts_prove_in_segments_up_to_the_scan_budget() {
@@ -984,15 +985,14 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
     }
 }
 
-/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
-/// proof jobs of CI run it on Linux and macOS (#1039). Ten of the 16 standard
-/// library modules that the package reads contain a decoder trigger, so the
-/// kernel scans their texts (#282). The package's entry has a trigger too,
-/// and its comments fill the scan budget exactly (#1038); both modes reject
-/// a byte more before any proof (#1062). Both modes must seal the same
-/// certificate, and
-/// the CLI rejects the program when any proof worker exceeds its 120-second
-/// limit. Each mode's workers are printed for the CI log.
+/// Needs the pinned Lean toolchain and the built proof oracle; CI runs it on
+/// Linux for every pull request and on macOS every week (#1039). Ten of the 16
+/// standard library modules that the package reads contain a decoder trigger,
+/// so the kernel scans their texts (#282). The package's entry has a trigger
+/// too, and its comments fill the scan budget exactly (#1038); both modes
+/// reject a byte more before any proof (#1062). Both modes must seal the same
+/// certificate, and the CLI rejects the program when any proof worker exceeds
+/// its 120-second limit. Each mode's workers are printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {

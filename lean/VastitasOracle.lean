@@ -156,6 +156,9 @@ import VastitasOracle.CallCoverage
 import VastitasOracle.NumericalCoverage
 import VastitasOracle.UniverseAdmission
 import VastitasOracle.FiniteProgram
+import VastitasOracle.StageValidation
+import VastitasOracle.StageValidationEntry
+import VastitasOracle.StageValidationRegression
 
 /-!
 Root of the Vastitas proof oracle. The oracle imports the implementation's

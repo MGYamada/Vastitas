@@ -25,7 +25,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Tensor meaning precedes storage and GEMM](#compiler-ir.tensor) | Proved (bridge), Proved (bridge), Tested, Tested, Proved (oracle), Tested |
 | [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Tested, Tested, Tested, Tested, Proved (oracle) |
-| [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle) |
+| [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Planned, Proved (oracle), Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
 | [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
 | [The LLVM subset has explicit target and ABI semantics](#compiler-ir.llvm-model) | Planned |
@@ -1279,7 +1279,7 @@ Claims:
 Each validator receives the before and after artifacts plus a typed, untrusted data witness. Soundness quantifies over every witness: a true validator result implies observational refinement under the independent semantics and stated foreign premises. Separate stages cover Core-to-Opt, each enabled Opt pass, Opt-to-Exec, Exec-to-modeled LLVM and LLVM-to-bytes. The initial optional optimizations are pure exact constant folding and erasure of observationally inert metadata, each with its proof. A proposed optimization that fails validation may use only an independently revalidated baseline. A cost prediction, diagnostic receipt or cache hit is not proof. Unproved floating reassociation, FMA, NaN quotients and changes to a selected pullback must reject.
 
 - Example: A witness preserving a function's return value but dropping an ordered effect fails the validator.
-- Not executed: The stage validators and their universally quantified soundness proofs are pending.
+- Not executed: Storage-trace validators, which this example needs, are pending.
 
 Claims:
 
@@ -1291,6 +1291,14 @@ Claims:
   - Note: For every caller environment and module, evaluation of the original comparison with sufficient fuel yields that Boolean. The fold compares two Nat literals or two Int literals at full precision. The selected and fallback methods in the literal-comparison corpus use this rule before their Boolean arguments are known.
 - `soundness`: [Planned](../specifications.md#planned)
   - Issue: [#752](https://github.com/MGYamada/Vastitas/issues/752)
+- `closed-programs`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.StageValidation`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StageValidation.lean): `VastitasOracle.StageValidation.validate_sound`, `VastitasOracle.StageValidation.validate_rejects`, `VastitasOracle.StageValidation.invoke_extends`, `VastitasOracle.StageValidation.Refines.trans`, `VastitasOracle.StageValidation.Refines.map`
+    - [`VastitasOracle.StageValidationEntry`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StageValidationEntry.lean): `VastitasOracle.StageValidation.program_validated`, `VastitasOracle.StageValidation.program_rejects`, `VastitasOracle.StageValidation.flow_validated`, `VastitasOracle.StageValidation.entry_validated`, `VastitasOracle.StageValidation.fold_validated`, `VastitasOracle.StageValidation.dispatch_validated`
+  - Premises:
+    - An accepted protocol 10 request yields a published boxed program, control-flow program, literal or folded entry, or assembled Boolean program, and the bytes parse to its model.
+    - The meaning of each modeled LLVM module is its model evaluator: the entry value of a boxed or control-flow program and the returned status of an entry or assembled Boolean module.
+  - Note: Each stage validator runs the before and after artifacts under the budgets of an untrusted witness and compares both results with its claimed observation. Core fuel and MidIR call depth are the budgets. A successful run keeps its value at every larger budget, so an artifact has at most one observation. For every witness, acceptance implies that the after artifact has an observation and that each of its observations is one of the before artifact. A witness that claims another observation fails. Each published closed program of these kinds passes the Core-to-Opt, Opt-to-Exec, Exec-to-model and model-to-bytes stages with a witness read from its artifact. The bytes refine the Core entry: the boxed Int for programs, and its status modulo 256 for entries and the assembled Boolean caller. Functions with arguments, libraries and storage traces are outside this claim.
 - `pure-cfg`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.MidIR`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/MidIR.lean): `VastitasOracle.MidIR.execute_denote`, `VastitasOracle.MidIR.execute_run`, `VastitasOracle.MidIR.execute_module`, `VastitasOracle.MidIR.execute_invoke`, `VastitasOracle.MidIR.unit_from_core`

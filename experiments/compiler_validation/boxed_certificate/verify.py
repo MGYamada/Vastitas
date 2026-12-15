@@ -1691,6 +1691,13 @@ def verify(args, work, report):
                  "entry": "EntryCertificate", "dispatch": "DispatchCertificate", "library": "LibraryCertificate",
                  "forward": "ForwardCertificate", "lookup": "LookupCertificate",
                  "binary": "BinaryCertificate"}.get(graph, "BoxedCertificate")
+    # The versioned Fast coverage ledger must cover this publication kind with
+    # this certificate (#282); both modes record the ledger they used.
+    ledger, ledger_sha256 = fast.coverage()
+    require(ledger["publications"].get(llvm["kind"]) == f"VastitasOracle.{namespace}",
+            f"the program is outside the certified fragment: the Fast coverage ledger version "
+            f"{ledger['version']} does not cover the LLVM publication {llvm['kind']}")
+    report["fast_coverage"] = {"version": ledger["version"], "sha256": ledger_sha256}
     traces, scan_traces, trace_arguments, trace_names = source_traces(
         work, sources.files, manifest_paths if check_program else set(), check_program, request)
     request_trace = work / "requests.jsonl" if request else None

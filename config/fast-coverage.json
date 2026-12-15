@@ -1,0 +1,54 @@
+{
+  "ledger": "vastitas-fast-coverage",
+  "version": 1,
+  "lean": "4.35.0",
+  "lean_commit": "eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
+  "checker": "nanoda_bin 0.4.19",
+  "policy_sha256": "f855e2be4dc80f98c5095b08fd84249eac2d2a7de5730658a7f7789aec29a41f",
+  "standard_axioms_sha256": "3161cada6d59c35be1776a7eabb803f99522c465c37af56ec7972cc6d56821b0",
+  "export_forms": {
+    "names": [
+      "str",
+      "num"
+    ],
+    "levels": [
+      "param",
+      "succ",
+      "max",
+      "imax"
+    ],
+    "expressions": [
+      "bvar",
+      "sort",
+      "const",
+      "app",
+      "lam",
+      "forallE",
+      "letE",
+      "proj",
+      "natVal",
+      "strVal"
+    ],
+    "declarations": [
+      "axiom",
+      "def",
+      "thm",
+      "opaque",
+      "quot",
+      "inductive"
+    ]
+  },
+  "publications": {
+    "boxed-exact-program": "VastitasOracle.BoxedCertificate",
+    "boxed-control-flow": "VastitasOracle.FlowCertificate",
+    "finite-program": "VastitasOracle.FiniteCertificate",
+    "storage-program": "VastitasOracle.StorageCertificate",
+    "storage-gemm-program": "VastitasOracle.StorageCertificate",
+    "entry-status": "VastitasOracle.EntryCertificate",
+    "assembled-bool": "VastitasOracle.DispatchCertificate",
+    "boxed-exact-library": "VastitasOracle.LibraryCertificate",
+    "unary-lookup": "VastitasOracle.LookupCertificate",
+    "binary-lookup": "VastitasOracle.BinaryCertificate",
+    "static-call": "VastitasOracle.ForwardCertificate"
+  }
+}

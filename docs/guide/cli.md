@@ -285,6 +285,16 @@ Rules:
   yet. A longer finite, storage, assembled Bool or library module is an
   error (`E_VERIFY`) before any proof starts. A program outside the LLVM
   preview is an error (`E_UNSUPPORTED`) before any proof starts.
+- Both modes read the versioned Fast coverage ledger
+  `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1
+  names the pinned Lean 4.35.0 and `nanoda_bin` 0.4.19, the SHA-256 of the
+  `nanoda_bin` configuration and of the standard axioms `propext`,
+  `Classical.choice` and `Quot.sound`, the record forms of a Lean export that
+  the checks admit, and the certificate of each kind of LLVM module. A proof
+  export with another record form, an axiom other than the three standard
+  ones, even an unused one, or a standard axiom with another statement is an
+  error (`E_VERIFY`). So is an LLVM module whose kind the ledger does not
+  name, before any proof starts.
 - The words `resource` and `indexed`, in code, names or comments alike, make
   the decoder scan a source file for exact declarations and realizations. For
   a source file that contains either word, the proof runs that scan in the
@@ -348,8 +358,10 @@ On success, `check` writes the receipt as one JSON object, and `build` writes
 it before its line `built OUTPUT`. It names the mode, the checker
 (`verifier`), `official_kernel_checked` and `public_source_program_checked`,
 and gives the SHA-256 of the LLVM bytes, of the revision and of the sealed
-certificate. It also gives the number of exported declarations, and the time
-and peak memory of each Lean process.
+certificate. It also gives the number of exported declarations, the version
+and SHA-256 of the Fast coverage ledger (`fast_coverage`), and the time and
+peak memory of each Lean process. A repeated command proves the program
+again: it reuses no earlier result.
 
 ## Inputs
 

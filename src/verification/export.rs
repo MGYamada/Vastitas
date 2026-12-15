@@ -37,7 +37,32 @@ const EXPORT_PASSES: usize = 8;
 const INTERRUPT_RECORDS: u64 = 4096;
 /// The reviewed upstream nanoda configuration; `policy_for` requires that it
 /// equals `policy()`.
-const POLICY_FILE: &str = crate::internal_lean_audit::POLICY;
+pub(super) const POLICY_FILE: &str = crate::internal_lean_audit::POLICY;
+/// The record forms of a Lean4export closure that the audit admits and nanoda
+/// checks, as `(group, forms)`: structured name components, universe levels,
+/// expressions and declarations. Any other form is unsupported
+/// (`EXPORT_FORMS` of `fast_check.py`).
+pub(super) const EXPORT_FORMS: [(&str, &[&str]); 4] = [
+    ("names", &["str", "num"]),
+    ("levels", &["param", "succ", "max", "imax"]),
+    (
+        "expressions",
+        &[
+            "bvar", "sort", "const", "app", "lam", "forallE", "letE", "proj", "natVal", "strVal",
+        ],
+    ),
+    (
+        "declarations",
+        &["axiom", "def", "thm", "opaque", "quot", "inductive"],
+    ),
+];
+
+/// Whether `form` of `group` is an admitted export form.
+fn admitted(group: &str, form: &str) -> bool {
+    EXPORT_FORMS
+        .iter()
+        .any(|(name, forms)| *name == group && forms.contains(&form))
+}
 const DUPLICATE_FIELD: &str = "duplicate JSON field";
 
 /// One JSON value of an export record. Objects keep their field order, and a
@@ -473,8 +498,7 @@ impl<'a> Inspector<'a> {
         if node.has("in") {
             fields(node, &["in", kind])?;
             require(
-                node.get("in").nat() == Some(self.names.len() as u64)
-                    && matches!(kind, "str" | "num"),
+                node.get("in").nat() == Some(self.names.len() as u64) && admitted("names", kind),
                 "invalid name record",
             )?;
             let component = if kind == "str" { "str" } else { "i" };
@@ -503,6 +527,9 @@ impl<'a> Inspector<'a> {
                 node.get("il").nat() == Some(self.levels),
                 "duplicate or skipped universe index",
             )?;
+            if !admitted("levels", kind) {
+                return Err(Error::Rejected(format!("unsupported universe {kind}")));
+            }
             match kind {
                 "param" => {
                     self.name(val)?;
@@ -528,10 +555,16 @@ impl<'a> Inspector<'a> {
                 node.get("ie").nat() == Some(self.exprs),
                 "duplicate or skipped expression index",
             )?;
+            if !admitted("expressions", kind) {
+                return Err(Error::Rejected(format!("unsupported expression {kind}")));
+            }
             self.expression(kind, val)?;
             self.exprs += 1;
         } else {
             fields(node, &[kind])?;
+            if !admitted("declarations", kind) {
+                return Err(Error::Rejected(format!("unsupported declaration {kind}")));
+            }
             match kind {
                 "inductive" => {
                     require(

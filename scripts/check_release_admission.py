@@ -141,6 +141,25 @@ ROW_OBLIGATIONS = {
         'native': ('compiler-ir.distribution@packaging',),
     },
 }
+# The LLVM publication kinds whose certificates each row's Fast cell needs,
+# reviewed independently of the editable Fast coverage ledger (#282). A Fast
+# cell is complete only when the ledger covers every kind of its row.
+COVERAGE_LEDGER = 'config/fast-coverage.json'
+COVERAGE_VERSION = 1
+PREVIEW_KINDS = ('boxed-exact-program', 'boxed-control-flow', 'finite-program', 'storage-program',
+                 'storage-gemm-program', 'entry-status', 'assembled-bool', 'boxed-exact-library',
+                 'unary-lookup', 'binary-lookup', 'static-call')
+ROW_KINDS = {
+    'functions': ('boxed-exact-program', 'boxed-control-flow', 'entry-status', 'assembled-bool',
+                  'boxed-exact-library', 'static-call'),
+    'category': ('finite-program', 'unary-lookup', 'binary-lookup'),
+    'tensor': ('storage-gemm-program',),
+    'numerical': ('storage-program',),
+    'scalar-indexed': ('boxed-exact-program', 'entry-status', 'boxed-exact-library'),
+    'resources': ('storage-program',),
+    'edition-verification': PREVIEW_KINDS,
+    'type-names': (),
+}
 NAMING_DOCUMENT = 'docs/language/types.md#public-type-names'
 LLVM_PROOFS = {'compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@static-call', 'compiler-ir.llvm-bytes@assembled-bool',
                'compiler-ir.llvm-bytes@entry-status', 'compiler-ir.llvm-bytes@folded-entry',
@@ -193,6 +212,26 @@ def text(value):
 def claim_index(state):
     return {f'{prop.id}@{claim.name}': (spec, prop, claim)
             for spec in state.specs for prop in spec.properties for claim in prop.claims}
+
+
+def unique_object(pairs):
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError('duplicate JSON field')
+    return dict(pairs)
+
+
+def covered_kinds(root):
+    """The publication kinds of the Fast coverage ledger at `root`, or None
+    when it is missing, ambiguous or of another version."""
+    try:
+        ledger = json.loads((root / COVERAGE_LEDGER).read_text(), object_pairs_hook=unique_object)
+    except (OSError, ValueError):
+        return None
+    if (not isinstance(ledger, dict) or type(ledger.get('version')) is not int
+            or ledger['version'] != COVERAGE_VERSION or not isinstance(ledger.get('publications'), dict)):
+        return None
+    return set(ledger['publications'])
 
 
 def validate(data, claims, root, errors):
@@ -320,6 +359,14 @@ def validate(data, claims, root, errors):
                         errors.append(f'{where}: every mandatory obligation needs its required evidence: {incomplete}')
                 if any(c.status == 'planned' for c in resolved):
                     errors.append(f'{where}: a Planned claim cannot complete a dimension')
+                if dimension == 'fast':
+                    kinds = covered_kinds(root)
+                    if kinds is None:
+                        errors.append(f'{where}: complete Fast needs the version {COVERAGE_VERSION} '
+                                      f'Fast coverage ledger {COVERAGE_LEDGER}')
+                    elif not ROW_KINDS.get(name) or not set(ROW_KINDS[name]) <= kinds:
+                        uncovered = sorted(set(ROW_KINDS.get(name, ())) - kinds)
+                        errors.append(f'{where}: the Fast coverage ledger does not cover {uncovered or "the row"}')
     if len(row_ids) != len(ROWS) or set(row_ids) != set(ROWS):
         errors.append('index: each of the eight mandatory rows must occur exactly once')
     if covered != ISSUES:

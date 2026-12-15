@@ -14,11 +14,11 @@ use std::time::Duration;
 
 /// The elan directory name of the pinned toolchain.
 const TOOLCHAIN: &str = "leanprover--lean4---v4.35.0";
-/// `lean --version` must contain both: the release and its commit.
-const LEAN_RELEASE: &str = "version 4.35.0,";
-const LEAN_COMMIT: &str = "commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)";
+/// The pinned Lean release and commit; `lean --version` must name both.
+pub(super) const LEAN_VERSION: &str = "4.35.0";
+pub(super) const LEAN_COMMIT_ID: &str = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc";
 /// A line `nanoda_bin --help` must print.
-const NANODA_IDENTITY: &str = "nanoda_bin 0.4.19";
+pub(super) const NANODA_IDENTITY: &str = "nanoda_bin 0.4.19";
 /// The standard axioms, in the order the standard export requests them
 /// (`AXIOMS` of `fast_check.py`).
 pub(super) const AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
@@ -93,7 +93,10 @@ fn pinned_lean_in(elan: &Path, extra_binaries: &[&str]) -> Result<PathBuf, Error
         .ok()
         .filter(|_| !version.stdout_truncated);
     require(
-        text.is_some_and(|text| text.contains(LEAN_RELEASE) && text.contains(LEAN_COMMIT)),
+        text.is_some_and(|text| {
+            text.contains(&format!("version {LEAN_VERSION},"))
+                && text.contains(&format!("commit {LEAN_COMMIT_ID}, Release)"))
+        }),
         "unexpected Lean identity",
     )?;
     Ok(prefix)

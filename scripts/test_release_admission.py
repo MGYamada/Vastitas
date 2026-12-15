@@ -1,5 +1,6 @@
 """Release reporting must not promote planned or unrelated evidence."""
 import copy
+import json
 from pathlib import Path
 import tempfile
 import tomllib
@@ -30,6 +31,12 @@ class AdmissionTests(unittest.TestCase):
                                         note='Evidence pending.', document='')
             self.data['row'].append(dict(id=name, title='Required feature',
                 issues=sorted(admission.ISSUES), requirement='Full finite profile.', dimension=cells))
+
+    def write_ledger(self, text=None):
+        ledger = self.root / admission.COVERAGE_LEDGER
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        publications = dict.fromkeys(admission.PREVIEW_KINDS, 'VastitasOracle.BoxedCertificate')
+        ledger.write_text(text or json.dumps({'version': 1, 'publications': publications}))
 
     def errors(self, data=None, claims=None):
         errors = []
@@ -108,6 +115,41 @@ class AdmissionTests(unittest.TestCase):
         claims[ref][2].status = 'tested'
         self.assertEqual(self.errors(claims=claims), [])
 
+    def test_complete_fast_needs_a_ledger_that_covers_the_row(self):
+        names = [row['id'] for row in self.data['row']]
+        row = self.data['row'][names.index('edition-verification')]
+        cell = row['dimension']['fast']
+        cell.update(state='complete')
+        claims = {ref: (None, None, SimpleNamespace(status='tested')) for ref in cell['claims']}
+        self.assertTrue(any('Fast coverage ledger' in e for e in self.errors(claims=claims)))
+        everything = dict.fromkeys(admission.PREVIEW_KINDS, 'VastitasOracle.BoxedCertificate')
+        for text, accepted in (
+            ('{"version": 1, "publications": %s}' % json.dumps(everything), True),
+            ('{"version": 2, "publications": %s}' % json.dumps(everything), False),
+            ('{"version": 1, "version": 1, "publications": %s}' % json.dumps(everything), False),
+            ('{"version": 1, "publications": %s}' % json.dumps(
+                {k: v for k, v in everything.items() if k != 'binary-lookup'}), False),
+        ):
+            with self.subTest(text=text[:60]):
+                self.write_ledger(text)
+                errors = self.errors(claims=claims)
+                self.assertEqual(errors == [], accepted, errors)
+        self.write_ledger('{"version": 1, "publications": {"storage-program": "VastitasOracle.StorageCertificate"}}')
+        resources = self.data['row'][names.index('resources')]['dimension']['fast']
+        cell.update(state='partial')
+        resources.update(state='complete')
+        claims = {ref: (None, None, SimpleNamespace(status='tested')) for ref in resources['claims']}
+        self.assertEqual(self.errors(claims=claims), [])
+
+    def test_every_row_names_its_fast_kinds(self):
+        self.assertEqual(set(admission.ROW_KINDS), set(admission.ROWS))
+        self.assertEqual(set(admission.ROW_KINDS['edition-verification']), set(admission.PREVIEW_KINDS))
+        for name, kinds in admission.ROW_KINDS.items():
+            self.assertLessEqual(set(kinds), set(admission.PREVIEW_KINDS), name)
+            self.assertEqual(bool(kinds), name != 'type-names', name)
+        ledger = json.loads((Path(__file__).resolve().parent.parent / admission.COVERAGE_LEDGER).read_text())
+        self.assertEqual(set(ledger['publications']), set(admission.PREVIEW_KINDS))
+
     def test_complete_parent_cannot_hide_open_dependency_or_cycle(self):
         a, b = self.data['issue'][:2]
         a.update(state='complete', depends=[b['number']])
@@ -161,6 +203,8 @@ class AdmissionTests(unittest.TestCase):
                     cell['document'] = admission.NAMING_DOCUMENT
                 for ref in cell['claims']:
                     self.claims[ref][2].status = admission.required_status(dimension, ref)
+        self.assertTrue(any('Fast coverage ledger' in e for e in self.errors()))
+        self.write_ledger()
         self.assertEqual(self.errors(), [])
         self.assertTrue(admission.rollup(self.data)['complete'])
 

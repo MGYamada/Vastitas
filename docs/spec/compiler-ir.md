@@ -31,7 +31,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [The LLVM subset has explicit target and ABI semantics](#compiler-ir.llvm-model) | Planned |
 | [The theorem reaches every emitted LLVM byte](#compiler-ir.llvm-bytes) | Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Tested, Proved (oracle) |
-| [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Planned |
+| [Proof binding authenticates statements and dependency closure](#compiler-ir.proof-binding) | Tested |
 | [Check stops after verified LLVM IR](#compiler-ir.check-build) | Planned, Proved (oracle), Tested |
 | [Native generation consumes the verified input in process](#compiler-ir.backend) | Tested, Tested, Tested, Tested |
 | [Qualified distributions include the pinned components](#compiler-ir.distribution) | Tested |
@@ -1574,12 +1574,34 @@ Claims:
 Per-build evidence binds the source packages, edition, Charter, selected Core and MidIR, target, foreign environment and complete LLVM bytes to the theorem's type and proof. The standard axioms propext, Classical.choice and Quot.sound require their pinned statements and declaration structures, not only matching rendered names. The entire transitive declaration environment is checked, including unused disallowed axioms in an export. A versioned Fast coverage ledger identifies supported nanoda export forms; unsupported, truncated, stale, ambiguous or unbound exports reject. A standalone audit-lean result stays diagnostic and cannot authorize compilation. A cache hit or digest equality never skips the per-build semantic obligations.
 
 - Example: An export declaring propext with a different proposition is rejected despite its matching printed name.
-- Not executed: The signed-literal qualification binds a fixed complete export. The boxed-program stage verifier regenerates the declaration prefix for the current revision and checks the supplied proof of its precise proposition. A general compiler export policy and public Fast coverage ledger remain pending.
+- Not executed: The reference closure audit rejects an export whose propext states the proposition of another expression record; the public driver runs the same check before nanoda or leanchecker sees the export.
 
 Claims:
 
-- `authentication`: [Planned](../specifications.md#planned)
-  - Issue: [#282](https://github.com/MGYamada/Vastitas/issues/282)
+- `authentication`: [Tested](../specifications.md#tested)
+  - Evidence:
+    - `both_modes_prove_the_same_obligations_and_name_their_checker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `both_modes_fail_closed_outside_the_llvm_preview` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `packages_at_two_locations_seal_one_certificate` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `an_unbuilt_oracle_is_rejected_before_any_proof_worker` in [`tests/verification_modes.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/verification_modes.rs)
+    - `checked_export_returns_conditional_receipt_with_checker_identity` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `standard_axiom_names_cannot_authenticate_arbitrary_statements` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `unauthorized_axioms_are_hard_errors_even_if_unused` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `spoofed_axiom_environments_are_rejected` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `malformed_empty_and_missing_exports_are_rejected` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `mismatched_toolchain_or_checker_identity_fails_closed` in [`tests/internal_lean_audit.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/internal_lean_audit.rs)
+    - `ExportFormTests.test_the_ledger_names_the_admitted_forms` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `ExportFormTests.test_unsupported_forms_are_rejected` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `ExportFormTests.test_truncated_and_ambiguous_records_are_rejected` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `ExportFormTests.test_a_standard_axiom_with_another_statement_is_rejected` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `ExportFormTests.test_an_unused_disallowed_axiom_is_rejected` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `ExportFormTests.test_a_declaration_after_the_authority_must_be_the_bound_proof` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `ExportNameTests.test_one_dotted_name_cannot_redeclare_a_standard_axiom` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `CoverageTests.test_the_shipped_ledger_names_every_certified_publication` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `CoverageTests.test_stale_ambiguous_and_unsupported_ledgers_fail_closed` in [`experiments/compiler_validation/official_exit/test_fast_check.py`](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/test_fast_check.py)
+    - `AdmissionTests.test_complete_fast_needs_a_ledger_that_covers_the_row` in [`scripts/test_release_admission.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_release_admission.py)
+    - `AdmissionTests.test_every_row_names_its_fast_kinds` in [`scripts/test_release_admission.py`](https://github.com/MGYamada/Vastitas/blob/main/scripts/test_release_admission.py)
+  - Note: This claim covers check --mode=fast|official and build --llvm-preview --mode. Each build regenerates the certificate subject from the current proof input: the physical source packages and their manifests, the edition 2026 that every decoded package must name, the selected Core, both MidIR stages, the target triple and data layout, and the complete LLVM bytes. The theorem's type names that subject, so a proof of another subject does not check. The Charter of a build is that of its edition, and the certified fragment admits no other edition. The foreign environment is the runtime ABI that the receipt names for the publication kind: the boxed integer shim or a hosted i32 exit status. Optional runtimes stay outside the oracle. The versioned Fast coverage ledger config/fast-coverage.json pins Lean 4.35.0 at its commit, nanoda_bin 0.4.19, the SHA-256 of the nanoda policy and standard axiom export, the admitted name, level, expression and declaration forms, and the Oracle certificate of each LLVM publication kind. Both modes read it before any proof worker. A ledger of another version, toolchain, policy or form set, with a duplicate or unknown field, or without the publication kind fails closed, and each receipt records its version and SHA-256. The public driver ports the reference closure audit of fast_check.py: both check the pinned standard closure byte for byte, then reject an unsupported form, an unterminated or ambiguous record, any other axiom even if unused, and a declaration after the authority other than the bound proof. Unit tests of the driver check the same rejections. The standalone audit-lean reports a conditional diagnostic without Core or constitutional acceptance. A repeated check reruns every proof phase. The release index admits a complete Fast cell only when the ledger covers each publication kind of its row.
 
 <a id="compiler-ir.check-build"></a>
 

@@ -8,6 +8,7 @@
 //! outside the certified fragment fail closed. This is a port of the
 //! qualification under `experiments/compiler_validation`, which stays as the
 //! differential reference.
+mod coverage;
 mod decode;
 mod export;
 mod generate;
@@ -149,6 +150,22 @@ fn oracle_root() -> Result<PathBuf, Error> {
         )));
     }
     Ok(root)
+}
+
+/// The Oracle namespace of the certificate of a model kind.
+fn certificate_namespace(graph: &str) -> &'static str {
+    match graph {
+        "flow" => "FlowCertificate",
+        "finite" => "FiniteCertificate",
+        "storage" => "StorageCertificate",
+        "entry" => "EntryCertificate",
+        "dispatch" => "DispatchCertificate",
+        "library" => "LibraryCertificate",
+        "forward" => "ForwardCertificate",
+        "lookup" => "LookupCertificate",
+        "binary" => "BinaryCertificate",
+        _ => "BoxedCertificate",
+    }
 }
 
 /// The receipt, filled as the stages pass.
@@ -477,6 +494,17 @@ fn verify(
             )));
         }
     };
+    // The versioned Fast coverage ledger must cover this publication kind with
+    // this certificate (#282); both modes record the ledger they used.
+    let coverage = coverage::Coverage::shipped()?;
+    require(
+        coverage.certificate(kind)? == format!("VastitasOracle.{}", certificate_namespace(graph)),
+        format!("the Fast coverage ledger names another certificate for {kind}"),
+    )?;
+    report.set(
+        "fast_coverage",
+        json!({"version": coverage.version, "sha256": coverage.sha256}),
+    )?;
     if graph == "finite" {
         report.set("endpoint", "finite execution model and complete LLVM bytes")?;
         report.set("runtime_abi", "hosted i32 exit status")?;
@@ -735,18 +763,7 @@ fn verify(
     for (module, text) in modules {
         batches.push(module, text, &mut workers.elaborate(report))?;
     }
-    let namespace = match graph {
-        "flow" => "FlowCertificate",
-        "finite" => "FiniteCertificate",
-        "storage" => "StorageCertificate",
-        "entry" => "EntryCertificate",
-        "dispatch" => "DispatchCertificate",
-        "library" => "LibraryCertificate",
-        "forward" => "ForwardCertificate",
-        "lookup" => "LookupCertificate",
-        "binary" => "BinaryCertificate",
-        _ => "BoxedCertificate",
-    };
+    let namespace = certificate_namespace(graph);
     let mut roots: Vec<String> = generate::ROOTS
         .iter()
         .map(|root| root.replace("BoxedCertificate", namespace))

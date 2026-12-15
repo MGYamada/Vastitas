@@ -865,21 +865,30 @@ fn request_tables(value: &Json, extent: usize) -> Result<(String, String), Strin
 }
 
 /// `pushed_modules`: the external module paths of a trace field, each as a
-/// Lean `List String`, and their bytes.
-fn pushed_modules(value: &Json, size: usize) -> Result<(Vec<String>, usize), String> {
+/// Lean `List String`. The kernel pushes the module path `prefix` of the
+/// scanned file, which the row bounds, followed by the enclosing inline
+/// modules and the declared module, names of the file's text of `size` bytes.
+/// Each path keeps `prefix` and adds one to `size` names of at most `size`
+/// bytes in all, and a text of `size` bytes declares at most `size` modules.
+fn pushed_modules(value: &Json, prefix: &[Json], size: usize) -> Result<Vec<String>, String> {
     let paths = value
         .as_array()
         .filter(|paths| paths.len() <= size)
         .ok_or("invalid external modules")?;
-    let mut spelled = Vec::with_capacity(paths.len());
-    let mut bytes = 0;
-    for path in paths {
-        let (path, path_bytes) = scan_path(path, size)?;
-        spelled.push(path);
-        bytes += path_bytes;
-    }
-    require::<String>(bytes <= size, "invalid external modules")?;
-    Ok((spelled, bytes))
+    paths
+        .iter()
+        .map(|path| {
+            let names = path
+                .as_array()
+                .and_then(|names| names.strip_prefix(prefix))
+                .filter(|names| !names.is_empty())
+                .ok_or("invalid external modules")?;
+            let (_, bytes) = scan_path(&Json::Arr(names.to_vec()), size)?;
+            require::<String>(bytes <= size, "invalid external modules")?;
+            // Both parts are bounded, so the whole path needs no further one.
+            Ok(scan_path(path, usize::MAX)?.0)
+        })
+        .collect()
 }
 
 /// `request_module`: the kernel scans the text of source file `row` (from 1)
@@ -901,10 +910,11 @@ fn request_module(
         .filter(|pkg| pkg.len() <= size + extent)
         .ok_or("invalid request package")?;
     let (path, _) = scan_path(&fields["path"], size + extent)?;
+    let prefix = fields["path"].as_array().unwrap_or_default();
     let Json::Bool(entry) = fields["entry"] else {
         return Err("invalid request entry".into());
     };
-    let (external, _) = pushed_modules(&fields["external"], size)?;
+    let external = pushed_modules(&fields["external"], prefix, size)?;
     let (before_headers, before_calls) = request_tables(&fields["before"], extent)?;
     let (after_headers, after_calls) = request_tables(&fields["after"], extent)?;
     let scan = fields["scan"]
@@ -967,7 +977,7 @@ fn request_module(
             request_keys(&fields["headers"], "headers", extent)?,
             request_keys(&fields["calls"], "calls", extent)?,
         );
-        let (pushed, _) = pushed_modules(&fields["pushed"], size)?;
+        let pushed = pushed_modules(&fields["pushed"], prefix, size)?;
         let mark = counts.len() + 1;
         lines.push(format!(
             "def mark{mark} : Mark := ⟨{boundary}, {headers}, {calls}⟩"
@@ -987,7 +997,11 @@ fn request_module(
         .get("steps")
         .and_then(|steps| position(steps, 1, size + 1 - total))
         .ok_or("invalid scan segment steps")?;
-    let (mut tail, _) = pushed_modules(last.get("pushed").ok_or("invalid request scan")?, size)?;
+    let mut tail = pushed_modules(
+        last.get("pushed").ok_or("invalid request scan")?,
+        prefix,
+        size,
+    )?;
     scan_segment(size - pos, start_path)?;
     let final_mark = counts.len();
     let pushed = tail.join(", ");
@@ -2515,7 +2529,7 @@ end VastitasProof.ManifestLookup
             .lines()
             .map(str::to_owned)
             .collect();
-        assert_eq!(lines.len(), 3);
+        assert_eq!(lines.len(), 4);
         let replace = |line: usize, from: &'static str, to: &'static str| {
             move |lines: &mut Vec<String>| {
                 assert!(lines[line].contains(from), "{from}");
@@ -2544,7 +2558,7 @@ end VastitasProof.ManifestLookup
                 "invalid request keys",
             ),
             (
-                Box::new(replace(1, "1072,1109]", "1072,1500]")),
+                Box::new(replace(1, "1072,1109]", "1072,5000]")),
                 "invalid request keys",
             ),
             (
@@ -2561,7 +2575,7 @@ end VastitasProof.ManifestLookup
                     "\"external\":[[\"helpers\"]]",
                     "\"external\":[\"helpers\"]",
                 )),
-                "invalid scan path",
+                "invalid external modules",
             ),
             (
                 Box::new(replace(1, "\"pushed\":[[\"helpers\"]]", "\"pushed\":[[1]]")),
@@ -2587,10 +2601,37 @@ end VastitasProof.ManifestLookup
                 )),
                 "invalid request scan",
             ),
-            (Box::new(|l| l.truncate(2)), "invalid request trace row"),
+            // The text `mod b;\n` of module `helpers` pushes `helpers::b`,
+            // whose names are longer than the text: the row's path is
+            // inherited, and only the names after it come from the text.
+            (
+                Box::new(replace(
+                    2,
+                    "\"external\":[[\"helpers\",\"b\"]]",
+                    "\"external\":[[\"other\",\"b\"]]",
+                )),
+                "invalid external modules",
+            ),
+            (
+                Box::new(replace(
+                    2,
+                    "\"pushed\":[[\"helpers\",\"b\"]]",
+                    "\"pushed\":[[\"helpers\"]]",
+                )),
+                "invalid external modules",
+            ),
+            (
+                Box::new(replace(
+                    2,
+                    "\"pushed\":[[\"helpers\",\"b\"]]",
+                    "\"pushed\":[[\"helpers\",\"bbbb\",\"cccc\"]]",
+                )),
+                "invalid external modules",
+            ),
+            (Box::new(|l| l.truncate(3)), "invalid request trace row"),
             (
                 Box::new(|l| {
-                    let row = l[2].clone();
+                    let row = l[3].clone();
                     l.push(row)
                 }),
                 "request trace must end with the last physical file",
@@ -2610,7 +2651,10 @@ end VastitasProof.ManifestLookup
             .unwrap();
             let mut q = p.clone();
             q.requests = Some(file);
-            assert_eq!(rejection(&q), message, "case {index}");
+            let rejected = generate(&q)
+                .1
+                .expect_err(&format!("case {index} was accepted"));
+            assert_eq!(rejected, message, "case {index}");
         }
         // A flat program has no package walk.
         let scanned = program(&self::fixture("source-scanned-single"), &scratch.0);

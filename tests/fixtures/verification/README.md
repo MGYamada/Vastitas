@@ -92,10 +92,11 @@ The source-program fixtures cover these cases:
   after the comment `// indexed`, which uses `singleSkip`.
 - `source-request` is one package without dependencies. Its entry is `mod helpers;`
   before `examples/packages/float-complex-identity/src/main.vast`, with six
-  exact declarations and five realizations, and `src/helpers.vast` holds one
-  comment. The kernel scans both texts with the request in the package walk.
-  The entry's scan has two segments, and the first one pushes the module
-  `helpers`.
+  exact declarations and five realizations. `src/helpers.vast` is `mod b;`,
+  and `src/helpers/b.vast` holds one comment. The kernel scans the three texts
+  with the request in the package walk. The entry's scan has two segments, and
+  the first one pushes the module `helpers`. The scan of `helpers` pushes
+  `helpers::b`, whose names are longer than its text of 7 bytes.
 - `finite-lookup` is one package whose entry is
   `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
   functions with arithmetic, comparisons, branches, switches, calls and a phi

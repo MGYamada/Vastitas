@@ -3450,7 +3450,7 @@ pub(super) mod tests {
             text: format!("// {}\n", "q".repeat(SCANNED_BYTES)),
         });
         assert!(quiet(&wide.files.last().unwrap().text));
-        assert_eq!(source_texts(&wide, true, false).unwrap().len(), 3);
+        assert_eq!(source_texts(&wide, true, false).unwrap().len(), 4);
         assert!(
             source_texts(&wide, true, true)
                 .unwrap_err()

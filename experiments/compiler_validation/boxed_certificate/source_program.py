@@ -526,17 +526,23 @@ def request_tables(value, extent):
     return request_keys(value["headers"], "headers", extent), request_keys(value["calls"], "calls", extent)
 
 
-def pushed_modules(value, size):
+def pushed_modules(value, prefix, size):
     """The external module paths of a trace field, each as a Lean
-    `List String`, and their bytes."""
+    `List String`. The kernel pushes the module path `prefix` of the scanned
+    file, which the row bounds, followed by the enclosing inline modules and
+    the declared module, names of the file's text of `size` bytes. Each path
+    keeps `prefix` and adds one to `size` names of at most `size` bytes in
+    all, and a text of `size` bytes declares at most `size` modules."""
     require(type(value) is list and len(value) <= size, "invalid external modules")
-    spelled, total = [], 0
+    spelled = []
     for path in value:
-        path, path_bytes = scan_path(path, size)
-        spelled.append(path)
-        total += path_bytes
-    require(total <= size, "invalid external modules")
-    return spelled, total
+        require(type(path) is list and len(path) > len(prefix) and path[:len(prefix)] == prefix,
+                "invalid external modules")
+        _, declared = scan_path(path[len(prefix):], size)
+        require(declared <= size, "invalid external modules")
+        # Both parts are bounded, so the whole path needs no further one.
+        spelled.append(scan_path(path, float("inf"))[0])
+    return spelled
 
 
 def request_module(previous, row, offset, text, fields, extent):
@@ -552,7 +558,7 @@ def request_module(previous, row, offset, text, fields, extent):
     path, _ = scan_path(fields["path"], size + extent)
     entry = fields["entry"]
     require(type(entry) is bool, "invalid request entry")
-    external, _ = pushed_modules(fields["external"], size)
+    external = pushed_modules(fields["external"], fields["path"], size)
     before_headers, before_calls = request_tables(fields["before"], extent)
     after_headers, after_calls = request_tables(fields["after"], extent)
     scan = fields["scan"]
@@ -583,7 +589,7 @@ def request_module(previous, row, offset, text, fields, extent):
         scan_segment(stop - pos, start_path)
         headers = request_keys(segment["headers"], "headers", extent)
         calls = request_keys(segment["calls"], "calls", extent)
-        pushed, _ = pushed_modules(segment["pushed"], size)
+        pushed = pushed_modules(segment["pushed"], fields["path"], size)
         mark = len(counts) + 1
         lines.append(f"def mark{mark} : Mark := ⟨{boundary}, {headers}, {calls}⟩")
         lines.append(f"theorem segment{mark - 1} : reaches file row.pkg {steps} (mark{mark - 1}.state base) "
@@ -593,7 +599,7 @@ def request_module(previous, row, offset, text, fields, extent):
     steps = last.get("steps")
     require(type(steps) is int and 1 <= steps <= size + 1 - total, "invalid scan segment steps")
     require("pushed" in last, "invalid request scan")
-    tail, _ = pushed_modules(last["pushed"], size)
+    tail = pushed_modules(last["pushed"], fields["path"], size)
     scan_segment(size - pos, start_path)
     final = len(counts)
     lines.append(f"theorem last : finishes file row.pkg row.headersAfter row.callsAfter {steps} "

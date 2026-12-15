@@ -1,5 +1,6 @@
 """Release reporting must not promote planned or unrelated evidence."""
 import copy
+import json
 from pathlib import Path
 import tempfile
 import tomllib
@@ -7,6 +8,14 @@ from types import SimpleNamespace
 import unittest
 
 import check_release_admission as admission
+
+LEDGER = (admission.ROOT / admission.COVERAGE_LEDGER).read_text()
+
+
+def ledger_with(publications):
+    ledger = json.loads(LEDGER)
+    ledger['publications'] = publications
+    return json.dumps(ledger, indent=2)
 
 
 class AdmissionTests(unittest.TestCase):
@@ -30,6 +39,11 @@ class AdmissionTests(unittest.TestCase):
                                         note='Evidence pending.', document='')
             self.data['row'].append(dict(id=name, title='Required feature',
                 issues=sorted(admission.ISSUES), requirement='Full finite profile.', dimension=cells))
+
+    def write_ledger(self, text=None):
+        ledger = self.root / admission.COVERAGE_LEDGER
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        ledger.write_text(LEDGER if text is None else text)
 
     def errors(self, data=None, claims=None):
         errors = []
@@ -108,6 +122,44 @@ class AdmissionTests(unittest.TestCase):
         claims[ref][2].status = 'tested'
         self.assertEqual(self.errors(claims=claims), [])
 
+    def test_complete_fast_needs_a_ledger_that_covers_the_row(self):
+        names = [row['id'] for row in self.data['row']]
+        row = self.data['row'][names.index('edition-verification')]
+        cell = row['dimension']['fast']
+        cell.update(state='complete')
+        claims = {ref: (None, None, SimpleNamespace(status='tested')) for ref in cell['claims']}
+        self.assertTrue(any('Fast coverage ledger' in e for e in self.errors(claims=claims)))
+        every = dict(admission.PREVIEW_CERTIFICATES)
+        policy = json.loads(LEDGER)['policy_sha256']
+        for label, text, accepted in (
+            ('shipped', LEDGER, True),
+            ('version 2', LEDGER.replace('"version": 1', '"version": 2', 1), False),
+            ('duplicate', LEDGER.replace('"version": 1,', '"version": 1,\n  "version": 1,', 1), False),
+            ('stale policy', LEDGER.replace(policy, '0' * 64, 1), False),
+            ('null certificates', ledger_with(dict.fromkeys(every)), False),
+            ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'binary-lookup'}), False),
+            ('another certificate', ledger_with({**every, 'binary-lookup': 'VastitasOracle.LookupCertificate'}),
+             False),
+        ):
+            with self.subTest(label=label):
+                self.write_ledger(text)
+                errors = self.errors(claims=claims)
+                self.assertEqual(errors == [], accepted, errors)
+        self.write_ledger(ledger_with({'storage-program': 'VastitasOracle.StorageCertificate'}))
+        resources = self.data['row'][names.index('resources')]['dimension']['fast']
+        cell.update(state='partial')
+        resources.update(state='complete')
+        claims = {ref: (None, None, SimpleNamespace(status='tested')) for ref in resources['claims']}
+        self.assertEqual(self.errors(claims=claims), [])
+
+    def test_every_row_names_its_fast_kinds(self):
+        self.assertEqual(set(admission.ROW_KINDS), set(admission.ROWS))
+        self.assertEqual(set(admission.ROW_KINDS['edition-verification']), set(admission.PREVIEW_KINDS))
+        for name, kinds in admission.ROW_KINDS.items():
+            self.assertLessEqual(set(kinds), set(admission.PREVIEW_KINDS), name)
+            self.assertEqual(bool(kinds), name != 'type-names', name)
+        self.assertEqual(json.loads(LEDGER)['publications'], admission.PREVIEW_CERTIFICATES)
+
     def test_complete_parent_cannot_hide_open_dependency_or_cycle(self):
         a, b = self.data['issue'][:2]
         a.update(state='complete', depends=[b['number']])
@@ -161,6 +213,8 @@ class AdmissionTests(unittest.TestCase):
                     cell['document'] = admission.NAMING_DOCUMENT
                 for ref in cell['claims']:
                     self.claims[ref][2].status = admission.required_status(dimension, ref)
+        self.assertTrue(any('Fast coverage ledger' in e for e in self.errors()))
+        self.write_ledger()
         self.assertEqual(self.errors(), [])
         self.assertTrue(admission.rollup(self.data)['complete'])
 

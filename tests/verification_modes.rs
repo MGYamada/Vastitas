@@ -4,6 +4,7 @@
 //! qualification jobs; the native build replays run in the LLVM workflow.
 mod common;
 use common::{Scratch, expect_code};
+use sha2::Digest;
 
 const TARGET: [&str; 4] = [
     "--target-triple",
@@ -922,6 +923,28 @@ fn both_modes_prove_the_same_obligations_and_name_their_checker() {
     };
     let fast = receipt("--mode=fast");
     let official = receipt("--mode=official");
+    // A repeated check of the same program reruns every proof phase: no cache
+    // hit or digest equality skips a per-build obligation.
+    let again = receipt("--mode=fast");
+    let phases = |receipt: &serde_json::Value| {
+        receipt["phases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|phase| {
+                assert_eq!(phase["status"], "passed", "{phase}");
+                phase["phase"].as_str().unwrap().to_owned()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(phases(&fast).iter().any(|phase| phase == "nanoda"));
+    assert_eq!(phases(&fast), phases(&again));
+    // Both receipts name the versioned Fast coverage ledger they used.
+    let ledger = include_bytes!("../config/fast-coverage.json");
+    let coverage = serde_json::json!({
+        "version": 1,
+        "sha256": format!("{:x}", sha2::Sha256::digest(ledger)),
+    });
     for (receipt, mode, verifier, official_kernel) in [
         (&fast, "fast", "nanoda 0.4.19", false),
         (&official, "official", "Lean 4.35.0 leanchecker", true),
@@ -932,6 +955,7 @@ fn both_modes_prove_the_same_obligations_and_name_their_checker() {
         assert_eq!(receipt["official_kernel_checked"], official_kernel);
         assert_eq!(receipt["official_replay"], official_kernel);
         assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(receipt["fast_coverage"], coverage);
         assert_eq!(
             receipt["integer_result"],
             "-226854911280625642308916404954512140972"
@@ -950,6 +974,7 @@ fn both_modes_prove_the_same_obligations_and_name_their_checker() {
     ] {
         assert!(!fast[field].is_null(), "{field}");
         assert_eq!(fast[field], official[field], "{field}");
+        assert_eq!(fast[field], again[field], "{field}");
     }
 }
 

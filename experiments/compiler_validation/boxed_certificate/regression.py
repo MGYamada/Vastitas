@@ -79,7 +79,7 @@ def check_public_mode(work, frontend, args, reference, mode):
             and (traced > 0 if args.manifest_path else traced == 0)
             and all(receipt[key] == reference[key] for key in (
                 "bytes", "llvm_sha256", "revision_sha256", "certificate", "exported_declarations",
-                "functions", "integer_result", "physical_inputs")),
+                "functions", "integer_result", "physical_inputs", "fast_coverage")),
             f"public --mode={mode} differs from the reference verifier")
     print(f"public --mode={mode} passed ({receipt['exported_declarations']} exported declarations)", flush=True)
 

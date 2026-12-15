@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -28,6 +29,22 @@ POLICY = {
     "nat_extension": True, "string_extension": True, "num_threads": 1,
     "print_axioms": False, "print_success_message": True,
 }
+# The record forms of a Lean4export closure that the audit admits and nanoda
+# checks: structured name components, universe levels, expressions and
+# declarations. Any other form is unsupported.
+EXPORT_FORMS = {
+    "names": ["str", "num"],
+    "levels": ["param", "succ", "max", "imax"],
+    "expressions": ["bvar", "sort", "const", "app", "lam", "forallE", "letE", "proj", "natVal", "strVal"],
+    "declarations": ["axiom", "def", "thm", "opaque", "quot", "inductive"],
+}
+# The versioned Fast coverage ledger (#282): the pinned checker and policy,
+# the admitted export forms and the publication kinds with a certificate.
+COVERAGE = HERE.parents[2] / "config/fast-coverage.json"
+COVERAGE_VERSION = 1
+LEAN_RELEASE = "4.35.0"
+LEAN_COMMIT = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
+NANODA = "nanoda_bin 0.4.19"
 CHUNK = 1024 * 1024
 MAX_EXPORT = 1024 * CHUNK
 MAX_MUTUAL_ROOTS = 2048
@@ -160,7 +177,8 @@ def inspect_closure(path, theorem, pending=None, *, expected_kind="thm", proof_s
             val = node[kind]
             if "in" in node:
                 fields(node, "in", kind)
-                require(type(node["in"]) is int and node["in"] == len(names) and kind in {"str", "num"}, "invalid name record")
+                require(type(node["in"]) is int and node["in"] == len(names) and kind in EXPORT_FORMS["names"],
+                        "invalid name record")
                 component = "str" if kind == "str" else "i"
                 fields(val, "pre", component)
                 part = val[component]
@@ -176,6 +194,7 @@ def inspect_closure(path, theorem, pending=None, *, expected_kind="thm", proof_s
             elif "il" in node:
                 fields(node, "il", kind)
                 require(type(node["il"]) is int and node["il"] == levels, "duplicate or skipped universe index")
+                require(kind in EXPORT_FORMS["levels"], "unsupported universe " + kind)
                 if kind == "param":
                     name(val)
                 elif kind == "succ":
@@ -190,6 +209,7 @@ def inspect_closure(path, theorem, pending=None, *, expected_kind="thm", proof_s
             elif "ie" in node:
                 fields(node, "ie", kind)
                 require(type(node["ie"]) is int and node["ie"] == exprs, "duplicate or skipped expression index")
+                require(kind in EXPORT_FORMS["expressions"], "unsupported expression " + kind)
                 if kind == "const":
                     fields(val, "name", "us")
                     referenced.add(name(val["name"]))
@@ -229,6 +249,7 @@ def inspect_closure(path, theorem, pending=None, *, expected_kind="thm", proof_s
                 exprs += 1
             else:
                 fields(node, kind)
+                require(kind in EXPORT_FORMS["declarations"], "unsupported declaration " + kind)
                 if kind == "inductive":
                     require(not proof_suffix or records <= proof_suffix[0], "inductive declaration after authority")
                     fields(val, "types", "ctors", "recs")
@@ -294,6 +315,39 @@ def check_qualified_image(profile, image):
     require(set(pins) == set(TARGETS) and image == pins[profile], "unqualified reference image")
 
 
+def coverage(path=COVERAGE):
+    """The Fast coverage ledger at `path` and the SHA-256 of its bytes.
+
+    The ledger must name this version, the pinned Lean release and commit,
+    the pinned nanoda, the digests of the checked-in nanoda policy and
+    standard axiom export, exactly the export forms that `inspect_closure`
+    admits, and for each publication kind its Oracle certificate. A stale,
+    ambiguous or unsupported ledger fails closed."""
+    data = Path(path).read_bytes()
+    ledger = json.loads(data, object_pairs_hook=unique_fields)
+    require(type(ledger) is dict and set(ledger) == {"ledger", "version", "lean", "lean_commit", "checker",
+                                                    "policy_sha256", "standard_axioms_sha256",
+                                                    "export_forms", "publications"},
+            "the Fast coverage ledger has other fields")
+    require(ledger["ledger"] == "vastitas-fast-coverage" and type(ledger["version"]) is int
+            and ledger["version"] == COVERAGE_VERSION,
+            f"the Fast coverage ledger is not version {COVERAGE_VERSION}")
+    require(ledger["lean"] == LEAN_RELEASE and ledger["lean_commit"] == LEAN_COMMIT and ledger["checker"] == NANODA,
+            "the Fast coverage ledger names another Lean or nanoda")
+    policy = (official.ROOT / "config/nanoda-internal-audit.json").read_bytes()
+    require(ledger["policy_sha256"] == hashlib.sha256(policy).hexdigest()
+            and ledger["standard_axioms_sha256"] == hashlib.sha256(STANDARD.read_bytes()).hexdigest(),
+            "the Fast coverage ledger is stale: the nanoda policy or standard axioms changed")
+    require(ledger["export_forms"] == EXPORT_FORMS, "the Fast coverage ledger names other export forms")
+    publications = ledger["publications"]
+    require(type(publications) is dict and publications
+            and all(type(kind) is str and type(certificate) is str
+                    and re.fullmatch(r"VastitasOracle\.[A-Z][A-Za-z]*Certificate", certificate)
+                    for kind, certificate in publications.items()),
+            "the Fast coverage ledger names an invalid publication")
+    return ledger, hashlib.sha256(data).hexdigest()
+
+
 def policy_for(path):
     policy = json.loads((official.ROOT / "config/nanoda-internal-audit.json").read_text())
     require(json.dumps(policy, sort_keys=True) == json.dumps(POLICY, sort_keys=True), "nanoda policy drift")
@@ -309,7 +363,7 @@ def pinned_lean(*extra_binaries):
         require(path.parent == bindir and path.is_file() and os.access(path, os.X_OK),
                 "missing pinned toolchain binary")
     version = subprocess.check_output([bindir / "lean", "--version"], text=True, timeout=10)
-    require("version 4.35.0," in version and "commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)" in version,
+    require(f"version {LEAN_RELEASE}," in version and f"commit {LEAN_COMMIT}, Release)" in version,
             "unexpected Lean identity")
     return prefix
 
@@ -318,7 +372,7 @@ def pinned_tools():
     prefix = pinned_lean("nanoda_bin")
     bindir = prefix / "bin"
     identity = subprocess.run([bindir / "nanoda_bin", "--help"], capture_output=True, text=True, timeout=10)
-    require(identity.returncode == 0 and "nanoda_bin 0.4.19" in (identity.stdout + identity.stderr).splitlines(),
+    require(identity.returncode == 0 and NANODA in (identity.stdout + identity.stderr).splitlines(),
             "unexpected nanoda identity")
     return prefix
 

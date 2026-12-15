@@ -75,13 +75,14 @@ def trace_groups(sizes):
     return groups
 
 
-def source_traces(work, files, manifest_paths, scan):
+def source_traces(work, files, manifest_paths, scan, request=False):
     """Copy each package manifest, and with `scan` each source text with a
     scan trigger, into `work` and plan its trace. Returns the trace file of
     each manifest path and of each scanned path, the Capture.lean arguments of
     each tracing process (the first goes with the capture) and the phase names
     of the later, trace-only ones. The arguments name files relative to
-    `work`, where the processes run."""
+    `work`, where the processes run. With `request` the capture traces the
+    package walk of the program's request instead of the scanned texts."""
     manifests, scans, traced = {}, {}, []
     for index, (path, offset, text) in enumerate(files, 1):
         data = text.encode("utf-8")
@@ -89,7 +90,7 @@ def source_traces(work, files, manifest_paths, scan):
             (work / f"manifest{index}.toml").write_bytes(data)
             manifests[path] = work / f"manifest{index}.jsonl"
             traced.append((index, len(data), [f"manifest{index}.toml", f"manifest{index}.jsonl"]))
-        elif scan and not source_program.quiet(text):
+        elif scan and not request and not source_program.quiet(text):
             (work / f"scan{index}.txt").write_bytes(data)
             scans[path] = work / f"scan{index}.jsonl"
             traced.append((index, len(data), ["scan", f"scan{index}.txt", str(offset), f"scan{index}.jsonl"]))
@@ -1443,6 +1444,9 @@ def verify(args, work, report):
     sources = read_sources(revision["input"], source, None if args.manifest_path else [source.name, *libraries])
     report["physical_inputs"] = len(sources.files)
     check_program = getattr(args, "require_source_program", False)
+    # With exact declarations or realizations, the package walk scans every
+    # text with the program's request, so the capture traces the whole walk.
+    request = check_program and source_program.has_request(revision["input"])
     package_paths = [os.fsencode(owner) for owner, _, _, _ in sources.graph.packages] if args.manifest_path else []
     manifest_paths = set(package_paths)
     source_texts = {}
@@ -1451,7 +1455,8 @@ def verify(args, work, report):
             if path in manifest_paths:
                 continue
             source_texts.setdefault(text, len(source_texts))
-        source_program.check_source_texts(text for path, _, text in sources.files if path not in manifest_paths)
+        source_program.check_source_texts((text for path, _, text in sources.files if path not in manifest_paths),
+                                          bool(args.manifest_path), request)
     kinds = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
              "storage-program": "storage", "storage-gemm-program": "storage"}
     require(llvm["kind"] in kinds and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
@@ -1469,9 +1474,12 @@ def verify(args, work, report):
     namespace = {"flow": "FlowCertificate", "finite": "FiniteCertificate",
                  "storage": "StorageCertificate"}.get(graph, "BoxedCertificate")
     traces, scan_traces, trace_arguments, trace_names = source_traces(
-        work, sources.files, manifest_paths if check_program else set(), check_program)
+        work, sources.files, manifest_paths if check_program else set(), check_program, request)
+    request_trace = work / "requests.jsonl" if request else None
     model = json.loads(phase("capture", [*lean, "--run", CAPTURE, "capture", proof_input, args.target_triple,
-                                         args.data_layout, graph, *trace_arguments[0]]),
+                                         args.data_layout, graph,
+                                         *(["requests", "requests.jsonl"] if request else []),
+                                         *trace_arguments[0]]),
                        object_pairs_hook=fast.unique_fields)
     require(model["kind"] == graph and model["ir"].encode("utf-8") == data, "captured model and public LLVM bytes differ")
     for name, arguments in zip(trace_names, trace_arguments[1:]):
@@ -1519,7 +1527,7 @@ def verify(args, work, report):
         required_roots.extend(["VastitasProof.graphChecked", "VastitasProof.statusChecked"])
     if check_program:
         for name, body in source_program.program_modules(sources.files, module, traces, scan_traces,
-                                                            package_paths, source_texts):
+                                                            request_trace, package_paths, source_texts):
             batches.push(name, body)
         module = "SourceProgram"
         goal = "VastitasProof.sourceObligation"

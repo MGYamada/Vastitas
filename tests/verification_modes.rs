@@ -550,6 +550,39 @@ fn source_texts_with_triggers_beyond_the_scan_budget_fail_closed_before_any_proo
     }
 }
 
+/// A program with exact declarations or realizations has a request, and the
+/// package walk scans every text with it. A package whose texts exceed the scan
+/// budget together fails before any proof, though its library holds no
+/// trigger. (The frontend admits a request only in a package.)
+#[test]
+fn source_requests_beyond_the_scan_budget_fail_closed_before_any_proof() {
+    let s = Scratch::empty("verification mode requests");
+    let entry = format!(
+        "mod quiet;\n{}",
+        include_str!("../llvm/fixtures/SingleIdentity.vast")
+    );
+    s.write_package("app", &entry, "");
+    s.write(
+        "app/quiet.vast",
+        &padded("// quiet\n//", SCANNED_BYTES + 1 - entry.len()),
+    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains("outside the certified source fragment")
+                && stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
+            "{mode}: {stderr}"
+        );
+        assert!(output.stdout.is_empty());
+    }
+}
+
 /// `text` followed by `x` up to `size` bytes.
 fn padded(text: &str, size: usize) -> String {
     format!("{text}{}", "x".repeat(size - text.len()))
@@ -1058,6 +1091,177 @@ fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {
     ] {
         assert_eq!(fast[field], official[field], "{field}");
     }
+}
+
+/// The four identity realizations of the numerical row, with the standard
+/// library. Each has a request of exact declarations or realizations, so the
+/// kernel scans every text of the package walk with it, and both modes replay
+/// the same certificate.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn numerical_identity_programs_prove_their_modules_in_both_modes() {
+    let s = Scratch::empty("verification mode numerical");
+    s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    let root = common::root();
+    for (package, source) in [
+        ("real64", "examples/packages/float-identity/src/main.vast"),
+        (
+            "complex64",
+            "examples/packages/float-complex-identity/src/main.vast",
+        ),
+        ("real32", "llvm/fixtures/float32-identity/main.vast"),
+        (
+            "complex32",
+            "llvm/fixtures/float32-complex-identity/main.vast",
+        ),
+    ] {
+        s.write_package(
+            package,
+            &common::read(&root.join(source)),
+            "std = { path = \"../stdlib\" }",
+        );
+        let manifest = format!("{package}/Vastitas.toml");
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .args(["check", "--manifest-path", &manifest, mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(
+                receipt["endpoint"],
+                "checked storage call schedule and complete LLVM bytes"
+            );
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert_eq!(receipt["integer_result"], "0");
+            print_workers(&format!("{package} {mode}"), seconds, &receipt);
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        assert_eq!(official["official_replay"], true);
+        for field in [
+            "llvm_sha256",
+            "revision_sha256",
+            "certificate",
+            "bytes",
+            "exported_declarations",
+            "physical_inputs",
+        ] {
+            assert!(!fast[field].is_null(), "{field}");
+            assert_eq!(fast[field], official[field], "{field}");
+        }
+    }
+}
+
+/// A request makes the kernel scan every text of the package walk, so the
+/// standard library and the entry share the scan budget. The complex binary64
+/// identity, padded with exact declarations to fill the budget, proves in both
+/// modes; one byte more fails before any proof.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn source_requests_prove_up_to_the_scan_budget() {
+    let s = Scratch::empty("verification mode request budget");
+    s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
+    let library = source_bytes(&s.0.join("stdlib"));
+    let identity = common::read(
+        &common::root().join("examples/packages/float-complex-identity/src/main.vast"),
+    );
+    let manifest = "std = { path = \"../stdlib\" }";
+    s.write_package(
+        "app",
+        &request_text(&identity, SCANNED_BYTES - library + 1),
+        manifest,
+    );
+    for mode in ["--mode=fast", "--mode=official"] {
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(
+            stderr.contains(&format!("scans at most {SCANNED_BYTES} bytes of texts")),
+            "{mode}: {stderr}"
+        );
+        assert!(output.stdout.is_empty(), "{mode}: unexpected proof receipt");
+    }
+    s.write_package(
+        "app",
+        &request_text(&identity, SCANNED_BYTES - library),
+        manifest,
+    );
+    let receipt = |mode| {
+        let started = std::time::Instant::now();
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let seconds = started.elapsed().as_secs_f64();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        assert_eq!(receipt["integer_result"], "0");
+        print_workers(mode, seconds, &receipt);
+        receipt
+    };
+    let fast = receipt("--mode=fast");
+    let official = receipt("--mode=official");
+    for field in [
+        "llvm_sha256",
+        "revision_sha256",
+        "certificate",
+        "exported_declarations",
+        "physical_inputs",
+    ] {
+        assert_eq!(fast[field], official[field], "{field}");
+    }
+}
+
+/// `program`, then exact declarations after runs of comment lines, exactly
+/// `size` bytes in all. Each declaration joins the program's request. One
+/// follows each 22 comment lines, about 1 KiB, because the scan reads a run of
+/// comments with the token after it as one step.
+fn request_text(program: &str, size: usize) -> String {
+    let mut text = program.to_owned();
+    for index in 0.. {
+        let unit = format!(
+            "{}indexed carrier Pad{index} = cauchy_qq;\n",
+            "// a line of comment text in a scanned file\n".repeat(22)
+        );
+        if text.len() + unit.len() + 2 > size {
+            break;
+        }
+        text.push_str(&unit);
+    }
+    text.push_str("//");
+    padded(&text, size)
+}
+
+/// The bytes of the source texts under `directory`.
+fn source_bytes(directory: &std::path::Path) -> usize {
+    let mut total = 0;
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            total += source_bytes(&path);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "vast")
+        {
+            total += std::fs::read_to_string(&path).unwrap().len();
+        }
+    }
+    total
 }
 
 /// The bytes of the source texts under `directory` that contain a decoder

@@ -92,3 +92,30 @@ jobs:
           cargo build --locked --bin vastitas
       - name: Prove the storage programs of the resources and tensor rows in both modes
         run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+
+  # The numerical identity programs run beside the other jobs.
+  compiler-proof-macos-numerical:
+    name: Numerical compiler proofs (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-rust
+      - name: Build the revision-matched checker, frontend and proof imports
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          cargo build --locked --bin vastitas
+      - name: Prove the four identity realizations of the numerical row in both modes
+        run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Prove a request that fills the scan budget in both modes
+        run: cargo test --locked --test verification_modes source_requests_prove_up_to_the_scan_budget -- --ignored --exact --nocapture

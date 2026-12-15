@@ -33,12 +33,32 @@ def quiet(text):
     return all(word not in text for word in TRIGGERS)
 
 
-def check_source_texts(texts):
-    """The physical source texts outside the manifests share the scan budget."""
-    scanned = sum(len(text.encode()) for text in texts if not quiet(text))
+# The statement kinds of the wire that put a realization into the request of
+# `ExactModelSource.check`, and the declaration kind of an exact one.
+REQUEST_KINDS = ("exact_geometry", "realization", "affine_realization")
+
+
+def has_request(wire):
+    """Whether the wire program holds an exact declaration or a realization
+    statement. Then the request of `ExactModelSource.check` is not empty, and
+    the package walk scans every source text with it."""
+    if type(wire) is dict:
+        return wire.get("kind") in REQUEST_KINDS or any(has_request(value) for value in wire.values())
+    if type(wire) is list:
+        return any(has_request(value) for value in wire)
+    return False
+
+
+def check_source_texts(texts, manifest=False, request=False):
+    """The physical source texts outside the manifests share the scan budget.
+    With a request the kernel scans every text with it, and only package
+    programs are in the certified fragment."""
+    require(not request or manifest,
+            "public source proof scans exact declarations and realizations only in package programs")
+    scanned = sum(len(text.encode()) for text in texts if request or not quiet(text))
     require(scanned <= SCANNED_BYTES,
             f"public source proof scans at most {SCANNED_BYTES} bytes of texts with the resource or "
-            "indexed triggers")
+            "indexed triggers, or of all texts of a program with exact declarations or realizations")
 
 
 def literal_tree(value, leaf, join):
@@ -393,6 +413,22 @@ def scan_segment(size, path):
             "resource or indexed triggers")
 
 
+def scan_boundary(row, pos, size):
+    """The state that a scan trace row proposes after a segment that starts at
+    byte `pos` of a text of `size` bytes, as a Lean `Boundary`, with its byte
+    position and the bytes of its module path."""
+    stop, line_number, column, scope = row["pos"], row["line"], row["column"], row["scope"]
+    require(type(stop) is int and pos < stop <= size, "invalid scan position")
+    require(all(type(n) is int and 1 <= n <= size + 1 for n in (line_number, column)), "invalid scan line")
+    require(type(scope) is list and len(scope) == 7 and scope[4] in SCAN_PLACES
+            and all(type(n) is int and 0 <= n <= size for i, n in enumerate(scope) if i != 4),
+            "invalid scan scope")
+    path, path_bytes = scan_path(row["path"], size)
+    modules, braces, parens, brackets, place, edit_depth, events = scope
+    return (stop, f"⟨⟨⟨{stop}⟩, {line_number}, {column}⟩, "
+                  f"⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, {path}⟩", path_bytes)
+
+
 def scan_segments(trace_path, size):
     """The checked segments of the empty-request scan of a text of `size` bytes.
 
@@ -416,18 +452,10 @@ def scan_segments(trace_path, size):
                 scan_segment(size - pos, start_path)
                 break
             require(set(row) == SCAN_FIELDS, "unexpected scan trace field")
-            stop, line_number, column, scope = row["pos"], row["line"], row["column"], row["scope"]
-            require(type(stop) is int and pos < stop <= size, "invalid scan position")
-            require(all(type(n) is int and 1 <= n <= size + 1 for n in (line_number, column)), "invalid scan line")
-            require(type(scope) is list and len(scope) == 7 and scope[4] in SCAN_PLACES
-                    and all(type(n) is int and 0 <= n <= size for i, n in enumerate(scope) if i != 4),
-                    "invalid scan scope")
-            path, path_bytes = scan_path(row["path"], size)
+            stop, boundary, path_bytes = scan_boundary(row, pos, size)
             scan_segment(stop - pos, start_path)
-            modules, braces, parens, brackets, place, edit_depth, events = scope
             index = len(counts)
-            lines.append(f"def boundary{index} : Boundary := ⟨⟨⟨{stop}⟩, {line_number}, {column}⟩, "
-                         f"⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, {path}⟩")
+            lines.append(f"def boundary{index} : Boundary := {boundary}")
             lines.append(f"theorem segment{index - 1} : reaches file {steps} boundary{index - 1}.state boundary{index} "
                          "= true := by decide +kernel")
             pos, start_path = stop, path_bytes
@@ -474,30 +502,220 @@ end VastitasProof.{scope}
     return scope
 
 
-def program_modules(files, model_module, manifest_paths, scan_traces, package_paths, texts):
+# The fields of a source file row of a request trace.
+REQUEST_FIELDS = {"after", "before", "entry", "external", "path", "pkg", "scan"}
+# The fields of a segment boundary of a request trace.
+REQUEST_SEGMENT_FIELDS = {"calls", "column", "headers", "line", "path", "pos", "pushed", "scope", "steps"}
+
+
+def request_keys(value, table, extent):
+    """The request keys that a table no longer holds, increasing offsets
+    within the layout, as the Lean table."""
+    require(type(value) is list, "invalid request keys")
+    least = 0
+    for key in value:
+        require(type(key) is int and least <= key <= extent, "invalid request keys")
+        least = key + 1
+    return f"eraseAll {table} [{', '.join(map(str, value))}]"
+
+
+def request_tables(value, extent):
+    """Both tables of a trace field, as Lean tables."""
+    require(type(value) is dict and len(value) == 2 and "headers" in value and "calls" in value,
+            "invalid request tables")
+    return request_keys(value["headers"], "headers", extent), request_keys(value["calls"], "calls", extent)
+
+
+def pushed_modules(value, prefix, size):
+    """The external module paths of a trace field, each as a Lean
+    `List String`. The kernel pushes the module path `prefix` of the scanned
+    file, which the row bounds, followed by the enclosing inline modules and
+    the declared module, names of the file's text of `size` bytes. Each path
+    keeps `prefix` and adds one to `size` names of at most `size` bytes in
+    all, and a text of `size` bytes declares at most `size` modules."""
+    require(type(value) is list and len(value) <= size, "invalid external modules")
+    spelled = []
+    for path in value:
+        require(type(path) is list and len(path) > len(prefix) and path[:len(prefix)] == prefix,
+                "invalid external modules")
+        _, declared = scan_path(path[len(prefix):], size)
+        require(declared <= size, "invalid external modules")
+        # Both parts are bounded, so the whole path needs no further one.
+        spelled.append(scan_path(path, float("inf"))[0])
+    return spelled
+
+
+def request_module(previous, row, offset, text, fields, extent):
+    """The kernel scans the text of source file `row` (from 1) with the request
+    tables of the package walk, in the segments that the trace row `fields`
+    proposes, through the slot tree reader of its characters. The module
+    `Scan{row}`, after `previous`, whose `holds` proves the scan of the walk's
+    file `row - 1` for every file at its offset whose text the row proves
+    equal to `physical`."""
+    size = len(text.encode())
+    pkg = fields["pkg"]
+    require(type(pkg) is str and len(pkg.encode()) <= size + extent, "invalid request package")
+    path, _ = scan_path(fields["path"], size + extent)
+    entry = fields["entry"]
+    require(type(entry) is bool, "invalid request entry")
+    external = pushed_modules(fields["external"], fields["path"], size)
+    before_headers, before_calls = request_tables(fields["before"], extent)
+    after_headers, after_calls = request_tables(fields["after"], extent)
+    scan = fields["scan"]
+    require(type(scan) is dict and len(scan) == 2 and type(scan.get("segments")) is list, "invalid request scan")
+    last = scan.get("last")
+    require(type(last) is dict and len(last) == 2, "invalid request scan")
+    index = row - 1
+    binding, lines = scanned_reader(text)
+    lines.extend([
+        f"abbrev file : SourceText.File := ⟨input, {offset}⟩",
+        "abbrev headers : AssemblyText.OffsetTable AssemblyText.ExactHeader := Source.request.val.headers",
+        "abbrev calls : AssemblyText.OffsetTable AssemblyText.RealizationCall := Source.request.val.calls",
+        f"def row : FileScan := ⟨{official.lean_string(pkg)}, {path}, {str(entry).lower()}, {before_headers}, "
+        f"{before_calls}, #[{', '.join(external)}], {after_headers}, {after_calls}⟩",
+        f"abbrev base : AssemblyText.SourceChecks := row.input {index}",
+        "abbrev mark0 : Mark := row.start",
+    ])
+    # The steps and pushed modules of each segment.
+    counts, pos, total = [], 0, 0
+    start_path = sum(len(name.encode()) for name in fields["path"])
+    for segment in scan["segments"]:
+        require(type(segment) is dict, "invalid request segment")
+        require(set(segment) == REQUEST_SEGMENT_FIELDS, "unexpected request segment field")
+        steps = segment["steps"]
+        require(type(steps) is int and 1 <= steps <= size + 1 - total, "invalid scan segment steps")
+        total += steps
+        stop, boundary, path_bytes = scan_boundary(segment, pos, size)
+        scan_segment(stop - pos, start_path)
+        headers = request_keys(segment["headers"], "headers", extent)
+        calls = request_keys(segment["calls"], "calls", extent)
+        pushed = pushed_modules(segment["pushed"], fields["path"], size)
+        mark = len(counts) + 1
+        lines.append(f"def mark{mark} : Mark := ⟨{boundary}, {headers}, {calls}⟩")
+        lines.append(f"theorem segment{mark - 1} : reaches file row.pkg {steps} (mark{mark - 1}.state base) "
+                     f"mark{mark} [{', '.join(pushed)}] = true := by decide +kernel")
+        counts.append((steps, pushed))
+        pos, start_path = stop, path_bytes
+    steps = last.get("steps")
+    require(type(steps) is int and 1 <= steps <= size + 1 - total, "invalid scan segment steps")
+    require("pushed" in last, "invalid request scan")
+    tail = pushed_modules(last["pushed"], fields["path"], size)
+    scan_segment(size - pos, start_path)
+    final = len(counts)
+    lines.append(f"theorem last : finishes file row.pkg row.headersAfter row.callsAfter {steps} "
+                 f"(mark{final}.state base) [{', '.join(tail)}] = true := by decide +kernel")
+    lines.append(f"theorem ends{final} : Scans file row.pkg base {steps} mark{final} [{', '.join(tail)}] "
+                 "row.headersAfter row.callsAfter := Scans.finish rfl last")
+    # The modules pushed from each segment to the end of the scan.
+    rest = steps
+    for mark in range(final - 1, -1, -1):
+        steps, pushed = counts[mark]
+        rest += steps
+        tail = pushed + tail
+        lines.append(f"theorem ends{mark} : Scans file row.pkg base {rest} mark{mark} [{', '.join(tail)}] "
+                     f"row.headersAfter row.callsAfter := Scans.step rfl segment{mark} ends{mark + 1} rfl")
+    scope = f"Scan{row}"
+    body = "\n".join(lines)
+    return scope, f"""import {previous}
+import VastitasOracle.CertificatePublicSource
+import VastitasOracle.ScanRequests
+import VastitasOracle.ManifestCursor
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof.{scope}
+open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor VastitasOracle.ScanRequests
+abbrev physical : String := {binding}
+{body}
+theorem holds {{path : ByteArray}} {{text : String}} (same : text = physical) :
+    row.Holds ⟨path, {offset}, text⟩ {index} := by
+  subst same
+  exact FileScan.holds reader ends0 (by decide +kernel) rfl
+end VastitasProof.{scope}
+"""
+
+
+def request_scans(previous, files, manifest_paths, trace_path):
+    """Emits `SourceRequest`, whose `request` the kernel decodes from the
+    program, and for each physical source file `Scan{row}`, whose `holds`
+    proves its scan with that request in the package walk from the segments
+    that the trace proposes. Returns the last module and the `AllHold` proof of
+    the walk in file order."""
+    yield "SourceRequest", f"""import {previous}
+import VastitasOracle.KernelDecode
+import VastitasOracle.ScanRequests
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof.Source
+open VastitasKernel
+def request : {{r : ExactModelSource.Request // ExactModelSource.request raw = .ok r}} :=
+  kernel_decode% (ExactModelSource.request raw)
+end VastitasProof.Source
+"""
+    previous = "SourceRequest"
+    # Request keys are byte offsets of the layout.
+    extent = max(offset + len(text.encode()) for _, offset, text in files)
+    walk = []
+    with trace_path.open() as proposals:
+        for row, (path, offset, text) in enumerate(files, 1):
+            line = proposals.readline()
+            require(line, "invalid request trace row")
+            fields = json.loads(line, object_pairs_hook=unique_fields)
+            require(type(fields) is dict, "invalid request trace row")
+            if path in manifest_paths:
+                require(set(fields) == {"manifest"} and fields["manifest"] is True,
+                        "request trace differs from the package manifests")
+                walk.append(None)
+                continue
+            require(set(fields) == REQUEST_FIELDS, "unexpected request trace field")
+            previous, body = request_module(previous, row, offset, text, fields, extent)
+            yield previous, body
+            walk.append(row)
+        require(not proposals.readline(), "request trace must end with the last physical file")
+    term = "(.nil _)"
+    for row in reversed(walk):
+        term = f"(.manifest {term})" if row is None else f"(.source (Scan{row}.holds (by with_unfolding_all rfl)) {term})"
+    return previous, term
+
+
+def program_modules(files, model_module, manifest_paths, scan_traces, request_trace, package_paths, texts):
+    """`request_trace` is the trace of the package walk of a program with exact
+    declarations or realizations, which then has no `scan_traces`."""
     previous = model_module
-    # Texts with a trigger are scanned by the kernel in their own modules.
-    for previous, body in text_modules({text: ordinal for text, ordinal in texts.items() if quiet(text)}):
-        yield previous, body
+    # Texts with a trigger are scanned by the kernel in their own modules. The
+    # package walk of a request scans every text, so no row needs a checked
+    # quiet text.
+    if request_trace is None:
+        for previous, body in text_modules({text: ordinal for text, ordinal in texts.items() if quiet(text)}):
+            yield previous, body
     scan = f"singleFlat (by decide) {quiet_name(files[0][2], 0)}"
     packages = {path: i for i, path in enumerate(package_paths)}
     manifest_rows = {path: row for row, (path, _, _) in enumerate(files) if path in manifest_paths}
     if manifest_paths:
         for previous, body in index_modules(previous, manifest_rows):
             yield previous, body
-    scanned = [row for row, (path, _, text) in enumerate(files, 1) if path not in manifest_paths and not quiet(text)]
+    scanned = [row for row, (path, _, text) in enumerate(files, 1)
+               if request_trace is None and path not in manifest_paths and not quiet(text)]
     require(set(scan_traces) == {files[row - 1][0] for row in scanned}, "scan traces differ from the scanned texts")
     for row in scanned:
         path, offset, text = files[row - 1]
         previous = yield from scanned_file(previous, row, offset, text, scan_traces[path])
     if scanned and len(files) == 1:
         scan = "singleSkip (Scan1.skip (by with_unfolding_all rfl))"
+    walk = None
+    if request_trace is not None:
+        require(manifest_paths, "public source proof scans exact declarations and realizations only in package programs")
+        previous, walk = yield from request_scans(previous, files, manifest_paths, request_trace)
     # Rows with a manifest or a scanned text use CanSkip; otherwise every row is quiet.
     skips = bool(manifest_paths or scanned)
     if len(files) > 1:
         condition = "CanSkip Source.raw f" if skips else "AssemblyText.mayHaveExactHeaders f.text = false"
         step = "sourcePush" if skips else "quietPush"
-        definitions = [f"theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"]
+        # The package walk of a request replaces the quiet rows.
+        definitions = [] if walk else [f"theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"]
         if manifest_paths:
             definitions.append("theorem fromDisk : (Source.raw.root == flatPackageId.source) = false := by decide")
             definitions.append("theorem manifestRow0 : ManifestIndex.Covers expectedFiles0 ManifestLookup.byPath := "
@@ -512,8 +730,9 @@ def program_modules(files, model_module, manifest_paths, scan_traces, package_pa
             else:
                 checked = quiet_name(text, texts[text])
                 last = f"(Or.inl {checked})" if skips else checked
-            definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := "
-                               f"{step} quietRows{row-1} {last}")
+            if not walk:
+                definitions.append(f"theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := "
+                                   f"{step} quietRows{row-1} {last}")
             if manifest_paths:
                 side = "right" if path in manifest_rows else "left"
                 try:
@@ -564,10 +783,33 @@ theorem metadata{pkg} : MetadataMatches sources Source.packageResult{pkg}.val :=
 end VastitasProof
 """
             previous = module
-    yield "SourceProgram", public_program(previous, model_module, scan, len(packages))
+    sites = ("walk", walk) if walk else ("scan", scan)
+    yield "SourceProgram", public_program(previous, model_module, sites, len(packages))
 
 
-def public_program(text_module, model_module, scan, package_count):
+def public_program(text_module, model_module, sites, package_count):
+    """`sites` is `("scan", proof)` with the proof of the scan of the empty
+    request, or `("walk", proof)` with the `AllHold` proof of the package walk
+    of a nonempty request."""
+    kind, proof = sites
+    if kind == "scan":
+        sites = f"""theorem scanSource : ExactModelSource.scanFiles sources Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}} :=
+  {proof}
+
+attribute [local irreducible] ExactModelSource.scanFiles in
+theorem exactSites (layout : PhysicalSources.Layout)
+    (checked : ExactModelSource.scanFiles layout Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}}) :
+    ExactModelSource.check layout Source.raw = .ok () := by
+  conv => lhs; whnf
+  rw (config := {{transparency := .all}}) [checked]
+  simp [pure, Except.pure]"""
+        checked = "(exactSites sources scanSource)"
+    else:
+        sites = f"""theorem exactSites : ExactModelSource.check sources Source.raw = .ok () :=
+  VastitasOracle.ScanRequests.check_of_replay Source.request.property (by decide +kernel) fromDisk
+    {proof}
+    (by decide +kernel)"""
+        checked = "exactSites"
     header_proof = "sameHeader" if package_count > INLINE_PACKAGES else "by with_unfolding_all rfl"
     if package_count:
         cons = "\n".join(f"  refine List.forall_mem_cons.mpr ⟨metadata{i}, ?_⟩" for i in range(package_count))
@@ -588,16 +830,7 @@ set_option maxHeartbeats 8000000
 namespace VastitasProof
 open Lean VastitasKernel ResourceSource VastitasOracle.CertificatePublicSource
 
-theorem scanSource : ExactModelSource.scanFiles sources Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}} :=
-  {scan}
-
-attribute [local irreducible] ExactModelSource.scanFiles in
-theorem exactSites (layout : PhysicalSources.Layout)
-    (checked : ExactModelSource.scanFiles layout Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}}) :
-    ExactModelSource.check layout Source.raw = .ok () := by
-  conv => lhs; whnf
-  rw (config := {{transparency := .all}}) [checked]
-  simp [pure, Except.pure]
+{sites}
 
 {metadata}
 
@@ -605,7 +838,7 @@ theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.heade
 
 theorem publicSource : (Wire.program wire).isOk = true := by
   apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs
-    checkedMetadata (exactSites sources scanSource)
+    checkedMetadata {checked}
   calc Wire.decodeFields wire = Wire.decodeFields Source.headerWire := by unfold Wire.decodeFields; rw [sourceHeader]
        _ = _ := Source.fields
 

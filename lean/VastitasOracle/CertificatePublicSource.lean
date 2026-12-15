@@ -1,6 +1,7 @@
 import VastitasKernel.ResourceProtocol
 import VastitasOracle.ManifestIndex
 import VastitasOracle.ScanSegments
+import VastitasOracle.ScanRequests
 
 set_option autoImplicit false
 

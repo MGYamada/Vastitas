@@ -15,8 +15,10 @@ A `--require-source-program` run also records `manifest_traces`, the path
 and `Capture.lean` trace of each package manifest in file order,
 `scan_traces`, the path and segment trace of each other source text with a
 scan trigger in file order, and `program_modules`, the modules of the public
-source-program proof. The tests write each trace to a file and compare the
-modules of `source_program::program_modules`.
+source-program proof. A program with exact declarations or realizations
+records `request_trace`, the `Capture.lean` trace of the package walk with its
+request, in place of `scan_traces`. The tests write each trace to a file and
+compare the modules of `source_program::program_modules`.
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`
 and `T=arm64-apple-macosx14.0.0`, each file came from the command below,
@@ -35,7 +37,7 @@ python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-dec
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/chunked-program.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-payloads.json
-for name in source-package source-dependency source-width; do
+for name in source-package source-dependency source-width source-request; do
   python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
 done
 python3 $D --source <dir>/main.vast $(for i in $(seq -f %03g 0 127); do echo --lib <dir>/l$i.vast; done) --require-source-program --target-triple $T --data-layout "$L" --output $O/source-files.json
@@ -88,6 +90,13 @@ The source-program fixtures cover these cases:
   four nodes above chunks of at most `SCAN_CHUNK_BYTES`. `quiet.vast` keeps the piecewise proof.
 - `source-scanned-single` is a single flat file, `llvm/fixtures/BoxedProgram.vast`
   after the comment `// indexed`, which uses `singleSkip`.
+- `source-request` is one package without dependencies. Its entry is `mod helpers;`
+  before `examples/packages/float-complex-identity/src/main.vast`, with six
+  exact declarations and five realizations. `src/helpers.vast` is `mod b;`,
+  and `src/helpers/b.vast` holds one comment. The kernel scans the three texts
+  with the request in the package walk. The entry's scan has two segments, and
+  the first one pushes the module `helpers`. The scan of `helpers` pushes
+  `helpers::b`, whose names are longer than its text of 7 bytes.
 - `finite-lookup` is one package whose entry is
   `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
   functions with arithmetic, comparisons, branches, switches, calls and a phi

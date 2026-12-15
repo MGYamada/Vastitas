@@ -4,6 +4,8 @@ import VastitasOracle.FiniteCertificate
 import VastitasOracle.StorageCertificate
 import VastitasKernel.ManifestMetadata
 import VastitasKernel.AssemblyText
+import VastitasKernel.ExactModelSource
+import Std.Data.HashSet
 
 /-! Capture the checked program of a proof input, and trace package
 manifests and scanned source texts, in one Lean process. -/
@@ -105,13 +107,15 @@ private def placeName : Place → String
   | .declaration => "declaration" | .afterPub => "afterPub" | .modKeyword => "modKeyword"
   | .modName => "modName" | .other => "other"
 
-private def boundary (steps : Nat) (s : ScanState) : Json :=
+private def boundaryFields (steps : Nat) (s : ScanState) : List (String × Json) :=
   let scope := s.scope
-  Json.mkObj [("steps", toJson steps), ("pos", toJson s.cursor.pos.byteIdx), ("line", toJson s.cursor.line),
+  [("steps", toJson steps), ("pos", toJson s.cursor.pos.byteIdx), ("line", toJson s.cursor.line),
     ("column", toJson s.cursor.column),
     ("scope", Json.arr #[toJson scope.modules, toJson scope.braces, toJson scope.parens, toJson scope.brackets,
       toJson (placeName scope.place), toJson scope.editDepth, toJson scope.events]),
     ("path", toJson s.reversedPath)]
+
+private def boundary (steps : Nat) (s : ScanState) : Json := Json.mkObj (boundaryFields steps s)
 
 /-- Write the untrusted segment boundaries of the empty-request scan of the
 source text `file`, at layout offset `offset`, to `trace`, one JSON line
@@ -143,6 +147,106 @@ private def traceScan (file : String) (offset : Nat) (trace : String) : IO Unit 
         steps := steps + 1
         state := next
     throw (IO.userError "source scan budget exhausted")
+
+/-- The keys of an offset table, through the bits that `OffsetTable.get?` reads. -/
+private def offsetKeys {α : Type} : OffsetTable α → List Nat
+  | .empty => []
+  | .node here zero one =>
+    (if here.isSome then [0] else []) ++ ((offsetKeys zero).filter (· != 0)).map (2 * ·) ++
+      (offsetKeys one).map (2 * · + 1)
+
+/-- The keys of the program request, in increasing order, that a table no
+longer holds. -/
+private def erased (request : List Nat) (table : List Nat) : List Nat :=
+  let held : Std.HashSet Nat := .ofList table
+  request.filter (!held.contains ·)
+
+/-- The tables of a scan state as the keys erased from the program request. -/
+private def requestTables (keys : List Nat × List Nat) (c : SourceChecks) : List (String × Json) :=
+  [("headers", toJson (erased keys.1 (offsetKeys c.headers))), ("calls", toJson (erased keys.2 (offsetKeys c.calls)))]
+
+/-- The untrusted segments of the scan of one file of a request, as for
+`traceScan`: each boundary also carries the request tables there and the
+external modules pushed in the segment. Returns the segments, the external
+modules and the final request. -/
+private def traceRequestFile (f : File) (size : Nat) (pkg : String) (path : List String)
+    (input : SourceChecks) (keys : List Nat × List Nat) :
+    Except String (Json × Array (List String) × SourceChecks) := do
+  let mut state : ScanState := ⟨{}, {}, path.reverse, input⟩
+  let mut steps := 0
+  let mut mark := 0
+  let mut pushed : Array (List String) := #[]
+  let mut external : Array (List String) := #[]
+  let mut segments : Array Json := #[]
+  for _ in [:size + 1] do
+    let step := scanStep f pkg state
+    let stop := match step with
+      | .ok (.inl (next, _)) => next.cursor.pos.byteIdx
+      | _ => size
+    if steps > 0 && stop > mark + segmentBytes then
+      segments := segments.push
+        (Json.mkObj (boundaryFields steps state ++ requestTables keys state.checks ++ [("pushed", toJson pushed)]))
+      steps := 0
+      mark := state.cursor.pos.byteIdx
+      pushed := #[]
+    match step with
+    | .error e => throw s!"scan of a source text failed: {e}"
+    | .ok (.inr done) =>
+      let last := Json.mkObj [("steps", toJson (steps + 1)), ("pushed", toJson pushed)]
+      return (Json.mkObj [("segments", Json.arr segments), ("last", last)], external, done)
+    | .ok (.inl (next, module)) =>
+      steps := steps + 1
+      state := next
+      if let some module := module then
+        pushed := pushed.push module
+        external := external.push module
+  throw "source scan budget exhausted"
+
+/-- Write the untrusted scans of a program whose request holds exact
+declarations or realizations to `trace`, one JSON line per physical file in
+the order of `ExactModelSource.scanPackages`: a manifest, or a source file
+with its package, module path, entry flag, external modules, request tables
+before and after it, and segments. The certificate checks every segment in the
+kernel and replays the package walk over these scans. -/
+private def traceRequests (file trace : String) : IO Unit := do
+  let publication ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
+  let rev ← IO.ofExcept (publication.getObjVal? "revision")
+  let wire ← IO.ofExcept (rev.getObjVal? "input")
+  let raw ← IO.ofExcept (VastitasKernel.ResourceSource.Wire.decodeFields wire)
+  let layout ← IO.ofExcept (VastitasKernel.PhysicalSources.layout wire)
+  let r ← IO.ofExcept (VastitasKernel.ExactModelSource.request raw)
+  if r.headers.isEmpty && r.calls.isEmpty then
+    throw (IO.userError "the program has no exact declaration or realization")
+  if raw.root == VastitasKernel.flatPackageId.source then
+    throw (IO.userError "a flat program has exact declarations or realizations")
+  let sorted (keys : List Nat) := (keys.toArray.qsort (· < ·)).toList
+  let keys := (sorted (offsetKeys r.headers), sorted (offsetKeys r.calls))
+  let manifests : Std.TreeSet String := .ofList (raw.packages.map (·.id.source))
+  IO.FS.withFile trace .write fun out => do
+    let mut pending : List (String × List (List String)) := []
+    let mut checks := r.checks
+    let mut index := 0
+    for physical in layout.files do
+      if let some name := (String.fromUTF8? physical.path).filter manifests.contains then
+        out.putStrLn (Json.mkObj [("manifest", toJson true)]).compress
+        pending := (name, [[]]) :: pending
+      else
+        let (pkg, path :: rest) :: ancestors := pending
+          | throw (IO.userError "source file lacks a declaring module")
+        let entry := pkg == raw.root && path.isEmpty
+        let input := {checks with allowAssembly := entry, fileIndex := index}
+        let (scan, external, left) ← IO.ofExcept
+          (traceRequestFile (.ofText physical.text physical.offset) physical.text.utf8ByteSize pkg path input keys)
+        out.putStrLn (Json.mkObj [("pkg", toJson pkg), ("path", toJson path), ("entry", toJson entry),
+          ("external", toJson external), ("before", Json.mkObj (requestTables keys input)),
+          ("after", Json.mkObj (requestTables keys left)), ("scan", scan)]).compress
+        checks := left
+        let next := external.toList ++ rest
+        pending := if next.isEmpty then ancestors else (pkg, next) :: ancestors
+      index := index + 1
+    unless pending.isEmpty do throw (IO.userError "missing declared external module in physical inputs")
+    unless checks.headers.isEmpty && checks.calls.isEmpty do
+      throw (IO.userError "an exact declaration or realization has no matching physical source")
 
 end ScanTrace
 
@@ -271,23 +375,29 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
     | some (.obj storage) => storage.toList
     | _ => [])).compress
 
-/-- Trace each manifest of `manifest trace` pairs, and each source text of
-`scan text offset trace` quadruples, into its trace file. -/
-private def traceAll : List String → IO Unit
+/-- Trace each manifest of `manifest trace` pairs, each source text of
+`scan text offset trace` quadruples, and the request scans of the proof input
+`input` of a `requests trace` pair, into its trace file. -/
+private def traceAll (input : Option String) : List String → IO Unit
   | "scan" :: file :: offset :: trace :: rest => do
     let some offset := offset.toNat? | throw (IO.userError "expected a scan offset")
     traceScan file offset trace
-    traceAll rest
-  | file :: trace :: rest => do traceManifest file trace; traceAll rest
+    traceAll input rest
+  | "requests" :: trace :: rest => do
+    let some file := input | throw (IO.userError "request scans need the proof input")
+    traceRequests file trace
+    traceAll input rest
+  | file :: trace :: rest => do traceManifest file trace; traceAll input rest
   | [] => pure ()
   | [_] => throw (IO.userError "expected manifest and trace pairs")
 
-/-- `capture PROOF-INPUT TRIPLE LAYOUT KIND [MANIFEST TRACE | scan TEXT OFFSET TRACE]...`
-prints the captured program, then traces the manifests and scanned texts;
-`trace [MANIFEST TRACE | scan TEXT OFFSET TRACE]...` only traces them. -/
+/-- `capture PROOF-INPUT TRIPLE LAYOUT KIND [MANIFEST TRACE | scan TEXT OFFSET TRACE | requests TRACE]...`
+prints the captured program, then traces the manifests, scanned texts and
+request scans; `trace [MANIFEST TRACE | scan TEXT OFFSET TRACE]...` only
+traces manifests and texts. -/
 def main : List String → IO Unit
   | "capture" :: file :: triple :: layout :: kind :: manifests => do
     captureModel file triple layout kind
-    traceAll manifests
-  | "trace" :: manifests => traceAll manifests
+    traceAll (some file) manifests
+  | "trace" :: manifests => traceAll none manifests
   | _ => throw (IO.userError "expected capture with a proof input, triple, data layout and graph kind, or trace")

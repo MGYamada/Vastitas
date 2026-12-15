@@ -2,6 +2,7 @@ import Lean.Elab.Command
 import Lean.Elab.Deriving.ToExpr
 import Lean.Meta.Eval
 import VastitasKernel.ResourceProtocol
+import VastitasKernel.ExactModelSource
 
 set_option autoImplicit false
 
@@ -70,6 +71,7 @@ elab "derive_kernel_to_expr " root:ident : command => do
 
 derive_kernel_to_expr VastitasKernel.ResourceSource.Package
 derive_kernel_to_expr VastitasKernel.Indexed.Wire.PackageMetadata
+derive_kernel_to_expr VastitasKernel.ExactModelSource.Request
 
 private unsafe def evalSpellingImpl (e : Expr) : MetaM (Except String Expr) :=
   evalExpr (Except String Expr)

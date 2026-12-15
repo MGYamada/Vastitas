@@ -382,9 +382,9 @@ note = "An accepted public run gives its lexical site, source identity declarati
 document = ""
 
 [row.dimension.fast]
-state = "planned"
+state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "Both modes certify storage programs, as in the tensor and resources rows, but the kernel-checked source scan does not yet carry realization statements or exact declarations. The F64 and complex identity realizations therefore fail with `E_VERIFY` before any proof module is checked ([#282](https://github.com/MGYamada/Vastitas/issues/282))."
+note = "With the standard library, `check --mode=fast` replays in nanoda the same certificate as Official for the four identity realizations in `F32<RR>`, `F64<RR>`, `F32<CC>` and `F64<CC>`. Their exact declarations and realization statements form the request of the exact source check, and the Lean kernel scans every source text of the package walk with that request. CI runs both modes on all four programs on Linux for every pull request and on macOS every week, and each proof worker stays within its limits of 120 seconds (240 for the Official replay) and 6 GiB. The complex binary64 identity, padded with exact declarations to 24,576 bytes of source text with the standard library, also proves in both modes, and one byte more fails before any proof."
 document = ""
 
 [row.dimension.native]

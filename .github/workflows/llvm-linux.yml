@@ -184,7 +184,7 @@ jobs:
           cargo test --locked --features llvm-native --test indexed_definition_source native_cells_follow_the_written_linear_implementation -- --ignored --exact
           # build --mode proves the linked LLVM bytes in both modes before installing them.
           cargo test --locked --features llvm-native --test verification_modes
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate \
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
             VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
           cargo test --locked --features llvm-native --test verification_modes build_modes_prove_the_linked_llvm_bytes_before_installing -- --ignored --exact
           cargo test --locked --features llvm-native --test verification_modes build_modes_prove_finite_programs_before_installing -- --ignored --exact
@@ -226,7 +226,7 @@ jobs:
         if: env.MEASURE_PERFORMANCE == 'true'
         run: |
           # Edition verification times both proof modes, which import the built oracle.
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate \
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
             VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
           python3 experiments/compiler_validation/performance/harness.py \
             --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \

@@ -176,7 +176,8 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
                           f"{result['peak_rss_bytes'] / 1024**2:.1f} MiB peak RSS", flush=True)
             for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean",
                          "FlowEvaluation.olean", "FlowPrinting.olean",
-                         "FiniteTyping.olean", "FiniteEvaluation.olean", "FinitePrinting.olean"):
+                         "FiniteTyping.olean", "FiniteEvaluation.olean", "FinitePrinting.olean",
+                         "StorageGraph.olean"):
                 (private / name).unlink(missing_ok=True)
             if not keep_authority:
                 (private / "Authority.olean").unlink(missing_ok=True)
@@ -232,6 +233,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         return
     if suite == "finite":
         check_finite_program(work, args, check)
+        return
+    if suite == "storage":
+        check_storage_program(work, args, check)
         return
     if suite in {"assembly", "host"}:
         args.source = None
@@ -457,33 +461,7 @@ def check_finite_program(work, args, check):
             "both modes must replay the same finite certificate")
     (producer / "sealed.ndjson").unlink()
 
-    prefix = fast.pinned_tools()
-    lean = verify.lean_command(prefix, args.memory)
-    revision = published_revision(producer)
-    model = json.loads((producer / "capture.stdout").read_bytes())
-    data = (producer / "preview.ll").read_bytes()
-    sources = verify.read_sources(revision["input"], args.manifest_path.resolve(strict=True), None)
-
-    def reject(label, data, model, failing):
-        # Regenerate the subject from the changed input and let the kernel decide.
-        altered = work / label
-        altered.mkdir()
-        for path in producer.glob("Source*.olean"):
-            os.link(path, altered / path.name)
-        env = verify.environment(altered, prefix)
-        modules = [*verify.authority_modules(revision, model, args.target_triple, args.data_layout, data, sources),
-                   *((module, text) for _, module, text in verify.finite_helper_modules(model))]
-        for name, text in modules:
-            (altered / f"{name}.lean").write_text(text)
-            result = run_proof_worker([*lean, "-DwarningAsError=true", "-o", f"{name}.olean", f"{name}.lean"],
-                                      cwd=altered, env=env, timeout=args.timeout, capture_output=True, text=True)
-            if result.returncode != 0:
-                require(name == failing and "decide" in result.stdout,
-                        f"{label}: {name} failed instead of {failing}: {result.stdout[:600]}")
-                print(f"{label} rejected by the kernel in {name}", flush=True)
-                shutil.rmtree(altered)
-                return
-        raise ValueError(f"{label} must fail its proof")
+    revision, model, data, reject = kernel_rejections(work, args, producer, verify.finite_helper_modules)
 
     old = b"define internal"
     require(data.count(old) > 1, "expected internal functions")
@@ -495,6 +473,74 @@ def check_finite_program(work, args, check):
                 if op[0] in ("binary", "compare") and op[4][0] == "reg")
     used[4] = ["reg", "undefinedRegister"]
     reject("finite-undefined-register", data, changed, "FiniteTyping")
+
+
+def kernel_rejections(work, args, producer, helper_modules):
+    """The revision, model and LLVM bytes of the producer, and a check that the
+    kernel rejects a changed subject in the named module."""
+    prefix = fast.pinned_tools()
+    lean = verify.lean_command(prefix, args.memory)
+    revision = published_revision(producer)
+    model = json.loads((producer / "capture.stdout").read_bytes())
+    data = (producer / "preview.ll").read_bytes()
+    sources = verify.read_sources(revision["input"], args.manifest_path.resolve(strict=True), None)
+
+    def reject(label, data, model, failing, diagnostic="decide"):
+        # Regenerate the subject from the changed input and let the kernel decide.
+        altered = work / label
+        altered.mkdir()
+        for path in producer.glob("Source*.olean"):
+            os.link(path, altered / path.name)
+        env = verify.environment(altered, prefix)
+        modules = [*verify.authority_modules(revision, model, args.target_triple, args.data_layout, data, sources),
+                   *((module, text) for _, module, text in helper_modules(model))]
+        for name, text in modules:
+            (altered / f"{name}.lean").write_text(text)
+            result = run_proof_worker([*lean, "-DwarningAsError=true", "-o", f"{name}.olean", f"{name}.lean"],
+                                      cwd=altered, env=env, timeout=args.timeout, capture_output=True, text=True)
+            if result.returncode != 0:
+                require(name == failing and diagnostic in result.stdout,
+                        f"{label}: {name} failed instead of {failing}: {result.stdout[:600]}")
+                print(f"{label} rejected by the kernel in {name}", flush=True)
+                shutil.rmtree(altered)
+                return
+        raise ValueError(f"{label} must fail its proof")
+
+    return revision, model, data, reject
+
+
+def check_storage_program(work, args, check):
+    """Both modes replay one storage certificate. The kernel rejects a changed
+    LLVM byte of a step, a changed integer result and a backward jump whose
+    printed lines match the changed bytes."""
+    package = work / "storage"
+    shutil.copytree(verify.ROOT / "examples/packages/storage/payloads", package)
+    args.source = None
+    args.manifest_path = package / "Vastitas.toml"
+    generated, _ = check("storage-fast", "fast", keep_authority=True)
+    producer = work / "storage-fast"
+    replay, _ = check("storage-official", "official", candidate=producer / "sealed.ndjson")
+    require(generated["integer_result"] == "0"
+            and generated["endpoint"] == "checked storage call schedule and complete LLVM bytes"
+            and replay["official_replay"] and replay["certificate"] == generated["certificate"],
+            "both modes must replay the same storage certificate")
+    (producer / "sealed.ndjson").unlink()
+
+    revision, model, data, reject = kernel_rejections(
+        work, args, producer, lambda model: verify.storage_helper_modules())
+    steps = len(model["steps"])
+    require(steps > 1 and all(op[0] == "call" for op in model["steps"]), "expected a straight call schedule")
+    old = b"%ok0 = icmp eq i32 %status0, 0"
+    require(data.count(old) == 1, "expected the status test of the first call")
+    reject("storage-changed-byte", data.replace(old, b"%ok0 = icmp ne i32 %status0, 0", 1), model,
+           "StorageLines0", "(kernel)")
+    reject("storage-changed-result", data, {**model, "value": "43"}, "Authority")
+    # A final jump back to the first step prints matching lines but leaves the
+    # checked graph.
+    exit_label = f"\nnext{steps}:\n".encode()
+    require(data.count(exit_label) == 1, "expected one exit block")
+    jumped = data.replace(exit_label, f"\nnext{steps}:\n  br label %next0\nnext{steps + 1}:\n".encode(), 1)
+    reject("storage-backward-jump", jumped, {**model, "steps": [*model["steps"], ["jump", 0]]}, "StorageGraph")
 
 
 def write_padded_source(path, program, size, *, comment=b"//", suffix=b"", seed=None):
@@ -1493,7 +1539,8 @@ if __name__ == "__main__":
                            help="qualify dependency chains ending in a shared leaf at increasing depths")
     selection.add_argument("--package-widths", type=int, nargs="+", metavar="N",
                            help="check the public decoder with N distinct direct dependencies in both modes")
-    selection.add_argument("--suite", choices=[*suites, "host", "finite"], help="run one suite (default: all full suites)")
+    selection.add_argument("--suite", choices=[*suites, "host", "finite", "storage"],
+                           help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")
     parser.add_argument("--distinct-aggregate-comments", action="store_true",

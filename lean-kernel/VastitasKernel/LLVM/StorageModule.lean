@@ -27,8 +27,11 @@ private def prototype (f : Callee) :=
   let tables := (List.replicate f.diagonalCount ["ptr", "i64", "i64"]).flatten
   "declare i32 " ++ symbol f ++ "(" ++ String.intercalate ", " ("ptr" :: List.replicate f.arity "i64" ++ tables) ++ ")"
 
-private def constants (c : Code) : DiagonalConstant.Pool :=
-  c.calls.foldl (fun pool call => call.diagonals.foldl (fun p d => p.add d.entries) pool) {}
+/-- The coefficient tables of the calls, numbered by first use. -/
+def constantsOf (steps : List Op) : DiagonalConstant.Pool :=
+  (steps.filterMap Op.call?).foldl (fun pool call => call.diagonals.foldl (fun p d => p.add d.entries) pool) {}
+
+def Code.constants (c : Code) : DiagonalConstant.Pool := constantsOf c.steps
 
 private def callLine (pool : DiagonalConstant.Pool) (call : Call) (i : Nat) :=
   let arguments := "ptr %arena" :: call.arguments.map (fun a => "i64 " ++ toString a) ++
@@ -76,38 +79,70 @@ def Code.run {σ : Type} (c : Code) (arena : Option σ) (invoke : σ → Call �
       | some selected => runCalls invoke c.status state selected
       | none => ([], .failed)
 
-private def body (c : Code) (pool : DiagonalConstant.Pool) : List String :=
-  if c.steps.isEmpty then ["define i32 @main() {", "entry:"] ++ (Exit.immediate c.status).lines ++ ["}"] else
-    let headers := ["declare ptr @vq_storage_new(i64)", "declare void @vstorage_delete(ptr)"] ++
-      (Callee.all.filter (fun f => c.calls.any (·.target == f))).map prototype
-    let steps := c.steps.zipIdx.flatMap fun (op,i) =>
-      s!"next{i}:" :: (match op with
-        | .call call => [callLine pool call i, s!"  %ok{i} = icmp eq i32 %status{i}, 0",
-            s!"  br i1 %ok{i}, label %next{i+1}, label %failed"]
-        | .branch condition target => [s!"  br i1 {condition}, label %next{i+1}, label %next{target}"]
-        | .jump target => [s!"  br label %next{target}"])
-    let globals := pool.entries.toList.zipIdx.map fun (entries,i) => DiagonalConstant.line i entries
-    globals ++ headers ++ ["", "define i32 @main() {", "entry:",
-      s!"  %arena = call ptr @vq_storage_new(i64 {Storage.byteLimit})",
-      "  %created = icmp ne ptr %arena, null", "  br i1 %created, label %next0, label %unavailable"] ++
-      steps ++ [s!"next{c.steps.length}:"] ++ (Exit.success c.status).lines ++
-      ["failed:"] ++ Exit.failed.lines ++ ["unavailable:"] ++ Exit.unavailable.lines ++ ["}"]
+/-- The lines of the step at program counter `i`. -/
+def opLines (pool : DiagonalConstant.Pool) (op : Op) (i : Nat) : List String :=
+  s!"next{i}:" :: (match op with
+    | .call call => [callLine pool call i, s!"  %ok{i} = icmp eq i32 %status{i}, 0",
+        s!"  br i1 %ok{i}, label %next{i+1}, label %failed"]
+    | .branch condition target => [s!"  br i1 {condition}, label %next{i+1}, label %next{target}"]
+    | .jump target => [s!"  br label %next{target}"])
 
-private def bodyText (c : Code) (pool : DiagonalConstant.Pool) : String :=
-  "\n" ++ String.intercalate "\n" (body c pool) ++ "\n"
+/-- The lines of the steps from program counter `i` on. -/
+def stepLines (pool : DiagonalConstant.Pool) : Nat → List Op → List String
+  | _, [] => []
+  | i, op :: rest => opLines pool op i ++ stepLines pool (i + 1) rest
+
+/-- The compiled checker prints the steps without deep recursion. -/
+def stepLinesTR (pool : DiagonalConstant.Pool) (i : Nat) (ops : List Op) : List String :=
+  (ops.zipIdx i).flatMap fun (op, j) => opLines pool op j
+
+@[csimp] theorem stepLines_eq_stepLinesTR : @stepLines = @stepLinesTR := by
+  funext pool i ops
+  induction ops generalizing i with
+  | nil => rfl
+  | cons op rest ih => simp [stepLines, stepLinesTR, List.zipIdx_cons, ih]
+
+/-- Steps printed in two separate parts print their concatenation. -/
+theorem stepLines_append (pool : DiagonalConstant.Pool) (xs ys : List Op) (i : Nat) :
+    stepLines pool i (xs ++ ys) = stepLines pool i xs ++ stepLines pool (i + xs.length) ys := by
+  induction xs generalizing i with
+  | nil => rfl
+  | cons op rest ih =>
+    simp only [List.cons_append, stepLines, ih, List.append_assoc, List.length_cons]
+    rw [Nat.add_assoc, Nat.add_comm 1]
+
+/-- The constants, declarations and arena acquisition before the first step. -/
+def Code.preludeLines (c : Code) (pool : DiagonalConstant.Pool) : List String :=
+  let headers := ["declare ptr @vq_storage_new(i64)", "declare void @vstorage_delete(ptr)"] ++
+    (Callee.all.filter (fun f => c.calls.any (·.target == f))).map prototype
+  let globals := pool.entries.toList.zipIdx.map fun (entries,i) => DiagonalConstant.line i entries
+  globals ++ headers ++ ["", "define i32 @main() {", "entry:",
+    s!"  %arena = call ptr @vq_storage_new(i64 {Storage.byteLimit})",
+    "  %created = icmp ne ptr %arena, null", "  br i1 %created, label %next0, label %unavailable"]
+
+/-- The normal, first-error and allocation-failure exits after the last step. -/
+def Code.closingLines (c : Code) : List String :=
+  [s!"next{c.steps.length}:"] ++ (Exit.success c.status).lines ++
+    ["failed:"] ++ Exit.failed.lines ++ ["unavailable:"] ++ Exit.unavailable.lines ++ ["}"]
+
+def Code.bodyLines (c : Code) : List String :=
+  if c.steps.isEmpty then ["define i32 @main() {", "entry:"] ++ (Exit.immediate c.status).lines ++ ["}"] else
+    c.preludeLines c.constants ++ stepLines c.constants 0 c.steps ++ c.closingLines
+
+def Code.bodyText (c : Code) : String :=
+  "\n" ++ String.intercalate "\n" c.bodyLines ++ "\n"
 
 def Code.print (c : Code) : List UInt8 :=
-  c.header.print ++ (bodyText c (constants c)).toUTF8.data.toList
+  c.header.print ++ c.bodyText.toUTF8.data.toList
 
 private def byteLimit := 16777216
 
-/-- Intern the coefficient tables once. Check the payload budget before
-escaping any words and the full byte budget before building the parser input. -/
+/-- Check the payload budget of the coefficient tables before escaping any
+words and the full byte budget before building the parser input. -/
 def Code.render (c : Code) : Option String := do
-  let pool := constants c
-  guard (24 * pool.words ≤ byteLimit)
+  guard (24 * c.constants.words ≤ byteLimit)
   let header ← String.fromUTF8? ⟨c.header.print.toArray⟩
-  let text := bodyText c pool
+  let text := c.bodyText
   guard (header.utf8ByteSize + text.utf8ByteSize ≤ byteLimit)
   return header ++ text
 

@@ -1,6 +1,7 @@
 import VastitasOracle.BoxedCertificate
 import VastitasOracle.FlowCertificate
 import VastitasOracle.FiniteCertificate
+import VastitasOracle.StorageCertificate
 import VastitasKernel.ManifestMetadata
 import VastitasKernel.AssemblyText
 
@@ -221,6 +222,19 @@ private def finiteFunction (f : Func) := Json.mkObj [
 
 end FiniteModel
 
+section StorageModel
+open VastitasKernel.MidIR.StorageEffects
+
+/-- One step of a storage module: a call with its words and coefficient
+tables, a constant branch, or a jump. -/
+private def storageStep : Op → Json
+  | .call c => Json.arr #[toJson "call", toJson c.target.name, toJson c.arguments,
+    Json.arr (c.diagonals.map fun d => Json.arr #[toJson d.uniform, toJson (d.entries.map UInt64.toNat)]).toArray]
+  | .branch condition target => Json.arr #[toJson "branch", toJson condition, toJson target]
+  | .jump target => Json.arr #[toJson "jump", toJson target]
+
+end StorageModel
+
 /-- Print independent witness data from the actual linked program. The
 driver compares its entire revision and bytes with the public CLI capture. -/
 private def captureModel (file triple layout kind : String) : IO Unit := do
@@ -229,24 +243,33 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   let wire ← IO.ofExcept (rev.getObjVal? "input")
   let some t := checkTargetText .triple triple.toUTF8.data.toList | throw (IO.userError "invalid target")
   let some l := checkTargetText .dataLayout layout.toUTF8.data.toList | throw (IO.userError "invalid layout")
-  let (revision,bytes,entry,value,functions) ← match kind with
+  let (revision,bytes,entry,value,functions,steps) ← match kind with
     | "flow" => do
       let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked control-flow program")
-      pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map flowFunction)
+      pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map flowFunction,none)
     | "finite" => do
       let some ⟨s,_⟩ := VastitasOracle.FiniteCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked finite program")
       let entry := (s.code.functions.findIdx? (·.name == "main")).getD s.code.functions.length
-      pure (s.revision,s.bytes,entry,s.value,s.code.functions.toArray.map finiteFunction)
+      pure (s.revision,s.bytes,entry,s.value,s.code.functions.toArray.map finiteFunction,none)
+    | "storage" => do
+      let some ⟨s,_⟩ := VastitasOracle.StorageCertificate.capture wire ⟨t,l⟩ true
+        | throw (IO.userError "expected a checked storage program")
+      pure (s.revision,s.bytes,0,s.value,#[],
+        some (Json.mkObj [("steps", Json.arr (s.code.steps.map storageStep).toArray),
+          ("status", toJson s.code.status.toNat)]))
     | "program" => do
       let some ⟨s,_⟩ := capture wire ⟨t,l⟩ true | throw (IO.userError "expected a checked boxed program")
-      pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map body)
+      pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map body,none)
     | _ => throw (IO.userError "unknown graph kind")
   unless revision.compress == rev.compress do throw (IO.userError "different complete function revision")
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")
-  IO.println (Json.mkObj [("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
-    ("value",toJson (toString value)), ("functions",toJson functions)]).compress
+  let fields := [("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
+    ("value",toJson (toString value)), ("functions",toJson functions)]
+  IO.println (Json.mkObj (fields ++ match steps with
+    | some (.obj storage) => storage.toList
+    | _ => [])).compress
 
 /-- Trace each manifest of `manifest trace` pairs, and each source text of
 `scan text offset trace` quadruples, into its trace file. -/

@@ -322,9 +322,9 @@ note = "The oracle proves rank-one vector-coordinate agreement and the common sc
 document = ""
 
 [row.dimension.fast]
-state = "planned"
+state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "`check --mode=fast` replays in nanoda the same certificate as Official for the complex binary32 matrix-column contraction, with one GEMM, and for the real rank-three packing and contraction of the packing example, with 9,047 LLVM bytes. The Lean kernel checks the graph of each storage call schedule and prints every byte of its module from that graph. CI runs both modes on both programs on Linux and macOS, and each proof worker stays within its 120-second and 6 GiB limits. A storage module beyond 10,240 bytes, such as the whole packing example or the contraction tree, fails before any proof ([#1071](https://github.com/MGYamada/Vastitas/issues/1071))."
 document = ""
 
 [row.dimension.native]
@@ -384,7 +384,7 @@ document = ""
 [row.dimension.fast]
 state = "planned"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "Both modes certify storage programs, as in the tensor and resources rows, but the kernel-checked source scan does not yet carry realization statements or exact declarations. The F64 and complex identity realizations therefore fail with `E_VERIFY` before any proof module is checked ([#282](https://github.com/MGYamada/Vastitas/issues/282))."
 document = ""
 
 [row.dimension.native]
@@ -502,9 +502,9 @@ note = "The Oracle relates the selected graph trace to the storage checker’s p
 document = ""
 
 [row.dimension.fast]
-state = "planned"
+state = "complete"
 claims = ["compiler-ir.verification-modes@modes"]
-note = "Actual source, proof or run evidence is pending; a specification is not delivery."
+note = "`check --mode=fast` replays in nanoda the same certificate as Official for owned F64 and complex payloads and for a nested literal branch whose arms allocate, drop and fill one shared loan before the join. The Lean kernel checks the graph of each storage call schedule, both arms included, and prints every byte of its module from that graph. CI runs both modes on both programs on Linux and macOS, and each proof worker stays within its 120-second and 6 GiB limits. On Linux the kernel also rejects a changed byte of a step, a changed integer result and a backward jump whose printed lines match the changed bytes. A storage module beyond 10,240 bytes fails before any proof ([#1071](https://github.com/MGYamada/Vastitas/issues/1071))."
 document = ""
 
 [row.dimension.native]

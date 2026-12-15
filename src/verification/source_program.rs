@@ -1608,9 +1608,10 @@ mod tests {
     use std::fs;
 
     /// Fixtures of `dump_modules.py --require-source-program`.
-    const FIXTURES: [&str; 9] = [
+    const FIXTURES: [&str; 10] = [
         "branch-flow",
         "finite-lookup",
+        "storage-payloads",
         "source-package",
         "source-dependency",
         "source-width",
@@ -1651,6 +1652,7 @@ mod tests {
         let model_module = match model.get("kind").and_then(Json::as_str) {
             Some("flow") => "FlowPrinting",
             Some("finite") => "FinitePrinting",
+            Some("storage") => "StorageGraph",
             _ => "Authority",
         };
         // Each recorded trace in a file of the scratch directory.

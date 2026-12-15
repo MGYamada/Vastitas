@@ -385,7 +385,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [assembly, inputs]
+        suite: [assembly, inputs, storage]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -402,7 +402,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate \
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
               VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
           else
             lake -d lean build VastitasOracle
@@ -445,6 +445,12 @@ jobs:
       - name: Reject forged finite subjects in the kernel
         if: ${{ matrix.suite == 'inputs' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite finite --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-finite.log"
+      - name: Prove the storage programs of the resources and tensor rows in both modes
+        if: ${{ matrix.suite == 'storage' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Reject forged storage subjects in the kernel
+        if: ${{ matrix.suite == 'storage' && !cancelled() && steps.build_tools.outcome == 'success' }}
+        run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite storage --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-storage.log"
       - name: Check library and manifest revisions in both modes
         if: ${{ matrix.suite == 'inputs' && github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite inputs --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-inputs.log"
@@ -464,6 +470,7 @@ jobs:
             ${{ runner.temp }}/proof-corpus.log
             ${{ runner.temp }}/proof-boxed.log
             ${{ runner.temp }}/proof-finite.log
+            ${{ runner.temp }}/proof-storage.log
             ${{ runner.temp }}/proof-inputs.log
             ${{ runner.temp }}/proof-assembly.log
             ${{ runner.temp }}/proof-entry-limit.log
@@ -488,7 +495,7 @@ jobs:
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate \
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
             VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
           cargo build --locked --bin vastitas
       - name: Replay the selected and default Boolean methods on macOS in both modes
@@ -515,6 +522,32 @@ jobs:
           path: ${{ runner.temp }}/proof-assembly.log
           if-no-files-found: warn
 
+  # The storage programs take about half an hour in both modes, so they run
+  # beside the macOS qualification job instead of after it.
+  compiler-proof-macos-storage:
+    name: Storage compiler proofs (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-rust
+      - name: Build the revision-matched checker, frontend and proof imports
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          cargo build --locked --bin vastitas
+      - name: Prove the storage programs of the resources and tensor rows in both modes
+        run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+
   compiler-proofs:
     name: Public compiler proof qualification (ubuntu-latest)
     runs-on: ubuntu-latest
@@ -527,7 +560,7 @@ jobs:
         with:
           name: compiler-proof-qualification-ubuntu-latest
           pattern: compiler-proof-qualification-linux-*
-      - name: Require both Linux proof suites
+      - name: Require every Linux proof suite
         if: always()
         env:
           RESULT: ${{ needs.compiler-proof-linux.result }}

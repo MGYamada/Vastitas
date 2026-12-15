@@ -819,13 +819,14 @@ fn both_modes_scan_texts_with_triggers_in_the_kernel() {
     }
 }
 
-/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
-/// proof jobs of CI run it on Linux and macOS (#1038). The kernel checks the
-/// scan of a text with a decoder trigger in segments, so both modes prove
-/// texts of increasing size up to the scan budget and seal one
+/// Needs the pinned Lean toolchain and the built proof oracle; CI runs it on
+/// Linux for every pull request and on macOS every week (#1038). The kernel
+/// checks the scan of a text with a decoder trigger in segments, so both modes
+/// prove texts of increasing size up to the scan budget and seal one
 /// certificate. A comment longer than a segment is one scan step, so both
-/// modes reject it. A file whose only function is `main` is outside the
-/// boxed fragment, so the rejected text has a helper. Each mode's workers are printed for the CI log.
+/// modes reject it. A file whose only function is `main` is outside the boxed
+/// fragment, so the rejected text has a helper. Each mode's workers are
+/// printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn scanned_texts_prove_in_segments_up_to_the_scan_budget() {
@@ -922,6 +923,8 @@ fn let_bindings(bindings: usize) -> String {
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
     const WORKER_SECONDS: f64 = 120.0;
+    // The Official replay has its own limit (#1073).
+    const OFFICIAL_REPLAY_SECONDS: f64 = 240.0;
     const WORKER_BYTES: f64 = 6.0 * (1u64 << 30) as f64;
     let s = Scratch::empty("verification mode code size");
     let mut programs = Vec::new();
@@ -964,10 +967,12 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
             print_workers(&format!("{name} {mode}"), seconds, &receipt);
             for phase in receipt["phases"].as_array().unwrap() {
                 let label = format!("{name} {mode} {}", phase["phase"]);
-                assert!(
-                    phase["wall_seconds"].as_f64().unwrap() <= WORKER_SECONDS,
-                    "{label}"
-                );
+                let limit = if phase["phase"] == "official_export" {
+                    OFFICIAL_REPLAY_SECONDS
+                } else {
+                    WORKER_SECONDS
+                };
+                assert!(phase["wall_seconds"].as_f64().unwrap() <= limit, "{label}");
                 assert!(
                     phase["peak_rss_bytes"].as_f64().unwrap() <= WORKER_BYTES,
                     "{label}"
@@ -984,15 +989,14 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
     }
 }
 
-/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
-/// proof jobs of CI run it on Linux and macOS (#1039). Ten of the 16 standard
-/// library modules that the package reads contain a decoder trigger, so the
-/// kernel scans their texts (#282). The package's entry has a trigger too,
-/// and its comments fill the scan budget exactly (#1038); both modes reject
-/// a byte more before any proof (#1062). Both modes must seal the same
-/// certificate, and
-/// the CLI rejects the program when any proof worker exceeds its 120-second
-/// limit. Each mode's workers are printed for the CI log.
+/// Needs the pinned Lean toolchain and the built proof oracle; CI runs it on
+/// Linux for every pull request and on macOS every week (#1039). Ten of the 16
+/// standard library modules that the package reads contain a decoder trigger,
+/// so the kernel scans their texts (#282). The package's entry has a trigger
+/// too, and its comments fill the scan budget exactly (#1038); both modes
+/// reject a byte more before any proof (#1062). Both modes must seal the same
+/// certificate, and the CLI rejects the program when any proof worker exceeds
+/// its 120-second limit. Each mode's workers are printed for the CI log.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn std_dependent_packages_scan_texts_with_triggers_in_the_kernel() {

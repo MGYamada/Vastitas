@@ -58,8 +58,12 @@ pub(crate) struct Invocation<'a> {
     pub(crate) kernel: &'a Path,
 }
 
-/// Wall seconds of each proof worker.
+/// Wall seconds of each proof worker but the Official replay.
 const TIMEOUT: Duration = Duration::from_secs(120);
+/// Wall seconds of the Official replay. `leanchecker` replays the whole sealed
+/// export in the reference kernel, and on Linux CI runners it took more than
+/// 120 seconds for the closure Monad (#1073).
+const OFFICIAL_TIMEOUT: Duration = Duration::from_secs(240);
 /// The Lean memory limit (`-M`) of each capture or elaboration worker. The
 /// Linux qualification jobs run the reference verifier with the same limit;
 /// a source package module exceeds 1536 MiB there.
@@ -201,8 +205,9 @@ struct Workers<'a> {
 }
 
 impl Workers<'_> {
-    /// Run one worker; its standard output goes to `output` or is returned.
-    /// A failure is a rejection naming the phase (`phase` in `verify.py`).
+    /// Run one worker within [`TIMEOUT`]; its standard output goes to
+    /// `output` or is returned. A failure is a rejection naming the phase
+    /// (`phase` in `verify.py`).
     fn phase(
         &self,
         report: &mut Report,
@@ -210,7 +215,19 @@ impl Workers<'_> {
         command: &[OsString],
         output: Option<&Path>,
     ) -> Result<Option<String>, Error> {
-        let result = worker::measure(command, self.work, &self.env, name, TIMEOUT, output, None)?;
+        self.phase_within(report, name, command, output, TIMEOUT)
+    }
+
+    /// [`Workers::phase`] with the wall-time limit `timeout`.
+    fn phase_within(
+        &self,
+        report: &mut Report,
+        name: &str,
+        command: &[OsString],
+        output: Option<&Path>,
+        timeout: Duration,
+    ) -> Result<Option<String>, Error> {
+        let result = worker::measure(command, self.work, &self.env, name, timeout, output, None)?;
         let (passed, timed_out, exit_code) = (
             result.status == Status::Passed,
             result.timed_out,
@@ -796,7 +813,13 @@ fn verify(
                 "--from-export".into(),
                 sealed.into_os_string(),
             ];
-            let out = workers.phase(report, "official_export", &command, None)?;
+            let out = workers.phase_within(
+                report,
+                "official_export",
+                &command,
+                None,
+                OFFICIAL_TIMEOUT,
+            )?;
             let errors = fs::metadata(work.join("official_export.stderr"))
                 .map_err(io_error("cannot read the leanchecker diagnostics"))?
                 .len();

@@ -289,7 +289,7 @@ Rules:
   proved 650 one-line functions, 25 KB of code. They also proved one function
   of 128 `let` bindings of one addition each. Eleven functions of 48 such
   bindings, 10 KB of code, took `leanchecker` 86 seconds. Twice as many
-  exceed the 120 seconds of `leanchecker`, and one function of 192 bindings
+  took `leanchecker` more than 120 seconds, and one function of 192 bindings
   exceeds a limit in either mode
   ([#1068](https://github.com/MGYamada/Vastitas/issues/1068),
   [#1069](https://github.com/MGYamada/Vastitas/issues/1069)).
@@ -318,7 +318,8 @@ One process recovers the program and traces up to 1,024 package manifests
 of up to 1 MiB in all. Each further process traces as many, or a single
 larger manifest. One process elaborates up to four consecutive generated
 proof modules, each of bounded size. Each process may run for 120 seconds of wall
-time, and each Lean elaboration may use 6144 MiB of memory. A proof export beyond 1 GiB is
+time, the Official replay by `leanchecker` for 240 seconds
+([#1073](https://github.com/MGYamada/Vastitas/issues/1073)), and each Lean elaboration may use 6144 MiB of memory. A proof export beyond 1 GiB is
 an error (`E_VERIFY`). A small program needs about 160 MB of temporary files
 and about 40 seconds. A finite program with the standard library, such as the
 S3 opposite program, needs about 320 MB and about two minutes. A storage

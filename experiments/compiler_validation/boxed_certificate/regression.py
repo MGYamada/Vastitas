@@ -240,6 +240,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     if suite == "entry":
         check_entry_programs(work, args, check)
         return
+    if suite == "library":
+        check_library_programs(work, args, check)
+        return
     if suite in {"assembly", "host"}:
         args.source = None
         args.manifest_path = work / "Vastitas.toml"
@@ -520,6 +523,68 @@ def check_entry_programs(work, args, check):
             # The constant sibling instead of the selected method.
             require(model["selected"] == "argument" and model["siblings"] == [False], "expected one sibling")
             reject("dispatch-changed-selection", data, {**model, "selected": False}, printing)
+
+
+# The libraries without `main` of the library suite: the package name, the
+# fixture, the model kind, its helper module and its endpoint.
+LIBRARIES = (
+    ("boxed_arithmetic", "llvm/fixtures/BoxedArithmetic.vast", "library", "LibraryPrinting",
+     "boxed execution model and complete LLVM bytes"),
+    ("closure_unit", "llvm/fixtures/ClosureUnit.vast", "lookup", "LookupPrinting",
+     "unary table lookup model and complete LLVM bytes"),
+    ("s3_composition", "llvm/fixtures/S3Composition.vast", "binary", "BinaryPrinting",
+     "binary table lookup model and complete LLVM bytes"),
+    ("call_comparison", "experiments/compiler_validation/llvm/CallComparison.vast", "forward", "ForwardPrinting",
+     "unary table lookup model and complete LLVM bytes"),
+)
+
+
+def check_library_programs(work, args, check):
+    """Both modes replay one certificate for each kind of library without
+    `main`: boxed exact arithmetic, a unary and a binary table lookup, and a
+    static call to a unary lookup. A library has no integer result. The kernel
+    rejects a changed LLVM byte and a changed module in the printing module:
+    a changed boxed step or result slot, a changed output tag and a swapped
+    binary table."""
+    for name, fixture, kind, printing, endpoint in LIBRARIES:
+        package = work / kind
+        package.mkdir()
+        (package / "main.vast").write_bytes((verify.ROOT / fixture).read_bytes())
+        args.source = None
+        args.manifest_path = package / "Vastitas.toml"
+        args.manifest_path.write_text(f'[package]\nname = "{name}"\nversion = "0.1.0"\n'
+                                      'edition = "2026"\nroot = "main.vast"\n')
+        generated, _ = check(f"{kind}-fast", "fast", keep_authority=True)
+        producer = work / f"{kind}-fast"
+        replay, _ = check(f"{kind}-official", "official", candidate=producer / "sealed.ndjson")
+        # verify.py sets only the endpoints other than the boxed default.
+        require(generated["integer_result"] is None
+                and generated.get("endpoint", "boxed execution model and complete LLVM bytes") == endpoint
+                and replay["official_replay"] and replay["certificate"] == generated["certificate"],
+                f"both modes must replay the same {kind} certificate")
+        (producer / "sealed.ndjson").unlink()
+
+        revision, model, data, reject = kernel_rejections(work, args, producer, verify.library_helper_modules)
+        require(model["kind"] == kind and model["value"] is None, f"expected a {kind} model")
+        symbol = {"library": b"@vq_exact(", "lookup": b"@vq_lookup(", "binary": b"@vq_lookup2(",
+                  "forward": b"@vq_forward("}[kind]
+        require(data.count(symbol) == 1, f"expected one {symbol.decode()}")
+        reject(f"{kind}-changed-byte", data.replace(symbol, symbol[:-1] + b"x(", 1), model, printing)
+        if kind == "library":
+            # A subtraction in place of the final addition, and another
+            # result slot.
+            steps = model["steps"]
+            require(steps[-1] == ["apply", "int_add", [4, 4]], "expected the final addition")
+            changed = [*steps[:-1], ["apply", "int_sub", [4, 4]]]
+            reject("library-changed-step", data, {**model, "steps": changed}, printing)
+            reject("library-changed-slot", data, {**model, "slot": model["slot"] + 1}, printing)
+        else:
+            outputs = model["outputs"]
+            require(outputs, "expected a nonempty table")
+            changed = [outputs[0] + 1 if outputs[0] == 0 else outputs[0] - 1, *outputs[1:]]
+            reject(f"{kind}-changed-output", data, {**model, "outputs": changed}, printing)
+            if kind == "binary":
+                reject("binary-swapped", data, {**model, "swapped": not model["swapped"]}, printing)
 
 
 def kernel_rejections(work, args, producer, helper_modules):
@@ -1586,7 +1651,7 @@ if __name__ == "__main__":
                            help="qualify dependency chains ending in a shared leaf at increasing depths")
     selection.add_argument("--package-widths", type=int, nargs="+", metavar="N",
                            help="check the public decoder with N distinct direct dependencies in both modes")
-    selection.add_argument("--suite", choices=[*suites, "host", "finite", "storage", "entry"],
+    selection.add_argument("--suite", choices=[*suites, "host", "finite", "storage", "entry", "library"],
                            help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")

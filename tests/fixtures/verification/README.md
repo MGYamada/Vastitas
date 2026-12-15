@@ -39,6 +39,10 @@ python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-payloads.json
 python3 $D --source <dir>/main.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/entry-status.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/assembled-bool.json
+python3 $D --source <dir>/lib.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/boxed-library.json
+for name in unary-lookup binary-lookup static-call; do
+  python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
+done
 for name in source-package source-dependency source-width source-request; do
   python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
 done
@@ -116,4 +120,18 @@ The source-program fixtures cover these cases:
 - `assembled-bool` is one package whose entry is
   `llvm/fixtures/AssembledBool.vast`. Its module calls the selected Bool
   method and keeps one constant sibling, and its certificate has the dispatch
+  printing module.
+- `boxed-library` is the flat library `lib.vast`: a comment line and the
+  function of `llvm/fixtures/BoxedArithmetic.vast` without `pub`. It has no
+  `main`, and its certificate has the library printing module, which
+  compares the printed body lines.
+- `unary-lookup` is one package whose entry is a comment line and the unary
+  table and `pick` of `experiments/compiler_validation/llvm/CallComparison.vast`,
+  without `forward`. Its certificate has the lookup printing module.
+- `binary-lookup` is one package whose entry is
+  `llvm/fixtures/S3Composition.vast`, a binary table of 36 entries. Its
+  certificate has the binary printing module.
+- `static-call` is one package whose entry is
+  `experiments/compiler_validation/llvm/CallComparison.vast`, a static call
+  that forwards to a unary table lookup. Its certificate has the forwarding
   printing module.

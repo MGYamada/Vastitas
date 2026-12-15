@@ -92,6 +92,10 @@ import VastitasOracle.FiniteCertificate
 import VastitasOracle.StorageCertificate
 import VastitasOracle.EntryCertificate
 import VastitasOracle.DispatchCertificate
+import VastitasOracle.LibraryCertificate
+import VastitasOracle.ForwardCertificate
+import VastitasOracle.LookupCertificate
+import VastitasOracle.BinaryCertificate
 import VastitasOracle.MidIRRegression
 import VastitasOracle.MidIRRegistry
 import VastitasOracle.MidIRHeld

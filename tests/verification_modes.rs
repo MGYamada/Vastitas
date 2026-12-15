@@ -262,35 +262,25 @@ fn build_modes_prove_finite_programs_before_installing() {
     }
 }
 
-/// Libraries without `main` are outside the certified fragment of the modes:
-/// a flat Int function and a package's unary lookup.
+/// Every LLVM publication of the preview is certified; a program the preview
+/// does not lower fails in both modes before any proof.
 #[test]
-fn both_modes_fail_closed_outside_the_certified_fragment() {
+fn both_modes_fail_closed_outside_the_llvm_preview() {
     let s = Scratch::empty("verification mode fragment");
-    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
-    s.write_package("app", include_str!("../llvm/fixtures/EmptyLookup.vast"), "");
+    s.write(
+        "show.vast",
+        "fn main() -> Int {\n    let shown = show!(3);\n    0\n}\n",
+    );
     for mode in ["--mode=fast", "--mode=official"] {
-        for (input, kind) in [
-            (&["lib.vast"][..], "boxed-exact-library"),
-            (&["--manifest-path", "app/Vastitas.toml"], "unary-lookup"),
-        ] {
-            let output = s
-                .cli()
-                .arg("check")
-                .args(input)
-                .args([mode])
-                .args(TARGET)
-                .output()
-                .unwrap();
-            let stderr = expect_code(&output, "E_VERIFY");
-            assert!(
-                stderr.contains(&format!(
-                    "outside the certified fragment (LLVM publication {kind})"
-                )),
-                "{stderr}"
-            );
-            assert!(output.stdout.is_empty());
-        }
+        let output = s
+            .cli()
+            .args(["check", "show.vast", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_UNSUPPORTED");
+        assert!(stderr.contains("outside the LLVM preview"), "{stderr}");
+        assert!(output.stdout.is_empty());
     }
 }
 
@@ -470,6 +460,214 @@ fn entry_and_dispatch_programs_prove_their_modules_in_both_modes() {
             "physical_inputs",
         ] {
             assert!(!fast[field].is_null(), "{field}");
+            assert_eq!(fast[field], official[field], "{field}");
+        }
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove libraries without `main`: a flat
+/// Int function, boxed Nat and Int arithmetic and an Int predicate from
+/// packages, a unary table lookup on an empty carrier, the binary composition
+/// table of S3, and a static call that forwards to a unary table lookup. The
+/// kernel checks the body lines of each boxed module and prints each table
+/// module. A library has no integer result.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn library_programs_prove_their_modules_in_both_modes() {
+    let s = Scratch::empty("verification mode library");
+    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }\n");
+    s.write_package(
+        "arithmetic",
+        include_str!("../llvm/fixtures/BoxedArithmetic.vast"),
+        "",
+    );
+    s.write_package(
+        "predicate",
+        include_str!("../llvm/fixtures/IntegerPredicate.vast"),
+        "",
+    );
+    s.write_package(
+        "forward",
+        include_str!("../experiments/compiler_validation/llvm/CallComparison.vast"),
+        "",
+    );
+    s.write_package(
+        "empty",
+        include_str!("../llvm/fixtures/EmptyLookup.vast"),
+        "",
+    );
+    s.write_package(
+        "s3",
+        include_str!("../llvm/fixtures/S3Composition.vast"),
+        "",
+    );
+    let boxed = "boxed execution model and complete LLVM bytes";
+    let table = "unary table lookup model and complete LLVM bytes";
+    let binary = "binary table lookup model and complete LLVM bytes";
+    for (input, endpoint, functions) in [
+        (&["lib.vast"][..], boxed, 1),
+        (&["--manifest-path", "arithmetic/Vastitas.toml"], boxed, 1),
+        (&["--manifest-path", "predicate/Vastitas.toml"], boxed, 1),
+        (&["--manifest-path", "empty/Vastitas.toml"], table, 1),
+        (&["--manifest-path", "s3/Vastitas.toml"], binary, 1),
+        (&["--manifest-path", "forward/Vastitas.toml"], table, 2),
+    ] {
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .arg("check")
+                .args(input)
+                .arg(mode)
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(receipt["endpoint"], endpoint);
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert!(receipt["integer_result"].is_null(), "{receipt}");
+            assert_eq!(receipt["functions"], functions);
+            print_workers(
+                &format!("{} {mode}", input[input.len() - 1]),
+                seconds,
+                &receipt,
+            );
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        assert_eq!(official["official_replay"], true);
+        for field in [
+            "llvm_sha256",
+            "revision_sha256",
+            "certificate",
+            "bytes",
+            "functions",
+            "exported_declarations",
+            "physical_inputs",
+        ] {
+            assert!(!fast[field].is_null(), "{field}");
+            assert_eq!(fast[field], official[field], "{field}");
+        }
+    }
+}
+
+/// A flat library of one Int function with `bindings` additions, about 245
+/// LLVM bytes each.
+fn library_bindings(bindings: usize) -> String {
+    let body: String = (1..=bindings)
+        .map(|i| format!("    let a{i} = a{} + {i};\n", i - 1))
+        .collect();
+    format!("fn f(a0: Int) -> Int {{\n{body}    a{bindings}\n}}\n")
+}
+
+/// A library whose one function composes two arrows of the cyclic group of
+/// `order` elements as a one-object category, a binary table of `order`
+/// squared entries.
+fn cyclic_group(order: usize) -> String {
+    let arrows: Vec<String> = (0..order).map(|i| format!("a{i}")).collect();
+    let ends: String = arrows
+        .iter()
+        .map(|a| format!("    ({a}) => o;\n"))
+        .collect();
+    let mut comp = String::new();
+    for i in 0..order {
+        for j in 0..order {
+            comp.push_str(&format!("    (a{i}, a{j}) => a{};\n", (i + j) % order));
+        }
+    }
+    format!(
+        "indexed schema GroupCategory = finite_category;\n\
+         pub indexed finite Obj {{ o; }}\n\
+         indexed finite Arr {{ {}; }}\n\
+         indexed table sourceOf(Arr) -> Obj {{\n{ends}}}\n\
+         indexed table targetOf(Arr) -> Obj {{\n{ends}}}\n\
+         indexed table ids(Obj) -> Arr {{ (o) => a0; }}\n\
+         indexed table comp(Arr, Arr) -> Arr where composable(sourceOf, targetOf) {{\n{comp}}}\n\
+         pub indexed instance C : GroupCategory = finite_graph(Obj, Arr, sourceOf, targetOf, ids, comp);\n\
+         pub fn composeArrow(g: Hom<C, Obj::o, Obj::o>, f: Hom<C, Obj::o, Obj::o>) \
+         -> Hom<C, Obj::o, Obj::o> {{\n    finite::lookup::<C::composition>(g, f)\n}}\n",
+        arrows.join("; ")
+    )
+}
+
+/// The kernel prints a library module of at most 16,384 bytes. A library of
+/// 80 additions and the composition table of the cyclic group of order 20
+/// print longer modules.
+#[test]
+fn library_modules_beyond_the_kernel_bound_fail_before_any_proof() {
+    let s = Scratch::empty("verification mode library bound");
+    s.write("lib.vast", &library_bindings(80));
+    s.write_package("group", &cyclic_group(20), "");
+    for mode in ["--mode=fast", "--mode=official"] {
+        for input in [
+            &["lib.vast"][..],
+            &["--manifest-path", "group/Vastitas.toml"],
+        ] {
+            let output = s
+                .cli()
+                .arg("check")
+                .args(input)
+                .arg(mode)
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_VERIFY");
+            assert!(
+                stderr.contains("library LLVM modules of at most 16384 bytes"),
+                "{stderr}"
+            );
+            assert!(output.stdout.is_empty());
+        }
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove libraries just below the kernel
+/// bound of 16,384 bytes: 64 additions, about 15,800 bytes, and the
+/// composition table of the cyclic group of order 16, about 14,600 bytes.
+/// Every proof worker stays within its time and memory budget.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn libraries_prove_up_to_the_kernel_bound() {
+    let s = Scratch::empty("verification mode library budget");
+    s.write("lib.vast", &library_bindings(64));
+    s.write_package("group", &cyclic_group(16), "");
+    for input in [
+        &["lib.vast"][..],
+        &["--manifest-path", "group/Vastitas.toml"],
+    ] {
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .arg("check")
+                .args(input)
+                .arg(mode)
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert!(receipt["integer_result"].is_null(), "{receipt}");
+            let bytes = receipt["bytes"].as_u64().unwrap();
+            assert!((14_000..=16_384).contains(&bytes), "{bytes}");
+            print_workers(
+                &format!("{} {mode}", input[input.len() - 1]),
+                seconds,
+                &receipt,
+            );
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        for field in ["llvm_sha256", "revision_sha256", "certificate"] {
             assert_eq!(fast[field], official[field], "{field}");
         }
     }

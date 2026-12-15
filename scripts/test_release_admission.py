@@ -9,6 +9,14 @@ import unittest
 
 import check_release_admission as admission
 
+LEDGER = (admission.ROOT / admission.COVERAGE_LEDGER).read_text()
+
+
+def ledger_with(publications):
+    ledger = json.loads(LEDGER)
+    ledger['publications'] = publications
+    return json.dumps(ledger, indent=2)
+
 
 class AdmissionTests(unittest.TestCase):
     def setUp(self):
@@ -35,8 +43,7 @@ class AdmissionTests(unittest.TestCase):
     def write_ledger(self, text=None):
         ledger = self.root / admission.COVERAGE_LEDGER
         ledger.parent.mkdir(parents=True, exist_ok=True)
-        publications = dict.fromkeys(admission.PREVIEW_KINDS, 'VastitasOracle.BoxedCertificate')
-        ledger.write_text(text or json.dumps({'version': 1, 'publications': publications}))
+        ledger.write_text(LEDGER if text is None else text)
 
     def errors(self, data=None, claims=None):
         errors = []
@@ -122,19 +129,23 @@ class AdmissionTests(unittest.TestCase):
         cell.update(state='complete')
         claims = {ref: (None, None, SimpleNamespace(status='tested')) for ref in cell['claims']}
         self.assertTrue(any('Fast coverage ledger' in e for e in self.errors(claims=claims)))
-        everything = dict.fromkeys(admission.PREVIEW_KINDS, 'VastitasOracle.BoxedCertificate')
-        for text, accepted in (
-            ('{"version": 1, "publications": %s}' % json.dumps(everything), True),
-            ('{"version": 2, "publications": %s}' % json.dumps(everything), False),
-            ('{"version": 1, "version": 1, "publications": %s}' % json.dumps(everything), False),
-            ('{"version": 1, "publications": %s}' % json.dumps(
-                {k: v for k, v in everything.items() if k != 'binary-lookup'}), False),
+        every = dict(admission.PREVIEW_CERTIFICATES)
+        policy = json.loads(LEDGER)['policy_sha256']
+        for label, text, accepted in (
+            ('shipped', LEDGER, True),
+            ('version 2', LEDGER.replace('"version": 1', '"version": 2', 1), False),
+            ('duplicate', LEDGER.replace('"version": 1,', '"version": 1,\n  "version": 1,', 1), False),
+            ('stale policy', LEDGER.replace(policy, '0' * 64, 1), False),
+            ('null certificates', ledger_with(dict.fromkeys(every)), False),
+            ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'binary-lookup'}), False),
+            ('another certificate', ledger_with({**every, 'binary-lookup': 'VastitasOracle.LookupCertificate'}),
+             False),
         ):
-            with self.subTest(text=text[:60]):
+            with self.subTest(label=label):
                 self.write_ledger(text)
                 errors = self.errors(claims=claims)
                 self.assertEqual(errors == [], accepted, errors)
-        self.write_ledger('{"version": 1, "publications": {"storage-program": "VastitasOracle.StorageCertificate"}}')
+        self.write_ledger(ledger_with({'storage-program': 'VastitasOracle.StorageCertificate'}))
         resources = self.data['row'][names.index('resources')]['dimension']['fast']
         cell.update(state='partial')
         resources.update(state='complete')
@@ -147,8 +158,7 @@ class AdmissionTests(unittest.TestCase):
         for name, kinds in admission.ROW_KINDS.items():
             self.assertLessEqual(set(kinds), set(admission.PREVIEW_KINDS), name)
             self.assertEqual(bool(kinds), name != 'type-names', name)
-        ledger = json.loads((Path(__file__).resolve().parent.parent / admission.COVERAGE_LEDGER).read_text())
-        self.assertEqual(set(ledger['publications']), set(admission.PREVIEW_KINDS))
+        self.assertEqual(json.loads(LEDGER)['publications'], admission.PREVIEW_CERTIFICATES)
 
     def test_complete_parent_cannot_hide_open_dependency_or_cycle(self):
         a, b = self.data['issue'][:2]

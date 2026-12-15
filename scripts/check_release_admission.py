@@ -14,6 +14,9 @@ import tomllib
 import check_spec
 
 ROOT = Path(__file__).resolve().parents[1]
+# The reference loader of the Fast coverage ledger (#282).
+sys.path.insert(0, str(ROOT / 'experiments/compiler_validation/official_exit'))
+import fast_check  # noqa: E402
 SOURCE = Path('docs/release/v0.1.0.toml')
 CHAPTER = Path('docs/v0.1.0-admission.md')
 ISSUES = {199, 206, 282, 318, 417, 455, 462, 533, 686, 689, 749, 750,
@@ -146,9 +149,20 @@ ROW_OBLIGATIONS = {
 # cell is complete only when the ledger covers every kind of its row.
 COVERAGE_LEDGER = 'config/fast-coverage.json'
 COVERAGE_VERSION = 1
-PREVIEW_KINDS = ('boxed-exact-program', 'boxed-control-flow', 'finite-program', 'storage-program',
-                 'storage-gemm-program', 'entry-status', 'assembled-bool', 'boxed-exact-library',
-                 'unary-lookup', 'binary-lookup', 'static-call')
+PREVIEW_CERTIFICATES = {
+    'boxed-exact-program': 'VastitasOracle.BoxedCertificate',
+    'boxed-control-flow': 'VastitasOracle.FlowCertificate',
+    'finite-program': 'VastitasOracle.FiniteCertificate',
+    'storage-program': 'VastitasOracle.StorageCertificate',
+    'storage-gemm-program': 'VastitasOracle.StorageCertificate',
+    'entry-status': 'VastitasOracle.EntryCertificate',
+    'assembled-bool': 'VastitasOracle.DispatchCertificate',
+    'boxed-exact-library': 'VastitasOracle.LibraryCertificate',
+    'unary-lookup': 'VastitasOracle.LookupCertificate',
+    'binary-lookup': 'VastitasOracle.BinaryCertificate',
+    'static-call': 'VastitasOracle.ForwardCertificate',
+}
+PREVIEW_KINDS = tuple(PREVIEW_CERTIFICATES)
 ROW_KINDS = {
     'functions': ('boxed-exact-program', 'boxed-control-flow', 'entry-status', 'assembled-bool',
                   'boxed-exact-library', 'static-call'),
@@ -214,24 +228,20 @@ def claim_index(state):
             for spec in state.specs for prop in spec.properties for claim in prop.claims}
 
 
-def unique_object(pairs):
-    keys = [key for key, _ in pairs]
-    if len(set(keys)) != len(keys):
-        raise ValueError('duplicate JSON field')
-    return dict(pairs)
-
-
 def covered_kinds(root):
-    """The publication kinds of the Fast coverage ledger at `root`, or None
-    when it is missing, ambiguous or of another version."""
+    """The publication kinds that the Fast coverage ledger at `root` maps to
+    their reviewed certificates, or None when the reference loader rejects
+    the ledger: a missing file, another version, toolchain, nanoda policy,
+    standard axioms or form set, a duplicate or unknown field, or an invalid
+    certificate name. Both public modes reject such a ledger too."""
     try:
-        ledger = json.loads((root / COVERAGE_LEDGER).read_text(), object_pairs_hook=unique_object)
+        ledger, _ = fast_check.coverage(root / COVERAGE_LEDGER)
     except (OSError, ValueError):
         return None
-    if (not isinstance(ledger, dict) or type(ledger.get('version')) is not int
-            or ledger['version'] != COVERAGE_VERSION or not isinstance(ledger.get('publications'), dict)):
+    if ledger['version'] != COVERAGE_VERSION:
         return None
-    return set(ledger['publications'])
+    return {kind for kind, certificate in ledger['publications'].items()
+            if PREVIEW_CERTIFICATES.get(kind) == certificate}
 
 
 def validate(data, claims, root, errors):

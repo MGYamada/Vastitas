@@ -142,7 +142,19 @@ def scanFiles (layout : PhysicalSources.Layout) (program : ResourceSource.Progra
   if flat then return ← scanFlat program.root layout.files.toList 0 checks
   scanPackages program.root layout.entry manifests layout.files.toList 0 checks []
 
-def check (layout : PhysicalSources.Layout) (program : ResourceSource.Program) : Except String Unit := do
+/-- The exact declarations and realization statements of a program that its
+physical files must contain, keyed by the byte offset of each. -/
+structure Request where
+  headers : OffsetTable ExactHeader := .empty
+  calls : OffsetTable RealizationCall := .empty
+  deriving Inhabited, DecidableEq
+
+/-- The scan request with the tables of `r` and no other comparison. -/
+def Request.checks (r : Request) : SourceChecks := {headers := r.headers, calls := r.calls}
+
+/-- Collect the request of a program: its exact declarations, then the
+realization statements of each function. -/
+def request (program : ResourceSource.Program) : Except String Request := do
   let mut checks : SourceChecks := {}
   for pkg in program.packages do
     for m in pkg.modules do
@@ -155,7 +167,11 @@ def check (layout : PhysicalSources.Layout) (program : ResourceSource.Program) :
           checks := {checks with headers := checks.headers.insert decl.span.start header}
       for fn in m.functions do
         checks ← collectCalls ⟨pkg.id.source, m.pureModule.module.path, fn.name, fn.span.start, fn.isPublic⟩ [] 0 fn.body checks
-  checks ← scanFiles layout program mayHaveExactHeaders checks
+  return ⟨checks.headers, checks.calls⟩
+
+def check (layout : PhysicalSources.Layout) (program : ResourceSource.Program) : Except String Unit := do
+  let r ← request program
+  let checks ← scanFiles layout program mayHaveExactHeaders r.checks
   unless checks.headers.isEmpty do throw "exact declaration has no matching physical source"
   unless checks.calls.isEmpty do throw "realization has no matching physical source"
 

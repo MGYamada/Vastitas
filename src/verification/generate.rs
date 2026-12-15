@@ -1482,7 +1482,39 @@ pub(crate) fn quiet(text: &str) -> bool {
     TRIGGERS.iter().all(|word| !text.contains(word))
 }
 
-pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Vec<String>, String> {
+/// The statement kinds of the wire that put a realization into the request
+/// of `ExactModelSource.check`, and the declaration kind of an exact one.
+const REQUEST_KINDS: [&str; 3] = ["exact_geometry", "realization", "affine_realization"];
+
+/// Whether the wire program holds an exact declaration or a realization
+/// statement. Then the request of `ExactModelSource.check` is not empty, and
+/// the package walk scans every source text with it.
+pub(crate) fn has_request(wire: &Json) -> bool {
+    match wire {
+        Json::Obj(fields) => {
+            fields
+                .get("kind")
+                .and_then(Json::as_str)
+                .is_some_and(|kind| REQUEST_KINDS.contains(&kind))
+                || fields.values().any(has_request)
+        }
+        Json::Arr(values) => values.iter().any(has_request),
+        _ => false,
+    }
+}
+
+/// `request`: the program holds an exact declaration or a realization
+/// statement, so the kernel scans every text outside the manifests with its
+/// request, and only package programs are in the certified fragment.
+pub(crate) fn source_texts(
+    inputs: &PhysicalInputs,
+    manifest: bool,
+    request: bool,
+) -> Result<Vec<String>, String> {
+    require(
+        !request || manifest,
+        "public source proof scans exact declarations and realizations only in package programs",
+    )?;
     let manifests: HashSet<&[u8]> = if manifest {
         inputs
             .graph
@@ -1500,7 +1532,7 @@ pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Ve
         if manifests.contains(file.name.as_slice()) {
             continue;
         }
-        if !quiet(&file.text) {
+        if request || !quiet(&file.text) {
             scanned += file.text.len();
         }
         if seen.insert(file.text.as_str()) {
@@ -1511,7 +1543,8 @@ pub(crate) fn source_texts(inputs: &PhysicalInputs, manifest: bool) -> Result<Ve
         scanned <= SCANNED_BYTES,
         &format!(
             "public source proof scans at most {SCANNED_BYTES} bytes of texts with the resource \
-             or indexed triggers"
+             or indexed triggers, or of all texts of a program with exact declarations or \
+             realizations"
         ),
     )?;
     Ok(texts)
@@ -3234,12 +3267,13 @@ pub(super) mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const FLAT_FIXTURES: [&str; 3] = ["boxed-program", "branch-flow", "chunked-program"];
-    const PACKAGE_FIXTURES: [&str; 5] = [
+    const PACKAGE_FIXTURES: [&str; 6] = [
         "package-dependency",
         "package-width",
         "package-rows",
         "finite-lookup",
         "storage-payloads",
+        "source-request",
     ];
 
     /// A private directory removed when the test ends.
@@ -3378,6 +3412,52 @@ pub(super) mod tests {
             .collect()
     }
 
+    /// A program with exact declarations or realizations has a request, its
+    /// package walk scans every text with it, and a flat program with one
+    /// is outside the certified fragment.
+    #[test]
+    fn requests_scan_every_text_of_package_programs() {
+        let input = |name: &str| {
+            let fixture = fixture(name);
+            let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
+            let wire = publication
+                .field("revision")
+                .unwrap()
+                .field("input")
+                .unwrap()
+                .clone();
+            (recorded_inputs(&fixture), wire)
+        };
+        let (inputs, wire) = input("source-request");
+        assert!(has_request(&wire));
+        assert!(!has_request(&input("storage-payloads").1));
+        assert!(!has_request(&input("source-package").1));
+        assert_eq!(
+            source_texts(&inputs, false, true).unwrap_err(),
+            "public source proof scans exact declarations and realizations only in package programs"
+        );
+        // A quiet text counts only toward the budget of a request.
+        let mut wide = inputs.clone();
+        let offset = wide
+            .files
+            .iter()
+            .map(|file| file.offset + file.text.len() as u64)
+            .max()
+            .unwrap();
+        wide.files.push(PhysicalFile {
+            name: b"source_request@0.1.0/src/quiet.vast".to_vec(),
+            offset,
+            text: format!("// {}\n", "q".repeat(SCANNED_BYTES)),
+        });
+        assert!(quiet(&wide.files.last().unwrap().text));
+        assert_eq!(source_texts(&wide, true, false).unwrap().len(), 3);
+        assert!(
+            source_texts(&wide, true, true)
+                .unwrap_err()
+                .contains(&format!("scans at most {SCANNED_BYTES} bytes of texts"))
+        );
+    }
+
     /// Generates every module from the recorded inputs and compares it with
     /// the reference's text.
     pub(crate) fn check_generation(name: &str, fixture: &Json, inputs: &PhysicalInputs) {
@@ -3394,7 +3474,12 @@ pub(super) mod tests {
         if fixture.field("require_source_program").unwrap() == &Json::Bool(true) {
             let manifest = fixture.get("manifest") == Some(&Json::Bool(true));
             assert_eq!(
-                super::source_texts(inputs, manifest).unwrap(),
+                super::source_texts(
+                    inputs,
+                    manifest,
+                    super::has_request(revision.field("input").unwrap())
+                )
+                .unwrap(),
                 source_texts,
                 "{name}"
             );

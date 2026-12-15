@@ -533,7 +533,10 @@ fn verify(
     // manifests. The kernel scans each text with a scan trigger, and texts
     // with more than `SCANNED_BYTES` in all are outside the certified fragment.
     let manifest = invocation.manifest.is_some();
-    let texts = generate::source_texts(&sources, manifest).map_err(|error| {
+    // With exact declarations or realizations, the package walk scans every
+    // text with the program's request, so the capture traces the whole walk.
+    let request = generate::has_request(wire);
+    let texts = generate::source_texts(&sources, manifest, request).map_err(|error| {
         Error::Rejected(format!(
             "the program is outside the certified source fragment: {error}"
         ))
@@ -590,7 +593,7 @@ fn verify(
                 format!("manifest{file_index}.toml"),
                 format!("manifest{file_index}.jsonl"),
             ]
-        } else if !generate::quiet(&file.text) {
+        } else if !request && !generate::quiet(&file.text) {
             let physical = work.join(format!("scan{file_index}.txt"));
             fs::write(&physical, &file.text).map_err(io_error("cannot write a source copy"))?;
             scan_traces.insert(
@@ -609,6 +612,7 @@ fn verify(
         traced.push((file_index, file.text.len(), arguments));
     }
     let groups = trace_groups(traced.iter().map(|(_, size, _)| *size));
+    let request_trace = request.then(|| work.join("requests.jsonl"));
     let script = work.join("Capture.lean");
     fs::write(&script, CAPTURE).map_err(io_error("cannot write the capture script"))?;
     let command = |mode: &str, group: &[usize]| {
@@ -621,6 +625,9 @@ fn verify(
                 invocation.layout.into(),
                 graph.into(),
             ]);
+            if request_trace.is_some() {
+                command.extend(["requests".into(), "requests.jsonl".into()]);
+            }
         }
         // The worker runs in the proof directory.
         for &position in group {
@@ -727,6 +734,7 @@ fn verify(
         module,
         &traces,
         &scan_traces,
+        request_trace.as_deref(),
         &package_paths,
         &texts,
         &mut |name: String, text: String| batches.push(name, text, &mut workers.elaborate(report)),

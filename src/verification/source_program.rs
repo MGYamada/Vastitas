@@ -98,14 +98,17 @@ fn quiet_name(text: &str, index: usize) -> String {
 /// its `Capture.lean` trace, `scan_traces` maps the path of each other text
 /// with a scan trigger to its segment trace, `package_paths` lists the package
 /// manifests in package order, and `texts` is [`source_texts`] of the same
-/// inputs.
+/// inputs. `requests` is the trace of the package walk of a program with
+/// exact declarations or realizations, which then has no `scan_traces`.
 ///
 /// [`source_texts`]: super::generate::source_texts
+#[allow(clippy::too_many_arguments)]
 pub(super) fn program_modules<E: From<String>>(
     files: &[PhysicalFile],
     model_module: &str,
     manifest_traces: &BTreeMap<Vec<u8>, PathBuf>,
     scan_traces: &BTreeMap<Vec<u8>, PathBuf>,
+    requests: Option<&Path>,
     package_paths: &[Vec<u8>],
     texts: &[String],
     emit: &mut dyn FnMut(String, String) -> Result<(), E>,
@@ -165,7 +168,11 @@ pub(super) fn program_modules<E: From<String>>(
     let manifest = !package_paths.is_empty();
 
     let mut previous = model_module.to_owned();
-    text_modules(texts, &mut previous, emit)?;
+    // The package walk of a request scans every text, so no row needs a
+    // checked quiet text.
+    if requests.is_none() {
+        text_modules(texts, &mut previous, emit)?;
+    }
     let mut scan = String::new();
     if files.len() == 1 {
         scan = format!("singleFlat (by decide) {}", quiet_name(&files[0].text, 0));
@@ -182,7 +189,9 @@ pub(super) fn program_modules<E: From<String>>(
     let scanned: Vec<usize> = files
         .iter()
         .enumerate()
-        .filter(|(_, file)| !packages.contains_key(file.name.as_slice()) && !quiet(&file.text))
+        .filter(|(_, file)| {
+            requests.is_none() && !packages.contains_key(file.name.as_slice()) && !quiet(&file.text)
+        })
         .map(|(index, _)| index + 1)
         .collect();
     let names: BTreeSet<&[u8]> = scanned
@@ -204,6 +213,17 @@ pub(super) fn program_modules<E: From<String>>(
     if !scanned.is_empty() && files.len() == 1 {
         scan = "singleSkip (Scan1.skip (by with_unfolding_all rfl))".into();
     }
+    let walk = match requests {
+        Some(trace) => {
+            require(
+                manifest,
+                "public source proof scans exact declarations and realizations only in package \
+                 programs",
+            )?;
+            Some(request_scans(&mut previous, files, &packages, trace, emit)?)
+        }
+        None => None,
+    };
     // Rows with a manifest or a scanned text use CanSkip; otherwise every row
     // is quiet.
     let skips = manifest || !scanned.is_empty();
@@ -214,9 +234,13 @@ pub(super) fn program_modules<E: From<String>>(
             "AssemblyText.mayHaveExactHeaders f.text = false"
         };
         let step = if skips { "sourcePush" } else { "quietPush" };
-        let mut definitions = vec![format!(
-            "theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"
-        )];
+        // The package walk of a request replaces the quiet rows.
+        let mut definitions = Vec::new();
+        if walk.is_none() {
+            definitions.push(format!(
+                "theorem quietRows0 : ∀ f ∈ expectedFiles0, {condition} := by simp [expectedFiles0]"
+            ));
+        }
         if manifest {
             definitions.push(
                 "theorem fromDisk : (Source.raw.root == flatPackageId.source) = false := by decide"
@@ -248,11 +272,13 @@ pub(super) fn program_modules<E: From<String>>(
                     }
                 }
             };
-            definitions.push(format!(
-                "theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := \
-                 {step} quietRows{} {last}",
-                row - 1
-            ));
+            if walk.is_none() {
+                definitions.push(format!(
+                    "theorem quietRows{row} : ∀ f ∈ expectedFiles{row}, {condition} := \
+                     {step} quietRows{} {last}",
+                    row - 1
+                ));
+            }
             if manifest {
                 let side = if package.is_some() { "right" } else { "left" };
                 let read_path = if std::str::from_utf8(&file.name).is_ok() {
@@ -340,10 +366,22 @@ end VastitasProof
         )?;
         previous = module;
     }
+    let sites = match walk {
+        Some(walk) => Sites::Walk(walk),
+        None => Sites::Scan(scan),
+    };
     emit(
         "SourceProgram".into(),
-        public_program(&previous, model_module, &scan, package_paths.len()),
+        public_program(&previous, model_module, &sites, package_paths.len()),
     )
+}
+
+/// The proof of `ExactModelSource.check` in `SourceProgram`.
+enum Sites {
+    /// The proof of the scan of the empty request.
+    Scan(String),
+    /// The `AllHold` proof of the package walk of a nonempty request.
+    Walk(String),
 }
 
 // --- Short source texts ------------------------------------------------------
@@ -698,6 +736,315 @@ fn sized_nodes<N: Clone, E>(
     Ok(last)
 }
 
+/// The fields of a source file row of a request trace.
+const REQUEST_FIELDS: [&str; 7] = [
+    "after", "before", "entry", "external", "path", "pkg", "scan",
+];
+/// The fields of a segment boundary of a request trace.
+const REQUEST_SEGMENT_FIELDS: [&str; 9] = [
+    "calls", "column", "headers", "line", "path", "pos", "pushed", "scope", "steps",
+];
+
+/// `request_scans`: emits `SourceRequest`, whose `request` the kernel decodes
+/// from the program, and for each physical source file `Scan{row}`, whose
+/// `holds` proves its scan with that request in the package walk from the
+/// segments that `trace` proposes. Returns the `AllHold` proof of the walk in
+/// file order. Updates `previous`.
+fn request_scans<E: From<String>>(
+    previous: &mut String,
+    files: &[PhysicalFile],
+    packages: &HashMap<&[u8], usize>,
+    trace: &Path,
+    emit: &mut Emit<'_, E>,
+) -> Result<String, E> {
+    emit(
+        "SourceRequest".into(),
+        format!(
+            "import {previous}
+import VastitasOracle.KernelDecode
+import VastitasOracle.ScanRequests
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof.Source
+open VastitasKernel
+def request : {{r : ExactModelSource.Request // ExactModelSource.request raw = .ok r}} :=
+  kernel_decode% (ExactModelSource.request raw)
+end VastitasProof.Source
+"
+        ),
+    )?;
+    *previous = "SourceRequest".into();
+    // Request keys are byte offsets of the layout.
+    let extent = files
+        .iter()
+        .map(|file| {
+            usize::try_from(file.offset)
+                .unwrap_or(usize::MAX)
+                .saturating_add(file.text.len())
+        })
+        .max()
+        .unwrap_or(0);
+    let mut rows = Trace::open(trace, "request trace")?;
+    let mut walk = Vec::with_capacity(files.len());
+    for (index, file) in files.iter().enumerate() {
+        let row = index + 1;
+        let manifest = packages.contains_key(file.name.as_slice());
+        let Some(fields) = request_row(&mut rows, manifest)? else {
+            walk.push(None);
+            continue;
+        };
+        let scope = format!("Scan{row}");
+        let text = request_module(previous, row, file, &fields, extent)?;
+        emit(scope.clone(), text)?;
+        *previous = scope;
+        walk.push(Some(row));
+    }
+    require(
+        rows.next_line()?.is_none(),
+        "request trace must end with the last physical file",
+    )?;
+    let mut term = "(.nil _)".to_owned();
+    for entry in walk.iter().rev() {
+        term = match entry {
+            None => format!("(.manifest {term})"),
+            Some(row) => format!("(.source (Scan{row}.holds (by with_unfolding_all rfl)) {term})"),
+        };
+    }
+    Ok(term)
+}
+
+/// `request_row`: the next row of a request trace, `None` for a package
+/// manifest, else the fields of a source file.
+fn request_row(rows: &mut Trace, manifest: bool) -> Result<Option<BTreeMap<String, Json>>, String> {
+    let Some(Json::Obj(fields)) = rows.next_row()? else {
+        return Err("invalid request trace row".into());
+    };
+    if manifest {
+        require::<String>(
+            fields.len() == 1 && fields.get("manifest") == Some(&Json::Bool(true)),
+            "request trace differs from the package manifests",
+        )?;
+        return Ok(None);
+    }
+    require::<String>(
+        fields.len() == REQUEST_FIELDS.len()
+            && REQUEST_FIELDS.iter().all(|&key| fields.contains_key(key)),
+        "unexpected request trace field",
+    )?;
+    Ok(Some(fields))
+}
+
+/// `request_keys`: the request keys that a table no longer holds, increasing
+/// offsets within the layout, as the Lean table.
+fn request_keys(value: &Json, table: &str, extent: usize) -> Result<String, String> {
+    let keys = value.as_array().ok_or("invalid request keys")?;
+    let mut spelled = Vec::with_capacity(keys.len());
+    let mut least = 0;
+    for key in keys {
+        let key = position(key, least, extent).ok_or("invalid request keys")?;
+        spelled.push(key.to_string());
+        least = key + 1;
+    }
+    Ok(format!("eraseAll {table} [{}]", spelled.join(", ")))
+}
+
+/// `request_tables`: both tables of a trace field, as Lean tables.
+fn request_tables(value: &Json, extent: usize) -> Result<(String, String), String> {
+    let tables = value
+        .as_object()
+        .filter(|tables| tables.len() == 2)
+        .ok_or("invalid request tables")?;
+    let [headers, calls] =
+        ["headers", "calls"].map(|key| tables.get(key).ok_or("invalid request tables"));
+    Ok((
+        request_keys(headers?, "headers", extent)?,
+        request_keys(calls?, "calls", extent)?,
+    ))
+}
+
+/// `pushed_modules`: the external module paths of a trace field, each as a
+/// Lean `List String`, and their bytes.
+fn pushed_modules(value: &Json, size: usize) -> Result<(Vec<String>, usize), String> {
+    let paths = value
+        .as_array()
+        .filter(|paths| paths.len() <= size)
+        .ok_or("invalid external modules")?;
+    let mut spelled = Vec::with_capacity(paths.len());
+    let mut bytes = 0;
+    for path in paths {
+        let (path, path_bytes) = scan_path(path, size)?;
+        spelled.push(path);
+        bytes += path_bytes;
+    }
+    require::<String>(bytes <= size, "invalid external modules")?;
+    Ok((spelled, bytes))
+}
+
+/// `request_module`: the kernel scans the text of source file `row` (from 1)
+/// with the request tables of the package walk, in the segments that the
+/// trace row `fields` proposes, through the slot tree reader of its
+/// characters. The module `Scan{row}`, after `previous`, whose `holds` proves
+/// the scan of the walk's file `row - 1` for every file at its offset whose
+/// text the row proves equal to `physical`.
+fn request_module(
+    previous: &str,
+    row: usize,
+    file: &PhysicalFile,
+    fields: &BTreeMap<String, Json>,
+    extent: usize,
+) -> Result<String, String> {
+    let size = file.text.len();
+    let pkg = fields["pkg"]
+        .as_str()
+        .filter(|pkg| pkg.len() <= size + extent)
+        .ok_or("invalid request package")?;
+    let (path, _) = scan_path(&fields["path"], size + extent)?;
+    let Json::Bool(entry) = fields["entry"] else {
+        return Err("invalid request entry".into());
+    };
+    let (external, _) = pushed_modules(&fields["external"], size)?;
+    let (before_headers, before_calls) = request_tables(&fields["before"], extent)?;
+    let (after_headers, after_calls) = request_tables(&fields["after"], extent)?;
+    let scan = fields["scan"]
+        .as_object()
+        .filter(|scan| scan.len() == 2)
+        .ok_or("invalid request scan")?;
+    let segments = scan
+        .get("segments")
+        .and_then(Json::as_array)
+        .ok_or("invalid request scan")?;
+    let last = scan
+        .get("last")
+        .and_then(Json::as_object)
+        .filter(|last| last.len() == 2)
+        .ok_or("invalid request scan")?;
+    let offset = file.offset;
+    let index = row - 1;
+    let (binding, mut lines) = scanned_reader::<String>(&file.text)?;
+    lines.push(format!(
+        "abbrev file : SourceText.File := ⟨input, {offset}⟩"
+    ));
+    lines.push(
+        "abbrev headers : AssemblyText.OffsetTable AssemblyText.ExactHeader := \
+         Source.request.val.headers"
+            .into(),
+    );
+    lines.push(
+        "abbrev calls : AssemblyText.OffsetTable AssemblyText.RealizationCall := \
+         Source.request.val.calls"
+            .into(),
+    );
+    lines.push(format!(
+        "def row : FileScan := ⟨{}, {path}, {entry}, {before_headers}, {before_calls}, \
+         #[{}], {after_headers}, {after_calls}⟩",
+        lean_string(pkg),
+        external.join(", ")
+    ));
+    lines.push(format!(
+        "abbrev base : AssemblyText.SourceChecks := row.input {index}"
+    ));
+    lines.push("abbrev mark0 : Mark := row.start".into());
+    // The steps and pushed modules of each segment.
+    let mut counts: Vec<(usize, Vec<String>)> = Vec::new();
+    let (mut pos, mut total, mut start_path) = (0, 0, row_path_bytes(&fields["path"]));
+    for segment in segments {
+        let fields = segment.as_object().ok_or("invalid request segment")?;
+        require::<String>(
+            fields.len() == REQUEST_SEGMENT_FIELDS.len()
+                && REQUEST_SEGMENT_FIELDS
+                    .iter()
+                    .all(|&key| fields.contains_key(key)),
+            "unexpected request segment field",
+        )?;
+        let steps =
+            position(&fields["steps"], 1, size + 1 - total).ok_or("invalid scan segment steps")?;
+        total += steps;
+        let (stop, boundary, path_bytes) = scan_boundary(fields, pos, size)?;
+        scan_segment(stop - pos, start_path)?;
+        let (headers, calls) = (
+            request_keys(&fields["headers"], "headers", extent)?,
+            request_keys(&fields["calls"], "calls", extent)?,
+        );
+        let (pushed, _) = pushed_modules(&fields["pushed"], size)?;
+        let mark = counts.len() + 1;
+        lines.push(format!(
+            "def mark{mark} : Mark := ⟨{boundary}, {headers}, {calls}⟩"
+        ));
+        lines.push(format!(
+            "theorem segment{} : reaches file row.pkg {steps} (mark{}.state base) mark{mark} [{}] \
+             = true := by decide +kernel",
+            mark - 1,
+            mark - 1,
+            pushed.join(", ")
+        ));
+        counts.push((steps, pushed));
+        pos = stop;
+        start_path = path_bytes;
+    }
+    let steps = last
+        .get("steps")
+        .and_then(|steps| position(steps, 1, size + 1 - total))
+        .ok_or("invalid scan segment steps")?;
+    let (mut tail, _) = pushed_modules(last.get("pushed").ok_or("invalid request scan")?, size)?;
+    scan_segment(size - pos, start_path)?;
+    let final_mark = counts.len();
+    let pushed = tail.join(", ");
+    lines.push(format!(
+        "theorem last : finishes file row.pkg row.headersAfter row.callsAfter {steps} \
+         (mark{final_mark}.state base) [{pushed}] = true := by decide +kernel"
+    ));
+    lines.push(format!(
+        "theorem ends{final_mark} : Scans file row.pkg base {steps} mark{final_mark} [{pushed}] \
+         row.headersAfter row.callsAfter := Scans.finish rfl last"
+    ));
+    // The modules pushed from each segment to the end of the scan.
+    let mut rest = steps;
+    for mark in (0..final_mark).rev() {
+        let (steps, pushed) = &counts[mark];
+        rest += steps;
+        tail.splice(0..0, pushed.iter().cloned());
+        lines.push(format!(
+            "theorem ends{mark} : Scans file row.pkg base {rest} mark{mark} [{}] \
+             row.headersAfter row.callsAfter := Scans.step rfl segment{mark} ends{} rfl",
+            tail.join(", "),
+            mark + 1
+        ));
+    }
+    let lines = lines.join("\n");
+    let scope = format!("Scan{row}");
+    Ok(format!(
+        "import {previous}
+import VastitasOracle.CertificatePublicSource
+import VastitasOracle.ScanRequests
+import VastitasOracle.ManifestCursor
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+namespace VastitasProof.{scope}
+open VastitasKernel VastitasKernel.ManifestMetadata VastitasOracle.ManifestCursor \
+VastitasOracle.ScanRequests
+abbrev physical : String := {binding}
+{lines}
+theorem holds {{path : ByteArray}} {{text : String}} (same : text = physical) :
+    row.Holds ⟨path, {offset}, text⟩ {index} := by
+  subst same
+  exact FileScan.holds reader ends0 (by decide +kernel) rfl
+end VastitasProof.{scope}
+"
+    ))
+}
+
+/// The bytes of the module path names of a request trace row.
+fn row_path_bytes(value: &Json) -> usize {
+    value
+        .as_array()
+        .map(|names| names.iter().filter_map(Json::as_str).map(str::len).sum())
+        .unwrap_or(0)
+}
+
 /// `scanned_file`: the kernel scans the source text of file `row` (from 1),
 /// which contains a trigger, in the segments that `trace` proposes, through
 /// the slot tree reader of its characters. Emits `Scan{row}`, whose `skip` proves `CanSkip` for every file at
@@ -783,6 +1130,47 @@ fn scan_segment(bytes: usize, path: usize) -> Result<(), String> {
     )
 }
 
+/// `scan_boundary`: the state that a scan trace row proposes after a segment
+/// that starts at byte `pos` of a text of `size` bytes, as a Lean `Boundary`,
+/// with its byte position and the bytes of its module path.
+fn scan_boundary(
+    fields: &BTreeMap<String, Json>,
+    pos: usize,
+    size: usize,
+) -> Result<(usize, String, usize), String> {
+    let stop = position(&fields["pos"], pos + 1, size).ok_or("invalid scan position")?;
+    let [line, column] = [&fields["line"], &fields["column"]]
+        .map(|value| position(value, 1, size + 1).ok_or("invalid scan line"));
+    let (line, column) = (line?, column?);
+    let scope = fields["scope"]
+        .as_array()
+        .filter(|scope| scope.len() == 7)
+        .ok_or("invalid scan scope")?;
+    let place = scope[4]
+        .as_str()
+        .filter(|place| SCAN_PLACES.contains(place))
+        .ok_or("invalid scan scope")?;
+    let mut counters = Vec::with_capacity(6);
+    for (index, value) in scope.iter().enumerate() {
+        if index != 4 {
+            counters.push(position(value, 0, size).ok_or("invalid scan scope")?);
+        }
+    }
+    let (path, path_bytes) = scan_path(&fields["path"], size)?;
+    let [modules, braces, parens, brackets, edit_depth, events] = counters[..] else {
+        unreachable!("six scope counters")
+    };
+    Ok((
+        stop,
+        format!(
+            "⟨⟨⟨{stop}⟩, {line}, {column}⟩, \
+             ⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, \
+             {path}⟩"
+        ),
+        path_bytes,
+    ))
+}
+
 /// `scan_segments`: the checked segments of the empty-request scan of a text
 /// of `size` bytes. The untrusted trace proposes the state after each segment
 /// without its request, and the steps of each segment. The kernel checks each
@@ -820,35 +1208,10 @@ fn scan_segments(trace: &Path, size: usize) -> Result<Vec<String>, String> {
                 && SCAN_FIELDS.iter().all(|&key| fields.contains_key(key)),
             "unexpected scan trace field",
         )?;
-        let stop = position(&fields["pos"], pos + 1, size).ok_or("invalid scan position")?;
-        let [line, column] = [&fields["line"], &fields["column"]]
-            .map(|value| position(value, 1, size + 1).ok_or("invalid scan line"));
-        let (line, column) = (line?, column?);
-        let scope = fields["scope"]
-            .as_array()
-            .filter(|scope| scope.len() == 7)
-            .ok_or("invalid scan scope")?;
-        let place = scope[4]
-            .as_str()
-            .filter(|place| SCAN_PLACES.contains(place))
-            .ok_or("invalid scan scope")?;
-        let mut counters = Vec::with_capacity(6);
-        for (index, value) in scope.iter().enumerate() {
-            if index != 4 {
-                counters.push(position(value, 0, size).ok_or("invalid scan scope")?);
-            }
-        }
-        let (path, path_bytes) = scan_path(&fields["path"], size)?;
+        let (stop, boundary, path_bytes) = scan_boundary(fields, pos, size)?;
         scan_segment(stop - pos, start_path)?;
         let index = counts.len();
-        let [modules, braces, parens, brackets, edit_depth, events] = counters[..] else {
-            unreachable!("six scope counters")
-        };
-        lines.push(format!(
-            "def boundary{index} : Boundary := ⟨⟨⟨{stop}⟩, {line}, {column}⟩, \
-             ⟨{modules}, {braces}, {parens}, {brackets}, .{place}, {edit_depth}, {events}⟩, \
-             {path}⟩"
-        ));
+        lines.push(format!("def boundary{index} : Boundary := {boundary}"));
         lines.push(format!(
             "theorem segment{} : reaches file {steps} boundary{}.state boundary{index} \
              = true := by decide +kernel",
@@ -1535,9 +1898,35 @@ fn manifest_steps<E: From<String>>(
 fn public_program(
     text_module: &str,
     model_module: &str,
-    scan: &str,
+    sites: &Sites,
     package_count: usize,
 ) -> String {
+    let (sites, checked) = match sites {
+        Sites::Scan(scan) => (
+            format!(
+                "theorem scanSource : ExactModelSource.scanFiles sources Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}} :=
+  {scan}
+
+attribute [local irreducible] ExactModelSource.scanFiles in
+theorem exactSites (layout : PhysicalSources.Layout)
+    (checked : ExactModelSource.scanFiles layout Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}}) :
+    ExactModelSource.check layout Source.raw = .ok () := by
+  conv => lhs; whnf
+  rw (config := {{transparency := .all}}) [checked]
+  simp [pure, Except.pure]"
+            ),
+            "(exactSites sources scanSource)",
+        ),
+        Sites::Walk(walk) => (
+            format!(
+                "theorem exactSites : ExactModelSource.check sources Source.raw = .ok () :=
+  VastitasOracle.ScanRequests.check_of_replay Source.request.property (by decide +kernel) fromDisk
+    {walk}
+    (by decide +kernel)"
+            ),
+            "exactSites",
+        ),
+    };
     let header_proof = if package_count > INLINE_PACKAGES {
         "sameHeader"
     } else {
@@ -1570,16 +1959,7 @@ set_option maxHeartbeats 8000000
 namespace VastitasProof
 open Lean VastitasKernel ResourceSource VastitasOracle.CertificatePublicSource
 
-theorem scanSource : ExactModelSource.scanFiles sources Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}} :=
-  {scan}
-
-attribute [local irreducible] ExactModelSource.scanFiles in
-theorem exactSites (layout : PhysicalSources.Layout)
-    (checked : ExactModelSource.scanFiles layout Source.raw AssemblyText.mayHaveExactHeaders {{}} = .ok {{}}) :
-    ExactModelSource.check layout Source.raw = .ok () := by
-  conv => lhs; whnf
-  rw (config := {{transparency := .all}}) [checked]
-  simp [pure, Except.pure]
+{sites}
 
 {metadata}
 
@@ -1587,7 +1967,7 @@ theorem sourceHeader : Wire.requestFields wire = Wire.requestFields Source.heade
 
 theorem publicSource : (Wire.program wire).isOk = true := by
   apply program_of_sources (raw := Source.raw) _ Source.identities Source.operators physicalInputs
-    checkedMetadata (exactSites sources scanSource)
+    checkedMetadata {checked}
   calc Wire.decodeFields wire = Wire.decodeFields Source.headerWire := by unfold Wire.decodeFields; rw [sourceHeader]
        _ = _ := Source.fields
 
@@ -1608,7 +1988,7 @@ mod tests {
     use std::fs;
 
     /// Fixtures of `dump_modules.py --require-source-program`.
-    const FIXTURES: [&str; 10] = [
+    const FIXTURES: [&str; 11] = [
         "branch-flow",
         "finite-lookup",
         "storage-payloads",
@@ -1619,6 +1999,7 @@ mod tests {
         "source-texts",
         "source-scanned",
         "source-scanned-single",
+        "source-request",
     ];
 
     type TraceEdit<'a> = Box<dyn FnOnce(&mut Vec<String>) + 'a>;
@@ -1631,6 +2012,7 @@ mod tests {
         model_module: &'static str,
         traces: BTreeMap<Vec<u8>, PathBuf>,
         scan_traces: BTreeMap<Vec<u8>, PathBuf>,
+        requests: Option<PathBuf>,
         package_paths: Vec<Vec<u8>>,
         texts: Vec<String>,
     }
@@ -1670,11 +2052,18 @@ mod tests {
         };
         let traces = traces_of("manifest_traces", "manifest");
         let scan_traces = traces_of("scan_traces", "scan");
+        // The trace of the package walk of a request, when the program has one.
+        let requests = fixture.get("request_trace").map(|trace| {
+            let file = dir.join("requests.jsonl");
+            fs::write(&file, text(trace)).unwrap();
+            file
+        });
         Program {
             inputs,
             model_module,
             traces,
             scan_traces,
+            requests,
             package_paths,
             texts: fixture
                 .array_field("source_texts")
@@ -1693,6 +2082,7 @@ mod tests {
             p.model_module,
             &p.traces,
             &p.scan_traces,
+            p.requests.as_deref(),
             &p.package_paths,
             &p.texts,
             &mut |name, text| {
@@ -2112,6 +2502,125 @@ end VastitasProof.ManifestLookup
             ]
         );
         assert_same(&modules, &expected[..modules.len()], "partial");
+    }
+
+    #[test]
+    fn malformed_request_traces_fail_closed() {
+        let fixture = fixture("source-request");
+        let scratch = Scratch::new("requests");
+        let p = program(&fixture, &scratch.0);
+        let trace = p.requests.clone().unwrap();
+        let lines: Vec<String> = fs::read_to_string(&trace)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(lines.len(), 3);
+        let replace = |line: usize, from: &'static str, to: &'static str| {
+            move |lines: &mut Vec<String>| {
+                assert!(lines[line].contains(from), "{from}");
+                lines[line] = lines[line].replacen(from, to, 1);
+            }
+        };
+        let cases: Vec<(TraceEdit<'_>, &str)> = vec![
+            (
+                Box::new(replace(0, "true", "1")),
+                "request trace differs from the package manifests",
+            ),
+            (
+                Box::new(|l| l.swap(0, 1)),
+                "request trace differs from the package manifests",
+            ),
+            (
+                Box::new(replace(1, "\"entry\":true", "\"entry\":true,\"extra\":0")),
+                "unexpected request trace field",
+            ),
+            (
+                Box::new(replace(1, "\"entry\":true", "\"entry\":1")),
+                "invalid request entry",
+            ),
+            (
+                Box::new(replace(1, "\"headers\":[124,160", "\"headers\":[160,124")),
+                "invalid request keys",
+            ),
+            (
+                Box::new(replace(1, "1072,1109]", "1072,1500]")),
+                "invalid request keys",
+            ),
+            (
+                Box::new(replace(1, "\"calls\":[]", "\"calls\":{}")),
+                "invalid request keys",
+            ),
+            (
+                Box::new(replace(1, "\"before\":{", "\"before\":{\"extra\":[],")),
+                "invalid request tables",
+            ),
+            (
+                Box::new(replace(
+                    1,
+                    "\"external\":[[\"helpers\"]]",
+                    "\"external\":[\"helpers\"]",
+                )),
+                "invalid scan path",
+            ),
+            (
+                Box::new(replace(1, "\"pushed\":[[\"helpers\"]]", "\"pushed\":[[1]]")),
+                "invalid scan path",
+            ),
+            (
+                Box::new(replace(1, "\"steps\":12", "\"steps\":0")),
+                "invalid scan segment steps",
+            ),
+            (
+                Box::new(replace(1, "\"pos\":285", "\"pos\":2000")),
+                "invalid scan position",
+            ),
+            (
+                Box::new(replace(1, "\"steps\":12", "\"steps\":12,\"extra\":0")),
+                "unexpected request segment field",
+            ),
+            (
+                Box::new(replace(
+                    1,
+                    "\"last\":{\"pushed\":[],\"steps\":1}",
+                    "\"last\":{\"steps\":1}",
+                )),
+                "invalid request scan",
+            ),
+            (Box::new(|l| l.truncate(2)), "invalid request trace row"),
+            (
+                Box::new(|l| {
+                    let row = l[2].clone();
+                    l.push(row)
+                }),
+                "request trace must end with the last physical file",
+            ),
+        ];
+        for (index, (edit, message)) in cases.into_iter().enumerate() {
+            let mut edited = lines.clone();
+            edit(&mut edited);
+            let file = scratch.0.join("edited-requests.jsonl");
+            fs::write(
+                &file,
+                edited
+                    .iter()
+                    .map(|line| format!("{line}\n"))
+                    .collect::<String>(),
+            )
+            .unwrap();
+            let mut q = p.clone();
+            q.requests = Some(file);
+            assert_eq!(rejection(&q), message, "case {index}");
+        }
+        // A flat program has no package walk.
+        let scanned = program(&self::fixture("source-scanned-single"), &scratch.0);
+        let mut flat = scanned.clone();
+        flat.scan_traces.clear();
+        flat.requests = Some(trace);
+        assert_eq!(
+            rejection(&flat),
+            "public source proof scans exact declarations and realizations only in package programs"
+        );
     }
 
     #[test]

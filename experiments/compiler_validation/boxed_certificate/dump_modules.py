@@ -72,19 +72,24 @@ def dump(args, work):
     package_paths = [os.fsencode(owner) for owner, _, _, _ in sources.graph.packages] if args.manifest_path else []
     manifest_paths = set(package_paths)
     source_texts = {}
+    request = args.require_source_program and source_program.has_request(revision["input"])
     if args.require_source_program:
         for path, _, text in sources.files:
             if path in manifest_paths:
                 continue
             source_texts.setdefault(text, len(source_texts))
-        source_program.check_source_texts(text for path, _, text in sources.files if path not in manifest_paths)
+        source_program.check_source_texts((text for path, _, text in sources.files if path not in manifest_paths),
+                                          bool(args.manifest_path), request)
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
              "storage-program": "storage", "storage-gemm-program": "storage"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, scan_traces, trace_arguments, _ = verify.source_traces(
-        work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program)
+        work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program,
+        request)
+    request_trace = work / "requests.jsonl" if request else None
     capture = subprocess.run([*lean, "--run", verify.CAPTURE, "capture", proof_input, args.target_triple,
-                              args.data_layout, graph, *trace_arguments[0]], cwd=work, env=env,
+                              args.data_layout, graph, *(["requests", "requests.jsonl"] if request else []),
+                              *trace_arguments[0]], cwd=work, env=env,
                              capture_output=True, timeout=args.timeout)
     require(capture.returncode == 0, "capture failed: " + capture.stderr.decode(errors="replace")[:1200])
     for arguments in trace_arguments[1:]:
@@ -108,15 +113,18 @@ def dump(args, work):
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest
-        # and one segment trace per scanned text, in file order.
+        # and one segment trace per scanned text, in file order, or with a
+        # request the trace of its package walk.
         def recorded(traced):
             return [[physical_name(path), trace.read_bytes().decode("utf-8")] for path, trace in traced.items()]
         source_proof = {
             "manifest_traces": recorded(traces),
             "scan_traces": recorded(scan_traces),
             "program_modules": [[name, text] for name, text in source_program.program_modules(
-                sources.files, module, traces, scan_traces, package_paths, source_texts)],
+                sources.files, module, traces, scan_traces, request_trace, package_paths, source_texts)],
         }
+        if request_trace is not None:
+            source_proof["request_trace"] = request_trace.read_bytes().decode("utf-8")
         module, goal, proof = "SourceProgram", "VastitasProof.sourceObligation", "⟨publicSource, " + proof + "⟩"
     goal = goal.rsplit(".", 1)[1]
     # Physical files to recreate, relative to the directory of the named source.

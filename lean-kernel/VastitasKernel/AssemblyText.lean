@@ -192,7 +192,7 @@ inductive ExactLexeme where
   | rowArrow
   | subtypeMark
   | closeList (ch : Char) (allowTrailingComma : Bool)
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 structure ExactHeader where
   packageSource : String
@@ -200,7 +200,7 @@ structure ExactHeader where
   span : Span
   isPublic : Bool
   lexemes : List ExactLexeme
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 structure ResourceOwner where
   packageSource : String
@@ -245,6 +245,7 @@ structure RealizationCall where
   index : Nat
   span : Span
   lexemes : List ExactLexeme
+  deriving DecidableEq
 
 structure FamilySignature where
   target : List String
@@ -319,7 +320,7 @@ proof can spell each intermediate table. -/
 inductive OffsetTable (α : Type) where
   | empty
   | node (here : Option α) (zero one : OffsetTable α)
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 namespace OffsetTable
 variable {α : Type}
@@ -407,6 +408,16 @@ private def expectPair (f : File) (c : Cursor) (first second : Char) : Except St
   unless t.span.end == next.span.start do throw s!"expected adjacent characters in {first}{second}"
   return next.after
 
+/-- The decimal value of the `n` ASCII digits at `p`. It reads them through the
+reader one at a time, so the kernel evaluates it, which it cannot do for
+`String.toNat?`. -/
+private def digitValue (input : ManifestMetadata.Reader) : Nat → String.Pos.Raw → Nat → Nat
+  | 0, _, acc => acc
+  | n + 1, p, acc =>
+    match input.peek p with
+    | some c => digitValue input n (input.next p) (acc * 10 + (c.toNat - '0'.toNat))
+    | none => acc
+
 def expectExact (f : File) (c : Cursor) : ExactLexeme → Except String Cursor
   | .ident name => return (← expectIdentifier f c name).after
   | .punctuation ch => do
@@ -449,7 +460,8 @@ def expectExact (f : File) (c : Cursor) : ExactLexeme → Except String Cursor
     let stop := f.input.skip Char.isDigit t.after.pos
     let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
     if stop.byteIdx - start.byteIdx > Limits.algebraCoefficientDigits then throw "affine dimension exceeds digit limit"
-    unless (f.input.extract start stop).toNat? == some value do throw "exact affine dimension differs from the source"
+    unless digitValue f.input (stop.byteIdx - start.byteIdx) start 0 == value do
+      throw "exact affine dimension differs from the source"
     return t.after.ascii (stop.byteIdx - t.after.pos.byteIdx)
 
 private def isExactHeader (f : File) (indexed : Token) : Except String Bool := do

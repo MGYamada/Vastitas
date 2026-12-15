@@ -584,10 +584,40 @@ jobs:
             ${{ runner.temp }}/proof-storage.log
           if-no-files-found: warn
 
+  compiler-proof-numerical:
+    name: Compiler proofs (Linux, numerical)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-rust
+      - name: Build the revision-matched checker, frontend and proof imports
+        run: |
+          lake -d lean-kernel build vastitas-kernel
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate \
+              VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor VastitasOracle.ExitFunction
+          else
+            lake -d lean build VastitasOracle
+          fi
+          cargo build --locked --bin vastitas
+      - name: Prove the four identity realizations of the numerical row in both modes
+        run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Prove a request that fills the scan budget in both modes
+        run: cargo test --locked --test verification_modes source_requests_prove_up_to_the_scan_budget -- --ignored --exact --nocapture
+
   compiler-proofs:
     name: Public compiler proof qualification (ubuntu-latest)
     runs-on: ubuntu-latest
-    needs: [compiler-proof-assembly, compiler-proof-inputs, compiler-proof-finite, compiler-proof-storage]
+    needs: [compiler-proof-assembly, compiler-proof-inputs, compiler-proof-finite, compiler-proof-storage, compiler-proof-numerical]
     if: always()
     timeout-minutes: 5
     steps:
@@ -603,7 +633,8 @@ jobs:
           INPUTS: ${{ needs.compiler-proof-inputs.result }}
           FINITE: ${{ needs.compiler-proof-finite.result }}
           STORAGE: ${{ needs.compiler-proof-storage.result }}
-        run: test "$ASSEMBLY $INPUTS $FINITE $STORAGE" = "success success success success"
+          NUMERICAL: ${{ needs.compiler-proof-numerical.result }}
+        run: test "$ASSEMBLY $INPUTS $FINITE $STORAGE $NUMERICAL" = "success success success success success"
 
   oracle:
     # Preserve the repository's required-check name; this job is Mathlib-free.

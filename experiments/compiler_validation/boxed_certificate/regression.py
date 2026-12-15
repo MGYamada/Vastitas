@@ -237,6 +237,9 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     if suite == "storage":
         check_storage_program(work, args, check)
         return
+    if suite == "entry":
+        check_entry_programs(work, args, check)
+        return
     if suite in {"assembly", "host"}:
         args.source = None
         args.manifest_path = work / "Vastitas.toml"
@@ -473,6 +476,50 @@ def check_finite_program(work, args, check):
                 if op[0] in ("binary", "compare") and op[4][0] == "reg")
     used[4] = ["reg", "undefinedRegister"]
     reject("finite-undefined-register", data, changed, "FiniteTyping")
+
+
+def check_entry_programs(work, args, check):
+    """Both modes replay one certificate for a folded exit status and one for
+    an assembled Bool dispatch. The kernel rejects a changed LLVM byte, integer
+    result, status or selected method in the printing module."""
+    for name, fixture, value, kind in (("folded_arithmetic", "FoldedArithmetic", "10", "entry"),
+                                       ("assembled_bool", "AssembledBool", "42", "dispatch")):
+        package = work / kind
+        package.mkdir()
+        (package / "main.vast").write_bytes((verify.ROOT / f"llvm/fixtures/{fixture}.vast").read_bytes())
+        args.source = None
+        args.manifest_path = package / "Vastitas.toml"
+        args.manifest_path.write_text(f'[package]\nname = "{name}"\nversion = "0.1.0"\n'
+                                      'edition = "2026"\nroot = "main.vast"\n')
+        generated, _ = check(f"{kind}-fast", "fast", keep_authority=True)
+        producer = work / f"{kind}-fast"
+        replay, _ = check(f"{kind}-official", "official", candidate=producer / "sealed.ndjson")
+        require(generated["integer_result"] == value
+                and generated["endpoint"] == "exit-status entry model and complete LLVM bytes"
+                and replay["official_replay"] and replay["certificate"] == generated["certificate"],
+                f"both modes must replay the same {kind} certificate")
+        (producer / "sealed.ndjson").unlink()
+
+        revision, model, data, reject = kernel_rejections(work, args, producer, verify.entry_helper_modules)
+        require(model["kind"] == kind, f"expected a {kind} model")
+        printing = "EntryPrinting" if kind == "entry" else "DispatchPrinting"
+        old = b"define i32 @main"
+        require(data.count(old) == 1, "expected one entry")
+        reject(f"{kind}-changed-byte", data.replace(old, b"define i32 @mainx", 1), model, printing)
+        # Valid binds the value modulo 256, like the finite and storage
+        # subjects; the publication binds the full integer.
+        reject(f"{kind}-changed-result", data, {**model, "value": str(int(value) + 1)}, printing)
+        if kind == "entry":
+            # A status printed in the bytes and stated in the module, but not
+            # the status of the value.
+            status = f"ret i32 u0x{int(value):02X}".encode()
+            require(data.count(status) == 1, "expected the folded status")
+            reject("entry-changed-status", data.replace(status, b"ret i32 u0x0B", 1), {**model, "status": 11},
+                   printing)
+        else:
+            # The constant sibling instead of the selected method.
+            require(model["selected"] == "argument" and model["siblings"] == [False], "expected one sibling")
+            reject("dispatch-changed-selection", data, {**model, "selected": False}, printing)
 
 
 def kernel_rejections(work, args, producer, helper_modules):
@@ -1539,7 +1586,7 @@ if __name__ == "__main__":
                            help="qualify dependency chains ending in a shared leaf at increasing depths")
     selection.add_argument("--package-widths", type=int, nargs="+", metavar="N",
                            help="check the public decoder with N distinct direct dependencies in both modes")
-    selection.add_argument("--suite", choices=[*suites, "host", "finite", "storage"],
+    selection.add_argument("--suite", choices=[*suites, "host", "finite", "storage", "entry"],
                            help="run one suite (default: all full suites)")
     parser.add_argument("--with-entry-comment", action="store_true",
                         help="append the 64 KiB comment payload to the entry in a file-count sweep")

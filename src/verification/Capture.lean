@@ -2,6 +2,8 @@ import VastitasOracle.BoxedCertificate
 import VastitasOracle.FlowCertificate
 import VastitasOracle.FiniteCertificate
 import VastitasOracle.StorageCertificate
+import VastitasOracle.EntryCertificate
+import VastitasOracle.DispatchCertificate
 import VastitasKernel.ManifestMetadata
 import VastitasKernel.AssemblyText
 import VastitasKernel.ExactModelSource
@@ -339,6 +341,11 @@ private def storageStep : Op → Json
 
 end StorageModel
 
+/-- The body of a selected or sibling Bool method. -/
+private def dispatchBody : VastitasKernel.LLVM.DispatchBool.Body → Json
+  | .argument => toJson "argument"
+  | .constant b => toJson b
+
 /-- Print independent witness data from the actual linked program. The
 driver compares its entire revision and bytes with the public CLI capture. -/
 private def captureModel (file triple layout kind : String) : IO Unit := do
@@ -347,7 +354,7 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   let wire ← IO.ofExcept (rev.getObjVal? "input")
   let some t := checkTargetText .triple triple.toUTF8.data.toList | throw (IO.userError "invalid target")
   let some l := checkTargetText .dataLayout layout.toUTF8.data.toList | throw (IO.userError "invalid layout")
-  let (revision,bytes,entry,value,functions,steps) ← match kind with
+  let (revision,bytes,entry,value,functions,extra) ← match kind with
     | "flow" => do
       let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked control-flow program")
@@ -363,6 +370,22 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
       pure (s.revision,s.bytes,0,s.value,#[],
         some (Json.mkObj [("steps", Json.arr (s.code.steps.map storageStep).toArray),
           ("status", toJson s.code.status.toNat)]))
+    | "entry" => do
+      let some ⟨s,_⟩ := VastitasOracle.EntryCertificate.capture wire ⟨t,l⟩ true
+        | throw (IO.userError "expected a checked exit-status entry")
+      pure (s.revision,s.bytes,0,s.value,#[toJson "main"],
+        some (Json.mkObj [("status", toJson s.code.status.toNat)]))
+    | "dispatch" => do
+      let some ⟨s,_⟩ := VastitasOracle.DispatchCertificate.capture wire ⟨t,l⟩ true
+        | throw (IO.userError "expected a checked Bool dispatch")
+      let c := s.code
+      pure (s.revision,s.bytes,0,s.value,
+        #[toJson "main", toJson "vq_selected"] ++ (List.range c.siblings.length).toArray.map
+          (fun i => toJson ("vq_method" ++ String.ofList ([i / 4096, (i / 256) % 16, (i / 16) % 16, i % 16].map
+            fun d => Char.ofNat (VastitasKernel.LLVM.Bytes.hexDigit d).toNat))),
+        some (Json.mkObj [("public", toJson c.selectedPublic), ("selected", dispatchBody c.selected),
+          ("siblings", Json.arr (c.siblings.map dispatchBody).toArray), ("argument", toJson c.argument),
+          ("yes", toJson c.yes.toNat), ("no", toJson c.no.toNat)]))
     | "program" => do
       let some ⟨s,_⟩ := capture wire ⟨t,l⟩ true | throw (IO.userError "expected a checked boxed program")
       pure (s.revision,s.bytes,s.code.entry,s.value,s.code.functions.map body,none)
@@ -371,8 +394,8 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")
   let fields := [("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
     ("value",toJson (toString value)), ("functions",toJson functions)]
-  IO.println (Json.mkObj (fields ++ match steps with
-    | some (.obj storage) => storage.toList
+  IO.println (Json.mkObj (fields ++ match extra with
+    | some (.obj more) => more.toList
     | _ => [])).compress
 
 /-- Trace each manifest of `manifest trace` pairs, each source text of

@@ -37,6 +37,8 @@ python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-dec
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/chunked-program.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-payloads.json
+python3 $D --source <dir>/main.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/entry-status.json
+python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/assembled-bool.json
 for name in source-package source-dependency source-width source-request; do
   python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/$name.json
 done
@@ -108,3 +110,10 @@ The source-program fixtures cover these cases:
   and its certificate has the storage graph helper module. Its entry is a
   `resource` function, so its text contains a scan trigger; the scan is one
   segment.
+- `entry-status` is the flat file `llvm/fixtures/FoldedArithmetic.vast`. Its
+  entry folds to the exit status 10, and its certificate has the entry
+  printing module.
+- `assembled-bool` is one package whose entry is
+  `llvm/fixtures/AssembledBool.vast`. Its module calls the selected Bool
+  method and keeps one constant sibling, and its certificate has the dispatch
+  printing module.

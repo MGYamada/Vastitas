@@ -136,7 +136,9 @@ fn build_modes_need_the_native_llvm_backend() {
 #[test]
 fn build_modes_install_nothing_outside_the_certified_fragment() {
     let s = Scratch::empty("verification mode native fragment");
-    s.write("main.vast", "fn main() -> Int { 2 + 3 }");
+    // Every executable kind of the preview is certified; this finite module
+    // is longer than the kernel evaluates.
+    s.write_package("app", &finite_table(14), "");
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
     // The kernel scans texts with a trigger up to the scan budget; this one
     // has a byte more, in a trailing comment.
@@ -150,7 +152,10 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
     let budget = format!("scans at most {SCANNED_BYTES} bytes of texts");
     for mode in ["--mode=fast", "--mode=official"] {
         for (input, expected) in [
-            (&["main.vast"][..], "outside the certified fragment"),
+            (
+                &["--manifest-path", "app/Vastitas.toml"][..],
+                "outside the certified fragment",
+            ),
             (&["library.vast", "--lib", "lib.vast"], budget.as_str()),
         ] {
             let output = s
@@ -257,15 +262,17 @@ fn build_modes_prove_finite_programs_before_installing() {
     }
 }
 
+/// Libraries without `main` are outside the certified fragment of the modes:
+/// a flat Int function and a package's unary lookup.
 #[test]
 fn both_modes_fail_closed_outside_the_certified_fragment() {
     let s = Scratch::empty("verification mode fragment");
-    s.write("main.vast", "fn main() -> Int { 2 + 3 }");
-    s.write_package("app", "fn main() -> Int { 2 + 3 }", "");
+    s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
+    s.write_package("app", include_str!("../llvm/fixtures/EmptyLookup.vast"), "");
     for mode in ["--mode=fast", "--mode=official"] {
-        for input in [
-            &["main.vast"][..],
-            &["--manifest-path", "app/Vastitas.toml"],
+        for (input, kind) in [
+            (&["lib.vast"][..], "boxed-exact-library"),
+            (&["--manifest-path", "app/Vastitas.toml"], "unary-lookup"),
         ] {
             let output = s
                 .cli()
@@ -277,7 +284,9 @@ fn both_modes_fail_closed_outside_the_certified_fragment() {
                 .unwrap();
             let stderr = expect_code(&output, "E_VERIFY");
             assert!(
-                stderr.contains("outside the certified fragment (LLVM publication entry-status)"),
+                stderr.contains(&format!(
+                    "outside the certified fragment (LLVM publication {kind})"
+                )),
                 "{stderr}"
             );
             assert!(output.stdout.is_empty());
@@ -285,25 +294,30 @@ fn both_modes_fail_closed_outside_the_certified_fragment() {
     }
 }
 
-/// The kernel checks, runs and prints a finite module of at most 8,192 bytes.
-/// An addition table on 14 values has 196 rows and a longer module.
-#[test]
-fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
-    let s = Scratch::empty("verification mode finite bound");
-    let names: Vec<String> = (0..14).map(|i| format!("d{i}")).collect();
+/// A program whose finite addition table on `values` values decides `main`.
+fn finite_table(values: usize) -> String {
+    let names: Vec<String> = (0..values).map(|i| format!("d{i}")).collect();
     let mut source = format!(
         "indexed finite D {{ {}; }}\nindexed table plus(D, D) -> D {{\n",
         names.join("; ")
     );
     for (i, a) in names.iter().enumerate() {
         for (j, b) in names.iter().enumerate() {
-            source.push_str(&format!("    ({a}, {b}) => d{};\n", (i + j) % 14));
+            source.push_str(&format!("    ({a}, {b}) => d{};\n", (i + j) % values));
         }
     }
     source.push_str(
         "}\nfn main() -> Int { if finite::lookup::<plus>(D::d5, D::d9) == D::d0 { 0 } else { 1 } }\n",
     );
-    s.write_package("app", &source, "");
+    source
+}
+
+/// The kernel checks, runs and prints a finite module of at most 8,192 bytes.
+/// An addition table on 14 values has 196 rows and a longer module.
+#[test]
+fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
+    let s = Scratch::empty("verification mode finite bound");
+    s.write_package("app", &finite_table(14), "");
     for mode in ["--mode=fast", "--mode=official"] {
         let output = s
             .cli()
@@ -362,6 +376,85 @@ fn finite_category_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);
             print_workers(&format!("{package} {mode}"), seconds, &receipt);
+            receipt
+        };
+        let fast = receipt("--mode=fast");
+        let official = receipt("--mode=official");
+        assert_eq!(official["official_replay"], true);
+        for field in [
+            "llvm_sha256",
+            "revision_sha256",
+            "certificate",
+            "bytes",
+            "functions",
+            "exported_declarations",
+            "physical_inputs",
+        ] {
+            assert!(!fast[field].is_null(), "{field}");
+            assert_eq!(fast[field], official[field], "{field}");
+        }
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove a signed literal exit status
+/// beyond 64 bits from a flat file, a folded entry and an assembled Bool
+/// dispatch from packages. The kernel compares each status with the value and
+/// prints the complete module.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn entry_and_dispatch_programs_prove_their_modules_in_both_modes() {
+    let s = Scratch::empty("verification mode entry");
+    s.write(
+        "main.vast",
+        include_str!("../llvm/fixtures/ExitStatus.vast"),
+    );
+    s.write_package(
+        "folded",
+        include_str!("../llvm/fixtures/FoldedArithmetic.vast"),
+        "",
+    );
+    s.write_package(
+        "assembled",
+        include_str!("../llvm/fixtures/AssembledBool.vast"),
+        "",
+    );
+    for (input, value, functions) in [
+        (
+            &["main.vast"][..],
+            "-340282366920938463463374607431768211457",
+            1,
+        ),
+        (&["--manifest-path", "folded/Vastitas.toml"], "10", 1),
+        (&["--manifest-path", "assembled/Vastitas.toml"], "42", 3),
+    ] {
+        let receipt = |mode| {
+            let started = std::time::Instant::now();
+            let output = s
+                .cli()
+                .arg("check")
+                .args(input)
+                .arg(mode)
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let seconds = started.elapsed().as_secs_f64();
+            common::success(&output);
+            let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(receipt["status"], "passed", "{receipt}");
+            assert_eq!(
+                receipt["endpoint"],
+                "exit-status entry model and complete LLVM bytes"
+            );
+            assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
+            assert_eq!(receipt["public_source_program_checked"], true);
+            assert_eq!(receipt["integer_result"], value);
+            assert_eq!(receipt["functions"], functions);
+            print_workers(
+                &format!("{} {mode}", input[input.len() - 1]),
+                seconds,
+                &receipt,
+            );
             receipt
         };
         let fast = receipt("--mode=fast");

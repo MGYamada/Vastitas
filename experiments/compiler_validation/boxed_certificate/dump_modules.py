@@ -81,7 +81,8 @@ def dump(args, work):
         source_program.check_source_texts((text for path, _, text in sources.files if path not in manifest_paths),
                                           bool(args.manifest_path), request)
     graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
-             "storage-program": "storage", "storage-gemm-program": "storage"}[llvm["kind"]]
+             "storage-program": "storage", "storage-gemm-program": "storage", "entry-status": "entry",
+             "assembled-bool": "dispatch"}[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, scan_traces, trace_arguments, _ = verify.source_traces(
         work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program,
@@ -110,6 +111,10 @@ def dump(args, work):
         module, proof = "FinitePrinting", verify.FINITE_PROOF
     elif graph == "storage":
         module, proof = "StorageGraph", verify.STORAGE_PROOF
+    elif graph == "entry":
+        module, proof = "EntryPrinting", verify.ENTRY_PROOF
+    elif graph == "dispatch":
+        module, proof = "DispatchPrinting", verify.ENTRY_PROOF
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest

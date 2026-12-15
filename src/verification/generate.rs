@@ -55,6 +55,14 @@ pub(crate) const FINITE_PROOF: &str = "by
 /// grow with its bytes. Larger modules are outside the certified fragment
 /// until the evaluation is cheaper (#1050).
 pub(crate) const FINITE_MODULE_BYTES: usize = 8192;
+/// The proof of an exit-status entry or a Bool dispatch: the kernel checks
+/// the status and the printed bytes of the module in one helper module.
+pub(crate) const ENTRY_PROOF: &str = "by
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, evaluated, printed⟩";
+/// The kernel prints a Bool dispatch in time and memory that grow with its
+/// bytes, mostly its sibling methods. Larger modules are outside the
+/// certified fragment.
+pub(crate) const DISPATCH_MODULE_BYTES: usize = 8192;
 pub(crate) const STORAGE_PROOF: &str = "by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, graphChecked, statusChecked,
     VastitasOracle.StorageCertificate.printedLines code headerBytes lines rfl linesChecked⟩";
@@ -163,6 +171,50 @@ pub(crate) fn natural(value: &Json) -> Result<String, String> {
         Json::Int(text) if !text.starts_with('-') => Ok(text.clone()),
         _ => Err("invalid SSA index".into()),
     }
+}
+
+/// A captured exit status or phi value, below 256, as a `UInt8` literal.
+pub(crate) fn status_byte(value: &Json) -> Result<String, String> {
+    natural(value)
+        .ok()
+        .filter(|text| text.parse::<u16>().is_ok_and(|n| n < 256))
+        .ok_or_else(|| "invalid exit status".to_owned())
+}
+
+/// The body of a selected or sibling Bool method of a dispatch module.
+fn dispatch_body(body: &Json) -> Result<String, String> {
+    match body {
+        Json::Str(kind) if kind == "argument" => Ok("DispatchBool.Body.argument".into()),
+        Json::Bool(value) => Ok(format!("(DispatchBool.Body.constant {value})")),
+        _ => Err("invalid dispatch method body".into()),
+    }
+}
+
+/// The fields of a captured Bool dispatch module after its header, with the
+/// kernel's proof that it has at most 4096 sibling methods.
+pub(crate) fn dispatch_fields(model: &Json) -> Result<String, String> {
+    let flag = |key: &str| match model.get(key) {
+        Some(Json::Bool(value)) => Ok(value.to_string()),
+        _ => Err(format!("invalid dispatch field {key}")),
+    };
+    let siblings = model
+        .array_field("siblings")?
+        .iter()
+        .map(dispatch_body)
+        .collect::<Result<Vec<_>, _>>()?;
+    require(
+        siblings.len() <= 4096,
+        "a dispatch has at most 4096 sibling methods",
+    )?;
+    Ok(format!(
+        "{}, {}, [{}], by decide, {}, {}, {}",
+        flag("public")?,
+        dispatch_body(model.field("selected")?)?,
+        siblings.join(", "),
+        flag("argument")?,
+        status_byte(model.field("yes")?)?,
+        status_byte(model.field("no")?)?
+    ))
 }
 
 /// A decimal integer literal string: `0` or an optional minus sign and a
@@ -2593,6 +2645,12 @@ pub(crate) fn authority_modules(
         !storage || data.len() <= STORAGE_MODULE_BYTES,
         &format!("the storage LLVM module exceeds {STORAGE_MODULE_BYTES} bytes"),
     )?;
+    let entry_status = model_fields.get("kind") == Some(&Json::Str("entry".into()));
+    let dispatch = model_fields.get("kind") == Some(&Json::Str("dispatch".into()));
+    require(
+        !dispatch || data.len() <= DISPATCH_MODULE_BYTES,
+        &format!("the dispatch LLVM module exceeds {DISPATCH_MODULE_BYTES} bytes"),
+    )?;
     // Keep LLVM lines as literal strings for direct comparison in the export
     // checker. Source text still uses shared bindings and balanced appends.
     let body_lines = &body[1..body.len() - 1];
@@ -2667,12 +2725,23 @@ pub(crate) fn authority_modules(
         "FiniteCertificate"
     } else if storage {
         "StorageCertificate"
+    } else if entry_status {
+        "EntryCertificate"
+    } else if dispatch {
+        "DispatchCertificate"
     } else {
         "BoxedCertificate"
     };
     let code_type = if flow { "ExactFlow" } else { "ExactProgram" };
     let mut functions = Vec::new();
-    for f in model.array_field("functions")? {
+    // An exit-status entry or a Bool dispatch states its module in fields of
+    // its own; its function names only count the printed definitions.
+    let boxed_functions: &[Json] = if entry_status || dispatch {
+        &[]
+    } else {
+        model.array_field("functions")?
+    };
+    for f in boxed_functions {
         if finite {
             functions.push(finite_function(f)?);
             continue;
@@ -2773,6 +2842,10 @@ pub(crate) fn authority_modules(
         "VastitasOracle.FiniteCertificate.Subject".to_owned()
     } else if storage {
         "VastitasOracle.StorageCertificate.Subject".to_owned()
+    } else if entry_status {
+        "VastitasOracle.EntryCertificate.Subject".to_owned()
+    } else if dispatch {
+        "VastitasOracle.DispatchCertificate.Subject".to_owned()
     } else {
         "VastitasOracle.BoxedCertificate".to_owned()
     };
@@ -2924,7 +2997,7 @@ pub(crate) fn authority_modules(
     }
     // Each module checks the printed lines of consecutive boxed functions.
     let mut boxed_lines = None;
-    if !flow && !finite && !storage {
+    if !flow && !finite && !storage && !entry_status && !dispatch {
         let (prelude, sections, closing) = function_sections(body_lines, functions.len())?;
         let chunks = line_chunks(&sections);
         for (c, members) in chunks.iter().enumerate() {
@@ -3003,7 +3076,28 @@ pub(crate) fn authority_modules(
         );
     }
     let functions = functions.join(", ");
-    let (code, printed) = if finite {
+    let (code, printed) = if entry_status {
+        // The kernel compares the printed module with these octets directly.
+        (
+            format!(
+                "def code : ExitMain.Module := ⟨header, {}⟩\n\
+                 def bytes : List UInt8 := {}",
+                status_byte(model.field("status")?)?,
+                python_bytes(data)
+            ),
+            "bytes",
+        )
+    } else if dispatch {
+        (
+            format!(
+                "def code : DispatchBool.Module := ⟨header, {}⟩\n\
+                 def bytes : List UInt8 := {}",
+                dispatch_fields(model)?,
+                python_bytes(data)
+            ),
+            "bytes",
+        )
+    } else if finite {
         // The kernel compares the printed module with these octets directly.
         (
             format!(
@@ -3223,7 +3317,42 @@ pub(crate) fn storage_helper_modules() -> Vec<(&'static str, &'static str, Strin
     )])
 }
 
-/// The helper modules of a flow, finite or storage model, or none.
+/// The helper module of an exit-status entry or a Bool dispatch as
+/// `(phase, module, source)`. The kernel compares the module's status with
+/// the value and prints it after `Authority`.
+pub(crate) fn entry_helper_modules(
+    model: &Json,
+) -> Result<Vec<(&'static str, &'static str, String)>, String> {
+    let status = format!(
+        "VastitasKernel.LLVM.ExitMain.statusOf ({} : Int)",
+        integer(model.field("value")?)?
+    );
+    let (module, evaluated, printed) = match model.get("kind").and_then(Json::as_str) {
+        Some("entry") => (
+            "EntryPrinting",
+            format!("code.status = {status}"),
+            "VastitasKernel.LLVM.ExitMain.print code",
+        ),
+        Some("dispatch") => (
+            "DispatchPrinting",
+            format!("VastitasKernel.LLVM.DispatchBool.evaluate code = ({status}).toUInt32"),
+            "VastitasKernel.LLVM.DispatchBool.print code",
+        ),
+        _ => return Err("expected an exit-status entry or a Bool dispatch".into()),
+    };
+    Ok(helper_sources([(
+        "printing",
+        module,
+        "Authority",
+        format!(
+            "theorem evaluated : {evaluated} := by decide +kernel\n\
+             theorem printed : {printed} = subject.bytes := by decide +kernel"
+        ),
+    )]))
+}
+
+/// The helper modules of a flow, finite, storage, entry or dispatch model,
+/// or none.
 pub(crate) fn helper_modules(
     model: &Json,
 ) -> Result<Vec<(&'static str, &'static str, String)>, String> {
@@ -3231,6 +3360,7 @@ pub(crate) fn helper_modules(
         Some("flow") => flow_helper_modules(model),
         Some("finite") => finite_helper_modules(model),
         Some("storage") => Ok(storage_helper_modules()),
+        Some("entry" | "dispatch") => entry_helper_modules(model),
         _ => Ok(Vec::new()),
     }
 }
@@ -3266,14 +3396,20 @@ pub(super) mod tests {
     use sha2::Digest as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    const FLAT_FIXTURES: [&str; 3] = ["boxed-program", "branch-flow", "chunked-program"];
-    const PACKAGE_FIXTURES: [&str; 6] = [
+    const FLAT_FIXTURES: [&str; 4] = [
+        "boxed-program",
+        "branch-flow",
+        "chunked-program",
+        "entry-status",
+    ];
+    const PACKAGE_FIXTURES: [&str; 7] = [
         "package-dependency",
         "package-width",
         "package-rows",
         "finite-lookup",
         "storage-payloads",
         "source-request",
+        "assembled-bool",
     ];
 
     /// A private directory removed when the test ends.
@@ -3520,7 +3656,7 @@ pub(super) mod tests {
         let expected_helpers = match kind {
             Some("flow") => 2,
             Some("finite") => 3,
-            Some("storage") => 1,
+            Some("storage" | "entry" | "dispatch") => 1,
             _ => 0,
         };
         assert_eq!(recorded_helpers.len(), expected_helpers);
@@ -3530,6 +3666,8 @@ pub(super) mod tests {
             Some("flow") => ("FlowPrinting", FLOW_PROOF.to_owned(), GOAL),
             Some("finite") => ("FinitePrinting", FINITE_PROOF.to_owned(), GOAL),
             Some("storage") => ("StorageGraph", STORAGE_PROOF.to_owned(), GOAL),
+            Some("entry") => ("EntryPrinting", ENTRY_PROOF.to_owned(), GOAL),
+            Some("dispatch") => ("DispatchPrinting", ENTRY_PROOF.to_owned(), GOAL),
             _ => ("Authority", PROOF.to_owned(), GOAL),
         };
         if fixture.field("require_source_program").unwrap() == &Json::Bool(true) {
@@ -3853,6 +3991,61 @@ pub(super) mod tests {
             error.contains("manifest and wire dependencies differ"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn entry_and_dispatch_terms_fail_closed() {
+        let item = |text: &str| parse_json(text).unwrap();
+        assert_eq!(status_byte(&item("255")).unwrap(), "255");
+        for bad in ["256", "-1", "\"7\"", "true", "1.5"] {
+            assert!(status_byte(&item(bad)).is_err(), "{bad}");
+        }
+        let dispatch = item(
+            r#"{"kind": "dispatch", "public": false, "selected": "argument",
+                "siblings": [false, true], "argument": true, "yes": 42, "no": 7}"#,
+        );
+        assert_eq!(
+            dispatch_fields(&dispatch).unwrap(),
+            "false, DispatchBool.Body.argument, [(DispatchBool.Body.constant false), \
+             (DispatchBool.Body.constant true)], by decide, true, 42, 7"
+        );
+        let edited = |from: &str, to: &str| {
+            let text = r#"{"kind": "dispatch", "public": false, "selected": "argument",
+                "siblings": [false, true], "argument": true, "yes": 42, "no": 7}"#;
+            assert!(text.contains(from), "{from}");
+            item(&text.replacen(from, to, 1))
+        };
+        for (from, to) in [
+            ("\"public\": false", "\"public\": 0"),
+            ("\"selected\": \"argument\"", "\"selected\": \"arg\""),
+            ("\"selected\": \"argument\"", "\"selected\": 1"),
+            ("[false, true]", "[false, \"argument\", 0]"),
+            ("[false, true]", "{}"),
+            ("\"argument\": true", "\"argument\": \"true\""),
+            ("\"yes\": 42", "\"yes\": 256"),
+            ("\"no\": 7", "\"no\": -7"),
+            (", \"no\": 7", ""),
+        ] {
+            assert!(dispatch_fields(&edited(from, to)).is_err(), "{to}");
+        }
+        let mut many = dispatch.clone();
+        if let Json::Obj(fields) = &mut many {
+            fields.insert("siblings".into(), Json::Arr(vec![Json::Bool(false); 4097]));
+        }
+        assert_eq!(
+            dispatch_fields(&many).unwrap_err(),
+            "a dispatch has at most 4096 sibling methods"
+        );
+        // The helper module states the status and printed bytes of its kind.
+        let entry = item(r#"{"kind": "entry", "value": "-3"}"#);
+        let helpers = entry_helper_modules(&entry).unwrap();
+        assert_eq!(helpers.len(), 1);
+        assert_eq!((helpers[0].0, helpers[0].1), ("printing", "EntryPrinting"));
+        assert!(helpers[0].2.contains(
+            "theorem evaluated : code.status = VastitasKernel.LLVM.ExitMain.statusOf (-3 : Int)"
+        ));
+        assert!(entry_helper_modules(&item(r#"{"kind": "entry", "value": "03"}"#)).is_err());
+        assert!(entry_helper_modules(&item(r#"{"kind": "finite", "value": "3"}"#)).is_err());
     }
 
     #[test]

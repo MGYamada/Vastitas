@@ -240,7 +240,11 @@ prints every byte. The receipt then names the endpoint `finite execution
 model and complete LLVM bytes`. For a storage program, the Lean kernel checks
 the graph of its storage calls and prints every byte of the module from that
 graph; the receipt names the endpoint `checked storage call schedule and
-complete LLVM bytes`. The proof also covers the source files and manifests,
+complete LLVM bytes`. For an entry that returns one constant exit status,
+and for an assembled Bool method that selects the status, the Lean kernel
+compares the status with the integer result and prints every byte of the
+module. The receipt names the endpoint `exit-status entry model and complete
+LLVM bytes`. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
 reader. The command follows the dependency paths of the manifests from the
@@ -257,16 +261,18 @@ differ only in the checker that replays the sealed export of the proof:
 Rules:
 
 - A mode certifies only a program whose LLVM module is a boxed integer
-  program, a boxed control-flow program, a finite program or a storage
-  program. A finite program computes with finite carriers and tables, and its
+  program, a boxed control-flow program, a finite program, a storage
+  program, a constant exit-status entry or an assembled Bool method. An
+  assembled Bool module may have at most 8,192 bytes. A library without
+  `main` is not certified yet. A finite program computes with finite carriers and tables, and its
   module may have at most 8,192 bytes
   ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). A storage
   program allocates, borrows and fills storage, and calls numerical and
   tensor operations on it. Its module may have at most 10,240 bytes
   ([#1071](https://github.com/MGYamada/Vastitas/issues/1071)), and the
   proof covers no realization statement or exact declaration in its source
-  yet. Any other program, or a longer finite or storage module, is an error
-  (`E_VERIFY`) before any proof starts.
+  yet. Any other program, or a longer finite, storage or assembled Bool
+  module, is an error (`E_VERIFY`) before any proof starts.
 - The words `resource` and `indexed`, in code, names or comments alike, make
   the decoder scan a source file for exact declarations and realizations. For
   a source file that contains either word, the proof runs that scan in the
@@ -307,7 +313,7 @@ A mode needs three things that `check` alone does not:
   [`audit-lean`](#audit-lean) does;
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
-  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
+  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
   The package on crates.io does not contain it;
 - the built [kernel root](#the-kernel-and-its-build-identity), whose library
   the proof imports.

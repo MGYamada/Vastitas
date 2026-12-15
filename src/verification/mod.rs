@@ -82,11 +82,13 @@ const REASON_CHARS: usize = 1200;
 /// and proposes the cursor transitions of package manifests.
 const CAPTURE: &str = include_str!("Capture.lean");
 /// The oracle modules that the generated proofs import, with their imports.
-const ORACLE_MODULES: [&str; 6] = [
+const ORACLE_MODULES: [&str; 8] = [
     "VastitasOracle.BoxedCertificate",
     "VastitasOracle.FlowCertificate",
     "VastitasOracle.FiniteCertificate",
     "VastitasOracle.StorageCertificate",
+    "VastitasOracle.EntryCertificate",
+    "VastitasOracle.DispatchCertificate",
     "VastitasOracle.CertificatePublicSource",
     "VastitasOracle.ManifestCursor",
 ];
@@ -459,6 +461,8 @@ fn verify(
         "boxed-exact-program" => "program",
         "finite-program" => "finite",
         "storage-program" | "storage-gemm-program" => "storage",
+        "entry-status" => "entry",
+        "assembled-bool" => "dispatch",
         _ => {
             return Err(Error::Rejected(format!(
                 "the program is outside the certified fragment (LLVM publication {kind})"
@@ -467,6 +471,13 @@ fn verify(
     };
     if graph == "finite" {
         report.set("endpoint", "finite execution model and complete LLVM bytes")?;
+        report.set("runtime_abi", "hosted i32 exit status")?;
+    }
+    if graph == "entry" || graph == "dispatch" {
+        report.set(
+            "endpoint",
+            "exit-status entry model and complete LLVM bytes",
+        )?;
         report.set("runtime_abi", "hosted i32 exit status")?;
     }
     if graph == "storage" {
@@ -496,6 +507,14 @@ fn verify(
             "the program is outside the certified fragment: the kernel prints \
              storage LLVM modules of at most {} bytes, and this one has {}",
             generate::STORAGE_MODULE_BYTES,
+            data.len()
+        )));
+    }
+    if graph == "dispatch" && data.len() > generate::DISPATCH_MODULE_BYTES {
+        return Err(Error::Rejected(format!(
+            "the program is outside the certified fragment: the kernel prints \
+             Bool dispatch modules of at most {} bytes, and this one has {}",
+            generate::DISPATCH_MODULE_BYTES,
             data.len()
         )));
     }
@@ -687,13 +706,17 @@ fn verify(
         "flow" => "FlowCertificate",
         "finite" => "FiniteCertificate",
         "storage" => "StorageCertificate",
+        "entry" => "EntryCertificate",
+        "dispatch" => "DispatchCertificate",
         _ => "BoxedCertificate",
     };
     let mut roots: Vec<String> = generate::ROOTS
         .iter()
         .map(|root| root.replace("BoxedCertificate", namespace))
-        // The finite printer needs no line lemma.
-        .filter(|root| root != "VastitasOracle.FiniteCertificate.printedLines")
+        // The finite, entry and dispatch printers need no line lemma.
+        .filter(|root| {
+            !matches!(graph, "finite" | "entry" | "dispatch") || !root.ends_with(".printedLines")
+        })
         .collect();
     for (_, module, text) in generate::helper_modules(&model).map_err(rejected)? {
         batches.push(module.to_owned(), text, &mut workers.elaborate(report))?;
@@ -721,6 +744,18 @@ fn verify(
                 "VastitasProof.statusChecked".into(),
             ]);
             ("StorageGraph", generate::STORAGE_PROOF)
+        }
+        "entry" | "dispatch" => {
+            roots.extend([
+                "VastitasProof.evaluated".into(),
+                "VastitasProof.printed".into(),
+            ]);
+            let module = if graph == "entry" {
+                "EntryPrinting"
+            } else {
+                "DispatchPrinting"
+            };
+            (module, generate::ENTRY_PROOF)
         }
         _ => {
             // The printed lines are checked in their own declarations (#1061).

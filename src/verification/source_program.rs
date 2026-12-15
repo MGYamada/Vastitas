@@ -2002,8 +2002,10 @@ mod tests {
     use std::fs;
 
     /// Fixtures of `dump_modules.py --require-source-program`.
-    const FIXTURES: [&str; 11] = [
+    const FIXTURES: [&str; 13] = [
         "branch-flow",
+        "entry-status",
+        "assembled-bool",
         "finite-lookup",
         "storage-payloads",
         "source-package",
@@ -2049,6 +2051,8 @@ mod tests {
             Some("flow") => "FlowPrinting",
             Some("finite") => "FinitePrinting",
             Some("storage") => "StorageGraph",
+            Some("entry") => "EntryPrinting",
+            Some("dispatch") => "DispatchPrinting",
             _ => "Authority",
         };
         // Each recorded trace in a file of the scratch directory.

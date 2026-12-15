@@ -130,6 +130,7 @@ jobs:
             /scripts/
             /lean-kernel/
             /experiments/compiler_validation/llvm/results/macos-arm64/unary-table.json
+            /experiments/compiler_validation/llvm/CallComparison.vast
             /experiments/compiler_validation/reduction/
             /docs/appendix/grammar.md
             /Cargo.toml

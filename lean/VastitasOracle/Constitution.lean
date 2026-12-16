@@ -11,8 +11,8 @@ set_option autoImplicit false
 #192 owns the CS, MS and CF propositions, #184 composes them, and #763
 states and proves their finite v0.1.0 fragment. This module states
 `CSFin`, `MSFin` and `CFFin` and proves `CSFin` (`cs_fin`) from the
-existing acceptance theorems. `MSFin` and `CFFin` are Planned: no theorem
-proves them yet.
+existing acceptance theorems. `ConstitutionStorage` proves `MSFin`
+(`ms_fin`). `CFFin` is Planned: no theorem proves it yet.
 
 The interface of #350 is read off the public check:
 - `U` is the protocol 10 wire profile of this checkout (`Admissible`).

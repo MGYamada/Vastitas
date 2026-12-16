@@ -168,6 +168,7 @@ import VastitasOracle.CompositionCore
 import VastitasOracle.CompositionAcceptance
 import VastitasOracle.CompositionRegression
 import VastitasOracle.Constitution
+import VastitasOracle.ConstitutionStorage
 
 /-!
 Root of the Vastitas proof oracle. The oracle imports the implementation's

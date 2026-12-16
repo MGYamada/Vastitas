@@ -168,6 +168,7 @@ import VastitasOracle.CompositionCore
 import VastitasOracle.CompositionAcceptance
 import VastitasOracle.CompositionRegression
 import VastitasOracle.Constitution
+import VastitasOracle.ConstitutionCategory
 import VastitasOracle.ConstitutionStorage
 
 /-!

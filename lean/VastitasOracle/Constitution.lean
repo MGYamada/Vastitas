@@ -12,7 +12,7 @@ set_option autoImplicit false
 states and proves their finite v0.1.0 fragment. This module states
 `CSFin`, `MSFin` and `CFFin` and proves `CSFin` (`cs_fin`) from the
 existing acceptance theorems. `ConstitutionStorage` proves `MSFin`
-(`ms_fin`). `CFFin` is Planned: no theorem proves it yet.
+(`ms_fin`) and `ConstitutionCategory` proves `CFFin` (`cf_fin`).
 
 The interface of #350 is read off the public check:
 - `U` is the protocol 10 wire profile of this checkout (`Admissible`).

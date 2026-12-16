@@ -26,7 +26,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Finite category models use checked tables](#compiler-ir.finite-models) | Tested, Tested, Proved (oracle), Proved (oracle), Tested, Tested, Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Tested |
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Tested, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
-| [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle) |
+| [Local proofs compose over the same module](#compiler-ir.composition) | Planned, Proved (oracle), Proved (oracle) |
 | [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
 | [The LLVM subset has explicit target and ABI semantics](#compiler-ir.llvm-model) | Planned |
 | [The theorem reaches every emitted LLVM byte](#compiler-ir.llvm-bytes) | Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested |
@@ -1348,12 +1348,18 @@ Claims:
 A checked composition theorem joins the stage proofs across calls, selected function and model identities, ABIs, global initialization, effects, foreign calls and shared resource ownership. Function-local validation alone is insufficient. Every composed proof names the same source and environment, returned Core, phase artifacts, target, foreign contracts and final LLVM bytes. Changed declarations, negative dispatch dependencies or an ABI mismatch invalidate the relevant evidence. The global acceptance theorem has one owner and does not create a second Domain or Ownership authority.
 
 - Example: Two individually accepted functions with incompatible caller and callee ownership conventions do not produce an accepted module.
-- Not executed: The module composition theorem and its artifact-bound checks are pending.
+- Not executed: Only kernel regressions count as example tests. The oracle regression `VastitasOracle.Composition.Regression` runs the ABI form of this example: a callee over Nat and a caller that passes an Int each pass their function check, and the link check rejects the module. Ownership conventions of calls are part of the planned theorem.
 
 Claims:
 
 - `theorem`: [Planned](../specifications.md#planned)
   - Issue: [#752](https://github.com/MGYamada/Vastitas/issues/752)
+- `calls`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.Composition`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/Composition.lean): `VastitasOracle.Composition.compose`, `VastitasOracle.Composition.call_refines`, `VastitasOracle.Composition.entry_refines`, `VastitasOracle.Composition.refines`, `VastitasOracle.Composition.execute_validated`, `VastitasOracle.Composition.linked_validated`
+  - Premises:
+    - The meaning of a MidIR module is its linked invocation, in which a call checks the whole call target of the callee: its family, symbol, specialization, parameter types and result type.
+  - Note: A function validator compares one function of each module and is sound for every witness relative to callee contracts: when each answer of the after callees is an answer of the before callees, each answer of the after function is an answer of the before function. Such a proof says nothing about the module by itself. The link check requires the same environment, entry and number of functions, and at each index the same call target. After the link check and every function validator pass, induction on call depth gives each answer of the after module at every target, depth and argument list as an answer of the before module. Opt-to-Exec is the first instance: each execution function is the phase translation of the optimization function at its index, and every module passes with its phase translation, including the linked modules of every accepted protocol-10 request. The oracle regression `VastitasOracle.Composition.Regression` builds a module of four functions with nested calls. Another entry, swapped callees of one ABI and a callee with another parameter type each pass every function check but fail the link, and the assembled module returns another value or none.
 - `published-definitions`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.BoxedCertificate`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BoxedCertificate.lean): `VastitasOracle.BoxedCertificate.published_indexed_definition`, `VastitasOracle.BoxedCertificate.corresponds`

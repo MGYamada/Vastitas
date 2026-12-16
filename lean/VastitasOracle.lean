@@ -162,6 +162,8 @@ import VastitasOracle.StageValidationDomain
 import VastitasOracle.StageValidationLibrary
 import VastitasOracle.StageValidationStorage
 import VastitasOracle.StageValidationRegression
+import VastitasOracle.Composition
+import VastitasOracle.CompositionRegression
 
 /-!
 Root of the Vastitas proof oracle. The oracle imports the implementation's

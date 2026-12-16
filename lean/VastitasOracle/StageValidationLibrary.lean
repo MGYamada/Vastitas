@@ -802,4 +802,85 @@ theorem library_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedI
     refines_of_iff (fun o => (out o).trans (model o).symm) ⟨o, (model o).mpr value⟩,
     first.trans (refines_of_iff (fun o => (out o).trans (opt o).symm) ⟨o, ho⟩)⟩
 
+/-! ## Validators of the later library stages
+
+The execution function and the modeled module of a library are proved
+translations of the stage before them for every argument list. Each of these
+validators recomputes the translation from the before artifact and compares
+it with the after artifact, so its witness carries no data. -/
+
+/-- Opt-to-Exec of a library function: the same environment, and the
+execution function is the phase translation of the optimization function. -/
+def libraryOptToExec (before : Environment × MidIR.Function .optimization)
+    (after : Environment × MidIR.Function .execution) (_ : Unit) : Bool :=
+  decide (after.1 = before.1) && decide (before.2.execute before.1 = some after.2)
+
+/-- Exec-to-modeled LLVM: the model is the translation of the execution
+function for the model's target. -/
+def libraryExecToModel (before : Environment × MidIR.Function .execution) (after : LLVM.ExactLibrary.Code)
+    (_ : Unit) : Bool :=
+  decide (LLVM.ExactLibrary.translate after.header before.2 = some after)
+
+/-- Modeled LLVM to bytes: the bytes parse to the model. -/
+def libraryModelToBytes (before : LLVM.ExactLibrary.Code) (after : List UInt8) (_ : Unit) : Bool :=
+  decide (LLVM.ExactLibrary.parse after = some before)
+
+/-- For every witness and every argument list, the execution function has
+exactly the values of the optimization function. -/
+theorem libraryOptToExec_sound {before : Environment × MidIR.Function .optimization}
+    {after : Environment × MidIR.Function .execution} {w : Unit} (h : libraryOptToExec before after w = true)
+    (args : List Value) (o : Value) :
+    (midFunction .execution args).Behaves after o ↔ (midFunction .optimization args).Behaves before o := by
+  simp only [libraryOptToExec, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨env, executed⟩ := h
+  rw [midFunction, midFunction, total_behaves, total_behaves, env,
+    VastitasOracle.MidIR.execute_run before.1 before.2 after.2 executed args]
+
+/-- For every witness and every argument list, the modeled module under exact
+foreign calls has exactly the values of the execution function. -/
+theorem libraryExecToModel_sound {before : Environment × MidIR.Function .execution}
+    {after : LLVM.ExactLibrary.Code} {w : Unit} (h : libraryExecToModel before after w = true)
+    (rt : VastitasOracle.ExactLibrary.Runtime) (law : rt.Exact) (args : List Value) (o : Value) :
+    (libraryModel rt args).Behaves after o ↔ (midFunction .execution args).Behaves before o := by
+  simp only [libraryExecToModel, decide_eq_true_eq] at h
+  have same : MidIR.run before.1 before.2 args = VastitasOracle.ExactLibrary.run rt after args :=
+    (VastitasOracle.MidIR.checked_runWith before.1 before.2 (fun _ _ => none) args).symm.trans
+      (VastitasOracle.ExactLibrary.run_from_execution rt law _ _ _ _ _ h args)
+  rw [libraryModel, midFunction, total_behaves, total_behaves, same]
+
+/-- For every witness and every argument list, the bytes have exactly the
+values of the modeled module. -/
+theorem libraryModelToBytes_sound {before : LLVM.ExactLibrary.Code} {after : List UInt8} {w : Unit}
+    (h : libraryModelToBytes before after w = true) (rt : VastitasOracle.ExactLibrary.Runtime)
+    (args : List Value) (o : Value) :
+    (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves after o ↔
+      (libraryModel rt args).Behaves before o :=
+  parsed_behaves _ (of_decide_eq_true h) o
+
+/-- A published library passes the later stage validators. -/
+theorem library_stages_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput json false}
+    {header : LLVM.TargetHeader} (a : LLVM.ExactFunction.Artifact req header)
+    (bytes : List UInt8) (read : LLVM.ExactLibrary.parse bytes = some a.model) :
+    libraryOptToExec (a.opt.env, a.optFn) (a.exe.env, a.exeFn) () = true ∧
+    libraryExecToModel (a.exe.env, a.exeFn) a.model () = true ∧
+    libraryModelToBytes a.model bytes () = true := by
+  have module := VastitasOracle.MidIR.execute_module a.opt a.exe a.exeFrom
+  have executed : a.optFn.execute a.opt.env = some a.exeFn := by
+    have h := a.exeFrom
+    simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at h
+    obtain ⟨_, _, functions, mapped, out⟩ := h
+    have fs : functions = #[a.exeFn] := by
+      rw [← a.soleExe, ← Option.some.inj out]
+    rw [a.soleOpt, fs] at mapped
+    simp only [Array.mapM_eq_mapM_toList, List.mapM_cons, List.mapM_nil, bind, pure] at mapped
+    cases e : a.optFn.execute a.opt.env with
+    | none => simp [e] at mapped
+    | some g => simp [e] at mapped; rw [mapped]
+  have target := (VastitasOracle.ExactLibrary.reconstruct _ _ _ a.lowered).1
+  refine ⟨?_, ?_, ?_⟩
+  · simp [libraryOptToExec, module.2.1, executed]
+  · simp only [libraryExecToModel, target, decide_eq_true_eq]
+    exact a.lowered
+  · simp [libraryModelToBytes, read]
+
 end VastitasOracle.StageValidation

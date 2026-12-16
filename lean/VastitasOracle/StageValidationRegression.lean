@@ -1,5 +1,6 @@
 import VastitasOracle.StageValidation
 import VastitasOracle.StageValidationStorage
+import VastitasOracle.StageValidationLibrary
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.IndexedTypeAudit
@@ -168,5 +169,28 @@ private def failAt (k : Nat) (n : Nat) (_ : MidIR.StorageEffects.Call) : Nat × 
       return false
     unless expected.1.length == min (k + 1) 2 do return false
   return true)
+
+#eval VastitasKernel.RegressionSupport.check "library stage validation regression"
+    "the execution function, model and bytes of the let-bound product pass their stages and compute the Core value; another function, a changed instruction, another target and other bytes fail" (Id.run do
+  let some (_, _, g) := library | return false
+  let some exe := g.execute [] | return false
+  let some model := LLVM.ExactLibrary.translate header exe | return false
+  let bytes := model.print
+  unless libraryOptToExec ([], g) ([], exe) () && libraryExecToModel ([], exe) model () &&
+      libraryModelToBytes model bytes () do
+    return false
+  -- The execution function of another optimization function.
+  let some b := g.blocks[0]? | return false
+  let some add := b.ops[1]? | return false
+  let swapped : MidIR.Function .optimization :=
+    { g with blocks := #[{ b with ops := b.ops.set! 1 ⟨add.code, add.args.reverse⟩ }] }
+  let some other := swapped.execute [] | return false
+  if libraryOptToExec ([], g) ([], other) () || libraryExecToModel ([], other) model () then return false
+  -- Another target header and bytes of another model.
+  let some foreign := LLVM.ExactLibrary.translate
+    ⟨⟨"aarch64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, header.dataLayout⟩ exe | return false
+  if libraryModelToBytes model foreign.print () || libraryModelToBytes foreign bytes () then return false
+  -- The execution function computes 3 * 4 + 3.
+  return VastitasOracle.MidIR.run [] exe [.integer 3, .integer 4] == some (.integer 15))
 
 end VastitasOracle.StageValidation.Regression

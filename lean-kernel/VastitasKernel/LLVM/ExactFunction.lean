@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.ExactLibrary
 import VastitasKernel.LLVM.ExitFunction
+import VastitasKernel.MidIR.StraightLine
 
 set_option autoImplicit false
 
@@ -28,6 +29,8 @@ structure Artifact {json : Lean.Json} (req : Wire.CheckedInput json false) (head
   soleExe : exe.functions = #[exeFn]
   optTarget : optFn.target = sourceTarget
   exeTarget : exeFn.target = sourceTarget
+  /-- The Core-to-Opt validator accepts the kernel's witness. -/
+  validated : StraightLine.validate source optFn (StraightLine.witness source optFn) = true
   revision : exe.revision = FunctionRevision.artifact (Wire.revisionInput json) req.checked
   model : ExactLibrary.Code
   lowered : ExactLibrary.translate header exeFn = some model
@@ -46,11 +49,12 @@ def compile {json : Lean.Json} (req : Wire.CheckedInput json false) (header : Ta
   let ⟨exeFn,soleExe⟩ ← only exe.functions.toList
   let ⟨optTarget⟩ ← confirm (optFn.target = sourceTarget)
   let ⟨exeTarget⟩ ← confirm (exeFn.target = sourceTarget)
+  let ⟨validated⟩ ← confirm (StraightLine.validate source optFn (StraightLine.witness source optFn) = true)
   let ⟨model,lowered⟩ ← getChecked (ExactLibrary.translate header exeFn)
   return {
     toCheckedSites := ← ExitFunction.checkSites req, source, soleSource, complete, publicExport,
     origin, selected, sourceTarget, signature, opt, optFrom, exe, exeFrom, optFn, exeFn,
-    soleOpt := Array.toList_inj.mp soleOpt, soleExe := Array.toList_inj.mp soleExe, optTarget, exeTarget,
+    soleOpt := Array.toList_inj.mp soleOpt, soleExe := Array.toList_inj.mp soleExe, optTarget, exeTarget, validated,
     revision := (execute_identity opt exe exeFrom).2.trans (lowerChecked_identity req opt optFrom).2,
     model, lowered }
 

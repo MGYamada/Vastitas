@@ -1,5 +1,6 @@
 import VastitasOracle.StageValidation
 import VastitasKernel.MidIR.Lower
+import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.IndexedTypeAudit
 import VastitasKernel.RegressionSupport
 
@@ -77,5 +78,39 @@ private def lowered (no : Int) : Option (Core.Module × Core.Function × MidIR.M
   if check other h.target [witness 16 1 7, witness 16 1 9] || check other h.target [witness 16 1 7, witness 16 1 8] then
     return false
   return true)
+
+/-- `(x, y) ↦ let z = x * y; z + x` over Int. -/
+private def product : Core.Function :=
+  { id := 0, definition := owner "product", parameters := [⟨1, int⟩, ⟨2, int⟩], returnType := .pure .int,
+    body := .letE 3 (.binary .mul (.variable 1 int) (.variable 2 int) int)
+      (.binary .add (.variable 3 int) (.variable 1 int) int) }
+
+/-- The checked Core module, the checked function and its optimization function. -/
+private def library : Option (Core.Module × Core.Function × MidIR.Function .optimization) := do
+  let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [product], none⟩ false | none
+  let [f] := checked.module.functions | none
+  return (checked.module, f, ← MidIR.lowerFunction [] ⟨0, []⟩ f)
+
+#eval VastitasKernel.RegressionSupport.check "straight-line validation regression"
+    "a let-bound product passes with the kernel's witness and has the Core value; a wrong let slot, swapped operands, a missing instruction and a wrong parameter type fail" (Id.run do
+  let some (m, f, g) := library | return false
+  let accepts := VastitasKernel.MidIR.StraightLine.validate f
+  let w := VastitasKernel.MidIR.StraightLine.witness f g
+  unless w == [2] && accepts g w do return false
+  if accepts g [3] || accepts g [] then return false
+  let some b := g.blocks[0]? | return false
+  let some add := b.ops[1]? | return false
+  let edit (b' : MidIR.Block .optimization) : MidIR.Function .optimization := { g with blocks := #[b'] }
+  -- The addition reads `x + z` instead of `z + x`.
+  if accepts (edit { b with ops := b.ops.set! 1 ⟨add.code, add.args.reverse⟩ }) w then return false
+  -- The addition is missing.
+  if accepts (edit { b with ops := b.ops.pop }) w then return false
+  -- The block reads its first argument as a Nat.
+  if accepts (edit { b with params := #[.nat, .int] }) w then return false
+  -- Both sides compute 3 * 4 + 3.
+  let args := [Value.integer 3, .integer 4]
+  unless VastitasOracle.MidIR.run [] g args == some (.integer 15) do return false
+  let some values := bindArguments f.parameters args | return false
+  return eval m 8 values f.body == some (.integer 15))
 
 end VastitasOracle.StageValidation.Regression

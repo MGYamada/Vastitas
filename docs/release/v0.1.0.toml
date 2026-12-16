@@ -121,7 +121,7 @@ number = 752
 title = "Translation validation"
 state = "open"
 depends = [751]
-remaining = "Unary lookup, binary nominal lookup and S3 composition, a forwarding caller, literal and folded Int entries, and an assembled Boolean family have complete LLVM-byte correspondence. For a folded entry the proof ties the full integer, ordered canonical operator keys and current revision to both MidIR phases. The Opt-to-Exec theorem covers linked calls at every depth. For a single boxed integer library both phases and the parsed calls give the same return observation under the runtime contract. Static storage entries bind the checked plan and both phase schedules to the parsed LLVM bytes. A closed exact arithmetic return evaluates to the full Core integer before exit-status projection and binds its operator selections to the resource value revision. For nested literal guards, the selected graph path agrees with an independent traversal of the physical instructions. The model executes that path up to the first failed call and releases the acquired arena on either exit. Each stage of a published boxed program, control-flow program, literal or folded entry and assembled Boolean caller has a validator that checks an untrusted witness of budgets and a claimed observation, and its soundness holds for every witness. Point-wise validators check a static call at every tag of its input carrier and each assembled Boolean method at both Bool inputs. A symbolic validator, which the kernel runs before it publishes a boxed exact library, checks its Core-to-Opt stage for every argument list. Trace validators check each stage of a published storage program under every sequence of foreign responses, and a witness that drops a call fails. Validators for scalar-slot branches and reverse observations remain."
+remaining = "Unary lookup, binary nominal lookup and S3 composition, a forwarding caller, literal and folded Int entries, and an assembled Boolean family have complete LLVM-byte correspondence. For a folded entry the proof ties the full integer, ordered canonical operator keys and current revision to both MidIR phases. The Opt-to-Exec theorem covers linked calls at every depth. For a single boxed integer library both phases and the parsed calls give the same return observation under the runtime contract. Static storage entries bind the checked plan and both phase schedules to the parsed LLVM bytes. A closed exact arithmetic return evaluates to the full Core integer before exit-status projection and binds its operator selections to the resource value revision. For nested literal guards, the selected graph path agrees with an independent traversal of the physical instructions. The model executes that path up to the first failed call and releases the acquired arena on either exit. Each stage of a published boxed program, control-flow program, literal or folded entry and assembled Boolean caller has a validator that checks an untrusted witness of budgets and a claimed observation, and its soundness holds for every witness. Point-wise validators check a static call at every tag of its input carrier and each assembled Boolean method at both Bool inputs. A symbolic validator, which the kernel runs before it publishes a boxed exact library, checks its Core-to-Opt stage for every argument list. Trace validators check each stage of a published storage program under every sequence of foreign responses, and a witness that drops a call fails. The later stages of a library have validators that recompute their proved translations, so every stage of every publication kind of the functions, tensor and scalar-indexed rows has a sound validator. The module composition theorem, scalar-slot branches and reverse observations remain."
 
 [[issue]]
 number = 282
@@ -196,9 +196,9 @@ note = "For each published module the Oracle proves that the revision binds the 
 document = ""
 
 [row.dimension.official]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.stage-validation@soundness", "compiler-ir.stage-validation@pure-cfg", "compiler-ir.llvm-bytes@static-call", "compiler-ir.llvm-bytes@assembled-bool", "compiler-ir.families@static-retention"]
-note = "Opt-to-Exec preserves linked invocation at every depth in the pure fragment. The returned Core agrees with both phases and the parsed LLVM module for direct forwarding and the assembled Bool call. Both Boolean inputs are covered for each retained method. A retained static use has its expected Fn signature and retains every emitted sibling of its target. Lean 4.35.0 replayed the comparison method's certificate for the selected result 42 and all 2,382 bytes. For the manifest fixture with an edit grant, the verified decoder admitted both physical files and the stage certificate established result 42 and all 1,069 LLVM bytes. Lean 4.35.0 replayed 13,771 declarations. A full-check experiment on the same fixture proves the result of the public LLVM checker in preview and executable mode, including the exact byte reparse. Official replayed its 37,047-declaration export. General module witnesses, resource calls and cleanup remain."
+note = "Opt-to-Exec preserves linked invocation at every depth in the pure fragment. The returned Core agrees with both phases and the parsed LLVM module for direct forwarding and the assembled Bool call. Both Boolean inputs are covered for each retained method. A retained static use has its expected Fn signature and retains every emitted sibling of its target. Lean 4.35.0 replayed the comparison method's certificate for the selected result 42 and all 2,382 bytes. For the manifest fixture with an edit grant, the verified decoder admitted both physical files and the stage certificate established result 42 and all 1,069 LLVM bytes. Lean 4.35.0 replayed 13,771 declarations. A full-check experiment on the same fixture proves the result of the public LLVM checker in preview and executable mode, including the exact byte reparse. Official replayed its 37,047-declaration export. Each stage of every publication kind of this row has a validator that checks an untrusted witness and is sound for every witness, and each published artifact passes with a witness read from it."
 document = ""
 
 [row.dimension.fast]
@@ -316,9 +316,9 @@ note = "The public storage emitter binds the revision and canonical bytes of eac
 document = ""
 
 [row.dimension.official]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.stage-validation@soundness", "compiler-ir.tensor@coordinate-storage", "compiler-ir.storage@gemm-abi"]
-note = "The oracle proves rank-one vector-coordinate agreement and the common scalar of the three live GEMM allocations at the ABI. Whole-module translation validation remains pending."
+note = "The oracle proves rank-one vector-coordinate agreement and the common scalar of the three live GEMM allocations at the ABI. Each stage of a published storage GEMM program has a trace validator that is sound for every witness under every sequence of foreign responses, and its bytes refine the checked resource program."
 document = ""
 
 [row.dimension.fast]
@@ -436,9 +436,9 @@ note = "The publication theorem relates closed integer literals, folded expressi
 document = ""
 
 [row.dimension.official]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.stage-validation@soundness", "compiler-ir.llvm-bytes@entry-status", "compiler-ir.llvm-bytes@folded-entry", "compiler-ir.verification-modes@boxed-stage"]
-note = "For a closed exact entry a general Oracle theorem connects the unbounded Core and MidIR value, canonical operator sites, current revision and parsed bytes. The signed literal fixture also has a concrete Official replay of its full public emission. The standalone verifier also checks the live boxed program’s concrete model and bytes on its current revision. General per-build admission remains."
+note = "For a closed exact entry a general Oracle theorem connects the unbounded Core and MidIR value, canonical operator sites, current revision and parsed bytes. The signed literal fixture also has a concrete Official replay of its full public emission. The standalone verifier also checks the live boxed program’s concrete model and bytes on its current revision. Each stage of the boxed programs, entries and libraries of this row has a validator that is sound for every witness, and each published artifact passes with a witness read from it."
 document = ""
 
 [row.dimension.fast]

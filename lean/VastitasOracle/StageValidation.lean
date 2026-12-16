@@ -254,4 +254,60 @@ def parsed {C O : Type} (parse : List UInt8 → Option C) (s : Observer C O) : O
   run bytes n := (parse bytes).bind (s.run · n)
   mono _ n := Extends.bind (Extends.refl _) fun c => s.mono c n
 
+/-! ## Functions over finite domains -/
+
+/-- A Core function applied to an argument list in a module, with fuel as its
+budget. The function is data of the point, and its body runs in that module. -/
+def coreFunction (f : Core.Function) (args : List Value) : Observer Core.Module Value where
+  run m fuel := (bindArguments f.parameters args).bind fun ctx => eval m fuel ctx f.body
+  mono _ _ := Extends.bind (Extends.refl _) fun _ _ h => FiniteEntryEvaluation.eval_succ h
+
+/-- A linked MidIR call with call depth as its budget. The call checks the
+callee's whole target, so the point fixes the function identity. -/
+def midCall (p : Phase) (target : CallTarget) (args : List Value) : Observer (MidIR.Module p) Value where
+  run m depth := MidIR.invoke m depth target args
+  mono m n := invoke_extends m n target args
+
+/-- Validate at each listed point. A point pairs an argument of the before
+artifact with its representation in the after artifact, and the witness has
+one entry for each point, in order. -/
+def validateAt {α β A B O : Type} [DecidableEq O] (S : A → Observer α O) (T : B → Observer β O)
+    (points : List (A × B)) (before : α) (after : β) (w : List (Witness O)) : Bool :=
+  w.length == points.length && (points.zip w).all fun x => validate (S x.1.1) (T x.1.2) before after x.2
+
+private theorem zip_partner {A B : Type} : ∀ (xs : List A) (ys : List B), ys.length = xs.length →
+    ∀ x ∈ xs, ∃ y, (x, y) ∈ xs.zip ys
+  | [], _, _, _, h => nomatch h
+  | x :: xs, [], h, _, _ => nomatch h
+  | x :: xs, y :: ys, h, z, hz => by
+    rcases List.mem_cons.mp hz with rfl | tail
+    · exact ⟨y, List.mem_cons_self ..⟩
+    · obtain ⟨y', hy'⟩ := zip_partner xs ys (Nat.succ.inj h) z tail
+      exact ⟨y', List.mem_cons_of_mem _ hy'⟩
+
+/-- Soundness for every witness list: acceptance gives refinement at every
+listed point. -/
+theorem validateAt_sound {α β A B O : Type} [DecidableEq O] (S : A → Observer α O)
+    (T : B → Observer β O) (points : List (A × B)) (before : α) (after : β) (w : List (Witness O))
+    (h : validateAt S T points before after w = true) :
+    ∀ p ∈ points, Refines (S p.1).Behaves (T p.2).Behaves before after := by
+  simp only [validateAt, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+  intro p hp
+  obtain ⟨x, hx⟩ := zip_partner points w h.1 p hp
+  exact (validate_sound _ _ _ _ _ (h.2 _ hx)).1
+
+private theorem zip_map_self {A W : Type} (f : A → W) (g : A × W → Bool) : ∀ xs : List A,
+    (xs.zip (xs.map f)).all g = xs.all fun x => g (x, f x)
+  | [] => rfl
+  | x :: xs => by simp [List.zip_cons_cons, zip_map_self f g xs]
+
+/-- A witness list built point by point passes when each point passes. -/
+theorem validateAt_of_forall {α β A B O : Type} [DecidableEq O] (S : A → Observer α O)
+    (T : B → Observer β O) (points : List (A × B)) (before : α) (after : β)
+    (f : A × B → Witness O) (h : ∀ p ∈ points, validate (S p.1) (T p.2) before after (f p) = true) :
+    validateAt S T points before after (points.map f) = true := by
+  simp only [validateAt, List.length_map, beq_self_eq_true, Bool.true_and, zip_map_self,
+    List.all_eq_true]
+  exact h
+
 end VastitasOracle.StageValidation

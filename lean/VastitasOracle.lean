@@ -158,6 +158,7 @@ import VastitasOracle.UniverseAdmission
 import VastitasOracle.FiniteProgram
 import VastitasOracle.StageValidation
 import VastitasOracle.StageValidationEntry
+import VastitasOracle.StageValidationDomain
 import VastitasOracle.StageValidationRegression
 
 /-!

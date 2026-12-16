@@ -35,6 +35,16 @@ private def declaration : Instruction → Option String
   | .primitive s => some s.declaration
   | .invoke .. => none
 
+/-- The ownership convention of calls. A function borrows its parameters, so
+it retains a parameter that it returns, and every result is owned by its caller. -/
+def Function.retains (f : Function) : List Nat :=
+  if f.result < f.params.length then [f.result] else []
+
+/-- Every owned temporary other than the result, including each call result,
+released once in reverse order. A parameter is never released. -/
+def Function.releases (f : Function) : List Nat :=
+  (List.range' f.params.length f.ops.length).reverse.filter (· != f.result)
+
 private def body (f : Function) (id : Nat) : List String := Id.run do
   let ops := f.ops.zipIdx f.params.length
   let constants := ops.filterMap fun (op,i) => match op with
@@ -46,10 +56,9 @@ private def body (f : Function) (id : Nat) : List String := Id.run do
     | .primitive s => call s i (scope id)
     | .invoke callee refs => "  " ++ slot i ++ " = call ptr " ++ fnName callee ++
       "(" ++ String.intercalate ", " (refs.map arg) ++ ")"
-  let keep := if f.result < f.params.length then [rcCall "retain" f.result] else []
-  let drops := (List.range' f.params.length f.ops.length).reverse.filter (· != f.result)
   return [signature] ++ constants ++ [s!"define internal ptr {fnName id}({params}) " ++ "{","entry:"] ++
-    calls ++ keep ++ drops.map (rcCall "release") ++ ["  ret " ++ arg f.result,"}"]
+    calls ++ f.retains.map (rcCall "retain") ++ f.releases.map (rcCall "release") ++
+    ["  ret " ++ arg f.result,"}"]
 
 /-- The runtime declarations and the distinct primitive declarations. -/
 def Code.preludeLines (c : Code) : List String :=

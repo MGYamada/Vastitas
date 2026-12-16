@@ -123,6 +123,30 @@ private def header : LLVM.TargetHeader :=
   if LLVM.ExactProgram.linkedCalls changed then return false
   return (LLVM.ExactProgram.translate changed header).isNone)
 
+#eval VastitasKernel.RegressionSupport.check "ownership regression"
+    ("each function of the published program lends its arguments and owns each call result; a callee " ++
+      "that releases its parameter, a caller that keeps its call results, or both, fail the parser") (Id.run do
+  let some x := program | return false
+  let some y := x.execute | return false
+  let some c := LLVM.ExactProgram.translate y header | return false
+  unless LLVM.ExactProgram.parse c.print == some c do return false
+  -- `inc` borrows its parameter and releases its literal. `main` releases the literal 5 and the
+  -- result of dbl(5) that it lent to `inc`, and returns the result of `inc` that it owns.
+  let some m0 := c.functions[0]? | return false
+  let some m3 := c.functions[3]? | return false
+  unless m0.releases == [1] && m0.retains.isEmpty && m3.releases == [1, 0] && m3.retains.isEmpty do
+    return false
+  let some text := String.fromUTF8? ⟨c.print.toArray⟩ | return false
+  let returned := "  ret ptr %v2\n}\n; boxed (Int) -> Int\n@c1_1"
+  let lent := "  call void @vastitas_release_v1(ptr %v1)\n  call void @vastitas_release_v1(ptr %v0)\n"
+  unless (text.splitOn returned).length == 2 && (text.splitOn lent).length == 2 do return false
+  -- A callee that consumes its argument, a caller that hands its argument over, and both together:
+  -- the model's values do not depend on releases, and only the canonical convention parses.
+  let consumes (t : String) := t.replace returned ("  call void @vastitas_release_v1(ptr %v0)\n" ++ returned)
+  let handsOver (t : String) := t.replace lent "  call void @vastitas_release_v1(ptr %v0)\n"
+  return [consumes text, handsOver text, consumes (handsOver text)].all fun t =>
+    t != text && (LLVM.ExactProgram.parse t.toUTF8.data.toList).isNone)
+
 /-- `main() = dbl(inc(5))`: the same callees in the other order. -/
 private def swappedMain : Core.Function :=
   { mainFn with body := .call 1 [.call 0 [.integer 5] [] int] [] int }

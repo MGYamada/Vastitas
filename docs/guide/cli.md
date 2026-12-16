@@ -155,8 +155,10 @@ A straight-line integer executable can call other checked functions with
 the callee's arguments, and returns one owned object per call. The hosted
 `main` initializes the pinned Lean runtime and consumes the returned `Int`
 to obtain the exit status. The preview checks the closed entry at Core, both
-MidIR phases and the parsed module. Its evaluation budget allows up to 4,096
-bits per intermediate and 32,768 units across calls, parameters and operations.
+MidIR phases and the parsed module. It also validates each function against
+its Core body, with each call matched to its callee. Its evaluation budget
+allows up to 4,096 bits per intermediate and 32,768 units across calls,
+parameters and operations.
 A source build of this form needs the pinned Lean toolchain to link the shim.
 
 Another executable form calls a selected method of one assembled Boolean

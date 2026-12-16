@@ -1,6 +1,7 @@
 import VastitasKernel.LLVM.ExactLibrary
 import VastitasKernel.LLVM.ExitFunction
 import VastitasKernel.MidIR.PackageObservation
+import VastitasKernel.MidIR.StraightLine
 
 set_option autoImplicit false
 
@@ -218,10 +219,30 @@ def Code.entryValue (c : Code) : Option Int := do
   let .integer n ← (evalFn c.functions c.functions.size c.entry []).run' 32768 | none
   return n
 
+/-- The target of the optimization function of a Core symbol: `locals`
+maps the original symbol of each local function to its index. -/
+def resolver (locals : Std.HashMap Nat Nat) (originals : Array Nat) (opt : Module .optimization) (id : Nat) :
+    Option CallTarget := do
+  let i ← locals[id]?
+  guard (originals[i]? == some id)
+  return (← opt.functions[i]?).target
+
+/-- Core-to-Opt validation of a linked program across calls (#752). Each
+optimization function passes the straight-line validator against its original
+Core function, where a Core call matches the call of the target of its
+callee's optimization function. -/
+def coreValidated (m : Indexed.Core.Module) (originals : Array Nat) (opt : Module .optimization) : Bool :=
+  let fs := m.functions.toArray
+  let resolve := resolver (Std.HashMap.ofList originals.toList.zipIdx) originals opt
+  opt.functions.toList.zipIdx.all fun (g, i) => match originals[i]?.bind (fs[·]?) with
+    | some f => StraightLine.validateWith resolve f g (StraightLine.witnessWith resolve f g)
+    | none => false
+
 open ResourceSource in
 structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
     (header : TargetHeader) extends ExitFunction.CheckedSites req where
   linked : PackageLink.Artifact req
+  validated : coreValidated (PackageLink.core req) linked.originals linked.opt = true
   model : Code
   lowered : translate linked.exe header = some model
   target : model.header = header
@@ -237,6 +258,7 @@ open ResourceSource UnaryFunction in
 def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (Artifact req header) := do
   let linked ← PackageLink.compile req
+  let ⟨validated⟩ ← confirm (coreValidated (PackageLink.core req) linked.originals linked.opt = true)
   let ⟨model,lowered⟩ ← getChecked (translate linked.exe header)
   let ⟨target⟩ ← confirm (model.header = header)
   let ⟨fuel,cost⟩ ← getChecked (FiniteCost.entryWith true (PackageLink.core req))
@@ -245,7 +267,7 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
   let ⟨opt⟩ ← confirm (PackageLink.runEntry linked.opt fuel = some (.integer value))
   let ⟨exe⟩ ← confirm (PackageLink.runEntry linked.exe fuel = some (.integer value))
   return {
-    toCheckedSites := ← ExitFunction.checkSites req, linked, model, lowered, target, fuel, cost,
+    toCheckedSites := ← ExitFunction.checkSites req, linked, validated, model, lowered, target, fuel, cost,
     value, modeled, core, opt, exe}
 
 end VastitasKernel.LLVM.ExactProgram

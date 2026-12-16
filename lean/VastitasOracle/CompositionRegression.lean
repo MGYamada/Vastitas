@@ -1,4 +1,5 @@
 import VastitasOracle.Composition
+import VastitasOracle.CompositionProgram
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.IndexedTypeAudit
 import VastitasKernel.RegressionSupport
@@ -88,5 +89,37 @@ private def natInc : Option (MidIR.Function .optimization) := do
   unless local' f3 g3 do return false
   if linked x changed || validate optToExec x changed units then return false
   return (StageValidation.mid .execution).run changed 4 == none)
+
+private def header : LLVM.TargetHeader :=
+  ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
+
+#eval VastitasKernel.RegressionSupport.check "model composition regression"
+    ("the model of the module answers each call with the linked value; swapped model callees, a model " ++
+      "callee over Nat and a MidIR callee with another ABI fail their link checks") (Id.run do
+  let some x := program | return false
+  let some y := x.execute | return false
+  let some c := LLVM.ExactProgram.translate y header | return false
+  let some g0 := y.functions[0]? | return false
+  -- The entry returns inc(dbl(5)) = 11, and the model's inc(41) is the linked call's 42.
+  unless c.entryValue == some 11 do return false
+  let some (v, _) := (LLVM.ExactProgram.evalFn c.functions 4 0 [.integer 41]).run 1000 | return false
+  unless v == .integer 42 && VastitasOracle.MidIR.invoke y 4 g0.target [.integer 41] == some (.integer 42) do
+    return false
+  -- Swapped model callees of one kind: the model still type-checks, but it is not the translation
+  -- of the execution module, and its entry returns dbl(inc(5)) = 12.
+  let some m0 := c.functions[0]? | return false
+  let some m1 := c.functions[1]? | return false
+  let swapped := { c with functions := (c.functions.set! 0 m1).set! 1 m0 }
+  unless swapped.valid && swapped.entryValue == some 12 do return false
+  if LLVM.ExactProgram.translate y header == some swapped then return false
+  -- A model callee over Nat that the caller passes an Int fails the model's own check.
+  let natCallee := { c with functions := c.functions.set! 0 { m0 with params := [.nat] } }
+  if natCallee.valid then return false
+  -- A MidIR callee with another ABI fails the link check of the translation.
+  let some n := natInc | return false
+  let some ne := n.execute [] | return false
+  let changed := { y with functions := y.functions.set! 0 ne }
+  if LLVM.ExactProgram.linkedCalls changed then return false
+  return (LLVM.ExactProgram.translate changed header).isNone)
 
 end VastitasOracle.Composition.Regression

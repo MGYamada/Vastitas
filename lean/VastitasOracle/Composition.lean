@@ -139,7 +139,7 @@ private theorem execute_target {env : Environment} {f : MidIR.Function .optimiza
   cases Option.some.inj out
   rfl
 
-private theorem mapM_at {α β : Type} {f : α → Option β} :
+theorem mapM_at {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys →
       ys.length = xs.length ∧ ∀ (i : Nat) (a : α) (b : β), xs[i]? = some a → ys[i]? = some b → f a = some b
   | [], ys, h => by cases Option.some.inj h.symm; simp
@@ -153,7 +153,7 @@ private theorem mapM_at {α β : Type} {f : α → Option β} :
     | zero => simp only [List.getElem?_cons_zero, Option.some.injEq] at ha hb; subst ha hb; exact hy
     | succ i => exact tail i a b (by simpa using ha) (by simpa using hb)
 
-private theorem all_of_at {α β : Type} {P : α × β → Bool} {xs : List α} {ys : List β}
+theorem all_of_at {α β : Type} {P : α × β → Bool} {xs : List α} {ys : List β}
     (h : ∀ (i : Nat) (a : α) (b : β), xs[i]? = some a → ys[i]? = some b → P (a, b) = true) :
     (xs.zip ys).all P = true := by
   refine List.all_eq_true.mpr fun ⟨a, b⟩ mem => ?_

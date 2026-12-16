@@ -150,7 +150,7 @@ theorem parse_sound {bytes : List UInt8} {c : Code} (h : parse bytes = some c) :
   split at h <;> try contradiction
   next ok => cases h; exact ok
 
-private def translateFn (f : MidIR.Function .execution) : Option Function := do
+def translateFn (f : MidIR.Function .execution) : Option Function := do
   let params ← f.params.toList.mapM Kind.ofTy
   let output ← Kind.ofTy f.result
   let [b] := f.blocks.toList | none
@@ -167,16 +167,28 @@ private def translateFn (f : MidIR.Function .execution) : Option Function := do
     | _, _ => none
   return ⟨params,output,ops,result⟩
 
+/-- The link check of the translation (#752). The entry takes no arguments,
+each function sits at its Core symbol, and each call names the callee at the
+call's symbol by the callee's whole call target, with one argument for each
+parameter. The model calls a callee by its index alone, so the Oracle
+composes the function translations across calls through this check. -/
+def linkedCalls (m : MidIR.Module .execution) : Bool :=
+  m.entry.all (fun id => m.functions[id]?.any (·.params.isEmpty)) &&
+  m.functions.toList.zipIdx.all fun (f, i) => f.coreId == i && f.blocks.toList.all fun b =>
+    b.ops.toList.all fun op => match op.code with
+      | .call t => op.args.length == t.params.length && decide (m.functions[t.symbol]?.map (·.target) = some t)
+      | _ => true
+
 def translate (m : MidIR.Module .execution) (header : TargetHeader) : Option Code := do
   let entry ← m.entry
-  guard (m.functions.size ≤ 4096 && validSymbols m)
+  guard (m.functions.size ≤ 4096 && validSymbols m && linkedCalls m)
   let fs ← m.functions.mapM translateFn
   let c := Code.mk header fs entry
   guard c.valid
   return c
 
 open Indexed.Core.Semantics in
-private def evalFn (functions : Array Function) : Nat → Nat → List Value → StateT Nat Option Value
+def evalFn (functions : Array Function) : Nat → Nat → List Value → StateT Nat Option Value
   | 0, _, _ => failure
   | depth+1, i, args => do
     let f ← liftM (functions[i]?)

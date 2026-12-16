@@ -1897,7 +1897,7 @@ note = "Every selected implementation, classification or indexed family in the s
 [property."compiler-ir.composition".claim.model-calls]
 status = "proved-oracle"
 evidence = [
-  "VastitasOracle.Composition.run_block",
+  "VastitasOracle.StageValidation.run_block",
   "VastitasOracle.Composition.evalFn_succ",
   "VastitasOracle.Composition.translateFn_shape",
   "VastitasOracle.Composition.linkedCalls_spec",
@@ -1911,6 +1911,24 @@ premises = [
   "The meaning of the boxed LLVM model is its evaluator `LLVM.ExactProgram.evalFn`, which calls a callee by its index and charges a step budget, and the meaning of a MidIR module is its linked invocation.",
 ]
 note = "The model translates each execution function on its own: one block over the function's parameters that returns a slot, with each literal, exact operation and call translated in place. The model calls a callee by its index alone. The link check of the translation, which the kernel runs before it publishes a boxed program, requires an entry without parameters, each function at its Core symbol, and each call naming the callee at its symbol by the whole call target with one argument per parameter. With it, induction on call depth shows that each answer of the model at any call, depth and step budget is an answer of the linked execution module at the same call and depth. With the Opt-to-Exec composition, a published boxed program's model answers each call and its entry only with observations of the same call of both linked modules, and the bytes are the model's canonical print. The oracle regression `VastitasOracle.Composition.Regression` checks a model of four functions. Swapped model callees of one kind still type-check, but they are not the translation and return 12 instead of 11. A model callee over Nat fails the model's own check, and a MidIR callee with another ABI fails the link check."
+
+[property."compiler-ir.composition".claim.core-calls]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.StageValidation.walk_sound",
+  "VastitasOracle.StageValidation.args_sound",
+  "VastitasOracle.StageValidation.matchedWith_sound",
+  "VastitasOracle.StageValidation.validateWith_sound",
+  "VastitasOracle.Composition.core_calls",
+  "VastitasOracle.Composition.ledger_dense",
+  "VastitasOracle.Composition.program_core_calls",
+  "VastitasOracle.Composition.program_refines_core",
+]
+premises = [
+  "An accepted protocol 10 request yields a published boxed exact program, and the bytes parse to its model.",
+  "The meaning of a Core call is the indexed Core evaluator `Semantics.eval` with enough fuel: the call finds its callee by symbol, binds the parameters to the argument values and evaluates the body.",
+]
+note = "The kernel's straight-line validator walks a Core body in evaluation order. A call matches, after its arguments, the call of the target that a resolver selects for the callee's Core symbol. For a boxed program, the kernel resolves a Core symbol to the target of the optimization function whose original it is, and it validates every optimization function against its original Core function before it publishes the program. The validator is sound relative to callee contracts: when each resolved call answers only with values of the Core call of its symbol, each value of the block is a Core value of the function. Induction on call depth discharges the contracts. It uses the ledger's fact that each Core function sits at its symbol and the alignment's fact that each optimization target names its index. With the Opt-to-Exec and Exec-to-model compositions, each answer of a published boxed program's model at a call of any function, at any depth and step budget, is a value of the Core call of the function's original symbol. It is also the observation of the same call of both linked modules. The library validator is the same walk without call targets. The oracle regression `VastitasOracle.Composition.Regression` checks four functions, whose Core and optimization calls agree. A main with swapped callees of one ABI passes the Opt-to-Exec composition and returns 12 instead of 11, but it fails the program check. A call that reads another slot returns 6 and fails it too."
 
 [property."compiler-ir.constitution"]
 title = "Finite constitutional claims need their own proofs"

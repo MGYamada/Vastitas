@@ -58,7 +58,7 @@ private theorem triple_at {α β γ : Type} {P : α × β × γ → Bool} {xs : 
   exact List.getElem?_zip_eq_some.mpr ⟨ha, List.getElem?_zip_eq_some.mpr ⟨hb, List.getElem?_eq_getElem hi⟩⟩
 
 /-- What a passing module validation gives at each index of the after module. -/
-private theorem at_index {p q : Phase} {W : Type} {v : FunctionValidator p q W} {x : MidIR.Module p}
+theorem at_index {p q : Phase} {W : Type} {v : FunctionValidator p q W} {x : MidIR.Module p}
     {y : MidIR.Module q} {w : List W} (h : validate v x y w = true) {i : Nat} {g : MidIR.Function q}
     (hg : y.functions[i]? = some g) :
     ∃ f, x.functions[i]? = some f ∧ f.target = g.target ∧ ∃ c, v.check x.env f y.env g c = true := by

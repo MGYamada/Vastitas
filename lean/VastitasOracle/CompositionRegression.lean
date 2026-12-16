@@ -1,5 +1,6 @@
 import VastitasOracle.Composition
 import VastitasOracle.CompositionProgram
+import VastitasOracle.CompositionCore
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.IndexedTypeAudit
 import VastitasKernel.RegressionSupport
@@ -121,5 +122,53 @@ private def header : LLVM.TargetHeader :=
   let changed := { y with functions := y.functions.set! 0 ne }
   if LLVM.ExactProgram.linkedCalls changed then return false
   return (LLVM.ExactProgram.translate changed header).isNone)
+
+/-- `main() = dbl(inc(5))`: the same callees in the other order. -/
+private def swappedMain : Core.Function :=
+  { mainFn with body := .call 1 [.call 0 [.integer 5] [] int] [] int }
+
+/-- The checked Core module of `inc`, `dbl`, `seven` and a main. -/
+private def coreModule (main : Core.Function) : Option Core.Module := do
+  let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [inc false, dbl, seven, main], some 3⟩ true | none
+  return checked.module
+
+#eval VastitasKernel.RegressionSupport.check "Core composition regression"
+    ("each optimization function passes the straight-line validator across calls and answers with its " ++
+      "Core call; swapped callees of one ABI and an argument from another slot fail the program check") (Id.run do
+  let some x := program | return false
+  let some m := coreModule mainFn | return false
+  let originals := #[0, 1, 2, 3]
+  unless LLVM.ExactProgram.coreValidated m originals x do return false
+  -- The Core calls and the optimization calls agree: main returns inc(dbl(5)) = 11 and inc(41) = 42.
+  let some f0 := x.functions[0]? | return false
+  let some f3 := x.functions[3]? | return false
+  unless eval m 20 (fun _ => none) (.call 3 [] [] int) == some (.integer 11) &&
+      eval m 20 (fun _ => none) (.call 0 [.integer 41] [] int) == some (.integer 42) &&
+      VastitasOracle.MidIR.invoke x 4 f3.target [] == some (.integer 11) &&
+      VastitasOracle.MidIR.invoke x 4 f0.target [.integer 41] == some (.integer 42) do
+    return false
+  -- The library validator has no call targets, so it rejects main.
+  let some mc := m.functions[3]? | return false
+  if MidIR.StraightLine.validate mc f3 (MidIR.StraightLine.witness mc f3) then return false
+  -- Swapped callees of one ABI: the lowered main of dbl(inc(5)) is a valid function, the module
+  -- passes the Opt-to-Exec composition, and it returns 12, but it fails the program check.
+  let some ms := coreModule swappedMain | return false
+  let some fs := ms.functions[3]? | return false
+  let some g0 := x.functions[0]? | return false
+  let some g1 := x.functions[1]? | return false
+  let some g2 := x.functions[2]? | return false
+  let some s3 := MidIR.lowerFunction [] ⟨3, []⟩ fs #[g0.target, g1.target, g2.target] | return false
+  let swapped := { x with functions := x.functions.set! 3 s3 }
+  let some y := swapped.execute | return false
+  unless validate optToExec swapped y [(), (), (), ()] do return false
+  unless VastitasOracle.MidIR.invoke swapped 4 s3.target [] == some (.integer 12) do return false
+  if LLVM.ExactProgram.coreValidated m originals swapped then return false
+  -- An argument from another slot: the call of inc reads the literal 5 instead of dbl(5), so main
+  -- returns inc(5) = 6, and the program check fails.
+  let reread := { f3 with blocks := f3.blocks.modify 0 fun b =>
+    { b with ops := b.ops.modify 2 fun op => { op with args := [⟨0, 0⟩] } } }
+  let other := { x with functions := x.functions.set! 3 reread }
+  unless VastitasOracle.MidIR.invoke other 4 reread.target [] == some (.integer 6) do return false
+  return !LLVM.ExactProgram.coreValidated m originals other)
 
 end VastitasOracle.Composition.Regression

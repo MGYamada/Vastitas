@@ -1866,11 +1866,23 @@ Ownership authority.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.composition)"
 example = "Two individually accepted functions with incompatible caller and callee ownership conventions do not produce an accepted module."
-example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.Composition.Regression` runs the ABI form of this example: a callee over Nat and a caller that passes an Int each pass their function check, and the link check rejects the module. Ownership conventions of calls are part of the planned theorem."
+example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.Composition.Regression` runs the ABI form of this example: a callee over Nat and a caller that passes an Int each pass their function check, and the link check rejects the module. It also runs the ownership form. Every function of a published boxed program lends its arguments and owns each call result (`VastitasOracle.Composition.call_ownership`). A callee that releases its parameter, a caller that keeps its call results, and both together each fail the parser, so no such module is accepted."
 
 [property."compiler-ir.composition".claim.theorem]
-status = "planned"
-issue = 752
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.Composition.call_ownership",
+  "VastitasOracle.Composition.composed",
+  "VastitasOracle.Composition.request_revision",
+  "VastitasOracle.Composition.phase_identity",
+  "VastitasOracle.Composition.accepted",
+]
+premises = [
+  "An output of the public LLVM preview check publishes one of the eleven preview kinds. Its artifact is indexed by the protocol 10 request that the check accepted and by the target header.",
+  "The meaning of each kind is the observer of its stage-validation or correspondence theorem: the Core evaluator of the request's returned Core, the invocation of both MidIR phases and the evaluator of the model that the bytes parse to.",
+  "A boxed library runs on an exact runtime. Native retain and release calls follow the printed convention, and the models do not observe reference counts.",
+]
+note = "The theorem `accepted` covers every output of the public check, for an executable build or a library check, with one case for each of the eleven preview kinds. The output is also the output of the check action. Its revision is the revision of the request that it was checked from. That revision records the request's input field and its checked program's families and passes, so evidence recorded under another revision, such as one from before a changed declaration, does not name the output. Both MidIR phases carry that revision and one environment. The published text is the canonical print of the model and the only bytes that decode to it. At those bytes the stage proofs of each kind compose. A boxed program, closed control flow, a literal or folded entry, an assembled Boolean family and a forwarding caller each refine the request's returned Core at the bytes. A boxed program also answers each call of any function only with a value of the Core call of its source function. Each of its functions borrows its parameters, retains a parameter that it returns and releases every other owned temporary, each call result included, exactly once, so callers and callees share one convention. A boxed library refines its Core function at the bytes on an exact runtime and releases each owned temporary once. The table kinds give each word of the domain its Core value, the values of both phases and its table word, and a word outside the domain the sentinel 0xFFFFFFFF. An assembled Boolean family names the winner of its dispatch call. A closed finite program gives its Core entry at every larger fuel, the entries of both phases, the lowering of its model and its status. A storage program gives its Core value and status and the checked effect trace that its selected native instructions and its model's steps follow. With GEMM or diagonal calls it also refines its source run at the bytes. Control-flow programs remain closed: their composition goes through the whole-module entry proof, and multi-block Core-to-Opt validation across calls is outside this claim. The oracle regression `VastitasOracle.Composition.Regression` prints a boxed program of four functions. A callee that releases its parameter, a caller that keeps its call results, and both together each fail the parser."
 
 [property."compiler-ir.composition".claim.calls]
 status = "proved-oracle"

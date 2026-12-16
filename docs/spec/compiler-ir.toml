@@ -1894,6 +1894,24 @@ premises = ["A valid boxed-program stage certificate and its dependent public em
 assumes = ["rust-frontend"]
 note = "Every selected implementation, classification or indexed family in the submitted packages replays in the certified physical layout. Its resolved entry belongs to the Core environment and both linked MidIR environments. Both phases belong to the certified revision, and the returned text has exactly the certified bytes."
 
+[property."compiler-ir.composition".claim.model-calls]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.Composition.run_block",
+  "VastitasOracle.Composition.evalFn_succ",
+  "VastitasOracle.Composition.translateFn_shape",
+  "VastitasOracle.Composition.linkedCalls_spec",
+  "VastitasOracle.Composition.ops_sim",
+  "VastitasOracle.Composition.model_calls",
+  "VastitasOracle.Composition.model_entry",
+  "VastitasOracle.Composition.program_composes",
+]
+premises = [
+  "An accepted protocol 10 request yields a published boxed exact program, and the bytes parse to its model.",
+  "The meaning of the boxed LLVM model is its evaluator `LLVM.ExactProgram.evalFn`, which calls a callee by its index and charges a step budget, and the meaning of a MidIR module is its linked invocation.",
+]
+note = "The model translates each execution function on its own: one block over the function's parameters that returns a slot, with each literal, exact operation and call translated in place. The model calls a callee by its index alone. The link check of the translation, which the kernel runs before it publishes a boxed program, requires an entry without parameters, each function at its Core symbol, and each call naming the callee at its symbol by the whole call target with one argument per parameter. With it, induction on call depth shows that each answer of the model at any call, depth and step budget is an answer of the linked execution module at the same call and depth. With the Opt-to-Exec composition, a published boxed program's model answers each call and its entry only with observations of the same call of both linked modules, and the bytes are the model's canonical print. The oracle regression `VastitasOracle.Composition.Regression` checks a model of four functions. Swapped model callees of one kind still type-check, but they are not the translation and return 12 instead of 11. A model callee over Nat fails the model's own check, and a MidIR callee with another ABI fails the link check."
+
 [property."compiler-ir.constitution"]
 title = "Finite constitutional claims need their own proofs"
 subject = "CS_fin, MS_fin and CF_fin"

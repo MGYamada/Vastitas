@@ -163,6 +163,7 @@ import VastitasOracle.StageValidationLibrary
 import VastitasOracle.StageValidationStorage
 import VastitasOracle.StageValidationRegression
 import VastitasOracle.Composition
+import VastitasOracle.CompositionProgram
 import VastitasOracle.CompositionRegression
 
 /-!

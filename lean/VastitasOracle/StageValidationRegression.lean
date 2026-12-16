@@ -45,4 +45,37 @@ private def witness (core after : Nat) (n : Int) : Witness Value := ⟨core, aft
   if coreToOpt m opt (witness 0 1 7) || coreToOpt m opt (witness 16 0 7) then return false
   return true)
 
+private def bool : Result := ⟨.pure .bool, none⟩
+
+/-- A function of one Bool that returns 7 for `true` and `no` for `false`. -/
+private def choose (no : Int) : Core.Function :=
+  { id := 0, definition := owner "choose", parameters := [⟨1, bool⟩], returnType := .pure .int,
+    body := .branch (.variable 1 bool) (.integer 7) (.integer no) int }
+
+/-- The checked Core module, the checked function and its optimization module. -/
+private def lowered (no : Int) : Option (Core.Module × Core.Function × MidIR.Module .optimization) := do
+  let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [choose no], none⟩ false | none
+  let [f] := checked.module.functions | none
+  let opt ← MidIR.lowerFunction [] ⟨0, []⟩ f
+  return (checked.module, f, ⟨.null, [], #[opt], none, []⟩)
+
+#eval VastitasKernel.RegressionSupport.check "stage validation regression"
+    "a Bool function passes at both inputs; a wrong output, swapped values and a missing point fail" (Id.run do
+  let some (m, f, opt) := lowered 9 | return false
+  let some (_, _, other) := lowered 8 | return false
+  let some g := opt.functions[0]? | return false
+  let some h := other.functions[0]? | return false
+  let points := [(true, true), (false, false)]
+  let check (after : MidIR.Module .optimization) (target : MidIR.CallTarget) (w : List (Witness Value)) :=
+    validateAt (fun b => coreFunction f [.boolean b]) (fun b => midCall .optimization target [.boolean b])
+      points m after w
+  unless check opt g.target [witness 16 1 7, witness 16 1 9] do return false
+  -- Swapped values and a missing point fail.
+  if check opt g.target [witness 16 1 9, witness 16 1 7] || check opt g.target [witness 16 1 7] then
+    return false
+  -- A translation that returns 8 for `false` fails for any claimed value.
+  if check other h.target [witness 16 1 7, witness 16 1 9] || check other h.target [witness 16 1 7, witness 16 1 8] then
+    return false
+  return true)
+
 end VastitasOracle.StageValidation.Regression

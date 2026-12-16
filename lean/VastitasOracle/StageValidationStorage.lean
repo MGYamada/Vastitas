@@ -578,6 +578,58 @@ theorem published_observations {json : Lean.Json} {main : Bool} {req : ResourceS
     simp only [modelTrace, total, nonempty, path, Bool.false_eq_true, ite_false, Option.map_some]
     rfl
 
+/-- The checked resource program behind any published storage program, with or
+without steps, performs the checked call trace and returns its terminal Int. -/
+theorem published_source {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    {header : TargetHeader} (a : Artifact req header) :
+    storageSource.Behaves (sourceOf a) (a.effects.checked.trace, a.result) := by
+  obtain ⟨bound, evaluates⟩ := StorageProgram.terminal_evaluates a.terminal
+  exact storageSource.persists (n := bound)
+    (by simp [storageSource, sourceOf, evaluates bound (Nat.le_refl _), planTrace_lowered a.effects])
+
+/-- A published storage program with steps passes every stage with the
+checked call trace and terminal Int. For every runtime, each stage refines the
+previous one, and the bytes refine the checked resource program: they perform
+its calls in order up to the first failure and exit with the status of its
+terminal Int. -/
+theorem published_validated {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    {header : TargetHeader} (a : Artifact req header) (bytes : List UInt8)
+    (read : StorageModule.parse bytes = some a.model) (nonempty : a.model.steps.isEmpty = false) :
+    ∃ fuel, sourceToLogical (sourceOf a) a.optimized ⟨fuel, 0, (a.effects.checked.trace, a.result)⟩ = true ∧
+      logicalToPhysical a.optimized a.executed
+        ⟨0, a.model.steps.length + 1, (a.effects.checked.trace, a.result)⟩ = true ∧
+      physicalToModel a.executed a.model
+        ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true ∧
+      modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true ∧
+      ∀ {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool),
+        Refines (sourceRun state invoke).Behaves (logicalRun state invoke).Behaves (sourceOf a) a.optimized ∧
+        Refines (logicalRun state invoke).Behaves (physicalRun state invoke).Behaves a.optimized a.executed ∧
+        Refines (physicalRun state invoke).Behaves (modelRun state invoke).Behaves a.executed a.model ∧
+        Refines (modelRun state invoke).Behaves (parsed StorageModule.parse (modelRun state invoke)).Behaves
+          a.model bytes ∧
+        Refines (sourceRun state invoke).Behaves (parsed StorageModule.parse (modelRun state invoke)).Behaves
+          (sourceOf a) bytes ∧
+        (sourceRun state invoke).Behaves (sourceOf a)
+          (runCalls invoke (ExitMain.statusOf a.result) state a.effects.checked.trace) := by
+  obtain ⟨⟨bound, src⟩, opt, exe, model⟩ := published_observations a nonempty
+  have v1 : sourceToLogical (sourceOf a) a.optimized ⟨bound, 0, (a.effects.checked.trace, a.result)⟩ = true :=
+    (validate_iff _ _ _ _ _).mpr ⟨src bound (Nat.le_refl _), opt⟩
+  have v2 : logicalToPhysical a.optimized a.executed
+      ⟨0, a.model.steps.length + 1, (a.effects.checked.trace, a.result)⟩ = true :=
+    (validate_iff _ _ _ _ _).mpr ⟨opt, exe⟩
+  have v3 : physicalToModel a.executed a.model
+      ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true :=
+    (validate_iff _ _ _ _ _).mpr ⟨by simp [Observer.map, exe, traceStatus], model⟩
+  have v4 : modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true :=
+    (validate_iff _ _ _ _ _).mpr ⟨model, by simp [parsed, read, model]⟩
+  refine ⟨bound, v1, v2, v3, v4, fun state invoke => ?_⟩
+  have r1 := sourceToLogical_sound v1 state invoke
+  have r2 := logicalToPhysical_sound v2 state invoke
+  have r3 := physicalToModel_sound v3 state invoke
+  have r4 := modelToBytes_sound v4 state invoke
+  exact ⟨r1, r2, r3, r4, ((r1.trans r2).trans r3).trans r4,
+    storageSource.map_behaves _ ⟨bound, src⟩ rfl⟩
+
 /-- A published storage program passes every stage with the checked call trace
 and terminal Int. For every runtime, each stage refines the previous one, and
 the bytes refine the checked resource program: they perform its calls in order
@@ -601,25 +653,8 @@ theorem storage_validated {json : Lean.Json} {main : Bool} {req : ResourceSource
         Refines (sourceRun state invoke).Behaves (parsed StorageModule.parse (modelRun state invoke)).Behaves
           (sourceOf a) bytes ∧
         (sourceRun state invoke).Behaves (sourceOf a)
-          (runCalls invoke (ExitMain.statusOf a.result) state a.effects.checked.trace) := by
-  obtain ⟨⟨bound, src⟩, opt, exe, model⟩ := published_observations a (steps_of_calls calls)
-  have v1 : sourceToLogical (sourceOf a) a.optimized ⟨bound, 0, (a.effects.checked.trace, a.result)⟩ = true :=
-    (validate_iff _ _ _ _ _).mpr ⟨src bound (Nat.le_refl _), opt⟩
-  have v2 : logicalToPhysical a.optimized a.executed
-      ⟨0, a.model.steps.length + 1, (a.effects.checked.trace, a.result)⟩ = true :=
-    (validate_iff _ _ _ _ _).mpr ⟨opt, exe⟩
-  have v3 : physicalToModel a.executed a.model
-      ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true :=
-    (validate_iff _ _ _ _ _).mpr ⟨by simp [Observer.map, exe, traceStatus], model⟩
-  have v4 : modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true :=
-    (validate_iff _ _ _ _ _).mpr ⟨model, by simp [parsed, read, model]⟩
-  refine ⟨bound, v1, v2, v3, v4, fun state invoke => ?_⟩
-  have r1 := sourceToLogical_sound v1 state invoke
-  have r2 := logicalToPhysical_sound v2 state invoke
-  have r3 := physicalToModel_sound v3 state invoke
-  have r4 := modelToBytes_sound v4 state invoke
-  exact ⟨r1, r2, r3, r4, ((r1.trans r2).trans r3).trans r4,
-    storageSource.map_behaves _ ⟨bound, src⟩ rfl⟩
+          (runCalls invoke (ExitMain.statusOf a.result) state a.effects.checked.trace) :=
+  published_validated a bytes read (steps_of_calls calls)
 
 /-- At each stage of a published storage program, a witness that claims another
 call trace fails, whatever its budgets and its claimed result. -/

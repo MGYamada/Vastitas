@@ -27,7 +27,7 @@ This specification is the source of the adopted finite compiler-IR v1 contract. 
 | [Finite binders do not admit general polymorphism](#compiler-ir.finite-binders) | Tested, Tested, Tested, Tested, Proved (oracle) |
 | [Every transformation checks an untrusted witness](#compiler-ir.stage-validation) | Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
 | [Local proofs compose over the same module](#compiler-ir.composition) | Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle) |
-| [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Planned |
+| [Finite constitutional claims need their own proofs](#compiler-ir.constitution) | Proved (oracle) |
 | [The LLVM subset has explicit target and ABI semantics](#compiler-ir.llvm-model) | Planned |
 | [The theorem reaches every emitted LLVM byte](#compiler-ir.llvm-bytes) | Proved (oracle), Tested, Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Tested, Proved (oracle), Proved (oracle), Proved (oracle), Proved (oracle), Tested |
 | [Fast and Official verify the same artifact obligations](#compiler-ir.verification-modes) | Tested, Proved (oracle) |
@@ -1405,8 +1405,16 @@ Typed CS_fin, MS_fin and CF_fin statements range over one pinned accepted U, P, 
 
 Claims:
 
-- `finite-proofs`: [Planned](../specifications.md#planned)
-  - Issue: [#763](https://github.com/MGYamada/Vastitas/issues/763)
+- `finite-proofs`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.Constitution`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/Constitution.lean): `VastitasOracle.Constitution.cs_fin`
+    - [`VastitasOracle.ConstitutionStorage`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ConstitutionStorage.lean): `VastitasOracle.Constitution.ms_fin`
+    - [`VastitasOracle.ConstitutionCategory`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ConstitutionCategory.lean): `VastitasOracle.Constitution.cf_fin`
+  - Premises:
+    - the independent protocol-10 checker accepted the wire request
+    - foreign calls of a published storage module return arbitrary responses that the module does not model
+  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Note: The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical definition resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published storage module gives the source's call trace and exit value for any foreign responses. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders.
 
 <a id="compiler-ir.llvm-model"></a>
 

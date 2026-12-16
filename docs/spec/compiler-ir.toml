@@ -1964,8 +1964,13 @@ example = "S3 arrows with different composition orders distinguish the admitted 
 example_test = "tests/finite_opposite.rs::inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3"
 
 [property."compiler-ir.constitution".claim.finite-proofs]
-status = "planned"
-issue = 763
+status = "proved-oracle"
+evidence = ["VastitasOracle.Constitution.cs_fin", "VastitasOracle.Constitution.ms_fin",
+            "VastitasOracle.Constitution.cf_fin"]
+premises = ["the independent protocol-10 checker accepted the wire request",
+            "foreign calls of a published storage module return arbitrary responses that the module does not model"]
+assumes = ["rust-frontend"]
+note = "The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical definition resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published storage module gives the source's call trace and exit value for any foreign responses. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders."
 
 [property."compiler-ir.llvm-model"]
 title = "The LLVM subset has explicit target and ABI semantics"

@@ -135,7 +135,7 @@ number = 763
 title = "Finite constitutional proofs"
 state = "open"
 depends = [752, 199]
-remaining = "For each admitted functor from a named opposite the public revision yields the reversed composition diagram. Its Core lookup and emitted switch return the ordinal of the mathematical opposite composite for every in-domain pair. The S3 executable distinguishes both products. Whole-module CF_fin, CS_fin and storage-to-value MS_fin remain."
+remaining = "`cs_fin`, `ms_fin` and `cf_fin` prove the typed finite constitution statements over one accepted request. CS_fin relates source and Core at the identity level, with Rust parsing as a premise. MS_fin covers memory safety of every visited state, owner linearity on every path and refinement of the call trace and exit, without a byte-value store. CF_fin interprets each functor from a named opposite as a lawful functor out of the opposite category, and each emitted composite table as the opposite composite; S3 distinguishes the two orders. Owner review of the statements and the prerequisite [#199](https://github.com/MGYamada/Vastitas/issues/199) remain."
 
 [[issue]]
 number = 753
@@ -496,9 +496,9 @@ note = "The publication theorem binds the source revision and every byte of the 
 document = ""
 
 [row.dimension.official]
-state = "partial"
+state = "complete"
 claims = ["compiler-ir.constitution@finite-proofs", "compiler-ir.storage@static-effects", "compiler-ir.storage@static-cleanup", "compiler-ir.storage@erased-unit"]
-note = "The Oracle relates the selected graph trace to the storage checker’s physical instructions. For any sequence of foreign responses, model execution performs a prefix and releases the acquired arena. The finite constitution and per-input certificates for these modules remain pending."
+note = "The Oracle relates the selected graph trace to the storage checker’s physical instructions. For any sequence of foreign responses, model execution performs a prefix and releases the acquired arena. `ms_fin` proves that every state the plan checker visits is memory safe and that owners are linear on every path of every checked plan, and every published storage module refines the source's call trace and exit. `cs_fin` and `cf_fin` prove the other two finite constitution statements. `check --mode=official` certifies each storage program in the same export as its LLVM bytes."
 document = ""
 
 [row.dimension.fast]

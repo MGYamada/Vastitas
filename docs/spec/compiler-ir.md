@@ -1407,6 +1407,7 @@ Claims:
 
 - `finite-proofs`: [Planned](../specifications.md#planned)
   - Issue: [#763](https://github.com/MGYamada/Vastitas/issues/763)
+  - Note: The typed statements are `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`, with no proofs. CS_fin relates source and Core at the identity level: each physical definition resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin asks that every state the plan checker visits be memory safe, that owners be linear on every path, and that every published storage module give the source's call trace and exit value for any foreign responses. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite.
 
 <a id="compiler-ir.llvm-model"></a>
 

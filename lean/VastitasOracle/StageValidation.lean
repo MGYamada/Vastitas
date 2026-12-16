@@ -254,6 +254,12 @@ def parsed {C O : Type} (parse : List UInt8 → Option C) (s : Observer C O) : O
   run bytes n := (parse bytes).bind (s.run · n)
   mono _ n := Extends.bind (Extends.refl _) fun c => s.mono c n
 
+/-- Bytes that parse to a module have exactly its observations. -/
+theorem parsed_behaves {C O : Type} {parse : List UInt8 → Option C} (s : Observer C O)
+    {bytes : List UInt8} {c : C} (read : parse bytes = some c) (o : O) :
+    (parsed parse s).Behaves bytes o ↔ s.Behaves c o := by
+  simp [Observer.Behaves, parsed, read]
+
 /-! ## Functions over finite domains -/
 
 /-- A Core function applied to an argument list in a module, with fuel as its

@@ -755,11 +755,6 @@ private theorem refines_of_iff {α β O : Type} {B : α → O → Prop} {A : β 
     (same : ∀ o, A y o ↔ B x o) (some : ∃ o, B x o) : Refines B A x y :=
   ⟨let ⟨o, h⟩ := some; ⟨o, (same o).mpr h⟩, fun o h => (same o).mp h⟩
 
-theorem parsed_behaves {C O : Type} {parse : List UInt8 → Option C} (s : Observer C O)
-    {bytes : List UInt8} {c : C} (read : parse bytes = some c) (o : O) :
-    (parsed parse s).Behaves bytes o ↔ s.Behaves c o := by
-  simp [Observer.Behaves, parsed, read]
-
 /-- A published library of one boxed exact function. The kernel's witness
 passes the Core-to-Opt validator. For every argument list each value of the
 bytes is a Core value of the source function. For every argument list of its

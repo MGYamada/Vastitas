@@ -1,4 +1,5 @@
 import VastitasOracle.StageValidation
+import VastitasOracle.StageValidationStorage
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.IndexedTypeAudit
@@ -112,5 +113,60 @@ private def library : Option (Core.Module × Core.Function × MidIR.Function .op
   unless VastitasOracle.MidIR.run [] g args == some (.integer 15) do return false
   let some values := bindArguments f.parameters args | return false
   return eval m 8 values f.body == some (.integer 15))
+
+/-- Allocate, a branch whose literal condition selects the empty arm, then drop. -/
+private def plan : List Storage.Statement :=
+  [.action (.allocate 17 .f32 2),
+   .branch false [.action (.allocate 18 .f64 1), .action (.drop 18)] [],
+   .action (.drop 17)]
+
+private def storageOpt : MidIR.Module .optimization :=
+  ⟨.null, [], #[MidIR.StorageFunction.optimization ⟨⟨owner "main"⟩, 0, ⟨0, []⟩⟩ (plan.map ([·], [])) 42],
+    some 0, []⟩
+
+private def header : LLVM.TargetHeader :=
+  ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
+
+/-- A runtime whose `k`-th call, counted from 0, fails. -/
+private def failAt (k : Nat) (n : Nat) (_ : MidIR.StorageEffects.Call) : Nat × Bool := (n + 1, n != k)
+
+#eval VastitasKernel.RegressionSupport.check "storage stage validation regression"
+    "each stage accepts the checked call trace and returned Int; a witness that keeps the result and drops a call, or claims another result, fails; under each runtime the execution blocks, the model and the bytes stop at the same failed call" (Id.run do
+  let some exe := MidIR.StorageFunction.Module.execute storageOpt | return false
+  let some (steps, 42) := MidIR.StorageFunction.mainSteps exe | return false
+  let model : LLVM.StorageModule.Code := ⟨header, steps, LLVM.ExitMain.statusOf 42⟩
+  let bytes := model.print
+  let src : StorageSource := ⟨default, .integer 42, plan⟩
+  let some trace := planTrace plan | return false
+  let depth := steps.length + 1
+  let status := LLVM.ExitMain.statusOf 42
+  -- The two selected calls allocate and drop handle 0; the branch skips its arm.
+  unless trace.length == 2 do return false
+  unless sourceToLogical src storageOpt ⟨2, 0, (trace, 42)⟩ &&
+      logicalToPhysical storageOpt exe ⟨0, depth, (trace, 42)⟩ &&
+      physicalToModel exe model ⟨depth, 0, (trace, status)⟩ &&
+      modelToBytes model bytes ⟨0, 0, (trace, status)⟩ do
+    return false
+  -- The example of `compiler-ir.stage-validation`: the same result without the drop.
+  let dropped := trace.eraseIdx 1
+  if sourceToLogical src storageOpt ⟨2, 0, (dropped, 42)⟩ ||
+      logicalToPhysical storageOpt exe ⟨0, depth, (dropped, 42)⟩ ||
+      physicalToModel exe model ⟨depth, 0, (dropped, status)⟩ ||
+      modelToBytes model bytes ⟨0, 0, (dropped, status)⟩ then
+    return false
+  -- The calls in another order, another result and a short budget.
+  if logicalToPhysical storageOpt exe ⟨0, depth, (trace.reverse, 42)⟩ ||
+      logicalToPhysical storageOpt exe ⟨0, depth, (trace, 43)⟩ ||
+      logicalToPhysical storageOpt exe ⟨0, 1, (trace, 42)⟩ then
+    return false
+  -- Each runtime: success, a failed first call and a failed second call.
+  for k in [0, 1, 2] do
+    let expected := LLVM.StorageModule.runCalls (failAt k) status 0 trace
+    unless (physicalRun 0 (failAt k)).run exe depth == some expected &&
+        (modelRun 0 (failAt k)).run model 0 == some expected &&
+        (parsed LLVM.StorageModule.parse (modelRun 0 (failAt k))).run bytes 0 == some expected do
+      return false
+    unless expected.1.length == min (k + 1) 2 do return false
+  return true)
 
 end VastitasOracle.StageValidation.Regression

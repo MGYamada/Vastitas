@@ -160,6 +160,7 @@ import VastitasOracle.StageValidation
 import VastitasOracle.StageValidationEntry
 import VastitasOracle.StageValidationDomain
 import VastitasOracle.StageValidationLibrary
+import VastitasOracle.StageValidationStorage
 import VastitasOracle.StageValidationRegression
 
 /-!

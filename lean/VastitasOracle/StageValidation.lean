@@ -1,0 +1,257 @@
+import VastitasOracle.MidIR
+import VastitasOracle.PackageLink
+import VastitasOracle.FiniteEntryEvaluation
+import VastitasKernel.LLVM.ExitMain
+
+set_option autoImplicit false
+
+/-! Stage validators with untrusted witnesses (#752).
+
+An observer runs an artifact under an increasing budget, such as Core fuel or
+MidIR call depth. A value once observed persists at every larger budget, so an
+artifact has at most one observation. A validator receives the before and
+after artifacts and a data witness: a budget for each side and the claimed
+observation. Soundness holds for every witness. The meaning of each artifact
+comes from its evaluator, never from a validator. -/
+namespace VastitasOracle.StageValidation
+open VastitasKernel VastitasKernel.Indexed VastitasKernel.MidIR
+open VastitasKernel.Indexed.Core.Semantics
+
+/-- Every value of `x` is also the value of `y`. -/
+def Extends {α : Type} (x y : Option α) : Prop := ∀ v, x = some v → y = some v
+
+theorem Extends.refl {α : Type} (x : Option α) : Extends x x := fun _ h => h
+
+theorem Extends.none {α : Type} (y : Option α) : Extends none y := fun _ h => nomatch h
+
+theorem Extends.trans {α : Type} {x y z : Option α} (xy : Extends x y) (yz : Extends y z) :
+    Extends x z := fun v h => yz v (xy v h)
+
+theorem Extends.bind {α β : Type} {a b : Option α} {f g : α → Option β}
+    (ab : Extends a b) (fg : ∀ x, Extends (f x) (g x)) : Extends (a.bind f) (b.bind g) := by
+  intro v h
+  obtain ⟨x, found, res⟩ := Option.bind_eq_some_iff.mp h
+  exact Option.bind_eq_some_iff.mpr ⟨x, ab _ found, fg _ _ res⟩
+
+private theorem forIn_extends {α β : Type} (l : List α) (init : β)
+    {f g : α → β → Option (ForInStep β)} (fg : ∀ a b, Extends (f a b) (g a b)) :
+    Extends (forIn l init f) (forIn l init g) := by
+  induction l generalizing init with
+  | nil => exact Extends.refl _
+  | cons a l ih =>
+    simp only [List.forIn_cons]
+    refine Extends.bind (fg a init) fun r => ?_
+    cases r with
+    | done b => exact Extends.refl _
+    | yield b => exact ih b
+
+/-! ## MidIR call depth -/
+
+/-- Only a call or pullback consults the resolver, and it returns the resolved value. -/
+private theorem denote_extends {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
+    {r s : Evaluation.Resolver} (h : ∀ t a, Extends (r t a) (s t a)) :
+    Extends (Evaluation.denote env op args r) (Evaluation.denote env op args s) := by
+  intro v hv
+  cases op with
+  | call t => exact h _ _ _ hv
+  | pullback _ t => exact h _ _ _ hv
+  | _ => exact hv
+
+private theorem go_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Block p))
+    {r s : Evaluation.Resolver} (h : ∀ t a, Extends (r t a) (s t a)) (fuel pc : Nat)
+    (frame : Std.HashMap Ref Value) (args : List Value) :
+    Extends (Evaluation.runGraph.go (bs.map (Evaluation.observeBlock r env)) fuel pc frame args)
+      (Evaluation.runGraph.go (bs.map (Evaluation.observeBlock s env)) fuel pc frame args) := by
+  induction fuel generalizing pc frame args with
+  | zero => intro v h; simp [Evaluation.runGraph.go] at h
+  | succ fuel ih =>
+    rw [Evaluation.runGraph.go, Evaluation.runGraph.go]
+    simp only [Array.getElem?_map]
+    cases bs[pc]? with
+    | none => exact Extends.none _
+    | some b =>
+      simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some]
+      simp only [Evaluation.observeBlock, Evaluation.observeOp, Array.toList_map, List.zipIdx_map,
+        List.forIn_map, Prod.map]
+      refine Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun _ => ?_
+      refine Extends.bind (forIn_extends _ _ fun x _ => ?_) fun values => ?_
+      · obtain ⟨op, _⟩ := x
+        exact Extends.bind (Extends.refl _) fun vals =>
+          Extends.bind (denote_extends env op.code vals h) fun _ => Extends.refl _
+      · have jp : ∀ edge : Edge, Extends
+            ((List.mapM (fun x => values[x]?) edge.args).bind fun a =>
+              Evaluation.runGraph.go (bs.map (Evaluation.observeBlock r env)) fuel edge.dest values a)
+            ((List.mapM (fun x => values[x]?) edge.args).bind fun a =>
+              Evaluation.runGraph.go (bs.map (Evaluation.observeBlock s env)) fuel edge.dest values a) :=
+          fun edge => Extends.bind (Extends.refl _) fun _ => ih _ _ _
+        cases b.term with
+        | ret _ _ => exact Extends.refl _
+        | jump edge => exact jp edge
+        | branch choice yes no =>
+          refine Extends.bind (Extends.refl _) fun x => ?_
+          cases x <;> first | exact jp _ | exact Extends.none _
+        | invoke _ _ _ | fail _ => exact Extends.none _
+
+/-- A function body keeps each result when its calls may resolve more. -/
+theorem runWith_extends {p : Phase} (env : Environment) (f : MidIR.Function p)
+    {r s : MidIR.Resolver} (h : ∀ t a, Extends (r t a) (s t a)) (args : List Value) :
+    Extends (MidIR.runWith env f r args) (MidIR.runWith env f s args) := by
+  rw [← MidIR.checked_runWith, ← MidIR.checked_runWith]
+  simp only [Evaluation.runWith, Evaluation.runGraph, Array.size_map]
+  exact go_extends env f.blocks h _ _ _ _
+
+/-- A successful invocation keeps its value at every larger call depth. -/
+theorem invoke_extends {p : Phase} (m : MidIR.Module p) (depth : Nat) (target : CallTarget)
+    (args : List Value) : Extends (MidIR.invoke m depth target args) (MidIR.invoke m (depth + 1) target args) := by
+  induction depth generalizing target args with
+  | zero => exact Extends.none _
+  | succ depth ih =>
+    simp only [MidIR.invoke]
+    refine Extends.bind (Extends.refl _) fun f => Extends.bind (Extends.refl _) fun _ => ?_
+    exact runWith_extends m.env f (fun t a => ih t a) args
+
+/-! ## Observers, refinement and the generic validator -/
+
+/-- The semantics of one artifact kind, run under a budget. -/
+structure Observer (α O : Type) where
+  run : α → Nat → Option O
+  mono : ∀ a n, Extends (run a n) (run a (n + 1))
+
+/-- `a` has observation `o`: from some budget on, every run returns `o`. -/
+def Observer.Behaves {α O : Type} (s : Observer α O) (a : α) (o : O) : Prop :=
+  ∃ bound, ∀ n, bound ≤ n → s.run a n = some o
+
+theorem Observer.persists {α O : Type} (s : Observer α O) {a : α} {n : Nat} {o : O}
+    (h : s.run a n = some o) : s.Behaves a o := by
+  refine ⟨n, fun k le => ?_⟩
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le le
+  clear le
+  induction d with
+  | zero => exact h
+  | succ d ih => exact s.mono a (n + d) o ih
+
+/-- An artifact has at most one observation. -/
+theorem Observer.unique {α O : Type} (s : Observer α O) {a : α} {o o' : O}
+    (h : s.Behaves a o) (h' : s.Behaves a o') : o = o' := by
+  obtain ⟨b, hb⟩ := h
+  obtain ⟨b', hb'⟩ := h'
+  have x := hb (b + b') (Nat.le_add_right _ _)
+  rw [hb' (b + b') (Nat.le_add_left _ _)] at x
+  exact (Option.some.inj x).symm
+
+/-- `after` refines `before`: it has an observation, and each of its
+observations is one of `before`. -/
+def Refines {α β O : Type} (B : α → O → Prop) (A : β → O → Prop) (before : α) (after : β) : Prop :=
+  (∃ o, A after o) ∧ ∀ o, A after o → B before o
+
+theorem Refines.trans {α β γ O : Type} {B : α → O → Prop} {M : β → O → Prop} {A : γ → O → Prop}
+    {x : α} {y : β} {z : γ} (xy : Refines B M x y) (yz : Refines M A y z) : Refines B A x z :=
+  ⟨yz.1, fun o h => xy.2 o (yz.2 o h)⟩
+
+/-- Untrusted data: a budget for each artifact and the claimed observation.
+Neither the compiler nor any other producer is trusted for it. -/
+structure Witness (O : Type) where
+  before : Nat
+  after : Nat
+  observation : O
+  deriving Repr, DecidableEq
+
+/-- Run both artifacts under the witnessed budgets and compare each result
+with the claimed observation. -/
+def validate {α β O : Type} [DecidableEq O] (S : Observer α O) (T : Observer β O)
+    (before : α) (after : β) (w : Witness O) : Bool :=
+  decide (S.run before w.before = some w.observation) && decide (T.run after w.after = some w.observation)
+
+theorem validate_iff {α β O : Type} [DecidableEq O] (S : Observer α O) (T : Observer β O)
+    (before : α) (after : β) (w : Witness O) :
+    validate S T before after w = true ↔
+      S.run before w.before = some w.observation ∧ T.run after w.after = some w.observation := by
+  simp [validate]
+
+/-- Soundness for every witness: acceptance implies that `after` refines
+`before`, and both artifacts have exactly the claimed observation. -/
+theorem validate_sound {α β O : Type} [DecidableEq O] (S : Observer α O) (T : Observer β O)
+    (before : α) (after : β) (w : Witness O) (h : validate S T before after w = true) :
+    Refines S.Behaves T.Behaves before after ∧
+      S.Behaves before w.observation ∧ T.Behaves after w.observation := by
+  obtain ⟨hs, ht⟩ := (validate_iff S T before after w).mp h
+  have bs := S.persists hs
+  have bt := T.persists ht
+  exact ⟨⟨⟨_, bt⟩, fun o ho => T.unique bt ho ▸ bs⟩, bs, bt⟩
+
+/-- A witness that claims any other observation is rejected, whatever its budgets. -/
+theorem validate_rejects {α β O : Type} [DecidableEq O] (S : Observer α O) (T : Observer β O)
+    (before : α) (after : β) (w w' : Witness O) (h : validate S T before after w = true)
+    (other : w'.observation ≠ w.observation) : validate S T before after w' = false := by
+  cases h' : validate S T before after w' with
+  | false => rfl
+  | true =>
+    exact absurd (T.unique (validate_sound S T before after w' h').2.2
+      (validate_sound S T before after w h).2.2) other
+
+/-- Read the observation through a partial map, such as the projection of an
+Int to a process status. -/
+def Observer.map {α O P : Type} (s : Observer α O) (f : O → Option P) : Observer α P where
+  run a n := (s.run a n).bind f
+  mono a n := Extends.bind (s.mono a n) fun _ => Extends.refl _
+
+theorem Observer.map_behaves {α O P : Type} (s : Observer α O) (f : O → Option P) {a : α} {o : O} {q : P}
+    (h : s.Behaves a o) (fo : f o = some q) : (s.map f).Behaves a q := by
+  obtain ⟨b, hb⟩ := h
+  exact ⟨b, fun n le => by simp [Observer.map, hb n le, fo]⟩
+
+theorem Observer.behaves_of_map {α O P : Type} (s : Observer α O) (f : O → Option P) {a : α} {q : P}
+    (h : (s.map f).Behaves a q) : ∃ o, s.Behaves a o ∧ f o = some q := by
+  obtain ⟨b, hb⟩ := h
+  have hq := hb b (Nat.le_refl _)
+  simp only [Observer.map] at hq
+  obtain ⟨o, ho, fo⟩ := Option.bind_eq_some_iff.mp hq
+  exact ⟨o, s.persists ho, fo⟩
+
+/-- Refinement survives reading both sides through the same map. -/
+theorem Refines.map {α β O P : Type} {S : Observer α O} {T : Observer β O} (f : O → Option P)
+    {before : α} {after : β} (r : Refines S.Behaves T.Behaves before after)
+    (some : ∃ q, (T.map f).Behaves after q) :
+    Refines (S.map f).Behaves (T.map f).Behaves before after := by
+  refine ⟨some, fun q hq => ?_⟩
+  obtain ⟨o, ho, fo⟩ := T.behaves_of_map f hq
+  exact S.map_behaves f (r.2 o ho) fo
+
+/-! ## Core and MidIR closed entries -/
+
+/-- The Core entry with fuel as its budget. -/
+def core : Observer Core.Module Value where
+  run := LLVM.FiniteCost.coreEntry
+  mono m n v h := by
+    simp only [LLVM.FiniteCost.coreEntry, bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨id, main, f, found, args, bound, result⟩ := h
+    exact ⟨id, main, f, found, args, bound, FiniteEntryEvaluation.eval_succ result⟩
+
+/-- The linked MidIR entry with call depth as its budget. -/
+def mid (p : Phase) : Observer (MidIR.Module p) Value where
+  run := PackageLink.entry
+  mono m n := by
+    simp only [PackageLink.entry]
+    exact Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun f =>
+      invoke_extends m n f.target []
+
+/-- The process status of a returned Int: its residue modulo 256. -/
+def status : Value → Option UInt32
+  | .integer n => some (LLVM.ExitMain.statusOf n).toUInt32
+  | _ => none
+
+/-- An observer that ignores its budget, for an artifact evaluated in full. -/
+def total {α O : Type} (run : α → Option O) : Observer α O where
+  run a _ := run a
+  mono _ _ := Extends.refl _
+
+theorem total_behaves {α O : Type} (run : α → Option O) (a : α) (o : O) :
+    (total run).Behaves a o ↔ run a = some o :=
+  ⟨fun ⟨b, h⟩ => h b (Nat.le_refl _), fun h => ⟨0, fun _ _ => h⟩⟩
+
+/-- Bytes observed through a parser: the observation of the parsed module. -/
+def parsed {C O : Type} (parse : List UInt8 → Option C) (s : Observer C O) : Observer (List UInt8) O where
+  run bytes n := (parse bytes).bind (s.run · n)
+  mono _ n := Extends.bind (Extends.refl _) fun c => s.mono c n
+
+end VastitasOracle.StageValidation

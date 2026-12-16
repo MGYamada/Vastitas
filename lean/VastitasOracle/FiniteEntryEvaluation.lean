@@ -47,6 +47,11 @@ private theorem one_step (m : Module) (k : Nat) :
       | split
       | intro x
 
+/-- One more unit of fuel keeps a successful evaluation unchanged. -/
+theorem eval_succ {m : Module} {k : Nat} {rho : Values} {t : Term} {value : Value}
+    (observed : eval m k rho t = some value) : eval m (k + 1) rho t = some value :=
+  one_step m k rho t _ observed
+
 theorem stable {m : Module} {k : Nat} {rho : Values} {t : Term} {value : Value}
     (observed : eval m k rho t = some value) :
     IndexedEvaluation.Evaluates m rho t value := by

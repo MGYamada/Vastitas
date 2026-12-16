@@ -1866,11 +1866,26 @@ Ownership authority.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.composition)"
 example = "Two individually accepted functions with incompatible caller and callee ownership conventions do not produce an accepted module."
-example_not_executed = "The module composition theorem and its artifact-bound checks are pending."
+example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.Composition.Regression` runs the ABI form of this example: a callee over Nat and a caller that passes an Int each pass their function check, and the link check rejects the module. Ownership conventions of calls are part of the planned theorem."
 
 [property."compiler-ir.composition".claim.theorem]
 status = "planned"
 issue = 752
+
+[property."compiler-ir.composition".claim.calls]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.Composition.compose",
+  "VastitasOracle.Composition.call_refines",
+  "VastitasOracle.Composition.entry_refines",
+  "VastitasOracle.Composition.refines",
+  "VastitasOracle.Composition.execute_validated",
+  "VastitasOracle.Composition.linked_validated",
+]
+premises = [
+  "The meaning of a MidIR module is its linked invocation, in which a call checks the whole call target of the callee: its family, symbol, specialization, parameter types and result type.",
+]
+note = "A function validator compares one function of each module and is sound for every witness relative to callee contracts: when each answer of the after callees is an answer of the before callees, each answer of the after function is an answer of the before function. Such a proof says nothing about the module by itself. The link check requires the same environment, entry and number of functions, and at each index the same call target. After the link check and every function validator pass, induction on call depth gives each answer of the after module at every target, depth and argument list as an answer of the before module. Opt-to-Exec is the first instance: each execution function is the phase translation of the optimization function at its index, and every module passes with its phase translation, including the linked modules of every accepted protocol-10 request. The oracle regression `VastitasOracle.Composition.Regression` builds a module of four functions with nested calls. Another entry, swapped callees of one ABI and a callee with another parameter type each pass every function check but fail the link, and the assembled module returns another value or none."
 
 [property."compiler-ir.composition".claim.published-definitions]
 status = "proved-oracle"

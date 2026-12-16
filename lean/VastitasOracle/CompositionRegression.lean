@@ -1,0 +1,92 @@
+import VastitasOracle.Composition
+import VastitasKernel.MidIR.Lower
+import VastitasKernel.IndexedTypeAudit
+import VastitasKernel.RegressionSupport
+
+set_option autoImplicit false
+
+namespace VastitasOracle.Composition.Regression
+open VastitasKernel VastitasKernel.Indexed VastitasKernel.Indexed.Core
+open VastitasKernel.Indexed.Core.Semantics
+
+private def owner (n : String) : DeclId := ⟨⟨⟨"/compose", "compose", "1"⟩, []⟩, n⟩
+private def int : Result := ⟨.pure .int, none⟩
+private def nat : Result := ⟨.pure .nat, none⟩
+
+/-- `inc(x) = x + 1` over Int, or over Nat when `natural` holds. -/
+private def inc (natural : Bool) : Core.Function :=
+  let r := if natural then nat else int
+  { id := 0, definition := owner "inc", parameters := [⟨1, r⟩],
+    returnType := .pure (if natural then .nat else .int),
+    body := .binary .add (.variable 1 r) (if natural then .natural 1 else .integer 1) r }
+
+/-- `dbl(x) = x * 2` over Int. -/
+private def dbl : Core.Function :=
+  { id := 1, definition := owner "dbl", parameters := [⟨1, int⟩], returnType := .pure .int,
+    body := .binary .mul (.variable 1 int) (.integer 2) int }
+
+/-- `seven() = 7`. -/
+private def seven : Core.Function :=
+  { id := 2, definition := owner "seven", parameters := [], returnType := .pure .int, body := .integer 7 }
+
+/-- `main() = inc(dbl(5))`. -/
+private def mainFn : Core.Function :=
+  { id := 3, definition := owner "main", parameters := [], returnType := .pure .int,
+    body := .call 0 [.call 1 [.integer 5] [] int] [] int }
+
+/-- The optimization module of `inc`, `dbl`, `seven` and `main`. -/
+private def program : Option (MidIR.Module .optimization) := do
+  let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [inc false, dbl, seven, mainFn], some 3⟩ true | none
+  let [f0, f1, f2, f3] := checked.module.functions | none
+  let g0 ← MidIR.lowerFunction [] ⟨0, []⟩ f0
+  let g1 ← MidIR.lowerFunction [] ⟨1, []⟩ f1
+  let g2 ← MidIR.lowerFunction [] ⟨2, []⟩ f2
+  let g3 ← MidIR.lowerFunction [] ⟨3, []⟩ f3 #[g0.target, g1.target, g2.target]
+  return ⟨.null, [], #[g0, g1, g2, g3], some 3, []⟩
+
+/-- `inc` over Nat, checked and lowered on its own. -/
+private def natInc : Option (MidIR.Function .optimization) := do
+  let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [inc true], none⟩ false | none
+  let [f] := checked.module.functions | none
+  MidIR.lowerFunction [] ⟨0, []⟩ f
+
+#eval VastitasKernel.RegressionSupport.check "composition regression"
+    ("a module and its phase translation compose; another entry, swapped callees and a callee " ++
+      "with another ABI pass each function check but fail the link") (Id.run do
+  let some x := program | return false
+  let some y := x.execute | return false
+  let units := [(), (), (), ()]
+  let local' (f : MidIR.Function .optimization) (g : MidIR.Function .execution) := optToExec.check [] f [] g ()
+  unless validate optToExec x y units do return false
+  -- Every call composes, not only the entry: main returns inc(dbl(5)) = 11 and inc(41) = 42.
+  let some g0 := y.functions[0]? | return false
+  let some f0 := x.functions[0]? | return false
+  unless (StageValidation.mid .execution).run y 4 == some (.integer 11) do return false
+  unless VastitasOracle.MidIR.invoke y 4 g0.target [.integer 41] == some (.integer 42) &&
+      VastitasOracle.MidIR.invoke x 4 f0.target [.integer 41] == some (.integer 42) do
+    return false
+  -- Another entry: each function passes, the link fails, and the entry returns 7.
+  let other := { y with entry := some 2 }
+  if linked x other || validate optToExec x other units then return false
+  unless (StageValidation.mid .execution).run other 4 == some (.integer 7) do return false
+  -- Swapped callees of one ABI: each moved function is the translation of its source, but the
+  -- identities at its index differ, the link fails and the call to `inc` fails.
+  let some g1 := y.functions[1]? | return false
+  let some f1 := x.functions[1]? | return false
+  let swapped := { y with functions := (y.functions.set! 0 g1).set! 1 g0 }
+  unless local' f0 g0 && local' f1 g1 do return false
+  if linked x swapped || validate optToExec x swapped units then return false
+  unless (StageValidation.mid .execution).run swapped 4 == none do return false
+  -- A callee with another ABI: `inc` over Nat passes against its own source, the caller passes
+  -- against its own, the link fails and the caller's Int call reaches no callee.
+  let some n := natInc | return false
+  let some ne := n.execute [] | return false
+  unless local' n ne && n.target != f0.target do return false
+  let changed := { y with functions := y.functions.set! 0 ne }
+  let some g3 := y.functions[3]? | return false
+  let some f3 := x.functions[3]? | return false
+  unless local' f3 g3 do return false
+  if linked x changed || validate optToExec x changed units then return false
+  return (StageValidation.mid .execution).run changed 4 == none)
+
+end VastitasOracle.Composition.Regression

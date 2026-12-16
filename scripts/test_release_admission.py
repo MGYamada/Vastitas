@@ -26,7 +26,7 @@ class AdmissionTests(unittest.TestCase):
         (self.root / 'docs/language').mkdir(parents=True)
         (self.root / 'docs/language/types.md').write_text('# Types\n\n## Public type names\n')
         self.claims = {}
-        self.data = dict(schema=1, release='0.1.0', wire=10, baseline='a' * 40,
+        self.data = dict(schema=1, release='0.1.0', wire=10, baseline='a' * 40, deferral=dict(admission.DEFERRAL),
             issue=[dict(number=n, title='Work', state='open', depends=[], remaining='Evidence pending.')
                    for n in sorted(admission.ISSUES)], row=[])
         for name in admission.ROWS:
@@ -34,7 +34,7 @@ class AdmissionTests(unittest.TestCase):
             for dimension in admission.DIMENSIONS:
                 excluded = (name == 'type-names') != (dimension == 'vocabulary')
                 required = list(admission.obligations(name, dimension))
-                self.claims.update({ref: (None, None, SimpleNamespace(status='planned')) for ref in required})
+                self.claims.update({ref: (None, None, SimpleNamespace(status='planned', issue=None)) for ref in required})
                 cells[dimension] = dict(state='not-claimed' if excluded else 'planned', claims=required,
                                         note='Evidence pending.', document='')
             self.data['row'].append(dict(id=name, title='Required feature',
@@ -299,6 +299,77 @@ class AdmissionTests(unittest.TestCase):
         for row in data['row']:
             for dimension, cell in row['dimension'].items():
                 self.assertEqual(set(admission.obligations(row['id'], dimension)), set(cell['claims']))
+
+    def defer_cell(self, owner):
+        cell = self.data['row'][0]['dimension']['source']
+        cell.update(state='deferred', note=f'Deferred under [#{owner}](https://github.com/MGYamada/Vastitas/issues/{owner}).')
+        return cell
+
+    def test_deferred_cell_must_link_a_deferred_issue(self):
+        issue = self.data['issue'][0]
+        cell = self.defer_cell(issue['number'])
+        self.assertTrue(any('link a deferred issue' in e for e in self.errors()))
+        issue['state'] = 'deferred'
+        self.assertEqual(self.errors(), [])
+        cell['note'] = f'Deferred under #{issue["number"]}.'
+        self.assertTrue(any('link a deferred issue' in e for e in self.errors()))
+
+    def test_deferral_cannot_hide_an_obligation_of_an_open_issue(self):
+        first, second = self.data['issue'][:2]
+        first['state'] = 'deferred'
+        cell = self.defer_cell(first['number'])
+        self.claims[cell['claims'][0]][2].issue = second['number']
+        self.assertTrue(any('which is not deferred' in e for e in self.errors()))
+        second['state'] = 'deferred'
+        self.assertEqual(self.errors(), [])
+
+    def test_deferral_keeps_every_mandatory_obligation(self):
+        self.data['issue'][0]['state'] = 'deferred'
+        cell = self.defer_cell(self.data['issue'][0]['number'])
+        cell['claims'] = cell['claims'][1:]
+        self.assertTrue(any('missing mandatory' in e for e in self.errors()))
+
+    def test_deferral_cannot_remove_a_naming_exclusion_or_an_executable_layer(self):
+        self.data['issue'][0]['state'] = 'deferred'
+        link = self.defer_cell(self.data['issue'][0]['number'])['note']
+        self.data['row'][-1]['dimension']['native'].update(state='deferred', note=link)
+        self.assertTrue(any('no executable claim' in e for e in self.errors()))
+
+    def test_complete_issue_cannot_depend_on_a_deferred_issue(self):
+        a, b = self.data['issue'][:2]
+        a.update(state='complete', depends=[b['number']])
+        b['state'] = 'deferred'
+        self.assertTrue(any('is not complete' in e for e in self.errors()))
+
+    def test_deferral_must_name_the_next_release_and_tracker(self):
+        for deferral in (None, {}, dict(release='0.1.0', tracker=1095), dict(release='0.2.0', tracker=1),
+                         dict(release='0.2.0', tracker=1095, extra=True), 'later'):
+            data = copy.deepcopy(self.data)
+            if deferral is None:
+                data.pop('deferral')
+            else:
+                data['deferral'] = deferral
+            with self.subTest(deferral=deferral):
+                self.assertTrue(self.errors(data))
+
+    def test_only_explicit_deferrals_pass_the_release_gate(self):
+        for issue in self.data['issue']:
+            issue['state'] = 'deferred'
+        owner = self.data['issue'][0]['number']
+        note = f'Deferred under [#{owner}](https://github.com/MGYamada/Vastitas/issues/{owner}).'
+        for row in self.data['row']:
+            for cell in row['dimension'].values():
+                if cell['state'] == 'planned':
+                    cell.update(state='deferred', note=note)
+        self.assertEqual(self.errors(), [])
+        report = admission.rollup(self.data)
+        self.assertTrue(report['complete'])
+        self.assertEqual(report['missing'], [])
+        self.assertIn('issue:417', report['deferred']['entries'])
+        self.assertIn('functions.llvm', report['deferred']['entries'])
+        self.assertEqual(report['deferred']['release'], '0.2.0')
+        self.data['row'][0]['dimension']['llvm']['state'] = 'partial'
+        self.assertEqual(admission.rollup(self.data)['missing'], ['functions.llvm'])
 
     def test_wrong_epoch_and_boolean_schema_are_rejected(self):
         for field, value in (('wire', 9), ('wire', 11), ('schema', True), ('baseline', 'short')):

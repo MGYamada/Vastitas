@@ -3,6 +3,8 @@
 
 The index refers to check_spec's claims rather than inventing another proof
 status. --require-complete is a release reporting gate, not a proof verifier.
+It accepts an outstanding entry only when the entry is explicitly deferred to
+the next release; a deferral keeps every obligation and claim of the entry.
 """
 import argparse
 import json
@@ -25,7 +27,10 @@ ROWS = ('functions', 'category', 'tensor', 'numerical', 'scalar-indexed',
         'resources', 'edition-verification', 'type-names')
 DIMENSIONS = ('source', 'core', 'midir', 'llvm', 'official', 'fast', 'native',
               'performance', 'vocabulary')
-STATES = {'planned', 'partial', 'complete', 'not-claimed'}
+STATES = {'planned', 'partial', 'complete', 'not-claimed', 'deferred'}
+# The user moved the remaining v0.1.0 entries to the next release (#1095).
+DEFERRAL = {'release': '0.2.0', 'tracker': 1095}
+ISSUE_LINK = re.compile(r'https://github\.com/MGYamada/Vastitas/issues/([0-9]+)\)')
 
 # Reviewed obligations, independent of the editable progress ledger. A claim's
 # status alone says nothing about which release requirement it discharges.
@@ -245,8 +250,10 @@ def covered_kinds(root):
 
 
 def validate(data, claims, root, errors):
-    if not fields(data, ('schema', 'release', 'wire', 'baseline', 'issue', 'row'), 'index', errors):
+    if not fields(data, ('schema', 'release', 'wire', 'baseline', 'deferral', 'issue', 'row'), 'index', errors):
         return
+    if data['deferral'] != DEFERRAL:
+        errors.append(f'index: deferral must name release {DEFERRAL["release"]} and tracker #{DEFERRAL["tracker"]}')
     if type(data['schema']) is not int or data['schema'] != 1 or data['release'] != '0.1.0':
         errors.append('index: unsupported schema or release')
     if type(data['wire']) is not int or data['wire'] != 10:
@@ -267,8 +274,8 @@ def validate(data, claims, root, errors):
         numbers.append(number)
         if not text(issue['title']) or not text(issue['remaining']):
             errors.append(f'#{number}: title and remaining scope are required')
-        if issue['state'] not in ('open', 'complete'):
-            errors.append(f'#{number}: state must be open or complete')
+        if issue['state'] not in ('open', 'complete', 'deferred'):
+            errors.append(f'#{number}: state must be open, complete or deferred')
         depends = issue['depends']
         if (not isinstance(depends, list) or any(type(n) is not int or n not in ISSUES or n == number for n in depends)
                 or len(depends) != len(set(depends))):
@@ -288,7 +295,7 @@ def validate(data, claims, root, errors):
         for dep in dependencies:
             if type(dep) is int and dep in by_number:
                 if item.get('state') == 'complete' and by_number[dep].get('state') != 'complete':
-                    errors.append(f'#{number}: complete while prerequisite #{dep} is open')
+                    errors.append(f'#{number}: complete while prerequisite #{dep} is not complete')
                 visit(dep, stack | {number})
     if len(numbers) == len(ISSUES) and set(numbers) == ISSUES:
         for number in sorted(ISSUES):
@@ -358,6 +365,17 @@ def validate(data, claims, root, errors):
                 errors.append(f'{where}: required release evidence cannot be excluded')
             if names_only and dimension != 'vocabulary' and status != 'not-claimed':
                 errors.append(f'{where}: the naming gate makes no executable claim')
+            if status == 'deferred':
+                # A deferral names its owners and never hides an outstanding
+                # obligation of an issue that stays in this release.
+                named = {int(n) for n in ISSUE_LINK.findall(cell['note'])}
+                if not any(by_number.get(n, {}).get('state') == 'deferred' for n in named):
+                    errors.append(f'{where}: a deferred dimension must link a deferred issue of this index')
+                for ref in required:
+                    if ref in claims and claims[ref][2].status != required_status(dimension, ref):
+                        owner = claims[ref][2].issue
+                        if owner in ISSUES and by_number.get(owner, {}).get('state') != 'deferred':
+                            errors.append(f'{where}: {ref} is owned by #{owner}, which is not deferred')
             if status == 'complete':
                 if dimension == 'vocabulary':
                     if name != 'type-names' or doc != NAMING_DOCUMENT:
@@ -384,10 +402,15 @@ def validate(data, claims, root, errors):
 
 
 def rollup(data):
-    missing = [f'issue:{i["number"]}' for i in data['issue'] if i['state'] != 'complete']
+    missing = [f'issue:{i["number"]}' for i in data['issue'] if i['state'] not in ('complete', 'deferred')]
     missing += [f'{r["id"]}.{d}' for r in data['row'] for d, c in r['dimension'].items()
-                if c['state'] not in ('complete', 'not-claimed')]
+                if c['state'] not in ('complete', 'not-claimed', 'deferred')]
+    deferred = [f'issue:{i["number"]}' for i in data['issue'] if i['state'] == 'deferred']
+    deferred += [f'{r["id"]}.{d}' for r in data['row'] for d, c in r['dimension'].items()
+                 if c['state'] == 'deferred']
     return {'release': data['release'], 'complete': not missing, 'missing': missing,
+            'deferred': {'release': data['deferral']['release'], 'tracker': data['deferral']['tracker'],
+                         'entries': deferred},
             'authority': 'evidence index only; not a compiler or proof acceptance result'}
 
 
@@ -396,6 +419,7 @@ def issue_link(number):
 
 
 def render(data, claims):
+    report = rollup(data)
     lines = ['# v0.1.0 finite admission and conformance', '',
              '<!-- Generated by scripts/check_release_admission.py from docs/release/v0.1.0.toml. -->', '',
              'This index tracks the finite release requirements of ' + issue_link(417) +
@@ -410,13 +434,19 @@ def render(data, claims):
              'costs and normative vocabulary. The naming row has no executable claim.', '',
              '## Release rollup', '',
              '`python3 scripts/check_release_admission.py --require-complete` fails until',
-             'every required dimension and issue has its completion evidence. The command',
-             'checks the index and its specification references; it does not run a verifier.', '',
-             f'The index has {len(rollup(data)["missing"])} outstanding issue or dimension entries.', '',
+             'every required dimension and issue has its completion evidence or is deferred',
+             f'to v{data["deferral"]["release"]}. The command checks the index and its specification',
+             'references; it does not run a verifier.', '',
+             f'The remaining entries moved to v{data["deferral"]["release"]} ({issue_link(data["deferral"]["tracker"])}).',
+             'A deferred entry is not delivered by this release. It keeps every mandatory',
+             'obligation and claim, and its outstanding evidence belongs to a deferred issue.', '',
+             f'The index has {len(report["missing"])} outstanding and {len(report["deferred"]["entries"])} '
+             'deferred issue or dimension entries.', '',
              '| Issue | Work | State | Prerequisites | Remaining completion evidence |',
              '| --- | --- | --- | --- | --- |']
     for item in data['issue']:
-        lines.append(f'| {issue_link(item["number"])} | {item["title"]} | {item["state"]} | '
+        state = f'deferred to v{data["deferral"]["release"]}' if item['state'] == 'deferred' else item['state']
+        lines.append(f'| {issue_link(item["number"])} | {item["title"]} | {state} | '
                      f'{", ".join(issue_link(n) for n in item["depends"]) or "—"} | {item["remaining"]} |')
     for row in data['row']:
         lines += ['', f'## {row["title"]}', '', row['requirement'], '',
@@ -432,7 +462,8 @@ def render(data, claims):
             if cell['document']:
                 links.append(f'[Naming contract]({cell["document"].removeprefix("docs/")})')
             detail = cell['note'] + (' ' + '; '.join(links) + '.' if links else '')
-            lines.append(f'| {dimension} | {cell["state"]} | {detail} |')
+            state = f'deferred to v{data["deferral"]["release"]}' if cell['state'] == 'deferred' else cell['state']
+            lines.append(f'| {dimension} | {state} | {detail} |')
     return '\n'.join(lines) + '\n'
 
 
@@ -464,7 +495,8 @@ def main(argv=None):
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f'Release admission: 23 issues, 8 rows; {len(report["missing"])} outstanding entries')
+        print(f'Release admission: 23 issues, 8 rows; {len(report["missing"])} outstanding entries, '
+              f'{len(report["deferred"]["entries"])} deferred to {report["deferred"]["release"]}')
     if args.require_complete and not report['complete']:
         print('Release evidence incomplete: ' + ', '.join(report['missing']), file=sys.stderr)
         return 1

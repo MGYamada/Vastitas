@@ -308,8 +308,7 @@ class RecordTests(unittest.TestCase):
         for (host, workload), record in committed.items():
             with self.subTest(host=host, workload=workload):
                 records.validate(copy.deepcopy(record), self.budgets)
-        # A timed workload is retained from every declared host, never from one alone.
-        workloads = {workload for _, workload in committed}
+        workloads = set(harness.WORKLOADS) | set(harness.PROGRAMS) | set(harness.EDITIONS)
         self.assertEqual(set(committed), {(host, w) for host in self.budgets["hosts"] for w in workloads})
 
 
@@ -329,6 +328,19 @@ class ReleaseIndexTests(unittest.TestCase):
                    if row["dimension"]["performance"]["state"] != "not-claimed"}
         self.assertEqual(set(self.verdicts), claimed)
         self.assertEqual(records.release_cells(self.index, self.verdicts), [])
+
+    def test_gemm_records_cannot_replace_missing_contraction_trees(self):
+        data = records.committed()
+        budgets = verdict.load()
+        for missing in [{("macos-arm64", "tree-f64-rr")},
+                        {key for key in data if key[1].startswith("tree-")}]:
+            with self.subTest(missing=missing):
+                partial = {key: value for key, value in data.items() if key not in missing}
+                judged = records.row_verdicts(partial, budgets)
+                self.assertEqual(judged["tensor"], "unmeasured")
+                self.assertEqual(judged["numerical"], "pass")
+                self.assertEqual(records.release_cells(self.index, judged),
+                                 ["tensor: no committed record on every declared host"])
 
     def test_a_row_that_does_not_pass_on_both_hosts_leaves_its_cell_open(self):
         index = copy.deepcopy(self.index)

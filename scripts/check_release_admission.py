@@ -367,15 +367,20 @@ def validate(data, claims, root, errors):
                 errors.append(f'{where}: the naming gate makes no executable claim')
             if status == 'deferred':
                 # A deferral names its owners and never hides an outstanding
-                # obligation of an issue that stays in this release.
+                # obligation: each one belongs to a deferred issue of this
+                # index, and the note links that issue.
                 named = {int(n) for n in ISSUE_LINK.findall(cell['note'])}
                 if not any(by_number.get(n, {}).get('state') == 'deferred' for n in named):
                     errors.append(f'{where}: a deferred dimension must link a deferred issue of this index')
                 for ref in required:
                     if ref in claims and claims[ref][2].status != required_status(dimension, ref):
                         owner = claims[ref][2].issue
-                        if owner in ISSUES and by_number.get(owner, {}).get('state') != 'deferred':
-                            errors.append(f'{where}: {ref} is owned by #{owner}, which is not deferred')
+                        if owner is None:
+                            errors.append(f'{where}: {ref} names no owning issue, so its deferral is untraced')
+                        elif by_number.get(owner, {}).get('state') != 'deferred':
+                            errors.append(f'{where}: {ref} is owned by #{owner}, which is not deferred in this index')
+                        elif owner not in named:
+                            errors.append(f'{where}: the note must link #{owner}, which owns {ref}')
             if status == 'complete':
                 if dimension == 'vocabulary':
                     if name != 'type-names' or doc != NAMING_DOCUMENT:

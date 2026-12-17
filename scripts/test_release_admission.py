@@ -12,6 +12,10 @@ import check_release_admission as admission
 LEDGER = (admission.ROOT / admission.COVERAGE_LEDGER).read_text()
 
 
+def link(owner):
+    return f'Deferred under [#{owner}](https://github.com/MGYamada/Vastitas/issues/{owner}).'
+
+
 def ledger_with(publications):
     ledger = json.loads(LEDGER)
     ledger['publications'] = publications
@@ -302,7 +306,9 @@ class AdmissionTests(unittest.TestCase):
 
     def defer_cell(self, owner):
         cell = self.data['row'][0]['dimension']['source']
-        cell.update(state='deferred', note=f'Deferred under [#{owner}](https://github.com/MGYamada/Vastitas/issues/{owner}).')
+        cell.update(state='deferred', note=link(owner))
+        for ref in cell['claims']:
+            self.claims[ref][2].issue = owner
         return cell
 
     def test_deferred_cell_must_link_a_deferred_issue(self):
@@ -321,6 +327,22 @@ class AdmissionTests(unittest.TestCase):
         self.claims[cell['claims'][0]][2].issue = second['number']
         self.assertTrue(any('which is not deferred' in e for e in self.errors()))
         second['state'] = 'deferred'
+        self.assertTrue(any(f'must link #{second["number"]}' in e for e in self.errors()))
+        cell['note'] += ' ' + link(second['number'])
+        self.assertEqual(self.errors(), [])
+
+    def test_deferral_cannot_hide_an_unowned_or_outside_obligation(self):
+        self.data['issue'][0]['state'] = 'deferred'
+        cell = self.defer_cell(self.data['issue'][0]['number'])
+        self.assertEqual(self.errors(), [])
+        # An obligation without an owner, or owned by an issue outside this
+        # index, is not traced to the deferral.
+        for owner, message in ((None, 'names no owning issue'), (264, 'which is not deferred')):
+            self.claims[cell['claims'][0]][2].issue = owner
+            with self.subTest(owner=owner):
+                self.assertTrue(any(message in e for e in self.errors()))
+        # A met obligation needs no owner.
+        self.claims[cell['claims'][0]][2].status = admission.required_status('source', cell['claims'][0])
         self.assertEqual(self.errors(), [])
 
     def test_deferral_keeps_every_mandatory_obligation(self):
@@ -356,7 +378,9 @@ class AdmissionTests(unittest.TestCase):
         for issue in self.data['issue']:
             issue['state'] = 'deferred'
         owner = self.data['issue'][0]['number']
-        note = f'Deferred under [#{owner}](https://github.com/MGYamada/Vastitas/issues/{owner}).'
+        note = link(owner)
+        for _, _, claim in self.claims.values():
+            claim.issue = owner
         for row in self.data['row']:
             for cell in row['dimension'].values():
                 if cell['state'] == 'planned':

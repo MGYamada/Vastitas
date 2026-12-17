@@ -327,21 +327,26 @@ on 17 December 2026.
 
 - **v0.1.0** ships the scope that its
   [admission index](../v0.1.0-admission.md) records as complete. The
-  functions, category, tensor and type-name rows are complete in every
-  dimension. For the executable rows these are source, Core, MidIR, LLVM bytes,
-  Official proof, Fast coverage, native tests and performance. The numerical,
-  scalar-indexed, resource and edition-verification rows keep their complete
-  cells as evidence. In continuous integration six executable rows passed
-  the declared bulk performance budget against equivalent C. The
-  edition-verification row measures check and proof-replay time instead, and
-  passed its absolute budget of 120 seconds per phase. The
-  LLVM path runs as `build --llvm-preview`, and its Fast and Official
-  verification modes are opt-in. The default `build` emits Lean and uses the
-  Lean/C toolchain. The semantic aliases `Vector`, `Matrix` and `Tensor` are
-  frozen (#689, closed).
-  On 17 December 2026 the user moved the remaining entries to v0.2.0: 20
-  issues and eight dimension cells, which the index lists as deferred. The
-  label `0.1.0 TODO` carries only the release preparation.
+  functions, category and tensor rows are complete in every executable
+  dimension: source, Core, MidIR, LLVM bytes, Official proof, Fast coverage,
+  native tests and performance. The type-name row is a naming contract with
+  no executable claim. The numerical, scalar-indexed, resource and
+  edition-verification rows keep their complete cells as evidence. One CI run
+  timed a fixed set of workloads for each performance row at one commit, on
+  GitHub-hosted Linux x86-64 and macOS arm64 runners. Six rows passed the
+  bulk budget against equivalent C. The edition-verification row passed its
+  absolute budget of 120 seconds for each command, `check` and both modes, on
+  one boxed program.
+  Every pull request rechecks the committed records but does not time them
+  again. The LLVM path runs as `build --llvm-preview` in a compiler built with
+  the `llvm-native` feature, and its Fast and Official verification modes are
+  opt-in. The default `build` emits Lean and uses the Lean/C toolchain. The
+  semantic aliases `Vector`, `Matrix` and `Tensor` are frozen (#689, closed).
+  On 17 December 2026 the remaining entries moved to v0.2.0: 20 issues and
+  eight dimension cells, which the index lists as deferred. Their open work
+  includes the remaining evidence of the owner issues of the complete rows.
+  Verification by default is planned after v0.1.0 (#991). The label
+  `0.1.0 TODO` carries only the release preparation.
   [Release preparation, #1095](https://github.com/MGYamada/Vastitas/issues/1095) · [Compiler IR v1](../spec/compiler-ir.md)
 - **v0.2.0**, with the label `0.2.0 TODO`, requires a Lean-native production frontend and CLI, authenticated
   reuse of compiled objects, and the finite container, named algorithm and
@@ -366,8 +371,8 @@ on 17 December 2026.
     optimization and execution phases to the exact LLVM IR bytes: its
     specification (#749), MidIR (#750), the opcode registry (#751),
     translation validation (#752) and LLVM emission (#753);
-  - the default Fast mode with the nanoda checker and the Official mode with
-    the pinned Lean kernel (#282), the finite constitutional theorems (#763),
+  - the release gate of the Fast mode with the nanoda checker and the
+    Official mode with the pinned Lean kernel (#282), the finite constitutional theorems (#763),
     the conformance matrix (#755) and the compiler release gate (#417);
   - the Stage 7 follow-ups #879, #882 and #883, and the plan for Stages 8 to
     12 (#877) with its stage issues #874, #875, #845, #850, #676, #777, #667,
@@ -399,8 +404,13 @@ allocator and OpenBLAS cost attribution. From Stage 7 on, every Stage tracker
 states the runtime footprint, the cost contract, the comparison with C and
 the check time of its work, and
 [#877](https://github.com/MGYamada/Vastitas/issues/877) plans Stages 8 to 12
-toward the target. v0.1.0 claims only the bulk performance rows of its
-admission index. Tiny calls are measured but not accepted, and the stages of
+toward the target. v0.1.0 claims only the performance rows of its admission
+index: six bulk rows against C and one absolute verification-time row. The
+library workloads record tiny calls, which no budget accepts (#875). The C
+baseline of the boxed integer rows calls the same runtime functions, and both
+arms of a GEMM workload spend their time in the same OpenBLAS calls, so the
+rows do not show C-class integer arithmetic. The default `build` is not
+timed. The stage issues of
 #877 carry the label `0.2.0 TODO`.
 [Performance evidence and acceptance](../storage-ownership.md#performance-evidence-and-acceptance)
 states the conditions of that comparison. Preserve

@@ -7,7 +7,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 | Assumption | Claims that cite it |
 | --- | --- |
 | [Rust frontend parsing](#assumption.rust-frontend) | 82 |
-| [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 4 |
+| [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 19 |
 | [Promotion fixture reflection](#assumption.promotion-reflection) | 7 |
@@ -117,6 +117,7 @@ Cited by:
 
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`identity-run`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`kleisli-run`)
+- [`compiler-ir.composition`](compiler-ir.md#compiler-ir.composition) (`theorem`)
 - [`compiler-ir.check-build`](compiler-ir.md#compiler-ir.check-build) (`preview`)
 - [`compiler-ir.backend`](compiler-ir.md#compiler-ir.backend) (`build-record`)
 

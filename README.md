@@ -106,20 +106,33 @@ issue decisions and distinguishes planned work from the delivered compiler.
 ## Release scope
 
 v0.1.0 ships what its [admission index](https://github.com/MGYamada/Vastitas/blob/main/docs/v0.1.0-admission.md)
-records as complete. The functions, category, tensor and type-name rows are
-complete in every dimension, from source through Official proof and native
-tests to measured performance. The other four rows keep their complete cells.
-Their remaining entries, with the production MidIR path and default
-verification, are deferred to v0.2.0. The LLVM backend runs as
-`build --llvm-preview`, with opt-in Fast and Official verification modes. The
+records as complete. The functions, category and tensor rows are complete in
+every executable dimension, from source through Official proof and native
+tests to measured performance. The type-name row is a naming contract with no
+executable claim. The numerical, scalar-indexed, resource and
+edition-verification rows keep their complete cells. Their remaining cells
+and the open work of every row's issues, including the production MidIR path,
+are deferred to v0.2.0. The LLVM backend runs as `build --llvm-preview`, with
+opt-in Fast and Official verification modes. It needs a compiler built with
+the `llvm-native` feature and LLVM 23.1.4. The modes also need the built proof
+oracle of a source checkout. The crate installed above has neither. The
 default `build` emits Lean and uses the Lean/C toolchain.
-[Release gates](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/historical-roadmap.md#release-gates-and-performance)
+[Release gates](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/historical-roadmap.md#release-gates-and-performance) ·
+[LLVM preview](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md#llvm-preview) · [Verification modes](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md#verification-modes)
 
 **Fast like C** is the primary performance goal. Explicit layout and alias
 checks, destination and scratch reuse, and visible allocation, packing and
-retention costs govern the numerical design. v0.1.0 claims only the bulk
-rows of its admission index, measured against equivalent C in continuous
-integration. Tiny-call and total-cost acceptance stay Planned. [Storage and performance contract](https://github.com/MGYamada/Vastitas/blob/main/docs/storage-ownership.md)
+retention costs govern the numerical design. v0.1.0 claims only the
+performance rows of its admission index. One CI run on GitHub-hosted Linux
+x86-64 and macOS arm64 runners timed a fixed set of workloads for each row,
+built by the LLVM preview. Six rows stayed within the 10% budget against
+equivalent C. The C baseline of the boxed integer rows calls the same runtime
+functions, and both arms of a GEMM workload spend their time in the same
+OpenBLAS calls. These rows therefore do not show that boxed integer
+arithmetic runs at the speed of C, and the default `build` is not timed. The
+seventh row bounds the time of checking and of both proof replays of one
+small program. Tiny-call budgets and re-measurement for every release stay
+open. [Storage and performance contract](https://github.com/MGYamada/Vastitas/blob/main/docs/storage-ownership.md)
 
 ## Architecture
 

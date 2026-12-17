@@ -220,9 +220,10 @@ Implemented: every component of this chapter. Tested:
 [Run compiler, proof and native checks](validation.md) lists the commands for
 each component.
 
-The [Compiler IR v1 specification](../spec/compiler-ir.md) states the Planned
-successor from accepted Core through MidIR to LLVM IR. Its claim statuses
-do not change the evidence for the Lean-source path described here.
+The [Compiler IR v1 specification](../spec/compiler-ir.md) states the
+[LLVM compiler path](#llvm-compiler-path) from accepted Core through MidIR to
+LLVM IR, and its claims carry their own statuses. They do not change the
+evidence for the Lean-source path described here.
 
 ## History
 
@@ -235,14 +236,17 @@ removed, and `stdlib` exports geometry and arithmetic together. General
 mathematics of schemes and manifolds is Planned under
 [#211](https://github.com/MGYamada/Vastitas/issues/211).
 
-## Planned LLVM compiler path
+## LLVM compiler path
 
 The [Compiler IR v1 specification](../spec/compiler-ir.md) defines the LLVM
-pipeline. v0.1.0 ships it as `build --llvm-preview` for the scope that the
+pipeline. v0.1.0 ships it as `build --llvm-preview`, in a compiler built with
+the `llvm-native` feature, for the scope that the
 [admission index](../v0.1.0-admission.md) records as complete, and defers the
-rest to v0.2.0. The pipeline takes the accepted Lean Core as input. One typed MidIR
-has optimization and execution phases, and independent Lean validators relate
-each phase to its input and the execution phase to the exact LLVM text. Both
-compiler verification modes use those same artifacts. LLVM, the linker and
-the foreign runtime have separate premises. The default `build` emits Lean
-and uses the Lean/C toolchain.
+rest to v0.2.0. The pipeline takes the accepted Lean Core as input. One typed
+MidIR has optimization and execution phases, and Lean stage validators relate
+each phase to its input and the execution phase to the LLVM text. The
+production MidIR with its complete opcode registry and translation validation
+is deferred to v0.2.0. Both compiler verification modes prove
+the LLVM module that the preview publishes. LLVM, the linker and the foreign
+runtime have separate premises. The default `build` emits Lean and uses the
+Lean/C toolchain.

@@ -50,21 +50,21 @@ Build both parts again after you update the checkout. Each kernel reports
 which sources it was built from, and `vastitas` refuses a kernel that was
 built from other sources than its own.
 
-## Install the beta crate
+## Install the release crate
 
-The beta release `0.1.0-beta` is on crates.io. Cargo installs the command
+The release `0.1.0` is on crates.io. Cargo installs the command
 `vastitas`, and the same crate holds the sources of the kernel. Unpack the
 crate in a directory that you keep, and build the kernel there:
 
 ```sh
-cargo install --locked --version '=0.1.0-beta' vastitas
-curl -fLsS https://static.crates.io/crates/vastitas/vastitas-0.1.0-beta.crate -o vastitas-0.1.0-beta.crate
-tar -xzf vastitas-0.1.0-beta.crate
-cd vastitas-0.1.0-beta
+cargo install --locked --version '=0.1.0' vastitas
+curl -fLsS https://static.crates.io/crates/vastitas/vastitas-0.1.0.crate -o vastitas-0.1.0.crate
+tar -xzf vastitas-0.1.0.crate
+cd vastitas-0.1.0
 export VASTITAS_KERNEL_ROOT="$PWD/lean-kernel"
 lake -d lean-kernel build vastitas-kernel
-vastitas check examples/pointed.vast
-vastitas build examples/pointed.vast -o pointed
+vastitas check examples/book/geometry/pointed.vast
+vastitas build examples/book/geometry/pointed.vast -o pointed
 ./pointed
 ```
 

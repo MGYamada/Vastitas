@@ -343,19 +343,47 @@ fn seconds(time: libc::timeval) -> f64 {
 /// standard output is exactly `Checked N declarations with no errors\n`, with
 /// N in canonical decimal and equal to `expected`, and standard error is
 /// blank in the sense of Python's `str.strip`.
-pub(super) fn checked_count(output: &str, errors: &str, expected: u64) -> Option<u64> {
-    let digits = output
-        .strip_prefix("Checked ")?
-        .strip_suffix(" declarations with no errors\n")?;
-    let mut bytes = digits.bytes();
-    if !matches!(bytes.next(), Some(b'1'..=b'9')) || !bytes.all(|byte| byte.is_ascii_digit()) {
-        return None;
+pub(super) fn checked_count(
+    output: &str,
+    stderr: &Path,
+    expected: u64,
+) -> Result<Option<u64>, Error> {
+    if expected == 0 || output != format!("Checked {expected} declarations with no errors\n") {
+        return Ok(None);
     }
-    if !errors.chars().all(python_space) {
-        return None;
+    let blank = File::open(stderr)
+        .and_then(blank_log)
+        .map_err(io_error("cannot read nanoda diagnostics"))?;
+    Ok(blank.then_some(expected))
+}
+
+// A diagnostic can follow an arbitrarily long run of whitespace. Keep at
+// most one unfinished UTF-8 character across reads and reject invalid bytes.
+fn blank_log(mut reader: impl Read) -> io::Result<bool> {
+    let mut buffer = [0; 8192];
+    let mut pending = 0;
+    loop {
+        let n = match reader.read(&mut buffer[pending..]) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            other => other?,
+        };
+        if n == 0 {
+            return Ok(pending == 0);
+        }
+        let end = pending + n;
+        let valid = match str::from_utf8(&buffer[..end]) {
+            Ok(text) => text,
+            Err(e) if e.error_len().is_none() => {
+                str::from_utf8(&buffer[..e.valid_up_to()]).expect("valid UTF-8 prefix")
+            }
+            Err(_) => return Ok(false),
+        };
+        if !valid.chars().all(python_space) {
+            return Ok(false);
+        }
+        pending = end - valid.len();
+        buffer.copy_within(end - pending..end, 0);
     }
-    let count = digits.parse::<u64>().ok()?;
-    (count == expected).then_some(count)
 }
 
 /// Python's `str.isspace`: Unicode white space and the separators U+001C..U+001F.
@@ -829,44 +857,67 @@ mod tests {
 
     #[test]
     fn checked_count_requires_the_exact_success_message() {
+        let work = workspace();
+        let path = work.0.join("nanoda.stderr");
+        let check = |output: &str, errors: &str, expected| {
+            fs::write(&path, errors).unwrap();
+            checked_count(output, &path, expected).unwrap()
+        };
         let ok = "Checked 1371 declarations with no errors\n";
-        assert_eq!(checked_count(ok, "", 1371), Some(1371));
-        assert_eq!(checked_count(ok, " \n\t\u{1c}\u{a0}", 1371), Some(1371));
-        assert_eq!(checked_count(ok, "warning\n", 1371), None);
-        assert_eq!(checked_count(ok, "\u{fffd}", 1371), None);
-        assert_eq!(checked_count(ok, "", 1370), None);
+        assert_eq!(check(ok, "", 1371), Some(1371));
+        assert_eq!(check(ok, " \n\t\u{1c}\u{a0}", 1371), Some(1371));
+        assert_eq!(check(ok, "warning\n", 1371), None);
+        assert_eq!(check(ok, "\u{fffd}", 1371), None);
+        assert_eq!(check(ok, "", 1370), None);
         assert_eq!(
-            checked_count("Checked 0 declarations with no errors\n", "", 0),
+            check("Checked 0 declarations with no errors\n", "", 0),
             None
         );
         assert_eq!(
-            checked_count("Checked 01 declarations with no errors\n", "", 1),
+            check("Checked 01 declarations with no errors\n", "", 1),
             None
         );
         assert_eq!(
-            checked_count("Checked 1371 declarations with no errors", "", 1371),
+            check("Checked 1371 declarations with no errors", "", 1371),
             None
         );
         assert_eq!(
-            checked_count("Checked 1371 declarations with no errors\n\n", "", 1371),
+            check("Checked 1371 declarations with no errors\n\n", "", 1371),
             None
         );
         assert_eq!(
-            checked_count(" Checked 1371 declarations with no errors\n", "", 1371),
+            check(" Checked 1371 declarations with no errors\n", "", 1371),
             None
         );
         assert_eq!(
-            checked_count("Checked +1 declarations with no errors\n", "", 1),
+            check("Checked +1 declarations with no errors\n", "", 1),
             None
         );
         assert_eq!(
-            checked_count(
+            check(
                 "Checked 99999999999999999999999 declarations with no errors\n",
                 "",
                 1
             ),
             None
         );
+    }
+
+    #[test]
+    fn nanoda_checks_the_entire_log_including_split_utf8() {
+        let work = workspace();
+        let path = work.0.join("nanoda.stderr");
+        let check = |bytes: &[u8]| {
+            fs::write(&path, bytes).unwrap();
+            checked_count("Checked 7 declarations with no errors\n", &path, 7).unwrap()
+        };
+        for length in [4799, 4800, 8190, 8191, 8192, 65535] {
+            let blank = format!("{}\u{3000}\n", " ".repeat(length));
+            assert_eq!(check(blank.as_bytes()), Some(7));
+            assert_eq!(check(format!("{blank}warning\n").as_bytes()), None);
+        }
+        assert_eq!(check(b" \xe3\x80"), None);
+        assert_eq!(check(b" \xff "), None);
     }
 
     #[test]

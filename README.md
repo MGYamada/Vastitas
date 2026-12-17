@@ -52,17 +52,17 @@ The program writes no line and exits with status 0: an executable exits with
 the result of `main` and writes only the lines of `show!`, on standard error. [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)
 
-## Install the beta
+## Install the release
 
-This beta runs on macOS and Linux. Install Rust 1.99.1, Lean 4.35.0
+The release `0.1.0` runs on macOS and Linux. Install Rust 1.99.1, Lean 4.35.0
 (with Lake) and a host C toolchain. Cargo installs the driver. Build its
 matching kernel in a writable directory and keep it for subsequent runs.
 
 ```sh
-cargo install --locked --version '=0.1.0-beta' vastitas
-curl -fLsS https://static.crates.io/crates/vastitas/vastitas-0.1.0-beta.crate -o vastitas-0.1.0-beta.crate
-tar -xzf vastitas-0.1.0-beta.crate
-cd vastitas-0.1.0-beta
+cargo install --locked --version '=0.1.0' vastitas
+curl -fLsS https://static.crates.io/crates/vastitas/vastitas-0.1.0.crate -o vastitas-0.1.0.crate
+tar -xzf vastitas-0.1.0.crate
+cd vastitas-0.1.0
 export VASTITAS_KERNEL_ROOT="$PWD/lean-kernel"
 lake -d lean-kernel build vastitas-kernel
 vastitas check examples/book/geometry/pointed.vast

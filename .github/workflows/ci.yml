@@ -48,8 +48,9 @@ jobs:
       # run them, statement pin names and generated chapters (#647).
       - name: Specification files and generated chapters
         run: python3 scripts/check_spec.py
+      # Every v0.1.0 entry is complete or explicitly deferred to v0.2.0 (#1095).
       - name: Finite release admission ledger
-        run: python3 scripts/check_release_admission.py
+        run: python3 scripts/check_release_admission.py --require-complete
       - name: Core, storage and runtime constructor coverage inventory
         run: python3 scripts/check_midir_coverage.py
       - name: Verify sparse source evidence retrieval

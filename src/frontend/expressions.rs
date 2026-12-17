@@ -1,6 +1,12 @@
 //! Blocks, statements and the Pratt expression parser.
 use super::*;
 
+// '$' cannot occur in a source identifier. Lean reconstructs the same
+// internal binding from the physical position of the newmath header.
+fn division_policy_name(start: usize) -> String {
+    format!("$newmath_{start}")
+}
+
 impl Parser {
     // For root bodies only. A block nested in an expression must contribute
     // its depth through block_with_depth.
@@ -282,7 +288,7 @@ impl Parser {
             {
                 let policy = Expr {
                     kind: ExprKind::Variable {
-                        name: format!("_newmath_{start}"),
+                        name: division_policy_name(start),
                     },
                     span: operator,
                 };
@@ -547,7 +553,7 @@ impl Parser {
             0,
             Statement {
                 kind: StatementKind::Let {
-                    name: format!("_newmath_{}", start.start),
+                    name: division_policy_name(start.start),
                     annotation: None,
                     value,
                 },

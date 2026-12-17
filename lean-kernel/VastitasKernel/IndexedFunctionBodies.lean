@@ -568,7 +568,11 @@ mutual
     | 0, _, _, _, _, _, _, span => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, [], result, expected, _ => expression fuel input scope ctx result expected
     | fuel + 1, input, scope, ctx, .letE name type value span :: rest, output, expected, blockSpan => do
-        body (Source.Bodies.bindName input.body scope ctx.data name span)
+        -- MethodBodyText independently replays the header and each slash.
+        -- Only its synthetic let can have a non-identifier for a name.
+        if (divisionPolicyKey? name type value span).isSome then
+          if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
+        else body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
         let hint := resolved.bind Signature.dataHint
         let value ← expression fuel input scope ctx value hint

@@ -77,6 +77,15 @@ mutual
     deriving Repr, Inhabited
 end
 
+/-- Synthetic Reader bindings live outside the alphabet of source identifiers.
+The body checker and the independent source replay recognize the same let. -/
+def divisionPolicyKey? (name : String) (annotation : Option FnType) (value : Expr)
+    (header : Span) : Option Expr := do
+  let .call callee [key] span := value | none
+  guard (annotation.isNone && name == s!"$newmath_{header.start}" &&
+    callee.path == ["newmath", "ask"] && span == header)
+  return key
+
 def Expr.span : Expr → Span
   | .integer _ span | .boolean _ span | .unit span | .variable _ span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span

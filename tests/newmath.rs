@@ -93,11 +93,26 @@ fn result(wire: &mut Value) -> &mut Value {
 }
 
 #[test]
+fn policy_bindings_do_not_capture_source_identifiers() {
+    let prefix = "use monad::newmath; fn main() -> Int { newmath 3 { ";
+    let s = project(&format!("{prefix}1 / 0 }} }}"));
+    let mut wire = s.captured(MANIFEST, CURRENT_PROTOCOL);
+    let start = result(&mut wire)["statements"][0]["span"]["start"]
+        .as_u64()
+        .unwrap();
+    let source = format!("{prefix}let _newmath_{start} = 39; _newmath_{start} + 1 / 0 }} }}");
+    for leading in ["", " "] {
+        s.write("app/main.vast", &format!("{leading}{source}"));
+        assert_eq!(s.check_build_and_run(MANIFEST), common::exits(42));
+    }
+}
+
+#[test]
 fn kernel_rejects_replaced_keys_wrong_scope_and_plain_slash() {
     let s = project("use monad::newmath; fn main() -> Int { newmath 4 { newmath 3 { 1 / 0 } } }");
     let original = s.captured(MANIFEST, CURRENT_PROTOCOL);
     assert_eq!(kernel(&original, "check")["ok"], true);
-    for edit in ["key", "scope", "site", "ordinary"] {
+    for edit in ["key", "scope", "site", "ordinary", "renamed"] {
         let mut bad = original.clone();
         let outer = result(&mut bad);
         let outer_key = outer["statements"][0]["name"].clone();
@@ -107,6 +122,10 @@ fn kernel_rejects_replaced_keys_wrong_scope_and_plain_slash() {
         match edit {
             "key" => inner["statements"][0]["value"]["args"][0]["value"] = json!("7"),
             "scope" => slash["args"][0]["name"] = outer_key,
+            "renamed" => {
+                slash["args"][0]["name"] = json!("user_policy");
+                inner["statements"][0]["name"] = json!("user_policy");
+            }
             "site" => slash["args"][0]["span"] = slash["span"].clone(),
             _ => {
                 *slash = json!({"kind":"binary", "op":"/", "span":slash["span"],

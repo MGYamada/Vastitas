@@ -315,8 +315,9 @@ property and the smooth manifold of a manifold claim stay Planned in
 Mathlib (#879), and so does the proof that the declarations change no other
 validity (#883). A standard library module of the two projective lines is
 #882. Its continuous integration and its independent whole-stage review are
-recorded in the [acceptance map](../stage7-acceptance.md). The follow-ups
-#879, #882 and #883 carry the label `0.2.0 TODO`.
+recorded in the [acceptance map](../stage7-acceptance.md). The proof
+follow-up #883 carries the label `0.2.0 TODO`, and #879 and #882 carry
+`0.3.0 TODO`.
 
 ## Release gates and performance
 
@@ -348,17 +349,9 @@ on 17 December 2026.
   Verification by default is planned after v0.1.0 (#991). The label
   `0.1.0 TODO` carries only the release preparation.
   [Release preparation, #1095](https://github.com/MGYamada/Vastitas/issues/1095) · [Compiler IR v1](../spec/compiler-ir.md)
-- **v0.2.0**, with the label `0.2.0 TODO`, requires a Lean-native production frontend and CLI, authenticated
-  reuse of compiled objects, and the finite container, named algorithm and
-  string interfaces implemented in ordinary `.vast`. [Frontend, #152](https://github.com/MGYamada/Vastitas/issues/152) · [Cache, #339](https://github.com/MGYamada/Vastitas/issues/339) · [Standard library, #388](https://github.com/MGYamada/Vastitas/issues/388)
-  The label also carries these issues:
-  - the Core implementation of generic memory, algebraic data types and
-    iteration (#405), and the Core design issues #407 to #413;
-  - the freeze of the Rust-style surface language and of `edition = "2026"`
-    (#458);
-  - deterministic LLVM code-generation units with an authenticated object
-    cache for each unit (#487).
-  The label also carries the entries that v0.1.0 deferred:
+- **v0.2.0**, with the label `0.2.0 TODO`, completes the entries that
+  v0.1.0 deferred and measures them. After the v0.1.0 release the user split
+  the label on 17 December 2026, and the label keeps these issues:
   - one static family per named `fn` (#462), structured `assemble` blocks for
     each function family (#455), the finite edition 2026 (#762) and the
     single wire epoch with its retirement policy (#533);
@@ -374,24 +367,61 @@ on 17 December 2026.
   - the release gate of the Fast mode with the nanoda checker and the
     Official mode with the pinned Lean kernel (#282), the finite constitutional theorems (#763),
     the conformance matrix (#755) and the compiler release gate (#417);
-  - the Stage 7 follow-ups #879, #882 and #883, and the plan for Stages 8 to
-    12 (#877) with its stage issues #874, #875, #845, #850, #676, #777, #667,
-    #666, #673, #544, #69, #769 and #648.
+  - the follow-ups of the v0.1.0 review (#1099 to #1103) and the Stage 7
+    proof follow-up #883;
+  - the plan for Stages 8 to 12 (#877) and its Stage 8, the measurement of
+    the BLAS-bound path against C (#874) with a budget for tiny calls (#875).
 
-  After the v0.1.0 release these issues are split between v0.2.0 and later
-  versions.
-- **v0.3.0 through v1.0.0** spans the proposed constitutional theorem
-  statements and their eventual kernel-checked proofs for the declared
-  certified scope. The basis work can enter a release only through an
-  explicitly admitted fragment. [Constitutional plan, #192](https://github.com/MGYamada/Vastitas/issues/192) · [Theorem transfer, #518](https://github.com/MGYamada/Vastitas/issues/518)
-  - The label `0.3.0 TODO` carries #192 and these issues: the flagship gate
-    from certified tensors through scheme morphisms to geometric automatic
-    differentiation (#688), lazy generics with partial JIT (#596), the
-    admission of semantic generics (#642) and the proposal of a constitutional
-    governance framework (#693).
-  - The label `1.0.0 TODO` carries proof-driven development (#472), the proof
-    harness (#474) and the thinking compiler with its trace, diagnostics,
-    security charter, bot and dialectic (#488, #489, #493, #494, #496, #498).
+  [Release preparation of v0.1.0, #1095](https://github.com/MGYamada/Vastitas/issues/1095) · [Fast like C plan, #877](https://github.com/MGYamada/Vastitas/issues/877)
+- **v0.3.0**, with the label `0.3.0 TODO`, adds the runtime language and
+  compiles it fast:
+  - the Core implementation of generic memory, algebraic data types and
+    iteration (#405), and the Core design issues #407 to #413;
+  - the finite container, named algorithm and string interfaces implemented
+    in ordinary `.vast` (#388), and `#[test]` with a native test harness
+    (#927);
+  - the freeze of the Rust-style surface language and of `edition = "2026"`
+    (#458), with the design questions that it depends on (#914, #920, #922,
+    #924);
+  - Stage 10 of #877: bounded integer division (#845, #850), packed exact
+    runtime values (#676, #777) and a budget for the total check time of a
+    program (#769);
+  - the flagship gate from certified tensors through scheme morphisms to
+    geometric automatic differentiation (#688), with type-checked
+    tensor-network contraction (#69) and the Stage 7 follow-ups #879 and #882;
+  - lazy generics with partial JIT (#596), the admission of semantic
+    generics (#642), the virtual DSL LLVV (#1052), the constitutional
+    contract (#192) and the proposal of a constitutional governance framework
+    (#693).
+
+  [Standard library, #388](https://github.com/MGYamada/Vastitas/issues/388) · [Core, #405](https://github.com/MGYamada/Vastitas/issues/405)
+- **v0.4.0**, with the label `0.4.0 TODO`, moves the compiler into Lean and
+  reuses its work:
+  - the Lean-native production frontend and CLI (#152), the direct
+    Lean-to-LLVM backend (#892) and the verified LLVM IR optimizer that runs
+    before libLLVM (#898);
+  - the certified LLVV compiler and the CertifiedLLVMIR families (#1053 to
+    #1058);
+  - proof-aware incremental compilation (#339), deterministic code-generation
+    units with an authenticated object cache (#487) and incremental
+    verification (#648);
+  - Stage 11 of #877, reverse-mode automatic differentiation on storage (#544,
+    #666, #667, #673).
+
+  [Frontend, #152](https://github.com/MGYamada/Vastitas/issues/152) · [Cache, #339](https://github.com/MGYamada/Vastitas/issues/339)
+- **v0.5.0**, with the label `0.5.0 TODO`, carries the Vastitas dependent type
+  system (#967 to #974 and #983 to #988), Certified Vastitas (#934, #940 and
+  the pilot #942), the effect monads (#744 and #1005 to #1009) and the
+  numerical monad profiles (#1002, #1003).
+- **v1.0.0**, with the label `1.0.0 TODO`, carries proof-driven development
+  (#472), the proof harness (#474) and the thinking compiler with its trace,
+  diagnostics, security charter, bot and dialectic (#488, #489, #493, #494,
+  #496, #498).
+
+From v0.3.0 to v1.0.0 the proposed constitutional theorem statements receive
+their kernel-checked proofs for the declared certified scope. The basis work
+can enter a release only through an explicitly admitted fragment.
+[Constitutional plan, #192](https://github.com/MGYamada/Vastitas/issues/192) · [Theorem transfer, #518](https://github.com/MGYamada/Vastitas/issues/518)
 
 **Fast like C** is the primary performance goal: the C/C++-class target of
 the language.
@@ -410,8 +440,9 @@ library workloads record tiny calls, which no budget accepts (#875). The C
 baseline of the boxed integer rows calls the same runtime functions, and both
 arms of a GEMM workload spend their time in the same OpenBLAS calls, so the
 rows do not show C-class integer arithmetic. The default `build` is not
-timed. The stage issues of
-#877 carry the label `0.2.0 TODO`.
+timed. Stage 8 (#874, #875) and the deferred native path of Stage 9 carry
+the label `0.2.0 TODO`. Stage 10 and the tensor networks of Stage 12 (#69)
+carry `0.3.0 TODO`, and Stage 11 carries `0.4.0 TODO`.
 [Performance evidence and acceptance](../storage-ownership.md#performance-evidence-and-acceptance)
 states the conditions of that comparison. Preserve
 both full-lifecycle and prepared/reuse measurements with matching algorithms,

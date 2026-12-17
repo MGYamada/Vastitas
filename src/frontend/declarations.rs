@@ -105,7 +105,7 @@ impl Parser {
 
     pub(super) fn namespace(
         &mut self,
-        path: Vec<String>,
+        path: crate::namespace::ModulePath,
         public: bool,
         span: Span,
         inline: bool,
@@ -126,7 +126,7 @@ impl Parser {
 
     fn namespace_items(
         &mut self,
-        path: Vec<String>,
+        path: crate::namespace::ModulePath,
         public: bool,
         span: Span,
         inline: bool,
@@ -134,7 +134,7 @@ impl Parser {
     ) -> Result<(), Diagnostic> {
         use crate::namespace::{External, Import, Module as NamespaceModule, Public};
         let mut module = NamespaceModule {
-            path: path.clone(),
+            path,
             public,
             span,
             imports: Vec::new(),
@@ -217,8 +217,9 @@ impl Parser {
                         name_span,
                     ));
                 }
-                let mut child = path.clone();
-                child.push(name);
+                reserve_module(parsed, start)?;
+                let mut child = module.path.clone();
+                child.push(name.into());
                 if self.consume(";") {
                     parsed.external.push(External {
                         path: child,

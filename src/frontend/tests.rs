@@ -1,6 +1,62 @@
 use super::*;
 
 #[test]
+fn module_budget_counts_roots_inline_and_external_declarations_once() {
+    use crate::namespace::MAX_LOADED_MODULES;
+    let input = |source| SourceInput {
+        source,
+        file: "modules.vast",
+        offset: 0,
+    };
+    let mut source = String::from("mod external;");
+    for i in 0..MAX_LOADED_MODULES - 3 {
+        source.push_str(&format!("mod a{i} {{}}"));
+    }
+    let root = parse_module_source(input(&source), vec![], true, None).unwrap();
+    assert_eq!(root.remaining_modules, 1);
+    let ext = &root.external[0];
+    let parse_external = |text| {
+        parse_module_file(
+            input(text),
+            ext.path.clone(),
+            ext.public,
+            Some(ext.span),
+            root.remaining_modules,
+        )
+    };
+    let full = parse_external("mod last {}").unwrap();
+    assert_eq!(full.remaining_modules, 0);
+    // Report the limit at the first excess child, before parsing its body.
+    let error = parse_external("mod last {} mod excess { let }")
+        .err()
+        .unwrap();
+    assert_eq!(error.code, "E_LIMIT");
+    assert_eq!(error.span.start, "mod last {} ".len());
+}
+
+#[test]
+fn descendant_paths_share_long_ancestor_names() {
+    let parent = "p".repeat(8192);
+    let source = format!("mod {parent} {{ mod first {{}} mod second; }}");
+    let parsed = parse_module_source(
+        SourceInput {
+            source: &source,
+            file: "modules.vast",
+            offset: 0,
+        },
+        vec![],
+        true,
+        None,
+    )
+    .unwrap();
+    let ancestor = &parsed.external[0].path[0];
+    assert_eq!(&**ancestor, parent);
+    for module in parsed.modules.iter().filter(|m| !m.path.is_empty()) {
+        assert!(std::sync::Arc::ptr_eq(ancestor, &module.path[0]));
+    }
+}
+
+#[test]
 fn resource_realization_calls_keep_unresolved_paths_representation_and_destination() {
     let source = "use monad::float as ops;
 resource fn main() -> Int {

@@ -103,7 +103,9 @@ Rules:
 - Unexpected allocation, hidden copies or asymptotically greater data movement
   fail the cost contract, even when one timing sample is favorable.
 - Correctness CI on both operating systems is mandatory. Noisy hosted timing
-  alone is not a performance gate.
+  alone does not accept the Fast like C target. The v0.1.0 budgets below
+  accept hosted timing only for the rows of the v0.1.0 admission index, and
+  only through the intervals of their verdict rule.
 - A budget must not be widened silently to accommodate a regression. The cause
   must be resolved, or an explicitly reviewed change of target recorded.
 - A path that is unmeasured or materially slower remains a performance gap,

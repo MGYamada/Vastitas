@@ -44,7 +44,9 @@ budget = "bulk"
 budget = "bulk"
 
 [row.edition-verification]
-# No equivalent C program exists: checking and both proof replays of a public
-# build each have an absolute time budget, the worker limit of the verifiers.
+# No equivalent C program exists: the whole commands `check`, `check --mode=fast`
+# and `check --mode=official` each have an absolute wall-time budget. It is
+# stricter than the verifiers' worker limits of 120 seconds, and 240 seconds for
+# the Official replay, which bound one worker each.
 budget = "absolute"
 seconds = { check = 120, fast = 120, official = 120 }

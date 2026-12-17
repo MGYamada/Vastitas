@@ -607,11 +607,14 @@ This section states no theorem. It describes the route of `--mode=fast` and
 [Verification modes](guide/cli.md#verification-modes) in Appendix A
 specifies.
 
-Both modes build the boxed stage certificate of
-[Closed finite LLVM executables](#closed-finite-llvm-executables) inside the
-driver, for one boxed integer or boxed control-flow program. The certificate
-binds the physical files, the function revision, the integer result and every
-LLVM byte. The driver adds the proof that the public wire program decoder
+Both modes build, inside the driver, the stage certificate of the LLVM
+module's publication kind: the boxed stage certificate of
+[Closed finite LLVM executables](#closed-finite-llvm-executables) for a boxed
+integer or boxed control-flow program, and the matching certificate for each
+other kind that [Verification modes](guide/cli.md#verification-modes) lists.
+The certificate binds the physical files, the function revision, every LLVM
+byte and, for a program with `main`, the integer result. It does not state
+the checker's acceptance, the selected Core or either MidIR stage. The driver adds the proof that the public wire program decoder
 accepts the physical files and manifests, with every manifest cursor step
 checked in Lean. For each source file that contains `resource` or `indexed`,
 the kernel runs the decoder's scan for exact declarations and realizations on

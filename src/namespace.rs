@@ -4,6 +4,14 @@
 //! namespace references stay unresolved; the kernel resolves them.
 use crate::ir::{AbstractMethod, AbstractType, Function, Generic, Method, Span, Subtype};
 use serde::Serialize;
+use std::sync::Arc;
+
+/// Descendants share ancestor names. Serde still emits arrays of strings.
+pub(crate) type ModulePath = Vec<Arc<str>>;
+
+// Count roots, inline modules and independent uses of external files across
+// the whole package closure. A depth bound alone cannot limit fanout.
+pub(crate) const MAX_LOADED_MODULES: usize = 4096;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Grant {
@@ -131,7 +139,7 @@ pub(crate) struct Import {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Module {
-    pub path: Vec<String>,
+    pub path: ModulePath,
     pub public: bool,
     pub imports: Vec<Import>,
     pub functions: Vec<Public<Function>>,
@@ -163,7 +171,7 @@ pub(crate) struct Module {
 }
 
 pub(crate) struct External {
-    pub path: Vec<String>,
+    pub path: ModulePath,
     pub public: bool,
     pub span: Span,
 }
@@ -193,6 +201,7 @@ impl Module {
 }
 
 pub(crate) struct Parsed {
+    pub remaining_modules: usize,
     pub modules: Vec<Module>,
     pub external: Vec<External>,
 }

@@ -18,6 +18,9 @@ include = [
     "/nature/", "/monad/", "/llvm/fixtures/", "/llvm/refused/", "/llvm/runtime/exact.c", "/llvm/runtime/storage.c",
     "/llvm/runtime/storage_abi.h", "/llvm/runtime/gemm.c",
     "/llvm/src/float-identity.ll", "/llvm/src/float-complex-identity.ll",
+    "/llvm/src/float32-identity.ll", "/llvm/src/float32-complex-identity.ll",
+    "/llvm/src/assembled-bool.ll", "/llvm/src/borrowed-operator.ll",
+    "/llvm/src/folded-arithmetic.ll", "/llvm/src/tensor-column.ll",
     "/scripts/build_openblas.py", "/scripts/native_launcher.sh",
     # The ignore rules of .gitignore for environment settings and Finder
     # metadata, at every directory level.

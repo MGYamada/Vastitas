@@ -957,9 +957,9 @@ fn verify(
             let out = workers
                 .phase(report, "nanoda", &command, None)?
                 .unwrap_or_default();
-            let errors = head(&work.join("nanoda.stderr"))?;
+            let errors = work.join("nanoda.stderr");
             let count =
-                worker::checked_count(&out, &errors, stats.declarations).ok_or_else(|| {
+                worker::checked_count(&out, &errors, stats.declarations)?.ok_or_else(|| {
                     Error::Rejected("nanoda did not confirm the complete declaration count".into())
                 })?;
             report.set("checked_declarations", count)?;

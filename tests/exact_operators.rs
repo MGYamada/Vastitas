@@ -2,6 +2,42 @@ mod common;
 use common::{Scratch, exits, expect_code, native, reject};
 
 #[test]
+fn branch_local_operator_aliases_preserve_literal_inference() {
+    let s = Scratch::empty("branch aliases");
+    s.write_package(
+        "app",
+        "
+use std::operator::sub as minus;
+fn main() -> Int {
+    let n: Nat = 3;
+    let outer = add;
+    let a = if true { std::operator::add(1, 2) } else { n };
+    let b = if true { outer(1, 2) } else { n };
+    let c = if true { let f = std::operator::add; f(1, 2) } else { n };
+    let d = if true { let f = minus; let g = f; g(1, 2) } else { n };
+    let e = if true { let g = outer; g(1, 2) } else { n };
+    if a == b && b == c && c == e && d == 0 { 42 } else { 1 }
+}",
+        "",
+    );
+    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), exits(42));
+}
+
+#[test]
+fn branch_lookup_does_not_reclassify_fixed_functions_as_operators() {
+    let s = Scratch::empty("fixed functions");
+    for binding in ["let f = local;", "let f: Fn<(Int, Int), Int> = add;"] {
+        let source = format!(
+            "fn local(x: Int, y: Int) -> Int {{ x + y }}
+            fn main() -> Int {{ let n: Nat = 3;
+                let v = if true {{ {binding} f(1,2) }} else {{ n }}; int(v) }}"
+        );
+        s.write_package("app", &source, "");
+        expect_code(&s.check_manifest("app/Vastitas.toml"), "E_TYPE");
+    }
+}
+
+#[test]
 fn named_and_glyph_exact_methods_agree_on_all_integer_keys() {
     let source = "
 fn main() -> Int {

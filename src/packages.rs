@@ -3,13 +3,14 @@
 use crate::frontend;
 use crate::ir::{PROTOCOL, Span};
 use crate::limits::{MAX_MODULE_NESTING, MAX_PACKAGE_NESTING};
-use crate::namespace::Module;
+use crate::namespace::{MAX_LOADED_MODULES, Module, ModulePath};
 use crate::sources::{OutputIdentity, RootSource, Sources, shown, shown_text};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The sole admitted source edition, including synthesized flat packages.
 const EDITION: &str = "2026";
@@ -89,14 +90,10 @@ struct Loader {
     manifests: HashMap<String, PathBuf>,
     active: HashSet<PathBuf>,
     output: Option<OutputIdentity>,
-    module_count: usize,
+    remaining_modules: usize,
     /// On-disk entry names per directory, read once for exact-name lookup.
     listings: HashMap<PathBuf, HashSet<OsString>>,
 }
-
-// Count logical modules across the selected closure, including inline modules
-// and independent uses of the same file. A depth limit alone cannot bound fanout.
-const MAX_LOADED_MODULES: usize = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Existence {
@@ -423,17 +420,12 @@ impl Loader {
         base: &Path,
         package: &Path,
         prefix: &str,
-        path: Vec<String>,
+        path: ModulePath,
         public: bool,
         declaration: Option<Span>,
         seen: &mut HashSet<(u64, u64)>,
         modules: &mut Vec<Module>,
     ) -> Result<(), String> {
-        if self.module_count >= MAX_LOADED_MODULES {
-            return Err(format!(
-                "E_LIMIT: package closure exceeds {MAX_LOADED_MODULES} logical modules"
-            ));
-        }
         if path.len() > MAX_MODULE_NESTING {
             return Err(format!(
                 "E_LIMIT: module nesting exceeds {MAX_MODULE_NESTING}"
@@ -451,34 +443,30 @@ impl Loader {
         label.push(file.strip_prefix(package).expect("inside the package"));
         let input = self.sources.add(&file, Some(label), self.output.as_ref())?;
         let parsed =
-            frontend::parse_module_source(input, path, public, declaration).map_err(|error| {
+            frontend::parse_module_file(input, path, public, declaration, self.remaining_modules)
+                .map_err(|error| {
                 self.sources
                     .diagnostic(&error.code, &error.message, error.span)
             })?;
-        if parsed.modules.len() > MAX_LOADED_MODULES - self.module_count {
-            return Err(format!(
-                "E_LIMIT: package closure exceeds {MAX_LOADED_MODULES} logical modules"
-            ));
-        }
-        self.module_count += parsed.modules.len();
+        self.remaining_modules = parsed.remaining_modules;
         modules.extend(parsed.modules);
         for external in parsed.external {
             let logical = external
                 .path
                 .iter()
-                .fold(base.to_path_buf(), |dir, part| dir.join(part));
+                .fold(base.to_path_buf(), |dir, part| dir.join(part.as_ref()));
             let flat = logical.with_extension("vast");
             let nested = logical.join("mod.vast");
             let (leaf, parents) = external.path.split_last().expect("module path");
             let flat_names: Vec<OsString> = parents
                 .iter()
-                .map(OsString::from)
+                .map(|part| OsString::from(part.as_ref()))
                 .chain([OsString::from(format!("{leaf}.vast"))])
                 .collect();
             let nested_names: Vec<OsString> = external
                 .path
                 .iter()
-                .map(OsString::from)
+                .map(|part| OsString::from(part.as_ref()))
                 .chain([OsString::from("mod.vast")])
                 .collect();
             use Existence::{CaseMismatch, Exact, Missing};
@@ -551,11 +539,11 @@ impl Loader {
 /// The import paths of every module of the loaded packages: package source,
 /// then module path, then the alias of each `use` with its path. An alias
 /// keeps its first `use`, as the kernel's index does.
-type ModuleImports<'a> = HashMap<&'a str, HashMap<&'a [String], HashMap<&'a str, &'a [String]>>>;
+type ModuleImports<'a> = HashMap<&'a str, HashMap<&'a [Arc<str>], HashMap<&'a str, &'a [String]>>>;
 
 /// The package and path of a module or an editable scalar singleton.
-type SourceTarget<'a> = (&'a Package, Vec<String>);
-type ImportKey<'a> = (&'a str, &'a [String], &'a str);
+type SourceTarget<'a> = (&'a Package, ModulePath);
+type ImportKey<'a> = (&'a str, &'a [Arc<str>], &'a str);
 
 /// Use the complete package graph to check reserved module aliases (#759)
 /// and identify scalar singletons referenced by edits, including re-exports.
@@ -590,7 +578,7 @@ fn prepare_function_families(packages: &mut [Package], sources: &Sources) -> Res
         singletons,
         resolved: HashMap::new(),
     };
-    let mut edited = HashMap::<(String, Vec<String>), HashSet<String>>::new();
+    let mut edited = HashMap::<(String, ModulePath), HashSet<Arc<str>>>::new();
     for package in packages.iter() {
         for module in &package.modules {
             for import in &module.imports {
@@ -614,7 +602,7 @@ fn prepare_function_families(packages: &mut [Package], sources: &Sources) -> Res
                 if uses.singletons.contains(&(
                     owner.source.as_str(),
                     path.as_slice(),
-                    name.as_str(),
+                    name.as_ref(),
                 )) {
                     edited
                         .entry((owner.source.clone(), path))
@@ -630,7 +618,7 @@ fn prepare_function_families(packages: &mut [Package], sources: &Sources) -> Res
                 continue;
             };
             for function in std::mem::take(&mut module.functions) {
-                if names.contains(&function.declaration.name) {
+                if names.contains(function.declaration.name.as_str()) {
                     let (header, method) = frontend::singleton_family(function);
                     module.generics.push(header);
                     module.methods.push(method);
@@ -648,7 +636,7 @@ fn prepare_function_families(packages: &mut [Package], sources: &Sources) -> Res
 struct UseTargets<'a> {
     packages: HashMap<&'a str, &'a Package>,
     modules: ModuleImports<'a>,
-    singletons: HashSet<(&'a str, &'a [String], &'a str)>,
+    singletons: HashSet<(&'a str, &'a [Arc<str>], &'a str)>,
     /// A missing target marks an alias being visited or a failed lookup.
     resolved: HashMap<ImportKey<'a>, Option<SourceTarget<'a>>>,
 }
@@ -658,7 +646,7 @@ impl<'a> UseTargets<'a> {
     fn path_base<'p>(
         &self,
         package: &'a Package,
-        scope: &[String],
+        scope: &[Arc<str>],
         path: &'p [String],
     ) -> Option<(SourceTarget<'a>, &'p [String])> {
         let (first, rest) = path.split_first()?;
@@ -686,7 +674,7 @@ impl<'a> UseTargets<'a> {
     fn resolve(
         &mut self,
         package: &'a Package,
-        scope: &[String],
+        scope: &[Arc<str>],
         path: &[String],
     ) -> Option<SourceTarget<'a>> {
         let ((mut owner, mut at), mut remaining) = self.path_base(package, scope, path)?;
@@ -705,7 +693,7 @@ impl<'a> UseTargets<'a> {
             let singleton = self
                 .singletons
                 .contains(&(source, at.as_slice(), name.as_str()));
-            at.push(name.clone());
+            at.push(Arc::from(name.as_str()));
             if singleton || modules.contains_key(at.as_slice()) {
                 remaining = rest;
                 continue;
@@ -735,7 +723,7 @@ pub(crate) fn load(manifest: &Path, output: Option<&Path>) -> Result<(Sources, P
         manifests: HashMap::new(),
         active: HashSet::new(),
         output: output.map(OutputIdentity::inspect).transpose()?.flatten(),
-        module_count: 0,
+        remaining_modules: MAX_LOADED_MODULES,
         listings: HashMap::new(),
     };
     let root = loader.package(manifest)?;

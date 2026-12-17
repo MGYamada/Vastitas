@@ -161,19 +161,27 @@ def committed(results=RESULTS):
 
 
 def row_verdicts(records, budgets, root=harness.ROOT):
-    """Each measured row's verdict over the declared hosts."""
+    """Every workload contributing to a row must be present on every host."""
     hosts = {}
-    for (host, _), record in records.items():
+    for (host, name), record in records.items():
         judged = validate(record, budgets, root)
+        require((host, name) == (record["host"]["key"], record["workload"]),
+                "the record key differs from its host or workload")
         for row in record["rows"]:
             hosts.setdefault(row, {}).setdefault(host, []).extend(judged)
-    return {row: verdict.row_verdict(by_host, budgets) for row, by_host in sorted(hosts.items())}
+    # Derive coverage from the harness even if a workload disappeared everywhere.
+    missing = set()
+    for name, load in (harness.WORKLOADS | harness.PROGRAMS | harness.EDITIONS).items():
+        if any((host, name) not in records for host in budgets["hosts"]):
+            missing.update(load.rows)
+    return {row: "unmeasured" if row in missing else verdict.row_verdict(by_host, budgets)
+            for row, by_host in sorted(hosts.items())}
 
 
 def release_cells(index, verdicts):
     """The problems of the release index's performance cells against the row verdicts.
 
-    Every claimed row needs a committed record on each declared host. A cell is
+    Every claimed row needs all its workloads on each declared host. A cell is
     complete only when its row passes; any other claimed cell names the issue
     that owns its gap."""
     problems = []

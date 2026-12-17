@@ -323,21 +323,24 @@ the exact finite value encoded by that payload. A mismatch has diagnostic
 
 Rules:
 
-- The number in `f64` and `complex` must be a finite binary64 value, exactly.
-  A number that binary64 only approximates is an error
+- Each number must be a finite value that the specified precision represents
+  exactly. The precision is binary32 for `f32` and `complex32` and binary64
+  for `f64` and `complex`. A number that the precision only approximates is an error
   (`E_RESOURCE_LITERAL`), and so are overflow and underflow. Examples are
   `0.1` and the integer `9007199254740993`. The compiler never rounds a
   payload.
-- The smallest positive payload is `f64(0x1p-1074)`, and the largest is
-  `f64(0x1.fffffffffffffp1023)`.
-- `f64` and `complex` denote positive zero for `0`. A negative zero there,
-  such as `f64(-0)`, is an error (`E_RESOURCE_LITERAL`). A negative zero, an
-  infinity and a NaN are written with `f64_bits` or `complex_bits`.
+- The smallest positive binary32 payload is `f32(0x1p-149)`, and the largest
+  finite one is `f32(0x1.fffffep127)`. For binary64 the corresponding values
+  are `f64(0x1p-1074)` and `f64(0x1.fffffffffffffp1023)`.
+- The number `0` denotes positive zero. A negative zero such as `f32(-0)` is
+  an error (`E_RESOURCE_LITERAL`). To write negative zero, infinity or a NaN,
+  use `f32_bits` or `complex32_bits` for binary32 and `f64_bits` or `complex_bits`
+  for binary64.
 - An exponent must fit in a signed 64-bit integer (`E_RESOURCE_LITERAL`).
 - A malformed number that the lexer reads as one floating-point token, as
   [Other literals](../language/lexical-structure.md#other-literals) describes,
   is an error in a payload (`E_RESOURCE_LITERAL`), and so is a string literal
-  as the number of `f64` or `complex`.
+  in place of a real or complex component.
 - A number or a string literal in place of a payload, as in `fill(v, 1.5);`,
   is an error (`E_TYPE`).
 

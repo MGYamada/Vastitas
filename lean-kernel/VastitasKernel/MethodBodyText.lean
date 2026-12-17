@@ -219,10 +219,10 @@ the header. The boolean is true exactly when slash uses the library call. -/
 private def policyHeader (stmt : Stmt) : Parser (String × Bool) := do
   let start ← here
   takeText "newmath"
-  let .letE name none (.call callee [key] span) header := stmt
+  let .letE name annotation value header := stmt
     | throw "expected a division policy binding"
-  unless name == s!"_newmath_{start.start}" && callee.path == ["newmath", "ask"] && span == header do
-    throw "invalid division policy binding"
+  let some key := divisionPolicyKey? name annotation value header
+    | throw "invalid division policy binding"
   let first ← here
   let arg ← match key with
     | .unary "-" x _ => takeText "-"; pure x

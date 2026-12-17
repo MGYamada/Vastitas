@@ -47,13 +47,28 @@ private def inferFromRight (lookup : OperatorLookup) (left right : Expr) (hint :
   unless ← literalLike lookup left do return false
   return !(← literalLike lookup right)
 
+/-- Follow unannotated aliases in declaration order, collapsing chains as we
+go. An annotation fixes a function's signature. Only look up paths used by
+the result, with the same namespace session and budget as other operators. -/
 private def blockLiteralLike (lookup : OperatorLookup) : Block → M Bool
-  | .mk statements value _ => literalLike (fun p => do
+  | .mk statements value _ => do
+    let mut locals : Std.HashMap String (Option Source.Path) := {}
+    for statement in statements do
+      match statement with
+      | .letE name none (.variable n span) _ =>
+        locals := locals.insert name (locals.getD n (some ⟨[n], span⟩))
+      | .letE name none (.functionValue path _) _ =>
+        locals := locals.insert name (some path)
+      | .letE name .. => locals := locals.insert name none
+      | .unpack _ witness fields _ =>
+        locals := locals.insert witness none
+        for field in fields do locals := locals.insert field none
+    literalLike (fun p => do
       if let [name] := p.path then
-        for statement in statements do
-          match statement with
-          | .letE n .. => if name == n then return none
-          | .unpack _ witness fields _ => if name == witness || fields.contains name then return none
+        if let some target := locals[name]? then
+          match target with
+          | some path => return ← lookup path
+          | none => return none
       lookup p) value
 
 private def inferFromElse (lookup : OperatorLookup) (yes no : Block) (expected : Option Core.DataType) : M Bool := do
@@ -553,7 +568,11 @@ mutual
     | 0, _, _, _, _, _, _, span => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, [], result, expected, _ => expression fuel input scope ctx result expected
     | fuel + 1, input, scope, ctx, .letE name type value span :: rest, output, expected, blockSpan => do
-        body (Source.Bodies.bindName input.body scope ctx.data name span)
+        -- MethodBodyText independently replays the header and each slash.
+        -- Only its synthetic let can have a non-identifier for a name.
+        if (divisionPolicyKey? name type value span).isSome then
+          if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
+        else body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
         let hint := resolved.bind Signature.dataHint
         let value ← expression fuel input scope ctx value hint

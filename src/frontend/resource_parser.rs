@@ -525,25 +525,25 @@ impl Parser {
         self.expect("(")?;
         let value = match scalar {
             Scalar::F32 => Literal::F32 {
-                bits: self.resource_payload32(exact)?,
+                bits: self.resource_payload32(exact, scalar)?,
             },
             Scalar::F64 => Literal::F64 {
-                bits: self.resource_payload_number(exact)?,
+                bits: self.resource_payload_number(exact, scalar)?,
             },
             Scalar::ComplexF32 => {
-                let real = self.resource_payload32(exact)?;
+                let real = self.resource_payload32(exact, scalar)?;
                 self.expect(",")?;
                 Literal::ComplexF32 {
                     real,
-                    imaginary: self.resource_payload32(exact)?,
+                    imaginary: self.resource_payload32(exact, scalar)?,
                 }
             }
             Scalar::ComplexF64 => {
-                let real = self.resource_payload_number(exact)?;
+                let real = self.resource_payload_number(exact, scalar)?;
                 self.expect(",")?;
                 Literal::ComplexF64 {
                     real,
-                    imaginary: self.resource_payload_number(exact)?,
+                    imaginary: self.resource_payload_number(exact, scalar)?,
                 }
             }
         };
@@ -551,34 +551,19 @@ impl Parser {
         Ok(value)
     }
 
-    fn resource_payload32(&mut self, exact: bool) -> Result<u32, Diagnostic> {
+    fn resource_payload32(&mut self, exact: bool, scalar: Scalar) -> Result<u32, Diagnostic> {
         let start = self.peek().span;
-        let payload = self.resource_payload_number(exact)?;
-        let span = start.through(self.previous().span);
-        if !exact {
-            return u32::try_from(payload).map_err(|_| {
-                diagnostic(
-                    "E_RESOURCE_LITERAL",
-                    "binary32 payload exceeds 32 bits",
-                    span,
-                )
-            });
-        }
-        // Every finite binary32 value embeds exactly in binary64. The common
-        // decimal/hex parser already established exactness of the wider value.
-        let wide = f64::from_bits(payload);
-        let narrow = wide as f32;
-        if f64::from(narrow).to_bits() != payload {
-            return Err(diagnostic(
+        let payload = self.resource_payload_number(exact, scalar)?;
+        u32::try_from(payload).map_err(|_| {
+            diagnostic(
                 "E_RESOURCE_LITERAL",
-                "literal is not exactly representable in binary32",
-                span,
-            ));
-        }
-        Ok(narrow.to_bits())
+                "binary32 payload exceeds 32 bits",
+                start.through(self.previous().span),
+            )
+        })
     }
 
-    fn resource_payload_number(&mut self, exact: bool) -> Result<u64, Diagnostic> {
+    fn resource_payload_number(&mut self, exact: bool, scalar: Scalar) -> Result<u64, Diagnostic> {
         if !exact {
             return self.resource_number();
         }
@@ -599,7 +584,7 @@ impl Parser {
                 ));
             }
         };
-        exact_float::bits(&text, negative)
+        exact_float::payload_bits(&text, negative, scalar)
             .map_err(|message| diagnostic("E_RESOURCE_LITERAL", message, span))
     }
 

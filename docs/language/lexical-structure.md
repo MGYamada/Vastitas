@@ -248,8 +248,8 @@ errors of a string literal.
 
 Rules:
 
-- A floating-point literal is valid only as a number of `f64(…)` or
-  `complex(…)` in a [payload](../storage/resource-programs.md#payloads) of a
+- A floating-point literal is valid only as a number of `f32(…)`, `complex32(…)`,
+  `f64(…)` or `complex(…)` in a [payload](../storage/resource-programs.md#payloads) of a
   resource program. Where an expression begins it is an error
   (`E_UNSUPPORTED`), and at any other place it is an error (`E_PARSE`).
 - A string literal is valid only as a

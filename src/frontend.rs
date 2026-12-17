@@ -869,20 +869,56 @@ pub fn parse_sources(sources: &[SourceInput<'_>]) -> Result<Module, Vec<Diagnost
     }
 }
 
-/// Parse package syntax without flattening or resolving its namespace. Lean
-/// independently accepts names and owners from the preserved package graph.
-pub(crate) fn parse_module_source(
+fn reserve_module(parsed: &mut crate::namespace::Parsed, span: Span) -> Result<(), Diagnostic> {
+    parsed.remaining_modules = parsed.remaining_modules.checked_sub(1).ok_or_else(|| {
+        diagnostic(
+            "E_LIMIT",
+            format!(
+                "package closure exceeds {} logical modules",
+                crate::namespace::MAX_LOADED_MODULES
+            ),
+            span,
+        )
+    })?;
+    Ok(())
+}
+
+#[cfg(test)]
+fn parse_module_source(
     input: SourceInput<'_>,
-    path: Vec<String>,
+    path: crate::namespace::ModulePath,
     public: bool,
     declaration: Option<Span>,
+) -> Result<crate::namespace::Parsed, Diagnostic> {
+    parse_module_file(
+        input,
+        path,
+        public,
+        declaration,
+        crate::namespace::MAX_LOADED_MODULES,
+    )
+}
+
+/// Parse package syntax without flattening or resolving its namespace. Lean
+/// independently accepts names and owners from the preserved package graph.
+pub(crate) fn parse_module_file(
+    input: SourceInput<'_>,
+    path: crate::namespace::ModulePath,
+    public: bool,
+    declaration: Option<Span>,
+    remaining_modules: usize,
 ) -> Result<crate::namespace::Parsed, Diagnostic> {
     let mut parser = Parser::from_source(&input, true)?;
     let span = declaration.unwrap_or(parser.peek().span);
     let mut parsed = crate::namespace::Parsed {
+        remaining_modules,
         modules: Vec::new(),
         external: Vec::new(),
     };
+    // An external file already has a slot from its declaring mod item.
+    if declaration.is_none() {
+        reserve_module(&mut parsed, span)?;
+    }
     parser.namespace(path, public, span, false, &mut parsed)?;
     Ok(parsed)
 }

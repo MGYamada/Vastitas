@@ -315,35 +315,34 @@ property and the smooth manifold of a manifold claim stay Planned in
 Mathlib (#879), and so does the proof that the declarations change no other
 validity (#883). A standard library module of the two projective lines is
 #882. Its continuous integration and its independent whole-stage review are
-recorded in the [acceptance map](../stage7-acceptance.md).
+recorded in the [acceptance map](../stage7-acceptance.md). The follow-ups
+#879, #882 and #883 carry the label `0.2.0 TODO`.
 
 ## Release gates and performance
 
 Historical stage numbers describe research goals. The release issues name
-work that a version must ship. Each version has a label, and the lists below
-name every open issue that carried the label on 12 November 2026.
+work that a version must ship. Each version has a label on GitHub, which
+lists all its open issues. The lists below name the main issues of each label
+on 17 December 2026.
 
-- **v0.1.0**, with the label `0.1.0 TODO`, calls for one static family per named `fn`. Its planned production
-  path runs from accepted Lean Core through a single MidIR with optimization
-  and execution phases to the exact LLVM IR bytes passed to the native backend.
-  The default Fast mode audits evidence bound to those artifacts with the
-  nanoda checker shipped with the pinned Lean toolchain.
-  Official mode and release proof claims require the pinned official Lean
-  kernel. The [Compiler IR v1 specification](../spec/compiler-ir.md) records
-  the adopted finite design and the evidence still required.
-  [Function families, #462](https://github.com/MGYamada/Vastitas/issues/462) · [LLVM gate, #417](https://github.com/MGYamada/Vastitas/issues/417) · [Verification modes, #282](https://github.com/MGYamada/Vastitas/issues/282)
-  The label also carries these issues:
-  - structured `assemble` blocks for each function family, in place of the
-    flat `assembly` trace (#455);
-  - turbofish-first numerical realizations of RR and CC in F32 and F64, with
-    `Affine` wrappers (#686);
-  - the freeze of the semantic aliases `Vector`, `Matrix` and `Tensor`, and
-    monad-backed numerical execution (#689);
-  - `monad::float` for the explicit numerical interpretation of RR and CC
-    (#318);
-  - a policy for retiring superseded wire protocol versions and their
-    decoders (#533);
-  - `std::category` (#199) and `monad::kleisli` (#206).
+- **v0.1.0** ships the scope that its
+  [admission index](../v0.1.0-admission.md) records as complete. The
+  functions, category, tensor and type-name rows are complete in every
+  dimension. For the executable rows these are source, Core, MidIR, LLVM bytes,
+  Official proof, Fast coverage, native tests and performance. The numerical,
+  scalar-indexed, resource and edition-verification rows keep their complete
+  cells as evidence. In continuous integration six executable rows passed
+  the declared bulk performance budget against equivalent C. The
+  edition-verification row measures check and proof-replay time instead, and
+  passed its absolute budget of 120 seconds per phase. The
+  LLVM path runs as `build --llvm-preview`, and its Fast and Official
+  verification modes are opt-in. The default `build` emits Lean and uses the
+  Lean/C toolchain. The semantic aliases `Vector`, `Matrix` and `Tensor` are
+  frozen (#689, closed).
+  On 17 December 2026 the user moved the remaining entries to v0.2.0: 20
+  issues and eight dimension cells, which the index lists as deferred. The
+  label `0.1.0 TODO` carries only the release preparation.
+  [Release preparation, #1095](https://github.com/MGYamada/Vastitas/issues/1095) · [Compiler IR v1](../spec/compiler-ir.md)
 - **v0.2.0**, with the label `0.2.0 TODO`, requires a Lean-native production frontend and CLI, authenticated
   reuse of compiled objects, and the finite container, named algorithm and
   string interfaces implemented in ordinary `.vast`. [Frontend, #152](https://github.com/MGYamada/Vastitas/issues/152) · [Cache, #339](https://github.com/MGYamada/Vastitas/issues/339) · [Standard library, #388](https://github.com/MGYamada/Vastitas/issues/388)
@@ -354,6 +353,28 @@ name every open issue that carried the label on 12 November 2026.
     (#458);
   - deterministic LLVM code-generation units with an authenticated object
     cache for each unit (#487).
+  The label also carries the entries that v0.1.0 deferred:
+  - one static family per named `fn` (#462), structured `assemble` blocks for
+    each function family (#455), the finite edition 2026 (#762) and the
+    single wire epoch with its retirement policy (#533);
+  - finite carriers and named instances (#756), `std::category` (#199) and
+    `monad::kleisli` (#206);
+  - the bounded exact complex base (#757), the fixed-order numerical reference
+    (#758), `monad::float` (#318) and the numerical realizations of RR and CC
+    in F32 and F64 (#686);
+  - the production path from accepted Lean Core through a single MidIR with
+    optimization and execution phases to the exact LLVM IR bytes: its
+    specification (#749), MidIR (#750), the opcode registry (#751),
+    translation validation (#752) and LLVM emission (#753);
+  - the default Fast mode with the nanoda checker and the Official mode with
+    the pinned Lean kernel (#282), the finite constitutional theorems (#763),
+    the conformance matrix (#755) and the compiler release gate (#417);
+  - the Stage 7 follow-ups #879, #882 and #883, and the plan for Stages 8 to
+    12 (#877) with its stage issues #874, #875, #845, #850, #676, #777, #667,
+    #666, #673, #544, #69, #769 and #648.
+
+  After the v0.1.0 release these issues are split between v0.2.0 and later
+  versions.
 - **v0.3.0 through v1.0.0** spans the proposed constitutional theorem
   statements and their eventual kernel-checked proofs for the declared
   certified scope. The basis work can enter a release only through an
@@ -378,7 +399,9 @@ allocator and OpenBLAS cost attribution. From Stage 7 on, every Stage tracker
 states the runtime footprint, the cost contract, the comparison with C and
 the check time of its work, and
 [#877](https://github.com/MGYamada/Vastitas/issues/877) plans Stages 8 to 12
-toward the target.
+toward the target. v0.1.0 claims only the bulk performance rows of its
+admission index. Tiny calls are measured but not accepted, and the stages of
+#877 carry the label `0.2.0 TODO`.
 [Performance evidence and acceptance](../storage-ownership.md#performance-evidence-and-acceptance)
 states the conditions of that comparison. Preserve
 both full-lifecycle and prepared/reuse measurements with matching algorithms,

@@ -831,7 +831,7 @@ is not the Lean kernel. The Lean kernel remains the authority for the proofs
 of the repository, for the build of the kernel and for every claim of this
 book. The command does not elaborate Lean sources, finds no proof and
 authorizes no `.vast` source.
-[Verification boundaries](../verification.md#independent-internal-lean-export-audit-v010-gate)
+[Verification boundaries](../verification.md#independent-internal-lean-export-audit)
 states the boundary of this audit, and
 [issue #282](https://github.com/MGYamada/Vastitas/issues/282) records its
 purpose.

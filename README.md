@@ -103,11 +103,23 @@ The [Stages 2–7 roadmap](https://github.com/MGYamada/Vastitas/blob/main/docs/g
 issue decisions and distinguishes planned work from the delivered compiler.
 [Build the book locally](https://github.com/MGYamada/Vastitas/blob/main/docs/development/documentation.md)
 
+## Release scope
+
+v0.1.0 ships what its [admission index](https://github.com/MGYamada/Vastitas/blob/main/docs/v0.1.0-admission.md)
+records as complete. The functions, category, tensor and type-name rows are
+complete in every dimension, from source through Official proof and native
+tests to measured performance. The other four rows keep their complete cells.
+Their remaining entries, with the production MidIR path and default
+verification, are deferred to v0.2.0. The LLVM backend runs as
+`build --llvm-preview`, with opt-in Fast and Official verification modes. The
+default `build` emits Lean and uses the Lean/C toolchain.
+[Release gates](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/historical-roadmap.md#release-gates-and-performance)
+
 **Fast like C** is the primary performance goal. Explicit layout and alias
 checks, destination and scratch reuse, and visible allocation, packing and
-retention costs govern the numerical design. Stage 2 or later owns controlled
-Linux comparison with standalone C and outstanding tiny-call and total-cost
-acceptance. [Storage and performance contract](https://github.com/MGYamada/Vastitas/blob/main/docs/storage-ownership.md)
+retention costs govern the numerical design. v0.1.0 claims only the bulk
+rows of its admission index, measured against equivalent C in continuous
+integration. Tiny-call and total-cost acceptance stay Planned. [Storage and performance contract](https://github.com/MGYamada/Vastitas/blob/main/docs/storage-ownership.md)
 
 ## Architecture
 
@@ -116,7 +128,7 @@ kernel. Optional native storage and numerical runtimes link when the checked
 entry needs them. [Compiler architecture](https://github.com/MGYamada/Vastitas/blob/main/docs/development/architecture.md) ·
 [Wire protocol](https://github.com/MGYamada/Vastitas/blob/main/docs/protocol.md) · [Contributor guidance](https://github.com/MGYamada/Vastitas/blob/main/AGENTS.md)
 
-[Compiler IR v1](docs/spec/compiler-ir.md) specifies the planned LLVM path.
+[Compiler IR v1](docs/spec/compiler-ir.md) specifies the LLVM path and the status of each of its claims.
 
 ## Validation
 

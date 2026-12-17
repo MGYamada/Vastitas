@@ -617,7 +617,7 @@ Lean toolchain on an export of Lean proofs, under `process::capture`. It
 reads no `.vast` source and starts no kernel, and its result is no part of
 the acceptance of a program. [Appendix A](../guide/cli.md) describes the
 command, and
-[Independent internal Lean export audit](../verification.md#independent-internal-lean-export-audit-v010-gate)
+[Independent internal Lean export audit](../verification.md#independent-internal-lean-export-audit)
 states what it establishes. `tests/internal_lean_audit.rs` tests it.
 
 ## History

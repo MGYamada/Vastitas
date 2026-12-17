@@ -86,7 +86,9 @@ actual entry schedule as described in [resource functions](../storage/checked-st
 Source owners,
 local symbols and call IDs are reconstructed; the public input cannot provide
 allocation IDs, checked Core, alias assertions or trusted initialization flags.
-Versions 2–7 reject resource declarations rather than discarding them.
+Resource declarations are optional records of the single wire epoch. A
+request of any other version is an error (`E_PROTOCOL`) before the kernel
+reads a declaration, as [Other versions](../protocol.md#other-versions) states.
 
 Generation rechecks the original mixed schedule, its resource projection and
 every native instruction, plus the actual pure Core module, exact fragment

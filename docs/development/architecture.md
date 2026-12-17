@@ -237,10 +237,12 @@ mathematics of schemes and manifolds is Planned under
 
 ## Planned LLVM compiler path
 
-The [Compiler IR v1 specification](../spec/compiler-ir.md) defines the planned
-v0.1.0 pipeline. The actual accepted Lean Core is its input. One typed MidIR
+The [Compiler IR v1 specification](../spec/compiler-ir.md) defines the LLVM
+pipeline. v0.1.0 ships it as `build --llvm-preview` for the scope that the
+[admission index](../v0.1.0-admission.md) records as complete, and defers the
+rest to v0.2.0. The pipeline takes the accepted Lean Core as input. One typed MidIR
 has optimization and execution phases, and independent Lean validators relate
 each phase to its input and the execution phase to the exact LLVM text. Both
 compiler verification modes use those same artifacts. LLVM, the linker and
-the foreign runtime have separate premises. The current compiler emits Lean
+the foreign runtime have separate premises. The default `build` emits Lean
 and uses the Lean/C toolchain.

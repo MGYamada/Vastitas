@@ -47,13 +47,28 @@ private def inferFromRight (lookup : OperatorLookup) (left right : Expr) (hint :
   unless ← literalLike lookup left do return false
   return !(← literalLike lookup right)
 
+/-- Follow unannotated aliases in declaration order, collapsing chains as we
+go. An annotation fixes a function's signature. Only look up paths used by
+the result, with the same namespace session and budget as other operators. -/
 private def blockLiteralLike (lookup : OperatorLookup) : Block → M Bool
-  | .mk statements value _ => literalLike (fun p => do
+  | .mk statements value _ => do
+    let mut locals : Std.HashMap String (Option Source.Path) := {}
+    for statement in statements do
+      match statement with
+      | .letE name none (.variable n span) _ =>
+        locals := locals.insert name (locals.getD n (some ⟨[n], span⟩))
+      | .letE name none (.functionValue path _) _ =>
+        locals := locals.insert name (some path)
+      | .letE name .. => locals := locals.insert name none
+      | .unpack _ witness fields _ =>
+        locals := locals.insert witness none
+        for field in fields do locals := locals.insert field none
+    literalLike (fun p => do
       if let [name] := p.path then
-        for statement in statements do
-          match statement with
-          | .letE n .. => if name == n then return none
-          | .unpack _ witness fields _ => if name == witness || fields.contains name then return none
+        if let some target := locals[name]? then
+          match target with
+          | some path => return ← lookup path
+          | none => return none
       lookup p) value
 
 private def inferFromElse (lookup : OperatorLookup) (yes no : Block) (expected : Option Core.DataType) : M Bool := do

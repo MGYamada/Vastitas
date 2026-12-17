@@ -232,15 +232,7 @@ fn valid_geometry_witnesses_reject_each_others_physical_inputs() {
     );
     let s = fixture(&main);
     let original = request(&s);
-    let qualification: Value = serde_json::from_str(include_str!(
-        "../experiments/compiler_validation/llvm/results/macos-arm64/unary-table.json"
-    ))
-    .unwrap();
-    let target = [
-        "llvm-check",
-        qualification["target"]["triple"].as_str().unwrap(),
-        qualification["target"]["layout"].as_str().unwrap(),
-    ];
+    let target = common::LLVM_CHECK;
     let bytes = include_str!("../llvm/src/folded-arithmetic.ll");
     let baseline = common::kernel_with_args(&original, &target);
     assert_eq!(baseline["ok"], true, "{baseline}");

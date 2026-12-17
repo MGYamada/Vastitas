@@ -4,8 +4,8 @@ mod common;
 use common::{CURRENT_PROTOCOL, Scratch, assert_wire_rejected, checked_replace, kernel_with_args};
 use serde_json::{Value, json};
 
-const TRIPLE: &str = "arm64-apple-darwin27.2.0";
-const LAYOUT: &str = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32";
+use common::{LLVM_LAYOUT as LAYOUT, LLVM_TRIPLE as TRIPLE};
+
 const ROOT: &str = "mod defs;
 indexed implementation Local(defs::MarkA, linear_descriptor(defs::BaseA, real)) capabilities();
 indexed classification Choice {

@@ -63,7 +63,13 @@ jobs:
       - name: Rust lint
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Verify the registry distribution builds from its packaged sources
-        run: cargo package --locked --target-dir "$RUNNER_TEMP/vastitas-package-target"
+        run: |
+          target="$RUNNER_TEMP/vastitas-package-target"
+          cargo package --locked --target-dir "$target"
+          unpacked=$(mktemp -d)
+          tar -xzf "$target"/package/vastitas-*.crate -C "$unpacked"
+          cd "$unpacked"/vastitas-*/
+          cargo test --locked --all-targets --no-run
       - name: Dependency-boundary checker tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Numerical harness and protocol model tests

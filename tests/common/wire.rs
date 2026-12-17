@@ -9,6 +9,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+// The macOS arm64 target of the retained LLVM modules in llvm/src.
+// Keep these inputs available independently of the experimental Cargo package.
+pub const LLVM_TRIPLE: &str = "arm64-apple-darwin27.2.0";
+pub const LLVM_LAYOUT: &str =
+    "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32";
+pub const LLVM_CHECK: [&str; 3] = ["llvm-check", LLVM_TRIPLE, LLVM_LAYOUT];
+
 /// The wire schema epoch (#533): the one protocol that the frontend writes and
 /// the kernel accepts, `ir::PROTOCOL`, which equals the kernel's
 /// `currentProtocol`.

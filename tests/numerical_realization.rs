@@ -656,11 +656,7 @@ fn affine_wrappers_run_the_same_identity_bytes_at_all_four_representations() {
             include_bytes!("../llvm/src/float32-identity.ll").as_slice(),
             include_bytes!("../llvm/src/float32-complex-identity.ll").as_slice(),
         ];
-        let emitted = preview_bytes(
-            &s,
-            "arm64-apple-darwin27.2.0",
-            "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
-        );
+        let emitted = preview_bytes(&s, common::LLVM_TRIPLE, common::LLVM_LAYOUT);
         assert_eq!(emitted, retained[usize::from(scalar)], "{repr}");
         let mut wire = s.captured(MANIFEST, CURRENT_PROTOCOL);
         let response = kernel(&wire, "function-revision");

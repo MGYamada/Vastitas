@@ -98,13 +98,7 @@ fn assembled_owners_come_from_their_physical_package_manifests() {
         CURRENT_PROTOCOL,
     );
     let evidence = revision(&raw);
-    let target: Value = serde_json::from_str(include_str!(
-        "../experiments/compiler_validation/llvm/results/macos-arm64/unary-table.json"
-    ))
-    .unwrap();
-    let triple = target["target"]["triple"].as_str().unwrap();
-    let layout = target["target"]["layout"].as_str().unwrap();
-    let llvm = ["llvm-check", triple, layout];
+    let llvm = common::LLVM_CHECK;
     let expected = include_str!("../llvm/src/borrowed-operator.ll");
     assert_eq!(
         common::kernel_with_args(pin(&raw, &evidence), &llvm)["llvm"]["ir"],
@@ -121,7 +115,7 @@ fn assembled_owners_come_from_their_physical_package_manifests() {
                 &["emit"],
                 &["function-revision"],
                 &llvm,
-                &["llvm-build", triple, layout],
+                &["llvm-build", common::LLVM_TRIPLE, common::LLVM_LAYOUT],
             ] {
                 let response = common::kernel_with_args(&changed, args);
                 assert_wire_rejected(&response, "E_PROTOCOL");

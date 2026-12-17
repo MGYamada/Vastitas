@@ -488,11 +488,10 @@ fn library_programs_prove_their_modules_in_both_modes() {
         include_str!("../llvm/fixtures/IntegerPredicate.vast"),
         "",
     );
-    s.write_package(
-        "forward",
-        include_str!("../experiments/compiler_validation/llvm/CallComparison.vast"),
-        "",
-    );
+    // The retained certificate fixture embeds the original CallComparison source.
+    let forward: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/verification/static-call.json")).unwrap();
+    s.write_package("forward", forward["source_texts"][0].as_str().unwrap(), "");
     s.write_package(
         "empty",
         include_str!("../llvm/fixtures/EmptyLookup.vast"),

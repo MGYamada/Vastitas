@@ -355,15 +355,7 @@ fn manifest_table_ownership_is_checked_before_revision_or_llvm_output() {
     let dep = "[dependencies.dep]\npath='../dep'";
     // Keep every source offset outside this manifest fixed across the mutations.
     let padded = |doc: String| format!("{doc:<256}\n");
-    let pinned: Value = serde_json::from_str(include_str!(
-        "../experiments/compiler_validation/llvm/results/macos-arm64/unary-table.json"
-    ))
-    .unwrap();
-    let target = [
-        "llvm-check",
-        pinned["target"]["triple"].as_str().unwrap(),
-        pinned["target"]["layout"].as_str().unwrap(),
-    ];
+    let target = common::LLVM_CHECK;
     let mut first_revision: Option<Value> = None;
     for valid in [
         format!("{dep}\n[dependencies]\n{package}"),

@@ -648,7 +648,7 @@ request, and the driver requires that call to return the module of the
 build's own call. A rejected replay installs nothing. In v0.1.0 both modes
 are opt-in, and a command without `--mode` makes no verification claim.
 
-## Independent internal Lean export audit (v0.1.0 gate)
+## Independent internal Lean export audit
 
 This section states no theorem. It describes the command
 `vastitas audit-lean`, which no public checker route calls.

@@ -124,13 +124,14 @@ default `build` emits Lean and uses the Lean/C toolchain.
 checks, destination and scratch reuse, and visible allocation, packing and
 retention costs govern the numerical design. v0.1.0 claims only the
 performance rows of its admission index. One CI run on GitHub-hosted Linux
-x86-64 and macOS arm64 runners timed one fixed workload per row, built by the
-LLVM preview. Six rows matched C programs that make the same runtime and
-OpenBLAS calls, within 10%. These rows show no measurable overhead of the
-generated code around those calls. They do not show that boxed integer
+x86-64 and macOS arm64 runners timed a fixed set of workloads for each row,
+built by the LLVM preview. Six rows stayed within the 10% budget against
+equivalent C. The C baseline of the boxed integer rows calls the same runtime
+functions, and both arms of a GEMM workload spend their time in the same
+OpenBLAS calls. These rows therefore do not show that boxed integer
 arithmetic runs at the speed of C, and the default `build` is not timed. The
 seventh row bounds the time of checking and of both proof replays of one
-small program. Tiny-call budgets and re-measurement of every release stay
+small program. Tiny-call budgets and re-measurement for every release stay
 open. [Storage and performance contract](https://github.com/MGYamada/Vastitas/blob/main/docs/storage-ownership.md)
 
 ## Architecture

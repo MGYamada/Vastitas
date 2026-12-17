@@ -332,11 +332,11 @@ on 17 December 2026.
   native tests and performance. The type-name row is a naming contract with
   no executable claim. The numerical, scalar-indexed, resource and
   edition-verification rows keep their complete cells as evidence. One CI run
-  timed one fixed workload per performance row at one commit, on
+  timed a fixed set of workloads for each performance row at one commit, on
   GitHub-hosted Linux x86-64 and macOS arm64 runners. Six rows passed the
-  bulk budget against C programs that make the same runtime and OpenBLAS
-  calls. The edition-verification row passed its absolute budget of 120
-  seconds for each command, `check` and both modes, on one boxed program.
+  bulk budget against equivalent C. The edition-verification row passed its
+  absolute budget of 120 seconds for each command, `check` and both modes, on
+  one boxed program.
   Every pull request rechecks the committed records but does not time them
   again. The LLVM path runs as `build --llvm-preview` in a compiler built with
   the `llvm-native` feature, and its Fast and Official verification modes are
@@ -407,9 +407,10 @@ the check time of its work, and
 toward the target. v0.1.0 claims only the performance rows of its admission
 index: six bulk rows against C and one absolute verification-time row. The
 library workloads record tiny calls, which no budget accepts (#875). The C
-programs make the same runtime and OpenBLAS calls as the generated code, so
-the rows show no overhead around those calls, not C-class integer
-arithmetic, and the default `build` is not timed. The stage issues of
+baseline of the boxed integer rows calls the same runtime functions, and both
+arms of a GEMM workload spend their time in the same OpenBLAS calls, so the
+rows do not show C-class integer arithmetic. The default `build` is not
+timed. The stage issues of
 #877 carry the label `0.2.0 TODO`.
 [Performance evidence and acceptance](../storage-ownership.md#performance-evidence-and-acceptance)
 states the conditions of that comparison. Preserve

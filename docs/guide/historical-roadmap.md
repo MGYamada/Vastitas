@@ -331,8 +331,10 @@ on 17 December 2026.
   dimension. For the executable rows these are source, Core, MidIR, LLVM bytes,
   Official proof, Fast coverage, native tests and performance. The numerical,
   scalar-indexed, resource and edition-verification rows keep their complete
-  cells as evidence. All seven executable rows passed the declared bulk
-  performance budget against equivalent C in continuous integration. The
+  cells as evidence. In continuous integration six executable rows passed
+  the declared bulk performance budget against equivalent C. The
+  edition-verification row measures check and proof-replay time instead, and
+  passed its absolute budget of 120 seconds per phase. The
   LLVM path runs as `build --llvm-preview`, and its Fast and Official
   verification modes are opt-in. The default `build` emits Lean and uses the
   Lean/C toolchain. The semantic aliases `Vector`, `Matrix` and `Tensor` are

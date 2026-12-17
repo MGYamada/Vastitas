@@ -300,6 +300,69 @@ fn binary32_payloads_preserve_bits_and_use_the_selected_element_width() {
 }
 
 #[test]
+fn binary32_diagnostics_name_usable_payloads_of_the_requested_precision() {
+    for (scalar, literal, expected, replacement) in [
+        (
+            "RR",
+            "f32(-0)",
+            "f32_bits(2147483648)",
+            "f32_bits(2147483648)",
+        ),
+        (
+            "CC",
+            "complex32(-0, 1)",
+            "complex32_bits",
+            "complex32_bits(2147483648, 1065353216)",
+        ),
+        (
+            "CC",
+            "complex32(1, -0.0)",
+            "complex32_bits",
+            "complex32_bits(1065353216, 2147483648)",
+        ),
+        (
+            "RR",
+            "f32(0.1)",
+            "f32(0x1.999998p-4) and f32(0x1.99999ap-4)",
+            "f32(0x1.99999ap-4)",
+        ),
+        (
+            "CC",
+            "complex32(1, -0.1)",
+            "-0x1.99999ap-4 and -0x1.999998p-4",
+            "complex32(1, -0x1.999998p-4)",
+        ),
+        ("RR", "f32(0x1p-1075)", "binary32", "f32(0x1p-149)"),
+        (
+            "RR",
+            "f32(1e1000)",
+            "finite binary32",
+            "f32(0x1.fffffep127)",
+        ),
+    ] {
+        let program = format!(
+            "resource fn main() -> Int {{
+            allocate x: F32<{scalar}>[1];
+            borrow w = write(x, layout(0, 1, 1, 1, false));
+            fill(w, {literal}); release(w); drop(x); value {{ 0 }} }}"
+        );
+        let s = fixture(&program, OPERATIONS);
+        let output = check(&s);
+        common::expect_code(&output, "E_RESOURCE_LITERAL");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains(expected) && !error.contains("binary64"),
+            "{error}"
+        );
+        if literal.contains("-0") && !literal.contains("-0.1") {
+            assert!(error.contains("2147483648"), "{error}");
+        }
+        s.write("app/src/main.vast", &program.replace(literal, replacement));
+        success(&check(&s));
+    }
+}
+
+#[test]
 fn inexact_payloads_report_the_literal_and_preserve_existing_outputs() {
     for (payload, fragment, message) in [
         (

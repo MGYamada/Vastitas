@@ -65,8 +65,8 @@ This bounded profile does not complete [Stage 1](../stage1-completion.md).
 
 ### Payload spellings
 
-The payloads `f64(…)` and `complex(…)` are source sugar for the unsigned-bit payloads, with no wire/schema
-change or runtime conversion. The frontend checks hex precision/range with
+The frontend converts `f32(…)`, `complex32(…)`, `f64(…)` and `complex(…)` to
+unsigned bits at the specified precision. It checks hex precision and range with
 integer arithmetic; for decimals it compares the candidate's exact integer
 decimal expansion with the original value before accepting its bits. Lean
 continues to check the same literal scalar tags and resource authority. This

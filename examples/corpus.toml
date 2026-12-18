@@ -1,6 +1,7 @@
 # Stable case IDs and expected results for the examples/ conformance corpus.
-# build_diagnostic pins v0.1.1 LLVM refusals. Preserve the reference streams
-# so a migrated case must match them as soon as its diagnostic is removed.
+# build_diagnostic pins LLVM refusals. The exit code and both streams come
+# from the matching v0.1.0 example, compiler and libraries. Removing only the
+# diagnostic switches a migrated case to exact executable comparison.
 # Rejection codes come from the pinned diagnostics beside the examples.
 schema_version = 1
 
@@ -126,12 +127,20 @@ id = "book.geometric-types.objects"
 kind = "source"
 path = "book/geometric-types/objects.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "book.geometric-types.pointed-origin"
 kind = "source"
 path = "book/geometric-types/pointed-origin.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "book.geometry.pointed"
@@ -139,13 +148,19 @@ kind = "source"
 path = "book/geometry/pointed.vast"
 expect = "accept"
 build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
 stdout = ""
+stderr = ""
 
 [[case]]
 id = "book.geometry.smooth"
 kind = "source"
 path = "book/geometry/smooth.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "book.lexical-structure.comment"
@@ -293,6 +308,10 @@ id = "package.core.module-names"
 kind = "package"
 path = "packages/core/module-names/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "package.core.module-paths"
@@ -306,6 +325,7 @@ kind = "package"
 path = "packages/geometry/affine-geometry/Vastitas.toml"
 expect = "accept"
 build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
 stdout = ""
 stderr = "failures = 0\n"
 
@@ -314,24 +334,40 @@ id = "package.geometry.composed-derivative"
 kind = "package"
 path = "packages/geometry/composed-derivative/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "dt(differential(composition, point)) = (6, 1)\n"
 
 [[case]]
 id = "package.geometry.first-derivative"
 kind = "package"
 path = "packages/geometry/first-derivative/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "pair_first(dt(differential(square(), line_at(3)))) = 6\n"
 
 [[case]]
 id = "package.geometry.frames"
 kind = "package"
 path = "packages/geometry/frames/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.geometry-compat"
 kind = "package"
 path = "packages/geometry/geometry-compat/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "int(scheme::dim(Y)) = 42\n"
 
 [[case]]
 id = "package.geometry.indexed"
@@ -339,6 +375,7 @@ kind = "package"
 path = "packages/geometry/indexed/Vastitas.toml"
 expect = "accept"
 build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
 stdout = ""
 stderr = "increment(int(geo::dim(Y))) = 42\n"
 
@@ -347,72 +384,120 @@ id = "package.geometry.indexed-objects"
 kind = "package"
 path = "packages/geometry/indexed-objects/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "int(measure(X)) = 42\n"
 
 [[case]]
 id = "package.geometry.projective-line"
 kind = "package"
 path = "packages/geometry/projective-line/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.seed-point"
 kind = "package"
 path = "packages/geometry/seed-point/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "lies_over(good, image) = true\nlies_over(wrong, image) = false\ndt(pullback(square(), point, good)) = (6, 1)\ndt(pullback(square(), point, wrong)) = (0, 0)\n"
 
 [[case]]
 id = "package.geometry.smooth-cotangent"
 kind = "package"
 path = "packages/geometry/smooth-cotangent/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.smooth-differential"
 kind = "package"
 path = "packages/geometry/smooth-differential/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.smooth-geometry"
 kind = "package"
 path = "packages/geometry/smooth-geometry/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.smooth-metric"
 kind = "package"
 path = "packages/geometry/smooth-metric/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.smooth-objects"
 kind = "package"
 path = "packages/geometry/smooth-objects/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.geometry.spectral-observations"
 kind = "package"
 path = "packages/geometry/spectral-observations/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.nature.frames-and-dimensions"
 kind = "package"
 path = "packages/nature/frames-and-dimensions/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.nature.physical-dimensions"
 kind = "package"
 path = "packages/nature/physical-dimensions/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.nature.two-level"
 kind = "package"
 path = "packages/nature/two-level/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "avg(at(0, 5)) = (1, 2)\navg(at(2, 5)) = (25, 58)\navg(at(4, 5)) = (25, 82)\navg(at(-2, 5)) = (25, 58)\navg(at(5, 5)) = (1, 4)\n"
 
 [[case]]
 id = "package.numerical.diagonal-metrics"
@@ -473,6 +558,10 @@ id = "package.stdlib.stdlib-affine"
 kind = "package"
 path = "packages/stdlib/stdlib-affine/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.stdlib.stdlib-arithmetic"
@@ -485,12 +574,20 @@ id = "package.stdlib.stdlib-differential"
 kind = "package"
 path = "packages/stdlib/stdlib-differential/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.stdlib.stdlib-frames"
 kind = "package"
 path = "packages/stdlib/stdlib-frames/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "failures = 0\n"
 
 [[case]]
 id = "package.stdlib.stdlib-geometry"
@@ -498,6 +595,7 @@ kind = "package"
 path = "packages/stdlib/stdlib-geometry/Vastitas.toml"
 expect = "accept"
 build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
 stdout = ""
 stderr = "std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y))) = 42\n"
 
@@ -506,12 +604,20 @@ id = "package.stdlib.stdlib-geometry.pointed"
 kind = "package"
 path = "packages/stdlib/stdlib-geometry/pointed/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "scheme::dim(Y) = 3\n"
 
 [[case]]
 id = "package.stdlib.stdlib-geometry.smooth"
 kind = "package"
 path = "packages/stdlib/stdlib-geometry/smooth/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = "smooth::dim(X) = 2\n"
 
 [[case]]
 id = "package.storage.failed-expect"
@@ -530,24 +636,40 @@ id = "package.storage.resource-values"
 kind = "package"
 path = "packages/storage/resource-values/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "package.storage.runtime-extents"
 kind = "package"
 path = "packages/storage/runtime-extents/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "package.storage.runtime-shapes"
 kind = "package"
 path = "packages/storage/runtime-shapes/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "package.storage.storage.app"
 kind = "package"
 path = "packages/storage/storage/app/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "package.storage.storage.buffers"
@@ -1365,6 +1487,10 @@ id = "package.safediv"
 kind = "package"
 path = "packages/safediv/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
+exit_code = 0
+stdout = ""
+stderr = ""
 
 [[case]]
 id = "package.newmath"

@@ -6,9 +6,29 @@ import unittest
 from unittest.mock import Mock, patch
 
 import check_book_builds as book
+import check_conformance_corpus as corpus
 
 
 class BookBuilds(unittest.TestCase):
+    def test_each_documented_llvm_refusal_has_a_reference_result(self):
+        deferred = {tuple(corpus.arguments(case)) for case in corpus.load_cases()
+                    if "build_diagnostic" in case}
+        for page in [book.ROOT / "README.md", *sorted((book.ROOT / "docs").rglob("*.md"))]:
+            for args, _, expected in book.examples(page):
+                if expected is None:
+                    self.assertIn(tuple(args), deferred, page)
+
+    def test_refusal_cannot_overwrite_a_previous_program(self):
+        def invoke(args):
+            if args[1] == "check":
+                return subprocess.CompletedProcess([], 0, b"", b"")
+            args[-1].write_bytes(b"replacement")
+            return subprocess.CompletedProcess([], 1, b"", b"E_UNSUPPORTED: unavailable\n")
+
+        with patch.object(book, "invoke", side_effect=invoke), self.assertRaisesRegex(
+                ValueError, "expected E_UNSUPPORTED"):
+            book.verify(Path("cli"), [], None, None)
+
     def test_continuation_and_transcript(self):
         page = Mock()
         page.read_text.return_value = (

@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 IDENTIFIER = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\Z")
 DIAGNOSTIC = re.compile(r"E_[A-Z0-9_]+\Z")
-FIELDS = {"id", "kind", "path", "expect", "stdout", "stderr", "diagnostic", "libraries", "covered_by", "build_diagnostic"}
+FIELDS = {"id", "kind", "path", "expect", "stdout", "stderr", "exit_code",
+          "diagnostic", "libraries", "covered_by", "build_diagnostic"}
 
 
 def relative_path(value, origin):
@@ -98,8 +99,12 @@ def load_cases(examples=EXAMPLES, repository=ROOT):
         elif "covered_by" in case:
             raise ValueError(f"{name}: only dependency fixtures may declare covered_by")
         if "build_diagnostic" in case and (expect != "accept" or case["build_diagnostic"] != "E_UNSUPPORTED"
-                                           or not ({"stdout", "stderr"} & case.keys())):
+                                           or not {"exit_code", "stdout", "stderr"} <= case.keys()):
             raise ValueError(f"{name}: invalid deferred LLVM witness")
+        if "exit_code" in case and (expect != "accept" or type(case["exit_code"]) is not int
+                                    or not 0 <= case["exit_code"] <= 255
+                                    or not {"stdout", "stderr"} <= case.keys()):
+            raise ValueError(f"{name}: invalid native exit code or missing stream")
         for stream in ("stdout", "stderr"):
             if stream in case and (expect != "accept" or not isinstance(case[stream], str)):
                 raise ValueError(f"{name}: {stream} must be exact text for an accepted native witness")
@@ -222,8 +227,9 @@ def execute(case, cli):
             raise ValueError(f"{name}: build failed: {built.stderr.decode('utf-8', 'replace')[-2000:]}")
         run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=120)
         expected = tuple(case.get(stream, "").encode("utf-8") for stream in ("stdout", "stderr"))
-        if (run.returncode, run.stdout, run.stderr) != (0, *expected):
-            raise ValueError(f"{name}: expected exit 0 and output {expected!r}, "
+        status = case.get("exit_code", 0)
+        if (run.returncode, run.stdout, run.stderr) != (status, *expected):
+            raise ValueError(f"{name}: expected exit {status} and output {expected!r}, "
                              f"got exit {run.returncode} and output {(run.stdout, run.stderr)!r}")
 
 

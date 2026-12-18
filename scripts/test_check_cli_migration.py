@@ -32,6 +32,19 @@ class MigrationTests(unittest.TestCase):
         diagnostic = b"path: vastitas 0.1.0\nvastitas 0.1.0 (wire protocol 9)\n"
         self.assertEqual(migration.normalize(diagnostic, "0.1.0", "0.1.1"), diagnostic)
 
+    def test_synopsis_change_preserves_the_diagnostic_and_requires_both_exact_versions(self):
+        diagnostic = b"E_USAGE: invalid command\n"
+        before = diagnostic + b"vastitas 0.1.0" + migration.SYNOPSIS_0_1_0
+        after = diagnostic + b"vastitas 0.1.1" + migration.SYNOPSIS_0_1_1
+        self.assertIn(migration.SYNOPSIS_0_1_1, (migration.ROOT / "cli/Main.lean").read_bytes())
+        self.assertEqual(migration.normalize(before, "0.1.0", "0.1.1"), after)
+        changed = before.replace(b"--lib", b"--different", 1)
+        self.assertEqual(migration.normalize(changed, "0.1.0", "0.1.1"),
+                         changed.replace(b"0.1.0", b"0.1.1"))
+        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.2").endswith(migration.SYNOPSIS_0_1_0))
+        other = b"path: vastitas 0.1.1" + migration.SYNOPSIS_0_1_0
+        self.assertEqual(migration.normalize(other, "0.1.0", "0.1.1"), other)
+
     def test_same_version_from_another_commit_is_insufficient(self):
         with self.assertRaisesRegex(ValueError, "release commit"):
             migration.compare(None, None, "0" * 40, "1" * 40)

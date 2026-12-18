@@ -48,7 +48,7 @@ pub(crate) const PROOF: &str = "by
   refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, ?_⟩
   exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl linesChecked";
 pub(crate) const FLOW_PROOF: &str = "by
-  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩";
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, (by with_unfolding_all rfl), evaluated, printed⟩";
 pub(crate) const FINITE_PROOF: &str = "by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, printed⟩";
 /// The kernel checks, runs and prints a finite module in time and memory that

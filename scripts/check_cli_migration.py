@@ -38,6 +38,32 @@ USAGE = [
                                  "--llvm-preview"],
 ]
 
+# Compare the entire command synopsis, including the option lists for both
+# input forms. Any additional edit to either side must still fail comparison.
+SYNOPSIS_0_1_0 = b"""
+
+Usage:
+  vastitas check INPUT.vast [--lib LIBRARY.vast]...
+  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT
+  vastitas check --manifest-path Vastitas.toml
+  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]
+  vastitas audit-lean LEAN4EXPORT.ndjson
+
+"""
+SYNOPSIS_0_1_1 = b"""
+
+Usage:
+  vastitas check INPUT.vast [--lib LIBRARY.vast]... [CHECK-OPTIONS]
+  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT [BUILD-OPTIONS]
+  vastitas check --manifest-path Vastitas.toml [CHECK-OPTIONS]
+  vastitas build --manifest-path Vastitas.toml -o OUTPUT [BUILD-OPTIONS]
+  vastitas audit-lean LEAN4EXPORT.ndjson
+
+CHECK-OPTIONS include --llvm-preview, --llvm-proof-input or --mode=fast|official, each with --target-triple TRIPLE --data-layout LAYOUT.
+BUILD-OPTIONS include [--llvm-preview] [--mode=fast|official] [--openblas-prefix PREFIX] [--native-cc COMPILER].
+
+"""
+
 
 def current_version(root):
     version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
@@ -53,6 +79,9 @@ def normalize(data, previous, current):
     data = re.sub(banner, b"vastitas " + current.encode(), data, flags=re.MULTILINE)
     if (previous, current) != ("0.1.0", "0.1.1"):
         return data
+    prefix = b"vastitas " + current.encode()
+    data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + SYNOPSIS_0_1_1,
+                  data, flags=re.MULTILINE)
     return data.replace(
         b"Build the backend first: lake -d lean-kernel build vastitas-kernel",
         b"Build from source: lake build").replace(

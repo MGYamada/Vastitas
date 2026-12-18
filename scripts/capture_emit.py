@@ -266,7 +266,7 @@ def main():
     cli, kernel = args.cli.resolve(), args.kernel.resolve()
     for binary in (cli, kernel):
         if not binary.is_file():
-            sys.exit(f"missing {binary}: build it first (cargo build; lake -d lean-kernel build vastitas-kernel)")
+            sys.exit(f"missing {binary}: run lake build first")
     subprocess.run([sys.executable, str(ROOT / "scripts/build_stdlib_package.py")], cwd=ROOT, check=True)
     out = args.out.resolve()
     prepare_output(out, args.only)

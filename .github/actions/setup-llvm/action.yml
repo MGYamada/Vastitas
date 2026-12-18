@@ -19,7 +19,6 @@ runs:
       run: |
         test "$(uname -m)" = arm64
         brew install gnu-tar zstd z3
-        echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
     - name: Verify and extract the pinned LLVM SDK
       working-directory: ${{ runner.temp }}
       env:
@@ -62,8 +61,10 @@ runs:
           fi
           "$prefix/bin/ld64.lld" --version | tee sdk-linker.txt
           grep -Fq 'LLD 23.1.4' sdk-linker.txt
-          cat > llvm-sdk-linker <<'SH'
-        #!/bin/sh
+          # Only the SDK linker needs Homebrew libraries. Allocator calibration
+          # rejects any inherited LIBRARY_PATH to keep its measurements isolated.
+          printf '#!/bin/bash\nexport LIBRARY_PATH=%q\n' "$(brew --prefix)/lib" > llvm-sdk-linker
+          cat >> llvm-sdk-linker <<'SH'
         exec /usr/bin/clang "-fuse-ld=$LLVM_SYS_231_PREFIX/bin/ld64.lld" "$@"
         SH
           chmod +x llvm-sdk-linker

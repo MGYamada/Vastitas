@@ -35,3 +35,11 @@ class MigrationTests(unittest.TestCase):
     def test_same_version_from_another_commit_is_insufficient(self):
         with self.assertRaisesRegex(ValueError, "release commit"):
             migration.compare(None, None, "0" * 40, "1" * 40)
+
+    def test_workflow_checks_the_published_tag_before_building_it(self):
+        workflow = (migration.ROOT / ".github/workflows/ci.yml").read_text()
+        checkout = workflow.index(f"ref: refs/tags/v{migration.PREVIOUS_VERSION}\n")
+        fetched = workflow.index("baseline=$(git -C previous rev-parse HEAD)", checkout)
+        verify = workflow.index('test "$baseline" = "$(python3 scripts/check_cli_migration.py --baseline)"', fetched)
+        build = workflow.index("(cd previous && lake", checkout)
+        self.assertLess(verify, build)

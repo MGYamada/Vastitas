@@ -140,13 +140,11 @@ jobs:
           test "$status" -eq 42
           lake build cli.Tests
           CARGO_TARGET_DIR="$RUNNER_TEMP/test-target" cargo test --locked --all-targets --no-run
-      - name: Select the published release for CLI comparison
-        id: baseline
-        run: echo "commit=$(python3 scripts/check_cli_migration.py --baseline)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the published release for CLI comparison
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          ref: ${{ steps.baseline.outputs.commit }}
+          ref: refs/tags/v0.1.0
           path: previous
           sparse-checkout: |
             src
@@ -154,9 +152,11 @@ jobs:
             lean-kernel
       - name: Compare public commands and record migration costs
         run: |
+          # Verify the release pin before executing anything from that checkout.
+          baseline=$(git -C previous rev-parse HEAD)
+          test "$baseline" = "$(python3 scripts/check_cli_migration.py --baseline)"
           (cd previous && lake -d lean-kernel build vastitas-kernel && cargo build --locked --bin vastitas)
           previous="$PWD/previous/target/debug/vastitas"
-          baseline=$(git -C previous rev-parse HEAD)
           candidate=$(git rev-parse HEAD)
           cd "$RUNNER_TEMP/clean source"/vastitas-*/
           python3 scripts/check_cli_migration.py "$previous" target/lake/release/vastitas \

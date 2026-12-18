@@ -7,8 +7,7 @@ import unittest
 import zipfile
 
 from cases import cleanup_envelope, driver, shapes, source, split_generated
-from run import pair
-from verify import expected, verify
+from verify import check_pair, expected, verify
 
 
 class Tests(unittest.TestCase):
@@ -61,11 +60,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(expected(dict(base,profile="complex-normal"))["written_bytes"],2*life["written_bytes"])
 
     def test_pair_cannot_hide_wrong_cost_or_output(self):
-        base=dict(checksum="abc",written_bytes=32,scope_nat_narrowings=9)
-        pair(base,dict(base,scope_nat_narrowings=0))
-        for key in ("checksum","written_bytes"):
-            bad=copy.copy(base);bad[key]="wrong"
-            with self.assertRaises(ValueError):pair(base,bad)
+        base = dict(implementation="generated", checksum="abc", written_bytes=32, scope_nat_narrowings=9)
+        native = dict(base, implementation="c", scope_nat_narrowings=0)
+        check_pair(base, native)
+        for changes in (dict(checksum="wrong"), dict(written_bytes=31), dict(extra=1),
+                        dict(implementation="generated")):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                check_pair(base, dict(native, **changes))
 
     def test_verifier_rejects_unsupported_scenarios(self):
         archive=Path(__file__).parent/"results/2026-11-01-macos/evidence.zip"

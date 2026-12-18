@@ -875,6 +875,33 @@ fn boxed_pair_results_bind_both_methods_to_the_revision() {
 
 #[cfg(feature = "llvm-native")]
 #[test]
+fn boxed_output_records_the_separate_output_shim() {
+    use sha2::{Digest, Sha256};
+    let s = Scratch::empty("boxed output");
+    s.write_package("app", "fn main() -> Int { println!(42); 0 }", "");
+    success(
+        &s.command("build", "app/Vastitas.toml")
+            .args(["-o", "program"])
+            .output()
+            .unwrap(),
+    );
+    let path = s.0.join("program");
+    let record = common::native_build_record(&path);
+    assert_eq!(
+        record["link_inputs"]["sha256"]["output.c"],
+        format!(
+            "{:x}",
+            Sha256::digest(include_bytes!("../llvm/runtime/output.c"))
+        )
+    );
+    let run = std::process::Command::new(path).output().unwrap();
+    success(&run);
+    assert_eq!(run.stdout, b"42\n");
+    assert!(run.stderr.is_empty());
+}
+
+#[cfg(feature = "llvm-native")]
+#[test]
 fn boxed_pair_results_select_both_native_methods() {
     check_native_status(BOXED_PAIRS, 42);
     check_native_status(&BOXED_PAIRS.replace("apply prioritized;", ""), 43);
@@ -905,6 +932,7 @@ fn boxed_program_links_the_integer_runtime_and_returns_the_checked_status() {
             include_str!("../lean-toolchain").trim()
         );
         assert_eq!(inputs["sha256"]["exact.c"].as_str().unwrap().len(), 64);
+        assert!(inputs["sha256"].get("output.c").is_none());
         let prefix = std::process::Command::new("lean")
             .arg("--print-prefix")
             .output()

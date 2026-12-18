@@ -118,6 +118,15 @@ def verify_controls(read, names, status, records, info):
                 source_snapshots=snapshots, performance="not measured")
 
 
+def check_pair(generated, native):
+    """Compare a retained generated/C pair after each cost has been checked."""
+    assert generated["implementation"] == "generated" and native["implementation"] == "c"
+    assert generated.keys() == native.keys()
+    # Only the historical Lean implementation narrowed Nat extents.
+    for key in generated.keys() - {"implementation", "scope_nat_narrowings"}:
+        assert generated[key] == native[key], (key, generated[key], native[key])
+
+
 def verify(read, names):
     info = json.loads(read("environment.json"))
     status = json.loads(read("status.json"))
@@ -148,8 +157,7 @@ def verify(read, names):
         pairs[key][row["implementation"]]=row
     assert len(pairs)==144
     for values in pairs.values():
-        a,b=values["generated"],values["c"]
-        assert all(a[key]==b[key] for key in a if key not in ("implementation","scope_nat_narrowings"))
+        check_pair(values["generated"], values["c"])
     assert len({r["peak_metadata_bytes"] for r in records})==1
     validation = check_native(read)
     failures=json.loads(read("failure-validation.json"))

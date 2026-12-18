@@ -61,7 +61,7 @@ def assembledComparison : ExactFlow.Code :=
   let entry : ExactFlow.Func := ⟨.int, #[
     ⟨[],[.exact (.int (-(2^128 + 1))),.exact (.int (-1)),.invoke 0 [0,1]],.branch 2 ⟨1,[]⟩ ⟨2,[]⟩⟩,
     ⟨[],[.exact (.int 42)],.jump ⟨3,[0]⟩⟩, ⟨[],[.exact (.int 7)],.jump ⟨3,[0]⟩⟩, ⟨[.int],[],.ret 0⟩]⟩
-  ⟨header,#[predicate 0 1,entry,predicate 1 0],1⟩
+  ⟨header,#[predicate 0 1,entry,predicate 1 0],1,#[]⟩
 
 /-- Embed the literal header octets and body lines separately. Re-encoding must
 reproduce the entire file before either literal enters the closed theorem. -/
@@ -99,7 +99,7 @@ def boolComparison : ExactFlow.Code :=
     int (2^128+1), int 0, .exact (.compare .int .lt 0 1), int 0, .exact (.compare .int .gt 0 3),
     int 1, .invoke 1 [2,2,5], int 2, .invoke 1 [2,4,7], add 6 8,
     int 4, .invoke 1 [4,2,10], int 8, .invoke 1 [4,4,12], add 11 13, add 9 14, add 0 15],.ret 16⟩]⟩
-  ⟨header,#[predicate (.boolEq 0 1),weight,entry,predicate (.boolNe 0 1)],2⟩
+  ⟨header,#[predicate (.boolEq 0 1),weight,entry,predicate (.boolNe 0 1)],2,#[]⟩
 
 private def boolComparisonText : List UInt8 × List String := corpus_module_lines "src/bool-comparison.ll"
 

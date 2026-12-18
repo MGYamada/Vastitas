@@ -158,7 +158,7 @@ fn captured(s: &Scratch) -> Value {
 
 #[track_caller]
 fn wire_rejected(raw: Value, code: &str) {
-    common::assert_wire_rejected(&kernel(raw, "emit"), code);
+    common::assert_wire_rejected(&kernel(raw, "check-entry"), code);
 }
 fn tree(raw: &mut Value) -> &mut Value {
     raw["packages"][0]["modules"]
@@ -308,7 +308,7 @@ fn immutable_repeated_occurrences_and_empty_rank_two_trees_are_supported() {
     for n in [0, 2, 3] {
         let s = fixture(&repeated_chain(false, n), &repeated_chain(true, n));
         success(&command(&s, "check").output().unwrap());
-        let emission = kernel(captured(&s), "emit");
+        let emission = common::renderer_model(captured(&s));
         assert_eq!(emission["ok"], true, "{emission}");
         let code = emission["lean_source"].as_str().unwrap();
         assert_eq!(code.matches("allocate arena").count(), 6);
@@ -317,7 +317,7 @@ fn immutable_repeated_occurrences_and_empty_rank_two_trees_are_supported() {
     }
     let s = fixture(&balanced_chain(false), &balanced_chain(true));
     success(&command(&s, "check").output().unwrap());
-    let emitted = kernel(captured(&s), "emit");
+    let emitted = common::renderer_model(captured(&s));
     assert_eq!(emitted["ok"], true, "{emitted}");
     let code = emitted["lean_source"].as_str().unwrap();
     assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), 6);
@@ -331,17 +331,10 @@ fn unused_tree_bodies_are_audited_without_linking_the_numerical_runtime() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let emitted = kernel(captured(&s), "emit");
+    let emitted = common::renderer_model(captured(&s));
     assert_eq!(emitted["ok"], true, "{emitted}");
     assert_eq!(emitted["numerical_runtime"], false);
-    success(
-        &command(&s, "build")
-            .args(["-o", "ordinary"])
-            .output()
-            .unwrap(),
-    );
-    let run = Command::new(s.0.join("ordinary")).output().unwrap();
-    assert_eq!(common::ran(&run), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
     s.write(
         "src/real/mod.vast",
         &REAL.replace("(ew, ta, b, c)", "(ev, ta, b, c)"),
@@ -662,7 +655,7 @@ fn trees_preserve_unrelated_cache_and_invalidate_generic_regroup_destinations() 
         let complex = with_cache(COMPLEX, true, condition, false);
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emission = kernel(captured(&s), "emit");
+        let emission = common::renderer_model(captured(&s));
         assert_eq!(emission["ok"], true, "{emission}");
         let code = emission["lean_source"].as_str().unwrap();
         assert_eq!(code.matches("pack3 arena").count(), 8);
@@ -741,7 +734,7 @@ fn explicit_trees_preserve_order_reuse_scratch_and_audit_both_branches() {
     ] {
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emitted = kernel(captured(&s), "emit");
+        let emitted = common::renderer_model(captured(&s));
         assert_eq!(emitted["ok"], true, "{emitted}");
         let code = emitted["lean_source"].as_str().unwrap();
         assert_eq!(code.matches("VastitasGemmNative.gemm arena").count(), count);
@@ -763,8 +756,8 @@ fn explicit_trees_preserve_order_reuse_scratch_and_audit_both_branches() {
         "edge ev = (t[1], a[0]); edge ew = (t[2], b[0]);",
         "edge ew = (t[2], b[0]); edge ev = (t[1], a[0]);",
     );
-    let original = kernel(captured(&fixture(REAL, COMPLEX)), "emit");
-    let reordered = kernel(captured(&fixture(&reordered, COMPLEX)), "emit");
+    let original = common::renderer_model(captured(&fixture(REAL, COMPLEX)));
+    let reordered = common::renderer_model(captured(&fixture(&reordered, COMPLEX)));
     // Two rejections would also have equal (absent) sources.
     assert_eq!(original["ok"], true, "{original}");
     assert_eq!(reordered["ok"], true, "{reordered}");
@@ -958,7 +951,7 @@ fn raw_tree_protocol_rechecks_bounded_graph_and_plan_authority() {
             .as_array_mut()
             .unwrap()
             .insert(0, json!({"kind":"action","action":action}));
-        let response = kernel(raw, "emit");
+        let response = kernel(raw, "check-entry");
         common::assert_wire_rejected(&response, "E_TENSOR_TREE");
     }
     for field in ["occurrences", "edges", "boundary"] {
@@ -985,7 +978,7 @@ fn raw_tree_protocol_rechecks_bounded_graph_and_plan_authority() {
         .as_array_mut()
         .unwrap();
     body.extend(vec![large_tree; 4]);
-    let response = kernel(raw, "emit");
+    let response = kernel(raw, "check-entry");
     common::assert_wire_rejected(&response, "E_RESOURCE_LIMIT");
     let mut raw = original.clone();
     tree(&mut raw)["graph"]["edges"][0]["dual"]["axis"] = json!(3);

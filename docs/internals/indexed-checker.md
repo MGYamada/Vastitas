@@ -1063,7 +1063,7 @@ arbitrary schemes, all points/maps, or smooth geometry.
 ##### Public source regression matrix
 
 These named tests are in `tests/stdlib_geometry.rs`, using an actual copied
-library package and the normal Rust CLI/Lean backend. Valid fixtures run `check`,
+library package and the normal CLI and Lean backend. Valid fixtures run `check`,
 `build` and the executable. The rejection matrix runs both `check` and `build`,
 requires the diagnostic category, and verifies that an existing output file is
 unchanged. Tests for flat old inputs remain in `tests/compiler.rs`,

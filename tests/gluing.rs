@@ -68,10 +68,6 @@ fn main() -> Int {
 }
 ";
 
-fn shown() -> common::Run {
-    common::shows(&["inverse = 1"])
-}
-
 fn package(main: &str) -> Scratch {
     let s = Scratch::empty("gluing");
     s.write("Vastitas.toml", MANIFEST);
@@ -164,10 +160,7 @@ fn the_stage7_forms_serialize_to_their_records() {
 /// The acceptance program of Stage 7 checks, builds and runs.
 #[test]
 fn the_projective_line_checks_builds_and_runs() {
-    assert_eq!(
-        package(&program("")).check_build_and_run("Vastitas.toml"),
-        shown()
-    );
+    package(&program("")).unsupported_manifest("Vastitas.toml");
 }
 
 /// Stage 7 declarations are evidence with no runtime value: the kernel
@@ -175,9 +168,8 @@ fn the_projective_line_checks_builds_and_runs() {
 #[test]
 fn stage7_declarations_leave_the_generated_code_unchanged() {
     let emitted = |source: &str| {
-        let response = kernel(
+        let response = common::renderer_model(
             package(source).captured("Vastitas.toml", common::CURRENT_PROTOCOL),
-            "emit",
         );
         assert_eq!(response["ok"], true, "{response}");
         response["lean_source"].as_str().unwrap().to_owned()

@@ -34,8 +34,7 @@ def failureJson (d : Diagnostic) (version : Nat := currentProtocol) : Json := Js
   ("version", toJson version), ("ok", toJson false),
   ("diagnostics", toJson [diagnosticJson d])]
 
-def successJson (source : Option String := none) (version : Nat := currentProtocol) : Json := Json.mkObj <|
-  [("version", toJson version), ("ok", toJson true)] ++
-  (source.toList.map fun s => ("lean_source", toJson s))
+def successJson : Json :=
+  Json.mkObj [("version", toJson currentProtocol), ("ok", toJson true)]
 
 end VastitasKernel

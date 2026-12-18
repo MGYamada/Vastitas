@@ -268,8 +268,8 @@ and failure. For a NativeFast GEMM, the first call operand identifies the common
 live representation of both inputs and the output. Literal coefficients retain
 their component bits. A view coefficient names its allocation and offset.
 Reached resource callees can return a closed Unit literal after their effects.
-Native regressions compare real and complex identity copies and matrix products
-at both widths with the Lean/C implementation. Dynamic shapes and a proof of
+Native LLVM regressions exercise real and complex identity copies and matrix
+products at both widths. Dynamic shapes and a proof of
 the external C implementation remain open.
 
 ## Independent mathematical bridge
@@ -335,15 +335,17 @@ reconstruction functions of the authority assembly. The kernel lemmas
 `ContextIndex.get?_eq` and `letTyped_iff` are about a component, the type
 audit of Core.
 
-The kernel executable has two modes. `vastitas check` sends a request in the
-mode `check`, and `vastitas build` sends it in the mode `emit`, which also
-generates code. `lean-kernel/Main.lean` reads the version of the request
+Plain `vastitas check` uses the kernel action `check`. The `check-entry`
+action also requires an entry, without generating code. Since v0.1.1,
+`vastitas build` requests `llvm-build` with the host triple and layout.
+An unsupported translation produces `E_UNSUPPORTED` and no executable.
+`lean-kernel/Main.lean` reads the version of the request
 first and rejects every version other than the schema epoch 10
 ([Other versions](protocol.md#other-versions)). It calls these entry points:
 
 | Wire input | Independent acceptance | Native generation |
 | --- | --- | --- |
-| Protocol 10 | `ResourceSource.Wire.check`, composing indexed pure bodies with resource/numerical checks | `ResourceSource.Wire.emit`: `ResourceSource.Wire.check` with a required entry point, then `ResourceSource.Codegen.generateChecked` on the result of that check |
+| Protocol 10 | `ResourceSource.Wire.check`, composing indexed pure bodies with resource/numerical checks | `LLVM.Emission.check` with a required entry point and the host target |
 
 A request with the field `legacy_geometry`, which the driver writes for
 every flat program and for the packages without the records of the indexed
@@ -356,7 +358,7 @@ JSON that the namespace receipt prices. No theorem is about the retired
 versions 2 to 9 ([History](protocol.md#history)): the kernel rejects their
 requests by their version alone, so no `CheckedInput` exists for one.
 
-`generateChecked` does not check the source again. For a program without a
+The historical source renderer survives as a reference model for proofs and fixtures. Its `generateChecked` takes the checked entry. For a program without a
 resource entry it passes the compiled pure Core to the indexed Core generator.
 For a resource entry it generates the value library with
 `Core.Codegen.generateLibrary`, compiles the checked entry schedule with
@@ -847,10 +849,10 @@ resource projection alone does not establish their operational equivalence.
 
 ### Code generation entries
 
-**Current routes and their components.**
-`ResourceCodegen.public_generated_checked` and `public_resource_plan` are
-about `ResourceSource.Wire.emit` and its check, the entry point that `Main`
-calls in the mode `emit`.
+**Historical source model.** The oracle defines `ResourceSource.Wire.emit`
+for the hypotheses of `ResourceCodegen.public_generated_checked` and
+`public_resource_plan`. The public kernel has no such action. The following
+theorems concern that model and give no LLVM execution guarantee.
 `IndexedReverseCore.public_resource_compiled` takes the `CheckedInput` of
 the public route. `ResourceSource.pure_entry_functions_total`,
 `pure_entry_main_total` and `pure_value_functions_total` take the
@@ -865,7 +867,7 @@ compiled plan and its audited, closed final state for that entry.
 `Wire.emit`. The theorems of `IndexedCodegen` and
 `StorageCodegen` are about the generators that the routes call.
 
-The actual emit entries have acceptance theorems, in addition to the older
+The reference model has acceptance theorems, in addition to the older
 component-generation results. `StorageCodegen.compiled_checked` connects
 `Storage.Native.compile` to its exact original input and successful `Native.audit`;
 `compiled_closed` extracts the checked transition run, final audit and empty

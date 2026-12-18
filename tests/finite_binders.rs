@@ -87,7 +87,7 @@ fn inferred_and_explicit_indices_select_the_same_nominal_specialization() {
     assert_eq!(kernel(&pinned, "check")["function_revision_matched"], true);
     pinned["expected_function_revision"]["pure"]["symbols"][indices[0].0]["specialization"]["finite_indices"]
         [1]["object"] = json!("hi");
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&pinned, mode), "E_FUNCTION_REVISION");
     }
 }
@@ -190,7 +190,7 @@ fn symbolic_composition_preserves_noncommuting_order() {
         }}"
     );
     p.write_package("app", &app, DEP);
-    let emitted = kernel(p.captured(MANIFEST, CURRENT_PROTOCOL), "emit");
+    let emitted = kernel(p.captured(MANIFEST, CURRENT_PROTOCOL), "check-entry");
     assert_eq!(emitted["ok"], true, "{emitted}");
     assert_eq!(p.check_build_and_run(MANIFEST), exits(0));
 }
@@ -217,7 +217,7 @@ fn unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_
         assert_eq!(kernel(&other, "check")["ok"], true);
         let mut forged = original.clone();
         forged["root_source"] = other["root_source"].clone();
-        for mode in ["check", "function-revision", "emit"] {
+        for mode in ["check", "function-revision", "check-entry"] {
             let error = kernel(&forged, mode);
             assert_wire_rejected(&error, "E_FINITE_SOURCE");
             assert_eq!(error["diagnostics"][0]["span"]["line"], 4);
@@ -229,7 +229,7 @@ fn unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_
     }
     let mut shifted = original.clone();
     template(&mut shifted, "flag")["finite_binders"][0]["span"]["column"] = json!(1);
-    assert_wire_rejected(&kernel(shifted, "emit"), "E_FINITE_SOURCE");
+    assert_wire_rejected(&kernel(shifted, "check-entry"), "E_FINITE_SOURCE");
     let mut erased = original.clone();
     template(&mut erased, "flag")
         .as_object_mut()
@@ -244,7 +244,7 @@ fn unused_finite_functions_bind_their_schema_signature_and_body_to_the_original_
         .find(|m| m["path"] == json!(["definitions"]))
         .unwrap();
     module["functions"] = json!([]);
-    assert_wire_rejected(&kernel(omitted, "emit"), "E_FINITE_SOURCE");
+    assert_wire_rejected(&kernel(omitted, "check-entry"), "E_FINITE_SOURCE");
 
     let flat_source = "fn main() -> Int { 7 }";
     let mut flat = common::request(flat_source, "main.vast");
@@ -346,7 +346,7 @@ fn an_unused_template_is_checked_without_any_inhabited_model() {
         (OPS.replace("Z: Obj<M>", "X: Obj<M>"), "E_DUPLICATE"),
     ] {
         p.write_package("ops", &bad, "");
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(p.captured(MANIFEST, CURRENT_PROTOCOL), mode), code);
         }
     }
@@ -380,7 +380,7 @@ fn inference_rejects_foreign_models_ambiguous_indices_and_conflicting_endpoints(
         ));
         p.write_package("app", &app, DEP);
         let wire = p.captured(MANIFEST, CURRENT_PROTOCOL);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(&wire, mode), "E_TYPE");
         }
     }
@@ -562,7 +562,7 @@ fn the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders()
         DEP,
     );
     let wire = p.captured(MANIFEST, CURRENT_PROTOCOL);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_eq!(kernel(&wire, mode)["ok"], true, "{mode}");
     }
     type Edit = fn(&mut Value);
@@ -699,7 +699,7 @@ fn the_finite_profile_rejects_type_const_higher_rank_and_runtime_model_binders()
     for (name, edit, code) in cases {
         let mut forged = wire.clone();
         edit(&mut forged);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&forged, mode);
             assert_eq!(
                 response["diagnostics"][0]["code"], code,

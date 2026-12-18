@@ -185,7 +185,7 @@ fn an_import_cannot_redirect_an_unchanged_call_to_another_function() {
     let llvm_build = ["llvm-build", llvm_check[1], llvm_check[2]];
     for args in [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         &llvm_check,
         &llvm_build,
@@ -219,7 +219,7 @@ fn unused_reexports_replay_their_alias_visibility_module_and_full_span() {
     ] {
         let mut changed = original.clone();
         changed["root_source"]["text"] = json!(common::checked_replace(source, from, to));
-        assert_wire_rejected(&kernel(changed, "emit"), "E_IMPORT_SOURCE");
+        assert_wire_rejected(&kernel(changed, "check-entry"), "E_IMPORT_SOURCE");
     }
     let mut omitted = original.clone();
     module_at(&mut omitted, &["inner"])["imports"]
@@ -310,7 +310,7 @@ fn inline_and_external_modules_replay_their_declarations_in_the_parent_file() {
         let mut changed = original.clone();
         let decl = module_at(&mut changed, path)["span"].clone();
         changed["root_source"]["text"] = json!(common::checked_replace(source, from, to));
-        let rejected = kernel(&changed, "emit");
+        let rejected = kernel(&changed, "check-entry");
         assert_wire_rejected(&rejected, "E_MODULE_SOURCE");
         assert_eq!(rejected["diagnostics"][0]["span"]["start"], decl["start"]);
         let mut shortened = original.clone();

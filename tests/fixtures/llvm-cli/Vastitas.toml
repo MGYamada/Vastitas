@@ -1,0 +1,5 @@
+[package]
+edition = "2026"
+name = "answer"
+version = "0.1.1"
+root = "main.vast"

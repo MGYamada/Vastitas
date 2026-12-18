@@ -5,9 +5,7 @@
 //! wire. The last section runs the Stage 3 acceptance
 //! program, `examples/packages/geometry/smooth-differential`.
 mod common;
-use common::{
-    Run, Scratch, assert_wire_rejected, cli, exits, expect_code, kernel, remove_spans, success,
-};
+use common::{Scratch, assert_wire_rejected, cli, expect_code, kernel, remove_spans, success};
 use serde_json::{Value, json};
 
 const PROFILE: &str = include_str!("../examples/packages/geometry/smooth-objects/src/profile.vast");
@@ -46,18 +44,8 @@ fn rejects(main: &str, code: &str) -> String {
     expect_code(&check(&fixture(main)), code)
 }
 
-fn run(s: &Scratch) -> Run {
-    s.build_and_run("Vastitas.toml")
-}
-
-/// What a verdict program does when the codes of its failed checks add up to
-/// `failures`: it shows the sum, and returns 0 only when it is 0.
-fn failed(failures: u64) -> Run {
-    Run {
-        status: i32::from(failures != 0),
-        stdout: String::new(),
-        stderr: format!("failures = {failures}\n"),
-    }
+fn unsupported(s: &Scratch) {
+    s.unsupported_manifest("Vastitas.toml");
 }
 
 fn request(s: &Scratch) -> Value {
@@ -79,14 +67,14 @@ fn declaration_pointer(raw: &Value, name: &str) -> String {
 }
 
 #[test]
-fn objects_example_checks_builds_and_executes() {
+fn objects_example_checks_but_needs_llvm_lowering() {
     let s = fixture(MAIN);
     success(&check(&s));
-    assert_eq!(run(&s), failed(0));
+    unsupported(&s);
 }
 
 #[test]
-fn mutated_object_observations_change_the_native_result() {
+fn mutated_object_observations_check_but_need_llvm_lowering() {
     let main = common::checked_replace(
         MAIN,
         "verdict(same(compose(g(), f()), gf()), 1)",
@@ -118,13 +106,13 @@ fn mutated_object_observations_change_the_native_result() {
         "same(plane_at(1, 2), onePlusTwo())",
         "same(plane_at(2, 1), onePlusTwo())",
     );
-    assert_eq!(run(&fixture(&main)), failed(41));
+    unsupported(&fixture(&main));
 }
 
 #[test]
 fn smooth_programs_lower_to_the_shared_smooth_runtime() {
     let raw = request(&fixture(MAIN));
-    let emitted = kernel(&raw, "emit");
+    let emitted = common::renderer_model(&raw);
     assert_eq!(emitted["ok"], true, "{emitted}");
     let source = emitted["lean_source"].as_str().unwrap();
     assert!(
@@ -333,7 +321,7 @@ fn smooth_and_presented_objects_stay_disjoint() {
 fn object_forms_emit_from_the_frontend_request() {
     let raw = request(&fixture(MAIN));
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    let accepted = kernel(&raw, "emit");
+    let accepted = kernel(&raw, "check-entry");
     assert_eq!(accepted["ok"], true, "{accepted}");
 }
 
@@ -352,10 +340,10 @@ fn raw_wire_rejects_forged_smooth_records() {
     // Unknown fields, stored maps and malformed dimensions are protocol errors.
     let mut extra = raw.clone();
     extra.pointer_mut(&plane).unwrap()["map"] = json!([]);
-    assert_wire_rejected(&kernel(extra, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(extra, "check-entry"), "E_PROTOCOL");
     let mut extra = raw.clone();
     extra.pointer_mut(&f).unwrap()["map"] = json!({"images": []});
-    assert_wire_rejected(&kernel(extra, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(extra, "check-entry"), "E_PROTOCOL");
     for (path, value) in [
         (format!("{plane}/dimension"), json!("-1")),
         (format!("{plane}/dimension"), json!("1e3")),
@@ -370,7 +358,7 @@ fn raw_wire_rejects_forged_smooth_records() {
             json!({"kind": "cached", "images": []}),
         ),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), "E_PROTOCOL");
     }
     // Consistent but wrong data is rejected by the checker with its own code.
     for (path, value, code) in [
@@ -392,7 +380,7 @@ fn raw_wire_rejects_forged_smooth_records() {
             "E_SMOOTH",
         ),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), code);
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), code);
     }
 }
 
@@ -475,23 +463,7 @@ fn main() -> Int {
             .output()
             .unwrap(),
     );
-    success(
-        &cli()
-            .current_dir(&s.0)
-            .args([
-                "build",
-                "--manifest-path",
-                "app/Vastitas.toml",
-                "-o",
-                "program",
-            ])
-            .output()
-            .unwrap(),
-    );
-    let result = std::process::Command::new(s.0.join("program"))
-        .output()
-        .unwrap();
-    assert_eq!(common::ran(&result), exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 // Covectors, vectors, tapes and the reverse pass. The example
@@ -525,14 +497,14 @@ fn rejects_cotangent(main: &str, code: &str) -> String {
 }
 
 #[test]
-fn cotangent_example_checks_builds_and_executes() {
+fn cotangent_example_checks_but_needs_llvm_lowering() {
     let s = cotangent_fixture(COTANGENT_MAIN);
     success(&check(&s));
-    assert_eq!(run(&s), failed(0));
+    unsupported(&s);
 }
 
 #[test]
-fn mutated_cotangent_observations_change_the_native_result() {
+fn mutated_cotangent_observations_check_but_need_llvm_lowering() {
     // Code 1: the stepwise pullback is 12 dt, not 13 dt.
     let main = common::checked_replace(
         COTANGENT_MAIN,
@@ -553,7 +525,7 @@ fn mutated_cotangent_observations_change_the_native_result() {
         "dplane(plane_at(0, 0), 1, 1)), 14)",
         "dplane(plane_at(0, 0), 2, 1)), 14)",
     );
-    assert_eq!(run(&cotangent_fixture(&main)), failed(48));
+    unsupported(&cotangent_fixture(&main));
 }
 
 #[test]
@@ -565,7 +537,7 @@ fn a_right_intermediate_point_flips_the_failure_checks() {
         "compose(f(), line_at(2)), dline(line_at(8), 1)",
         "compose(f(), line_at(3)), dline(line_at(18), 1)",
     );
-    assert_eq!(run(&cotangent_fixture(&main)), failed(30));
+    unsupported(&cotangent_fixture(&main));
 }
 
 /// The lowered source of a program whose only pullback uses `binding`.
@@ -584,8 +556,8 @@ fn main() -> Int {{ if lies_over({binding}(sq(), line_at(3), dline(line_at(9), 1
 "
     );
     let s = cotangent_fixture(&main);
-    assert_eq!(run(&s), exits(42));
-    let emitted = kernel(request(&s), "emit");
+    unsupported(&s);
+    let emitted = common::renderer_model(request(&s));
     assert_eq!(emitted["ok"], true, "{emitted}");
     emitted["lean_source"].as_str().unwrap().to_string()
 }
@@ -639,7 +611,7 @@ fn each_pullback_binding_compiles_to_its_own_residual_policy() {
 #[test]
 fn cotangent_programs_lower_to_the_shared_smooth_runtime() {
     let raw = request(&cotangent_fixture(COTANGENT_MAIN));
-    let emitted = kernel(&raw, "emit");
+    let emitted = common::renderer_model(&raw);
     assert_eq!(emitted["ok"], true, "{emitted}");
     let source = emitted["lean_source"].as_str().unwrap();
     for expected in [
@@ -773,7 +745,7 @@ fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {{ 
     success(&check(&s));
     // The chains are function results, so every pass over them is the runtime
     // routine: no compiled reverse Core replaces it.
-    let emitted = kernel(request(&s), "emit");
+    let emitted = common::renderer_model(request(&s));
     assert_eq!(emitted["ok"], true, "{emitted}");
     let source = emitted["lean_source"].as_str().unwrap();
     for expected in [
@@ -787,7 +759,7 @@ fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {{ 
     ] {
         assert!(source.contains(expected), "{expected}\n{source}");
     }
-    assert_eq!(run(&s), exits(6));
+    unsupported(&s);
 }
 
 #[test]
@@ -814,7 +786,7 @@ fn a_composite_with_exponent_two_to_the_eighteen_runs_in_constant_native_stack()
     );
     let s = stack_program("", &main);
     success(&check(&s));
-    assert_eq!(run(&s), common::shows(&["result = 262144"]));
+    unsupported(&s);
 }
 
 #[test]
@@ -838,7 +810,7 @@ fn nineteen_squarings_nested_on_the_left_denote_one_map_in_constant_native_stack
     );
     let s = stack_program("", &main);
     success(&check(&s));
-    assert_eq!(run(&s), exits(42));
+    unsupported(&s);
 }
 
 /// The sum of the monomials of degree at most `degree` in three coordinates.
@@ -889,7 +861,7 @@ fn agrees(whole: Smooth<Space, Line>, product: Smooth<Space, Line>, p: Smooth<Pt
     if agrees(composite(product), product, space_at(1, -1, 2, 1, 2, -1)) { 42 } else { 0 }";
     let s = stack_program(&items, main);
     success(&check(&s));
-    assert_eq!(run(&s), exits(42));
+    unsupported(&s);
 }
 
 #[test]
@@ -1014,7 +986,7 @@ fn cotangent_declarations_reject_malformed_contracts_with_specific_codes() {
 fn cotangent_forms_emit_from_the_frontend_request() {
     let raw = request(&cotangent_fixture(COTANGENT_MAIN));
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    let accepted = kernel(&raw, "emit");
+    let accepted = kernel(&raw, "check-entry");
     assert_eq!(accepted["ok"], true, "{accepted}");
 }
 
@@ -1046,10 +1018,10 @@ fn raw_wire_rejects_forged_fiber_and_tape_records() {
     // operations, modes and representations are protocol errors.
     let mut extra = raw.clone();
     extra.pointer_mut(&linearize).unwrap()["binding"]["tape_value"] = json!({"steps": []});
-    assert_wire_rejected(&kernel(extra, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(extra, "check-entry"), "E_PROTOCOL");
     let mut extra = raw.clone();
     extra.pointer_mut(&dx).unwrap()["binding"]["index"] = json!(0);
-    assert_wire_rejected(&kernel(extra, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(extra, "check-entry"), "E_PROTOCOL");
     for (path, value) in [
         (format!("{pullback}/binding/mode"), json!("cached")),
         (format!("{pullback}/binding/mode"), json!(0)),
@@ -1065,7 +1037,7 @@ fn raw_wire_rejects_forged_fiber_and_tape_records() {
         ),
         (format!("{tape}/representation"), json!({"tape": []})),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), "E_PROTOCOL");
     }
     // Consistent but wrong data is rejected by the checker with its own code.
     for (path, value, code) in [
@@ -1096,10 +1068,10 @@ fn raw_wire_rejects_forged_fiber_and_tape_records() {
             "E_TYPE",
         ),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), code);
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), code);
     }
     let recomputed = forged(&format!("{pullback}/binding/mode"), json!("recomputed"));
-    assert_wire_rejected(&kernel(recomputed, "emit"), "E_MODULE_SOURCE");
+    assert_wire_rejected(&kernel(recomputed, "check-entry"), "E_MODULE_SOURCE");
 
     let s = cotangent_fixture(COTANGENT_MAIN);
     s.write(
@@ -1115,7 +1087,7 @@ fn raw_wire_rejects_forged_fiber_and_tape_records() {
         .pointer(&declaration_pointer(&request, "pullback"))
         .unwrap()["binding"];
     assert_eq!(current["mode"], "recomputed");
-    let emitted = kernel(request, "emit");
+    let emitted = kernel(request, "check-entry");
     assert_eq!(emitted["ok"], true, "{emitted}");
 }
 
@@ -1158,14 +1130,14 @@ fn rejects_metric(main: &str, code: &str) -> String {
 }
 
 #[test]
-fn metric_example_checks_builds_and_executes() {
+fn metric_example_checks_but_needs_llvm_lowering() {
     let s = metric_fixture(METRIC_MAIN);
     success(&check(&s));
-    assert_eq!(run(&s), failed(0));
+    unsupported(&s);
 }
 
 #[test]
-fn mutated_metric_observations_change_the_native_result() {
+fn mutated_metric_observations_check_but_need_llvm_lowering() {
     // Code 3: the Skew gradient is (1, 0), not (1, 1).
     let main = common::checked_replace(
         METRIC_MAIN,
@@ -1177,13 +1149,13 @@ fn mutated_metric_observations_change_the_native_result() {
     let main = common::checked_replace(&main, "gram((2, 1), (1, 1))", "gram((2, 1), (1, 2))");
     // Code 4: with the Euclidean Gram matrix, Lorentz no longer flips dy.
     let main = common::checked_replace(&main, "gram((1, 0), (0, -1))", "gram((1, 0), (0, 1))");
-    assert_eq!(run(&metric_fixture(&main)), failed(16));
+    unsupported(&metric_fixture(&main));
 }
 
 #[test]
 fn metric_programs_lower_to_the_shared_smooth_runtime() {
     let raw = request(&metric_fixture(METRIC_MAIN));
-    let emitted = kernel(&raw, "emit");
+    let emitted = common::renderer_model(&raw);
     assert_eq!(emitted["ok"], true, "{emitted}");
     let source = emitted["lean_source"].as_str().unwrap();
     for expected in [
@@ -1654,20 +1626,14 @@ fn metric_selection_is_explicit_and_unambiguous() {
 fn observations() -> Int {",
         )
     };
-    assert_eq!(
-        run(&metric_fixture_with(
-            &profile,
-            &two_metrics("use alt::Skew;\n")
-        )),
-        exits(10)
-    );
-    assert_eq!(
-        run(&metric_fixture_with(
-            &profile,
-            &two_metrics("use profile::Skew;\n")
-        )),
-        exits(21)
-    );
+    unsupported(&metric_fixture_with(
+        &profile,
+        &two_metrics("use alt::Skew;\n"),
+    ));
+    unsupported(&metric_fixture_with(
+        &profile,
+        &two_metrics("use profile::Skew;\n"),
+    ));
     let stderr = expect_code(
         &check(&metric_fixture_with(
             &profile,
@@ -1835,7 +1801,7 @@ fn smooth_endpoint_errors_name_the_failing_role() {
 fn metric_forms_emit_from_the_frontend_request() {
     let raw = request(&metric_fixture(METRIC_MAIN));
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    assert_eq!(kernel(&raw, "emit")["ok"], true);
+    assert_eq!(kernel(&raw, "check-entry")["ok"], true);
 }
 
 #[test]
@@ -1871,7 +1837,7 @@ fn raw_wire_rejects_forged_metric_records() {
     ] {
         let mut extra = raw.clone();
         extra.pointer_mut(&pointer).unwrap()[field] = identity.clone();
-        assert_wire_rejected(&kernel(extra, "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(extra, "check-entry"), "E_PROTOCOL");
     }
     // A record without its metric, evidence or Gram matrix selects nothing
     // by default: it is rejected.
@@ -1890,7 +1856,7 @@ fn raw_wire_rejects_forged_metric_records() {
             .as_object_mut()
             .unwrap();
         assert!(record.remove(field).is_some(), "{pointer} has no {field}");
-        assert_wire_rejected(&kernel(missing, "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(missing, "check-entry"), "E_PROTOCOL");
     }
     let forged = |path: &str, value: Value| {
         let mut changed = raw.clone();
@@ -1905,7 +1871,7 @@ fn raw_wire_rejects_forged_metric_records() {
         (format!("{euclid}/gram/kind"), json!("identity")),
         (format!("{skew}/gram/rows/0/0"), json!("2")),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), "E_PROTOCOL");
     }
     // Consistent but wrong data is rejected by the checker with its own code.
     for (path, value, code) in [
@@ -1940,7 +1906,7 @@ fn raw_wire_rejects_forged_metric_records() {
             "E_SMOOTH",
         ),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), code);
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), code);
     }
 }
 
@@ -1995,7 +1961,7 @@ fn differential_is_unchanged_by_metric_declarations() {
     let free = differential_program(false);
     let metric = differential_program(true);
     let generated = |s: &Scratch| {
-        let emitted = kernel(request(s), "emit");
+        let emitted = common::renderer_model(request(s));
         assert_eq!(emitted["ok"], true, "{emitted}");
         emitted["lean_source"].as_str().unwrap().to_owned()
     };
@@ -2011,8 +1977,8 @@ fn differential_is_unchanged_by_metric_declarations() {
         "{free_source}"
     );
     assert_eq!(free_source, generated(&metric));
-    assert_eq!(run(&free), exits(42));
-    assert_eq!(run(&metric), exits(42));
+    unsupported(&free);
+    unsupported(&metric);
 }
 
 // The Stage 3 acceptance program. Each observation has its own
@@ -2118,17 +2084,17 @@ fn bitmask(main: &str) -> String {
 }
 
 #[test]
-fn smooth_example_checks_builds_and_executes() {
+fn smooth_example_checks_but_needs_llvm_lowering() {
     let s = acceptance_fixture(ACCEPTANCE_MAIN);
     success(&check(&s));
-    assert_eq!(run(&s), failed(0));
+    unsupported(&s);
 }
 
 /// A source mutation and the codes of the observations it falsifies.
 type Mutation = (&'static str, &'static str, &'static [u32]);
 
 #[test]
-fn mutated_observations_change_the_native_result() {
+fn mutated_observations_check_but_need_llvm_lowering() {
     // Within a group, the mutations falsify disjoint observations. Every
     // code is falsified by some group.
     let groups: [(&[Mutation], u64); 4] = [
@@ -2286,14 +2252,10 @@ fn mutated_observations_change_the_native_result() {
         }
         let bits: u64 = flipped.iter().map(|code| 1u64 << (code - 1)).sum();
         assert_eq!(*expected, bits, "group {index}: {flipped:?}");
-        assert_eq!(
-            run(&acceptance_fixture(&bitmask(&main))),
-            failed(*expected),
-            "group {index}: {flipped:?}"
-        );
+        unsupported(&acceptance_fixture(&bitmask(&main)));
         if index == 0 {
             // The shipped codes add up: 1 + 6 + 11 + 12 + 16 + 19.
-            assert_eq!(run(&acceptance_fixture(&main)), failed(65));
+            unsupported(&acceptance_fixture(&main));
         }
         shown.extend(flipped);
     }
@@ -2304,7 +2266,7 @@ fn mutated_observations_change_the_native_result() {
 fn smooth_forms_emit_from_the_frontend_request() {
     let raw = request(&acceptance_fixture(ACCEPTANCE_MAIN));
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    let accepted = kernel(&raw, "emit");
+    let accepted = kernel(&raw, "check-entry");
     assert_eq!(accepted["ok"], true, "{accepted}");
 }
 
@@ -2393,7 +2355,7 @@ fn tampered_acceptance_bodies_are_rejected_by_the_kernel() {
             "E_ARITY",
         ),
     ] {
-        assert_wire_rejected(&kernel(forged(&path, value), "emit"), code);
+        assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), code);
     }
 }
 

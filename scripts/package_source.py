@@ -1,0 +1,52 @@
+"""Create the Lake source distribution from a checkout, without build caches."""
+import argparse
+import subprocess
+import tarfile
+import tomllib
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[1]
+DIRECTORIES = {"cli", "config", "src", "lean-kernel", "examples", "tests",
+               "stdlib", "monad", "nature", "llvm", "scripts"}
+REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs", "LICENSE", "README.md", "rust-toolchain.toml",
+            "lakefile.lean", "lake-manifest.json", "lean-toolchain", "cli/Main.lean", "cli/argv.c",
+            "cli/Tests.lean", "src/host.rs", "lean-kernel/lakefile.toml", "lean-kernel/lake-manifest.json",
+            "lean-kernel/lean-toolchain", "lean-kernel/Main.lean", "scripts/build_stdlib_package.py",
+            "scripts/check_cli_migration.py", "scripts/native_launcher.sh", "scripts/package_source.py",
+            "scripts/test_package_source.py", "tests/fixtures/llvm-cli/main.vast",
+            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean"}
+EXCLUDED = {".env", ".DS_Store", ".git", ".lake", "target", "__pycache__"}
+
+
+def included(name):
+    path = PurePosixPath(name)
+    return (bool(path.parts) and not path.is_absolute() and ".." not in path.parts
+            and (name in REQUIRED or path.parts[0] in DIRECTORIES)
+            and not any(p in EXCLUDED or p.startswith(".env.") for p in path.parts))
+
+
+def package(root, destination):
+    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+    # Include explicitly named build inputs in a working tree before their first
+    # commit. Never glob untracked files, even under a source directory.
+    files = REQUIRED | {name for name in names if name and included(name) and (root / name).exists()}
+    missing = {name for name in REQUIRED if not (root / name).is_file()}
+    if missing:
+        raise ValueError(f"missing source inputs: {sorted(missing)}")
+    version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
+    with tarfile.open(destination, "w:gz") as archive:
+        for name in sorted(files):
+            source = root / name
+            if not source.is_file() or source.resolve() != source:
+                raise ValueError(f"expected a regular source file: {name}")
+            info = archive.gettarinfo(source, arcname=f"vastitas-{version}/{name}")
+            info.uid = info.gid = info.mtime = 0
+            info.uname = info.gname = ""
+            with source.open("rb") as handle:
+                archive.addfile(info, handle)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    package(ROOT, parser.parse_args().destination)

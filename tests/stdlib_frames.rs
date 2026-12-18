@@ -4,7 +4,7 @@
 //! those frames, and observes their values natively. The tests also audit the
 //! module's public names and its family contracts (ADR 0001 §11).
 mod common;
-use common::{Run, Scratch, exits, expect_code};
+use common::{Scratch, expect_code};
 use serde_json::{Value, json};
 
 /// The plane with the constant frame b = columns((1, 0), (1, 2)), the frame
@@ -102,8 +102,8 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn run(s: &Scratch) -> Run {
-    s.check_build_and_run("app/Vastitas.toml")
+fn unsupported(s: &Scratch) {
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 /// `MAIN` with extra items inserted before its helpers.
@@ -143,15 +143,15 @@ fn without_spans(value: &Value) -> Value {
 }
 
 #[test]
-fn frames_from_the_library_check_build_and_run_from_a_path_package() {
-    assert_eq!(run(&fixture(MAIN)), exits(42));
+fn library_frames_check_but_need_llvm_lowering() {
+    unsupported(&fixture(MAIN));
 }
 
 /// Each observation can fail: a wrong component, a vector other than the
 /// decoded one and an entry of another map array change the exit status
 /// by their own codes, 1, 4 and 7.
 #[test]
-fn mutated_frame_observations_change_the_native_result() {
+fn mutated_frame_observations_check_but_need_llvm_lowering() {
     let main = common::checked_replace(MAIN, "reads(first(w), 2, 1)", "reads(first(w), 3, 1)");
     let main = common::checked_replace(
         &main,
@@ -165,7 +165,7 @@ fn mutated_frame_observations_change_the_native_result() {
     );
     // 42 + 1 + 4 + 7: the components of w are (2, 1); the array (1, 2) in r
     // is (3, 2), not (1, 2); M_rl = (1, 3/2).
-    assert_eq!(run(&fixture(&main)), exits(54));
+    unsupported(&fixture(&main));
 }
 
 /// The module exports exactly the four families, and nothing else (C21).

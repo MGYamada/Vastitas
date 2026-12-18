@@ -11,12 +11,11 @@ fn implicit_overloads_select_static_targets_in_both_branches() {
 #[test]
 fn static_family_values_are_selected_by_argument_key() {
     let declarations = "fn step(x: Nat) -> Nat { x - 1 } fn step(x: Int) -> Int { x + 1 }";
-    native(
+    common::unsupported_flat(
         &format!(
             "{declarations} fn call(f: Fn<(Int), Int>) -> Int {{ f(40) }} fn main() -> Int {{ let n: Nat = 2; let go = step; int(go(n)) + call(step) }}"
         ),
         &[],
-        exits(42),
         "static.vast",
     );
     let bad = format!(

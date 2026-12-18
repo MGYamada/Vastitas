@@ -126,7 +126,7 @@ fn assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route() {
     cold["root_source"] = warm["root_source"].clone();
     for args in [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         &["llvm-check", TARGET[2], TARGET[4]],
         &["llvm-build", TARGET[2], TARGET[4]],
@@ -1315,9 +1315,15 @@ fn check_only_driver_preserves_old_output_on_llvm_build() {
     let s = Scratch::empty("LLVM check-only build");
     s.write_package("app", "fn main() -> Int { 42 }", "");
     s.write("program", "old");
-    let out = s
-        .command("build", "app/Vastitas.toml")
-        .args(["--llvm-preview", "-o", "program"])
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_vastitas"))
+        .current_dir(&s.0)
+        .args([
+            "build",
+            "--manifest-path",
+            "app/Vastitas.toml",
+            "-o",
+            "program",
+        ])
         .output()
         .unwrap();
     expect_code(&out, "E_BUILD");

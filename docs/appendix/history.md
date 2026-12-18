@@ -6,6 +6,9 @@ the Stages ahead, the records of the Stages that are delivered, and the
 describe the language as it is. These pages record how it was built and what
 is Planned.
 
+- The [Lean migration plan for v0.1.1–v0.1.9](lean-migration-plan.md)
+  (in Japanese) proposes when to move each compiler and runtime component
+  to Lean, retire its previous implementation and verify the change.
 - [Historical Stages 2–7](../guide/historical-roadmap.md) follows one line of
   development, from the coordinate ring of an affine scheme to an observable
   that is compared with physical measurements. Each Stage has an example that

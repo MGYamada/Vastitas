@@ -63,7 +63,7 @@ fn declared_numerical_profiles_compose_with_pure_check_build_and_execution() {
 fn numerical_declarations_are_accepted_without_any_resource_function() {
     let raw = request(&fixture(PROFILES));
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    let result = kernel(&raw, "emit");
+    let result = common::renderer_model(&raw);
     assert_eq!(result["ok"], true, "{result}");
     assert_ne!(result["storage_runtime"], true);
 }
@@ -343,7 +343,7 @@ fn raw_wire_cannot_forge_profile_base_or_bypass_representation_schema() {
     ] {
         let mut changed = raw.clone();
         *changed.pointer_mut(&pointer).unwrap() = representation;
-        let result = kernel(changed, "emit");
+        let result = kernel(changed, "check-entry");
         common::assert_wire_rejected(&result, code);
     }
 }

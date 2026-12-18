@@ -1,7 +1,7 @@
 import VastitasKernel.ManifestMetadata
 import VastitasKernel.EditSourceFiles
 import VastitasKernel.FunctionRevision
-import VastitasKernel.ResourceCodegen
+import VastitasKernel.ResourceSource
 import VastitasKernel.StorageFunctionProtocol
 import VastitasKernel.IndexedProtocol
 
@@ -822,10 +822,5 @@ theorem check_of_decoded {json : Json} {input : Program} (decoded : program json
   · rename_i _ h
     cases Except.ok.inj (h.symm.trans decoded)
     rfl
-
-/-- Public generation consumes the budgeted wire request's exact checked program. -/
-def emit (json : Json) : Except Diagnostic Codegen.Generated := do
-  let input ← check json true
-  Codegen.generateChecked input.checked
 
 end VastitasKernel.ResourceSource.Wire

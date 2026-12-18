@@ -70,13 +70,12 @@ private def packageRequest (flag : Option Json := some (toJson true)) (extra : L
     (dependencies : List Json := []) : Json :=
   request source [sourcePackage source "legacy" false dependencies extra] flag
 
-/-- The checked Core of an accepted request, rendered, and its generated Lean. -/
-private def accepted (json : Json) : Except String (String × String) :=
-  match ResourceSource.Wire.check json false, ResourceSource.Wire.emit json with
-  | .error d, _ | _, .error d => .error s!"{d.code}: {d.message}"
-  | .ok accepted, .ok generated =>
-    let c := accepted.checked.pureProgram
-    .ok (reprStr c.executable.core.module, generated.source)
+/-- Entry acceptance still requires the exact checked Core, even for a
+    program outside the LLVM executable domain. -/
+private def accepted (json : Json) : Except String String :=
+  match ResourceSource.Wire.check json true with
+  | .error d => .error s!"{d.code}: {d.message}"
+  | .ok input => .ok (reprStr input.checked.pureProgram.executable.core.module)
 
 /-- The code and message of the rejection of `json`, if it is rejected. -/
 private def rejection (json : Json) : Option (String × String) :=
@@ -92,12 +91,11 @@ private def rejected (label : String) (json : Json) (code part : String) : IO Un
 #eval show IO Unit from do
   for (label, json) in [("flat", flatPackage), ("package", packageRequest)] do
     match accepted json with
-    | .ok (core, source) =>
+    | .ok core =>
       check s!"{label}: the flagged Core has the declarations of the profile"
         ((core.splitOn Indexed.CompatibilityProfile.profileId.source).length > 1)
-      check s!"{label}: the flagged program generates `main`" ((source.splitOn "def main").length > 1)
     | .error message => check s!"{label}: the flagged request was rejected: {message}" false
-  IO.println "compatibility profile: the flagged flat and package requests are accepted and generated"
+  IO.println "compatibility profile: the flagged flat and package requests pass entry checking"
 
 #eval show IO Unit from do
   let legacy := "legacy geometry syntax requires exactly one explicit library compatibility export"

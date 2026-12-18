@@ -1,8 +1,7 @@
 mod common;
 
-use common::{Scratch, cli, kernel, success};
+use common::{Scratch, kernel, success};
 use serde_json::{Value, json};
-use std::process::Command;
 
 const FUNCTIONS: &str = r#"
 resource fn choose(flag: Bool, n: Nat, delta: Int, token: Unit)
@@ -185,20 +184,9 @@ pub resource fn compute(n: Nat, flag: Bool) -> Int {
     scratch.write("helpers.vast", helpers);
     success(&check(&scratch));
     let raw = request(&scratch);
-    let emitted = kernel(raw, "emit");
+    let emitted = kernel(raw, "check-entry");
     assert_eq!(emitted["ok"], true, "{emitted}");
-    let executable = scratch.0.join("program");
-    success(
-        &cli()
-            .args(["build", "--manifest-path"])
-            .arg(scratch.0.join("Vastitas.toml"))
-            .arg("-o")
-            .arg(&executable)
-            .output()
-            .unwrap(),
-    );
-    let output = Command::new(executable).output().unwrap();
-    assert_eq!(common::ran(&output), common::exits(42));
+    scratch.unsupported_manifest("Vastitas.toml");
     for invalid in [
         helpers.replace("pub resource fn", "resource fn"),
         helpers.replace("increment(converted)", "missing(converted)"),
@@ -217,24 +205,13 @@ fn scalar_calls_and_runtime_bool_branches_execute_with_owned_results() {
         let scratch = fixture(&source(flag));
         success(&check(&scratch));
         let raw = request(&scratch);
-        let emitted = kernel(&raw, "emit");
+        let emitted = common::renderer_model(&raw);
         assert_eq!(emitted["ok"], true, "{emitted}");
         let emitted_source = emitted["lean_source"].as_str().unwrap();
         assert_eq!(emitted_source.matches("allocate arena").count(), 1);
         assert_eq!(emitted_source.matches("fill arena").count(), 2);
         assert!(!emitted_source.contains("copy arena"));
-        let executable = scratch.0.join("program");
-        success(
-            &cli()
-                .args(["build", "--manifest-path"])
-                .arg(scratch.0.join("Vastitas.toml"))
-                .arg("-o")
-                .arg(&executable)
-                .output()
-                .unwrap(),
-        );
-        let output = Command::new(executable).output().unwrap();
-        assert_eq!(common::ran(&output), common::exits(42));
+        scratch.unsupported_manifest("Vastitas.toml");
     }
     // A demanded scalar result cannot report success after its actual callee
     // has failed, even though that result's pure Core fragment is well typed.
@@ -243,20 +220,7 @@ fn scalar_calls_and_runtime_bool_branches_execute_with_owned_results() {
         "release(output);\nborrow inspect = read(data, layout(0, 1, 1, 1, false));\nexpect(inspect, 0, 0, f64_bits(0));\nrelease(inspect);",
     );
     let scratch = fixture(&failing);
-    let executable = scratch.0.join("fails");
-    success(
-        &cli()
-            .args(["build", "--manifest-path"])
-            .arg(scratch.0.join("Vastitas.toml"))
-            .arg("-o")
-            .arg(&executable)
-            .output()
-            .unwrap(),
-    );
-    let output = Command::new(executable).output().unwrap();
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    common::expect_code(&output, "E_NATIVE_EXPECT");
+    scratch.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]
@@ -463,7 +427,7 @@ fn forged_value_wire_cannot_bypass_scalar_audits() {
     ] {
         let mut forged = raw.clone();
         *forged.pointer_mut(&format!("{base}{path}")).unwrap() = value;
-        let response = kernel(forged, "emit");
+        let response = kernel(forged, "check-entry");
         common::assert_wire_rejected(&response, code);
     }
     for (path, key, value) in [
@@ -473,7 +437,7 @@ fn forged_value_wire_cannot_bypass_scalar_audits() {
     ] {
         let mut forged = raw.clone();
         forged.pointer_mut(&format!("{base}{path}")).unwrap()[key] = value;
-        let response = kernel(forged, "emit");
+        let response = kernel(forged, "check-entry");
         assert_eq!(response["ok"], false, "accepted {path}/{key}: {response}");
         common::assert_wire_rejected(&response, "E_PROTOCOL");
     }
@@ -488,7 +452,7 @@ fn forged_value_wire_cannot_bypass_scalar_audits() {
     *deep
         .pointer_mut(&format!("{base}/3/body/0/body/result"))
         .unwrap() = expression;
-    let response = kernel(deep, "emit");
+    let response = kernel(deep, "check-entry");
     common::assert_wire_rejected(&response, "E_PROTOCOL");
     assert!(
         response["diagnostics"][0]["message"]
@@ -551,7 +515,7 @@ fn public_resource_function_recursion_is_rejected_directly_mutually_and_unused()
             .find(|statement| statement["kind"] == "call_value")
             .unwrap();
         call["callee"] = json!(callee);
-        common::assert_wire_rejected(&kernel(forged, "emit"), "E_RESOURCE_RECURSION");
+        common::assert_wire_rejected(&kernel(forged, "check-entry"), "E_RESOURCE_RECURSION");
     }
 }
 
@@ -600,7 +564,7 @@ fn value_fragments_take_only_the_scalar_bindings_they_name() {
 }
 ";
     let scratch = fixture(source);
-    let emitted = kernel(request(&scratch), "emit");
+    let emitted = common::renderer_model(request(&scratch));
     assert_eq!(emitted["ok"], true, "{emitted}");
     let lean = emitted["lean_source"].as_str().unwrap();
     let value = |index: usize| format!("resourceValue_{index}");
@@ -612,18 +576,7 @@ fn value_fragments_take_only_the_scalar_bindings_they_name() {
     assert_eq!(fragment(lean, 3), (2, vec![value(0), value(1)]), "{lean}");
     assert_eq!(fragment(lean, 4), (2, vec![value(0), value(1)]), "{lean}");
     assert_eq!(fragment(lean, 5), (2, vec![value(3), value(4)]), "{lean}");
-    let executable = scratch.0.join("program");
-    success(
-        &cli()
-            .args(["build", "--manifest-path"])
-            .arg(scratch.0.join("Vastitas.toml"))
-            .arg("-o")
-            .arg(&executable)
-            .output()
-            .unwrap(),
-    );
-    let output = Command::new(executable).output().unwrap();
-    assert_eq!(common::ran(&output), common::exits(5));
+    scratch.unsupported_manifest("Vastitas.toml");
 
     // Independent constants: no fragment takes a parameter, and the source
     // grows linearly. 512 of them generated 4,477,420 bytes before, and 1,600
@@ -634,7 +587,7 @@ fn value_fragments_take_only_the_scalar_bindings_they_name() {
             .collect();
         format!("resource fn main() -> Int {{\n{body}    value {{ 42 }}\n}}\n")
     };
-    let emitted = kernel(request(&fixture(&constants(512))), "emit");
+    let emitted = common::renderer_model(request(&fixture(&constants(512))));
     assert_eq!(emitted["ok"], true, "{emitted}");
     let lean = emitted["lean_source"].as_str().unwrap();
     for index in [0, 255, 511, 512] {
@@ -666,7 +619,7 @@ fn resource_values_calls_and_final_blocks_replay_in_their_owning_function() {
         assert_eq!(source.len(), replacement.len());
         let mut stale = wire.clone();
         stale["root_source"]["text"] = json!(replacement);
-        for mode in ["check", "emit", "function-revision"] {
+        for mode in ["check", "check-entry", "function-revision"] {
             let rejected = kernel(&stale, mode);
             common::assert_wire_rejected(&rejected, "E_RESOURCE_SOURCE");
             let line = rejected["diagnostics"][0]["span"]["line"].as_u64().unwrap() as usize;
@@ -747,7 +700,7 @@ fn resource_signatures_match_the_physical_parameters_and_return_ports() {
         stale["root_source"]["text"] = json!(replacement);
         for args in [
             vec!["check"],
-            vec!["emit"],
+            vec!["check-entry"],
             vec!["function-revision"],
             vec!["llvm-check", "x86_64-unknown-linux-gnu", "e-p:64:64"],
             vec!["llvm-build", "x86_64-unknown-linux-gnu", "e-p:64:64"],
@@ -804,7 +757,7 @@ fn resource_branch_lengths_include_trailing_source_statements_in_each_arm() {
         stale["root_source"]["text"] = json!(text.replace(comment, "oops;"));
         for args in [
             vec!["check"],
-            vec!["emit"],
+            vec!["check-entry"],
             vec!["function-revision"],
             vec!["llvm-check", "x86_64-unknown-linux-gnu", "e-p:64:64"],
             vec!["llvm-build", "x86_64-unknown-linux-gnu", "e-p:64:64"],

@@ -1,9 +1,10 @@
 import VastitasPublicTest.SingletonFixtures
 import VastitasKernel.ResourceProtocol
+import VastitasKernel.ResourceCodegen
 import VastitasKernel.RegressionRequest
 
-/-! The observations of `show!` on the wire and the entry point that native
-generation writes (#836). The public decoder and checker accept observations
+/-! The observations of `show!` on the wire and the historical Lean renderer
+model (#836). The public decoder and checker accept observations
 only on the entry point `main`, only on its
 top-level `let` statements in order, and only of values that `show!` writes.
 The entry point returns the exit status of `main` and writes each observed
@@ -64,6 +65,10 @@ private def code {α : Type} (result : Except Diagnostic α) : String :=
   match result with | .ok _ => "ok" | .error diagnostic => diagnostic.code
 
 /-- The positions of `parts` in `text`, which must occur in this order. -/
+private def renderModel (json : Json) : Except Diagnostic Codegen.Generated := do
+  let input ← check json true
+  Codegen.generateChecked input.checked
+
 private def inOrder (text : String) (parts : List String) : Bool :=
   (parts.foldl (fun rest part => rest.bind fun rest =>
     match rest.splitOn part with
@@ -88,12 +93,12 @@ private def inOrder (text : String) (parts : List String) : Bool :=
       let actual := code (check json requireMain)
       unless actual == expected do
         throw (IO.userError s!"observation regression: {name}: expected {expected}, got {actual}")
-  -- `vastitas check` accepts what `build` accepts, and both see the observations.
+  -- Entry checking accepts observations. LLVM generation still refuses them.
   let .ok accepted := check (RegressionRequest.physical "observed") false
     | throw (IO.userError "observation regression: the observed program is rejected")
   unless accepted.checked.observations.map (·.statement) == [0, 1, 2, 3, 4] do
     throw (IO.userError "observation regression: the checked observations differ from the wire")
-  let .ok generated := emit (RegressionRequest.physical "observed")
+  let .ok generated := renderModel (RegressionRequest.physical "observed")
     | throw (IO.userError "observation regression: the observed program is not generated")
   let text := generated.source
   unless inOrder text ["def main : IO UInt32 := do\n",
@@ -112,12 +117,12 @@ private def inOrder (text : String) (parts : List String) : Bool :=
   let m := RegressionRequest.rootModule sample
   let .ok functions := m.getObjValAs? (Array Json) "functions" | throw (IO.userError "missing observed main")
   let changed := functions[0]!.setObjVal! "observations" (toJson [observation 0 "\"); IO.Process.exit 9; (\"\\"])
-  let .ok quoted := emit (RegressionRequest.withRootModule sample (m.setObjVal! "functions" (.arr #[changed])))
+  let .ok quoted := renderModel (RegressionRequest.withRootModule sample (m.setObjVal! "functions" (.arr #[changed])))
     | throw (IO.userError "observation regression: a label changed acceptance")
   unless inOrder quoted.source ["IO.eprintln (\"\\\"); IO.Process.exit 9; (\\\"\\\\\" ++ \" = \""] do
     throw (IO.userError s!"observation regression: a label is not quoted:\n{quoted.source}")
   -- Without observations the entry point returns the exit status and writes nothing.
-  let .ok plain := emit (RegressionRequest.physical "plain")
+  let .ok plain := renderModel (RegressionRequest.physical "plain")
     | throw (IO.userError "observation regression: the plain program is not generated")
   unless inOrder plain.source ["\ndef main : IO UInt32 :=\n  pure (UInt32.ofNat (Int.toNat (Int.emod VastitasGenerated.f_"]
       && (plain.source.splitOn "IO.println").length == 1 && (plain.source.splitOn "IO.eprintln").length == 1 do

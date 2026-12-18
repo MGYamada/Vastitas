@@ -1,10 +1,20 @@
+import VastitasKernel.ResourceCodegen
 import VastitasOracle.ResourceSource
 import VastitasOracle.IndexedCodegen
 import VastitasOracle.StorageCodegen
 import VastitasOracle.Support
 
-/-! Acceptance certificates for the real public resource emit path. These
-theorems do not interpret generated text or prove native heap/float refinement. -/
+/-! The retired Lean-source renderer survives only as a model for the
+historical correspondence theorems. The compiler has no such endpoint.
+These statements give no LLVM or native heap/float refinement. -/
+namespace VastitasKernel.ResourceSource.Wire
+
+def emit (json : Lean.Json) : Except Diagnostic Codegen.Generated := do
+  let input ← check json true
+  Codegen.generateChecked input.checked
+
+end VastitasKernel.ResourceSource.Wire
+
 namespace VastitasOracle.ResourceCodegen
 open VastitasKernel VastitasKernel.Storage VastitasKernel.Indexed
 open VastitasOracle.Support (bind_success)

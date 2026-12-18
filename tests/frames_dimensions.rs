@@ -8,7 +8,7 @@
 //! `examples/reject/packages/`. The byte identity of C17 is tested in
 //! `tests/nature_dimension.rs`.
 mod common;
-use common::{Run, Scratch, assert_wire_rejected, cli, expect_code, kernel, root, success};
+use common::{Scratch, assert_wire_rejected, cli, expect_code, kernel, root, success};
 use serde_json::{Value, json};
 
 const EXAMPLE: &str = "examples/packages/nature/frames-and-dimensions";
@@ -59,18 +59,8 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn run(s: &Scratch) -> Run {
-    s.check_build_and_run("app/Vastitas.toml")
-}
-
-/// What the program does when its failed checks have codes that add up to
-/// `failures`: it shows the sum, and returns 0 only when it is 0.
-fn failed(failures: u64) -> Run {
-    Run {
-        status: i32::from(failures != 0),
-        stdout: String::new(),
-        stderr: format!("failures = {failures}\n"),
-    }
+fn unsupported(s: &Scratch) {
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 /// `MAIN` with extra items inserted before its helpers.
@@ -221,7 +211,7 @@ fn bitmask(main: &str) -> String {
 /// The program checks, builds and shows no failures in place, with the paths
 /// of its manifest (C22).
 #[test]
-fn the_example_checks_builds_and_shows_no_failures_in_place() {
+fn the_example_checks_and_llvm_refuses_its_observations() {
     common::prepare_stdlib_package();
     let manifest = format!("{EXAMPLE}/Vastitas.toml");
     success(
@@ -232,19 +222,13 @@ fn the_example_checks_builds_and_shows_no_failures_in_place() {
             .unwrap(),
     );
     let scratch = Scratch::empty("frames and dimensions in place");
-    let program = scratch.0.join("program");
-    success(
-        &cli()
+    common::unsupported_build(
+        cli()
             .current_dir(root())
-            .args(["build", "--manifest-path", &manifest, "-o"])
-            .arg(&program)
-            .output()
-            .unwrap(),
+            .args(["build", "--manifest-path", &manifest]),
+        &scratch.0.join("program"),
     );
-    let output = std::process::Command::new(&program).output().unwrap();
-    assert_eq!(common::ran(&output), failed(0));
-    // The copy that the other tests mutate is the same program.
-    assert_eq!(run(&Program::shipped().fixture()), failed(0));
+    unsupported(&Program::shipped().fixture());
 }
 
 /// A source mutation and the codes of the observations it falsifies.
@@ -253,7 +237,7 @@ type Mutation = (&'static str, &'static str, &'static [u32]);
 /// Each observation can fail. Within a group, the mutations falsify disjoint
 /// observations, and every code is falsified by some group.
 #[test]
-fn mutated_observations_change_the_native_result() {
+fn mutated_observations_check_but_need_llvm_lowering() {
     let groups: [(&[Mutation], u64); 4] = [
         (
             &[
@@ -459,15 +443,11 @@ fn mutated_observations_change_the_native_result() {
             main: bitmask(&program.main),
             ..program.clone()
         };
-        assert_eq!(
-            run(&masked.fixture()),
-            failed(*expected),
-            "group {index}: {flipped:?}"
-        );
+        unsupported(&masked.fixture());
         if index == 0 {
             // The shipped codes add up: 1 + 4 + 8 + 13 + 17 + 21 + 25 + 29 +
             // 30 + 33 + 35.
-            assert_eq!(run(&program.fixture()), failed(216));
+            unsupported(&program.fixture());
         }
         shown.extend(flipped);
     }
@@ -480,7 +460,7 @@ fn mutated_observations_change_the_native_result() {
 fn the_example_is_accepted_in_the_current_envelope() {
     let raw = request(&Program::shipped().fixture());
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    let accepted = kernel(&raw, "emit");
+    let accepted = kernel(&raw, "check-entry");
     assert_eq!(accepted["ok"], true, "{accepted}");
 }
 
@@ -547,7 +527,7 @@ fn raw_wire_rejects_forged_frame_records() {
         ),
     ] {
         rejected_with(
-            &kernel(forged(&raw, &path, value), "emit"),
+            &kernel(forged(&raw, &path, value), "check-entry"),
             "E_FRAME",
             message,
         );
@@ -569,7 +549,7 @@ fn raw_wire_rejects_forged_frame_records() {
         let mut extra = raw.clone();
         extra.pointer_mut(&pointer).unwrap()[field] = identity.clone();
         rejected_with(
-            &kernel(extra, "emit"),
+            &kernel(extra, "check-entry"),
             "E_PROTOCOL",
             &format!("unknown protocol field '{field}'"),
         );
@@ -639,7 +619,11 @@ fn tampered_frame_bindings_and_bodies_are_rejected_by_the_kernel() {
             "codec_b requires an array of family CoCoords, but the supplied array has family Coords",
         ),
     ] {
-        rejected_with(&kernel(forged(&raw, &path, value), "emit"), code, message);
+        rejected_with(
+            &kernel(forged(&raw, &path, value), "check-entry"),
+            code,
+            message,
+        );
     }
 }
 

@@ -39,9 +39,6 @@ fn reject(s: &Scratch, code: &str) {
     assert!(!output.status.success(), "accepted invalid authority");
     common::expect_code(&output, code);
 }
-fn native(s: &Scratch, expected: common::Run) {
-    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), expected);
-}
 fn request(s: &Scratch) -> Value {
     // Capture the actual frontend's wire request, then use the real kernel for
     // all mutations. The stub has no acceptance authority.
@@ -83,7 +80,7 @@ fn authority_ir_matches_public_checker_fixture() {
         raw, fixture,
         "frontend authority IR differs from the Lean public regression fixture"
     );
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let response = kernel(&fixture, mode);
         assert_eq!(response["ok"], true, "{mode}: {response}");
     }
@@ -122,7 +119,7 @@ fn named_recipients_keep_manifest_identity_and_ignore_dependency_aliases() {
     std::fs::rename(s.0.join("addon"), &moved).unwrap();
     s.write("vendor/deep/receiver/Vastitas.toml", "[package]\nedition = \"2026\"\nname='addon'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nbase={path='../../../base'}\n");
     s.write("app/Vastitas.toml", "[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nbase={path='../base'}\naddon={path='../vendor/deep/receiver'}\nalias={path='../vendor/deep/receiver'}\n");
-    native(&s, common::exits(44));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -161,7 +158,7 @@ fn every_unused_recipient_declaration_rejects_ambiguous_packages_before_modules(
             if reverse {
                 raw["packages"].as_array_mut().unwrap().reverse();
             }
-            for mode in ["check", "emit"] {
+            for mode in ["check", "check-entry"] {
                 let result = kernel(&raw, mode);
                 common::assert_wire_rejected(&result, "E_OWNER");
                 assert!(
@@ -238,28 +235,28 @@ fn module_recipients_are_unsupported_and_authority_keeps_optional_runtime_bounda
     let s = fixture(BASE, ADDON, "");
     s.write("app/main.vast", "resource fn main() -> Int { allocate data: F64<RR>[1]; borrow w = write(data, layout(0, 1, 1, 1, false)); fill(w, f64(2.0)); release(w); drop(data); value { base::choose(40, 2) } }");
     let raw = request(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
     assert_eq!(response["storage_runtime"], true, "{response}");
     assert_eq!(response["numerical_runtime"], false);
-    native(&s, common::exits(0));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
 fn nested_loans_and_transfer_preserve_function_identity_and_installed_methods() {
     let events = format!("{NESTED} transfer base::handoff; apply addon::fresh;");
     let s = fixture(BASE, ADDON, &events);
-    native(&s, common::exits(44));
+    s.unsupported_manifest("app/Vastitas.toml");
     // Reexports/aliases preserve both declaration identity and provenance.
     let replay = events.replace(
         "apply addon::ops::sum;",
         "apply addon::ops::sum, alias::ops::sum;",
     );
-    native(&fixture(BASE, ADDON, &replay), common::exits(44));
+    fixture(BASE, ADDON, &replay).unsupported_manifest("app/Vastitas.toml");
     // Grants survive permanent transfer; using the original grant still needs
     // an explicit active loan, while its old owner cannot directly edit.
     let events = format!("transfer base::handoff; {NESTED} apply addon::fresh;");
-    native(&fixture(BASE, ADDON, &events), common::exits(44));
+    fixture(BASE, ADDON, &events).unsupported_manifest("app/Vastitas.toml");
     let deeper = ADDON.replace("to addon::ops {", "to addon::ops delegable {").replace(
         "pub mod ops {",
         r#"pub mod ops {
@@ -271,7 +268,7 @@ fn nested_loans_and_transfer_preserve_function_identity_and_installed_methods() 
         "apply addon::ops::sum;",
         "delegate addon::ops::deeper as grandchild { apply addon::ops::deep::sum; }",
     );
-    native(&fixture(BASE, &deeper, &events), common::exits(44));
+    fixture(BASE, &deeper, &events).unsupported_manifest("app/Vastitas.toml");
     let addon = format!(
         "{ADDON} pub contribution numeric : base::choose {{ fn base::choose(x: Int, y: Int) -> Int {{ x + y }} }}"
     );
@@ -279,10 +276,8 @@ fn nested_loans_and_transfer_preserve_function_identity_and_installed_methods() 
         "apply addon::numeric; apply addon::fresh;",
         "apply addon::fresh; apply addon::numeric;",
     ] {
-        native(
-            &fixture(BASE, &addon, &format!("transfer base::handoff; {order}")),
-            common::exits(44),
-        );
+        fixture(BASE, &addon, &format!("transfer base::handoff; {order}"))
+            .unsupported_manifest("app/Vastitas.toml");
     }
 }
 
@@ -290,7 +285,7 @@ fn nested_loans_and_transfer_preserve_function_identity_and_installed_methods() 
 fn indexed_declarations_preserve_nested_loans_transfer_and_unapplied_audits() {
     let base = format!("indexed marker Wire; {BASE}");
     let events = format!("{NESTED} transfer base::handoff; apply addon::fresh;");
-    native(&fixture(&base, ADDON, &events), common::exits(44));
+    fixture(&base, ADDON, &events).unsupported_manifest("app/Vastitas.toml");
     let mut bad = request(&fixture(&base, ADDON, &events));
     root_events(&mut bad)[3]["loan"] = json!("parent");
     common::assert_wire_rejected(&kernel(bad, "check"), "E_BORROW");
@@ -407,14 +402,12 @@ fn transfer_revokes_old_authority_and_requires_returned_loans_and_completion() {
         &fixture(BASE, &addon, "borrow addon::own as edit {}"),
         "E_OWNER",
     );
-    native(
-        &fixture(
-            BASE,
-            &addon,
-            "transfer base::handoff; borrow addon::own as edit { apply addon::ops::sum; }",
-        ),
-        common::exits(42),
-    );
+    fixture(
+        BASE,
+        &addon,
+        "transfer base::handoff; borrow addon::own as edit { apply addon::ops::sum; }",
+    )
+    .unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -479,7 +472,7 @@ pub mod ops {{ pub contribution sum : base::choose {{
         "E_DISPATCH_AMBIGUOUS",
     );
     let repaired = format!("{NESTED} transfer base::handoff; apply addon::fresh;");
-    native(&fixture(&base, &addon, &repaired), common::exits(42));
+    fixture(&base, &addon, &repaired).unsupported_manifest("app/Vastitas.toml");
     reject(
         &fixture(&base, &addon.replace("{ 1 }", "{ true }"), &repaired),
         "E_TYPE",
@@ -548,7 +541,7 @@ fn physical_declarations_bind_unused_authority_and_contributed_signatures() {
         .position(|m| m["path"] == json!(["ops"]))
         .unwrap();
     let root = modules.iter().position(|m| m["path"] == json!([])).unwrap();
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let good = kernel(&wire, mode);
         assert_eq!(good["ok"], true, "{good}");
         for mutation in [
@@ -621,7 +614,7 @@ fn physical_dependency_files_reject_omitted_edits_and_retired_declarations() {
         &format!("fn grant() -> Int {{ 3 }}\n{marker}\n"),
     );
     let wire = request(&s);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let good = kernel(&wire, mode);
         assert_eq!(good["ok"], true, "{good}");
         for declaration in [
@@ -682,7 +675,7 @@ fn flat_library_bytes_cannot_supply_an_unreported_assembly() {
             .unwrap()
             .replace("// assemble", "   assemble")
     );
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let good = kernel(&wire, mode);
         assert_eq!(good["ok"], true, "{good}");
         common::assert_wire_rejected(&kernel(&changed, mode), "E_ASSEMBLY");

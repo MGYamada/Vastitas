@@ -10,77 +10,44 @@ A program that you can run has an
 which takes no arguments and returns an `Int`. Running the program computes
 that integer, and the executable exits with it: the integer becomes its
 [*exit status*](../appendix/glossary.md#exit-status).
-[`examples/book/programs/hello.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/programs/hello.vast)
-holds the smallest program:
+The [example file](https://github.com/MGYamada/Vastitas/blob/main/tests/fixtures/llvm-cli/main.vast) holds the program
+`fn main() -> Int { 40 + 2 }`.
 
-```vast
-{{#include ../../examples/book/programs/hello.vast}}
-```
-
-`fn` declares a function, and `main` is its name. The empty parentheses say
-that it takes no arguments, and `-> Int` says that it returns an integer.
-The braces hold the body. The statement `let answer = show!(40 + 2);` binds
-the name `answer` to the value of `40 + 2`, and `show!` writes that value when
-the program runs. The body ends with the expression `0`, and the value of that
-expression is the result of the function. A function has no `return`
-statement, and no semicolon follows the result.
-
-The language has no strings and no input. A program tells you two things:
-`show!` writes a line with the value of an expression, and the integer that
-`main` returns is the exit status of the executable. A program returns 0 when
-it succeeds.
+The empty parentheses mean that `main` takes no arguments. The expression
+between the braces gives the integer result.
 
 ## `check` and `build`
 
-Run the commands of this book from the root of the repository.
-`vastitas check` checks a program:
+Run these commands from the repository root after [installation](installation.md).
 
 ```sh
-target/debug/vastitas check examples/book/programs/hello.vast
-```
-
-```text
-checked examples/book/programs/hello.vast
-```
-
-The [frontend](../appendix/glossary.md#frontend) reads the file and sends
-the program to the [kernel](../appendix/glossary.md#kernel). The kernel
-checks every function of the program. `check` writes no file.
-
-`vastitas build` checks the program in the same way. It then builds an
-executable for your machine and writes it to the path after `-o`:
-
-```sh
-target/debug/vastitas build examples/book/programs/hello.vast -o target/hello
+target/debug/vastitas check tests/fixtures/llvm-cli/main.vast
+target/debug/vastitas build tests/fixtures/llvm-cli/main.vast -o target/hello
 ./target/hello
 echo $?
 ```
 
 ```text
+checked tests/fixtures/llvm-cli/main.vast
 built target/hello
-40 + 2 = 42
-0
+42
 ```
 
-The first line comes from the compiler, the second from the program and the
-third from the shell. `show!` writes the text of its expression, ` = ` and
-the value to standard error, and the executable writes nothing to standard
-output. The terminal shows both streams, so the line appears between the
-other two, and `./target/hello 2> /dev/null` hides it. The executable then
-exits with the integer that `main` returns, and `echo $?` prints that exit
-status. A status lies between 0 and 255;
-[The entry point](../language/programs.md#the-entry-point) says how another
-result becomes one, and
-[Showing values with `show!`](../language/programs.md#showing-values-with-show)
-gives the rules of `show!`.
+The shell prints the exit status. The executable writes nothing.
+The kernel checks every function. A file without `main` can pass `check`,
+but `build` needs an entry point and a supported LLVM translation.
+A failed build leaves an existing output in place.
 
-The two commands differ in what they need and in what they leave behind:
+In v0.1.1, try `target/debug/vastitas check examples/book/programs/hello.vast`
+to check the [rules for `show!`](../language/programs.md#showing-values-with-show).
+The example binds the result and returns zero.
 
-- `check` accepts a file without `main`, such as a file that only holds
-  functions for other files. `build` needs the entry point.
-- `build` writes the executable only when the whole build succeeds. A build
-  that fails leaves an existing file at the output path as it was.
-- Neither command runs the program.
+```vast
+{{#include ../../examples/book/programs/hello.vast}}
+```
+
+Building that example reports `E_UNSUPPORTED` because LLVM generation for
+`show!` is pending.
 
 ## When the compiler says no
 
@@ -121,11 +88,10 @@ is a preview of the geometry that later chapters teach:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/geometry/pointed.vast -o target/pointed
-./target/pointed
+target/debug/vastitas check examples/book/geometry/pointed.vast
 ```
 
-The executable writes no line and exits with status 0. The program builds an
+This example also lies outside LLVM coverage in v0.1.1. The program builds an
 affine space of dimension 3 with its origin and passes the two around as one
 value. `main` returns 0 when the object that comes back has dimension 3, and
 1 otherwise. The type `Point<X, Base(QQ)>` of a point names the object `X`

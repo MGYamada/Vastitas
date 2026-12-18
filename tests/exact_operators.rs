@@ -20,7 +20,7 @@ fn main() -> Int {
 }",
         "",
     );
-    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn main() -> Int { f(1,2) }",
     );
     request["expected_function_revision"]["pure"]["operator_sites"][0]["key"] =
         serde_json::json!(["Int", "Int"]);
-    assert_eq!(common::kernel(&request, "emit")["ok"], false);
+    assert_eq!(common::kernel(&request, "check-entry")["ok"], false);
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn a_lifted_lambda_cannot_capture_or_reinterpret_a_div_binding() {
     s.write_package("app", source, "");
     let raw = s.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
     expect_code(&s.check_manifest("app/Vastitas.toml"), "E_CAPTURE");
-    for mode in ["check", "emit", "function-revision"] {
+    for mode in ["check", "check-entry", "function-revision"] {
         common::assert_wire_rejected(&common::kernel(&raw, mode), "E_CAPTURE");
     }
     s.write_package(
@@ -171,7 +171,7 @@ fn a_lifted_lambda_cannot_capture_or_reinterpret_a_div_binding() {
         &source.replace("{ div(7,2)", "{ std::operator::div(7,2)"),
         "",
     );
-    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), exits(3));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn main() -> Int {
     if op(n,8) == 0 && op(2,5) == z && get()(-7,n) == -2 && higher(unbound,n) == -2 { 42 } else { 1 }
 }";
     s.write_package("app", program, "");
-    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     let mut request = s.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
     let result = common::kernel(&request, "function-revision");
     let revision = &result["function_revision"];
@@ -216,16 +216,15 @@ fn main() -> Int {
     );
     request["expected_function_revision"] = revision.clone();
     assert_eq!(
-        common::kernel(&request, "emit")["function_revision_matched"],
+        common::kernel(&request, "check-entry")["function_revision_matched"],
         true
     );
     let bad = program.replace("Fn<(Int,Nat),Int>", "Fn<(Int,Nat),Bool>");
     s.write_package("app", &bad, "");
     expect_code(&s.check_manifest("app/Vastitas.toml"), "E_TYPE");
-    native(
+    common::unsupported_flat(
         "fn main()->Int { let minus = std::operator::neg; minus(-42) }",
         &[],
-        exits(42),
         "flat-operator.vast",
     );
 }
@@ -239,7 +238,7 @@ fn all_prelude_calls_and_values_select_the_canonical_owner() {
         && neg(4) == n(4) && div(4,3) == d(4,3) && a(4,3) == 4+3
         && s(4,3) == 4-3 && m(4,3) == 4*3 && n(4) == -4 && d(4,3) == 4/3 { 42 } else { 0 } }";
     s.write_package("app", source, "");
-    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     let req = s.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
     let resp = common::kernel(&req, "function-revision");
     let receipt = &resp["function_revision"];
@@ -316,14 +315,13 @@ fn a_short_name_cannot_select_a_conflicting_function_import_or_local_value() {
     ] {
         p.write_package("app", src, "lib={path='../lib'}");
         let req = p.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&common::kernel(&req, mode), "E_NAME");
         }
     }
-    native(
+    common::unsupported_flat(
         "fn mul(a:Int,b:Int)->Int { 42 } fn main()->Int { let f = self::mul; if f(1,2) == self::mul(1,2) { 42 } else { 0 } }",
         &[],
-        exits(42),
         "flat-local-operator.vast",
     );
 }
@@ -392,7 +390,7 @@ fn the_revision_names_the_sole_method_and_result_at_every_integer_key() {
     ] {
         let mut changed = wire.clone();
         changed["expected_function_revision"]["pure"]["operator_sites"][mixed]["method"] = method;
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&common::kernel(&changed, mode), "E_FUNCTION_REVISION");
         }
     }

@@ -91,7 +91,7 @@ fn lookup_checks_argument_arity_and_nominal_owner_in_both_kernel_modes() {
     ] {
         let mut changed = wire.clone();
         assert!(replace_table(&mut changed, path));
-        for mode in ["emit", "check"] {
+        for mode in ["check-entry", "check"] {
             assert_wire_rejected(&kernel(&changed, mode), code);
         }
     }

@@ -10,14 +10,14 @@ language are in the Vastitas Reference.
 
 ## Components
 
-The [frontend](../appendix/glossary.md#frontend) is the Rust crate `vastitas`
-in `src/`. Its parser and its resolver turn source text into the declarations
+The [frontend](../appendix/glossary.md#frontend) is the native program `vastitas`.
+Lean parses the command line. The Rust parser and resolver in `src/` turn source text into the declarations
 of a request of the [wire protocol](../appendix/glossary.md#wire-protocol).
 The **driver** is the rest of the frontend. It reads the command line and the
 input files, starts the kernel, shows the diagnostics, runs the native build
 and writes the output file. The [kernel](../appendix/glossary.md#kernel) is a
 separate Lean program, `vastitas-kernel`. A **code generator** is a function
-of the kernel that writes Lean source for a checked program. A **native
+of the kernel that validates and prints LLVM assembly for a checked program. A **native
 runtime** is a library that a generated program links. An **arena** is an
 object of the storage runtime that holds buffers of a generated program. The
 generated `main` creates an arena at its start, when an operation of the
@@ -26,9 +26,9 @@ checked entry needs one, and closes it at its end.
 | Component | Directory | Receives | Produces |
 | --- | --- | --- | --- |
 | Parser and resolver of the frontend | `src/frontend.rs`, `src/frontend/`, `src/ir.rs`, `src/namespace.rs`, `src/indexed.rs`, `src/storage.rs` | The text of each source file | The declarations of a request, with unresolved names and source positions |
-| Driver of the frontend | `src/driver.rs`, `src/sources.rs`, `src/packages.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, a Lake project for the native build and the output file |
-| Kernel | `lean-kernel/Main.lean`, `lean-kernel/VastitasKernel/` | One request on standard input and the mode `check` or `emit` | One response on standard output: acceptance or one diagnostic |
-| Code generators | `IndexedCodegen.lean`, `ResourceCodegen.lean`, `StorageCodegen.lean` and `StorageShapeCodegen.lean` in the kernel, with the shared operand texts of `StorageNativeText.lean` | The checked [Core](../appendix/glossary.md#core) and, for a resource entry, the checked resource schedule | The Lean source of the program, in the `emit` response |
+| Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `src/driver.rs`, `src/sources.rs`, `src/packages.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
+| Kernel | `lean-kernel/Main.lean`, `lean-kernel/VastitasKernel/` | One request on standard input and a check or LLVM action | One response on standard output: acceptance or one diagnostic |
+| LLVM generator | `lean-kernel/VastitasKernel/LLVM/Emission.lean` | The checked program and target header | Checked LLVM assembly or an explicit rejection |
 | Kernel runtime | `IndexedRuntime.lean`, `AlgebraRuntime.lean`, `SmoothRuntime.lean` and `FrameRuntime.lean` in the kernel | Calls of a generated program | The values of descriptor objects, points and morphisms, of exact polynomial algebra, of smooth maps and of coordinates and matrices in frames |
 | [Storage runtime](../appendix/glossary.md#storage-runtime) | `lean-kernel/native/` | Calls of a generated resource program | Buffers in an arena, with checks before each access |
 | [Numerical runtime](../appendix/glossary.md#numerical-runtime) | `lean-kernel/numerical/` | Calls of a generated numerical program | Matrix products through OpenBLAS |
@@ -64,7 +64,7 @@ during a compilation or in a generated program.
    manifest mode, from the `geometry_compat` export of a manifest.
    [Flat programs and the legacy geometry](../protocol.md#flat-programs-and-the-legacy-geometry).
 5. **Checking.** The driver starts the kernel with the mode `check` or
-   `emit` and writes the request to its standard input. The kernel scans the
+   `llvm-build` and writes the request to its standard input. The kernel scans the
    text, reads its version, decodes it and checks the whole program.
    [The wire protocol](../protocol.md) describes the decoder. The checks are
    in these chapters:
@@ -77,34 +77,14 @@ during a compilation or in a generated program.
    - resource functions: [Resource checking](../internals/resource-checking.md)
      and [Checked storage and resource calls](../storage/checked-storage.md);
    - numerical statements: [Numerical backend](../internals/numerical-backend.md).
-6. **Generation.** In the mode `emit` the kernel passes the result of the
-   check to a code generator. The generator checks its input again and
-   returns Lean source.
-   [Audited Core and native generation](../internals/indexed-checker.md#audited-core-and-native-generation),
-   [All-body checking and generation](../internals/resource-checking.md#all-body-checking-and-generation)
-   and
-   [Native lowering and execution](../storage/checked-storage.md#storage-ir--native-lowering-and-execution).
-7. **Response.** The driver reads one response. It compares the
-   [build identity](../appendix/glossary.md#build-identity) of the kernel
-   with its own. It shows the diagnostic of a rejected program at its place
-   in the source files.
-   [Starting the kernel](../internals/driver.md#starting-the-kernel) and
-   [Rendering diagnostics](../internals/driver.md#rendering-diagnostics).
-8. **Native build.** For `build` the driver compares the runtime files of the
-   [kernel root](../appendix/glossary.md#kernel-root) with the files of its
-   own build. It writes a Lake project that
-   holds the generated source and runs Lake. Lean compiles the source to C,
-   and the C compiler links it with the kernel runtime and with the storage
-   and numerical runtimes that the response selects.
-   [The native build](../internals/driver.md#the-native-build).
-9. **Output.** The driver copies the executable to a
-   [staging file](../appendix/glossary.md#staging-file) beside the output
-   path and renames it onto that path.
+6. **Generation.** For a build, the kernel validates LLVM assembly for
+   the accepted program and the host target. A program outside that
+   subset receives `E_UNSUPPORTED`. Plain `check` ends before generation.
+7. **Native build.** After any requested proof replay the driver compares
+   the complete staged bytes, passes the checked buffer to libLLVM and
+   links the object. [The native build](../internals/driver.md#the-native-build).
+8. **Output.** The driver installs the finished executable by atomic rename.
    [Output files](../internals/driver.md#output-files).
-
-`check` ends after step 7. The executable of step 9 exits with the integer
-that `main` returns as its exit status and writes only the lines of `show!`,
-on standard error, as [The entry point](../language/programs.md#the-entry-point) says.
 
 ## The checker route
 
@@ -115,17 +95,11 @@ the one route below.
 [The public checker route](../verification.md#the-public-checker-route)
 states the theorems on its entry points.
 
-| Wire protocol | Check | Generation in the mode `emit` |
-| --- | --- | --- |
-| 10 | `ResourceSource.Wire.check` decodes the request, runs `Indexed.AuthoritySource.checkProgram` on its pure program and the resource checks on its resource functions | `ResourceSource.Wire.emit` runs that check and passes its result to `ResourceSource.Codegen.generateChecked` |
-
-`Indexed.Core.Codegen.generate` calls `generateLibrary` with `main` as the
-root. `generateLibrary` checks the types and the dependencies of the Core
-module again before it writes a function. `generateChecked` calls `generate`
-for a program whose entry point is an ordinary function. For a resource
-entry it calls `generateLibrary` with the Core functions of the value
-fragments of the schedule as roots. It also compiles the checked schedule to
-a native plan and compares the instructions that it emits with that plan. [Check before generating](../language/guarantees.md#check-before-generating)
+Protocol 10 goes through `ResourceSource.Wire.check`, including the pure
+authority checks and the resource checks. `LLVM.Emission.check` translates
+only a supported checked program. The former source renderer is a model for
+historical proofs and has no compiler action.
+[Check before generating](../language/guarantees.md#check-before-generating)
 states the guarantee and its evidence.
 
 ## What the compiler relies on each component for
@@ -163,7 +137,8 @@ two runtimes or for OpenBLAS.
 
 | Package | Depends on |
 | --- | --- |
-| Rust crate `vastitas` | The crates of `Cargo.lock`. `build.rs` reads `lean-kernel/compiler-limits.json`, `lean-kernel/lean-toolchain`, the sources of the kernel executable and the runtime inputs of the kernel package, of `native/` and of `numerical/` |
+| Root Lake package `vastitas` | The pinned Lean toolchain and the local build of the kernel and host |
+| Internal Rust crate `vastitas` | The CLI compiled with Lean and the crates of `Cargo.lock`. `build.rs` reads `lean-kernel/compiler-limits.json`, `lean-kernel/lean-toolchain`, the sources of the kernel executable and the runtime inputs of the kernel package, of `native/` and of `numerical/` |
 | Lake package `vastitas_kernel`, `lean-kernel/` | The Lean distribution only |
 | Lake package `vastitas_storage_native`, `lean-kernel/native/` | The Lean distribution and a C compiler |
 | Lake package `vastitas_gemm_native`, `lean-kernel/numerical/` | `vastitas_storage_native` and an OpenBLAS prefix that the build names |
@@ -211,9 +186,8 @@ Implemented: every component of this chapter. Tested:
   note on the diagnostic of a rejected one.
 - `tests/protocol_shape.rs` adds an unknown field to each record shape of a
   request and requires `E_PROTOCOL` from the kernel.
-- `tests/emit_golden.rs::generated_lean_matches_the_emit_fixtures` compares
-  the generated source of a corpus of programs with recorded files.
-- `tests/examples.rs` builds and runs the programs of the book.
+- [The migration suite](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_migration.rs) exercises flat and manifest builds, removal of
+  the source endpoint and refusal without output replacement.
 - `python3 scripts/check_boundaries.py` runs in CI before and after the Lean
   builds.
 
@@ -222,8 +196,7 @@ each component.
 
 The [Compiler IR v1 specification](../spec/compiler-ir.md) states the
 [LLVM compiler path](#llvm-compiler-path) from accepted Core through MidIR to
-LLVM IR, and its claims carry their own statuses. They do not change the
-evidence for the Lean-source path described here.
+LLVM IR, and its claims carry their own statuses. Native execution requires additional assumptions.
 
 ## History
 
@@ -248,5 +221,4 @@ each phase to its input and the execution phase to the LLVM text. The
 production MidIR with its complete opcode registry and translation validation
 is deferred to v0.2.0. Both compiler verification modes prove
 the LLVM module that the preview publishes. LLVM, the linker and the foreign
-runtime have separate premises. The default `build` emits Lean and uses the
-Lean/C toolchain.
+runtime have separate premises. In v0.1.1, `build` uses this LLVM path exclusively.

@@ -112,7 +112,7 @@ fn assembled_owners_come_from_their_physical_package_manifests() {
             changed["packages"][i][field] = json!(replacement);
             for args in [
                 &["check"][..],
-                &["emit"],
+                &["check-entry"],
                 &["function-revision"],
                 &llvm,
                 &["llvm-build", common::LLVM_TRIPLE, common::LLVM_LAYOUT],
@@ -200,7 +200,7 @@ fn selected_contribution_and_core_symbol_share_one_exact_revision() {
     assert_eq!(symbol["id"], choose["id"]);
     assert!(evidence["resource_values"].is_null());
 
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_eq!(
             kernel(pin(&raw, &evidence), mode)["function_revision_matched"],
             true
@@ -240,7 +240,7 @@ fn selected_contribution_and_core_symbol_share_one_exact_revision() {
         evidence["pure"]["dispatch_calls"]
     );
     assert_wire_rejected(
-        &kernel(pin(&other, &evidence), "emit"),
+        &kernel(pin(&other, &evidence), "check-entry"),
         "E_FUNCTION_REVISION",
     );
 }
@@ -263,10 +263,13 @@ fn resource_values_cannot_replay_another_specialization_table() {
             > 1
     );
     assert_eq!(
-        kernel(pin(&raw, &evidence), "emit")["function_revision_matched"],
+        kernel(pin(&raw, &evidence), "check-entry")["function_revision_matched"],
         true
     );
     let mut forged = evidence.clone();
     forged["resource_values"] = evidence["pure"].clone();
-    assert_wire_rejected(&kernel(pin(&raw, &forged), "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(
+        &kernel(pin(&raw, &forged), "check-entry"),
+        "E_FUNCTION_REVISION",
+    );
 }

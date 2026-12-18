@@ -1,5 +1,5 @@
 mod common;
-use common::{Scratch, cli, kernel, success};
+use common::{Scratch, kernel, success};
 use serde_json::{Value, json};
 
 const GEO: &str = include_str!("../examples/packages/geometry/indexed/geo.vast");
@@ -74,21 +74,7 @@ fn declaration_package_and_static_fn_compile_to_native() {
         )
         .replace("> =", ">=");
     let s = fixture(&adjacent);
-    success(&check(&s));
-    success(
-        &cli()
-            .current_dir(&s.0)
-            .args(["build", "--manifest-path", "Vastitas.toml", "-o", "program"])
-            .output()
-            .unwrap(),
-    );
-    let output = std::process::Command::new(s.0.join("program"))
-        .output()
-        .unwrap();
-    assert_eq!(
-        common::ran(&output),
-        common::shows(&["increment(int(geo::dim(Y))) = 42"])
-    );
+    s.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]
@@ -160,7 +146,7 @@ fn forged_wire_metadata_never_becomes_checked_authority() {
         let mut raw = original.clone();
         let (parent, key) = pointer.rsplit_once('/').unwrap();
         raw.pointer_mut(parent).unwrap()[key] = json!(true);
-        let result = kernel(raw, "emit");
+        let result = kernel(raw, "check-entry");
         assert_eq!(result["ok"], false, "{pointer}: {result}");
         common::assert_wire_rejected(&result, "E_PROTOCOL");
     }

@@ -74,7 +74,6 @@ fn mode_flags_require_check_a_target_and_one_known_verifier() {
             TARGET[2],
             TARGET[3],
         ],
-        vec!["build", "main.vast", "--mode=fast", "-o", "main"],
         vec![
             "build",
             "main.vast",
@@ -96,13 +95,7 @@ fn mode_flags_require_check_a_target_and_one_known_verifier() {
             "main",
         ],
     ] {
-        let stderr = expect_code(&run(&args), "E_USAGE");
-        if args[0] == "build" && args.len() == 5 {
-            assert!(
-                stderr.contains("build --mode requires --llvm-preview"),
-                "{stderr}"
-            );
-        }
+        expect_code(&run(&args), "E_USAGE");
         assert!(!s.0.join("main").exists());
     }
 }
@@ -114,8 +107,8 @@ fn build_modes_need_the_native_llvm_backend() {
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
     s.write("main.vast", "fn main() -> Int { helper(2) }");
     for mode in ["--mode=fast", "--mode=official"] {
-        let output = s
-            .cli()
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_vastitas"))
+            .current_dir(&s.0)
             .args([
                 "build",
                 "main.vast",
@@ -128,7 +121,7 @@ fn build_modes_need_the_native_llvm_backend() {
             .output()
             .unwrap();
         let stderr = expect_code(&output, "E_BUILD");
-        assert!(stderr.contains("--features llvm-native"), "{stderr}");
+        assert!(stderr.contains("lake build"), "{stderr}");
         assert!(output.stdout.is_empty() && !s.0.join("main").exists());
     }
 }
@@ -280,7 +273,10 @@ fn both_modes_fail_closed_outside_the_llvm_preview() {
             .output()
             .unwrap();
         let stderr = expect_code(&output, "E_UNSUPPORTED");
-        assert!(stderr.contains("outside the LLVM preview"), "{stderr}");
+        assert!(
+            stderr.contains("outside the supported LLVM subset"),
+            "{stderr}"
+        );
         assert!(output.stdout.is_empty());
     }
 }

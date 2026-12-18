@@ -218,7 +218,7 @@ fn choose(x: Specific) -> Int {{ 42 }}
 fn main() -> Int {{ let f = fn(x: Int) -> Int {{ choose(x) }}; f(1) }}",
             items.join("\n")
         );
-        native(&source, &[], exits(42), "abstract.vast");
+        common::unsupported_flat(&source, &[], "abstract.vast");
     }
     reject(
         "abstract type Left; abstract type Right; subtype Int <: Left; subtype Int <: Right;

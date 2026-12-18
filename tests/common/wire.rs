@@ -1,11 +1,10 @@
 //! Wire requests, the built kernel and the assertions on its responses.
 use super::diagnostics::{assert_source_names, expect_code};
 use super::process::{Scratch, root};
-use super::runtime_inputs;
 use serde_json::Value;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -46,27 +45,6 @@ pub fn other_protocol_message(version: u64) -> String {
 
 pub fn kernel_path() -> PathBuf {
     root().join("lean-kernel/.lake/build/bin/vastitas-kernel")
-}
-/// Copies into `kernel_root` the runtime inputs that a native build verifies:
-/// those of the kernel package and, when selected, of the storage (`native`)
-/// and numerical packages. A scratch kernel root needs them even under a
-/// mocked Lake. The caller writes `lean-toolchain`, which has its own check.
-pub fn copy_runtime_inputs(kernel_root: &Path, storage: bool, numerical: bool) {
-    use runtime_inputs::{KERNEL, NUMERICAL, STORAGE, required_inputs};
-    let packages = [
-        (&KERNEL, true),
-        (&STORAGE, storage),
-        (&NUMERICAL, numerical),
-    ];
-    for (package, _) in packages.iter().filter(|(_, selected)| *selected) {
-        let source = package.directory_in(&root().join("lean-kernel"));
-        let destination = package.directory_in(kernel_root);
-        for (relative, _) in required_inputs(&source, package).unwrap() {
-            let target = destination.join(&relative);
-            fs::create_dir_all(target.parent().unwrap()).unwrap();
-            fs::copy(source.join(&relative), target).unwrap();
-        }
-    }
 }
 /// The `kernel` build identity (JSON object text) that the built kernel reports
 /// in every response. The driver rejects success responses without it, so mock
@@ -173,7 +151,7 @@ pub fn remove_spans(value: &mut Value) {
     }
 }
 pub fn assert_rejected(request: Value, code: &str) -> Value {
-    let response = kernel(request, "emit");
+    let response = kernel(request, "check-entry");
     assert_wire_rejected(&response, code);
     response
 }
@@ -215,8 +193,37 @@ fn kernel_with_stdin(args: &[&str], stdin: Stdio, input: Option<Vec<u8>>) -> Out
         path.is_file(),
         "Build backend first: lake -d lean-kernel build vastitas-kernel"
     );
-    let mut child = Command::new(path)
-        .args(args)
+    let mut command = Command::new(path);
+    command.args(args);
+    supervised(&mut command, stdin, input)
+}
+
+/// Compare historical renderer fixtures only after real public acceptance.
+/// Never give a model response to the driver or compile its text.
+#[track_caller]
+pub fn renderer_model(request: impl std::borrow::Borrow<Value>) -> Value {
+    let wire = request.borrow();
+    let accepted = kernel(wire, "check-entry");
+    assert_eq!(accepted["ok"], true, "{accepted}");
+    for key in ["lean_source", "storage_runtime", "numerical_runtime"] {
+        assert!(accepted.get(key).is_none(), "{accepted}");
+    }
+    let output = supervised(
+        Command::new("lean")
+            .current_dir(root())
+            .env("LEAN_PATH", root().join("lean-kernel/.lake/build/lib/lean"))
+            .args(["--run", "tests/RendererModel.lean"]),
+        Stdio::piped(),
+        Some(serde_json::to_vec(wire).unwrap()),
+    );
+    super::success(&output);
+    let mut model: Value = serde_json::from_slice(&output.stdout).unwrap();
+    model["ok"] = accepted["ok"].clone();
+    model
+}
+
+fn supervised(command: &mut Command, stdin: Stdio, input: Option<Vec<u8>>) -> Output {
+    let mut child = command
         .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -286,7 +293,7 @@ pub fn assert_stale_module_rejected(wire: &Value, suffix: &str, edits: &[(&str, 
         assert_eq!(source.len(), changed.len(), "{from}");
         let mut stale = wire.clone();
         stale["root_source"]["files"][*index]["text"] = Value::String(changed.clone());
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&stale, mode);
             assert_wire_rejected(&response, "E_RESOURCE_SOURCE");
             let line = response["diagnostics"][0]["span"]["line"].as_u64().unwrap() as usize;

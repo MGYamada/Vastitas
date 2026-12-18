@@ -296,7 +296,7 @@ fn closure_monad_exercises_both_projections_and_preserves_four_named_paths() {
         .as_array_mut()
         .unwrap()
         .reverse();
-    let result = kernel(wire, "emit");
+    let result = kernel(wire, "check-entry");
     assert_eq!(result["ok"], true, "{result}");
 }
 
@@ -448,7 +448,7 @@ fn forged_fields_and_stale_revisions_cannot_select_a_different_monad() {
     ] {
         let mut bad = wire.clone();
         decl(&mut bad, "B")["monad"][field]["path"] = json!([path]);
-        assert_wire_rejected(&kernel(bad, "emit"), "E_MONAD");
+        assert_wire_rejected(&kernel(bad, "check-entry"), "E_MONAD");
     }
     for (field, name) in [
         ("graph", "C"),
@@ -458,10 +458,10 @@ fn forged_fields_and_stale_revisions_cannot_select_a_different_monad() {
         let mut both = wire.clone();
         let other = decl(&mut both, name)[field].clone();
         decl(&mut both, "B")[field] = other;
-        assert_wire_rejected(&kernel(both, "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(both, "check-entry"), "E_PROTOCOL");
     }
     decl(&mut wire, "B")["monad"]["associative"] = json!(true);
-    assert_wire_rejected(&kernel(wire, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(wire, "check-entry"), "E_PROTOCOL");
     p.write(
         "app/main.vast",
         &checked_replace(&app, "T, Twist, Twist)", "T, Trivial, Trivial)"),
@@ -470,7 +470,7 @@ fn forged_fields_and_stale_revisions_cannot_select_a_different_monad() {
     let accepted = kernel(&other, "check");
     assert_eq!(accepted["ok"], true, "{accepted}");
     other["expected_function_revision"] = evidence["function_revision"].clone();
-    assert_wire_rejected(&kernel(other, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(other, "check-entry"), "E_FUNCTION_REVISION");
 }
 
 #[test]
@@ -524,7 +524,7 @@ fn closure_kleisli_operations_bind_to_the_selected_revision() {
         .find(|s| s["id"]["name"] == "bind" && s["specialization"]["finite_indices"].is_array())
         .unwrap();
     bind["specialization"]["finite_indices"][0]["monad"]["name"] = json!("Closure");
-    assert_wire_rejected(&kernel(&wire, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(&wire, "check-entry"), "E_FUNCTION_REVISION");
 }
 
 #[test]
@@ -723,20 +723,20 @@ fn main() -> Int {{ 0 }}"
         let path = decl(&mut forged, name).pointer_mut(slot).unwrap();
         let span = path["span"].clone();
         path["path"] = json!([replacement]);
-        let rejected = kernel(forged, "emit");
+        let rejected = kernel(forged, "check-entry");
         assert_wire_rejected(&rejected, "E_KLEISLI");
         assert_eq!(rejected["diagnostics"][0]["span"], span, "{name} {slot}");
     }
     let mut mixed = wire.clone();
     let triple = decl(&mut mixed, "V")["kleisli_triple"].clone();
     decl(&mut mixed, "K")["kleisli_triple"] = triple;
-    assert_wire_rejected(&kernel(mixed, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(mixed, "check-entry"), "E_PROTOCOL");
     let mut missing = wire;
     decl(&mut missing, "KShape")
         .as_object_mut()
         .unwrap()
         .remove("monad_schema");
-    assert_wire_rejected(&kernel(missing, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(missing, "check-entry"), "E_PROTOCOL");
 }
 
 #[test]
@@ -792,18 +792,18 @@ fn main() -> Int {{ if selected::<K1,Obj::o>() == C::e {{ 42 }} else {{ 1 }} }}"
     let operand = &mut decl(&mut forged, "K2")["kleisli"]["monad"];
     let span = operand["span"].clone();
     operand["path"] = json!(["B"]);
-    let rejected = kernel(forged, "emit");
+    let rejected = kernel(forged, "check-entry");
     assert_wire_rejected(&rejected, "E_FINITE_SOURCE");
     assert_eq!(rejected["diagnostics"][0]["span"], span);
     wire["expected_function_revision"] = first["function_revision"].clone();
-    assert_wire_rejected(&kernel(wire, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(wire, "check-entry"), "E_FUNCTION_REVISION");
     changed_wire["expected_function_revision"] = second["function_revision"].clone();
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&changed_wire, mode), "E_FUNCTION_REVISION");
     }
     changed_wire["expected_function_revision"] = changed["function_revision"].clone();
     assert_eq!(
-        kernel(changed_wire, "emit")["function_revision_matched"],
+        kernel(changed_wire, "check-entry")["function_revision_matched"],
         true
     );
 }
@@ -971,7 +971,7 @@ fn opposite_monad_reverses_s3_products_and_preserves_the_category_owner() {
     run_s3_kleisli_llvm(&p);
     let mut wire = p.captured(MANIFEST, 10);
     wire["expected_function_revision"] = direct["function_revision"].clone();
-    assert_wire_rejected(&kernel(wire, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(wire, "check-entry"), "E_FUNCTION_REVISION");
     for (from, to, code) in [
         ("let f = R::p021", "let f = S3::p021", "E_TYPE"),
         ("finite_monad(R,", "finite_monad(S3,", "E_MONAD"),

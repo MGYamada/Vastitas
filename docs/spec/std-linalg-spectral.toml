@@ -7,6 +7,10 @@ id = "spectral"
 title = "std::linalg::spectral"
 subject = "std::linalg::spectral"
 description = """
+In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
+cannot yet build them. The observations describe the reference behavior.
+The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
+
 The properties of the exact spectral profile of polynomial matrix fields, from
 ADR 0001 §12. Let A be the ring of the polynomials with exact rational
 coefficients in the coordinates of a smooth affine object X. A free module V
@@ -201,15 +205,15 @@ the entry (f1, f2) of J − 2I is 1, that of 2I − 2I is 0. (t − 2)² annihil
 both (Cayley–Hamilton). The fields 0 and N = [[0, 1], [0, 0]] differ in the
 same way.
 """
-example_test = "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place"
+example_test = "tests/spectral_observations.rs::the_example_checks_and_llvm_refuses_its_observations"
 
 [property."spectral.module-action".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place",
-  "tests/spectral_observations.rs::mutated_observations_change_the_native_result",
+  "tests/spectral_observations.rs::the_example_checks_and_llvm_refuses_its_observations",
+  "tests/spectral_observations.rs::mutated_observations_check_but_need_llvm_lowering",
   "tests/spectral_primitives.rs::spectral_program_checks_builds_and_shows_no_failure",
-  "tests/stdlib_spectral.rs::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/stdlib_spectral.rs::library_spectral_families_check_but_need_llvm_lowering",
   "VastitasKernel.SpectralRegression",
 ]
 note = """
@@ -249,8 +253,7 @@ Mathlib (#813).
 status = "not-claimed"
 reason = """
 The spectral runtime is Lean code that the checker and the generated programs
-share. No claim states that the compiled native code refines it. Tests run
-the native code.
+share. No claim states that the compiled native code refines it.
 """
 
 [property."spectral.invariants"]
@@ -272,15 +275,15 @@ Euclidean chart is (4x, 4y): (4, 8) at (1, 2) and (0, 0) at the origin. tr(H)
 is 0, whose differential is the zero covector over the point and not ⊥, and
 the coefficient of t⁰ is −x² − y², whose gradient is −1/2 that of tr(H²).
 """
-example_test = "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place"
+example_test = "tests/spectral_observations.rs::the_example_checks_and_llvm_refuses_its_observations"
 
 [property."spectral.invariants".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place",
-  "tests/spectral_observations.rs::mutated_observations_change_the_native_result",
-  "tests/stdlib_spectral.rs::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
-  "tests/stdlib_spectral.rs::mutated_spectral_observations_change_the_native_result",
+  "tests/spectral_observations.rs::the_example_checks_and_llvm_refuses_its_observations",
+  "tests/spectral_observations.rs::mutated_observations_check_but_need_llvm_lowering",
+  "tests/stdlib_spectral.rs::library_spectral_families_check_but_need_llvm_lowering",
+  "tests/stdlib_spectral.rs::mutated_spectral_observations_check_but_need_llvm_lowering",
   "VastitasKernel.SpectralRegression",
 ]
 note = """
@@ -458,14 +461,14 @@ differentials are (3/5, 4/5) and (−3/5, −4/5), unit covectors under the
 Euclidean metric, and the eigenprojectors are (1/5)[[4, 2], [2, 1]] and
 (1/5)[[1, −2], [−2, 4]].
 """
-example_test = "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place"
+example_test = "tests/spectral_observations.rs::the_example_checks_and_llvm_refuses_its_observations"
 
 [property."spectral.branch-observations".claim.test]
 status = "tested"
 evidence = [
-  "tests/spectral_observations.rs::the_example_checks_builds_and_shows_no_failures_in_place",
-  "tests/spectral_observations.rs::mutated_observations_change_the_native_result",
-  "tests/stdlib_spectral.rs::spectral_families_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/spectral_observations.rs::the_example_checks_and_llvm_refuses_its_observations",
+  "tests/spectral_observations.rs::mutated_observations_check_but_need_llvm_lowering",
+  "tests/stdlib_spectral.rs::library_spectral_families_check_but_need_llvm_lowering",
   "VastitasKernel.SpectralRuntimeRegression",
   "VastitasKernel.SpectralRegression",
 ]
@@ -542,8 +545,7 @@ unit in the localization away from g of ℚ[x, t]/(χ).
 status = "not-claimed"
 reason = """
 The spectral runtime is Lean code that the checker and the generated programs
-share. No claim states that the compiled native code refines it. Tests run
-the native code.
+share. No claim states that the compiled native code refines it.
 """
 
 [property."spectral.limits"]
@@ -701,7 +703,7 @@ example_test = "tests/two_level.rs::the_acceptance_program_checks_builds_and_sho
 status = "tested"
 evidence = [
   "tests/two_level.rs::the_acceptance_program_checks_builds_and_shows_the_exact_predictions",
-  "tests/examples.rs::book_programs_print_their_output",
+  "tests/examples.rs::book_programs_check_and_respect_llvm_coverage",
   "tests/examples.rs::book_rejected_packages_print_their_diagnostics",
   "tests/physical_models.rs::the_two_level_model_checks_builds_and_runs",
   "tests/physical_models.rs::forged_stage6_records_are_rejected_by_the_kernel",
@@ -711,7 +713,9 @@ note = """
 The rejected package `two-level-wrong-average` gives the `E_SPECTRAL` of the
 example. The forged wire changes the numerator of the closed form, which the
 kernel rejects with `E_SPECTRAL`. `AverageRegression` checks the identities
-and the observation on and off the chart.
+and the observation on and off the chart. The v0.1.1 CLI tests check these
+programs and require LLVM to reject the unsupported observations. They do
+not establish a native result for these programs.
 """
 
 [property."spectral.transition-average".claim.oracle]

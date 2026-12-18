@@ -95,7 +95,10 @@ fn raw_wire_rejects_forged_frame_bindings() {
             format!("{entry}/row"),
             format!("{entry}/column"),
         ] {
-            assert_wire_rejected(&kernel(forged(path, value.clone()), "emit"), "E_PROTOCOL");
+            assert_wire_rejected(
+                &kernel(forged(path, value.clone()), "check-entry"),
+                "E_PROTOCOL",
+            );
         }
     }
     for (binding, field) in [
@@ -113,7 +116,7 @@ fn raw_wire_rejects_forged_frame_bindings() {
             .unwrap()
             .remove(field)
             .unwrap_or_else(|| panic!("no field {field}"));
-        assert_wire_rejected(&kernel(missing, "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(missing, "check-entry"), "E_PROTOCOL");
     }
 }
 
@@ -130,15 +133,5 @@ fn frame_program_checks_builds_and_exits_with_42() {
             .output()
             .unwrap(),
     );
-    let output = s.0.join("program");
-    success(
-        &cli()
-            .current_dir(&s.0)
-            .args(["build", "--manifest-path", "Vastitas.toml", "-o"])
-            .arg(&output)
-            .output()
-            .unwrap(),
-    );
-    let result = std::process::Command::new(output).output().unwrap();
-    assert_eq!(common::ran(&result), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
 }

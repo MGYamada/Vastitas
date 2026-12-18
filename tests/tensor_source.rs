@@ -142,7 +142,7 @@ fn generative_package_targets_supply_actual_contracted_axes_in_both_branches() {
         let complex = through_owned_package(COMPLEX, true, condition);
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emission = kernel(captured(&s), "emit");
+        let emission = common::renderer_model(captured(&s));
         assert_eq!(emission["ok"], true, "{emission}");
         let native = emission["lean_source"].as_str().unwrap();
         // Both branches are checked/lowered; package transfer adds no storage.
@@ -170,7 +170,7 @@ fn generative_package_targets_supply_actual_contracted_axes_in_both_branches() {
 fn tensor_source_checks_real_axes_explicit_packing_and_ordered_boundaries() {
     let s = fixture(REAL, COMPLEX);
     success(&command(&s, "check").output().unwrap());
-    let emission = kernel(captured(&s), "emit");
+    let emission = common::renderer_model(captured(&s));
     assert_eq!(emission["ok"], true, "{emission}");
     let native = emission["lean_source"].as_str().unwrap();
     assert_eq!(native.matches("pack3 arena").count(), 2);
@@ -218,7 +218,7 @@ fn tensor_source_checks_real_axes_explicit_packing_and_ordered_boundaries() {
         &already_grouped(Scalar::F64),
         &already_grouped(Scalar::ComplexF64),
     );
-    let emission = kernel(captured(&grouped), "emit");
+    let emission = common::renderer_model(captured(&grouped));
     assert_eq!(emission["ok"], true, "{emission}");
     assert!(
         !emission["lean_source"]
@@ -368,7 +368,7 @@ fn rank_one_tensor_uses_the_same_named_basis_and_live_column_as_a_vector() {
     ] {
         let mut changed = raw.clone();
         operation(&mut changed, "t")["grouping"][field] = forged;
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&kernel(&changed, mode), "E_TENSOR");
         }
     }
@@ -437,17 +437,10 @@ fn unused_tensors_are_audited_and_do_not_require_numerical_runtime() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let emission = kernel(captured(&s), "emit");
+    let emission = common::renderer_model(captured(&s));
     assert_eq!(emission["ok"], true, "{emission}");
     assert_eq!(emission["numerical_runtime"], false);
-    success(
-        &command(&s, "build")
-            .args(["-o", "ordinary"])
-            .output()
-            .unwrap(),
-    );
-    let run = Command::new(s.0.join("ordinary")).output().unwrap();
-    assert_eq!(common::ran(&run), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
     s.write(
         "src/real/mod.vast",
         &REAL.replace("view3(output, bu, bw, bxd", "view3(output, bw, bu, bxd"),

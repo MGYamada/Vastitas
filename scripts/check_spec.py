@@ -388,6 +388,7 @@ class Repository:
     def __init__(self, root):
         self.root = root
         self.cargo, self.discover, self.regression_steps = [], [], 0
+        self.cli_tests = set()
         package, manifest = None, {}
         if (root / "Cargo.toml").is_file():
             try:
@@ -448,6 +449,9 @@ class Repository:
         if words[:2] == ["cargo", "test"]:
             if directory == PurePosixPath("."):
                 self.cargo.append(cargo_run(words[2:], package))
+        elif directory == PurePosixPath(".") and words[:2] == ["lake", "build"] and all(
+                LEAN_NAME.fullmatch(name) for name in words[2:]):
+            self.cli_tests.update(name for name in words[2:] if cli_test(name))
         elif words[0] in ("python", "python3") and words[1:4] == ["-m", "unittest", "discover"]:
             # `-m` puts the working directory first on the module path, where a local module or
             # package that the standard library also has, unittest among them, would win.
@@ -521,6 +525,11 @@ class Repository:
                 errors.append(f"{where}: unittest may skip `{item}` or expect it to fail")
             elif not any(run.runs(path, test_class, method) for run in self.discover):
                 errors.append(f"{where}: no CI step runs `{item}`")
+        elif LEAN_NAME.fullmatch(item) and cli_test(item):
+            if self.through_link(module_path(item)) or not module_source(self.root, item):
+                errors.append(f"{where}: the CLI test module `{item}` has no regular source file")
+            elif item not in self.cli_tests:
+                errors.append(f"{where}: no CI step runs `lake build {item}`")
         elif LEAN_NAME.fullmatch(item):
             if item not in self.regressions:
                 errors.append(f"{where}: `{item}` is not a module that {REGRESSIONS} builds")
@@ -530,13 +539,20 @@ class Repository:
                 errors.append(f"{where}: no CI step runs {REGRESSIONS}")
         else:
             errors.append(f"{where}: `{item}` is not a test reference: use tests/<file>.rs::<function>, "
-                          "<directory>/test_<name>.py::<Class>::<method> or a kernel regression module")
+                          "<directory>/test_<name>.py::<Class>::<method> a CLI test module or a kernel regression module")
 
     def tested_form(self, item):
-        return bool(RUST_TEST.fullmatch(item) or PYTHON_TEST.fullmatch(item) or item in self.regressions)
+        return bool(RUST_TEST.fullmatch(item) or PYTHON_TEST.fullmatch(item) or item in self.regressions
+                    or item in self.cli_tests)
+
+
+def cli_test(module):
+    return module == "cli.Tests" or module.startswith("cli.Tests.")
 
 
 def module_path(module):
+    if cli_test(module):
+        return PurePosixPath(*module.split(".")).with_suffix(".lean")
     top = module.split(".", 1)[0]
     if top not in SOURCES:
         return None
@@ -754,6 +770,8 @@ def test_reference(item):
         return f"`{match.group(2)}` in [`{match.group(1)}`]({BLOB}{match.group(1)})"
     if match := PYTHON_TEST.fullmatch(item):
         return f"`{match.group(2)}.{match.group(3)}` in [`{match.group(1)}`]({BLOB}{match.group(1)})"
+    if cli_test(item):
+        return f"{link_module(item)}, built by `lake build {item}`"
     return f"{link_module(item)}, built by [`{REGRESSIONS}`]({BLOB}{REGRESSIONS})"
 
 

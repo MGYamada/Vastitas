@@ -40,8 +40,7 @@ Only Python's standard library is required. The live integration test also needs
 `target/debug/vastitas` and `lean-kernel/.lake/build/bin/vastitas-kernel`:
 
 ```sh
-lake -d lean-kernel build vastitas-kernel
-cargo build --locked
+lake build
 python3 -m unittest discover -s scripts -p 'test_diagnostic_reference.py' -v
 ```
 
@@ -380,7 +379,7 @@ or fingerprint implementation; it has no dependency on that attribution module.
 | `driver::run`, before request serialization/invocation | Carry the same invocation/binding through the ordinary `check` path and record a frontend rejection without a fabricated backend version |
 | `process::capture` / `driver::invoke_kernel` | Carry spawn/wait/I/O/interruption/cleanup state and process exit status alongside the decoded response; retain version mismatch as machine data as well as the current human note |
 | `Main.process` / `Protocol.failureJson` | Expose structured cause/coverage of failure where needed; `ok: false` also covers decode/internal/unsupported failures and is insufficient alone |
-| Driver error renderer / `src/main.rs` | Render the original diagnostics from the same result; retain the current human message/note behavior and exit semantics |
+| Driver error renderer / [CLI host](../internals/driver.md#the-command-line) | Render the original diagnostics from the same result; retain the current human message/note behavior and exit semantics |
 
 `driver::run` and `invoke_kernel` return `Result<..., String>`. There is
 no production structured end-to-end result emission in this change. A tap of

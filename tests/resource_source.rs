@@ -167,11 +167,11 @@ fn exact_payload_spellings_emit_identical_bits_and_execute_without_blas() {
     ] {
         let mut changed = raw.clone();
         changed["root_source"]["text"] = json!(common::checked_replace(source, written, altered));
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&kernel(&changed, mode), "E_RESOURCE_SOURCE");
         }
     }
-    let emitted = kernel(&raw, "emit");
+    let emitted = common::renderer_model(&raw);
     assert_eq!(emitted["ok"], true, "{emitted}");
     assert_eq!(emitted["numerical_runtime"], false);
     let root = module(&raw, "storage_example", json!([]));
@@ -199,21 +199,11 @@ fn exact_payload_spellings_emit_identical_bits_and_execute_without_blas() {
         *changed
             .pointer_mut(&format!("{root}/resource_functions/0/body/0/action/scalar"))
             .unwrap() = json!(fabricated);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&kernel(&changed, mode), code);
         }
     }
-    success(
-        &cli()
-            .args(["build", "--manifest-path"])
-            .arg(s.0.join("app/Vastitas.toml"))
-            .arg("-o")
-            .arg(s.0.join("program"))
-            .output()
-            .unwrap(),
-    );
-    let result = Command::new(s.0.join("program")).output().unwrap();
-    assert_eq!(common::ran(&result), common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     let explicit = source
         .replace("f64(1.5)", "f64_bits(4609434218613702656)")
         .replace("f64(0.5)", "f64_bits(4602678819172646912)")
@@ -276,7 +266,7 @@ fn binary32_payloads_preserve_bits_and_use_the_selected_element_width() {
             .find(|v| v["kind"] == kind)
             .unwrap();
         value[field] = json!(1u64 << 32);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&kernel(&forged, mode), "E_PROTOCOL");
         }
     }
@@ -468,7 +458,7 @@ fn complex_views_preserve_elements_through_source_wire_and_native_execution() {
     let s = fixture(COMPLEX_BOUNDARIES, OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    assert_eq!(kernel(&raw, "emit")["ok"], true);
+    assert_eq!(kernel(&raw, "check-entry")["ok"], true);
     success(
         &cli()
             .args(["build", "--manifest-path"])
@@ -517,7 +507,7 @@ fn complex_views_preserve_elements_through_source_wire_and_native_execution() {
         .find(|statement| statement["action"]["layout"]["offset"] == 16)
         .unwrap();
     padded["action"]["layout"]["offset"] = json!(8);
-    for operation in ["check", "emit"] {
+    for operation in ["check", "check-entry"] {
         let rejected = kernel(&changed, operation);
         common::assert_wire_rejected(&rejected, "E_RESOURCE_REGION");
     }
@@ -528,7 +518,7 @@ fn initialized_self_copy_is_checked_and_erased_before_native_generation() {
     let s = fixture(SELF_COPY, OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    let accepted = kernel(&raw, "emit");
+    let accepted = common::renderer_model(&raw);
     assert_eq!(accepted["ok"], true, "{accepted}");
     let source = accepted["lean_source"].as_str().unwrap();
     assert!(!source.contains("copy arena"), "{source}");
@@ -555,7 +545,7 @@ fn initialized_self_copy_is_checked_and_erased_before_native_generation() {
     assert_eq!(action["op"], "copy");
     action["source"] = json!("w");
     action["target"] = json!("w");
-    common::assert_wire_rejected(&kernel(changed, "emit"), "E_RESOURCE_LOAN");
+    common::assert_wire_rejected(&kernel(changed, "check-entry"), "E_RESOURCE_LOAN");
 }
 
 #[test]
@@ -621,17 +611,7 @@ fn sequential_branch_writes_preserve_only_common_initialization() {
     ] {
         let s = fixture(&source, OPERATIONS);
         success(&check(&s));
-        success(
-            &cli()
-                .args(["build", "--manifest-path"])
-                .arg(s.0.join("app/Vastitas.toml"))
-                .arg("-o")
-                .arg(s.0.join("program"))
-                .output()
-                .unwrap(),
-        );
-        let output = Command::new(s.0.join("program")).output().unwrap();
-        assert_eq!(common::ran(&output), common::exits(42));
+        s.unsupported_manifest("app/Vastitas.toml");
     }
     for offset in [0, 8] {
         rejected(
@@ -654,7 +634,7 @@ fn sequential_branch_writes_preserve_only_common_initialization() {
         .unwrap();
     // The common store is required by the independently checked raw program.
     body.remove(3);
-    let response = kernel(raw, "emit");
+    let response = kernel(raw, "check-entry");
     common::assert_wire_rejected(&response, "E_RESOURCE_INIT");
 }
 
@@ -703,7 +683,7 @@ fn cell_writes_initialize_padded_call_outputs_without_prefill() {
     let s = fixture(&main, OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     assert!(
         !response["lean_source"]
@@ -733,7 +713,7 @@ fn cell_writes_initialize_padded_call_outputs_without_prefill() {
         .as_array_mut()
         .unwrap()
         .pop();
-    let response = kernel(changed, "emit");
+    let response = kernel(changed, "check-entry");
     common::assert_wire_rejected(&response, "E_RESOURCE_INIT");
 }
 
@@ -753,7 +733,7 @@ fn internal_gemm_cannot_supply_public_mathematical_authority() {
         "kind": "action", "action": {"op": "gemm", "left": "a", "right": "b", "output": "c",
             "conjugate_left": false, "conjugate_right": false, "mode": "overwrite", "policy": "native_fast"}
     });
-    let response = kernel(changed, "emit");
+    let response = kernel(changed, "check-entry");
     common::assert_wire_rejected(&response, "E_PROTOCOL");
     // A missing span used to fail before the action decoder was reached,
     // leaving the resource-only GEMM bypass untested.
@@ -771,20 +751,8 @@ fn internal_gemm_cannot_supply_public_mathematical_authority() {
 fn package_resource_entry_builds_owned_returns_and_pure_fn_dispatch_together() {
     let s = fixture(MAIN, OPERATIONS);
     success(&check(&s));
-    let output = s.0.join("program");
-    success(
-        &cli()
-            .args(["build", "--manifest-path"])
-            .arg(s.0.join("app/Vastitas.toml"))
-            .arg("-o")
-            .arg(&output)
-            .output()
-            .unwrap(),
-    );
-    let result = Command::new(output).output().unwrap();
-    // The example's entry point returns 0 (#836).
-    assert_eq!(common::ran(&result), common::exits(0));
-    // Runtime failure occurs before the pure return expression is evaluated.
+    s.unsupported_manifest("app/Vastitas.toml");
+    // A changed runtime assertion is also a valid but unsupported entry.
     s.write(
         "buffers/src/operations/mod.vast",
         &OPERATIONS.replace(
@@ -792,20 +760,7 @@ fn package_resource_entry_builds_owned_returns_and_pure_fn_dispatch_together() {
             "expect(input, 0, 0, f64_bits(0))",
         ),
     );
-    let failed = s.0.join("fails");
-    success(
-        &cli()
-            .args(["build", "--manifest-path"])
-            .arg(s.0.join("app/Vastitas.toml"))
-            .arg("-o")
-            .arg(&failed)
-            .output()
-            .unwrap(),
-    );
-    let result = Command::new(failed).output().unwrap();
-    assert!(!result.status.success());
-    common::expect_code(&result, "E_NATIVE_EXPECT");
-    assert!(result.stdout.is_empty());
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -818,7 +773,7 @@ fn resource_wire_preserves_unresolved_names_and_rejects_misplaced_resource_funct
             .unwrap(),
         "make"
     );
-    let accepted = kernel(&raw, "emit");
+    let accepted = common::renderer_model(&raw);
     assert_eq!(accepted["ok"], true, "{accepted}");
     assert_eq!(accepted["storage_runtime"], true);
     // Resource functions belong to a module, not to the envelope.
@@ -869,7 +824,7 @@ fn raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence() {
     ] {
         let mut changed = raw.clone();
         changed.pointer_mut(&pointer).unwrap()[key] = value;
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         assert_eq!(response["ok"], false, "{pointer}/{key}: {response}");
         common::assert_wire_rejected(&response, "E_PROTOCOL");
     }
@@ -878,7 +833,7 @@ fn raw_resource_wire_cannot_supply_checked_owners_targets_or_alias_evidence() {
         changed
             .pointer_mut(&format!("{root}/resource_functions/0/body/0"))
             .unwrap()[field] = json!(vec!["name"; 65]);
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         common::assert_wire_rejected(&response, "E_RESOURCE_LIMIT");
     }
     let mut changed = raw.clone();
@@ -1168,7 +1123,7 @@ fn resource_source_keeps_nonwinning_pure_bodies_and_library_entry_rules() {
     let s = fixture("use buffers::make; fn main() -> Int { 42 }", OPERATIONS);
     success(&check(&s));
     let raw = request(&s);
-    let response = kernel(raw, "emit");
+    let response = common::renderer_model(raw);
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["storage_runtime"], false);
     assert!(
@@ -1177,32 +1132,10 @@ fn resource_source_keeps_nonwinning_pure_bodies_and_library_entry_rules() {
             .unwrap()
             .contains("VastitasStorageNative")
     );
-    // Only the checked pure runtime is present in this isolated build root.
-    // The request still contains all unused resource definitions.
-    let runtime = s.0.join("pure-kernel");
-    s.write(
-        "pure-kernel/lean-toolchain",
-        include_str!("../lean-kernel/lean-toolchain"),
-    );
-    common::copy_runtime_inputs(&runtime, false, false);
-    assert!(!runtime.join("native").exists());
-    let executable = s.0.join("pure-program");
-    success(
-        &cli()
-            .env("VASTITAS_KERNEL", common::kernel_path())
-            .env("VASTITAS_KERNEL_ROOT", &runtime)
-            .args(["build", "--manifest-path"])
-            .arg(s.0.join("app/Vastitas.toml"))
-            .arg("-o")
-            .arg(&executable)
-            .output()
-            .unwrap(),
-    );
-    let result = Command::new(executable).output().unwrap();
-    assert_eq!(common::ran(&result), common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     s.write("app/src/main.vast", "use buffers::make;");
     success(&check(&s));
-    let response = kernel(request(&s), "emit");
+    let response = kernel(request(&s), "check-entry");
     common::assert_wire_rejected(&response, "E_MAIN");
 }
 

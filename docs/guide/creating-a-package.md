@@ -28,7 +28,7 @@ file that describes the package:
 {{#include ../../examples/packages/core/hello/Vastitas.toml}}
 ```
 
-The table `[package]` has three keys, and a manifest needs all three:
+The manifest lists the language edition and three package fields:
 
 - `name` is the name of the package.
 - `version` is its version, in the form of Semantic Versioning, such as
@@ -36,7 +36,7 @@ The table `[package]` has three keys, and a manifest needs all three:
 - `root` is the root source file, the file where the compiler starts
   reading. Its path starts at the directory of the manifest.
 
-The root source file holds the program of the previous section:
+The root source file holds the example with `show!` from the previous section:
 
 ```vast
 {{#include ../../examples/packages/core/hello/src/main.vast}}
@@ -48,17 +48,24 @@ The option `--manifest-path` names the manifest:
 
 ```sh
 target/debug/vastitas check --manifest-path examples/packages/core/hello/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/core/hello/Vastitas.toml -o target/hello-package
+```
+
+The checker accepts `hello`. Its `show!` statement requires a lowering
+that LLVM does not yet support. A build of this package reports
+`E_UNSUPPORTED`. To build and run the program that returns 42, use the
+[manifest](https://github.com/MGYamada/Vastitas/blob/main/tests/fixtures/llvm-cli/Vastitas.toml)
+whose root is the first example from [Hello, Vastitas](hello-vastitas.md).
+
+```sh
+target/debug/vastitas build --manifest-path tests/fixtures/llvm-cli/Vastitas.toml -o target/hello-package
 ./target/hello-package
+echo $?
 ```
 
 ```text
-checked examples/packages/core/hello/Vastitas.toml
 built target/hello-package
-40 + 2 = 42
+42
 ```
-
-The executable exits with status 0.
 
 The compiler does not search for a manifest, so every command on a package
 names its manifest. A command that names a manifest runs in
@@ -116,12 +123,10 @@ alone. `answer()` is a call: the name of a function and its arguments in
 parentheses, of which this function has none.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/core/dependency/ask/Vastitas.toml -o target/ask
-./target/ask
+target/debug/vastitas check --manifest-path examples/packages/core/dependency/ask/Vastitas.toml
 ```
 
-The executable writes `answer() = 42` and exits with status 0. The compiler
-reads the manifest of `ask`, follows its dependencies and checks every
+This example also uses `show!`. The compiler reads the manifest of `ask`, follows its dependencies and checks every
 package that it reaches. It checks all of each package, including functions
 that the program never calls.
 

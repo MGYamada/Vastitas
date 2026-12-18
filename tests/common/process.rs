@@ -156,11 +156,19 @@ pub fn prepare_stdlib_package() {
         );
     });
 }
+/// Reuse the Lake-built binary when testing the host-independent Rust
+/// library. This avoids linking a static LLVM SDK into each integration test.
+pub fn compiler_path() -> PathBuf {
+    std::env::var_os("VASTITAS_TEST_CLI")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_vastitas")))
+}
+
 /// The compiler, without the kernel selection of the environment that runs the
 /// tests: `VASTITAS_KERNEL` and `VASTITAS_KERNEL_ROOT` are removed, so the
 /// compiler uses the built kernel unless a test sets them on the command.
 pub fn cli() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_vastitas"));
+    let mut command = Command::new(compiler_path());
     command
         .env_remove("VASTITAS_KERNEL")
         .env_remove("VASTITAS_KERNEL_ROOT");
@@ -316,4 +324,41 @@ pub fn native(source: &str, libraries: &[PathBuf], expected: Run, filename: &str
     success(&command.output().unwrap());
     let output = Command::new(output_path).output().unwrap();
     assert_eq!(ran(&output), expected, "{source}");
+}
+/// The source must remain valid even when LLVM does not support its entry.
+/// Refusal is a build outcome, never a successful execution.
+#[track_caller]
+pub fn unsupported_build(build: &mut Command, program: &Path) {
+    fs::write(program, b"previous executable").unwrap();
+    let result = build.arg("-o").arg(program).output().unwrap();
+    expect_code(&result, "E_UNSUPPORTED");
+    assert!(result.stdout.is_empty());
+    assert_eq!(fs::read(program).unwrap(), b"previous executable");
+}
+
+impl Scratch {
+    #[track_caller]
+    pub fn unsupported_manifest(&self, manifest: &str) {
+        success(&self.check_manifest(manifest));
+        unsupported_build(
+            &mut self.command("build", manifest),
+            &self.0.join("program"),
+        );
+    }
+}
+
+#[track_caller]
+pub fn unsupported_flat(source: &str, libraries: &[PathBuf], filename: &str) {
+    let scratch = Scratch::empty("unsupported");
+    let input = scratch.write(filename, source);
+    let command = |action: &str| {
+        let mut cmd = cli();
+        cmd.arg(action).arg(&input);
+        for lib in libraries {
+            cmd.arg("--lib").arg(lib);
+        }
+        cmd
+    };
+    success(&command("check").output().unwrap());
+    unsupported_build(&mut command("build"), &scratch.0.join("program"));
 }

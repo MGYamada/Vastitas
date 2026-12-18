@@ -3,10 +3,10 @@
 //! frontend and kernel; captured requests are mutated only to forge inputs that
 //! the frontend never emits.
 mod common;
-use common::{Scratch, cli, exits, kernel, ran, root, success};
+use common::{Scratch, cli, kernel, root, success};
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 use std::time::{Duration, Instant};
 
 fn package(source: &str) -> Scratch {
@@ -406,7 +406,7 @@ fn nested_chain(depth: usize, lets: usize) -> String {
 }
 
 #[test]
-fn generated_code_at_the_source_check_bounds_builds() {
+fn source_check_bounds_precede_llvm_support() {
     // #563.3: 62 nested branches (the parser bound) and the longest chain that
     // still fits the 4096-unit body budget; one more let is rejected.
     let scratch = Scratch::empty("kernel review bounds");
@@ -414,20 +414,11 @@ fn generated_code_at_the_source_check_bounds_builds() {
     let over = scratch.write("over.vast", &nested_chain(62, 3908));
     let output = cli().arg("check").arg(&over).output().unwrap();
     common::expect_code(&output, "E_LIMIT");
-    let program = scratch.0.join("bound program");
-    success(
-        &cli()
-            .arg("build")
-            .arg(&accepted)
-            .arg("-o")
-            .arg(&program)
-            .output()
-            .unwrap(),
+    success(&cli().arg("check").arg(&accepted).output().unwrap());
+    common::unsupported_build(
+        cli().arg("build").arg(&accepted),
+        &scratch.0.join("program"),
     );
-    let output = Command::new(&program).output().unwrap();
-    // The program stays at the bound, so it returns the chain's value, 3907,
-    // whose exit status is 3907 mod 256 (#836).
-    assert_eq!(ran(&output), exits(3907 % 256));
 }
 
 /// Add deeper branches than the Rust parser permits around a frontend-parsed
@@ -487,25 +478,11 @@ fn nested_ir(depth: usize, lets: usize) -> Value {
 }
 
 #[test]
-fn generated_code_at_the_kernel_check_bounds_elaborates() {
-    // #563.3: deeper nesting than the parser admits still elaborates with the
-    // generated recursion and heartbeat options.
-    common::assert_wire_rejected(&kernel(nested_ir(128, 3710), "check"), "E_LIMIT");
-    let response = kernel(nested_ir(128, 3709), "emit");
+fn kernel_entry_check_enforces_its_own_nesting_limit() {
+    common::assert_wire_rejected(&kernel(nested_ir(128, 3710), "check-entry"), "E_LIMIT");
+    let response = kernel(nested_ir(128, 3709), "check-entry");
     assert_eq!(response["ok"], true, "{response}");
-    let scratch = Scratch::empty("kernel review elaboration");
-    scratch.write("Bound.lean", response["lean_source"].as_str().unwrap());
-    scratch.write(
-        "lean-toolchain",
-        &std::fs::read_to_string(root().join("lean-kernel/lean-toolchain")).unwrap(),
-    );
-    let output = Command::new("lean")
-        .current_dir(&scratch.0)
-        .env("LEAN_PATH", root().join("lean-kernel/.lake/build/lib/lean"))
-        .arg("Bound.lean")
-        .output()
-        .unwrap();
-    success(&output);
+    assert!(response.get("lean_source").is_none());
 }
 
 fn reborrow_chain(depth: usize) -> Scratch {

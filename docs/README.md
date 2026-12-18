@@ -1,9 +1,14 @@
 # Introduction
 
+> **v0.1.1** uses LLVM for all executable builds. Some examples describe
+> language behavior that you can still check but cannot compile yet. Builds
+> of those examples report `E_UNSUPPORTED`. Start with the
+> [executable example](guide/hello-vastitas.md).
+
 *A Language for Math 2.0 and Physics 2.0.*
 
 Vastitas compiles mathematical programs written in `.vast` to native
-executables. A Rust frontend reads the source. An independent Lean kernel
+executables. Lean parses the command line and Rust reads the source. An independent Lean kernel
 then checks the whole program before any code is generated. This book
 teaches the language, states its rules and says what backs each statement
 about the compiler.

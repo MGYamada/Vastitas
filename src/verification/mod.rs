@@ -29,22 +29,13 @@ use std::time::Duration;
 use worker::{Environment, Error, Phase, Status, io_error, require};
 
 /// The verifier that `--mode` selects.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum Mode {
     /// The pinned toolchain's out-of-process `nanoda_bin`.
     Fast,
     /// The pinned official Lean kernel, through `leanchecker --from-export`.
     Official,
-}
-
-impl Mode {
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        match text {
-            "fast" => Some(Self::Fast),
-            "official" => Some(Self::Official),
-            _ => None,
-        }
-    }
 }
 
 /// One `check --mode` invocation, with the paths as the user gave them.

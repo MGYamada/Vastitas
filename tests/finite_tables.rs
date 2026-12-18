@@ -36,7 +36,7 @@ fn forward_references_and_degenerate_products_are_checked_on_wire() {
     ] {
         let mut changed = raw.clone();
         *changed.pointer_mut(&format!("{root}/{suffix}")).unwrap() = replacement;
-        let error = kernel(changed, "emit");
+        let error = kernel(changed, "check-entry");
         assert_wire_rejected(&error, "E_FINITE_TABLE");
     }
 }
@@ -74,7 +74,7 @@ fn finite_declarations_match_their_files_even_when_the_other_table_is_valid() {
         assert_eq!(kernel(&other, "check")["ok"], true);
         let mut inconsistent = original.clone();
         inconsistent["root_source"] = other["root_source"].clone();
-        for mode in ["check", "function-revision", "emit"] {
+        for mode in ["check", "function-revision", "check-entry"] {
             let error = kernel(&inconsistent, mode);
             assert_wire_rejected(&error, "E_FINITE_SOURCE");
             if changed.contains("() => lo;") {
@@ -130,7 +130,7 @@ fn category_and_monad_fields_match_the_selected_source_operands() {
         assert!(src.contains(from));
         let mut different = raw.clone();
         different["root_source"]["text"] = json!(src.replacen(from, to, 1));
-        assert_wire_rejected(&kernel(&different, "emit"), "E_FINITE_SOURCE");
+        assert_wire_rejected(&kernel(&different, "check-entry"), "E_FINITE_SOURCE");
     }
 }
 

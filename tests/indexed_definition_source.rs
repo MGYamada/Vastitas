@@ -59,7 +59,7 @@ fn assert_physical_rejection(wire: &Value, before_token: &str) {
     let column = before_token.rsplit('\n').next().unwrap().chars().count() + 1;
     for args in [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         &["llvm-check", TRIPLE, LAYOUT],
         &["llvm-build", TRIPLE, LAYOUT],
@@ -520,7 +520,7 @@ fn a_written_frame_component_selects_the_executed_coordinate() {
         "{declarations}fn main() -> Int {{ pair_first(first(in_b(plane_at(1, 2), 7, 19))) }}\n"
     );
     s.write("src/main.vast", &source);
-    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(7));
+    s.unsupported_manifest("Vastitas.toml");
     let wire = s.captured("Vastitas.toml", CURRENT_PROTOCOL);
     let from = "primitive first = frame_component(Coords, 0)";
     let changed = checked_replace(
@@ -533,7 +533,7 @@ fn a_written_frame_component_selects_the_executed_coordinate() {
     stale["root_source"]["text"] = json!(changed);
     assert_physical_rejection(&stale, &source[..index]);
     s.write("src/main.vast", &changed);
-    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(19));
+    s.unsupported_manifest("Vastitas.toml");
 
     // Padded values still count every decimal digit against the frontend bound.
     let padded = checked_replace(
@@ -814,12 +814,9 @@ fn a_written_metric_and_frame_column_determine_the_native_gram_entry() {
         "b: Frame<Plane> = columns((1, 0)",
         "b: Frame<Plane> = columns((1, 1)",
     );
-    for (source, expected) in [(original, 2), (metric, 3), (frame, 5)] {
+    for source in [original, metric, frame] {
         s.write("src/main.vast", &source);
-        assert_eq!(
-            s.check_build_and_run("Vastitas.toml"),
-            common::exits(expected)
-        );
+        s.unsupported_manifest("Vastitas.toml");
         let preview = s
             .command("check", "Vastitas.toml")
             .args([
@@ -957,12 +954,9 @@ fn the_written_matrix_and_ordered_basis_select_the_action_entry() {
     let original = include_str!("fixtures/spectral-action-source.vast");
     let changed = checked_replace(original, "rows((2, 1)", "rows((2, 7)");
     let transposed = checked_replace(&changed, "t - 2, f1, f2", "t - 2, f2, f1");
-    for (source, value) in [(original, 1), (&changed, 7), (&transposed, 0)] {
+    for source in [original, &changed, &transposed] {
         s.write_package("action", source, "");
-        assert_eq!(
-            s.check_build_and_run("action/Vastitas.toml"),
-            common::exits(value)
-        );
+        s.unsupported_manifest("action/Vastitas.toml");
         let preview = s
             .command("check", "action/Vastitas.toml")
             .args([

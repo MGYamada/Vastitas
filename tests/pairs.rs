@@ -1,6 +1,6 @@
 //! Pair values cross the frontend, independently checked core and native runtime.
 mod common;
-use common::{Scratch, exits, ran, shows, success};
+use common::{Scratch, exits, ran, success};
 use serde_json::{Value, json};
 use std::fs;
 use std::process::Command;
@@ -47,21 +47,9 @@ fn pairs_preserve_values_arguments_results_branches_and_lambda_bodies() {
     let scratch = Scratch::new(include_str!("../examples/book/values/pairs.vast"));
     for package in [false, true] {
         success(&scratch.compiler("check", package).output().unwrap());
-        success(
-            &scratch
-                .compiler("build", package)
-                .args(["-o", "program"])
-                .output()
-                .unwrap(),
-        );
-        let output = Command::new(scratch.0.join("program")).output().unwrap();
-        assert_eq!(
-            ran(&output),
-            shows(&[
-                "reverse(pair(big, zero)) = (0, 123456789012345678901234567890)",
-                "choose(false, pair(0, 0), pair(-7, 42)) = (-7, 42)",
-                "offset(40) = 42",
-            ])
+        common::unsupported_build(
+            &mut scratch.compiler("build", package),
+            &scratch.0.join("program"),
         );
     }
     let mut first_order =
@@ -228,6 +216,13 @@ fn main() -> Int {
         let scratch = Scratch::new(&source);
         for package in [false, true] {
             success(&scratch.compiler("check", package).output().unwrap());
+            if !extra.is_empty() {
+                common::unsupported_build(
+                    &mut scratch.compiler("build", package),
+                    &scratch.0.join("program"),
+                );
+                continue;
+            }
             success(
                 &scratch
                     .compiler("build", package)

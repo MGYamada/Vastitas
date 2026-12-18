@@ -18,7 +18,7 @@ vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX
 vastitas check --manifest-path Vastitas.toml --llvm-preview --target-triple TRIPLE --data-layout LAYOUT
 vastitas check --manifest-path Vastitas.toml --llvm-proof-input --target-triple TRIPLE --data-layout LAYOUT
 vastitas check --manifest-path Vastitas.toml --mode=fast|official --target-triple TRIPLE --data-layout LAYOUT
-vastitas build --manifest-path Vastitas.toml --llvm-preview -o OUTPUT [--native-cc COMPILER] [--mode=fast|official]
+vastitas build --manifest-path Vastitas.toml -o OUTPUT [--native-cc COMPILER] [--mode=fast|official]
 vastitas audit-lean LEAN4EXPORT.ndjson
 vastitas --help
 vastitas --version
@@ -32,7 +32,7 @@ vastitas --version
 | `build` | Checks a program in the same way and then builds an executable from its entry point | The file `OUTPUT`, and the line `built OUTPUT` on standard output |
 | `audit-lean` | Rechecks an exported Lean proof with a second checker. It checks no program. [`audit-lean`](#audit-lean) describes it | A report of four lines on standard output |
 | `--help`, `-h` | Prints the usage. `vastitas` without arguments does the same, and so do `check`, `build` and `audit-lean` with `--help` or `-h` as their only argument | The usage on standard output |
-| `--version` | Prints the version of the compiler and the one version of the [wire protocol](../appendix/glossary.md#wire-protocol) that it speaks, its [schema epoch](../appendix/glossary.md#schema-epoch) | One line, such as `vastitas 0.1.0 (wire protocol 10)` |
+| `--version` | Prints the version of the compiler and the one version of the [wire protocol](../appendix/glossary.md#wire-protocol) that it speaks, its [schema epoch](../appendix/glossary.md#schema-epoch) | One line, such as `vastitas 0.1.1 (wire protocol 10)` |
 
 `--help` and `--version` read no file and start no kernel.
 
@@ -58,9 +58,9 @@ Rules:
 | `--openblas-prefix PREFIX` | `build` | The directory of the OpenBLAS library for a [numerical build](#numerical-builds) |
 | `--print-function-revision` | `check` | Print the independently checked function revision as one JSON object on standard output |
 | `--expect-function-revision FILE` | `check`, `build` | Require the current kernel to reconstruct the revision in this file |
-| `--llvm-preview` | `check`, `build` | Select the finite LLVM backend described below |
+| `--llvm-preview` | `check`, `build` | Print the checked LLVM module on `check`. Accepted for compatibility on `build` |
 | `--llvm-proof-input` | `check` | Write the LLVM report and full function revision for one emission as JSON |
-| `--mode=fast`, `--mode=official` | `check`, `build --llvm-preview` | Prove the LLVM module of the program and replay the proof with the checker of the mode. [Verification modes](#verification-modes) describes them. `--mode fast` and `--mode official` are the same options |
+| `--mode=fast`, `--mode=official` | `check`, `build` | Prove the LLVM module of the program and replay the proof with the checker of the mode. [Verification modes](#verification-modes) describes them. `--mode fast` and `--mode official` are the same options |
 | `--target-triple TRIPLE`, `--data-layout LAYOUT` | `check --llvm-preview`, `check --llvm-proof-input`, `check --mode` | Supply both fields of the LLVM module header |
 | `--native-cc COMPILER` | `build` | The compiler and linker of a numerical build, or the host linker of an LLVM build |
 
@@ -105,7 +105,12 @@ Rules:
 
 ## LLVM preview
 
-A native preview executable carries a JSON build record. On Linux x86-64,
+From v0.1.1, `build` always generates LLVM. The preview flag remains
+available for inspecting assembly. A program can pass `check` and still
+fail to build with `E_UNSUPPORTED`. This includes `show!` and some geometry
+programs. No failure triggers another backend.
+
+A native executable carries a JSON build record. On Linux x86-64,
 the LLVM SDK can extract the record into a file.
 
 ```sh
@@ -202,7 +207,7 @@ input before checking its certificate. This output form is exclusive with
 `--llvm-preview`, `--print-function-revision` and `--expect-function-revision`.
 The compiled checker reports `official_kernel_checked: false` in this output.
 
-`build --llvm-preview` requires the Cargo feature `llvm-native`. When
+The root Lake build enables LLVM. When
 compiling the driver, set `LLVM_SYS_231_PREFIX` to the installation of LLVM
 23.1.4. The driver obtains the host triple and data layout from libLLVM,
 checks the program, compares the complete assembly read back from its private
@@ -226,13 +231,11 @@ with an independent checker. Both modes take `--target-triple` and
 opt-in: without `--mode`, `check` and `build` prove nothing beyond their
 ordinary checks.
 
-`build --llvm-preview --mode=fast` and `build --llvm-preview --mode=official`
+`build --mode=fast` and `build --mode=official`
 prove the LLVM module that the build links, for the target of the host, in
 the same way. The build links and installs `OUTPUT` only after the replay
 succeeds. A failure leaves an existing `OUTPUT` as it was. `build --mode`
-requires `--llvm-preview` and does not combine with
-`--expect-function-revision`. Like every LLVM build, it needs a compiler built
-with the `llvm-native` feature.
+does not combine with `--expect-function-revision`.
 
 The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
@@ -338,7 +341,7 @@ A mode needs three things that `check` alone does not:
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
   `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
-  The package on crates.io does not contain it;
+  The standalone source archive and the v0.1.0 crate omit the oracle;
 - the built [kernel root](#the-kernel-and-its-build-identity), whose library
   the proof imports.
 
@@ -390,10 +393,10 @@ Rules:
 
 `build` writes one file, the executable `OUTPUT`. An executable exits with
 the exit status of its
-[entry point](../language/programs.md#the-entry-point). It writes nothing to
-standard output, and only the lines of
-[`show!`](../language/programs.md#showing-values-with-show) to standard
-error, as those sections say.
+[entry point](../language/programs.md#the-entry-point). A successful program writes nothing
+to standard output. The checker accepts
+[`show!`](../language/programs.md#showing-values-with-show), but v0.1.1
+rejects such a build with `E_UNSUPPORTED`.
 
 Rules:
 
@@ -445,17 +448,13 @@ signal interrupts it.
 | --- | --- | --- |
 | `VASTITAS_KERNEL_ROOT` | `check`, `build` | The [kernel root](#the-kernel-and-its-build-identity) |
 | `VASTITAS_KERNEL` | `check`, `build` | The kernel executable. The variable serves work on the compiler |
-| `PATH` | `build` | Where `build` finds `lean`, `lake` and, for a runtime, `cc` |
+| `PATH` | `build` | Where `build` finds the host linker and Lean tools for boxed values |
 | `TMPDIR` | `build`, `check --mode`, `audit-lean` | The directory in which the command makes its [temporary directory](#temporary-files) |
 | `ELAN_HOME`, `HOME` | `check --mode`, `build --mode`, `audit-lean` | Where the command finds the pinned Lean toolchain |
 | `VASTITAS_ORACLE_ROOT` | `check --mode`, `build --mode` | The built proof oracle of the [verification modes](#verification-modes) |
 
-The default `build` starts `lean` and `lake` with the environment of the command. A
-variable that selects another Lean toolchain, such as `ELAN_TOOLCHAIN`,
-therefore changes which `lean` they find, and `build` rejects a `lean` of
-another version, as [What `check` and `build` start](#what-check-and-build-start)
-says. `--native-cc` sets `LEAN_CC` for `lake`. The compiler reads no
-configuration file.
+Use `--native-cc` to select the host tool for a build.
+[Native builds](#what-check-and-build-start) describes runtime selection.
 
 ## The kernel and its build identity
 
@@ -476,14 +475,14 @@ Rules:
   checkout.
 - The kernel executable is the file `.lake/build/bin/vastitas-kernel` in the
   kernel root, unless `VASTITAS_KERNEL` names another file.
-- `check` with `VASTITAS_KERNEL` needs no kernel root. `build` needs one in
-  every case.
+- An explicit `VASTITAS_KERNEL` selects the executable directly. Verification
+  modes also use the kernel directory for proof replay.
 - A kernel root that does not exist, a kernel executable that is not built
   and a kernel that does not start are errors (`E_BACKEND`). So are an answer
   that neither accepts nor rejects the program, and a kernel that fails after
   it accepts the program. The diagnostic for a kernel that is not built gives
   the `lake` command that builds it.
-- A compiler that `cargo install` installed has no built kernel of its own.
+- The v0.1.0 compiler installed by `cargo install` has no built kernel of its own.
   Set `VASTITAS_KERNEL_ROOT` to the kernel root of the unpacked crate, as
   [Install the release crate](installation.md#install-the-release-crate) shows.
 
@@ -519,122 +518,26 @@ Rules:
 
 ## What `check` and `build` start
 
-`check` starts one program, the kernel executable. The default `build` starts the kernel
-executable and then the Lean toolchain, which compiles the program that the
-kernel generates.
-
-| Command | Programs that it starts | Where it finds them |
-| --- | --- | --- |
-| `check` | The kernel executable | The kernel root, or `VASTITAS_KERNEL` |
-| Default `build` | The kernel executable, `lean` and `lake` | The kernel root or `VASTITAS_KERNEL`, and `PATH` |
-| `build` of a program that needs a runtime, when the runtime is not yet compiled | Also `cc`, the C compiler of the machine | `PATH` |
-| `build --llvm-preview` for boxed integer calls | The kernel executable, `lean` to locate the pinned runtime, and its `leanc` linker driver | The kernel root or `VASTITAS_KERNEL`, `lean` on `PATH`, and optionally `--native-cc` |
-| Other supported `build --llvm-preview` entries | The kernel executable and host linker | The kernel root or `VASTITAS_KERNEL`, and `--native-cc` or `cc` on `PATH` |
-
-Rules:
-
-- `check` needs no Lean toolchain and no C compiler. With an empty `PATH`,
-  `check` succeeds.
-- The default `build` needs `lean` and `lake` on `PATH`. With an empty `PATH`, it is
-  an error (`E_BUILD`), even for a program that `check` accepts.
-- The Lean toolchain compiles and links the generated program with the C
-  compiler that it holds. For a program that needs no runtime, `build`
-  starts no other compiler from `PATH`.
-- A generated program depends on the kernel package. It needs the storage
-  runtime when its entry point is a resource function with an operation on
-  an allocation or on
-  [runtime extents](../storage/resource-programs.md#runtime-extents). A
-  resource entry point that computes scalars alone does not need it.
-- A generated program needs the numerical runtime when its entry point
-  reaches a [product statement](../appendix/glossary.md#product-statement).
-  It then needs the storage runtime too.
-- The first `build` that needs a runtime compiles it inside the kernel root,
-  so that directory must be writable. This build compiles the C sources of
-  the runtime with the command `cc`, apart from the file `ffi.c` of each
-  runtime, which the C compiler of the Lean toolchain compiles. Later builds
-  use the compiled runtime.
-- `build` requires the file `lean-toolchain` of the kernel root to name the
-  toolchain that the compiler was built for. It then asks `lean --version`,
-  found as `lake` finds it, and requires the version of that toolchain. A
-  missing or empty file, another toolchain or another version is an error
-  (`E_BUILD`), which `build` reports before `lake` runs.
-- A failed native build is an error (`E_BUILD`). The output of `lake` follows
-  the diagnostic.
-- `build` produces an executable for the machine on which it runs. The
-  compiler has no cross-compilation and no installation that is independent
-  of a kernel root.
+Both commands start the compiled Lean kernel. Ordinary `check` ends with
+the language checks. For `build` the kernel also validates the LLVM module
+for the host. Optional proof replay precedes object generation.
+The driver passes the exact checked bytes to libLLVM, then links the object
+with the runtime inputs selected by the module. Boxed integer programs use
+`leanc` with the Lean runtime. No build generates a Lean project.
 
 ## Checks on the kernel root
 
-The build identity covers the kernel executable. `lake` compiles the
-generated program against the files of the kernel root, and these can differ
-from the files that the kernel executable was built from. `build` therefore
-compares the files that `lake` reads there with the files that the compiler
-was built from:
-
-- in the kernel package, the runtime modules that a generated program
-  imports and the modules that those import, `lakefile.toml`,
-  `lake-manifest.json` and `compiler-limits.json`;
-- in the storage runtime and in the numerical runtime, when the program
-  needs them, the Lake configuration, `lake-manifest.json`,
-  `lean-toolchain`, the Lean modules and the C sources and headers.
-
-Rules:
-
-- A kernel root whose files differ from those of the compiler is an error
-  (`E_BUILD`). `build` reports it before `lake` runs and before it writes
-  `OUTPUT`. The diagnostic names up to six files that differ, says for each
-  whether it is changed, missing or unexpected, and gives a digest of each
-  side.
-- Each of the three packages has one Lake configuration file. The other name
-  of that file must not exist in a package that `build` compares:
-  `lakefile.lean` in the kernel package, and `lakefile.toml` in the two
-  runtimes. Such a file is an error (`E_BUILD`). In the kernel package,
-  `lake` prefers `lakefile.lean`, so such a file would replace the
-  configuration that `build` compares. In the two runtimes, the rule keeps
-  the configuration of each package in one file.
-- `build` compares the kernel package for every program. It compares the
-  storage runtime only for a program that needs it, and the numerical
-  runtime only for a numerical build. A file of the other name in a runtime
-  that the build does not compare is no error of that build.
-- A generated program that imports another module than a runtime module of
-  the packages that the build compares is an error (`E_PROTOCOL`).
-- The path of the kernel root must be valid UTF-8 (`E_BUILD`), and so must
-  the paths of the Lean installation and of the OpenBLAS directory.
-
-The comparison rejects a kernel root whose runtime files changed after its
-kernel executable was built. It also rejects a `VASTITAS_KERNEL` executable
-with the kernel root of another source tree. Both pass the check of the build
-identity. The comparison reads source files. It does not cover the build
-products under `.lake`, the OpenBLAS directory or a file that changes while
-`lake` runs.
-
-> **Implementation note.** Building the compiler fails when its own sources
-> lack one of the compared files or hold a file with a forbidden name. The
-> compiler compares the name of a forbidden file by rule, not with a recorded
-> value, so building the compiler again does not make such a file acceptable.
+The driver checks the [kernel identity](#the-kernel-and-its-build-identity)
+on the response. The executable record identifies the object, link settings
+and private inputs. Runtime selection comes from the checked module kind.
 
 ## Temporary files
 
-`build` writes the generated program and its Lake project to a temporary
-directory. `audit-lean` writes the configuration of its checker to one, and
-`check --mode` and `build --mode` write the files of their proof to one.
-
-Rules:
-
-- The command makes the directory in the temporary directory of the system,
-  which `TMPDIR` names, with the name `vastitas-PID-N`. `PID` and `N` are
-  the two numbers of the name of the staging file. Only the user of the
-  command can enter it, whatever the file mode mask of the process.
-- The command removes the directory when it ends, also when it fails or a
-  signal interrupts it.
-
-> **Implementation note.** The generated project holds the program that the
-> kernel generated, a copy of the file `lean-toolchain` of the kernel root
-> and a Lake configuration that names the kernel root. No identifier of the
-> source program becomes code in the generated program. The compiler writes
-> each path into the configuration as a string of TOML or of Lean and
-> escapes the characters that the syntax requires.
+The driver creates a private directory for the LLVM file, object, runtime
+inputs and executable. It compares every byte of the LLVM file with the
+checked assembly before generating the object. It removes the directory on
+normal exit and on handled errors. Installation uses a separate staging
+file beside the requested destination.
 
 ## Signals
 
@@ -670,28 +573,9 @@ Rules:
 
 ## Concurrent builds
 
-Several `build` commands can run at once, also with one kernel root.
-
-Rules:
-
-- Builds of programs that need no runtime run side by side. They read the
-  built kernel package and write only their own temporary directories.
-- A build that needs the storage runtime takes a lock on that package for the
-  time of its native build, and a build that needs the numerical runtime
-  takes one on both packages. A second such build waits. A signal interrupts
-  the wait (`E_INTERRUPTED`).
-- The locks follow the files, not the names: two paths to one package share a
-  lock, and two kernel roots have separate locks.
-- The lock adds nothing to a generated program.
-- Keep a direct `lake` build in the kernel root, and an edit of its packages,
-  apart from a `build` that uses the same kernel root. The lock covers the
-  commands of the compiler only.
-
-> **Implementation note.** The lock is an advisory lock on the directory of
-> the package. On a file system that cannot lock a directory, the compiler
-> locks the file `.vastitas-build.lock` in it. `lake` and the processes that
-> it starts inherit the lock, so the lock holds as long as one of them runs,
-> even after the compiler itself is killed.
+Each invocation stages the inputs it needs in a separate directory. Native
+builds share no generated Lake project. When two successful builds name the
+same output, the last rename determines which complete executable remains.
 
 ## Output of the tools
 
@@ -713,12 +597,9 @@ says how the compiler writes paths and names.
 
 ## Numerical builds
 
-A **numerical build** is a `build` of a program whose entry point reaches a
-[product statement](../appendix/glossary.md#product-statement). Such a
-program needs the numerical runtime and the library OpenBLAS.
-[Building a numerical program](../linalg/maps-and-gemm.md#building-a-numerical-program)
-lists the product statements and gives the rules on `--openblas-prefix` and
-`--native-cc`. This section describes the library and the two options.
+A checked fixed-layout NativeFast GEMM needs OpenBLAS. A product outside
+the supported LLVM subset reports `E_UNSUPPORTED`. See [LLVM preview](#llvm-preview)
+for the accepted module forms.
 
 The library is OpenBLAS 0.3.34, built as a static library without threads,
 with locking and with 32-bit integers in its interface: the sequential,
@@ -742,29 +623,10 @@ prefix. Its options:
 | `--archive PATH` | A release archive that is already downloaded. The script checks its SHA-256 too |
 | `--target HASWELL` or `--target ARMV8` | The processor profile of the library. Without the option, the script takes the profile of the machine |
 
-Pass the prefix to `build`:
-
-```sh
-target/debug/vastitas build --manifest-path examples/packages/numerical/numerical/Vastitas.toml \
-  --openblas-prefix "$PWD/target/openblas-0.3.34" -o target/numerical-example
-```
-
-Rules:
-
-- `--openblas-prefix` must name a directory that exists (`E_BUILD`). `build`
-  links the file `lib/libopenblas.a` of the prefix and reads the headers in
-  its directory `include`. If the headers identify a different OpenBLAS
-  release or select 64-bit BLAS integers, the build fails and preserves any
-  executable already at the output path.
-- `--native-cc COMPILER` makes `lake` compile and link the generated program
-  with `COMPILER`. On Linux, pass `--native-cc cc`, so that the program links
-  with the C library that built OpenBLAS.
-- A numerical executable checks the library when it runs. A library of
-  another version, with threads, without locking or with 64-bit integers
-  stops the executable
-  with a [run-time diagnostic](../language/diagnostics.md#run-time-diagnostics)
-  (`E_NATIVE_ABI`).
-- `check` needs neither the library nor the numerical runtime.
+Pass `--openblas-prefix PREFIX` to `build` for the supported GEMM operation.
+The driver copies the two provider headers and `lib/libopenblas.a` into
+its private directory. A missing input fails the build. Use `--native-cc cc`
+to select the host tool explicitly. Ordinary `check` needs no OpenBLAS.
 
 The crates of the releases `0.1.0-beta` and `0.1.0` hold the script, and the
 [README](https://github.com/MGYamada/Vastitas/blob/main/README.md#install-the-release)
@@ -782,7 +644,7 @@ The command serves the review of the proofs of this repository. It checks no
 Vastitas program, and its result is no acceptance of one.
 
 ```sh
-cargo run --locked -- audit-lean path/to/lean4export.ndjson
+target/debug/vastitas audit-lean path/to/lean4export.ndjson
 ```
 
 The export is a file in the format of `lean4export`. The checker is the

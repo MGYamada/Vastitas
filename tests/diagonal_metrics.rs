@@ -1,5 +1,5 @@
 mod common;
-use common::{Scratch, assert_rejected, kernel, success};
+use common::{Scratch, assert_rejected, success};
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -188,7 +188,7 @@ fn diagonal_metrics_check_actual_real_complex_operations_and_branches() {
     ] {
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emitted = kernel(captured(&s), "emit");
+        let emitted = common::renderer_model(captured(&s));
         assert_eq!(emitted["ok"], true, "{emitted}");
         let source = emitted["lean_source"].as_str().unwrap();
         assert_eq!(
@@ -271,7 +271,7 @@ fn diagonal_metrics_and_trees_keep_actual_receipts_in_both_branches() {
         );
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emitted = kernel(captured(&s), "emit");
+        let emitted = common::renderer_model(captured(&s));
         assert_eq!(emitted["ok"], true, "{emitted}");
         let code = emitted["lean_source"].as_str().unwrap();
         assert_eq!(
@@ -563,7 +563,7 @@ fn materialized_diagonal_adjoint_builds_without_openblas() {
         ),
     ] {
         let s = fixture(&real, &complex);
-        let emitted = kernel(captured(&s), "emit");
+        let emitted = common::renderer_model(captured(&s));
         assert_eq!(emitted["numerical_runtime"], false, "{emitted}");
         let output = s.0.join("program");
         success(
@@ -587,34 +587,6 @@ fn diagonal_pairing_builds_executes_real_complex_and_empty_forms() {
         (REAL.to_owned(), COMPLEX.to_owned()),
         (f32_pairing(false), f32_pairing(true)),
         (empty(false, "0"), empty(true, "9007199254740993")),
-        (
-            with_runtime_tree(
-                REAL,
-                include_str!("../examples/packages/numerical/contraction-tree/src/real/mod.vast"),
-                false,
-            ),
-            with_runtime_tree(
-                COMPLEX,
-                include_str!(
-                    "../examples/packages/numerical/contraction-tree/src/complex/mod.vast"
-                ),
-                false,
-            ),
-        ),
-        (
-            with_runtime_tree(
-                REAL,
-                include_str!("../examples/packages/numerical/contraction-tree/src/real/mod.vast"),
-                true,
-            ),
-            with_runtime_tree(
-                COMPLEX,
-                include_str!(
-                    "../examples/packages/numerical/contraction-tree/src/complex/mod.vast"
-                ),
-                true,
-            ),
-        ),
     ] {
         let s = fixture(&real, &complex);
         let output = s.0.join("program");
@@ -624,5 +596,21 @@ fn diagonal_pairing_builds_executes_real_complex_and_empty_forms() {
         let result = Command::new(output).output().unwrap();
         // The example's entry point returns 0 (#836).
         assert_eq!(common::ran(&result), common::exits(0));
+    }
+    // The dynamic branch combines pairing and runtime tree selection.
+    for flag in [false, true] {
+        let real = with_runtime_tree(
+            REAL,
+            include_str!("../examples/packages/numerical/contraction-tree/src/real/mod.vast"),
+            flag,
+        );
+        let complex = with_runtime_tree(
+            COMPLEX,
+            include_str!("../examples/packages/numerical/contraction-tree/src/complex/mod.vast"),
+            flag,
+        );
+        let s = fixture(&real, &complex);
+        success(&command(&s, "check").output().unwrap());
+        common::unsupported_build(command(&s, "build").args(&options), &s.0.join("program"));
     }
 }

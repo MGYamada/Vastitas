@@ -65,7 +65,7 @@ fn the_frontend_the_kernel_and_version_share_one_epoch() {
     for raw in [request(PROGRAM, "epoch.vast"), geometry_request()] {
         assert_eq!(raw["version"], kernel_protocol());
         assert!(raw.get("input").is_none(), "{raw}");
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&raw, mode);
             assert_eq!(response["ok"], true, "{response}");
             assert_eq!(response["version"], kernel_protocol(), "{response}");
@@ -145,7 +145,7 @@ fn implicit_package_roots_match_the_first_physical_token_or_eof() {
         raw.pointer(&root_pointer("other")).unwrap()["span"].clone();
     for route in [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         &["llvm-check", triple, layout],
         &["llvm-build", triple, layout],
@@ -302,7 +302,7 @@ fn physical_manifest_editions_bind_the_root_and_unused_dependencies() {
     let build = &["llvm-build", target[1], target[2]];
     let routes = [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         target,
         build,
@@ -413,7 +413,7 @@ fn manifest_table_ownership_is_checked_before_revision_or_llvm_output() {
         *original = json!(doc);
         for args in [
             &["check"][..],
-            &["emit"],
+            &["check-entry"],
             &["function-revision"],
             &target,
             &["llvm-build", target[1], target[2]],
@@ -502,7 +502,7 @@ fn every_package_carries_the_edition_including_flat_library_inputs() {
         for package in packages {
             assert_eq!(package["edition"], "2026");
         }
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_eq!(kernel(&raw, mode)["ok"], true);
         }
         // Bypass Rust and tamper each package independently, including every
@@ -530,7 +530,7 @@ fn every_package_carries_the_edition_including_flat_library_inputs() {
                         package.remove("edition");
                     }
                 }
-                for mode in ["check", "emit"] {
+                for mode in ["check", "check-entry"] {
                     let response = kernel(&invalid, mode);
                     assert_wire_rejected(&response, "E_PROTOCOL");
                     assert!(
@@ -595,7 +595,7 @@ fn fails_closed(version: u64) {
     }
     shapes.extend(retired_shapes(version, &flat, &package));
     for shape in &shapes {
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_fails_by_version(shape, version, mode);
         }
     }
@@ -658,7 +658,7 @@ fn a_kernel_of_another_epoch_is_reported_as_a_mismatched_build() {
 fn a_protocol_nine_envelope_relabelled_as_the_epoch_keeps_input_unknown() {
     for mut raw in [request(PROGRAM, "epoch.vast"), geometry_request()] {
         raw["input"] = json!("package");
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&raw, mode);
             assert_wire_rejected(&response, "E_PROTOCOL");
             assert_eq!(
@@ -681,7 +681,7 @@ fn a_flat_module_labelled_as_the_epoch_is_rejected() {
         "generics": module["generics"],
         "methods": module["methods"],
     });
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let response = kernel(&flat, mode);
         assert_wire_rejected(&response, "E_PROTOCOL");
         assert_eq!(
@@ -834,7 +834,7 @@ fn each_physical_dependency_alias_belongs_to_the_manifest_that_declares_it() {
     row["text"] = json!(text);
     for route in [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         &["llvm-check", triple, layout],
         &["llvm-build", triple, layout],

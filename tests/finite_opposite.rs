@@ -172,12 +172,12 @@ fn main() -> Int {{
         .find(|d| d["name"] == "R")
         .unwrap();
     view["trusted_laws"] = json!(true);
-    assert_wire_rejected(&kernel(forged, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(forged, "check-entry"), "E_PROTOCOL");
 
     let changed = checked_replace(&source, "indexed instance R :", "indexed instance D : Small = finite_graph(Obj, Arr, s, t, ids, comp);\nindexed instance R :").replace("Opposite<C>", "Opposite<D>");
     p.write("app/main.vast", &changed);
     let mut wire = p.captured(MANIFEST, 10);
     assert_eq!(kernel(&wire, "check")["ok"], true);
     wire["expected_function_revision"] = revision;
-    assert_wire_rejected(&kernel(wire, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(wire, "check-entry"), "E_FUNCTION_REVISION");
 }

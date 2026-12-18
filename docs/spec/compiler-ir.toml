@@ -98,7 +98,7 @@ evidence = [
   "tests/reverse_core.rs::the_wire_cannot_name_the_compiled_declarations",
   "tests/reverse_core.rs::a_branch_chooses_the_map_of_a_reverse_pass",
   "tests/smooth_differential.rs::each_pullback_binding_compiles_to_its_own_residual_policy",
-  "tests/smooth_differential.rs::mutated_cotangent_observations_change_the_native_result",
+  "tests/smooth_differential.rs::mutated_cotangent_observations_check_but_need_llvm_lowering",
 ]
 note = "The public source admits saved and recomputed pullbacks and an explicit tape for selected smooth maps. Both policies retain their own residual arguments. The wire rejects names reserved for generated functions and declarations. Source regressions distinguish the chosen map, the seed's base point and the pullbacks of two compositions with the same endpoints and different order."
 
@@ -211,7 +211,7 @@ evidence = [
   "tests/exact_affine_models.rs::exact_affines_select_named_carriers_and_meadows_in_the_public_revision",
   "tests/numerical_realization.rs::affine_wrappers_run_the_same_identity_bytes_at_all_four_representations",
 ]
-note = "Twenty-three changes to the physical files for dimensional quantities, the two-level model and projective gluing are rejected by every kernel entry point. All nineteen record constructors are represented. The six exact mathematical forms share their operand grammar with the exact-model checker. Tests follow the revision through a change of meadow and run the affine wrappers in all four representations. The original declarations pass the public checker. In a used spectral action, editing the upper-right entry of a Jordan block and interchanging the two basis names produce the native Lean/C results 1, 7 and 0."
+note = "Twenty-three changes to the physical files for dimensional quantities, the two-level model and projective gluing are rejected by every kernel entry point. All nineteen record constructors are represented. The six exact mathematical forms share their operand grammar with the exact-model checker. Tests follow the revision through a change of meadow and exercise the affine wrappers in all four representations. The original declarations pass the public checker. The spectral action and edits to its Jordan block and basis names check but fail LLVM generation. Their historical exit values were 1, 7 and 0."
 
 [property."compiler-ir.edition".claim.metric-frame-source]
 status = "proved-oracle"
@@ -229,7 +229,7 @@ evidence = [
   "tests/indexed_definition_source.rs::metric_evidence_and_frame_declarations_replay_all_physical_operands",
   "tests/indexed_definition_source.rs::a_written_metric_and_frame_column_determine_the_native_gram_entry",
 ]
-note = "Each stale operand is rejected at the edited token in all five kernel modes. In the executable frame example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The Lean/C executable supplies these results. The current LLVM preview rejects this used frame operation."
+note = "Each stale operand is rejected at the edited token in all five kernel modes. In the frame reference example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The checker accepts the examples. LLVM generation rejects the frame operation, so these values remain reference results."
 
 [property."compiler-ir.edition".claim.affine-source]
 status = "proved-oracle"
@@ -917,7 +917,7 @@ note = "For every foreign response, execution follows a prefix of the calls sele
 [property."compiler-ir.storage".claim.static-native]
 status = "tested"
 evidence = ["VastitasKernel.LLVM.StorageRegression", "tests/llvm_preview.rs::storage_entry_returns_the_checked_literal_after_its_effects", "tests/llvm_preview.rs::storage_entry_folds_the_resource_value_pass_after_checked_effects", "tests/llvm_preview.rs::storage_branch_preserves_both_arms_and_executes_the_selected_path", "tests/llvm_preview.rs::storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_decision", "tests/numerical_realization.rs::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.rs::real32_identity_preserves_payloads_and_replays_its_precision", "tests/numerical_realization.rs::complex_charts_copy_both_components_and_bind_the_full_model_chain"]
-note = "Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM and Lean/C builds exercise the four standard-chart identity representations, nested literal resource branches, failure reporting and literal process status."
+note = "Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM builds exercise the four standard-chart identity representations, nested literal resource branches, failure reporting and literal process status."
 
 [property."compiler-ir.storage".claim.resource-source]
 status = "tested"
@@ -1233,7 +1233,7 @@ evidence = [
   "tests/numerical_realization.rs::reborrowed_point_restores_its_parent_only_after_release",
 ]
 assumes = ["rust-frontend", "lean-to-c"]
-note = "Public check/build/run tests execute smooth real and exact complex identities at both widths through the Lean-generated executable. The receipt reports NativeFast and Unavailable flags. The source and wire tests reject a conflicting policy, precision or revision. The static LLVM resource claim covers the same four identities. Public numerical arithmetic remains pending."
+note = "Public check/build/run tests execute smooth real and exact complex identities at both widths through the LLVM executable. The receipt reports NativeFast and Unavailable flags. The source and wire tests reject a conflicting policy, precision or revision. The static LLVM resource claim covers the same four identities. Public numerical arithmetic remains pending."
 
 [property."compiler-ir.numeric-order"]
 title = "Floating observation does not permit a compiler quotient"
@@ -1339,7 +1339,7 @@ allocation, retained bytes, versions and invalidation remain explicit costs.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.tensor)"
 example = "A 2 by 3 map followed by a 3 by 2 map requires matching nominal intermediate bases, not only matching dimensions."
-example_not_executed = "The finite-free tensor model is a Bridge proof and runs no program. The public LLVM and Lean/C storage cases exercise fixed-layout GEMM in all four representations."
+example_not_executed = "The finite-free tensor model is a Bridge proof and runs no program. The public LLVM storage cases exercise fixed-layout GEMM in all four representations."
 
 [property."compiler-ir.tensor".claim.semantics]
 status = "proved-bridge"
@@ -1402,11 +1402,11 @@ note = "A rank-one tensor shares its named basis, precision and live column loan
 status = "tested"
 evidence = [
   "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps",
-  "tests/runtime_shape_source.rs::runtime_native_executes_caller_shapes_padding_empty_axes_and_preflight_failure",
+  "tests/runtime_shape_source.rs::runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents",
   "tests/tensor_source.rs::tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes",
   "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation",
 ]
-note = "The public Lean/C build executes static maps, caller-supplied shapes and tensor products at both precisions in both domains. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
+note = "The LLVM build executes static maps and tensor products at both precisions in both domains. Caller-supplied shapes pass source checking and fail generation with `E_UNSUPPORTED`. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
 
 [property."compiler-ir.finite-models"]
 title = "Finite category models use checked tables"
@@ -1636,7 +1636,7 @@ evidence = [
   "tests/finite_monads.rs::nested_callbacks_with_an_empty_hom_result_are_audited_without_a_sample_arrow",
 ]
 assumes = ["rust-frontend", "lean-to-c"]
-note = "The closure example selects unit, bind, compose and lift through its two named views. The checked Lean/C executable also distinguishes both orders of two S3 arrows for bind and compose. On a one-object group two structures with the same endofunctor produce distinct extensions and specialized symbols. Changing the view while keeping its underlying Monad preserves the specialization key and invalidates the saved source revision. The native callback fixtures execute both possible results of the same producer. Passing it to bind and calling it explicitly both give exit 42 or 7 under the selected Monad. Both forms reject a stale revision after the producer changes."
+note = "The closure example selects unit, bind, compose and lift through its two named views. The checked LLVM executable also distinguishes both orders of two S3 arrows for bind and compose. On a one-object group two structures with the same endofunctor produce distinct extensions and specialized symbols. Changing the view while keeping its underlying Monad preserves the specialization key and invalidates the saved source revision. The native callback fixtures execute both possible results of the same producer. Passing it to bind and calling it explicitly both give exit 42 or 7 under the selected Monad. Both forms reject a stale revision after the producer changes."
 
 [property."compiler-ir.finite-binders"]
 title = "Finite binders do not admit general polymorphism"
@@ -2297,7 +2297,7 @@ evidence = [
   "scripts/test_release_admission.py::AdmissionTests::test_complete_fast_needs_a_ledger_that_covers_the_row",
   "scripts/test_release_admission.py::AdmissionTests::test_every_row_names_its_fast_kinds",
 ]
-note = "This claim covers check --mode=fast|official and build --llvm-preview --mode. Each build regenerates the certificate subject from the current proof input: the physical source packages and their manifests, the edition 2026 that every decoded package must name, the function revision with its protocol input, the target triple and data layout, the typed LLVM model with its integer result, and the complete LLVM bytes. The theorem's type names that subject, so a proof of another subject does not check. The theorem requires that the public decoder accepts the protocol input; it does not state the checker's acceptance, the selected Core or either MidIR stage. Those belong to the publication witness of the compiled checker, which the replayed proof does not contain. The Charter of a build is that of its edition, and the certified fragment admits no other edition. The foreign environment is the runtime ABI that the receipt names for the publication kind: the boxed integer shim or a hosted i32 exit status. Optional runtimes stay outside the oracle. The versioned Fast coverage ledger config/fast-coverage.json pins Lean 4.35.0 at its commit, nanoda_bin 0.4.19, the SHA-256 of the nanoda policy and standard axiom export, the admitted name, level, expression and declaration forms, and the Oracle certificate of each LLVM publication kind. Both modes read it before any proof worker. A ledger of another version, toolchain, policy or form set, with a duplicate or unknown field, or without the publication kind fails closed, and each receipt records its version and SHA-256. The public driver ports the reference closure audit of fast_check.py: both check the pinned standard closure byte for byte, then reject an unsupported form, an unterminated or ambiguous record, any other axiom even if unused, and a declaration after the authority other than the bound proof. Unit tests of the driver check the same rejections. The standalone audit-lean reports a conditional diagnostic without Core or constitutional acceptance. A repeated check reruns every proof phase. The release index admits a complete Fast cell only when the ledger covers each publication kind of its row."
+note = "This claim covers check --mode=fast|official and build --mode=fast|official. Each build regenerates the certificate subject from the current proof input: the physical source packages and their manifests, the edition 2026 that every decoded package must name, the function revision with its protocol input, the target triple and data layout, the typed LLVM model with its integer result, and the complete LLVM bytes. The theorem's type names that subject, so a proof of another subject does not check. The theorem requires that the public decoder accepts the protocol input; it does not state the checker's acceptance, the selected Core or either MidIR stage. Those belong to the publication witness of the compiled checker, which the replayed proof does not contain. The Charter of a build is that of its edition, and the certified fragment admits no other edition. The foreign environment is the runtime ABI that the receipt names for the publication kind: the boxed integer shim or a hosted i32 exit status. Optional runtimes stay outside the oracle. The versioned Fast coverage ledger config/fast-coverage.json pins Lean 4.35.0 at its commit, nanoda_bin 0.4.19, the SHA-256 of the nanoda policy and standard axiom export, the admitted name, level, expression and declaration forms, and the Oracle certificate of each LLVM publication kind. Both modes read it before any proof worker. A ledger of another version, toolchain, policy or form set, with a duplicate or unknown field, or without the publication kind fails closed, and each receipt records its version and SHA-256. The public driver ports the reference closure audit of fast_check.py: both check the pinned standard closure byte for byte, then reject an unsupported form, an unterminated or ambiguous record, any other axiom even if unused, and a declaration after the authority other than the bound proof. Unit tests of the driver check the same rejections. The standalone audit-lean reports a conditional diagnostic without Core or constitutional acceptance. A repeated check reruns every proof phase. The release index admits a complete Fast cell only when the ledger covers each publication kind of its row."
 
 [property."compiler-ir.check-build"]
 title = "Check stops after verified LLVM IR"
@@ -2803,7 +2803,7 @@ The isolated Cargo-linked adapter uses llvm-sys 231.0.1 and qualifies LLVM
 library and link mode, runtime and adapter, pass and target-machine options,
 linker, triple and layout. Prefer static libLLVM linkage for supported
 prebuilt releases. LLVM's parser, optimizer, object emission and linker
-remain external premises. A Lean/C build is a separate compiler path.
+remain external premises. Lean/C generation was retired in v0.1.1.
 Record native coverage and equivalent-C timings, allocation, copies and peak
 memory independently of the exact-emission proof.
 """

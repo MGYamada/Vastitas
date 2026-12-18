@@ -1,7 +1,7 @@
 # The driver
 
 This chapter describes the [driver](../appendix/glossary.md#driver): what the
-Rust side of the compiler does between the command line and the kernel, and
+compiler does between the command line and the kernel, and
 between the kernel's response and the output file. It covers reading and
 parsing the inputs, loading packages, writing the request, starting
 the kernel, rendering diagnostics, the native build, output files, signals
@@ -19,23 +19,28 @@ among the other components.
 
 ## The command line
 
-`src/main.rs` passes the arguments to `driver::run` in `src/driver.rs`. An
-error of `run` is one string. `main` writes it to standard error and exits
-with the status of `process::exit_code`.
+The [Lean entry point](https://github.com/MGYamada/Vastitas/blob/main/cli/Main.lean)
+receives the bytes of each Unix argument through a small
+[ABI adapter](https://github.com/MGYamada/Vastitas/blob/main/cli/argv.c).
+The installed command runs as a native executable. No interpreter or build
+tool handles its arguments.
 
-`run` works in this order:
-
-1. It installs the signal handlers
-   ([Subprocesses and signals](#subprocesses-and-signals)).
-2. It answers `--help`, `-h` and `--version` and returns. The version line
-   names the package version and `ir::PROTOCOL`, the one wire protocol, as
-   in `vastitas 0.1.0 (wire protocol 10)`.
-3. It passes `audit-lean` to `src/internal_lean_audit.rs`
-   ([The proof-audit command](#the-proof-audit-command)).
-4. `options` reads the remaining arguments into a mode and its paths. The
-   command `check` becomes the kernel mode `check`, and `build` becomes the
-   kernel mode `emit`. An argument that the usage does not admit is
-   `E_USAGE`.
+1. Lean answers `--help`, `-h` and `--version` on standard output. The version
+   includes the compiler version and the kernel's schema epoch, for example
+   `vastitas 0.1.1 (wire protocol 10)`.
+2. Lean validates the entire command, including verification and LLVM modes.
+   An invalid combination produces `E_USAGE` on standard error and status 1.
+3. Lean passes one private configuration record to the
+   [Rust host](https://github.com/MGYamada/Vastitas/blob/main/src/host.rs).
+   Only fixed action names and indices into the original arguments cross
+   this boundary. This preserves non-UTF-8 file names. The record is local
+   to the executable and separate from the kernel's wire protocol.
+4. `driver::execute` in `src/driver.rs` installs the
+   [signal handlers](#subprocesses-and-signals). It routes `audit-lean`
+   directly to [the proof-audit command](#the-proof-audit-command).
+   For other requests, it uses the selected mode and paths without parsing
+   the command again. The host reports errors on standard error and
+   returns the status from `process::exit_code`.
 5. For `build` it checks the output path
    ([Output files](#output-files)).
 6. It reads and parses the inputs and writes the request.
@@ -396,95 +401,18 @@ Tests:
 
 ## The native build
 
-For `build` the driver reads three fields of the `emit` response:
-`lean_source`, `storage_runtime` and `numerical_runtime`.
-[The wire protocol](../protocol.md) describes them. The kernel generates
-`lean_source` from the result of the check of the same request, as
-[The checker route](../development/architecture.md#the-checker-route)
-describes. After the kernel answers, `run` checks the response and the
-options in this order:
+The driver gets the native target triple and layout from libLLVM.
+The kernel action `llvm-build` requires an entry and checks the module.
+An unsupported program produces `E_UNSUPPORTED`. The driver rejects a
+library, another target, a malformed report and obsolete Lean source fields.
+With `--mode` it compares the complete LLVM report with that of the proof
+input before replay. An error at any stage prevents installation.
 
-1. A response without `lean_source` is `E_PROTOCOL`.
-2. Each runtime field is absent or a JSON boolean, and the driver accepts a
-   numerical requirement only with a storage requirement (`E_PROTOCOL`).
-3. A numerical requirement without `--openblas-prefix` is `E_BUILD`.
-4. `--openblas-prefix` or `--native-cc` for a response without a numerical
-   requirement is `E_USAGE`.
-
-[Numerical builds](../guide/cli.md#numerical-builds) gives the rules on the
-two options.
-
-A **runtime input** is a file that Lake reads from the kernel root when it
-compiles a generated program. `src/runtime_inputs.rs` lists the runtime
-inputs of three packages: the kernel package, the storage runtime in
-`native` and the numerical runtime in `numerical`. Each list names files,
-the modules that generated programs import, and the other name of the
-package's Lake configuration, which the driver refuses. `build.rs` digests
-the runtime inputs of the driver's own sources into a table, and fails when
-the sources do not hold what the lists name.
-
-`build_native` works in this order:
-
-1. It reads `lean-toolchain` of the kernel root. It rejects a file that it
-   cannot read, an empty file and a pin other than the pin that the driver
-   was built for (`E_BUILD`).
-2. It selects the packages: the kernel package, and the storage runtime and
-   the numerical runtime when the response requires them.
-3. `check_generated_imports` reads the imports of the generated source. An
-   import of a module that is not a listed module of a selected package is
-   `E_PROTOCOL`.
-4. `verify_runtime_inputs` digests the runtime inputs of each selected
-   package in the kernel root: the listed files, the listed modules and the
-   modules of the same library that those import. It compares them with the
-   table of `build.rs`. A file that differs, is missing or is added, and a
-   forbidden name that exists, are `E_BUILD`. The diagnostic names the
-   files.
-5. It creates a private directory in the temporary directory of the system,
-   with mode 0700 whatever the umask. A guard removes the directory when
-   `build_native` returns.
-6. It composes a Lake configuration. The configuration is a `lakefile.toml`
-   that requires the kernel package by its path and, when selected, the
-   storage runtime. For a numerical program it is a `lakefile.lean` that
-   requires the kernel package and the numerical runtime, and passes the
-   canonical path of the OpenBLAS prefix to the numerical runtime. With
-   `--native-cc` the driver runs `lean --print-prefix` in the kernel root
-   and writes the `lib` directory of that installation into the
-   configuration as `moreLinkArgs`. `toml_string` and `lean_string` escape
-   each path for the syntax of its file. A path that is not UTF-8 is
-   `E_BUILD`.
-7. It writes the configuration, a copy of `lean-toolchain` and the generated
-   source as `Main.lean` into the directory.
-8. `check_lean_version` runs `lean --version` in that directory, as Lake
-   resolves `lean` there. Another version than the pinned one is `E_BUILD`.
-9. It takes the locks of the selected runtime packages ([Locks](#locks)).
-10. It runs `lake build program`, with `LEAN_CC` set when the command names a
-    C compiler. It keeps the last `DIAGNOSTIC_TAIL` bytes of each output
-    stream. A failure of Lake is `E_BUILD` with that output.
-11. It installs the executable of the project ([Output files](#output-files)).
-
-Steps 1 to 4 write nothing.
-[What `check` and `build` start](../guide/cli.md#what-check-and-build-start)
-gives the rules on the toolchain, and
-[Checks on the kernel root](../guide/cli.md#checks-on-the-kernel-root) says
-what the comparison of step 4 covers and what it does not.
-
-Tests:
-
-- `tests/native_build_identity.rs`: a changed runtime source under an
-  unchanged kernel, a kernel executable with the root of another tree, the
-  optional packages, the forbidden names, the lists against the Lake
-  configurations, and a generated source with another import;
-- `tests/resource_entry_runtime.rs`, for the storage requirement of a
-  resource entry and a response that imports the storage runtime without it;
-- `tests/driver_hardening.rs::lean_toolchain_mismatch_fails_before_lake`,
-  `build_directory_is_private_under_a_permissive_umask`,
-  `generated_manifests_escape_paths_for_their_own_syntax`,
-  `non_utf8_kernel_root_is_rejected_before_the_backend`,
-  and `native_options_require_a_numerical_program`;
-- `tests/driver_issues.rs::native_project_uses_the_selected_kernel_toolchain`
-  and `missing_or_empty_kernel_toolchain_preserves_output`;
-- the unit tests of `src/driver.rs` for the embedded tables and for the two
-  escapes.
+`src/driver/llvm.rs` stages the assembly privately. After byte-for-byte
+readback, the LLVM adapter emits an object from the same checked buffer.
+The driver records the object and selected runtime inputs, links in the
+private directory and installs only the finished executable.
+[LLVM builds](../guide/cli.md#llvm-preview) describes the runtime choices.
 
 ## Output files
 
@@ -506,7 +434,7 @@ as it is until that step.
   with both. Manifest mode compares each file when the loader reads it.
   Flat mode compares the files after it reads them and before it parses
   them.
-- `install_output` runs after Lake. It validates the path and compares the
+- `install_output` runs after the host linker. It validates the path and compares the
   inputs again. It creates a staging file beside the target, which only the
   user can read and write, and copies the executable in blocks, with a
   check for a signal before each block. It gives the staging file the mode
@@ -535,7 +463,7 @@ Tests:
 
 ## Subprocesses and signals
 
-`src/process.rs` runs every child process: the kernel, `lean`, Lake and the
+`src/process.rs` runs every child process: the kernel, the host linker and the
 checker of `audit-lean`.
 
 `process::install` registers a handler for SIGINT, SIGTERM, SIGHUP and
@@ -580,34 +508,10 @@ Tests:
 
 ## Locks
 
-Lake writes build products into the storage runtime and the numerical
-runtime of the kernel root when it compiles a program that requires them.
-Two builds that share a root would write the same files.
-
-- `lock_native_packages` takes an exclusive `flock` on the directory
-  `native`, and on `numerical` for a numerical program. A program that
-  requires no storage runtime takes no lock.
-- It sorts the canonical paths and removes a repeated one, so every build
-  takes the locks of shared packages in the same order.
-- `acquire_lock` tries the lock, sleeps and checks for a signal, so a
-  signal interrupts a waiting build.
-- On a file system that cannot lock a directory, `lock_file` locks the file
-  `.vastitas-build.lock` in the package instead.
-- The driver clears the close-on-exec flag of each lock descriptor. Lake and
-  its descendants inherit the lock, and the lock holds while one of them
-  lives, also after a signal kills the driver.
-
-A generated program takes no lock. The lock excludes other builds of the
-driver. It does not exclude a `lake` that a user starts in the same package.
-
-Tests:
-
-- `tests/native_build_concurrency.rs::same_optional_package_serializes_but_independent_roots_do_not`,
-  `waiting_for_either_package_is_interruptible_and_failure_releases_locks`,
-  `lake_retains_package_lock_after_driver_is_killed` and
-  `simultaneous_cold_resource_builds_execute_and_reuse_native_artifacts`;
-- the unit test `package_lock_falls_back_to_an_exclusive_lock_file` of
-  `src/driver.rs`.
+Native builds have independent private directories. The driver no longer
+builds shared runtime packages or acquires Lake package locks during
+program compilation. Atomic replacement protects the destination from a
+partial installation.
 
 ## The proof-audit command
 

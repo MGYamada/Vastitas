@@ -26,8 +26,8 @@ decisions in Issues, fixture results/history in Git. Omit release/publication hi
 
 ## Architecture and invariants
 
-- Rust frontend/CLI: `src/`. Lean checks the [protocol](docs/protocol.md)
-  independently; update both sides/tests together. Generate only from exact checked IR.
+- Lean `cli/`, Rust `src/`. Lean checks the [protocol](docs/protocol.md)
+  independently; update both sides/tests together. Generate LLVM from exact checked IR.
 - `lean-kernel/` is independent of `lean/` and mathlib; executables use the runtime.
   `lean/` is proof-only; it depends only on the local kernel.
   Pin Lean toolchains together; keep lockfiles. Normal compilation needs no mathlib/OpenBLAS.
@@ -66,14 +66,14 @@ Read the [book contracts](docs/SUMMARY.md) and [style guide](docs/development/do
 - All verification must scale end to end. Bound worst-case time, peak RAM and temp disk
   by input/output size. Test increasing sizes and supported limits under fixed budgets.
   Separate measurements from proved bounds. Preserve every check across batches and streams.
-- Check free RAM and active jobs. Run Lean proofs and checks serially by default.
+- Check free RAM and active jobs. Run Lean checks serially by default.
 - Run `python3 scripts/check_docs.py` and `python3 -m unittest discover scripts`. Book
-  changes also run `mdbook build` and `python3 scripts/check_book.py`. Add meaningful behavior regressions.
+  changes also run `mdbook build` and `python3 scripts/check_book.py`. Add behavior regressions.
 - Rust: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
   `cargo test --locked --all-targets`. Kernel: `lake -d lean-kernel build`.
   Oracle: `lake -d lean build` and `lake -d lean env lean scripts/audit_axioms.lean`
   (first build every kernel lib, exe and regression it audits).
-- Build the kernel before integration tests. Exercise `check`, `build`, executables
+- See [test setup](docs/development/validation.md). Exercise `check`, `build`, executables
   and invalid source/tampered IR. Preserve no-mathlib tests; distinguish public/retired paths.
 - Kernel/checker/dispatch/Fn/authority: `bash scripts/check_kernel_regressions.sh`.
   Indexed Core/codegen: `bash scripts/check_indexed_native.sh`.

@@ -119,7 +119,7 @@ fn path_aliases_reexports_and_higher_order_dispatch_execute() {
     let s = Scratch::empty("packages");
     s.package("lib", "mod inner { pub fn add(x, y) domain((Int, Int)); fn add(x: Int, y: Int) -> Int { x + y } pub fn next(x: Int) -> Int { self::add(x, 1) } } pub use inner::next; pub fn invoke(f: Fn<Int, Int>, x: Int) -> Int { f(x) }", "");
     s.package("app", "use math::next as increment; fn main() -> Int { let package = 40; let f: Fn<Int, Int> = if true { increment } else { alias::next }; math::invoke(f, f(package)) }", "math = { path = '../lib' }\nalias = { path = '../lib/.' }");
-    s.native(common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -448,7 +448,7 @@ fn main() -> Int {
 }",
         "",
     );
-    s.native(common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     // Paths through `self`, `super`, `package` and a dependency, a `use` of
     // an item of the module, and a `use` of the module under another name.
     s.package(
@@ -470,7 +470,7 @@ fn main() -> Int {
 }",
         "dep = { path = '../lib' }",
     );
-    s.native(common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 /// The seven names stay reserved for every other declaration and binding:
@@ -626,7 +626,7 @@ fn dimension_is_an_ordinary_name() {
 }",
         "dimension = { path = '../lib' }",
     );
-    s.native(common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     // Modules, and a `use … as` that binds a function.
     s.package(
         "app",
@@ -645,7 +645,7 @@ fn main() -> Int {
 }",
         "",
     );
-    s.native(common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
     // A plain `use` of a module named `dimension`.
     s.package(
         "app",
@@ -796,13 +796,13 @@ fn the_kernel_checks_geometric_module_names_independently() {
         let import = &mut forged["packages"][app]["modules"][root]["imports"][0];
         assert_eq!(import["alias"], "measure");
         import["alias"] = alias.into();
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&common::kernel(&forged, mode), "E_RESERVED");
         }
     }
     for declaration in ["use dep::dim;", "use dep::dim as dimension;"] {
         let valid = capture(&format!("{declaration}\nfn main() -> Int {{ 42 }}"));
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_eq!(common::kernel(&valid, mode)["ok"], true, "{declaration}");
         }
     }
@@ -1184,7 +1184,7 @@ fn all_manifests_and_module_sources_are_protected_from_output() {
 fn dependent_geometry_survives_namespaces_and_unpack() {
     let s = Scratch::empty("packages");
     s.package("app", "mod geometry { pub fn retain(X: Scheme, p: Point<X, Base(QQ)>) -> Pointed<Scheme, QQ> { pack { scheme: X, point: p } } } fn main() -> Int { let X = Affine(QQ, 42); let p = origin(X); let parcel = geometry::retain(X, p); unpack parcel as { scheme: Y, point: q }; int(dim(Y)) }", "");
-    s.native(common::exits(42));
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]

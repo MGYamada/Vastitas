@@ -62,14 +62,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Rust lint
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Verify the registry distribution builds from its packaged sources
-        run: |
-          target="$RUNNER_TEMP/vastitas-package-target"
-          cargo package --locked --target-dir "$target"
-          unpacked=$(mktemp -d)
-          tar -xzf "$target"/package/vastitas-*.crate -C "$unpacked"
-          cd "$unpacked"/vastitas-*/
-          cargo test --locked --all-targets --no-run
+      - name: Lean CLI regressions
+        run: lake build cli.Tests
       - name: Dependency-boundary checker tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Numerical harness and protocol model tests
@@ -109,6 +103,61 @@ jobs:
           python3 scripts/build_stdlib_package.py
           python3 scripts/build_stdlib_package.py --check
 
+  lake-source:
+    name: Lake source distribution (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-llvm
+      - name: Build from the unpacked Lake sources
+        run: |
+          python3 scripts/package_source.py "$RUNNER_TEMP/vastitas-source.tar.gz"
+          mkdir "$RUNNER_TEMP/clean source"
+          tar -xzf "$RUNNER_TEMP/vastitas-source.tar.gz" -C "$RUNNER_TEMP/clean source"
+          cd "$RUNNER_TEMP/clean source"/vastitas-*/
+          test ! -d lean
+          test ! -d target
+          test ! -d lean-kernel/.lake
+          lake build
+          target/debug/vastitas check examples/book/geometry/pointed.vast
+          lake build cli.Tests
+          CARGO_TARGET_DIR="$RUNNER_TEMP/test-target" cargo test --locked --all-targets --no-run
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: cd1cde8ad45869a96327856a30079841f912b2f9
+          path: previous
+          sparse-checkout: |
+            src
+            config
+            lean-kernel
+      - name: Compare public commands and record migration costs
+        run: |
+          (cd previous && lake -d lean-kernel build vastitas-kernel && cargo build --locked --bin vastitas)
+          previous="$PWD/previous/target/debug/vastitas"
+          cd "$RUNNER_TEMP/clean source"/vastitas-*/
+          python3 scripts/check_cli_migration.py "$previous" target/debug/vastitas \
+            > "$RUNNER_TEMP/cli-migration.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-migration-${{ matrix.os }}
+          path: ${{ runner.temp }}/cli-migration.json
+          if-no-files-found: error
+
   compiler-without-mathlib:
     name: Native compiler (ubuntu-latest, no mathlib)
     runs-on: ubuntu-latest
@@ -122,7 +171,11 @@ jobs:
             /.github/actions/setup-python/
             /.github/actions/setup-rust/
             /.github/actions/setup-elan/
+            /.github/actions/setup-llvm/
             /src/
+            /cli/
+            /lakefile.lean
+            /lake-manifest.json
             /config/
             /tests/
             /examples/
@@ -150,6 +203,7 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-llvm
       - name: Measure isolated 1000-operation reduction validation
         run: |
           python3 experiments/compiler_validation/reduction/run.py \
@@ -165,10 +219,12 @@ jobs:
           name: compiler-reduction-ubuntu-latest
           path: ${{ runner.temp }}/compiler-reduction-*.json
           if-no-files-found: warn
-      - name: Build the standalone Lean kernel
-        run: lake -d lean-kernel build vastitas-kernel
+      - name: Build the CLI and matching kernel
+        run: lake build
       - name: Check the 20,000-function watchdog in isolation
-        run: cargo test --locked --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
+        env:
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+        run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
       - name: Compare boxed LLVM libraries and executables with generated Lean controls
         run: python3 llvm/check_exact_native.py --lean-clang
       - name: Check dependency boundary
@@ -184,9 +240,11 @@ jobs:
       - name: Checked storage native adapter and failure cleanup (no BLAS)
         run: bash scripts/check_storage_native.sh
       - name: Rust, native compiler, and standard-library tests
+        env:
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
-          cargo test --locked --all-targets
+          cargo test --locked --target-dir target/host-tests --all-targets
       - name: Check the indexed examples and run their native witnesses
         run: python3 -u scripts/check_conformance_corpus.py --run
       - name: Lean export audit through the pinned toolchain's nanoda_bin
@@ -197,7 +255,7 @@ jobs:
             | tee "$RUNNER_TEMP/lean-audit.txt"
           grep -F 'nanoda_bin 0.4.19 from the Lean 4.35.0 toolchain' "$RUNNER_TEMP/lean-audit.txt"
           grep -F '/toolchains/leanprover--lean4---v4.35.0/bin/nanoda_bin' "$RUNNER_TEMP/lean-audit.txt"
-      - name: Public resource cleanup and nested failure precedence (no BLAS)
+      - name: LLVM storage cleanup and dynamic shape refusal (no BLAS)
         run: python3 scripts/check_resource_cleanup.py
       - name: Diagnostic reference against the built compiler
         run: |
@@ -226,6 +284,7 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-llvm
       - name: Measure isolated 1000-operation reduction validation
         run: |
           python3 experiments/compiler_validation/reduction/run.py \
@@ -241,18 +300,22 @@ jobs:
           name: compiler-reduction-macos-latest
           path: ${{ runner.temp }}/compiler-reduction-*.json
           if-no-files-found: warn
-      - name: Build the standalone Lean kernel
-        run: lake -d lean-kernel build vastitas-kernel
+      - name: Build the CLI and matching kernel
+        run: lake build
       - name: Check the 20,000-function watchdog in isolation
-        run: cargo test --locked --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
+        env:
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+        run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
       - name: Check dependency boundary
         run: |
           test ! -d lean
           python3 scripts/check_boundaries.py
       - name: Check filesystem, build identity and child-process behavior
+        env:
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
-          cargo test --locked --test driver_hardening --test native_build_identity --test native_build_concurrency
+          cargo test --locked --target-dir target/host-tests --test driver_hardening --test native_build_identity --test native_build_concurrency
 
   numerical-adapter:
     name: Optional GEMM adapter (${{ matrix.os }}, OpenBLAS 0.3.34)
@@ -313,8 +376,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - uses: ./.github/actions/setup-elan
-      - name: Build the independent resource checker
-        run: lake -d lean-kernel build vastitas-kernel storage-native-fixture
+      - uses: ./.github/actions/setup-llvm
+      - name: Build the compiler and independent resource checker
+        run: |
+          lake build
+          lake -d lean-kernel build VastitasKernel.ResourceCodegen storage-native-fixture
       - name: Compare scalar and fixed-order dot adapters against the Lean reference
         run: |
           lake -d lean build VastitasOracle.BinaryFloat
@@ -371,11 +437,12 @@ jobs:
           fi
       - name: Public typed real and complex GEMM source execution
         env:
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
           OPENBLAS_NUM_THREADS: '1'
           VASTITAS_TEST_OPENBLAS_PREFIX: ${{ runner.temp }}/vastitas-openblas
           VASTITAS_TEST_NATIVE_CC: ${{ runner.os == 'Linux' && 'cc' || '' }}
         run: |
-          cargo test --locked --test examples --test numerical_source --test tensor_source --test tree_source \
+          cargo test --locked --target-dir target/host-tests --test examples --test numerical_source --test tensor_source --test tree_source \
             --test cached_packing --test diagonal_metrics --test runtime_shape_source --test indexed_definition_source -- --ignored
       - name: Current public numerical harness entries and native results
         if: runner.os == 'Linux' || github.event_name != 'pull_request'

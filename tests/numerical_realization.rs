@@ -169,7 +169,7 @@ fn even_uncalled_cell_statements_keep_their_physical_branch_and_inventory() {
     let cell = "fill(w, f32(2));";
     omitted["root_source"]["text"] = json!(checked_replace(source, cell, &" ".repeat(cell.len())));
     for wire in [swapped, omitted] {
-        for mode in ["check", "function-revision", "emit"] {
+        for mode in ["check", "function-revision", "check-entry"] {
             assert_wire_rejected(&kernel(&wire, mode), "E_RESOURCE_SOURCE");
         }
     }
@@ -214,7 +214,7 @@ fn physical_source_binds_realizations_even_when_the_descriptor_is_unused() {
             "omit" => branch["yes"] = json!([]),
             _ => unreachable!(),
         }
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(&changed, mode), "E_PROTOCOL");
         }
     }
@@ -385,7 +385,7 @@ fn canonical_realization_runs_into_existing_storage_and_replays_its_revision() {
     ] {
         let mut forged = wire.clone();
         forged["expected_function_revision"]["resource_realizations"]["sites"][4][field] = value;
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(&forged, mode), "E_FUNCTION_REVISION");
         }
     }
@@ -415,7 +415,7 @@ fn real32_identity_preserves_payloads_and_replays_its_precision() {
     assert_eq!(kernel(&wire, "check")["function_revision_matched"], true);
     wire["expected_function_revision"]["resource_realizations"]["sites"][4]["representation"] =
         json!("F64<RR>");
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&wire, mode), "E_FUNCTION_REVISION");
     }
 }
@@ -486,7 +486,7 @@ fn realization_wire_recomputes_authority_and_rejects_untrusted_targets() {
         } else {
             site[field] = value;
         }
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&forged, mode);
             assert_eq!(response["ok"], false, "{field}: {response}");
             assert!(response.get("lean_source").is_none());
@@ -511,7 +511,7 @@ fn unused_realization_functions_still_check_point_layout_and_liveness() {
         let main =
             checked_replace(&source, from, to) + "\nresource fn main() -> Int { value { 0 } }\n";
         s.write("app/main.vast", &main);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let wire = s.captured(MANIFEST, CURRENT_PROTOCOL);
             assert_wire_rejected(&kernel(&wire, mode), "E_REALIZATION_POINT");
         }
@@ -556,7 +556,7 @@ fn dependency_names_do_not_grant_the_protected_float_identity() {
         &(manifest + "\nmonad = { path = '../impostor' }\n"),
     );
     let wire = s.captured(MANIFEST, CURRENT_PROTOCOL);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&wire, mode), "E_REALIZATION");
     }
     let root = wire["root"].clone();
@@ -574,7 +574,7 @@ fn dependency_names_do_not_grant_the_protected_float_identity() {
         .find(|dep| dep["alias"] == "monad")
         .unwrap();
     monad["target"] = json!("vastitas:compat:float");
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&forged, mode), "E_PROTOCOL");
     }
 }
@@ -593,7 +593,7 @@ fn realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans() {
         .find(|s| s["callee"]["path"] == json!(["float", "realize"]))
         .unwrap();
     let expected = site["arguments"][1]["span"].clone();
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let response = kernel(&unknown, mode);
         assert_wire_rejected(&response, "E_REALIZATION_CHART");
         assert_eq!(response["diagnostics"][0]["span"], expected);
@@ -611,7 +611,7 @@ fn realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans() {
         } else {
             site["arguments"][1]["span"] = site["arguments"][0]["span"].clone();
         }
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(&misplaced, mode), "E_PROTOCOL");
         }
     }

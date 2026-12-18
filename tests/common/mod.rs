@@ -11,7 +11,6 @@ mod wire;
 #[allow(unused_imports)]
 pub use {diagnostics::*, lean::*, packages::*, process::*, wire::*};
 
-/// The driver's own list of the files that a native build verifies in the
-/// selected kernel root.
+/// The kernel identity inputs shared with the host build.
 #[path = "../../src/runtime_inputs.rs"]
 pub mod runtime_inputs;

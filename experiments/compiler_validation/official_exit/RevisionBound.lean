@@ -14,7 +14,10 @@ theorem guardOption (p : Prop) [inst : Decidable p] :
     guard (f := Option) p = (match decide p with | true => some () | false => none) := by
   cases inst <;> rfl
 attribute [local cbv_eval] guardOption
-attribute [local cbv_opaque] guard
+-- For the JSON escape count, use the equivalent fold over the character
+-- list so cbv can skip the UTF-8 cursor proofs for each character.
+attribute [local cbv_opaque] guard String.foldl
+attribute [local cbv_eval] String.foldl_eq_foldl_toList
 
 theorem boundedRevision : ResourceSource.FunctionRevision.bounded revision = true := by cbv
 

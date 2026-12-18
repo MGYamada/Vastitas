@@ -74,6 +74,15 @@ private def fileId (name : String) (dev ino : UInt64) : Files.Identity := ⟨nam
 #guard ((Process.Sink.add {} (.tail 2) "abcdef".toUTF8).getD {}).finish (.tail 2) ==
   "[4 earlier bytes omitted]\nef".toUTF8
 
+-- One short wait at the final EOF, even if the child closed its pipes
+-- long before exiting. Live pipes and cleanup keep the normal interval.
+#guard Process.idleTimeoutMs true false 0 0 0 == 1
+#guard Process.idleTimeoutMs false false 0 0 0 == 10
+#guard Process.idleTimeoutMs true true 0 0 0 == 10
+#guard Process.idleTimeoutMs true false 3 0 0 == 10
+#guard Process.idleTimeoutMs true false 0 4 0 == 10
+#guard Process.idleTimeoutMs true false 0 0 5 == 10
+
 private def envelope (version : UInt64) (ok : Bool) : Bool :=
   let id : Kernel.Identity := ⟨"0123456789abcdef".toUTF8, "4.35.0".toUTF8⟩
   match Kernel.verdict .empty .empty id (some id) 10 version (some ok) 0 .empty with

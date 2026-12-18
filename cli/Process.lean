@@ -136,6 +136,12 @@ private def expired (since : Option Nat) (now grace : Nat) : Bool :=
 private def forced : Failure := .io
   "subprocess exited with surviving descendants or open pipes; forced cleanup was required"
 
+-- The last pipe can reach EOF just before the leader exits. With no
+-- descriptors left, poll sleeps for the full timeout. Wait briefly once,
+-- then resume the normal interval if the child keeps running.
+def idleTimeoutMs (wasReading exited : Bool) (input out err : UInt32) : UInt32 :=
+  if wasReading && !exited && input == 0 && out == 0 && err == 0 then 1 else 10
+
 private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref UInt32) :
     Run (ByteArray × ByteArray) := do
   let mut out : Pipe := {}
@@ -152,6 +158,7 @@ private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref U
       signal c.pid interrupt
       term := some now
     if done.isNone && (← op (exited c.pid) .wait) then done := some now
+    let wasReading := out.open_ || err.open_
     out ← drain c.stdout out how
     err ← drain c.stderr err (.tail tailLimit)
     let fd ← stdin.get
@@ -172,7 +179,8 @@ private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref U
     if progress == (pos,out.sink.received,err.sink.received) then
       let output := if out.open_ then c.stdout else 0
       let errors := if err.open_ then c.stderr else 0
-      op (ready (← stdin.get) output errors 10)
+      let inputFd ← stdin.get
+      op (ready inputFd output errors (idleTimeoutMs wasReading done.isSome inputFd output errors))
   if (← interrupted) != 0 then throw .interrupted
   if term.isSome then throw forced
   return (out.sink.finish how,err.sink.finish (.tail tailLimit))

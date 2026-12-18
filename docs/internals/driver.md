@@ -488,7 +488,10 @@ reports `E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
 
 - Each child leads a separate process group. The parent uses nonblocking
   pipes. Each turn bounds both reads and writes. When no byte moves,
-  `poll` waits up to 10 ms for a pipe to become ready.
+  `poll` waits up to 10 ms for a pipe to become ready. When the last
+  output pipe closes and no input remains, the parent sets a 1 ms
+  timeout for the next exit check. If the child stays alive, later
+  waits use the normal interval.
 - `Retention.complete` fails at the first byte beyond the limit.
   `Retention.tail` retains the last bytes and counts omitted bytes.
   Standard error retains at most 1 MiB plus the omission count.

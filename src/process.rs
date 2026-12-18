@@ -98,8 +98,12 @@ mod tests {
 
     #[test]
     fn capture_preserves_multimegabyte_input_and_output() {
-        let bytes = vec![b'x'; 8 * 1024 * 1024];
-        let start = Instant::now();
+        // Distinct, unaligned bands expose dropped or duplicated bytes at
+        // both capacity changes and at the partial final read.
+        let mut bytes = vec![0; 16 * 1024 * 1024 + 137];
+        for (i, band) in bytes.chunks_mut(4093).enumerate() {
+            band.fill((i % 251) as u8);
+        }
         let output = capture(
             Command::new("cat"),
             "cat",
@@ -110,7 +114,6 @@ mod tests {
         assert!(output.status.success());
         assert_eq!(output.stdout, bytes);
         assert!(output.stderr.is_empty());
-        eprintln!("8 MiB duplex pipe transfer: {:?}", start.elapsed());
     }
 
     #[test]

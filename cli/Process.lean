@@ -9,6 +9,9 @@ def tailLimit := 1024 * 1024
 def kernelLimit := 256 * 1024 * 1024
 def toolLimit := 64 * 1024
 
+private def smallReply := 512 * 1024
+private def mediumReply := 8 * 1024 * 1024
+
 inductive Retention where
   | complete (limit : Nat)
   | tail (limit : Nat)
@@ -22,9 +25,19 @@ def Sink.add (s : Sink) (how : Retention) (b : ByteArray) : Option Sink := Id.ru
   let n := s.received + b.size
   if let .complete limit := how then
     if n > limit then return none
-  -- Keep unique ownership of the buffer for geometrically growing appends.
+  -- Grow small responses on demand. At each threshold reserve the next
+  -- capacity once. Only initialize the bytes received, and never double
+  -- a full-size kernel response just to accommodate the last block.
   let start := s.data.size
-  let data := b.copySlice 0 s.data start b.size false
+  let data := match how with
+    | .complete limit =>
+      if start ≤ mediumReply && n > mediumReply then
+        s.data.copySlice 0 (.emptyWithCapacity limit) 0 start
+      else if start ≤ smallReply && n > smallReply then
+        s.data.copySlice 0 (.emptyWithCapacity (min limit mediumReply)) 0 start
+      else s.data
+    | .tail _ => s.data
+  let data := b.copySlice 0 data start b.size false
   if let .tail limit := how then
     if data.size > 2 * limit then return some ⟨data.extract (data.size - limit) data.size, n⟩
   return some ⟨data,n⟩

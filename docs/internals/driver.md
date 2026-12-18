@@ -310,7 +310,11 @@ gives the rules.
 `Kernel.invoke` passes the mode and, for a targeted request, the triple
 and data layout. The driver lends the request buffer to Lean for this
 call. Lean writes it in blocks to standard input. It keeps up to 256 MiB
-of standard output and rejects a larger response.
+of standard output and rejects a larger response. For small responses the
+buffer grows on demand. After 512 KiB it reserves up to 8 MiB. After 8 MiB
+it reserves the full response limit, initializing only the bytes received.
+This bounds the last resize to copying at most 8 MiB. The JSON decoder
+borrows the resulting buffer until it has decoded the envelope.
 
 ### The build identity
 

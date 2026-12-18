@@ -37,7 +37,7 @@ python3 -m unittest discover -s scripts -p 'test_diagnostic_reference.py' -v
 ```
 
 Only Python's standard library is required. The live integration test also needs
-`target/debug/vastitas` and `lean-kernel/.lake/build/bin/vastitas-kernel`:
+`target/lake/release/vastitas` and `lean-kernel/.lake/build/bin/vastitas-kernel`:
 
 ```sh
 lake build

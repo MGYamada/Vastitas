@@ -225,11 +225,27 @@ object binders, parameters, result and body against the source file even
 when no call selects the function. The Rust loader supplies the file bytes
 and their global offsets. [Protocol 10](protocol.md)
 
+For an ordinary function over a canonical smooth object, the kernel
+checks the symbolic body and then checks each discovered specialization.
+`IndexedFunctions.prepared_env` identifies the prepared declarations
+with the resolved declarations extended by the recorded `sharp` bindings.
+`prepared_indexed` preserves the entire indexed environment. The Core
+audit checks the bindings with the existing metric rules. The
+[Stage 3 tests](stage3-acceptance.md#c13) compare the values of the
+library gradient before and after reverse compilation. These tests give
+no native refinement theorem.
+
 For an ordinary singleton, `VastitasOracle.ResourceSource.physical_singleton_function`
 identifies its declaration in the same input. For a flat `main`, its physical
 file index equals the entry index. The checker replays the body even
 when no call uses it. In `main`, it checks which top-level initializers use
-`show!`. The observation label remains presentation metadata.
+`show!` and where `println!` stands. Label presence selects the output form.
+The label text remains presentation metadata.
+
+For exact control flow, the LLVM reader checks the output calls and label
+bytes as part of the module. The execution model checks the integer result.
+Native tests cover decimal formatting, stream selection and write order.
+The proofs do not establish the behavior of the C formatter or OS writes.
 
 `VastitasOracle.ResourceSource.physical_import` binds each import in the
 accepted input to its lexical owner, visibility, path, alias and terminating
@@ -879,7 +895,7 @@ wrapper theorem records the actual generated library and selected main.
 without observations: the library of `main`, then
 `def main : IO UInt32 := pure (Codegen.exitStatus …)`, which returns the
 `Int` result of `main` modulo 256 and writes nothing. `observed_rechecked`
-states that a program with observations of `show!` is the same library followed
+states that a program with output statements is the same library followed
 by the text that `Codegen.entryPoint` writes for them. No theorem interprets
 that text: that the native program writes each observed value once, in order,
 and exits with the status of `main` is tested through native execution, not
@@ -2447,6 +2463,27 @@ Evidence bindings are never callable:
   inverse.
 - `relativeCartesian` records two arrows that target the fiber's factors over
   its base, and a declared inverse of `pair(first, second)` on both sides.
+
+Each reference carries a canonical declaration ID, its application and the
+exact map. `IndexedSource.checked_morphism_reference` connects each reference
+in accepted evidence to that primitive in the returned Core. Even another
+pair of mutually inverse maps fails the check if the maps differ from those
+declared under the referenced IDs.
+
+During one pass, a descriptor reuses a morphism check only for the same ID,
+application and map. `Core.auditPrimitives_eq` proves that this gives the
+same result as checking each binding separately. `Core.validDeclarations_eq_once`
+also accounts for lookup of the referenced declarations and the checks of
+metric evidence. Source elaboration and Core auditing use separate tables.
+
+The same pass shares composites to a base across morphisms, principal
+opens and glued objects. A stored result belongs to one declaration
+environment and one pair of object and base IDs. It records the chain
+length and the work already spent. Extending a chain starts at that work
+count. `StructureImages.read_eq` proves equality with the original budgeted
+computation, including errors. The compiler discards the table at the end
+of the pass. `AffineData` and the mathematical interpretation of its maps
+are unchanged.
 
 `relativePair` is total and typed, and erases to `Map.pair`.
 

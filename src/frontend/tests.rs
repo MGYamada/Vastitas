@@ -213,7 +213,7 @@ fn run(x: Hom<Other,Nodes::lo,Nodes::hi>) -> Hom<Other,Nodes::lo,Nodes::hi> {
     let caller = &functions[1].declaration;
     let ExprKind::FiniteCall {
         callee,
-        indices,
+        indices: StaticIndices::Ordered(indices),
         args,
     } = &caller.body.result.kind
     else {
@@ -237,6 +237,70 @@ fn run(x: Hom<Other,Nodes::lo,Nodes::hi>) -> Hom<Other,Nodes::lo,Nodes::hi> {
     assert!(wire.get("finite_binders").is_none());
     assert_eq!(wire["body"]["result"]["kind"], "finite_call");
     assert_eq!(serde_json::from_value::<Function>(wire).unwrap(), *caller);
+}
+
+#[test]
+fn static_object_metric_and_evidence_retain_their_paths() {
+    let source =
+        "pub fn raise<X: Canonical<geom::Space>, g: MetricOn<X>, e: Nondegenerate<g, Cov, Vec>>(
+            a: Cov<X>
+        ) -> Vec<X> { e::sharp(a) }
+        fn use_it(a: Cov<P>) -> Vec<P> {
+            lib::raise(a, using = metrics::G, evidence = package::proof,)
+        }";
+    let functions = package_functions(source).unwrap();
+    let [
+        StaticBinder::Canonical { domain, .. },
+        StaticBinder::MetricOn { object, .. },
+        StaticBinder::Nondegenerate {
+            metric,
+            cotangent,
+            tangent,
+            ..
+        },
+    ] = functions[0].declaration.finite_binders.as_slice()
+    else {
+        panic!("expected object and metric binders")
+    };
+    assert_eq!(domain.path, ["geom", "Space"]);
+    assert_eq!(object, "X");
+    assert_eq!(metric, "g");
+    assert_eq!(cotangent.path, ["Cov"]);
+    assert_eq!(tangent.path, ["Vec"]);
+    let ExprKind::FiniteCall {
+        callee,
+        indices: StaticIndices::Metric(selection),
+        args,
+    } = &functions[1].declaration.body.result.kind
+    else {
+        panic!("expected a named static selection")
+    };
+    assert_eq!(args.len(), 1);
+    for (p, text) in [
+        (callee, "lib::raise"),
+        (&selection.using, "metrics::G"),
+        (&selection.evidence, "package::proof"),
+    ] {
+        assert_eq!(&source[p.span.start..p.span.end], text);
+    }
+    for f in functions {
+        let encoded = serde_json::to_value(&f.declaration).unwrap();
+        assert_eq!(
+            serde_json::from_value::<Function>(encoded).unwrap(),
+            f.declaration
+        );
+    }
+    for invalid in [
+        "using = G",
+        "evidence = e, using = G",
+        "using = G(), evidence = e",
+        "using = G, evidence = e()",
+        "using = G, evidence = e, a",
+        "using = G, evidence = e, evidence = e",
+    ] {
+        let bad = source.replace("using = metrics::G, evidence = package::proof,", invalid);
+        assert!(package_functions(&bad).is_err(), "{bad}");
+    }
 }
 
 #[test]

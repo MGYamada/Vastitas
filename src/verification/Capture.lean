@@ -274,6 +274,7 @@ private def body (f : ExactProgram.Function) := Json.mkObj [
 private def flowOp : ExactFlow.Op → Json
   | .exact s => instruction (.primitive s)
   | .invoke i args => instruction (.invoke i args)
+  | .unit => Json.arr #[toJson "unit"]
   | .boolean b => Json.arr #[toJson "bool",toJson b]
   | .boolNot a => Json.arr #[toJson "not",toJson a]
   | .boolAnd a b => Json.arr #[toJson "and",toJson a,toJson b]
@@ -362,7 +363,8 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
     | "flow" => do
       let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked control-flow program")
-      pure (s.revision,s.bytes,s.code.entry,some s.value,s.code.functions.map flowFunction,none)
+      pure (s.revision,s.bytes,s.code.entry,some s.value,s.code.functions.map flowFunction,
+        some (Json.mkObj [("outputs", toJson s.code.outputs)]))
     | "finite" => do
       let some ⟨s,_⟩ := VastitasOracle.FiniteCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked finite program")

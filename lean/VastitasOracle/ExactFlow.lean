@@ -200,15 +200,15 @@ including repeated aliases. The entry lends its original parameters to the funct
 theorem edge_ownership (block arity : Nat) (kinds : Array ExactLibrary.Kind) (args : List Nat) :
     (LLVM.ExactFlow.ownedSlots block arity kinds).Nodup ∧
     (∀ i, i ∈ LLVM.ExactFlow.ownedSlots block arity kinds ↔
-      i < kinds.size ∧ (block ≠ 0 ∨ arity ≤ i) ∧ kinds[i]?.any (· != .bool) = true) ∧
+      i < kinds.size ∧ (block ≠ 0 ∨ arity ≤ i) ∧ kinds[i]?.any (·.abi == "ptr") = true) ∧
     (∀ i, (LLVM.ExactFlow.retainedSlots args kinds).count i =
-      if kinds[i]?.any (· != .bool) then args.count i else 0) := by
+      if kinds[i]?.any (·.abi == "ptr") then args.count i else 0) := by
   refine ⟨List.Pairwise.filter _ (List.pairwise_reverse.mpr
     ((List.nodup_range (n := kinds.size)).imp Ne.symm)), ?_, ?_⟩
   · intro i
     simp [LLVM.ExactFlow.ownedSlots]
   · intro i
-    by_cases h : kinds[i]?.any (· != .bool)
+    by_cases h : kinds[i]?.any (·.abi == "ptr")
     · simp [LLVM.ExactFlow.retainedSlots, h]
     · simp [h, List.count_eq_zero, LLVM.ExactFlow.retainedSlots]
 

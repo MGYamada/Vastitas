@@ -1778,6 +1778,10 @@ impl Parser {
         let mut body = Vec::new();
         while !self.peek().is("}") && !self.peek().is("value") {
             let start = self.peek().span;
+            if self.macro_invocation() {
+                let (name, _) = self.name()?;
+                return Err(unsupported_macro(&name, start.through(self.peek().span)));
+            }
             let statement = if self.consume("let") {
                 let name = self.binding_name()?.0;
                 if self.consume("=") {

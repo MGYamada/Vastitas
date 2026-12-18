@@ -414,13 +414,16 @@ theorem elaborated_primitive {program : VastitasKernel.Indexed.DispatchSource.Pr
     {entry : NamedPrimitive} (member : entry ∈ checked.authority.headers.declarations.resolved.declarations.primitives) :
     checked.authority.headers.declarations.resolved.declarations.primitive? entry.id = some entry.binding ∧
     checked.compiled.core.module.declarations.primitive? entry.id = some entry.binding := by
-  have env : checked.executable.core.module.declarations = checked.authority.headers.declarations.resolved.declarations := by
+  have env : checked.executable.core.module.declarations =
+      VastitasKernel.Indexed.FunctionSource.Compiler.withProjections
+        checked.authority.headers.declarations.resolved.declarations checked.compiler.projections := by
     rw [checked.executable.coreInput, IndexedFunctions.pass_env checked.executable.reconstructed]
     exact IndexedFunctions.prepared_env checked.prepareFrom
   have present : entry ∈ checked.compiled.core.module.declarations.primitives := by
     rw [(compiled_shape checked.compiled).1, env]
-    exact List.mem_append_left _ member
-  exact ⟨primitive_lookup (env ▸ checked.executable.core.typed.declarations.unique) member,
+    exact List.mem_append_left _ (List.mem_append_left _ member)
+  have original := (Typing.validDeclarations_iff _).mp checked.authority.headers.declarations.accepted
+  exact ⟨primitive_lookup original.unique member,
     primitive_lookup checked.compiled.core.typed.declarations.unique present⟩
 
 /-- Looking up an elaborated indexed declaration by its source owner returns
@@ -430,16 +433,18 @@ theorem elaborated_indexed {program : VastitasKernel.Indexed.DispatchSource.Prog
     {entry : VastitasKernel.Indexed.Entry} (member : entry ∈ checked.authority.headers.declarations.resolved.declarations.indexed) :
     VastitasKernel.Indexed.lookup checked.authority.headers.declarations.resolved.declarations.indexed entry.id = some entry.declaration ∧
     VastitasKernel.Indexed.lookup checked.compiled.core.module.declarations.indexed entry.id = some entry.declaration := by
-  have env : checked.executable.core.module.declarations = checked.authority.headers.declarations.resolved.declarations := by
+  have env : checked.executable.core.module.declarations =
+      VastitasKernel.Indexed.FunctionSource.Compiler.withProjections
+        checked.authority.headers.declarations.resolved.declarations checked.compiler.projections := by
     rw [checked.executable.coreInput, IndexedFunctions.pass_env checked.executable.reconstructed]
     exact IndexedFunctions.prepared_env checked.prepareFrom
   have same : checked.compiled.core.module.declarations.indexed =
       checked.authority.headers.declarations.resolved.declarations.indexed := by
     rw [(compiled_shape checked.compiled).1, env]
+    rfl
   rw [same]
   apply and_self_iff.mpr
-  have unique := checked.executable.core.typed.declarations.unique
-  rw [env] at unique
+  have unique := ((Typing.validDeclarations_iff _).mp checked.authority.headers.declarations.accepted).unique
   have indexed := (List.nodup_append.mp (List.nodup_append.mp unique).1).1
   unfold VastitasKernel.Indexed.lookup
   generalize checked.authority.headers.declarations.resolved.declarations.indexed = xs at indexed member ⊢

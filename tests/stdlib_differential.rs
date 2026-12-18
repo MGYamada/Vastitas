@@ -102,6 +102,7 @@ fn library_profile_checks_but_needs_llvm_lowering() {
     unsupported(&s);
     // The library and the application share one request.
     let wire = request(&s);
+    assert_eq!(common::reverse_results(&wire), (0, 0));
     for name in ["vastitas_geometry", "vastitas_differential", "vastitas_std"] {
         package(&wire, name);
     }
@@ -292,15 +293,20 @@ fn mutated_observations_check_but_need_llvm_lowering() {
     let main = common::checked_replace(&main, "dline(line_at(17), 1)", "dline(line_at(18), 1)");
     let main = common::checked_replace(
         &main,
-        "sharp(Cotangent, Tangent, using = Skew, evidence = SkewInvertible)",
-        "sharp(Cotangent, Tangent, using = Euclid, evidence = EuclidInvertible)",
+        "gradient(g(), p, using = Skew, evidence = SkewInvertible)",
+        "gradient(g(), p, using = Euclid, evidence = EuclidInvertible)",
     );
     let main = common::checked_replace(
         &main,
         "indexed evidence SkewInvertible",
         "indexed metric Euclid: MetricForm<Plane> = euclidean;\nindexed evidence EuclidInvertible = nondegenerate(Euclid);\nindexed evidence SkewInvertible",
     );
-    unsupported(&fixture(&main, &[]));
+    let s = fixture(&main, &[]);
+    unsupported(&s);
+    // Read the failure mask to distinguish a changed metric from a broken pullback.
+    s.write("app/main.vast", &common::failure_mask(&main, 11));
+    let expected = (1 << 0) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10);
+    assert_eq!(common::reverse_results(&request(&s)), (expected, expected));
 }
 
 #[test]
@@ -320,8 +326,24 @@ fn gradient_is_ordinary_code_over_the_metric_free_differential() {
     }
     let app = package(&wire, "stdlib_differential_demo");
     let functions = app["modules"][0]["functions"].as_array().unwrap();
-    assert!(functions.iter().any(|f| f["name"] == "gradient"));
-    // sharp is bound next to the metric it names, not in the library.
+    assert!(functions.iter().all(|f| f["name"] != "gradient"));
+    let library = &package(&wire, "vastitas_differential")["modules"][0];
+    let gradient = library["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "gradient")
+        .unwrap();
+    assert_eq!(gradient["public"], true);
+    assert_eq!(gradient["body"]["result"]["callee"], "e::sharp");
+    assert_eq!(
+        gradient["body"]["result"]["args"][0]["callee"],
+        "differential"
+    );
+    assert_eq!(gradient["finite_binders"][0]["kind"], "canonical");
+    assert_eq!(gradient["finite_binders"][1]["kind"], "metric_on");
+    assert_eq!(gradient["finite_binders"][2]["kind"], "nondegenerate");
+    // The concrete metric and inverse are bound only during specialization.
     let library_strings = |name: &str| {
         let mut out = Vec::new();
         strings(package(&wire, name), &mut out);
@@ -343,10 +365,149 @@ fn gradient_is_ordinary_code_over_the_metric_free_differential() {
     );
 }
 
-/// Why `std::differential` exports no `gradient` function: a library function
-/// can name neither the application's object nor its `sharp`.
+const GRADIENT: &str = "gradient(g(), p, using = Skew, evidence = SkewInvertible)";
+
 #[test]
-fn a_library_gradient_can_take_neither_the_object_nor_sharp() {
+fn metric_selection_uses_exact_declarations_and_input_endpoints() {
+    let main = with(
+        "indexed metric Copy: MetricForm<Plane> = gram((2, 1), (1, 1));\n\
+         indexed evidence Inverse = nondegenerate(Copy);\n\
+         indexed evidence Positive = riemannian(Skew);\n\
+         indexed affine Other(SmoothR) = Affine(2)[x, y];\n\
+         indexed primitive other_at = smooth_int_point(Smooth, Other, Pt);\n\
+         indexed metric Elsewhere: MetricForm<Other> = euclidean;\n\
+         indexed evidence ElsewhereE = nondegenerate(Elsewhere);",
+    );
+    success(&check(&fixture(&main, &[])));
+    for (call, code) in [
+        ("gradient(g(), p)", "E_TYPE"),
+        ("gradient(g(), p, using = Skew)", "E_PARSE"),
+        (
+            "gradient(g(), p, evidence = SkewInvertible, using = Skew)",
+            "E_PARSE",
+        ),
+        (
+            "gradient(g(), p, using = Skew, evidence = Positive)",
+            "E_METRIC",
+        ),
+        (
+            "gradient(g(), p, using = Skew, evidence = Inverse)",
+            "E_METRIC",
+        ),
+        (
+            "gradient(g(), p, using = Copy, evidence = SkewInvertible)",
+            "E_METRIC",
+        ),
+        (
+            "gradient(g(), p, using = Elsewhere, evidence = ElsewhereE)",
+            "E_METRIC",
+        ),
+        (
+            "gradient(g(), other_at(1, 2), using = Skew, evidence = SkewInvertible)",
+            "E_TYPE",
+        ),
+        (
+            "gradient(f(), line_at(0), using = Skew, evidence = SkewInvertible)",
+            "E_ENDPOINT",
+        ),
+    ] {
+        rejects(&common::checked_replace(&main, GRADIENT, call), code);
+    }
+}
+
+#[test]
+fn static_selection_is_rechecked_on_the_wire() {
+    let mut wire = request(&fixture(MAIN, &[]));
+    let app = wire["packages"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|p| p["name"] == "stdlib_differential_demo")
+        .unwrap();
+    let main = app["modules"][0]["functions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["name"] == "main")
+        .unwrap();
+    let grad = main["body"]["statements"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|s| s["name"] == "grad")
+        .unwrap();
+    let call = &mut grad["value"];
+    assert_eq!(call["kind"], "finite_call");
+    assert_eq!(call["indices"]["using"]["path"][0], "Skew");
+    assert_eq!(call["indices"]["evidence"]["path"][0], "SkewInvertible");
+    call["indices"]["extra"] = Value::Null;
+    common::assert_rejected(wire, "E_PROTOCOL");
+}
+
+#[test]
+fn canonical_templates_are_checked_even_without_instantiation() {
+    let source = "stdlib/src/differential/mod.vast";
+    let s = fixture(METRIC_FREE, &[]);
+    let original = read(&s.0.join(source));
+    for (from, to, code) in [
+        (
+            "e::sharp(differential(phi, x))",
+            "e::sharp(x)",
+            "E_ENDPOINT",
+        ),
+        (
+            "e::sharp(differential(phi, x))",
+            "differential(phi, x)",
+            "E_TYPE",
+        ),
+        ("MetricOn<X>", "MetricOn<Line>", "E_TYPE"),
+        (
+            "Nondegenerate<g, Cotangent, Tangent>",
+            "Nondegenerate<g, Tangent, Cotangent>",
+            "E_TYPE",
+        ),
+        ("phi: Smooth<X, Line>", "phi: Smooth<X, X>", "E_ENDPOINT"),
+    ] {
+        s.write(source, &common::checked_replace(&original, from, to));
+        expect_code(&check(&s), code);
+    }
+}
+
+#[test]
+fn the_function_name_does_not_select_the_projection() {
+    let s = fixture(&MAIN.replace("gradient", "raise_at"), &[]);
+    let source = "stdlib/src/differential/mod.vast";
+    let renamed = common::checked_replace(&read(&s.0.join(source)), "fn gradient<", "fn raise_at<");
+    s.write(
+        source,
+        &common::checked_replace(
+            &renamed,
+            "e::sharp(differential(phi, x))",
+            "let df: Cotangent<X> = differential(phi, x); e::sharp(df)",
+        ),
+    );
+    success(&check(&s));
+    assert_eq!(common::reverse_results(&request(&s)), (0, 0));
+
+    let main = with(
+        "use std::geometry::smooth::affine::CInfAffine;\n\
+         fn keep<X: Canonical<CInfAffine>>(v: Cotangent<X>) -> Cotangent<X> { v }\n\
+         fn raise<X: Canonical<CInfAffine>, m: MetricOn<X>, inv: Nondegenerate<m, Cotangent, Tangent>>(v: Cotangent<X>) -> Tangent<X> { inv::sharp(v) }",
+    );
+    let main = common::checked_replace(
+        &main,
+        GRADIENT,
+        "raise(keep(dg), using = Skew, evidence = SkewInvertible)",
+    );
+    let s = fixture(&main, &[]);
+    success(&check(&s));
+    assert_eq!(common::reverse_results(&request(&s)), (0, 0));
+}
+
+/// A runtime object cannot fill a canonical slot. A static function
+/// and an indexed primitive remain direct-call only.
+#[test]
+fn static_selection_does_not_widen_fn_or_runtime_object_types() {
     // The smooth families take declared objects only, never an object parameter.
     let object =
         "X: Object<std::geometry::smooth::affine::CInfAffine, std::geometry::smooth::CInfReal>";
@@ -376,7 +537,7 @@ fn a_library_gradient_can_take_neither_the_object_nor_sharp() {
         (
             "fn probe() -> Int { let s = gradient; 0 }",
             "E_TYPE",
-            "Fn values require scalars, finite Hom or Fn in the signature",
+            "a finite function requires a direct call",
         ),
         (
             "fn probe() -> Int { let s = fn(c: Cotangent<Plane>) -> Tangent<Plane> { sharp_skew(c) }; 0 }",
@@ -385,11 +546,14 @@ fn a_library_gradient_can_take_neither_the_object_nor_sharp() {
         ),
         (
             "fn apply_sharp(s: Fn<Cotangent<Plane>, Tangent<Plane>>, c: Cotangent<Plane>) -> Tangent<Plane> { s(c) }",
-            "E_PROTOCOL",
+            "E_TYPE",
             "Fn signatures support scalars, finite Hom and recursive Fn types",
         ),
     ] {
-        let stderr = rejects(&with(body), code);
+        let explicit = format!(
+            "indexed primitive sharp_skew = sharp(Cotangent, Tangent, using = Skew, evidence = SkewInvertible);\n{body}"
+        );
+        let stderr = rejects(&with(&explicit), code);
         assert!(stderr.contains(message), "{stderr}");
     }
 }

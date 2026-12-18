@@ -135,7 +135,7 @@ def Code.bodyText (c : Code) : String :=
 def Code.print (c : Code) : List UInt8 :=
   c.header.print ++ c.bodyText.toUTF8.data.toList
 
-private def byteLimit := 16777216
+def byteLimit := 16777216
 
 /-- Check the payload budget of the coefficient tables before escaping any
 words and the full byte budget before building the parser input. -/

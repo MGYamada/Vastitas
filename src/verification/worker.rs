@@ -8,7 +8,7 @@ use crate::process;
 use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, FdFlag, FlockArg, OFlag, fcntl};
 use nix::libc;
-use nix::sys::signal::{Signal, killpg};
+use nix::sys::signal::Signal;
 use nix::unistd::{Pid, setsid};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -280,7 +280,7 @@ fn supervise(
         if started.elapsed() >= timeout {
             // The unreaped child reserves its group ID, so the signal reaches
             // only the worker's group.
-            let _ = killpg(pid, Signal::SIGKILL);
+            process::signal_group(pid, Signal::SIGKILL);
             return match wait4(pid, false) {
                 Ok(Some((status, usage))) => Ok((status, usage, true)),
                 Ok(None) => Err(Error::Rejected(
@@ -296,7 +296,7 @@ fn supervise(
 /// Kill the worker's group while its unreaped child still reserves the group
 /// ID, then reap the child.
 fn kill_and_reap(pid: Pid) {
-    let _ = killpg(pid, Signal::SIGKILL);
+    process::signal_group(pid, Signal::SIGKILL);
     let _ = wait4(pid, false);
 }
 
@@ -496,22 +496,18 @@ pub(super) fn capture(
     let pid = Pid::from_raw(child.id() as i32);
     let mut stdout = Sink::new(child.stdout.take(), limit);
     let mut stderr = Sink::new(child.stderr.take(), limit);
-    let mut reaped = None;
+    let mut exited = false;
     let result = (|| {
         stdout.nonblocking()?;
         stderr.nonblocking()?;
         loop {
             let progress = stdout.drain()? | stderr.drain()?;
-            if reaped.is_none() {
-                reaped = child
-                    .try_wait()
+            if !exited {
+                exited = process::leader_exited(pid)
                     .map_err(io_error(format!("cannot wait for {label}")))?;
             }
-            if let Some(status) = reaped
-                && stdout.pipe.is_none()
-                && stderr.pipe.is_none()
-            {
-                return Ok(status);
+            if exited && stdout.pipe.is_none() && stderr.pipe.is_none() {
+                return Ok(());
             }
             check_interrupt()?;
             if started.elapsed() >= timeout {
@@ -526,20 +522,20 @@ pub(super) fn capture(
         }
     })();
     match result {
-        Ok(status) => Ok(Captured {
-            exit_code: status_code(status),
+        Ok(()) => Ok(Captured {
+            exit_code: status_code(
+                child
+                    .wait()
+                    .map_err(io_error(format!("cannot reap {label}")))?,
+            ),
             stdout: stdout.bytes,
             stdout_truncated: stdout.truncated,
             stderr: stderr.bytes,
             stderr_truncated: stderr.truncated,
         }),
         Err(error) => {
-            // After the child is reaped its group ID may be reused, so only an
-            // unreaped child's group is signaled.
-            if reaped.is_none() {
-                let _ = killpg(pid, Signal::SIGKILL);
-                let _ = child.wait();
-            }
+            process::signal_group(pid, Signal::SIGKILL);
+            let _ = child.wait();
             Err(error)
         }
     }

@@ -2,7 +2,7 @@
 //! generates for reverse sites.
 
 /// The definitions of an emitted Lean module in order, as `(name, text)`
-/// pairs: each `def` runs to the next one, and the last to the end.
+/// pairs. A package structure following a literal begins a new declaration.
 pub fn lean_definitions(source: &str) -> Vec<(&str, &str)> {
     let starts: Vec<usize> = source
         .match_indices("\ndef ")
@@ -13,6 +13,12 @@ pub fn lean_definitions(source: &str) -> Vec<(&str, &str)> {
         .enumerate()
         .map(|(index, &start)| {
             let text = &source[start..starts.get(index + 1).copied().unwrap_or(source.len())];
+            let text = text
+                .split_once(
+                    "
+structure ",
+                )
+                .map_or(text, |(body, _)| body);
             let name = text["def ".len()..].split([' ', '\n']).next().unwrap();
             (name, text)
         })
@@ -56,4 +62,47 @@ pub fn generated_reverse_functions(source: &str, functions: usize) -> Vec<(&str,
         "generated functions must precede the source functions:\n{source}"
     );
     definitions[..generated].to_vec()
+}
+
+/// The program with the failure code `k` of every `verdict` call replaced by
+/// `2^(k - 1)`. The failures `m` that it shows then name exactly the failed
+/// observations, as the bits of `m`, so two sets of failures never show the
+/// same number. The codes must be exactly `1..=count`, each used once.
+pub fn failure_mask(main: &str, count: u32) -> String {
+    let mut masked = String::new();
+    let mut codes = Vec::new();
+    let mut rest = main;
+    while let Some(at) = rest.find("verdict(") {
+        let open = at + "verdict".len();
+        masked.push_str(&rest[..open]);
+        if rest[..at].ends_with("fn ") {
+            // The helper's definition, not a call.
+            rest = &rest[open..];
+            continue;
+        }
+        // The code is the last argument, before the call's closing parenthesis.
+        let (mut depth, mut comma, mut close) = (0, None, None);
+        for (i, c) in rest[open..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' if depth == 1 => {
+                    close = Some(open + i);
+                    break;
+                }
+                ')' => depth -= 1,
+                ',' if depth == 1 => comma = Some(open + i),
+                _ => {}
+            }
+        }
+        let (comma, close) = (comma.unwrap(), close.unwrap());
+        let code: u32 = rest[comma + 1..close].trim().parse().unwrap();
+        codes.push(code);
+        masked.push_str(&rest[open..=comma]);
+        masked.push_str(&format!(" {}", 1u64 << (code - 1)));
+        rest = &rest[close..];
+    }
+    masked.push_str(rest);
+    codes.sort_unstable();
+    assert_eq!(codes, (1..=count).collect::<Vec<_>>());
+    super::checked_replace(&masked, "if failures == 0 { 0 } else { 1 }", "failures")
 }

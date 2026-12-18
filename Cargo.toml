@@ -6,6 +6,10 @@ rust-version = "1.99.1"
 description = "The Vastitas compiler"
 license = "Apache-2.0"
 repository = "https://github.com/MGYamada/Vastitas"
+homepage = "https://github.com/MGYamada/Vastitas"
+documentation = "https://github.com/MGYamada/Vastitas/blob/main/docs/README.md"
+keywords = ["compiler", "llvm", "lean", "mathematics"]
+categories = ["compilers", "mathematics"]
 readme = "README.md"
 publish = false
 

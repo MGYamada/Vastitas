@@ -19,7 +19,7 @@ python3 scripts/check_docs.py
 # Configure the LLVM SDK as in the installation guide.
 lake build
 lake build cli.Tests
-export VASTITAS_TEST_CLI="$PWD/target/debug/vastitas"
+export VASTITAS_TEST_CLI="$PWD/target/lake/release/vastitas"
 export CARGO_TARGET_DIR="$PWD/target/host-tests"
 python3 scripts/check_boundaries.py
 bash scripts/check_kernel_regressions.sh
@@ -27,8 +27,11 @@ bash scripts/check_indexed_native.sh
 bash scripts/check_storage_native.sh
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --all-targets --features llvm-native -- -D warnings
 python3 scripts/build_stdlib_package.py
 cargo test --locked --all-targets
+python3 scripts/check_decimal_scaling.py
+python3 scripts/check_book_builds.py
 python3 scripts/check_resource_cleanup.py
 python3 scripts/check_spec.py
 python3 scripts/check_release_admission.py --require-complete
@@ -42,6 +45,8 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | --- | --- |
 | `check_docs.py` | `AGENTS.md` and `CLAUDE.md` are identical and within their size limits |
 | `check_boundaries.py` | The dependency boundaries: the kernel and the oracle do not depend on Mathlib. The bridge depends on the pinned Mathlib and, one way, on the kernel and the oracle, as the [amendment of ADR 0001](../adr/0001-mathematics-first-stdlib.md#implementation-correspondence-in-the-bridge-amendment-2026-11-12) admits. The packages share one Lean toolchain and keep their lockfiles. No `std` manifest depends on `nature`, as [ADR 0002](../adr/0002-nature-dimension.md) requires |
+| `check_decimal_scaling.py` | Run the public checker on five files with two literals each, from 50,000 to 1,000,000 digits per literal, under a shared 30-second deadline. This measures elapsed time on the test host. It proves no complexity bound |
+| `check_book_builds.py` | Check every current `target/lake/release/vastitas build` example in the book and README against the documented diagnostic or the executable’s streams and exit status. Pass `--openblas-prefix "$PWD/target/openblas-0.3.34"` to include the OpenBLAS examples |
 | `check_kernel_regressions.sh` | The regression modules that the script lists. Among others they cover the type audit, dispatch, function values, namespaces, edit authority, the indexed, affine, smooth, frame and physical-dimension checkers, the wire, storage, the numerical statements, exact algebra and promotion |
 | `check_indexed_native.sh` | The code that the kernel generates from indexed Core: it compiles each generated module, runs it, and checks that it writes nothing and exits with the result of the fixture modulo 256. A result outside 0 to 255 is also checked whole, through a variant that shows it |
 | `check_storage_native.sh` | The native storage adapter and the cleanup after a failure, without BLAS |
@@ -54,7 +59,8 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `unittest discover -s scripts` | The tests of the checkers and of the [reference models](../appendix/reference-models.md), among them `test_fixture_is_current` of `test_frame_reference.py`, which compares `tests/fixtures/frames.json` with the frame model |
 | `lake build cli.Tests` | The Lean CLI accepts the intended combinations and constructs the correct requests for the host |
 | `package_source.py` | Creates an archive from named build inputs and Git-listed sources. CI unpacks it into a fresh directory with a space in its name and builds the CLI, kernel and integration tests |
-| `check_cli_migration.py` | Compares the previous and current commands against the same kernel on both input forms. The CI artifacts record elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
+| `measure_cli_profiles.py` | On the Linux and macOS Lake source jobs, compare `dev` and `release` hosts built with LLVM from one source archive. Both must report the same parse error on inputs of 250 kB, 1 MB and 4 MB. `cli-profiles.json` records three elapsed times per profile after a warmup. CI then changes the help text in the temporary copy, rebuilds with `CARGO_TARGET_DIR` set, and checks the rebuilt compiler before and after `cargo test` |
+| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It checks the Lake version against `Cargo.toml`. Keep the comparison for future upgrades. Only v0.1.0 to v0.1.1 allows the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
 
 `build_stdlib_package.py` generates the standard-library package under the
 ignored directory `stdlib/target/package/`. With `--check` it compares that
@@ -70,7 +76,7 @@ table.
 After the build of the compiler, CI also runs two checks against it:
 
 ```sh
-target/debug/vastitas audit-lean tests/fixtures/lean_audit/id_prop.ndjson
+target/lake/release/vastitas audit-lean tests/fixtures/lean_audit/id_prop.ndjson
 python3 -m unittest discover -s scripts -p 'test_diagnostic_reference.py' -v
 ```
 
@@ -487,6 +493,19 @@ system temporary directory. The per-worker deadline begins after the slot become
 The boxed proof regression creates its first certificate once. Each verifier rebuilds its authority
 and checks the entire export. The regression removes intermediate exports after their last consumer.
 
+For S3 and the closure Monad, the Linux `finite` suite records each replay
+in the test log with `--nocapture`. A run must leave room for a 20% slowdown.
+That gives `nanoda` 100 seconds against its 120-second deadline and
+`leanchecker` 200 seconds against its 240-second deadline. The test reports
+the program, worker, elapsed time and margin ([#1073](https://github.com/MGYamada/Vastitas/issues/1073)).
+
+The `assembly` suite grows flat programs through 256 functions and a
+single function through 256 additions. Run the larger reference test with
+`cargo test --locked --test verification_modes flat_programs_prove_beyond_the_original_module_capacity -- --ignored --exact --nocapture`.
+It measures 520 and 780 functions. Every worker, including both whole-export
+replays, must stay within 120 seconds and 6 GiB on the reference host.
+These are measured cases. The source size alone cannot predict proof cost.
+
 - `ci.yml` and the documentation workflow run on pull requests, on pushes to
   `main` and on manual dispatch. A push to the branch of a pull request is
   checked once, through its `pull_request` run. The bridge workflow runs on
@@ -517,8 +536,17 @@ and checks the entire export. The regression removes intermediate exports after 
 - The observations of OpenBLAS packing and workspace, and the smoke runs of
   the GEMM, tensor-packing and contraction-tree experiments, have workflows of
   their own. They run on pushes to `main` that touch their inputs and on
-  manual dispatch, not on pull requests, so pull-request CI does not rebuild
-  OpenBLAS for them.
+  manual dispatch. Pull requests skip these four heavy jobs. Before merging
+  compiler build or code generation changes, a maintainer can select the reviewed
+  branch in **Actions → Run workflow** for `public-gemm-experiment.yml`,
+  `tensor-packing-experiment.yml`, `contraction-tree-experiment.yml` and
+  `openblas-workspace.yml`. A fork-only branch needs a maintainer to make
+  the reviewed revision available in the repository first.
+  Each workflow runs `lake build` with the pinned SDK and passes
+  `target/lake/release/vastitas` to the experiment. Independent `llvm-build`
+  replay checks the exact bytes captured at the public link step. The OpenBLAS
+  observation records native arena and backend costs separately from the
+  historical Lean allocator observations.
 
 The oracle manifest contains only the local kernel, and Mathlib and its
 transitive packages are forbidden in the kernel and in the oracle. This build boundary

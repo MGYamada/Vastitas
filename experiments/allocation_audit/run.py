@@ -306,7 +306,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--prefix', required=True, type=Path)
     p.add_argument('--output', required=True, type=Path)
-    p.add_argument('--frontend', type=Path, default=ROOT / 'target/debug/vastitas')
+    p.add_argument('--frontend', type=Path, default=ROOT / 'target/lake/release/vastitas')
     p.add_argument('--kernel', type=Path, default=ROOT / 'lean-kernel/.lake/build/bin/vastitas-kernel')
     p.add_argument('--cc', default='cc')
     p.add_argument('--full', action='store_true')

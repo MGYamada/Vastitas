@@ -1,5 +1,6 @@
 import VastitasPublicTest.SingletonFixtures
 import VastitasKernel.ResourceProtocol
+import VastitasKernel.LLVM.Emission
 import VastitasKernel.ResourceCodegen
 import VastitasKernel.RegressionRequest
 
@@ -93,7 +94,19 @@ private def inOrder (text : String) (parts : List String) : Bool :=
       let actual := code (check json requireMain)
       unless actual == expected do
         throw (IO.userError s!"observation regression: {name}: expected {expected}, got {actual}")
-  -- Entry checking accepts observations. LLVM generation still refuses them.
+  -- The LLVM reader must bind the stream, type and borrowed register.
+  let header : LLVM.TargetHeader :=
+    { triple := ⟨"aarch64-apple-darwin".toUTF8.data.toList, by decide⟩
+      dataLayout := ⟨"e-m:o-i64:64-n32:64-S128".toUTF8.data.toList, by decide⟩ }
+  let .ok (.exactFlow artifact ir _) := LLVM.Emission.check (RegressionRequest.physical "observed") header true
+    | throw (IO.userError "observation regression: missing LLVM flow")
+  unless artifact.model.outputs.toList.map Prod.snd == [some "20 + 22", some "7", some "a < 50",
+      some "()", some "pair(a, -3)"] do
+    throw (IO.userError "observation regression: wrong LLVM output order")
+  for changed in [ir.replace "ptr @show1" "ptr null", ir.replace "i32 0, ptr %b1v0" "i32 1, ptr %b1v0",
+      ir.replace "ptr %b1v0, i32 0" "ptr %b1v1, i32 0"] do
+    if changed == ir || (LLVM.ExactFlow.parse changed.toUTF8.data.toList).isSome then
+      throw (IO.userError "observation regression: LLVM output mutation was not rejected")
   let .ok accepted := check (RegressionRequest.physical "observed") false
     | throw (IO.userError "observation regression: the observed program is rejected")
   unless accepted.checked.observations.map (·.statement) == [0, 1, 2, 3, 4] do

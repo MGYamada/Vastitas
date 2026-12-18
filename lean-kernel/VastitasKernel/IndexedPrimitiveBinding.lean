@@ -97,6 +97,14 @@ inductive SpectralInvariant where
   | charCoefficient (spectrum : SpectrumRef) (index : Nat)
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
+/-- A reference to a declared morphism in checked evidence. The declaration
+audit resolves the canonical owner and compares its full application and map.
+A display name, or a different morphism with the same endpoints, will not do. -/
+structure RelativeRef where
+  id : DeclId
+  value : Application × AlgebraRuntime.Map
+  deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
+
 /-- Explicit bindings to the closed registry. Family/base IDs are part of the
 binding contract; displayed names and arbitrary certificates are not inputs. -/
 inductive PrimitiveBinding where
@@ -121,10 +129,10 @@ inductive PrimitiveBinding where
   /-- The universal map `T → left ×_B right` of a fiber product declared without `via`. -/
   | relativePair (family fiber : DeclId)
   /-- Evidence (never callable): two declared morphisms that are mutually inverse. -/
-  | relativeIso (forward backward : Application × AlgebraRuntime.Map)
+  | relativeIso (forward backward : RelativeRef)
   /-- Evidence (never callable): `first`, `second` exhibit `T` as the fiber product,
   with `inverse : fiber → T` inverse to `pair(first, second)`. -/
-  | relativeCartesian (first second inverse : Application × AlgebraRuntime.Map) (fiber : DeclId)
+  | relativeCartesian (first second inverse : RelativeRef) (fiber : DeclId)
   /-- A declared smooth map `X → Y` with its exact polynomial images (Stage 3). -/
   | smoothConstant (application : Application) (map : AlgebraRuntime.Map)
   /-- `compose(after, before)`: a program node, never the expanded composite. -/
@@ -255,17 +263,22 @@ def isRelativeFamily (env : Environment) (family : DeclId) : Bool :=
 ring with `X`'s basis, its images are normal forms, it sends `Y`'s relations into
 `X`'s ideal (exact quotient identities), and it commutes with both structure maps
 to `S`. -/
-def relativeConstantValid (env : Environment) (application : Application) (map : AlgebraRuntime.Map) : Bool :=
+def relativeConstantValidWith (env : Environment)
+    (images : DeclId → DeclId → Option (List AlgebraRuntime.Poly))
+    (application : Application) (map : AlgebraRuntime.Map) : Bool :=
   isRelativeFamily env application.family && validApplication env application &&
   match application.indices with
   | [.object (.global x), .object (.global y), .object (.global s)] =>
-    match affineData? env x, affineData? env y, structureImages? env x s, structureImages? env y s with
+    match affineData? env x, affineData? env y, images x s, images y s with
     | some dx, some dy, some sx, some sy =>
       map.arity == dx.arity && map.basis == dx.basis && map.images.length == dy.arity &&
       map.images.all (AlgebraRuntime.Poly.canonical dx.arity) &&
       (AlgebraBasis.run (AlgebraDeclarations.checkMorphism dx dy sx sy map.images)).isOk
     | _, _, _, _ => false
   | _ => false
+
+def relativeConstantValid (env : Environment) (application : Application) (map : AlgebraRuntime.Map) : Bool :=
+  relativeConstantValidWith env (structureImages? env) application map
 
 /-- A fiber product declared without a base isomorphism: its factors and base. -/
 def plainFiber? (env : Environment) (id : DeclId) : Option (DeclId × DeclId × DeclId) := do
@@ -301,9 +314,9 @@ def composesTo (after before target : AlgebraRuntime.Map) : Bool :=
 
 /-- Two declared morphisms `A → B` and `B → A` over one base that compose to
 the identity both ways, with the exact error otherwise. -/
-def relativeIsoCheck (env : Environment) (forward backward : Application × AlgebraRuntime.Map) :
-    Except AlgebraBasis.Error Unit := do
-  guardE (relativeConstantValid env forward.1 forward.2 && relativeConstantValid env backward.1 backward.2 &&
+def relativeIsoCheckWith (env : Environment) (forward backward : Application × AlgebraRuntime.Map)
+    (forwardValid backwardValid : Bool) : Except AlgebraBasis.Error Unit := do
+  guardE (forwardValid && backwardValid &&
       forward.1.family == backward.1.family)
     (.base "an isomorphism names two valid declared morphisms of one family")
   match objectsOf forward.1, objectsOf backward.1, affineData? env (objectsOf forward.1 |>.map (·.1) |>.getD default),
@@ -316,16 +329,20 @@ def relativeIsoCheck (env : Environment) (forward backward : Application × Alge
       (.relation "the declared morphisms are not mutually inverse over one base")
   | _, _, _, _ => throw (.base "an isomorphism names two morphisms between presented objects")
 
+def relativeIsoCheck (env : Environment) (forward backward : Application × AlgebraRuntime.Map) :
+    Except AlgebraBasis.Error Unit :=
+  relativeIsoCheckWith env forward backward (relativeConstantValid env forward.1 forward.2)
+    (relativeConstantValid env backward.1 backward.2)
+
 def relativeIsoValid (env : Environment) (forward backward : Application × AlgebraRuntime.Map) : Bool :=
   (relativeIsoCheck env forward backward).isOk
 
 /-- A Cartesian square: `first : T → L` and `second : T → R` over the fiber's
 base, and `inverse : P → T`, inverse to `pair(first, second) : T → P`, with the
 exact error otherwise. -/
-def relativeCartesianCheck (env : Environment) (first second inverse : Application × AlgebraRuntime.Map)
-    (fiber : DeclId) : Except AlgebraBasis.Error Unit := do
-  guardE (relativeConstantValid env first.1 first.2 && relativeConstantValid env second.1 second.2 &&
-      relativeConstantValid env inverse.1 inverse.2 &&
+def relativeCartesianCheckWith (env : Environment) (first second inverse : Application × AlgebraRuntime.Map)
+    (fiber : DeclId) (firstValid secondValid inverseValid : Bool) : Except AlgebraBasis.Error Unit := do
+  guardE (firstValid && secondValid && inverseValid &&
       first.1.family == second.1.family && first.1.family == inverse.1.family)
     (.base "a Cartesian square names three valid declared morphisms of one family")
   match plainFiber? env fiber, objectsOf first.1, objectsOf second.1, objectsOf inverse.1 with
@@ -342,6 +359,11 @@ def relativeCartesianCheck (env : Environment) (first second inverse : Applicati
     | _, _ => throw (.base "a Cartesian square relates presented objects")
   | none, _, _, _ => throw (.base "a Cartesian square needs a fiber product without a base isomorphism")
   | _, _, _, _ => throw (.base "the square's arrows are not morphisms over a base")
+
+def relativeCartesianCheck (env : Environment) (first second inverse : Application × AlgebraRuntime.Map)
+    (fiber : DeclId) : Except AlgebraBasis.Error Unit :=
+  relativeCartesianCheckWith env first second inverse fiber (relativeConstantValid env first.1 first.2)
+    (relativeConstantValid env second.1 second.2) (relativeConstantValid env inverse.1 inverse.2)
 
 def relativeCartesianValid (env : Environment) (first second inverse : Application × AlgebraRuntime.Map)
     (fiber : DeclId) : Bool :=

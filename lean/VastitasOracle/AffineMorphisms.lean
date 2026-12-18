@@ -77,7 +77,7 @@ theorem checkTriangle_ok {dx : AffineData} {sx sy images : List Poly} {s s' : Na
 
 theorem relativeConstant_sound {env : Environment} {application : Application} {map : Map}
     (h : relativeConstantValid env application map = true) : MorphismValid env application map := by
-  unfold relativeConstantValid at h
+  unfold relativeConstantValid relativeConstantValidWith at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨relative, valid⟩, h⟩ := h
   refine ⟨by simpa [isRelativeFamily] using relative, (Audit.validApplication_iff _ _).mp valid, ?_⟩

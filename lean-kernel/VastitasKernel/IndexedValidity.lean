@@ -237,17 +237,38 @@ def Declaration.isEvidence : Declaration → Bool
   | .metricEvidence .. => true
   | _ => false
 
-/-- `entries.all (validEntry env ranks)`, where an evidence declaration equal
-to one in `accepted` is accepted without its check. `accepted` holds the
-evidence declarations that passed. -/
+/-- The only entry check that needs a composite to a base. -/
+def auditEntry (env : Environment) (ranks : List (DeclId × Nat)) (entry : Entry)
+    (cache : StructureImages.Cache env) : Bool × StructureImages.Cache env :=
+  match entry.declaration with
+  | .glued implementation first second forward backward =>
+    Gluing.auditGlued cache implementation first second forward backward
+  | _ => (validEntry env ranks entry, cache)
+
+theorem auditEntry_eq (env : Environment) (ranks : List (DeclId × Nat)) (entry : Entry)
+    (cache : StructureImages.Cache env) :
+    (auditEntry env ranks entry cache).1 = validEntry env ranks entry := by
+  unfold auditEntry
+  split
+  · rename_i h
+    rw [Gluing.auditGlued_eq, validEntry, h]
+  · rfl
+
+/-- `entries.all (validEntry env ranks)`. The declarations in `accepted`
+have passed their metric evidence check. The structure maps computed for
+glued objects pass on to the primitive checks in the same environment. -/
 def validEntriesOnce (env : Environment) (ranks : List (DeclId × Nat)) :
-    List Declaration → List Entry → Bool
-  | _, [] => true
-  | accepted, entry :: rest =>
+    List Declaration → List Entry → StructureImages.Cache env → Bool × StructureImages.Cache env
+  | _, [], cache => (true, cache)
+  | accepted, entry :: rest, cache =>
     if entry.declaration.isEvidence then
-      if accepted.contains entry.declaration then validEntriesOnce env ranks accepted rest
-      else validEntry env ranks entry && validEntriesOnce env ranks (entry.declaration :: accepted) rest
-    else validEntry env ranks entry && validEntriesOnce env ranks accepted rest
+      if accepted.contains entry.declaration then validEntriesOnce env ranks accepted rest cache
+      else if validEntry env ranks entry then
+        validEntriesOnce env ranks (entry.declaration :: accepted) rest cache
+      else (false, cache)
+    else
+      let result := auditEntry env ranks entry cache
+      if result.1 then validEntriesOnce env ranks accepted rest result.2 else (false, result.2)
 
 /-- The check of an evidence entry reads its declaration, not its id. -/
 theorem validEntry_evidence (env : Environment) (ranks : List (DeclId × Nat)) {entry other : Entry}
@@ -257,41 +278,54 @@ theorem validEntry_evidence (env : Environment) (ranks : List (DeclId × Nat)) {
   simp [validEntry, h, same]
 
 theorem validEntriesOnce_eq_all (env : Environment) (ranks : List (DeclId × Nat)) :
-    ∀ (entries : List Entry) (accepted : List Declaration),
+    ∀ (entries : List Entry) (accepted : List Declaration) (cache : StructureImages.Cache env),
       (∀ entry : Entry, entry.declaration ∈ accepted → validEntry env ranks entry = true) →
-      validEntriesOnce env ranks accepted entries = entries.all (validEntry env ranks)
-  | [], _, _ => rfl
-  | entry :: rest, accepted, invariant => by
+      (validEntriesOnce env ranks accepted entries cache).1 = entries.all (validEntry env ranks)
+  | [], _, _, _ => rfl
+  | entry :: rest, accepted, cache, invariant => by
     simp only [validEntriesOnce, List.all_cons]
     by_cases evidence : entry.declaration.isEvidence = true
     · simp only [evidence, ite_true]
       by_cases seen : accepted.contains entry.declaration = true
       · simp only [seen, ite_true]
         rw [invariant entry (List.contains_iff_mem.mp seen), Bool.true_and]
-        exact validEntriesOnce_eq_all env ranks rest accepted invariant
+        exact validEntriesOnce_eq_all env ranks rest accepted cache invariant
       · simp only [seen]
         cases valid : validEntry env ranks entry with
         | false => simp
         | true =>
-          simp only [Bool.true_and]
-          refine validEntriesOnce_eq_all env ranks rest _ fun other member => ?_
+          simp only [ite_true, Bool.true_and]
+          refine validEntriesOnce_eq_all env ranks rest _ cache fun other member => ?_
           cases List.mem_cons.mp member with
           | inl same => rw [validEntry_evidence env ranks evidence same, valid]
           | inr member => exact invariant other member
-    · simp only [evidence]
-      rw [validEntriesOnce_eq_all env ranks rest accepted invariant]
-      simp
+    · simp only [evidence, auditEntry_eq]
+      cases validEntry env ranks entry with
+      | false => simp
+      | true =>
+        simp only [ite_true, Bool.true_and]
+        exact validEntriesOnce_eq_all env ranks rest accepted _ invariant
+
+def auditEnvironment (env : Environment) : Bool × StructureImages.Cache env :=
+  if decide (env.length ≤ 4096) && Namespace.distinctIds (env.map Entry.id) then
+    validEntriesOnce env (classRanks env) [] env {}
+  else (false, {})
+
+theorem auditEnvironment_eq (env : Environment) : (auditEnvironment env).1 = validEnvironment env := by
+  unfold auditEnvironment validEnvironment
+  split
+  · rename_i ok
+    rw [ok, Bool.true_and, validEntriesOnce_eq_all env (classRanks env) env [] _ (fun _ h => nomatch h)]
+  · rename_i bad
+    simp [bad]
 
 /-- `validEnvironment`, with one check for each distinct evidence declaration. -/
 def validEnvironmentOnce (env : Environment) : Bool :=
-  decide (env.length ≤ 4096) && Namespace.distinctIds (env.map Entry.id) &&
-    validEntriesOnce env (classRanks env) [] env
+  (auditEnvironment env).1
 
 /-- The compiled audit is `validEnvironment`. -/
-@[csimp] theorem validEnvironment_eq_once : @validEnvironment = @validEnvironmentOnce := by
-  funext env
-  simp only [validEnvironment, validEnvironmentOnce]
-  rw [validEntriesOnce_eq_all env (classRanks env) env [] (fun _ member => nomatch member)]
+@[csimp] theorem validEnvironment_eq_once : @validEnvironment = @validEnvironmentOnce :=
+  funext fun env => (auditEnvironment_eq env).symm
 
 /-- Backend checks, tied to the exact input. No public wire reader accepts a
 frontend-authored CheckedEnvironment or CheckedApplication. -/

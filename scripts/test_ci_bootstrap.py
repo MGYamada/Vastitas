@@ -89,7 +89,8 @@ class BootstrapTests(unittest.TestCase):
                     else:
                         self.assertEqual(launched.returncode, 0, launched.stderr)
                         self.assertEqual(json.loads(launched.stdout),
-                                         ["--prefix", str(work / "vastitas-openblas"),
+                                         ["--frontend", "target/lake/release/vastitas",
+                                          "--prefix", str(work / "vastitas-openblas"),
                                           "--output", str(work / results), *sampling])
 
     def test_rust_installer_uses_the_channel_in_the_checked_out_manifest(self):

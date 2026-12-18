@@ -12,6 +12,7 @@ open MidIR ExactLibrary
 inductive Op where
   | exact (step : Step)
   | invoke (callee : Nat) (args : List Nat)
+  | unit
   | boolean (b : Bool)
   | boolNot (a : Nat)
   | boolAnd (a b : Nat)
@@ -51,9 +52,13 @@ structure Code where
   header : TargetHeader
   functions : Array Func
   entry : Nat
+  /-- The first phi of each listed entry block is borrowed by its output call.
+  A string is a stderr label. No label selects stdout. -/
+  outputs : Array (Nat × Option String)
   deriving DecidableEq
 
 def Op.result (fs : Array Func) : Op → Option Kind
+  | .unit => some .unit
   | .exact (.nat _) => some .nat | .exact (.int _) => some .int
   | .exact (.apply op _) => Kind.ofTy op.result
   | .invoke idx _ => (fs[idx]?).map Func.result
@@ -61,7 +66,7 @@ def Op.result (fs : Array Func) : Op → Option Kind
 
 private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind) := do
   match o with
-  | .exact (.nat _) | .exact (.int _) | .boolean _ => return ([],[])
+  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit => return ([],[])
   | .exact (.apply op args) => return (args, ← op.operands.mapM Kind.ofTy)
   | .exact (.compare sort _ a b) =>
     let k ← Kind.ofTy (pairScalar sort)
@@ -73,12 +78,15 @@ private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind
 def Block.slotKinds (b : Block) (fs : Array Func) : Option (Array Kind) := do
   return (b.params ++ (← b.ops.mapM (·.result fs))).toArray
 
-private def validFn (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
-  unless 0 < f.blocks.size && f.blocks.size ≤ 4096 do return false
+def maxSlots := 4096
+def maxLabelBytes := 4194304
+
+private def validFn (withOutput : Bool) (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
+  unless 0 < f.blocks.size && f.blocks.size ≤ maxSlots do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut work := 0
   for (b,i) in f.blocks.toList.zipIdx do
-    unless reached[i]? == some true && b.params.length + b.ops.length ≤ 4096 do return false
+    unless reached[i]? == some true && b.params.length + b.ops.length ≤ maxSlots do return false
     let mut slots := b.params.toArray
     for op in b.ops do
       let some (args,ps) := op.inputs fs | return false
@@ -86,6 +94,9 @@ private def validFn (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
       if let .invoke target _ := op then unless target < idx do return false
       let some k := op.result fs | return false
       slots := slots.push k
+    -- Unit also represents erased function values. Keep the original fragment
+    -- for programs without output while allowing the display of ().
+    unless withOutput || !slots.contains .unit do return false
     match b.exit with
     | .ret r => unless slots[r]? == some f.result do return false
     | .branch cond yes no =>
@@ -102,12 +113,19 @@ private def validFn (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
 
 def Code.valid (c : Code) : Bool := Id.run do
   let some start := c.functions[c.entry]? | return false
-  unless c.functions.size ≤ 4096 && start.params == some [] && start.result == .int do return false
-  return c.functions.toList.zipIdx.all fun (f,i) => validFn c.functions i f
+  unless c.functions.size ≤ maxSlots && start.params == some [] && start.result == .int do return false
+  let mut prior := 0
+  let mut bytes := 0
+  for (i,label) in c.outputs do
+    let some b := start.blocks[i]? | return false
+    bytes := bytes + (label.getD "").utf8ByteSize
+    unless prior < i && !b.params.isEmpty && bytes ≤ maxLabelBytes do return false
+    prior := i
+  return c.functions.toList.zipIdx.all fun (f,i) => validFn (!c.outputs.isEmpty) c.functions i f
 
 /-- References read by a block or needed unchanged on one of its outgoing edges. -/
 private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do
-  guard (f.blocks.size ≤ 4096)
+  guard (f.blocks.size ≤ maxSlots)
   let mut result := Array.replicate f.blocks.size []
   let mut work := 0
   for i in (List.range f.blocks.size).reverse do
@@ -132,6 +150,7 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
 
 def translateOp (code : Opcode .execution) (refs : List Nat) : Option Op := do
   match code, refs with
+  | .unit, [] => return .unit
   | .natural n, [] => return .exact (.nat n)
   | .integer n, [] => return .exact (.int n)
   | .exactOp op, args => return .exact (.apply op args)
@@ -146,6 +165,14 @@ def translateOp (code : Opcode .execution) (refs : List Nat) : Option Op := do
   | .call target, args => return .invoke target.symbol args
   | _, _ => none
 
+def flowKind : MidIR.Ty → Option Kind
+  | .unit => some .unit
+  | t => Kind.ofTy t
+
+def readKind : String → Option Kind
+  | "Unit" => some .unit
+  | t => Kind.read t
+
 /-- Translate one SSA block with the dominating values required by its successors. -/
 def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     (b : MidIR.Block .execution) (i : Nat) : Option Block := do
@@ -153,7 +180,7 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     let b ← f.blocks[r.block]?
     let t ← if r.slot < b.params.size then b.params[r.slot]?
             else (b.ops[r.slot - b.params.size]?).map (·.code.result)
-    Kind.ofTy t
+    flowKind t
   let live ← extra[i]?
   let positions := Std.HashMap.ofList (live.zipIdx b.params.size)
   let localSlot (r : Ref) : Option Nat :=
@@ -161,7 +188,7 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     else positions[r]?
   let edge (e : MidIR.Edge) := do
     return Edge.mk e.dest (← (e.args ++ (← extra[e.dest]?)).mapM localSlot)
-  let params := (← b.params.toList.mapM Kind.ofTy) ++ (← live.mapM kind)
+  let params := (← b.params.toList.mapM flowKind) ++ (← live.mapM kind)
   let ops ← b.ops.toList.mapM fun op => do translateOp op.code (← op.args.mapM localSlot)
   let term : Option Exit := match b.term with
     | .ret _ r => Exit.ret <$> localSlot r
@@ -175,12 +202,37 @@ def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) : Op
   let extra ← captures f
   guard (extra[0]? == some [])
   let blocks ← f.blocks.zipIdx.mapM fun (b,i) => translateBlock f extra b i
-  return ⟨← Kind.ofTy f.result, blocks⟩
+  return ⟨← flowKind f.result, blocks⟩
 
-def translate (m : MidIR.Module .execution) (header : TargetHeader) : Option Code := do
-  guard (m.functions.size ≤ 4096 && validSymbols m)
-  let c := Code.mk header (← m.functions.mapM (translateFn m.env)) (← m.entry)
+def translate (m : MidIR.Module .execution) (header : TargetHeader)
+    (outputs : Array (Nat × Option String) := #[]) : Option Code := do
+  guard (m.functions.size ≤ maxSlots && validSymbols m)
+  let c := Code.mk header (← m.functions.mapM (translateFn m.env)) (← m.entry) outputs
   guard c.valid
   return c
+
+/-- Diagnose the same shape bounds when translation fails before a model
+can be run. The incoming slots include the computed live captures. -/
+def sizeFailure? (m : MidIR.Module .execution) (outputs : Array (Nat × Option String)) :
+    Option String := Id.run do
+  if m.functions.size > maxSlots then return some s!"at most {maxSlots} functions"
+  if outputs.foldl (fun n row => n + (row.2.getD "").utf8ByteSize) 0 > maxLabelBytes then
+    return some s!"at most {maxLabelBytes} bytes of output labels"
+  for f in m.functions do
+    if f.blocks.size > maxSlots then return some s!"at most {maxSlots} blocks per function"
+    unless validFunction m.env f && pureTerminators f do return none
+    let some extra := captures f | return some s!"at most {Limits.elaborationWork} capture work units per function"
+    let mut work := 0
+    for (b,i) in f.blocks.toList.zipIdx do
+      let count := b.params.size + (extra[i]?.getD []).length + b.ops.size
+      if count > maxSlots then return some s!"at most {maxSlots} SSA slots per block"
+      work := work + count
+      let edgeWork (e : MidIR.Edge) := e.args.length + (extra[e.dest]?.getD []).length
+      work := work + match b.term with
+        | .jump e => edgeWork e
+        | .branch _ a b => edgeWork a + edgeWork b
+        | _ => 0
+      if work > Limits.elaborationWork then return some s!"at most {Limits.elaborationWork} slot and edge work units per function"
+  return none
 
 end VastitasKernel.LLVM.ExactFlow

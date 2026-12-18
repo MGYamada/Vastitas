@@ -24,9 +24,14 @@ numbers from the C adapter tests.
 Linux x86-64, Python 3, the repository-pinned Rust and Lean toolchains, a C11
 compiler and the **same sequential LP64 OpenBLAS 0.3.34 archive** for all three arms:
 
+Use the [LLVM SDK and host dependencies](../../docs/guide/installation.md).
+The default compiler is `target/lake/release/vastitas`. Clang compiles the
+private LLVM measurement modules. Older archived measurements used Lean
+executables and describe that version only.
+
 ```sh
 python3 scripts/build_openblas.py --prefix /tmp/gemm-openblas --jobs 4 --target HASWELL
-cargo build --release --locked
+lake build
 python3 experiments/public_gemm/test_harness.py
 python3 experiments/public_gemm/run.py \
   --prefix /tmp/gemm-openblas --output /tmp/gemm-run
@@ -35,7 +40,7 @@ python3 experiments/public_gemm/run.py \
 Select a supported OpenBLAS CPU target for the host; the example requires Haswell
 instructions. Never reuse this archive on an incompatible CPU. `--cc /path/to/cc`
 selects the same host C compiler for the baseline, storage, numerical adapter,
-FFI and generated consumer. The existing kernel builds with its pinned Lean
+and runtime adapters. The existing kernel builds with its pinned Lean
 toolchain. The output directory must not exist.
 
 `--smoke --samples 6 --target-ms 0.1` runs only the two smaller sizes and is **not
@@ -105,21 +110,20 @@ covered by the repository's existing source tests.
 For each case, the runner writes a real source package and obtains its wire
 request from the Rust frontend through a **deliberately rejecting** capture
 adapter, as in the repository's source regressions. Capture is never acceptance.
-The identical request must then pass the real independent Lean
-`check` and `emit` entries. The normal `vastitas check`, `vastitas build` and
-unmodified executable are also executed as untimed validation.
+The runner runs `vastitas check`, builds through the public LLVM CLI and executes
+the unmodified program. A forwarding link driver preserves `program.ll`. The
+independent kernel must accept the captured request with `check-entry` and derive
+byte-identical LLVM through `llvm-build` for the same target and data layout.
 
-The complete emitted source is preserved as `Generated.lean`. `Main.lean` wraps
-its exact resource instructions in experiment-only loops. It preserves every
-allocation, fill, store, GEMM operand, drop and the emitted cleanup/error envelope. It omits
-only the terminal print of the constant pure result `0` from timing. The parser
-fails closed on unfamiliar instructions, branches, extra GEMMs or changed
-cleanup. This instrumentation is an experiment, not a new compiler entry/API.
+The private `instrumented.ll` retains the original entry body under a new name
+and a second copy with a loop around the computation. Both copies retain the
+allocation, operand order, status checks, drops and failure cleanup. The runner
+rejects unfamiliar instruction sequences and control flow.
 
 | Scope | Timed work | Outside its clock |
 | --- | --- | --- |
-| `lifecycle` | Generated resource execution via Lean/FFI: arena creation, allocation, full initialization, physical preflight, GEMM, constant-size observation, drop/close, arena finalization and counter aggregation; arena-C retains that machinery, while plain C uses aligned allocation/direct CBLAS/free | Process/Lean startup, one backend warmup, compilation/checking, exhaustive verification and reporting |
-| `prepared_call` | Repeated emitted `gemmScaled`, including Lean loop/FFI, physical preflight, BLAS and adapter write accounting; arena-C loops over its checked CBLAS boundary; plain C calls CBLAS directly | Allocation, initialization, verification, cleanup |
+| `lifecycle` | Generated resource execution via the LLVM runtime adapters, arena creation, allocation, full initialization, physical preflight, GEMM, constant-size observation, drop/close, arena finalization and counter aggregation; arena-C retains that machinery, while plain C uses aligned allocation/direct CBLAS/free | Process startup, one backend warmup, compilation/checking, exhaustive verification and reporting |
+| `prepared_call` | Repeated emitted `vq_storage_gemm`, including the LLVM loop and adapter, physical preflight, BLAS and adapter write accounting; arena-C loops over its checked CBLAS boundary; plain C calls CBLAS directly | Allocation, initialization, verification, cleanup |
 | `blas_kernel` | Sum of clocks immediately around the **actual CBLAS calls** made by the prepared emitted path and both C paths | All preflight, FFI/loop/accounting work, initialization and cleanup |
 
 `blas_kernel` is a projection of actual calls into the same backend, **not** a
@@ -128,13 +132,13 @@ Each kernel interval includes timer cost; the timer/loop overhead is never
 subtracted. Tiny-call kernel results can be dominated by this instrumentation.
 Do not subtract scope medians to estimate an isolated overhead.
 
-The benchmark uses private copies of the native and numerical Lake packages.
+The benchmark uses private copies of the native and numerical probes.
 `probe.c` includes the unmodified production storage source for access to arena
 contents, and wraps new/drop/delete for observation and accounting. The numerical
 copy adds CBLAS clock wrappers. Production source and APIs remain untouched.
 Generated and arena-C get the same hooks, allocator, representations, layout checks,
 backend check, write counters, cleanup and C compiler. No LTO or fast-math is
-enabled. The generated consumer uses `-O3`; its own ordinary Lean loop/FFI costs
+enabled. The generated consumer uses `-O3`; its LLVM loop and runtime adapter costs
 remain part of the first two scopes.
 
 The arena-C arm separately initializes the case from `case.h`, checks the finite
@@ -214,7 +218,7 @@ statistics do not establish a performance gate; the interval concerns within-run
 variability only. Historical two-arm summaries keep their original schema.
 
 Artifacts include source packages, protocol requests and checker responses,
-unmodified emitted Lean and benchmark wrappers, private runtime sources,
+original and instrumented LLVM modules, private runtime sources,
 source/binary/BLAS hashes, flags, toolchain/CPU/OS/libc/affinity/cgroup/load
 information, raw warmup/calibration/measurement rows, checksums and counters,
 native validation/sanitizer logs, command logs, disassembly/symbols and summaries.
@@ -226,4 +230,4 @@ normal CLI check/build, harness native compilation and dependency builds
 **separately from all runtime clocks**. These are wall times including process
 startup and existing build-cache state; the first build and reused builds are
 not pooled. The runner never subtracts a guessed compiler/checker latency from
-runtime. Build outputs under `.lake` and native-test executables are disposable.
+runtime. Temporary objects and native-test executables are disposable.

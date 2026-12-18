@@ -1,5 +1,6 @@
 """Create the Lake source distribution from a checkout, without build caches."""
 import argparse
+import gzip
 import subprocess
 import tarfile
 import tomllib
@@ -11,10 +12,14 @@ DIRECTORIES = {"cli", "config", "src", "lean-kernel", "examples", "tests",
 REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs", "LICENSE", "README.md", "rust-toolchain.toml",
             "lakefile.lean", "lake-manifest.json", "lean-toolchain", "cli/Main.lean", "cli/argv.c",
             "cli/Tests.lean", "src/host.rs", "lean-kernel/lakefile.toml", "lean-kernel/lake-manifest.json",
+            "lean-kernel/VastitasKernel/CanonicalTemplate.lean",
+            "lean-kernel/VastitasKernel/IndexedStructureImages.lean",
+            "lean-kernel/VastitasKernel/IndexedRelativeAudit.lean",
             "lean-kernel/lean-toolchain", "lean-kernel/Main.lean", "scripts/build_stdlib_package.py",
-            "scripts/check_cli_migration.py", "scripts/native_launcher.sh", "scripts/package_source.py",
+            "scripts/measure_cli_profiles.py", "scripts/check_cli_migration.py", "scripts/native_launcher.sh", "scripts/package_source.py",
             "scripts/test_package_source.py", "tests/fixtures/llvm-cli/main.vast",
-            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean"}
+            "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean",
+            "tests/ReverseResults.lean"}
 EXCLUDED = {".env", ".DS_Store", ".git", ".lake", "target", "__pycache__"}
 
 
@@ -34,7 +39,10 @@ def package(root, destination):
     if missing:
         raise ValueError(f"missing source inputs: {sorted(missing)}")
     version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
-    with tarfile.open(destination, "w:gz") as archive:
+    # A gzip wrapper would otherwise store the output name and wall clock.
+    with (destination.open("wb") as output,
+          gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=0) as compressed,
+          tarfile.open(fileobj=compressed, mode="w") as archive):
         for name in sorted(files):
             source = root / name
             if not source.is_file() or source.resolve() != source:

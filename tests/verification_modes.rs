@@ -259,16 +259,40 @@ fn build_modes_prove_finite_programs_before_installing() {
 /// Every LLVM publication of the preview is certified; a program the preview
 /// does not lower fails in both modes before any proof.
 #[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_replay_the_module_with_output_calls() {
+    let s = Scratch::empty("verification output");
+    s.write(
+        "main.vast",
+        "fn main() -> Int { let x = show!(20 + 22); println!(x); x }",
+    );
+    for mode in ["fast", "official"] {
+        let output = s
+            .cli()
+            .args(["check", "main.vast"])
+            .arg(format!("--mode={mode}"))
+            .args(TARGET)
+            .output()
+            .unwrap();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed");
+        assert_eq!(receipt["integer_result"], "42");
+        assert_eq!(receipt["official_kernel_checked"], mode == "official");
+    }
+}
+
+#[test]
 fn both_modes_fail_closed_outside_the_llvm_preview() {
     let s = Scratch::empty("verification mode fragment");
     s.write(
-        "show.vast",
-        "fn main() -> Int {\n    let shown = show!(3);\n    0\n}\n",
+        "geometry.vast",
+        "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }",
     );
     for mode in ["--mode=fast", "--mode=official"] {
         let output = s
             .cli()
-            .args(["check", "show.vast", mode])
+            .args(["check", "geometry.vast", mode])
             .args(TARGET)
             .output()
             .unwrap();
@@ -321,6 +345,33 @@ fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
     }
 }
 
+/// Reserve enough time to replay the same finite export on a runner that
+/// takes 20% longer (#1073). The worker kill limits remain unchanged.
+fn finite_replay_margin(label: &str, receipt: &serde_json::Value) {
+    let (name, limit) = match receipt["mode"].as_str().unwrap() {
+        "fast" => ("nanoda", 120.0),
+        "official" => ("official_export", 240.0),
+        mode => panic!("{label}: unexpected proof mode {mode}"),
+    };
+    let replay = receipt["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["phase"] == name)
+        .unwrap_or_else(|| panic!("{label}: missing {name}"));
+    let elapsed = replay["wall_seconds"].as_f64().unwrap();
+    let target = limit / 1.2;
+    eprintln!(
+        "{label} {name}: {elapsed:.2} s of {limit:.0} s, {:.2} s left, target <= {target:.0} s",
+        limit - elapsed
+    );
+    assert!(
+        elapsed <= target,
+        "{label} {name}: this run took {elapsed:.2} s, above the {target:.0} s needed \
+         to tolerate a 20% slowdown within {limit:.0} s. Check runner load and replay cost."
+    );
+}
+
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
 /// proof jobs of CI run it. Both modes prove the S3 opposite program and the
 /// closure Monad of the Kleisli example with the standard library. The kernel
@@ -362,7 +413,9 @@ fn finite_category_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);
-            print_workers(&format!("{package} {mode}"), seconds, &receipt);
+            let label = format!("{package} {mode}");
+            print_workers(&label, seconds, &receipt);
+            finite_replay_margin(&label, &receipt);
             receipt
         };
         let fast = receipt("--mode=fast");
@@ -719,8 +772,7 @@ fn storage_programs_prove_their_modules_in_both_modes() {
         "",
     );
     s.copy_sources(&root.join("llvm/fixtures/tensor-column"), "column", &[]);
-    // The real half of the packing example prints 9,047 bytes; the whole
-    // example prints 17,033 (#1071).
+    // The proof fixture selects the real half of the packing example (#1071).
     s.write_package(
         "packing",
         "mod profiles; mod real;\nresource fn main() -> Int {\n    call real::product() -> ();\n    value { 0 }\n}\n",
@@ -1256,21 +1308,14 @@ fn let_bindings(bindings: usize) -> String {
 }
 
 /// Needs the pinned Lean toolchain and the built proof oracle; the Linux
-/// compiler proof job of CI runs it (#1061). The number of functions and the
-/// operator uses of one function grow separately, in flat programs without a
-/// decoder trigger. Both modes prove each program with every proof worker
-/// within 120 seconds and 6 GiB, and seal one certificate. Before the proof
-/// was split by function, 256 functions exceeded the kernel's memory in the
-/// package decoder. The sizes leave room for slower runners; the CLI guide
-/// states the measured bound. Each mode's workers are printed for the CI log.
+/// compiler proof job of CI runs it (#1061, #1068). The number of functions
+/// and the statement count of one function grow separately. The 192-binding
+/// case used to exceed the operator simplifier's budget, and the 256-binding
+/// case the memory of a whole-function printer. The reference capacity test
+/// below uses the same assertions for larger modules (#1069).
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
-    const WORKER_SECONDS: f64 = 120.0;
-    // The Official replay has its own limit (#1073).
-    const OFFICIAL_REPLAY_SECONDS: f64 = 240.0;
-    const WORKER_BYTES: f64 = 6.0 * (1u64 << 30) as f64;
-    let s = Scratch::empty("verification mode code size");
     let mut programs = Vec::new();
     for functions in [64, 128, 256] {
         programs.push((
@@ -1279,13 +1324,37 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
             functions + 1,
         ));
     }
-    for bindings in [32, 64, 128] {
+    for bindings in [32, 64, 128, 192, 256] {
         programs.push((
             format!("bindings{bindings}.vast"),
             let_bindings(bindings),
             2,
         ));
     }
+    check_flat_capacity(programs, 240.0);
+}
+
+/// Reference-host measurements, kept separate from the portable runner
+/// sizes. The whole sealed export must fit the same time and space budget.
+#[test]
+#[ignore = "needs the pinned proof tools and a reference capacity run"]
+fn flat_programs_prove_beyond_the_original_module_capacity() {
+    let mut programs = Vec::new();
+    for functions in [520, 780] {
+        programs.push((
+            format!("functions{functions}.vast"),
+            one_line_functions(functions),
+            functions + 1,
+        ));
+    }
+    // The reference measurements target 120 s even for the replay that has
+    // a longer CLI kill limit (#1073).
+    check_flat_capacity(programs, 120.0);
+}
+
+fn check_flat_capacity(programs: Vec<(String, String, usize)>, official_seconds: f64) {
+    const WORKER_BYTES: u64 = 6 << 30;
+    let s = Scratch::empty("verification mode code size");
     for (name, source, functions) in programs {
         assert!(!source.contains("resource") && !source.contains("indexed"));
         s.write(&name, &source);
@@ -1311,16 +1380,15 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
             print_workers(&format!("{name} {mode}"), seconds, &receipt);
             for phase in receipt["phases"].as_array().unwrap() {
                 let label = format!("{name} {mode} {}", phase["phase"]);
+                let wall = phase["wall_seconds"].as_f64().unwrap();
+                let rss = phase["peak_rss_bytes"].as_u64().unwrap();
                 let limit = if phase["phase"] == "official_export" {
-                    OFFICIAL_REPLAY_SECONDS
+                    official_seconds
                 } else {
-                    WORKER_SECONDS
+                    120.0
                 };
-                assert!(phase["wall_seconds"].as_f64().unwrap() <= limit, "{label}");
-                assert!(
-                    phase["peak_rss_bytes"].as_f64().unwrap() <= WORKER_BYTES,
-                    "{label}"
-                );
+                assert!(wall <= limit, "{label}: {wall} s exceeds {limit} s");
+                assert!(rss <= WORKER_BYTES, "{label}: {rss} bytes exceeds 6 GiB");
             }
             receipt
         };

@@ -1,5 +1,6 @@
 import VastitasKernel.IndexedPrimitiveShapes
 import VastitasKernel.IndexedPrimitiveValues
+import VastitasKernel.IndexedRelativeAudit
 
 set_option autoImplicit false
 
@@ -242,6 +243,11 @@ structure PrimitiveDescriptor where
   validBool : Environment → Bool
   /-- The two contracts agree; the registry entry proves it once. -/
   valid_iff : ∀ env, validBool env = true ↔ validProp env
+  /-- Resolve these morphism references against the actual Core. -/
+  references : List RelativeRef := []
+  /-- The audit used in a declaration pass, with a proof it decides this
+  very contract. The ordinary path does not consult or add to the memo. -/
+  audit : RelativeMemo.Audit validBool := RelativeMemo.direct validBool
   /-- The logical evaluator: the value of a call on operand values of the Core
   semantics, or `none` when they do not match the shape's operand pattern. -/
   eval : Environment → List Value → Option Value
@@ -269,11 +275,15 @@ def PrimitiveDescriptor.ofBool (shape : Shape) (check : Environment → Bool)
     (evalRuntime : List PrimitiveRuntimeValue → Option PrimitiveRuntimeValue)
     (render : RenderContext → List String → Except String String)
     (reverse : ReverseRule)
-    (literals : List SharedLiteral := []) : PrimitiveDescriptor where
+    (literals : List SharedLiteral := [])
+    (references : List RelativeRef := [])
+    (audit : RelativeMemo.Audit check := RelativeMemo.direct check) : PrimitiveDescriptor where
   shape := shape
   validProp env := check env = true
   validBool := check
   valid_iff _ := Iff.rfl
+  references := references
+  audit := audit
   eval := eval
   evalRuntime := evalRuntime
   render := render
@@ -282,8 +292,11 @@ def PrimitiveDescriptor.ofBool (shape : Shape) (check : Environment → Bool)
 
 /-- The descriptor of an evidence binding: its contract is one executable
 check, no call is well formed, none evaluates and none is lowered. -/
-def PrimitiveDescriptor.evidence (check : Environment → Bool) : PrimitiveDescriptor :=
+def PrimitiveDescriptor.evidence (check : Environment → Bool)
+    (references : List RelativeRef := [])
+    (audit : RelativeMemo.Audit check := RelativeMemo.direct check) : PrimitiveDescriptor :=
   .ofBool .uncallable check (fun _ _ => none) (fun _ => none) (fun _ _ => Lowering.arityMismatch) .none
+    (references := references) (audit := audit)
 
 /-- The distinct literals the entries share, in declaration order. -/
 def PrimitiveDescriptor.sharedLiterals (entries : List PrimitiveDescriptor) : List SharedLiteral :=

@@ -350,7 +350,7 @@ theorem global_refs_denote {env : Indexed.Environment} {world : World} {applicat
 theorem relativeConstant_indices {env : Indexed.Environment} {application : Application}
     {map : AlgebraRuntime.Map} (valid : relativeConstantValid env application map = true) :
     ∃ x y s, application.indices = [.object (.global x), .object (.global y), .object (.global s)] := by
-  unfold relativeConstantValid at valid
+  unfold relativeConstantValid relativeConstantValidWith at valid
   simp only [Bool.and_eq_true] at valid
   obtain ⟨_, valid⟩ := valid
   split at valid
@@ -370,7 +370,7 @@ theorem relativeConstant_total {env : Indexed.Environment} {world : World} {appl
   subst association
   have bindingValid : relativeConstantValid env application map = true := rule.bindingValid
   have relative : isRelativeFamily env application.family = true := by
-    unfold relativeConstantValid at bindingValid
+    unfold relativeConstantValid relativeConstantValidWith at bindingValid
     simp only [Bool.and_eq_true] at bindingValid
     exact bindingValid.1.1
   obtain ⟨x, y, s, indices⟩ := relativeConstant_indices bindingValid
@@ -728,13 +728,13 @@ theorem relativePair_sound (family fiber : DeclId) : Sound (PrimitiveBinding.rel
       intro env values value evaluated
       erase_matched evaluated)
 
-theorem relativeIso_sound (forward backward : Application × AlgebraRuntime.Map) :
+theorem relativeIso_sound (forward backward : RelativeRef) :
     Sound (PrimitiveBinding.relativeIso forward backward).contract where
   total _ _ _ association _ _ := absurd association IndexedAssociations.relativeIso_association
   erasure evaluated := by
     simp [PrimitiveBinding.contract, PrimitiveDescriptor.evidence, PrimitiveDescriptor.ofBool] at evaluated
 
-theorem relativeCartesian_sound (first second inverse : Application × AlgebraRuntime.Map) (fiber : DeclId) :
+theorem relativeCartesian_sound (first second inverse : RelativeRef) (fiber : DeclId) :
     Sound (PrimitiveBinding.relativeCartesian first second inverse fiber).contract where
   total _ _ _ association _ _ := absurd association IndexedAssociations.relativeCartesian_association
   erasure evaluated := by

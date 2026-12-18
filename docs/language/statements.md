@@ -1,12 +1,12 @@
 # Statements
 
-A **statement** binds names for the rest of a block. Statements occur only at
-the beginning of a [block expression](expressions.md#block-expressions), before
-its result. A block has two kinds of statements, `let` and `unpack`, and no
-expression statements. A `let` at the top level of the body of `fn main` may
-observe its value with
-[`show!`](programs.md#showing-values-with-show) (`ShowStatement`), and no
-other statement may. The body of a resource function consists of other
+A **statement** occurs at the beginning of a
+[block expression](expressions.md#block-expressions), before its result.
+`let` and `unpack` bind names. At the top level of `fn main`, a `let` can
+show its value with `show!` and a standalone `println!(e);` can print a
+value without binding a name. See the
+[output rules](programs.md#showing-values-with-show). There are no general
+expression statements. The body of a resource function consists of other
 statements, the
 [resource statements](../storage/resource-programs.md#resource-statements),
 which this chapter does not cover.
@@ -14,7 +14,7 @@ which this chapter does not cover.
 > **Syntax**
 >
 > ```text
-> Statement -> LetStatement | UnpackStatement | ShowStatement
+> Statement -> LetStatement | UnpackStatement | ShowStatement | PrintlnStatement
 > ```
 
 ## Scopes of bindings

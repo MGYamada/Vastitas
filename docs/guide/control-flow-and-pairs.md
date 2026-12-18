@@ -48,7 +48,7 @@ has one:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/values/arithmetic.vast -o target/arithmetic
+target/lake/release/vastitas build examples/book/values/arithmetic.vast -o target/arithmetic
 ./target/arithmetic
 ```
 
@@ -142,7 +142,7 @@ returns two numbers in order:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/types/pair-result.vast -o target/pair-result
+target/lake/release/vastitas build examples/book/types/pair-result.vast -o target/pair-result
 ./target/pair-result
 ```
 

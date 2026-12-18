@@ -14,14 +14,14 @@ use std::fmt;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeometrySetting {
-    pub domain: String,
-    pub marker: String,
-    pub base_object: String,
-    pub affine: String,
-    pub base: String,
-    pub origin: String,
-    pub identity: String,
-    pub dimension: String,
+    pub domain: toml::Spanned<String>,
+    pub marker: toml::Spanned<String>,
+    pub base_object: toml::Spanned<String>,
+    pub affine: toml::Spanned<String>,
+    pub base: toml::Spanned<String>,
+    pub origin: toml::Spanned<String>,
+    pub identity: toml::Spanned<String>,
+    pub dimension: toml::Spanned<String>,
 }
 
 /// The `geometry_compat` table of a manifest: the two settings and the roles
@@ -31,11 +31,11 @@ pub struct GeometrySetting {
 pub struct GeometryProfile {
     pub scheme: GeometrySetting,
     pub smooth: GeometrySetting,
-    pub point: String,
-    pub morphism: String,
-    pub pointed: String,
-    pub compose: String,
-    pub apply: String,
+    pub point: toml::Spanned<String>,
+    pub morphism: toml::Spanned<String>,
+    pub pointed: toml::Spanned<String>,
+    pub compose: toml::Spanned<String>,
+    pub apply: toml::Spanned<String>,
 }
 
 /// A geometry setting in the wire request. Its spelling is separate from the
@@ -65,51 +65,48 @@ pub struct WireGeometryProfile {
     pub apply: String,
 }
 
-impl From<GeometrySetting> for WireGeometrySetting {
-    fn from(setting: GeometrySetting) -> Self {
-        let GeometrySetting {
-            domain,
-            marker,
-            base_object,
-            affine,
-            base,
-            origin,
-            identity,
-            dimension,
-        } = setting;
+/// Byte ranges of TOML values. They stay with the loaded manifest and never
+/// enter the wire request.
+pub(crate) type GeometryPositions = std::collections::BTreeMap<String, std::ops::Range<usize>>;
+
+impl GeometrySetting {
+    fn into_wire(self, table: &str, positions: &mut GeometryPositions) -> WireGeometrySetting {
+        let mut record = |key: &str, path: toml::Spanned<String>| {
+            positions.insert(format!("{table}.{key}"), path.span());
+            path.into_inner()
+        };
         WireGeometrySetting {
-            domain,
-            marker,
-            base_object,
-            affine,
-            base,
-            origin,
-            identity,
-            dim: dimension,
+            domain: record("domain", self.domain),
+            marker: record("marker", self.marker),
+            base_object: record("base_object", self.base_object),
+            affine: record("affine", self.affine),
+            base: record("base", self.base),
+            origin: record("origin", self.origin),
+            identity: record("identity", self.identity),
+            dim: record("dimension", self.dimension),
         }
     }
 }
 
-impl From<GeometryProfile> for WireGeometryProfile {
-    fn from(profile: GeometryProfile) -> Self {
-        let GeometryProfile {
+impl GeometryProfile {
+    pub(crate) fn into_wire(self) -> (WireGeometryProfile, GeometryPositions) {
+        let mut positions = GeometryPositions::new();
+        let scheme = self.scheme.into_wire("scheme", &mut positions);
+        let smooth = self.smooth.into_wire("smooth", &mut positions);
+        let mut record = |key: &str, path: toml::Spanned<String>| {
+            positions.insert(key.to_owned(), path.span());
+            path.into_inner()
+        };
+        let wire = WireGeometryProfile {
             scheme,
             smooth,
-            point,
-            morphism,
-            pointed,
-            compose,
-            apply,
-        } = profile;
-        WireGeometryProfile {
-            scheme: scheme.into(),
-            smooth: smooth.into(),
-            point,
-            morphism,
-            pointed,
-            compose,
-            apply,
-        }
+            point: record("point", self.point),
+            morphism: record("morphism", self.morphism),
+            pointed: record("pointed", self.pointed),
+            compose: record("compose", self.compose),
+            apply: record("apply", self.apply),
+        };
+        (wire, positions)
     }
 }
 

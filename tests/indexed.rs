@@ -173,14 +173,45 @@ fn indexed_annotations_and_lambdas_preserve_scope() {
         "mod geo; fn main() -> Int { let escaped = { let X = geo::affine(2); let packed = pack geo::Pointed<geo::Scheme, geo::QQ> { witness: X, fields: [geo::origin(X)] }; unpack packed as { witness: Y, fields: [p] }; p }; 0 }",
         "E_ESCAPE",
     );
-    let message = rejected(
-        "mod geo; fn bad(f: Fn<geo::Point<geo::Base, geo::Base>, Int>) -> Int { 0 } fn main() -> Int { 0 }",
-        "E_PROTOCOL",
-    );
-    assert!(
-        message.contains("Fn signatures support scalars, finite Hom and recursive Fn types"),
-        "{message}"
-    );
+}
+
+#[test]
+fn invalid_callable_types_point_to_the_innermost_fn_in_source() {
+    for line in [
+        "fn bad(f: Fn<geo::Point<geo::Base, geo::Base>, Int>) -> Int { 0 }",
+        "fn bad() -> Int { let f: Fn<Object<geo::Scheme, geo::QQ>, Int> = fn(x: Int) -> Int { x }; 0 }",
+        "fn bad() -> Fn<(), Coords<c>> { fn() -> Int { 0 } }",
+        "fn bad(f: Fn<(Int, Pair<Int>), Int>) -> Int { 0 }",
+        "fn bad(f: Fn<Int, Fn<Int, geo::Point<geo::Base, geo::Base>>>) -> Int { 0 }",
+    ] {
+        let source = format!("mod geo;\n{line}\nfn main() -> Int {{ 0 }}");
+        let column = line.rfind("Fn<").unwrap() + 1;
+        let message = rejected(&source, "E_TYPE");
+        assert!(
+            message.contains(&format!("main.vast:2:{column}: E_TYPE: Fn signatures support scalars, finite Hom and recursive Fn types")),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn a_forged_indexed_callable_leaf_is_still_a_protocol_error() {
+    let mut wire = request(&fixture(
+        "mod geo; fn ok(f: Fn<Int, Int>) -> Int { f(0) } fn take_point(p: geo::Point<geo::Base, geo::Base>) -> Int { 0 } fn main() -> Int { 0 }",
+    ));
+    let reply = kernel(&wire, "check");
+    assert_eq!(reply["ok"], true, "{reply}");
+    let root = wire["packages"][0]["modules"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|m| m["path"] == json!([]))
+        .unwrap();
+    let point = root["functions"][1]["params"][0]["ty"].clone();
+    let params = &mut root["functions"][0]["params"];
+    assert_eq!(point["kind"], "indexed_apply");
+    params[0]["ty"]["params"][0] = point;
+    common::assert_wire_rejected(&kernel(wire, "check"), "E_PROTOCOL");
 }
 
 #[test]

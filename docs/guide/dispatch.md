@@ -38,8 +38,8 @@ second method.
 Run the program from the repository root:
 
 ```sh
-target/debug/vastitas check examples/book/dispatch/methods.vast
-target/debug/vastitas build examples/book/dispatch/methods.vast -o target/methods
+target/lake/release/vastitas check examples/book/dispatch/methods.vast
+target/lake/release/vastitas build examples/book/dispatch/methods.vast -o target/methods
 ./target/methods
 ```
 
@@ -199,7 +199,7 @@ has the key `(Int, Int)`. Compile the program in flat mode with the three
 library files, because the compiler loads no library on its own:
 
 ```sh
-target/debug/vastitas build examples/book/dispatch/dispatch-arithmetic.vast \
+target/lake/release/vastitas build examples/book/dispatch/dispatch-arithmetic.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast \
   --lib stdlib/src/arithmetic/generic.vast -o target/dispatch-arithmetic

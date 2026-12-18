@@ -227,6 +227,7 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
         | _ => Lowering.arityMismatch)
       .none
       (literals := [.basis affineMap.basis, .map affineMap])
+      (audit := RelativeMemo.constant application affineMap)
   | .relativeCompose family =>
     .ofBool
       { operands := [relativeMapOperand "first map" family, relativeMapOperand "second map" family],
@@ -348,9 +349,12 @@ def PrimitiveBinding.contract : PrimitiveBinding → PrimitiveDescriptor
         | [left, right] => .ok (Lowering.application (Lowering.algebra "Map.pair") [left, right])
         | _ => Lowering.arityMismatch
       reverse := .none }
-  | .relativeIso forward backward => .evidence fun env => relativeIsoValid env forward backward
+  | .relativeIso forward backward =>
+    .evidence (fun env => relativeIsoValid env forward.value backward.value)
+      [forward, backward] (RelativeMemo.iso forward backward)
   | .relativeCartesian first second inverse fiber =>
-    .evidence fun env => relativeCartesianValid env first second inverse fiber
+    .evidence (fun env => relativeCartesianValid env first.value second.value inverse.value fiber)
+      [first, second, inverse] (RelativeMemo.cartesian first second inverse fiber)
   /- Smooth maps, fibers, tapes and metrics (Stage 3). The pullback mode chooses
   how forward values are obtained and is not part of the validity contract. -/
   | .smoothConstant application affineMap =>

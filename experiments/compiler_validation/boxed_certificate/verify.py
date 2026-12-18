@@ -40,7 +40,7 @@ THEOREM = "VastitasProof.checked"
 ROOTS = [*fast.AXIOMS, "Eq.refl", "id", "VastitasOracle.BoxedCertificate.Valid.mk",
          "VastitasOracle.BoxedCertificate.printedLines", "VastitasProof.packageOwners", "VastitasProof.physicalInputs",
          "VastitasProof.sourceDecoded", GOAL]
-KINDS = {"Int": ".int", "Nat": ".nat", "Bool": ".bool", "Pair<Int>": "(.pair .int)", "Pair<Nat>": "(.pair .nat)"}
+KINDS = {"Unit": ".unit", "Int": ".int", "Nat": ".nat", "Bool": ".bool", "Pair<Int>": "(.pair .int)", "Pair<Nat>": "(.pair .nat)"}
 OPS = {f"{k}_{op}": f"(.{k} .{op})" for k in ("int", "nat") for op in ("add", "sub", "mul", "div")}
 OPS.update(nat_int_div=".natIntDiv", int_nat_div=".intNatDiv", int_neg=".neg", nat_to_int=".natToInt")
 for element in ("nat", "int"):
@@ -170,12 +170,13 @@ def lean_command(prefix, memory):
 
 
 PROOF = """by
-  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩
+  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, ?_⟩
   exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl linesChecked"""
 # The kernel compares the printed lines of consecutive boxed functions of at
 # most this many bytes of LLVM text in one declaration and module (#1061); a
 # longer function is compared alone.
 LINE_CHUNK_BYTES = 16384
+OPS_PER_PIECE = 96
 
 FLOW_PROOF = """by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩"""
@@ -253,6 +254,8 @@ def instruction(step):
 
 def flow_op(step):
     match step:
+        case ["unit"]:
+            return ".unit"
         case ["compare", ("Nat" | "Int") as sort, tag, a, b]:
             ops = {f"exact.{k}.v1": k for k in ("eq", "ne", "lt", "le", "gt", "ge")}
             return f".exact (.compare {KINDS[sort]} .{ops[tag]} {natural(a)} {natural(b)})"
@@ -1116,6 +1119,32 @@ def line_chunks(sections, budget=LINE_CHUNK_BYTES):
     return chunks
 
 
+def printed_function(chunk, index, f, lines):
+    """Check one long function in pieces. The kernel reassembles all lines,
+    including the releases in reverse order, and compares the LLVM section."""
+    args = ", ".join(KINDS[k] for k in f["params"])
+    result, slot = KINDS[f["result"]], natural(f["slot"])
+    pieces, proofs = [], []
+    for j, offset in enumerate(range(0, len(f["ops"]), OPS_PER_PIECE)):
+        steps = ", ".join(map(instruction, f["ops"][offset:offset + OPS_PER_PIECE]))
+        start = len(f["params"]) + offset
+        key = f"{chunk}_{j}"
+        yield f"LLVMOps{key}", (
+            f"def ops{key} : List ExactProgram.Instruction := [{steps}]\n"
+            f"def piece{key} := kernel_decode% (VastitasOracle.BoxedLines.spell {index} {slot} {start} ops{key})")
+        pieces.append(f"ops{key}")
+        proofs.append(f"(VastitasOracle.BoxedLines.checked piece{key})")
+    require(pieces, "empty split function")
+    ops = nested(pieces, lambda a, b: f"{a} ++ ({b})")
+    proof = nested(proofs, lambda a, b: f"(VastitasOracle.BoxedLines.append {a} kernel_rfl% {b})")
+    yield f"LLVMLines{chunk}", (
+        f"def llvmFn{chunk} : ExactProgram.Function := ⟨[{args}], {result}, {ops}, {slot}⟩\n"
+        f"def llvmFns{chunk} : List ExactProgram.Function := [llvmFn{chunk}]\n"
+        f"def linesChunk{chunk} : List String := [{lines}]\n"
+        f"theorem printedChunk{chunk} : ExactProgram.functionsLines llvmFns{chunk} {index} = linesChunk{chunk} :=\n  "
+        f"VastitasOracle.BoxedLines.single (f := llvmFn{chunk}) {proof} kernel_rfl%")
+
+
 def authority_modules(revision, model, triple, layout, data, sources, source_texts=None):
     # Only closed data is interpolated. All identifiers and proof syntax are fixed.
     strings = {}
@@ -1198,6 +1227,12 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
         args = ", ".join(KINDS[k] for k in f["params"])
         steps = ", ".join(map(instruction, f["ops"]))
         functions.append(f"⟨[{args}], {KINDS[f['result']]}, [{steps}], {natural(f['slot'])}⟩")
+    outputs = []
+    if flow:
+        for block, label in model.get("outputs", []):
+            require(label is None or type(label) is str, "invalid output label")
+            text = "none" if label is None else "some " + quote(label)
+            outputs.append(f"({natural(block)}, {text})")
     wire = physical_wire(wire_input, quote, captured_rows)
     triple_term, layout_term = quote(triple), quote(layout)
     sized_texts = {}
@@ -1310,6 +1345,11 @@ end VastitasProof
         for c, members in enumerate(chunks):
             name = f"LLVMLines{c}"
             printed_lines = ", ".join(official.lean_string(line) for i in members for line in sections[i])
+            if len(members) == 1 and len(model["functions"][members[0]]["ops"]) > OPS_PER_PIECE:
+                for part, text in printed_function(c, members[0], model["functions"][members[0]], printed_lines):
+                    yield part, module_source(dependency, text)
+                    dependency = part
+                continue
             yield name, module_source(dependency, "\n".join([
                 f"def llvmFns{c} : List ExactProgram.Function := [{', '.join(functions[i] for i in members)}]",
                 f"def linesChunk{c} : List String := [{printed_lines}]",
@@ -1389,7 +1429,7 @@ end VastitasProof
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
     elif flow:
         code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
-                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}⟩\n"
+                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}, #[{', '.join(outputs)}]⟩\n"
                 f"def headerBytes : List UInt8 := {header_bytes}\n"
                 f"def lines : List String := [{lines}]")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
@@ -1428,6 +1468,10 @@ theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true :
   exact Source.decoded
 theorem packageOwners : VastitasOracle.CertificatePackages.read wire = .ok packages := {graph_evidence}
 def obligation : Prop := Valid subject
+""")
+    if namespace == "BoxedCertificate":
+        parts.append("""theorem typed : code.valid = true := kernel_rfl%
+theorem evaluated : code.entryValue = some subject.value := kernel_rfl%
 """)
     yield "Authority", module_source(dependency, "\n".join(parts), "SourceOperators")
 
@@ -1733,6 +1777,8 @@ def verify(args, work, report):
     if graph not in ("flow", "finite", "entry", "dispatch", *NO_MAIN):
         # The printed lines are checked in their own declarations (#1061).
         required_roots.append("VastitasProof.linesChecked")
+    if namespace == "BoxedCertificate":
+        required_roots.extend(["VastitasProof.typed", "VastitasProof.evaluated"])
     if graph == "flow":
         for name, helper, text in flow_helper_modules(model):
             batches.push(helper, text, name)

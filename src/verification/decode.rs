@@ -648,6 +648,7 @@ fn splittable(package: &Json) -> bool {
 /// One module's function rows: their names in order, and each chunk
 /// declaration with the rows that it decodes.
 struct ModuleRows {
+    unobserved: bool,
     names: Vec<String>,
     chunks: Vec<(String, Vec<String>)>,
 }
@@ -662,7 +663,9 @@ fn function_chunks(index: usize, package: &Json) -> Result<(Modules, Vec<ModuleR
     let mut chunks: Modules = Vec::new();
     let mut modules = Vec::new();
     for (m, module_row) in package.array_field("modules")?.iter().enumerate() {
+        let functions = module_row.array_field("functions")?;
         let mut rows = ModuleRows {
+            unobserved: functions.iter().all(|f| f.get("observations").is_none()),
             names: Vec::new(),
             chunks: Vec::new(),
         };
@@ -683,6 +686,14 @@ fn function_chunks(index: usize, package: &Json) -> Result<(Modules, Vec<ModuleR
                  [{list}].mapM Indexed.Wire.function = .ok fs}} :=\n  \
                  kernel_decode% ([{list}].mapM Indexed.Wire.function)"
             ));
+            if rows.unobserved && pending.len() < functions.len() {
+                // Prove each observation scan locally, keeping the module-wide
+                // residual independent of all the row bodies (#1069).
+                body.push(format!(
+                    "theorem fnChunk{index}_{c}Plain : {PACKAGES}.Unobserved [{list}] := by\n  \
+                     unfold {PACKAGES}.Unobserved\n  exact kernel_rfl%"
+                ));
+            }
             chunks.push((
                 format!("SourceChunk{index}_{c}"),
                 module(ORACLE, &body.join("\n")),
@@ -690,7 +701,7 @@ fn function_chunks(index: usize, package: &Json) -> Result<(Modules, Vec<ModuleR
             rows.chunks.push((format!("fnChunk{index}_{c}"), names));
             pending.clear();
         };
-        for (k, function) in module_row.array_field("functions")?.iter().enumerate() {
+        for (k, function) in functions.iter().enumerate() {
             let mut row = format!("fnRow{index}_{m}_{k}");
             let mut text = format!("def {row} : Json := {}", json_literal(function)?);
             rows.names.push(row.clone());
@@ -767,14 +778,34 @@ fn module_definitions(
             )
         };
         let result = format!("moduleResult{index}_{m}");
-        let rest = format!("Wire.moduleWith (fun _ => .ok ({values})) {row}");
+        let (rest, assemble) = if rows.unobserved && rows.chunks.len() > 1 {
+            let pieces = rows
+                .chunks
+                .iter()
+                .map(|(chunk, _)| format!("{chunk}Plain"))
+                .collect::<Vec<_>>();
+            let plain = nested(&pieces, |a, b| {
+                format!("({PACKAGES}.unobserved_append {a} {b})")
+            });
+            (
+                format!("{PACKAGES}.residual {row}"),
+                format!(
+                    "{PACKAGES}.module_unobserved (rows := {list}) kernel_rfl% {plain} kernel_rfl% kernel_rfl%"
+                ),
+            )
+        } else {
+            (
+                format!("Wire.moduleWith (fun _ => .ok []) {row}"),
+                format!("{PACKAGES}.module_of_rows (rows := {list}) kernel_rfl%"),
+            )
+        };
         body.push(format!(
             "def {result} : {{m : ResourceSource.Module // {rest} = .ok m}} :=\n  \
              kernel_decode% ({rest})"
         ));
         body.push(format!(
-            "theorem moduleDecoded{index}_{m} : Wire.module {row} = .ok {result}.val :=\n  \
-             {PACKAGES}.module_of_rows (rows := {list}) kernel_rfl%\n    \
+            "theorem moduleDecoded{index}_{m} : Wire.module {row} = .ok ({PACKAGES}.fillFunctions {result}.val ({values})) :=\n  \
+             {assemble}\n    \
              {decoded} {result}.property"
         ));
     }
@@ -958,6 +989,8 @@ theorem fields : Wire.decodeFields headerWire = .ok raw :=
             values.join(", "),
             per_package.join(", ")
         )
+    } else if wire.str_field("root")? == super::generate::FLAT_OWNER {
+        format!("exact {PACKAGES}.flat_identities (by rfl)")
     } else {
         "cbv".into()
     };
@@ -974,7 +1007,10 @@ theorem fields : Wire.decodeFields headerWire = .ok raw :=
         "SourceOperators".into(),
         module(
             "import SourceIdentities",
-            "theorem operators : (Wire.operatorNames raw).isOk = true := by cbv
+            "theorem operators : (Wire.operatorNames raw).isOk = true := by
+  first
+  | exact VastitasOracle.CertificateOperators.plain_operators (by rfl)
+  | cbv
 theorem decoded : (Wire.sourceCandidate headerWire).isOk = true :=
   VastitasOracle.CertificatePackages.candidate_of_stages fields identities operators",
         ),

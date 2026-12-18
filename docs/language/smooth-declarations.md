@@ -787,6 +787,37 @@ In the following program `Euclid` is the only metric, and `flat` names none:
 {{#include ../../examples/reject/packages/smooth-default-metric.stderr}}
 ```
 
+## Canonical object parameters
+
+`std::differential` defines an ordinary function over smooth affine objects.
+
+```vast
+pub fn gradient<X: Canonical<CInfAffine>, g: MetricOn<X>, e: Nondegenerate<g, Cotangent, Tangent>>(
+    phi: Smooth<X, Line>, x: Smooth<Pt, X>
+) -> Tangent<X> {
+    e::sharp(differential(phi, x))
+}
+```
+
+A call such as `gradient(g(), p, using = Skew, evidence = SkewInvertible)`
+infers `X` from the input types. All occurrences of `X` must name the
+same declared object. Neither the expected result nor a dimension
+determines the object. The fixed indices `Line` and `Pt` and the families
+resolve in the module defining the function.
+
+A canonical function takes one `Canonical` parameter. It can also take
+the pair of parameters `MetricOn` and `Nondegenerate` in that order.
+When both are present, the call must name both selectors after the value
+arguments. The paths resolve in the caller's scope. The metric must be on
+`X` and the evidence must certify that exact metric (`E_METRIC`).
+The compiler specializes the body using these declaration identities.
+The parameters do not become values and the function cannot be used as
+an `Fn`.
+
+This form admits smooth map and fiber types, parameters, local `let`
+bindings, a declared differential and the evidence projection `e::sharp`.
+The checker checks every body even when there are no calls.
+
 ## Operand checks
 
 These rules apply to every call of a primitive of this chapter.

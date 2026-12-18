@@ -43,16 +43,18 @@ Follow the [SDK setup](docs/guide/installation.md#build-from-a-checkout) first.
 
 ```sh
 lake build
-target/debug/vastitas --version
-target/debug/vastitas check tests/fixtures/llvm-cli/main.vast
-target/debug/vastitas build tests/fixtures/llvm-cli/main.vast -o target/answer
+target/lake/release/vastitas --version
+target/lake/release/vastitas check tests/fixtures/llvm-cli/main.vast
+target/lake/release/vastitas build tests/fixtures/llvm-cli/main.vast -o target/answer
 ./target/answer
 echo $?
 ```
 
 The executable returns 42. From v0.1.1, every build uses LLVM. The checker
-accepts a wider language. Programs outside LLVM coverage, including `show!`
-and the pointed geometry example, fail to build with `E_UNSUPPORTED`.
+accepts a wider language. In the exact LLVM fragment, `println!(e);` writes
+the value to standard output and `let x = show!(e);` writes `e = value` to
+standard error. Programs outside LLVM coverage, including the pointed
+geometry example, fail to build with `E_UNSUPPORTED`.
 The compiler preserves any previous output.
 
 [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·

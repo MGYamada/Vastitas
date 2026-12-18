@@ -2,6 +2,7 @@ import VastitasKernel.ResourceProtocol
 import VastitasOracle.CertificateManifests
 import VastitasOracle.CertificateEmptyModule
 import VastitasOracle.KernelDecode
+import VastitasOracle.CertificateOperators
 
 set_option autoImplicit false
 
@@ -368,18 +369,86 @@ theorem append_rows {α β : Type} {readRow : α → Except String β} {xs ys : 
     cases first
     simp [List.mapM_cons, hx, ih hxs, bind, Except.bind, pure, Except.pure]
 
-/-- A module whose pure function rows decode to `values` in other declarations:
-the rest of the module decodes with those values (#1061). -/
+private theorem indexedModule_set (j : Lean.Json) (fs : List Indexed.FunctionSource.Function) :
+    Indexed.Wire.moduleWith (fun _ => .ok fs) j =
+      (Indexed.Wire.moduleWith (fun _ => .ok []) j).map fun m => {m with functions := fs} := by
+  unfold Indexed.Wire.moduleWith
+  simp only [bind, Except.bind, pure, Except.pure, Except.map]
+  repeat' first | rfl | split
+
+/-- Reuse the decoded chunks without spelling their values in the residual. -/
+def fillFunctions (m : Module) (fs : List Indexed.FunctionSource.Function) : Module :=
+  { m with pureModule := {m.pureModule with functions := fs} }
+
+private theorem module_set (j : Lean.Json) (fs : List Indexed.FunctionSource.Function) :
+    Wire.moduleWith (fun _ => .ok fs) j =
+      (Wire.moduleWith (fun _ => .ok []) j).map fun m => fillFunctions m fs := by
+  unfold Wire.moduleWith
+  simp only [indexedModule_set _ fs, bind, Except.bind, pure, Except.pure, Except.map]
+  split <;> try rfl
+  split <;> try rfl
+  rename_i obj _
+  cases Indexed.Wire.moduleWith (fun _ => .ok []) obj <;> simp only
+  repeat' first | rfl | split
+
+/-- The residual decodes with no pure function values. The equation restores
+exactly the functions obtained by decoding the actual rows (#1069). -/
 theorem module_of_rows {j : Lean.Json} {rows : List Lean.Json}
     {values : List Indexed.FunctionSource.Function} {m : Module}
     (found : Wire.functionRows j = .ok rows) (decoded : rows.mapM Indexed.Wire.function = .ok values)
-    (rest : Wire.moduleWith (fun _ => .ok values) j = .ok m) : Wire.module j = .ok m := by
+    (rest : Wire.moduleWith (fun _ => .ok []) j = .ok m) :
+    Wire.module j = .ok (fillFunctions m values) := by
   unfold Wire.module
   rw [Wire.moduleWith_congr (G := fun _ => .ok values) fun other h => by
     rw [found] at h
     cases h
-    exact decoded]
-  exact rest
+    exact decoded, module_set, rest]
+  rfl
+
+/-- A chunk of pure function rows that the observation decoder leaves intact. -/
+def Unobserved (rows : List Lean.Json) : Prop :=
+  rows.mapM Wire.observedFunction = .ok (rows.map fun j => (j, none))
+
+theorem unobserved_append {xs ys : List Lean.Json} (x : Unobserved xs) (y : Unobserved ys) :
+    Unobserved (xs ++ ys) := by
+  unfold Unobserved at *
+  rw [List.map_append]
+  exact append_rows x y
+
+def rowsOf (j : Lean.Json) : Except String (List Lean.Json) := do
+  JsonDecode.array (← Wire.without j "resource_functions") "functions"
+
+def residual (j : Lean.Json) (obs : List (String × List Indexed.Core.Observation) := []) :
+    Except String Module := do
+  let pureModule ← Indexed.Wire.moduleWith (fun _ => .ok []) (← Wire.without j "resource_functions")
+  return ⟨pureModule, ← (← JsonDecode.optionalArray j "resource_functions").mapM Wire.function, obs⟩
+
+private theorem functionRows_eq (j : Lean.Json) :
+    Wire.functionRows j = (do let (j, _) ← Wire.observedModule j; rowsOf j) := by rfl
+
+private theorem residual_eq (j : Lean.Json) :
+    Wire.moduleWith (fun _ => .ok []) j = (do let (j, obs) ← Wire.observedModule j; residual j obs) := by rfl
+
+/-- In the common case check the absence of observations inside each chunk,
+    so neither the residual nor the row lookup must rescan a whole module. -/
+theorem module_unobserved {j : Lean.Json} {rows : List Lean.Json}
+    {values : List Indexed.FunctionSource.Function} {m : Module}
+    (raw : JsonDecode.array j "functions" = .ok rows) (plain : Unobserved rows)
+    (same : j.setObjVal! "functions" (Lean.toJson rows) = j)
+    (found : rowsOf j = .ok rows) (decoded : rows.mapM Indexed.Wire.function = .ok values)
+    (rest : residual j = .ok m) :
+    Wire.module j = .ok (fillFunctions m values) := by
+  have pass : Wire.observedModule j = .ok (j, []) := by
+    unfold Unobserved at plain
+    simp [Wire.observedModule, raw, plain, same, bind, Except.bind, pure, Except.pure, Function.comp_def]
+  apply module_of_rows (rows := rows) _ decoded
+  · rw [residual_eq, pass]; exact rest
+  · rw [functionRows_eq, pass]; exact found
+
+/-- The reserved prefix is allowed exactly for the kernel's flat package. -/
+theorem flat_identities {root : String} {packages : List Package} (flat : Wire.flatRequest root packages = true) :
+    (Wire.reservedIdentities root packages).isOk = true := by
+  simp [Wire.reservedIdentities, flat, pure, Except.pure, Except.isOk, Except.toBool]
 
 /-- A package whose module rows decode in other declarations (#1061). -/
 theorem package_of_modules {j : Lean.Json} {rows : List Lean.Json} {modules : List Module}

@@ -307,7 +307,7 @@ private def replayImport (file : File) (first : Token) (entry : Namespace.Import
   let beforeSemi ← if delimiter.kind matches .word "as" then do
     let alias ← (file.next delimiter.after).mapError (report entry.span)
     if strictKeywords.contains entry.alias || Namespace.indexedSpelling entry.alias then
-      throw ⟨"E_RESERVED", "reserved explicit import alias", alias.span, []⟩
+      throw { code := "E_RESERVED", message := "reserved explicit import alias", span := alias.span }
     Namespace.sourceName entry.alias alias.span
     readTokens file delimiter.after [.ident entry.alias] report
   else do
@@ -318,7 +318,7 @@ private def replayImport (file : File) (first : Token) (entry : Namespace.Import
 
 private def selectorPath (flat : Bool) (p : TypePath) : Except Diagnostic ExactLexeme := do
   if flat && p.path.length != 1 then
-    throw ⟨"E_NAME", "qualified type paths require package input", p.span, []⟩
+    throw { code := "E_NAME", message := "qualified type paths require package input", span := p.span }
   return .reference p.path p.span
 
 /-- A single parent can be written with or without parentheses. In a parent list
@@ -401,7 +401,8 @@ private def checkOne (layout : PhysicalSources.Layout) (sites : Sites) (item : I
   unless (site.packageSource, site.modulePath, site.isPublic) = (item.packageSource, item.modulePath, item.isPublic) do
     throw (sourceError site.kind site.span "declaration owner or visibility differs from physical source")
   unless item.inFile site.fileIndex layout.entry do
-    throw ⟨"E_LIBRARY", "a --lib file cannot provide main; define the entrypoint in the input file", item.span, []⟩
+    throw { code := "E_LIBRARY", span := item.span
+            message := "a --lib file cannot provide main; define the entrypoint in the input file" }
   replay (.ofText file.text file.offset) site.before item
 
 private theorem checkOne_sound {layout : PhysicalSources.Layout} {sites : Sites} {item : Item}

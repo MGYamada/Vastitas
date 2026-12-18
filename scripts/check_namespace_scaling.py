@@ -37,7 +37,7 @@ def binary(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--kernel-root", type=Path, default=ROOT / "lean-kernel")
     parser.add_argument("--baseline-kernel-root", type=Path)
     # The driver rejects a kernel built from other sources (#550), so a baseline

@@ -1,7 +1,8 @@
-"""Actual public runtime-shape fixtures and a fail-closed emitted-code wrapper."""
+"""Dynamic fixtures, static LLVM controls and the historical Lean record reader."""
 from pathlib import Path
 import importlib.util
 import re
+import struct
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -67,6 +68,52 @@ def write_package(path, scalar, transpose, twice=False):
     (path / "Vastitas.toml").write_text('[package]\nedition = "2026"\nname = "runtime_shape_bench"\nversion = "0.1.0"\nroot = "src/main.vast"\n')
     (path / "src/main.vast").write_text(source(scalar, transpose, twice))
     (path / "src/profiles/mod.vast").write_text((ROOT / "examples/packages/numerical/numerical/src/profiles/mod.vast").read_text())
+
+
+def static_source(scalar, transpose, m, k, n, pad):
+    """Spell out a matching fixed-layout control, without runtime declarations."""
+    profile = "ComplexSmooth" if scalar else "RealSmooth"
+    kind = "F64<CC>" if scalar else "F64<RR>"
+    rows, cols = (k, m) if transpose else (m, k)
+    lda, ldb, ldc = rows + pad, k + pad, m + pad
+    a = f"layout(0, {rows}, {cols}, {lda}, {str(bool(transpose)).lower()})"
+    b = f"layout(0, {k}, {n}, {ldb}, false)"
+    c = f"layout(0, {m}, {n}, {ldc}, false)"
+
+    def bits(x):
+        return struct.unpack("<Q", struct.pack("<d", x))[0]
+
+    def literal(x, y):
+        return f"complex_bits({bits(x)}, {bits(y)})" if scalar else f"f64_bits({bits(x)})"
+
+    expected = literal(k * (3 if scalar else 2), k)
+    checks = ""
+    if m and n:
+        checks = f"borrow checked = read(data_c, {c});\n"
+        checks += "\n".join(f"expect(checked, {row}, {col}, {expected});"
+                            for row in range(m) for col in range(n))
+        checks += "\nrelease(checked);"
+    return f"""mod profiles;
+resource fn main() -> Int {{
+    space u = linear(profiles::{profile}, {m});
+    space v = linear(profiles::{profile}, {k});
+    space w = linear(profiles::{profile}, {n});
+    basis bu = basis(u); basis bv = basis(v); basis bw = basis(w);
+    allocate data_a: {kind}[{lda * cols}];
+    allocate data_b: {kind}[{ldb * n}];
+    allocate data_c: {kind}[{ldc * n}];
+    borrow ia = write(data_a, {a}); fill(ia, {literal(1, 1)}); release(ia);
+    borrow ib = write(data_b, {b}); fill(ib, {literal(2, -1)}); release(ib);
+    borrow la = read(data_a, {a}); borrow lb = read(data_b, {b}); borrow lc = write(data_c, {c});
+    map left = view(la, bv, bu); map right = view(lb, bw, bv); map output = view(lc, bw, bu);
+    gemm(left, right, output, overwrite, NativeFast);
+    gemm(left, right, output, overwrite, NativeFast);
+    release(lc); release(lb); release(la);
+    {checks}
+    drop(data_a); drop(data_b); drop(data_c);
+    value {{ 0 }}
+}}
+"""
 
 
 def shapes():

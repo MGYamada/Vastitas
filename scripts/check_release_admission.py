@@ -174,7 +174,7 @@ ROW_KINDS = {
     'category': ('finite-program', 'unary-lookup', 'binary-lookup'),
     'tensor': ('storage-gemm-program',),
     'numerical': ('storage-program',),
-    'scalar-indexed': ('boxed-exact-program', 'entry-status', 'boxed-exact-library'),
+    'scalar-indexed': ('boxed-exact-program', 'boxed-control-flow', 'entry-status', 'boxed-exact-library'),
     'resources': ('storage-program',),
     'edition-verification': PREVIEW_KINDS,
     'type-names': (),

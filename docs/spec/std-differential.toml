@@ -9,6 +9,10 @@ description = """
 In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
 cannot yet build them. The observations describe the reference behavior.
 The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
+The example tests also evaluate the checked Core before and after reverse
+compilation. The library derives `gradient` by applying the certified
+inverse metric to the differential. The caller supplies the metric and
+its evidence. The laws below concern the metric-free part of that operation.
 
 The laws of the metric-free cotangent pullback of `std::differential`, from
 ADR 0001 §10. For a smooth map f, a point x and a seed η over f(x), the

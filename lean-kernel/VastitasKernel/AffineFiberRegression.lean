@@ -189,9 +189,123 @@ private def tamper (name : String) (edit : AlgebraDeclarations.AffineData → Al
 #eval check "forged evidence maps" (match resolved with
   | some env => !Core.validDeclarations { env with primitives := env.primitives.map fun entry =>
       match entry.binding with
-      | .relativeCartesian q1 q2 (application, map) fiber =>
-        ⟨entry.id, .relativeCartesian q1 q2 (application, {map with images := [[]]}) fiber⟩
+      | .relativeCartesian q1 q2 ⟨owner, (application, map)⟩ fiber =>
+        ⟨entry.id, .relativeCartesian q1 q2 ⟨owner, (application, {map with images := [[]]})⟩ fiber⟩
       | _ => entry }
   | none => false)
+
+-- Both negated arrows still form an isomorphism. Standalone validity
+-- therefore cannot catch this replacement. The registry check must.
+private def negateImage (ref : RelativeRef) : RelativeRef :=
+  ⟨ref.id, (ref.value.1, { ref.value.2 with images := [Poly.neg (Poly.var 1 0)] })⟩
+
+private def staleEvidence (edit : PrimitiveBinding → PrimitiveBinding) : Bool :=
+  match resolved with
+  | none => false
+  | some env =>
+    let altered := { env with primitives := env.primitives.map fun e => { e with binding := edit e.binding } }
+    altered.primitives.all (fun e => validPrimitiveBinding altered.indexed e.binding) &&
+      !Core.validReferences altered && !Core.indexedReferences altered && !Core.validDeclarations altered
+
+#eval check "even mutually inverse replacements must equal the declared maps"
+  (staleEvidence fun binding => match binding with
+    | .relativeIso f g => .relativeIso (negateImage f) (negateImage g)
+    | _ => binding)
+#eval check "a stale morphism revision in a Cartesian square"
+  (staleEvidence fun binding => match binding with
+    | .relativeCartesian f g h fiber =>
+      let changed := { h.id.scope.package with version := "0.2.0" }
+      .relativeCartesian f g { h with id := ⟨{h.id.scope with package := changed}, h.id.name⟩ } fiber
+    | _ => binding)
+#eval check "same name and version in a different package"
+  (staleEvidence fun binding => match binding with
+    | .relativeIso f g =>
+      let changed := { f.id.scope.package with source := "/other/Vastitas.toml" }
+      .relativeIso { f with id := ⟨{f.id.scope with package := changed}, f.id.name⟩ } g
+    | _ => binding)
+#eval check "a deleted arrow cannot be replaced by the evidence's copy"
+  (match resolved with
+  | some env => !Core.validDeclarations { env with primitives := env.primitives.filter (·.id != id "back") }
+  | none => false)
+
+private def memoChecks (env : Core.Declarations) : Bool := Id.run do
+  let some (.relativeIso f g) := env.primitive? (id "sameBase") | return false
+  let some (.relativeCartesian a b h fiber) := env.primitive? (id "fiberIsDual") | return false
+  -- Evidence may precede either of its arrows in the source.
+  let (ok, first) := (RelativeMemo.iso f g env.indexed (id "sameBase") {}).val
+  unless ok && first.checked.size == 2 do return false
+  let (ok, all) := (RelativeMemo.cartesian a b h fiber env.indexed (id "fiberIsDual") first).val
+  unless ok && all.checked.size == 5 do return false
+  let count := all.images.size
+  let mut memo := all
+  for _ in List.range 64 do
+    let (ok, again) := (RelativeMemo.iso f g env.indexed (id "sameBase") memo).val
+    unless ok do return false
+    let (ok, more) := (RelativeMemo.cartesian a b h fiber env.indexed (id "fiberIsDual") again).val
+    unless ok && more.checked.size == 5 && more.images.size == count do return false
+    memo := more
+  -- A corrupt arrow under an already-checked ID is still invalid.
+  let broken : RelativeRef := ⟨f.id, (f.value.1, {f.value.2 with images := []})⟩
+  return !(RelativeMemo.verify env.indexed broken memo).val.1 &&
+    Core.validDeclarations { env with primitives := env.primitives.reverse }
+
+#eval check "repeated and reordered evidence uses exactly the five declared arrows"
+  (resolved.map memoChecks == some true)
+#eval check "repeated evidence through source elaboration"
+  (code (with' ((List.range 32).flatMap fun i =>
+    [decl s!"sameBase{i}" (.iso (path "toS2") (path "fromS2")),
+     cartesian s!"fiberIsDual{i}" "toX" "toOrigin" "Fiber" "back"])) == "accepted")
+
+-- The maps along this chain are t ↦ t + 1. One edited declaration
+-- changes the first substitution without changing any name or dimension.
+private def tower (levels : Nat) (edit : Bool := false) : Environment :=
+  (List.range levels).map fun i =>
+    let parent := if i == 0 then none else some (id s!"Tower{i-1}")
+    let delta := if edit && i == 1 then 2 else 1
+    let image := Poly.add (Poly.var 1 0) (Poly.const 1 delta)
+    let data := { free 1 with base := parent, structureImages := if i == 0 then [] else [image] }
+    ⟨id s!"Tower{i}", .affine (id "AffineQQ") data⟩
+
+private def chainChecks (height : Nat) : Bool := Id.run do
+  let env := tower (height + 2)
+  let x := id s!"Tower{height}"
+  let b := id "Tower0"
+  let cache : StructureImages.Cache env := StructureImages.includePair {} x b
+  unless cache.size == height + 1 do return false
+  let some cell := cache.get? (x, b) | return false
+  let .ok (images, used) := cell.result | return false
+  unless used > 0 && cell.depth == height + 1 &&
+      images == [Poly.add (Poly.var 1 0) (Poly.const 1 height)] do return false
+  let .ok (original, work) := (chainImages env (height + 1) x b).run 0 | return false
+  unless work == used && images == original do return false
+  for i in List.range (height + 1) do
+    let y := id s!"Tower{i}"
+    unless (StructureImages.includePair cache y b).size == cache.size &&
+        (StructureImages.read cache y b).toOption == structureImages? env y b do return false
+  -- Revisiting a suffix with too little fuel must not grant an extra step.
+  unless (StructureImages.prepare height x b cache).2.isNone do return false
+  let higher := id s!"Tower{height+1}"
+  let grown := StructureImages.includePair cache higher b
+  if height + 1 == Limits.algebraChain then
+    unless grown.size == cache.size && (StructureImages.read grown higher b).toOption.isNone do return false
+  else
+    unless grown.size == cache.size + 1 do return false
+  let changed := tower (height + 2) true
+  let updated : StructureImages.Cache changed := StructureImages.includePair {} x b
+  return (StructureImages.read updated x b).toOption != some images &&
+    (StructureImages.read updated x b).toOption == structureImages? changed x b
+
+#eval check "increasing chains reuse suffixes, preserve fuel and charge all previous work"
+  ([1, 4, 8, Limits.algebraChain - 1].all chainChecks)
+
+#eval check "a failed substitution remains a budget failure even on a warm hit" (Id.run do
+  let env : Environment :=
+    [⟨id "A", .affine (id "AffineQQ") (free 1)⟩,
+     ⟨id "B", .affine (id "AffineQQ") {free 1 [] [t16] with base := some (id "A")}⟩,
+     ⟨id "C", .affine (id "AffineQQ") {free 15 [] [sumOf 15] with base := some (id "B")}⟩]
+  let warm : StructureImages.Cache env := StructureImages.includePair {} (id "B") (id "A")
+  let full := StructureImages.includePair warm (id "C") (id "A")
+  return full.size == 3 && codeOf (StructureImages.read full (id "C") (id "A")) == "E_LIMIT" &&
+    codeOf (structureImagesWithin env (id "C") (id "A")) == "E_LIMIT")
 
 end VastitasKernel.Indexed.AffineFiberRegression

@@ -208,6 +208,7 @@ Rules:
 > CallExpression -> Expression `(` CallArguments? `)`
 > FiniteLookupExpression -> `finite` `::` `lookup` `::` `<` Path `>` `(` CallArguments? `)`
 > FiniteCallExpression -> Path `::` `<` Path ( `,` Path )* `,`? `>` `(` CallArguments? `)`
+>     | PathExpression `(` ( Expression `,` )* `using` `=` Path `,` `evidence` `=` Path `,`? `)`
 > CallArguments -> Expression ( `,` Expression )* `,`?
 > ```
 
@@ -224,6 +225,10 @@ Its arguments supply the row key. See [Finite carriers and tables](../indexed-so
 A finite function call supplies category and object paths between `::<`
 and `>` in declaration order. An ordinary call can omit the indices when
 the value arguments determine them all.
+
+For a [canonical smooth function](smooth-declarations.md#canonical-object-parameters)
+that requires a metric, the caller supplies `using` and `evidence` paths
+after the value arguments. Both paths name declarations in the caller's scope.
 
 Rules:
 

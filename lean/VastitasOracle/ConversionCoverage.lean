@@ -56,9 +56,10 @@ theorem linked_nat_to_int_method {json main} {req : PackageLink.Request json mai
           (.call id [.natural n] [] ⟨.pure .int, none⟩) = expected ∧
         Evaluation.invoke a.opt (depth+1) f.target [.natural n] = expected ∧
         Evaluation.invoke a.exe (depth+1) f.target [.natural n] = expected := by
-  obtain ⟨orig, key, localId, resolve, atFn, atKey, _, lowered⟩ := linked_function_lowering a original present
+  obtain ⟨orig, key, localId, resolve, atFn, atKey, _, _, step⟩ := linked_function_lowering a original present
   rw [shape] at atFn
   cases Option.some.inj atFn
+  have lowered := parameter_lowering step rfl
   rw [lower_nat_to_int_parameter] at lowered
   cases Option.some.inj lowered
   obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req _ _ a.lowering i _ present

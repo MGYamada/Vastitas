@@ -208,7 +208,7 @@ lanes:
   `python3 scripts/check_resource_cleanup.py` and
   `python3 -m unittest discover -s scripts -p 'test_*.py'` (1,136 tests):
   passed.
-- `python3 scripts/check_grammar_derivations.py --compiler target/debug/vastitas`
+- `python3 scripts/check_grammar_derivations.py --compiler target/lake/release/vastitas`
   with the seeds 746, 1, 2 and 3, and the wire parity harness of #533, which
   the cutover to epoch 10 removed, on batch 2: no derived text gives a parse
   diagnostic that no rule allows, and the parity reports equal those of #533

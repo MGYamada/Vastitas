@@ -230,7 +230,7 @@ def execute(case, cli):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true", help="check each selected case and run its native witness")
-    parser.add_argument("--cli", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--cli", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--case", help="run only cases whose stable id contains this string")
     parser.add_argument("--list", action="store_true", help="list the indexed case ids")
     args = parser.parse_args()

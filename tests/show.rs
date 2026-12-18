@@ -1,7 +1,5 @@
-//! The exit status of a native program and the interim built-in `show!` of
-//! `fn main` (#836): the frontend and the kernel each check where `show!`
-//! stands and what it displays, and native execution pins the lines, their
-//! order and the exit status.
+//! The frontend and kernel check the two output forms independently.
+//! Native tests compare both streams, statement order and the exit status.
 mod common;
 use common::{
     Run, Scratch, captured_wire, checked_replace, cli, exits, expect_code, kernel, native, success,
@@ -77,7 +75,7 @@ fn a_resource_entry_returns_its_exit_status() {
 
 #[test]
 fn shown_values_print_once_in_order_and_are_used_later() {
-    common::unsupported_flat(
+    run(
         "fn twice(x: Int) -> Int { x + x }
 fn main() -> Int {
     let a = show!(twice(21));
@@ -89,35 +87,43 @@ fn main() -> Int {
     let total = show!(pair_first(p) + pair_second(p) + a);
     total - 81
 }",
-        &[],
-        FILE,
+        common::shows(&[
+            "twice(21) = 42",
+            "3 - 5 = 0",
+            "a < 50 && !(a == 43) = true",
+            "() = ()",
+            "pair(a, -3) = (42, -3)",
+            "pair(n, n + 7) = (0, 7)",
+            "pair_first(p) + pair_second(p) + a = 81",
+        ]),
     );
     // Evaluated once: a value used many times is written once, and the
     // statements without `show!` write nothing. The result is still the
     // exit status.
-    common::unsupported_flat(
+    run(
         "fn main() -> Int {
     let x = show!(10 * 10 * 10);
     let y = x + x + x;
     let z = show!(y - x);
     z + x - 3000 + 300
 }",
-        &[],
-        FILE,
+        Run {
+            status: 44,
+            ..common::shows(&["10 * 10 * 10 = 1000", "y - x = 2000"])
+        },
     );
 }
 
 #[test]
 fn a_label_is_the_source_text_with_runs_of_whitespace_as_one_space() {
-    common::unsupported_flat(
+    run(
         "fn add(a: Int, b: Int) -> Int { a + b }
 fn main() -> Int {
     let shown = show!(  self::add(1,
             2)   +   3 );
     0
 }",
-        &[],
-        FILE,
+        common::shows(&["self::add(1, 2) + 3 = 6"]),
     );
 }
 
@@ -125,7 +131,7 @@ fn main() -> Int {
 fn shown_names_do_not_collide_with_generated_names() {
     // The generated entry point binds Core symbols, never source names, and
     // writes the label as a string literal.
-    common::unsupported_flat(
+    run(
         "fn main() -> Int {
     let v_0 = 7;
     let status = show!(v_0 + 1);
@@ -133,8 +139,7 @@ fn shown_names_do_not_collide_with_generated_names() {
     let pure = show!(toString - status);
     pure - 8
 }",
-        &[],
-        FILE,
+        common::shows(&["v_0 + 1 = 8", "status * 2 = 16", "toString - status = 8"]),
     );
 }
 
@@ -212,6 +217,9 @@ fn show_is_refused_outside_the_entry_point_of_packages() {
     for source in [
         "mod inner { fn main() -> Int { let x = show!(1); x } }\nfn main() -> Int { 0 }",
         "resource fn main() -> Int { value { let x = show!(1); x } }",
+        "mod inner { fn main() -> Int { println!(1); 0 } }\nfn main() -> Int { 0 }",
+        "resource fn main() -> Int { value { println!(1); 0 } }",
+        "resource fn main() -> Int { println!(1); value { 0 } }",
     ] {
         let scratch = Scratch::empty("show modules");
         scratch.write_package("app", source, "");
@@ -233,7 +241,7 @@ fn show_is_refused_outside_the_entry_point_of_packages() {
     let message = expect_code(&scratch.check_manifest("app/Vastitas.toml"), "E_TYPE");
     assert!(
         message.contains("main.vast:2:")
-            && message.contains("note: help: a package that uses `show!` has the legacy geometry only with a `[geometry_compat]` export"),
+            && message.contains("note: help: a package that uses `show!` or `println!` has the legacy geometry only with a `[geometry_compat]` export"),
         "{message}"
     );
     // Without `show!` the same package checks.
@@ -374,7 +382,7 @@ fn observations_name_the_position_of_their_statement_among_all_statements() {
     let observations: Vec<(usize, &str)> = module.functions[0]
         .observations
         .iter()
-        .map(|observation| (observation.statement, observation.label.as_str()))
+        .map(|observation| (observation.statement, observation.label.as_deref().unwrap()))
         .collect();
     assert_eq!(observations, [(2, "a + 1"), (4, "c")]);
     // The request sends the statements without `show!`.
@@ -511,4 +519,147 @@ fn compatibility_package_identities_are_reserved_for_the_flat_unit() {
             );
         }
     }
+}
+
+#[test]
+fn println_writes_only_the_value_and_show_keeps_its_binding() {
+    let source = r#"fn twice(x: Int) -> Int { x + x }
+fn main() -> Int {
+    let println = 21;
+    let x = show!(twice(println));
+    println!(x);
+    let n: Nat = 18446744073709551616;
+    println!(n);
+    println!(pair(n, n));
+    let p = show!(if x == 42 { pair(-123456789012345678901234567890, x) } else { pair(0, 1) });
+    println!(p);
+    println!(pair_second(p) == x);
+    println!(false);
+    println!(());
+    println!(n - n);
+    println!(x);
+    x - 43
+}"#;
+    let expected = || Run {
+        status: 255,
+        stdout: concat!(
+            "42\n18446744073709551616\n(18446744073709551616, 18446744073709551616)\n",
+            "(-123456789012345678901234567890, 42)\ntrue\nfalse\n()\n0\n42\n"
+        )
+        .into(),
+        stderr: concat!(
+            "twice(println) = 42\n",
+            "if x == 42 { pair(-123456789012345678901234567890, x) } else { pair(0, 1) }",
+            " = (-123456789012345678901234567890, 42)\n"
+        )
+        .into(),
+    };
+    run(source, expected());
+    let scratch = Scratch::empty("println package");
+    scratch.write_package("app", source, "");
+    assert_eq!(scratch.check_build_and_run("app/Vastitas.toml"), expected());
+}
+
+#[test]
+fn println_is_a_standalone_entry_statement_with_one_displayable_argument() {
+    for source in [
+        "fn helper() -> Int { println!(1); 0 } fn main() -> Int { helper() }",
+        "fn main() -> Int { let x = println!(1); 0 }",
+        "fn main() -> Int { println!(println!(1)); 0 }",
+        "fn main() -> Int { if true { println!(1); 0 } else { 1 } }",
+        "fn main() -> Int { println!(\"hello\"); 0 }",
+    ] {
+        reject(source, "E_UNSUPPORTED");
+    }
+    for source in [
+        "fn main() -> Int { println!(); 0 }",
+        "fn main() -> Int { println!(1,2); 0 }",
+        "fn main() -> Int { println!(1) }",
+    ] {
+        reject(source, "E_PARSE");
+    }
+    for source in [
+        "fn main() -> Int { println!(fn(x: Int) -> Int { x }); 0 }",
+        "fn main() -> Int { println!(Affine(QQ, 1)); 0 }",
+    ] {
+        assert!(reject(source, "E_TYPE").contains("`println!` cannot display"));
+    }
+}
+
+#[test]
+fn kernel_checks_print_statement_and_stream_against_physical_source() {
+    let source = "fn main() -> Int { println!(41); let x = show!(42); x }";
+    let mut wire = flat_wire(source, common::CURRENT_PROTOCOL);
+    assert_eq!(
+        function(&mut wire, "main")["observations"],
+        json!([
+            {"statement":0,"label":null},{"statement":1,"label":"42"}
+        ])
+    );
+    assert_eq!(kernel(&wire, "check")["ok"], true);
+    for (i, label) in [(0, json!("41")), (1, json!(null)), (0, json!(false))] {
+        let mut changed = wire.clone();
+        function(&mut changed, "main")["observations"][i]["label"] = label;
+        common::assert_wire_rejected(&kernel(&changed, "check-entry"), "E_PROTOCOL");
+    }
+    let mut changed = wire.clone();
+    changed["root_source"]["text"] = json!(source.replace("println!(41)", "println!(42)"));
+    common::assert_wire_rejected(&kernel(&changed, "check-entry"), "E_FUNCTION_SOURCE");
+    function(&mut wire, "main")["observations"] = json!([{"statement":1,"label":"42"}]);
+    common::assert_wire_rejected(&kernel(&wire, "check-entry"), "E_FUNCTION_SOURCE");
+}
+
+#[test]
+fn output_labels_are_utf8_data_even_inside_llvm_quotes() {
+    run(
+        "fn main() -> Int { let x = show!(40 // λ \" \\ %s\n + 2); println!(x); 0 }",
+        Run {
+            status: 0,
+            stdout: "42\n".into(),
+            stderr: "40 // λ \" \\ %s + 2 = 42\n".into(),
+        },
+    );
+}
+
+#[test]
+fn decimal_pairs_fit_at_the_flow_bit_limit() {
+    // 10^1233 has 4096 bits. Doubling it requires 4097 bits.
+    let n = format!("1{}", "0".repeat(1233));
+    run(
+        &format!("fn main() -> Int {{ let x = -{n}; println!(pair(x, x)); 0 }}"),
+        Run {
+            stdout: format!("(-{n}, -{n})\n"),
+            ..exits(0)
+        },
+    );
+    let scratch = Scratch::empty("output bit limit");
+    let source = scratch.write(
+        FILE,
+        &format!("fn main() -> Int {{ println!(2 * {n}); 0 }}"),
+    );
+    success(&cli().arg("check").arg(&source).output().unwrap());
+    let failed = scratch
+        .cli()
+        .arg("build")
+        .arg(source)
+        .args(["-o", "program"])
+        .output()
+        .unwrap();
+    assert!(expect_code(&failed, "E_LIMIT").contains("4096 bits"));
+    assert!(!scratch.0.join("program").exists());
+}
+
+#[test]
+fn repeated_output_preserves_every_line_and_the_checking_budget() {
+    let program = |count| format!("fn main() -> Int {{ {} 0 }}", "println!(1); ".repeat(count));
+    for count in [1, 128, 2048] {
+        run(
+            &program(count),
+            Run {
+                stdout: "1\n".repeat(count),
+                ..exits(0)
+            },
+        );
+    }
+    reject(&program(4096), "E_LIMIT");
 }

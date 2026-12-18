@@ -137,7 +137,7 @@ private def readBody (chunk : String) (id : Nat) : Option Function := do
   return ⟨params,output,ops.toList,← result⟩
 
 private def decode (bytes : List UInt8) : Option Code := do
-  guard (bytes.length ≤ 16777216)
+  guard (bytes.length ≤ ExactLibrary.maxBytes)
   let (header,tail) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
   let text ← String.fromUTF8? ⟨(tail ++ bytes.drop TargetHeader.maxBytes).toArray⟩
   let [functions,main] := text.splitOn "define i32 @main() {" | none

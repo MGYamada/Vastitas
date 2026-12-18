@@ -298,7 +298,10 @@ def entryPoint (module : Module) (main : Nat) : List Observation → Except Stri
         if let some observation := observed then
           let some text := display value.result.type (variableName symbol)
             | throw "an observed value cannot be displayed"
-          lines := lines ++ s!"  IO.eprintln ({observation.label.quote} ++ \" = \" ++ {text})\n"
+          if let some label := observation.label then
+            lines := lines ++ s!"  IO.eprintln ({label.quote} ++ \" = \" ++ {text})\n"
+          else
+            lines := lines ++ s!"  IO.println {text}\n"
       | .unpack witness fields package, none =>
         let name := s!"packed_{witness}"
         lines := lines ++ s!"  let {name} := ({← renderTerm env ctx lookups package})\n" ++

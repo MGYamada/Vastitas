@@ -30,8 +30,8 @@ its parent, so the method for `NaturalNumeric` is more specific, and
 `classify(n)` is a call of it.
 
 ```sh
-target/debug/vastitas check examples/book/abstract/abstract-selectors.vast
-target/debug/vastitas build examples/book/abstract/abstract-selectors.vast -o target/abstract-selectors
+target/lake/release/vastitas check examples/book/abstract/abstract-selectors.vast
+target/lake/release/vastitas build examples/book/abstract/abstract-selectors.vast -o target/abstract-selectors
 ./target/abstract-selectors
 ```
 

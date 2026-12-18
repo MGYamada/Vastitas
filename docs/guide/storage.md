@@ -20,14 +20,14 @@ The package `buffers` is a library of resource functions, and the package
 repository root:
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/storage/storage/app/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/storage/storage/app/Vastitas.toml -o target/storage-example
-./target/storage-example
+target/lake/release/vastitas check --manifest-path examples/packages/storage/storage/app/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/storage/storage/app/Vastitas.toml -o target/storage-example
 ```
 
-The program writes no line and exits with status 0. Its entry point is a
-resource function, which cannot use `show!`, and it returns 0 when
-`increment(answer(40))` is 42.
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the resource calls in this example.
+
+The resource entry point checks that `increment(answer(40))` is 42.
 
 ## Resource functions
 
@@ -271,10 +271,9 @@ does all three:
 
 The integers are the unbounded integers of the earlier chapters. The
 difference in the second line of `main` is a `Nat`, which is 0 where the
-result would be negative, so `flag` is `true`. The commands at the start of
-this chapter build and run the program with the manifest
-`examples/packages/storage/resource-values/Vastitas.toml`. It writes no line and
-exits with status 0, because `answer` is 42.
+result would be negative, so `flag` is `true`. Check this program with the manifest
+`examples/packages/storage/resource-values/Vastitas.toml`. The value of `answer`
+is 42. LLVM cannot yet build this example.
 
 ## Sizes that the program computes
 
@@ -310,7 +309,7 @@ literal.
 {{#include ../../examples/packages/storage/runtime-extents/main.vast:main}}
 ```
 
-Built with its manifest, the program writes no line and exits with status 0.
+This example also passes `check` but has no LLVM translation yet.
 [Runtime extents](../storage/resource-programs.md#runtime-extents) gives the
 conditions and the restrictions of these statements. One of them is that a
 `runtime_` statement cannot stand in a branch.

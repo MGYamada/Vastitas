@@ -31,6 +31,30 @@ fn preview(s: &Scratch, source: &str) -> Output {
 }
 
 #[test]
+fn output_calls_borrow_the_once_computed_values_in_statement_order() {
+    let s = Scratch::empty("LLVM output");
+    let r = preview(
+        &s,
+        "fn main() -> Int { let x = show!(20 + 22); println!(x); x }",
+    );
+    success(&r);
+    assert!(r.stderr.is_empty());
+    let ir = String::from_utf8(r.stdout).unwrap();
+    let calls: Vec<_> = ir
+        .lines()
+        .filter(|line| line.contains("call void @vastitas_print_v1"))
+        .collect();
+    assert_eq!(calls.len(), 2);
+    assert!(calls[0].contains("ptr @show1, i64 7, i32 0, ptr %b1v0"));
+    assert!(calls[1].contains("ptr null, i64 0, i32 0, ptr %b2v0"));
+    assert_eq!(
+        ir.matches("call ptr @vastitas_int_add_v1").count(),
+        1,
+        "{ir}"
+    );
+}
+
+#[test]
 fn proof_input_pairs_the_complete_revision_with_the_same_llvm_publication() {
     let s = Scratch::empty("LLVM proof input");
     let source = include_str!("../llvm/fixtures/ComparisonMethod.vast");
@@ -695,7 +719,7 @@ fn boxed_program_preserves_call_targets_and_borrowed_returns() {
         source.push_str(&format!("let x{i} = sq({prev});"));
     }
     source.push_str("x12 }");
-    expect_code(&preview(&s, &source), "E_UNSUPPORTED");
+    assert!(expect_code(&preview(&s, &source), "E_LIMIT").contains("4096 bits"));
 }
 
 #[test]
@@ -942,6 +966,54 @@ fn singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget() {
     assert!(stale.stdout.is_empty());
 }
 
+// The s4096 tree costs 32767 units including the entry. One more s1
+// exceeds 32768 even though the source and its call depth are still small.
+#[test]
+fn build_reports_the_exhausted_budget_and_preserves_the_executable() {
+    let s = Scratch::empty("LLVM execution limits");
+    let mut functions = String::from("fn s1(x: Int) -> Int { x + 1 }\n");
+    for i in 1..=16 {
+        let n = 1 << i;
+        let half = n / 2;
+        functions.push_str(&format!(
+            "fn s{n}(x: Int) -> Int {{ s{half}(s{half}(x)) }}\n"
+        ));
+        if i != 12 && i != 16 {
+            continue;
+        }
+        let build = |body: &str| {
+            s.write(
+                "steps.vast",
+                &format!("{functions}fn main() -> Int {{ {body} }}"),
+            );
+            success(&s.cli().args(["check", "steps.vast"]).output().unwrap());
+            s.cli()
+                .args(["build", "steps.vast", "-o", "out"])
+                .output()
+                .unwrap()
+        };
+        let binary = s.0.join("out");
+        if i == 12 {
+            success(&build("s4096(0)"));
+            assert_eq!(
+                common::ran(&std::process::Command::new(&binary).output().unwrap()),
+                common::exits(0)
+            );
+        }
+        let prior = std::fs::read(&binary).unwrap();
+        let (body, bound) = if i == 12 {
+            ("s4096(s1(0))", "32768 execution")
+        } else {
+            ("s65536(0)", "1000000 expanded")
+        };
+        let refused = build(body);
+        let diagnostic = expect_code(&refused, "E_LIMIT");
+        assert!(diagnostic.contains(bound), "{diagnostic}");
+        assert!(refused.stdout.is_empty());
+        assert_eq!(std::fs::read(binary).unwrap(), prior);
+    }
+}
+
 #[test]
 fn closed_constant_folding_limits_expansion_through_bindings() {
     let s = Scratch::empty("LLVM fold budget");
@@ -956,7 +1028,13 @@ fn closed_constant_folding_limits_expansion_through_bindings() {
     ] {
         let rejected = preview(&s, &source);
         success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-        expect_code(&rejected, "E_UNSUPPORTED");
+        let why = expect_code(&rejected, "E_LIMIT");
+        let expected = if source.starts_with("resource") {
+            "bits for this folded storage result"
+        } else {
+            "4096 bits"
+        };
+        assert!(why.contains(expected), "{why}");
         assert!(rejected.stdout.is_empty());
     }
 }
@@ -990,7 +1068,7 @@ fn repeated_direct_calls_pay_for_each_finite_table_lookup() {
         if depth == 3 {
             success(&llvm);
         } else {
-            expect_code(&llvm, "E_UNSUPPORTED");
+            assert!(expect_code(&llvm, "E_LIMIT").contains("1000000"));
             assert!(llvm.stdout.is_empty());
         }
     }
@@ -1010,7 +1088,7 @@ fn llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing()
         assert!(llvm.contains(" = phi ptr "));
     }
     for source in [
-        "fn main() -> Int { let x = show!(-1); x }",
+        "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }",
         "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
         "pub fn pick(a: Bool) -> Bool { !a }",
     ] {
@@ -1404,7 +1482,10 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
         .output()
         .unwrap();
     expect_code(&overwrite_source, "E_OUTPUT");
-    s.write("app/main.vast", "fn main() -> Int { let x = show!(-1); x }");
+    s.write(
+        "app/main.vast",
+        "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }",
+    );
     let unsupported = build().output().unwrap();
     expect_code(&unsupported, "E_UNSUPPORTED");
     assert_eq!(fs::read(&output).unwrap(), saved);
@@ -1863,12 +1944,10 @@ fn storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_deci
     );
 }
 
-/// Each numerical family reaches the LLVM storage path only as a lawful MidIR
-/// effect built from its checker receipt. Products, evaluations, packed and
-/// cached contractions, a contraction tree, a network and diagonal adjoints
-/// and pairings keep their numerical calls.
+/// Count runtime calls in the LLVM preview. The separate MidIR dump test
+/// checks storage effects and their nominal meanings in the two phases.
 #[test]
-fn numerical_examples_become_lawful_midir_storage_effects() {
+fn numerical_previews_retain_the_expected_runtime_calls() {
     for (package, call, count) in [
         ("numerical/numerical", "gemm", 4),
         ("numerical/gemm-coefficients", "gemm", 2),

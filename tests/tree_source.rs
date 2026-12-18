@@ -121,7 +121,7 @@ fn packed_tree_preserves_axis_order_through_llvm() {
             })
             .collect();
         assert_eq!(packing.len(), 4);
-        for pair in packing.chunks_exact(2) {
+        for pair in packing.as_chunks::<2>().0 {
             assert!(pair[0].contains("@vq_storage_pack3("));
             assert!(pair[0].ends_with(", i64 2, i64 3, i64 4)"));
             assert!(pair[1].contains("@vq_storage_regroup3("));

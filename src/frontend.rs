@@ -27,7 +27,8 @@ pub(crate) use resource_parser::{MAX_RESOURCE_VALUE_BLOCKS, value_blocks};
 pub use crate::ir::Diagnostic;
 use crate::ir::{
     AbstractMethod, AbstractType, Block, Expr, ExprKind, Function, Generic, GenericParam, Index,
-    Method, Module, Param, Span, Statement, StatementKind, StaticBinder, Subtype, Type, TypePath,
+    Method, MetricSelection, Module, Param, Span, Statement, StatementKind, StaticBinder,
+    StaticIndices, Subtype, Type, TypePath,
 };
 
 const BUILTINS: &[&str] = &[
@@ -112,25 +113,27 @@ fn diagnostic(code: &str, message: impl Into<String>, span: Span) -> Diagnostic 
 }
 
 /// The diagnostic of `show!` anywhere but as the whole initializer of a
-/// top-level `let` of `fn main` (#836). The kernel reports the same for such
-/// a request (`ResourceSource.misplacedObservation`).
+/// top-level `let` of `fn main` (#836).
 pub(crate) const MISPLACED_SHOW: &str = "`show!` is allowed only as the whole initializer of a `let` statement at the top level of `fn main`";
+
+pub(crate) const MISPLACED_PRINTLN: &str =
+    "`println!` is allowed only as a standalone statement at the top level of `fn main`";
 
 fn misplaced_show(span: Span) -> Diagnostic {
     diagnostic("E_UNSUPPORTED", MISPLACED_SHOW, span)
 }
 
-// The macro invocation `name!(…)` at `span`, other than an observation. There
-// are no user macros yet, and `show!` is the only built-in one.
+// A macro invocation outside its permitted statement form.
 fn unsupported_macro(name: &str, span: Span) -> Diagnostic {
     if name == "show" {
         return misplaced_show(span);
     }
+    if name == "println" {
+        return diagnostic("E_UNSUPPORTED", MISPLACED_PRINTLN, span);
+    }
     diagnostic(
         "E_UNSUPPORTED",
-        format!(
-            "`{name}!` is not supported: `show!` is the only built-in macro, and there are no user macros"
-        ),
+        format!("`{name}!` is not supported: the built-in macros are `show!` and `println!`"),
         span,
     )
 }
@@ -605,7 +608,7 @@ struct Parser {
     entry_module: bool,
     // The next block is the body of `fn main` of a root module.
     observing: bool,
-    // The `show!` of the body of the function being parsed.
+    // Output statements in the function being parsed.
     observations: Vec<crate::ir::Observation>,
 }
 

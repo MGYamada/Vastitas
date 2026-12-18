@@ -122,7 +122,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
             .iter()
             .any(|function| !function.observations.is_empty());
         // Every flat unit is sent as one package with the legacy geometry,
-        // with or without `--lib` and `show!` (#533).
+        // with or without `--lib` and output statements (#533).
         let program = crate::packages::flat_request(module, sources.root_source_at(0));
         let request = kernel_request(&program, &sources, "module")?;
         (
@@ -235,7 +235,12 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
                 native_cc.as_deref(),
                 openblas.as_deref(),
             )?;
-            println!("built {}", shown(&output));
+            writeln!(std::io::stdout().lock(), "built {}", shown(&output)).map_err(|e| {
+                format!(
+                    "E_OUTPUT: installed {}, cannot report the build: {e}",
+                    shown(&output)
+                )
+            })?;
         } else {
             std::io::stdout()
                 .lock()
@@ -247,8 +252,12 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
     if output.is_some() {
         return Err("E_PROTOCOL: executable request has no checked LLVM artifact".into());
     }
-    println!("checked {}", shown(&display_input));
-    Ok(())
+    writeln!(
+        std::io::stdout().lock(),
+        "checked {}",
+        shown(&display_input)
+    )
+    .map_err(|e| format!("E_OUTPUT: cannot report the check: {e}"))
 }
 
 pub fn failure_exit_code() -> i32 {
@@ -421,7 +430,7 @@ fn bounded_json(
 struct Request {
     /// A flat unit, which is sent as one package (#533).
     flat_package: bool,
-    /// A function of the request has `show!` observations.
+    /// A function of the request has output statements.
     observed: bool,
 }
 
@@ -430,8 +439,8 @@ const LEGACY_GEOMETRY: &str =
     "legacy geometry syntax requires exactly one explicit library compatibility export";
 
 /// The note that the driver adds to [`LEGACY_GEOMETRY`] in a package that
-/// uses `show!` (#836). A flat unit always has the legacy geometry (#533).
-const LEGACY_GEOMETRY_WITH_SHOW: &str = "help: a package that uses `show!` has the legacy geometry only with a `[geometry_compat]` export; use `std::geometry`, declare the export, or leave out `show!`";
+/// uses output (#836). A flat unit always has the legacy geometry (#533).
+const LEGACY_GEOMETRY_WITH_OUTPUT: &str = "help: a package that uses `show!` or `println!` has the legacy geometry only with a `[geometry_compat]` export; use `std::geometry`, declare the export, or omit the output statements";
 
 fn invoke_kernel(
     executable: &Path,
@@ -490,18 +499,22 @@ fn invoke_kernel(
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("backend rejected input");
-                let mut rendered =
-                    sources.diagnostic(code, &shown_message(message), response_span(item));
-                // In a package, `show!` keeps the request from carrying
-                // `legacy_geometry`, so its legacy geometry needs a
-                // `[geometry_compat]` export. The kernel's message does not
-                // name `show!`, which is the cause when the same package
-                // without it checks (#836).
+                let span = item
+                    .get("geometry_entry")
+                    .and_then(|entry| {
+                        sources.geometry_span(
+                            entry.get("source")?.as_str()?,
+                            entry.get("key")?.as_str()?,
+                        )
+                    })
+                    .unwrap_or_else(|| response_span(item));
+                let mut rendered = sources.diagnostic(code, &shown_message(message), span);
+                // Output statements suppress implicit legacy geometry in a package (#836).
                 if shape.observed && code == "E_TYPE" && message == LEGACY_GEOMETRY {
                     rendered.push('\n');
                     rendered.push_str(&sources.diagnostic(
                         "note",
-                        LEGACY_GEOMETRY_WITH_SHOW,
+                        LEGACY_GEOMETRY_WITH_OUTPUT,
                         response_span(item),
                     ));
                 }

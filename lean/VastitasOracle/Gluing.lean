@@ -326,7 +326,7 @@ theorem glued_sound {env : Environment} {implementation first second : DeclId} {
       baseImages? env site first second a b = some bases ∧ TransitionValid a.data b.data forward backward ∧
       ∀ sx sy, bases = some (sx, sy) →
         sx = sy.map (fun image => normalForm a.data.basis (Poly.subst a.data.arity forward image)) := by
-  unfold checkGlued at h
+  unfold checkGlued validTransition at h
   split at h
   · rename_i site a b hopens
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h

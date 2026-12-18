@@ -257,19 +257,12 @@ pub fn numerical_build_options(default_cc: Option<&str>) -> Vec<String> {
     options
 }
 /// What a built program did (#836): its exit status, which is the `Int`
-/// result of `main` modulo 256, and what it wrote on standard output, the
-/// `label = value` lines of its `show!`. Its standard error is kept for the
-/// failure message of a comparison only.
-#[derive(Debug)]
+/// result of `main` modulo 256, and both output streams.
+#[derive(Debug, PartialEq, Eq)]
 pub struct Run {
     pub status: i32,
     pub stdout: String,
     pub stderr: String,
-}
-impl PartialEq for Run {
-    fn eq(&self, other: &Self) -> bool {
-        self.status == other.status && self.stdout == other.stdout
-    }
 }
 /// A program that exits with `status` and writes nothing on standard output.
 pub fn exits(status: i32) -> Run {
@@ -329,11 +322,17 @@ pub fn native(source: &str, libraries: &[PathBuf], expected: Run, filename: &str
 /// Refusal is a build outcome, never a successful execution.
 #[track_caller]
 pub fn unsupported_build(build: &mut Command, program: &Path) {
+    refused_build(build, program, "E_UNSUPPORTED");
+}
+
+#[track_caller]
+pub fn refused_build(build: &mut Command, program: &Path, code: &str) -> String {
     fs::write(program, b"previous executable").unwrap();
     let result = build.arg("-o").arg(program).output().unwrap();
-    expect_code(&result, "E_UNSUPPORTED");
+    let diagnostic = expect_code(&result, code);
     assert!(result.stdout.is_empty());
     assert_eq!(fs::read(program).unwrap(), b"previous executable");
+    diagnostic
 }
 
 impl Scratch {

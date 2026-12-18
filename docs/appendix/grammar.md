@@ -76,6 +76,7 @@ SourceFile -> Item*
 [Showing values with `show!`](../language/programs.md#showing-values-with-show):
 
 ```text
+PrintlnStatement -> `println` `!` `(` Expression `)` `;`
 ShowStatement -> `let` IDENTIFIER ( `:` Type )? `=` `show` `!` `(` Expression `)` `;`
 ```
 
@@ -101,6 +102,9 @@ Chapter: [Functions](../language/functions.md).
 Function -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type BlockExpression
 FiniteBinders -> `<` FiniteBinder ( `,` FiniteBinder )* `,`? `>`
 FiniteBinder -> IDENTIFIER `:` Path | IDENTIFIER `:` `Obj` `<` IDENTIFIER ( `::` `category` )? `>`
+    | IDENTIFIER `:` `Canonical` `<` Path `>`
+    | IDENTIFIER `:` `MetricOn` `<` IDENTIFIER `>`
+    | IDENTIFIER `:` `Nondegenerate` `<` IDENTIFIER `,` Path `,` Path `>`
 FunctionParameters -> FunctionParameter ( `,` FunctionParameter )* `,`?
 FunctionParameter -> IDENTIFIER `:` Type
 ```
@@ -110,7 +114,7 @@ FunctionParameter -> IDENTIFIER `:` Type
 Chapter: [Statements](../language/statements.md).
 
 ```text
-Statement -> LetStatement | UnpackStatement | ShowStatement
+Statement -> LetStatement | UnpackStatement | ShowStatement | PrintlnStatement
 ```
 
 [`let` statements](../language/statements.md#let-statements):
@@ -183,6 +187,7 @@ IfExpression ->
 CallExpression -> Expression `(` CallArguments? `)`
 FiniteLookupExpression -> `finite` `::` `lookup` `::` `<` Path `>` `(` CallArguments? `)`
 FiniteCallExpression -> Path `::` `<` Path ( `,` Path )* `,`? `>` `(` CallArguments? `)`
+    | PathExpression `(` ( Expression `,` )* `using` `=` Path `,` `evidence` `=` Path `,`? `)`
 CallArguments -> Expression ( `,` Expression )* `,`?
 ```
 

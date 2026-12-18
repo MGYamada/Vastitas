@@ -9,9 +9,9 @@
 
 The module differentiates the smooth maps of
 [`std::geometry::smooth::affine`](geometry/smooth/affine.md) at rational
-points, with exact rational arithmetic. Its operations are metric free: each
-binds a runtime routine of the executable kernel, and none names a metric, so
-a program that uses only them needs no metric module. The reverse cotangent
+points, with exact rational arithmetic. The four primitives can be used
+without the metric module. Only `gradient` needs a metric and evidence.
+The reverse cotangent
 pullback is the standard route of automatic differentiation in `std`.
 
 The package depends on the geometry package, and the geometry package does
@@ -26,6 +26,7 @@ package graph.
 | `differential(phi, x)` | primitive | `differential(Smooth, Cotangent, Line)`: the pullback of `dt` at `phi(x)`, for a map `phi` into `Line` |
 | `linearize(f, x)` | primitive | `linearize(Smooth, Tape)`: the tape of the forward values of `f` at `x`; the only way to build a tape |
 | `backward(tape, eta)` | primitive | `cotangent_backward(Tape, Cotangent)`: the pullback of `eta` through the tape; the failure value unless `eta` lies over the image that the tape holds |
+| `gradient(phi, x, using = g, evidence = e)` | function | The tangent vector obtained by raising `differential(phi, x)` with the inverse of `g` certified by `e` |
 
 ## What the application declares
 
@@ -35,24 +36,32 @@ over the families of the library, as
 does:
 `indexed primitive pullback_recomputed = cotangent_pullback(Smooth, Cotangent, recomputed);`.
 
-The package exports no `gradient`. A gradient is `sharp` applied to a
-differential, and `sharp` names one metric and its evidence, which the
-library cannot name. A library function also cannot take the object or the
-metric as an argument. So the application declares `sharp` next to its
-metric, as [`std::geometry::metric`](geometry/metric.md#metrics-belong-to-the-application)
-shows, and writes the gradient as an ordinary function. In the same example,
-`fn gradient(h: Smooth<Plane, Line>, p: Smooth<Pt, Plane>) -> Tangent<Plane> {`
-has the body `sharp_skew(differential(h, p))`.
+The application declares a metric on its object and supplies evidence
+that this exact metric has an inverse. With the declarations in
+[the metric example](geometry/metric.md#metrics-belong-to-the-application)
+it can use the library function directly.
+
+```vast
+let grad: Tangent<Plane> = std::differential::gradient(
+    g(), p, using = Skew, evidence = SkewInvertible
+);
+```
+
+The map and point determine `Plane`. The two selectors choose a checked
+`sharp` operation at compile time. There is no default, even if only one
+metric is in scope. A different metric needs its own evidence, even when
+the two matrices agree.
 
 ## Use
 
 - [`examples/packages/stdlib/stdlib-differential/`](../../examples/packages/stdlib/stdlib-differential)
   (`tests/examples.rs`, `tests/stdlib_differential.rs`, `tests/emit_golden.rs`)
-  imports the four operations, as in `use std::differential::pullback;`. It
+  imports all five operations, as in `use std::differential::pullback;`. It
   pulls the seed `dt` at 18 back along g after f to 12 `dt` at 3, compares
   the saved, recomputed and tape pullbacks, gives the failure value for a
-  seed at 17, and computes the differential `(2, 1)` and a gradient. It
-  writes `failures = 0` and exits with status 0.
+  seed at 17, and computes the differential `(2, 1)` and the gradient `(1, 0)`.
+  The test reads exit value 0 on both sides of reverse compilation.
+  The LLVM backend reports `E_UNSUPPORTED` for smooth maps.
 - [`examples/packages/stdlib/stdlib-frames/`](../../examples/packages/stdlib/stdlib-frames)
   and [`examples/packages/nature/physical-dimensions/`](../../examples/packages/nature/physical-dimensions)
   (`tests/examples.rs`) compute gradients under their metrics from
@@ -87,5 +96,5 @@ introduces pullbacks, tapes and differentials.
   what is proved and what is tested.
 - [ADR 0001 §6, Differentiation and the extension boundary](https://github.com/MGYamada/Vastitas/blob/main/docs/adr/0001-mathematics-first-stdlib.md#6-differentiation-and-the-extension-boundary),
   [§10, Laws](https://github.com/MGYamada/Vastitas/blob/main/docs/adr/0001-mathematics-first-stdlib.md#laws),
-  [Deviation: no `gradient` export](https://github.com/MGYamada/Vastitas/blob/main/docs/adr/0001-mathematics-first-stdlib.md#deviation-no-gradient-export)
+  [Static metric and evidence parameters](https://github.com/MGYamada/Vastitas/blob/main/docs/adr/0001-mathematics-first-stdlib.md#static-metric-and-evidence-parameters)
   and [Amendment: compiled reverse Core](https://github.com/MGYamada/Vastitas/blob/main/docs/adr/0001-mathematics-first-stdlib.md#amendment-compiled-reverse-core-2026-11-06).

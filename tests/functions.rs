@@ -273,9 +273,10 @@ fn lambdas_cannot_shadow_enclosing_parameters_lets_or_unpacked_objects() {
 
 #[test]
 fn native_function_values_pass_return_and_invoke() {
-    common::unsupported_flat(
+    common::native(
         include_str!("../examples/book/functions/functions.vast"),
         &[],
+        common::shows(&["invoke(keep(increment), 41) = 42"]),
         FILE,
     );
     common::unsupported_flat("fn inc(x: Int) -> Int { x + 1 }

@@ -20,13 +20,34 @@ structure Diagnostic where
   message : String
   span : Span := {}
   notes : List DiagnosticNote := []
+  /-- The label of the exporting manifest and the TOML role. The loader
+  retains the physical locations and the request carries no new spans. -/
+  geometryEntry : Option (String × String) := none
   deriving Repr, Inhabited
 
-/-- The value of a run of ASCII digits. Structural recursion keeps it
-evaluable by the kernel, unlike `String.toNat?` and `String.all`, which recur
-over byte positions (#1039). -/
-def digitsValue (digits : List Char) : Nat :=
+private def smallDigits (digits : List Char) : Nat :=
   digits.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0
+
+/-- Read a prefix, returning its value, decimal place multiplier and untouched
+suffix. Split by width so each large multiplication combines comparable sizes.
+The multiplier depends on width even when a half starts with zeroes. At most
+18 decimal digits fit in each scalar leaf on the supported 64-bit hosts. -/
+private def readDigits : Nat → Nat → List Char → Nat × Nat × List Char
+  | 0, width, ds => (smallDigits (ds.take width), 10 ^ width, ds.drop width)
+  | depth + 1, width, ds =>
+    if width ≤ 18 then (smallDigits (ds.take width), 10 ^ width, ds.drop width)
+    else
+      let left := width / 2
+      let (a, scaleA, tail) := readDigits depth left ds
+      let (b, scaleB, rest) := readDigits depth (width - left) tail
+      (a * scaleB + b, scaleA * scaleB, rest)
+
+/-- Read ASCII digits with structural recursion so the Lean kernel can
+evaluate the same reader as the native checker (#1039, #1126). -/
+def digitsValue (digits : List Char) : Nat :=
+  let width := digits.length
+  if width ≤ 18 then smallDigits digits
+  else (readDigits width.log2 width digits).1
 
 /-- The one wire/literal decimal reader: a nonempty run of ASCII digits.
 `String.toNat?` alone also accepts `_` digit separators. -/

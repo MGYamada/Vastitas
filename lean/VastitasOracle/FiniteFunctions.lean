@@ -76,6 +76,7 @@ theorem realize_hom_iff {key : List StaticIndex} :
       cases a with
       | object => simp [hc] at h
       | monad => simp [hc] at h
+      | global => simp [hc] at h
       | category cat =>
         cases hx : key[x]? with
         | none => simp [hc, hx] at h
@@ -83,6 +84,7 @@ theorem realize_hom_iff {key : List StaticIndex} :
           cases b with
           | category => simp [hc, hx] at h
           | monad => simp [hc, hx] at h
+          | global => simp [hc, hx] at h
           | object cx src =>
             cases hy : key[y]? with
             | none => simp [hc, hx, hy] at h
@@ -90,6 +92,7 @@ theorem realize_hom_iff {key : List StaticIndex} :
               cases d with
               | category => simp [hc, hx, hy] at h
               | monad => simp [hc, hx, hy] at h
+              | global => simp [hc, hx, hy] at h
               | object cy dst =>
                 by_cases hcx : cx = cat <;> by_cases hcy : cy = cat <;>
                   simp_all [guard, failure, Alternative.failure]

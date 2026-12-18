@@ -134,7 +134,7 @@ Every optional record and field of the envelope is admitted in every request
 and validated where it occurs. Optional does not mean unchecked: a record with
 a missing, unknown or ill-formed field is an error (`E_PROTOCOL`), and the
 checker checks every admitted record as the sections below describe. The
-optional records are the observations of `show!`, the field
+optional records are the observations of `show!` and `println!`, the field
 `legacy_geometry`, resource functions, numerical representations, named
 recipients of grants, delegations and transfers, abstract declarations,
 contributions and assemblies, indexed declarations, the `geometry_compat`
@@ -169,6 +169,13 @@ of each object. Each emitted specialization's `finite_indices` gives its
 ordered nominal model and object indices. Explicit indices and inferred
 indices that resolve to the same substitution share the Core symbol. Two
 models with identical tables retain separate identities.
+
+For a canonical smooth function, each binder instead names the declared
+domain in `canonical` or `metric_on`, or the pair of fiber declarations
+in `cotangent` and `tangent`. Each corresponding index is an object with
+one `global` field carrying the full declaration ID. The order is the
+canonical object followed, when present, by its metric and evidence.
+A projection introduces no source definition or edit authority.
 
 When a finite method forwards a callable operand, `pure.finite_forwards`
 records the caller specialization, family, selected indices, represented
@@ -205,7 +212,7 @@ and false categorical laws retain their own diagnostics.
 For an ordinary singleton `fn`, the same inventory includes each unused
 function. Lean checks its name, visibility, parameters, return type and body
 against the declaring file. The statement indices in `observations` select
-the initializers wrapped in `show!`. A mismatch in the physical singleton
+the initializers wrapped in `show!` and the standalone `println!` statements. A mismatch in the physical singleton
 or its body has diagnostic `E_FUNCTION_SOURCE`. In a protected flat input,
 `main` belongs to the entry file. A definition of `main` in a `--lib` file
 has diagnostic `E_LIBRARY` at its declaration span.
@@ -373,7 +380,7 @@ and its checked functions, and carries no native or LLVM proof.
 The driver writes protocol 10 for every program. In manifest mode the request
 holds the packages of the manifest. A flat program, with or without `--lib`
 inputs and with or without
-[`show!`](language/programs.md#showing-values-with-show), is one package with
+[`show!` or `println!`](language/programs.md#showing-values-with-show), is one package with
 the reserved identity `vastitas:compat:flat`, `legacy_flat` and `1.0.0`
 (`packages::flat_request`). Its one module is the public root module, and
 every function, generic and abstract type of the program is public in it. The
@@ -384,7 +391,7 @@ The request of every flat program has the field `legacy_geometry`
 ([Compatibility profile](#compatibility-profile)). A package request has it
 unless the program has one of these records:
 
-- a grant, delegation or transfer, an observation of `show!`, resource
+- a grant, delegation or transfer, an observation of `show!` or `println!`, resource
   functions, an indexed declaration, an indexed type annotation, a typed
   `pack`, an `unpack` with ordered fields, or a `geometry_compat` export of a
   loaded package. The presented affine declarations of
@@ -503,18 +510,40 @@ paths, the value expressions in `args` and the expression `span`. The
 callee and index paths retain their own spans. An inferred call uses
 `call`, and both forms keep the `finite_hom` parameter types.
 
+A [canonical smooth function](language/smooth-declarations.md#canonical-object-parameters)
+has one `canonical` entry with a `domain` path. A pair of entries can follow it.
+The `metric_on` entry names the object parameter in `object`.
+The `nondegenerate` entry names the metric parameter in `metric` and
+the fiber paths in `cotangent` and `tangent`. Each entry carries `name`
+and `span`. The body uses ordinary calls, including the projection of
+`sharp` from the evidence parameter. A call with just an inferred
+canonical object uses `call`. A call selecting a metric uses `finite_call`
+with an `indices` object containing exactly the paths `using` and
+`evidence`. Only the value arguments enter `args`. There is no `gradient`
+operation. The checker resolves both selectors in the caller's scope
+and rechecks the metric owner and evidence before instantiation.
+
 <a id="observations-of-show"></a>
 
-**Observations of `show!`.** A pure function of a module may have the
-optional field `observations`: a nonempty array of objects with
-exactly the fields `statement` (a natural number below 2^64) and `label` (a
-string). Each names the `statement`-th top-level statement of the function's
-body, whose `let` the request sends without `show!`. The kernel checks the observations after it checks the pure program, before code
-generation and in `check` mode too:
+**Observations of `show!` and `println!`.** A pure function may carry a
+nonempty `observations` array. Every record has exactly two fields.
+`statement` is the zero-based index among all top-level statements, a
+natural number below 2^64. `label` selects the statement form.
+
+- A string represents `let x = show!(e);`. The request keeps the ordinary
+  `let` with initializer `e`. The string supplies the label for standard error.
+- JSON `null` represents `println!(e);`. The request uses an unannotated
+  `let` with initializer `e` and internal name `$println_N`, where `N` is
+  the global start byte offset of the statement in decimal. This name is
+  absent from the lexical context. Its value goes to standard output.
+
+Lean replays the corresponding tokens in the physical file. It checks that
+the form matches the binding (`E_PROTOCOL` on a mismatch). The following
+checks also run in `check` mode.
 
 - only the entry point `main` of the root module of the root package may have
   observations. An observation on another function is an error
-  (`E_UNSUPPORTED`), with the message of the frontend;
+  (`E_UNSUPPORTED`).
 - the statements must increase strictly, and each must exist. Another list,
   an empty list or another field is an error (`E_PROTOCOL`). A statement that
   is an `unpack` is an error (`E_UNSUPPORTED`);
@@ -523,8 +552,12 @@ generation and in `check` mode too:
   including a function value, which Core erases to `Unit`, is an error
   (`E_TYPE`).
 
-The label is presentation only: the kernel never reads it for acceptance, and
-code generation writes it as a quoted Lean string literal. The request of a
+The label text is presentation data. LLVM stores its escaped UTF-8 bytes
+with an explicit length. Each output block receives the checked value as
+its first parameter and lends it to `vastitas_print_v1` before the next
+statement. The LLVM reader checks the call against the descriptor and the
+type of that parameter by comparing the full canonical bytes.
+The request of a
 flat program ([Flat programs and the legacy geometry](#flat-programs-and-the-legacy-geometry))
 carries the observations in the functions of its one module.
 
@@ -1344,6 +1377,13 @@ The former `emit` action returns `E_ARGUMENT`.
 Failure: `{ "version": 10, "ok": false, "diagnostics": [
 { "code": "E_TYPE", "message": "...", "span": Span,
   "notes": [{ "message": "...", "span": Span }] }] }`.
+For an error in an entry of a `geometry_compat` export, the diagnostic also
+carries `"geometry_entry": { "source": String, "key": String }`. The source is
+the package's manifest label. The key uses TOML spelling, for example
+`scheme.dimension`. The driver locates the value in the manifest it already
+loaded. An absent or unknown label or role leaves the ordinary diagnostic
+span in effect. This field is for presentation only.
+
 Every response also carries `"kernel": { "sources": String, "lean": String }`:
 the digest of the files that the kernel executable is elaborated from
 (`VastitasKernel/BuildIdentity.lean`, mirrored by the driver's `build.rs`) and
@@ -1444,8 +1484,8 @@ The [finite migration acceptance map](internals/indexed-checker.md#finite-geomet
 primitive result compatibility, source regressions and the limits of the
 source/native proof claims. The compatibility profile is not an additional
 wire version or a privileged semantic checker.
-User symbols are always renamed to generated identifiers; source text is never
-inserted as Lean syntax. Integers are validated decimal literals. The label of
+The historical Lean renderer renames user symbols to generated identifiers.
+It never inserts source text as Lean syntax. Integers are validated decimal literals. The label of
 an observation of `show!` is written as a quoted Lean string literal.
 
 The generated `main` has type `IO UInt32`. It returns the exit status of the
@@ -1453,9 +1493,9 @@ The generated `main` has type `IO UInt32`. It returns the exit status of the
 writes nothing for the result. A resource entry point sets the status inside
 the cleanup of its arenas and returns it after they are closed. With
 observations, the entry point binds the top-level statements of the body of
-`main` in order, up to the last observed one, writes `label = value` and a
-line feed after each observed `let`, and returns the exit status of the rest
-of the body.
+`main` in order, up to the last observed one. It writes `label = value` to
+standard error for `show!` and `value` to standard output for `println!`, each
+followed by a line feed. It returns the exit status of the rest of the body.
 
 
 ## Package namespaces

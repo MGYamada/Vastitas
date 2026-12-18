@@ -322,7 +322,8 @@ private def networkGraph (j : Json) : Except String (Storage.TensorNetwork.Graph
     return Storage.TensorNetwork.Edge.mk (← networkPort (← field edge "dual")) (← networkPort (← field edge "primal"))
   return ⟨occurrences, edges, ← inputs.mapM networkPort, ← outputs.mapM networkPort⟩
 
-private def without (j : Json) (key : String) : Except String Json := do
+/-- Remove a field before passing the remaining fields to a strict decoder. -/
+def without (j : Json) (key : String) : Except String Json := do
   return Json.mkObj ((← j.getObj?).toArray.toList.filter (·.1 != key))
 
 private def treePort (j : Json) : Except String Storage.TensorTree.Port := do
@@ -491,14 +492,14 @@ def observedFunction (j : Json) :
     if entries.isEmpty then throw "an observation list must not be empty"
     let observations ← entries.toList.mapM fun entry => do
       fields entry ["statement", "label"]
-      return ({ statement := ← size entry "statement", label := ← str entry "label" } :
+      return ({ statement := ← size entry "statement", label := ← entry.getObjValAs? (Option String) "label" } :
         Indexed.Core.Observation)
     return (← without j "observations", some (← str j "name", observations))
 
 /-- A module without the observations of its functions, and the observations
 (#836). The strict decoder of functions then reads the functions without
 them. -/
-private def observedModule (j : Json) :
+def observedModule (j : Json) :
     Except String (Json × List (String × List Indexed.Core.Observation)) := do
   let functions ← (← array j "functions").mapM observedFunction
   return (j.setObjVal! "functions" (toJson (functions.map (·.1))), functions.filterMap (·.2))

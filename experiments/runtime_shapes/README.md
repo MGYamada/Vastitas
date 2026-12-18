@@ -1,14 +1,18 @@
 # Runtime-shape output and cost audit
 
-This experiment checks actual public source, its emitted operations,
-and a matched direct-CBLAS implementation. It records **correctness and explicit
-costs only**. It does not measure speed or close the Fast like C gate.
+The LLVM backend currently refuses dynamic shapes. This experiment checks
+that refusal, executes fixed-shape controls and validates the separate native
+CBLAS probes. It makes no speed or dynamic execution claim.
 
 Build the current frontend and kernel first, then run:
 
+Use the [LLVM SDK and host dependencies](../../docs/guide/installation.md).
+The default compiler is `target/lake/release/vastitas`. Clang compiles the
+private LLVM measurement modules. Older archived measurements used Lean
+executables and describe that version only.
+
 ```sh
-cargo build --locked
-lake -d lean-kernel build
+lake build
 python3 experiments/runtime_shapes/run.py \
   --prefix /path/to/pinned-openblas \
   --output /tmp/runtime-shape-audit
@@ -21,7 +25,20 @@ runs leave it enabled. OpenBLAS must be the pinned sequential LP64 0.3.34 build;
 the environment requests one thread and the actual backend is checked. The
 normal compiler remains independent of this optional experiment and backend.
 
-## What actually runs
+## Current LLVM coverage
+
+Each real or complex profile, with and without transposition, checks two
+dynamic programs. Public `build` and the independent `llvm-build` must both
+return `E_UNSUPPORTED` and leave an existing output intact. For each profile,
+six fixed-shape counterparts cover ordinary, padded and empty dimensions.
+The runner checks both GEMMs and all final output cells, executes the public
+binary and compares its LLVM with independent kernel replay. The separate
+native probes run normally and with ASan and UBSan.
+
+## Historical Lean records
+
+The following sections describe the preserved pre-LLVM records and their
+replay verifier. Their measurements do not apply to the current compiler.
 
 Each of four real/complex × ordinary/transposed profiles first passes unmodified
 public `check`, `build`, and execution. That source calls one resource routine

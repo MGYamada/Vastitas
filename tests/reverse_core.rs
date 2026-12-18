@@ -69,9 +69,18 @@ fn library(source: &str) -> String {
     source[..at].to_owned()
 }
 
+fn root_index(request: &Value) -> usize {
+    request["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|p| p["source"] == request["root"])
+        .unwrap()
+}
+
 /// The functions of the root module, in wire order.
 fn functions(request: &Value) -> &[Value] {
-    request["packages"][0]["modules"][0]["functions"]
+    request["packages"][root_index(request)]["modules"][0]["functions"]
         .as_array()
         .unwrap()
 }
@@ -169,10 +178,31 @@ fn unsupported(s: &Scratch) {
 fn acceptance_sites_compile_to_generated_backward_functions() {
     let request = wire(&root().join(ACCEPTANCE));
     let source = library(&emitted(&request));
-    let count = functions(&request).len();
-    // The 22 reverse calls of the acceptance program, and one generated
-    // function for each, numbered after the source functions and placed first.
-    let sites = sites(&request);
+    let revision = kernel(&request, "function-revision");
+    let symbols = revision["function_revision"]["pure"]["symbols"]
+        .as_array()
+        .unwrap();
+    let count = symbols.len();
+    // Each metric instantiates one reverse site in the same library body.
+    let gradients = symbols
+        .iter()
+        .filter(|s| s["id"]["name"] == "gradient")
+        .count();
+    assert_eq!(gradients, 3);
+    let template = request["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "vastitas_differential")
+        .unwrap()["modules"][0]["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "gradient")
+        .unwrap();
+    assert_eq!(calls(template, REVERSE), 1);
+    assert_eq!(calls(template, &["differential"]), 1);
+    let sites = sites(&request) + gradients;
     assert_eq!(sites, 22);
     let generated = generated_reverse_functions(&source, count);
     let ids: Vec<usize> = generated
@@ -227,8 +257,7 @@ fn acceptance_sites_compile_to_generated_backward_functions() {
     let values: BTreeSet<&str> = tables.iter().map(|(_, table)| *table).collect();
     assert_eq!(values.len(), tables.len(), "{source}");
     assert_eq!(source.matches(table_type).count(), tables.len(), "{source}");
-    // The only runtime reverse passes: the three gradient functions differentiate
-    // their parameter h, and code 3 pulls back along composite(gAfterF). Each
+    // The three gradient instances differentiate their map parameter, and code 3 pulls back along composite(gAfterF). Each
     // is the whole body of its generated function, and the map it pulls back
     // along is the first argument of the call.
     assert_eq!(
@@ -257,10 +286,9 @@ fn acceptance_sites_compile_to_generated_backward_functions() {
             .split(' ')
             .next()
             .unwrap();
-        let caller = functions(&request)[lean_function_id(lean).unwrap()]["name"]
-            .as_str()
-            .unwrap();
-        if caller == "main" {
+        let id = lean_function_id(lean).unwrap();
+        let symbol = symbols.iter().find(|s| s["core"] == id).unwrap();
+        let caller = if symbol["id"]["name"] == "main" {
             // The composite is bound before the site and passed as the map.
             assert!(
                 text.contains(&format!(
@@ -268,25 +296,28 @@ fn acceptance_sites_compile_to_generated_backward_functions() {
                 )),
                 "{text}"
             );
+            "main"
         } else {
-            // The map is the gradient function's first parameter, h.
+            assert_eq!(symbol["id"]["package"]["name"], "vastitas_differential");
+            assert_eq!(symbol["id"]["name"], "gradient");
+            // The map is the gradient function's first parameter.
             assert!(
                 text.starts_with(&format!(
                     "def {lean} ({map} : VastitasKernel.SmoothRuntime.Program) "
                 )),
                 "{text}"
             );
-        }
+            let indices = &symbol["specialization"]["finite_indices"];
+            assert_eq!(indices[0]["global"]["name"], "Plane");
+            let metric = indices[1]["global"]["name"].as_str().unwrap();
+            assert_eq!(indices[2]["global"]["name"], format!("{metric}Invertible"));
+            metric
+        };
         assert!(callers.insert(caller), "{caller}");
     }
     assert_eq!(
         callers,
-        BTreeSet::from([
-            "gradient_euclid",
-            "gradient_lorentz",
-            "gradient_skew",
-            "main"
-        ])
+        BTreeSet::from(["Euclid", "Lorentz", "Skew", "main"])
     );
     // The two recomputing passes (codes 12 and 25) evaluate the forward
     // images of their 2 and 3 steps in their generated function; the saved
@@ -313,7 +344,10 @@ fn acceptance_sites_compile_to_generated_backward_functions() {
                 ))
         })
         .count();
-    assert_eq!(unit_seeds, function_calls(&request, &["differential"]));
+    assert_eq!(
+        unit_seeds,
+        function_calls(&request, &["differential"]) + gradients
+    );
     assert_eq!(unit_seeds, 4);
     // No routine that the compiled Core replaces remains.
     for absent in [
@@ -334,7 +368,7 @@ fn the_wire_cannot_name_the_compiled_declarations() {
     // The compilation runs after the check, so the wire can neither declare
     // nor call these names.
     let raw = wire(&root().join(ACCEPTANCE));
-    let module = "/packages/0/modules/0";
+    let module = format!("/packages/{}/modules/0", root_index(&raw));
     let declarations = raw
         .pointer(&format!("{module}/indexed_declarations"))
         .unwrap()

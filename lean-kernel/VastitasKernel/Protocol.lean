@@ -25,10 +25,14 @@ def spanJson (s : Span) : Json := Json.mkObj [
   ("start", toJson s.start), ("end", toJson s.end),
   ("line", toJson s.line), ("column", toJson s.column)]
 
-def diagnosticJson (d : Diagnostic) : Json := Json.mkObj [
+def diagnosticJson (d : Diagnostic) : Json := Json.mkObj <| [
   ("code", toJson d.code), ("message", toJson d.message), ("span", spanJson d.span),
   ("notes", toJson (d.notes.map fun note => Json.mkObj [
-    ("message", toJson note.message), ("span", spanJson note.span)]))]
+    ("message", toJson note.message), ("span", spanJson note.span)]))] ++
+  match d.geometryEntry with
+  | none => []
+  | some (source, key) => [("geometry_entry", Json.mkObj [
+      ("source", toJson source), ("key", toJson key)])]
 
 def failureJson (d : Diagnostic) (version : Nat := currentProtocol) : Json := Json.mkObj [
   ("version", toJson version), ("ok", toJson false),

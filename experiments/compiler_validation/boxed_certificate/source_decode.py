@@ -83,6 +83,7 @@ def function_chunks(index, package):
     chunks, modules = [], []
     for m, module_row in enumerate(package["modules"]):
         names, pending, pending_bytes, own = [], [], 0, []
+        unobserved = all(type(f) is dict and "observations" not in f for f in module_row["functions"])
 
         def flush():
             nonlocal pending, pending_bytes
@@ -93,6 +94,9 @@ def function_chunks(index, package):
                 body.append(f"def fnChunk{index}_{c} : {{fs : List Indexed.FunctionSource.Function // "
                             f"[{rows}].mapM Indexed.Wire.function = .ok fs}} :=\n"
                             f"  kernel_decode% ([{rows}].mapM Indexed.Wire.function)")
+                if unobserved and len(pending) < len(module_row["functions"]):
+                    body.append(f"theorem fnChunk{index}_{c}Plain : {PACKAGES}.Unobserved [{rows}] := by\n  "
+                                f"unfold {PACKAGES}.Unobserved\n  exact kernel_rfl%")
                 chunks.append((f"SourceChunk{index}_{c}", module(ORACLE, "\n".join(body))))
                 own.append((f"fnChunk{index}_{c}", [row for row, _ in pending]))
                 pending, pending_bytes = [], 0
@@ -113,14 +117,14 @@ def function_chunks(index, package):
             pending.append((row, text))
             pending_bytes += size
         flush()
-        modules.append((names, own))
+        modules.append((names, own, unobserved))
     return chunks, modules
 
 
 def module_definitions(index, package, modules):
     """Each module's row and its decoder equation from the decoded chunks."""
     body = []
-    for m, (module_row, (names, own)) in enumerate(zip(package["modules"], modules)):
+    for m, (module_row, (names, own, unobserved)) in enumerate(zip(package["modules"], modules)):
         row = f"moduleRow{index}_{m}"
         functions = ".arr #[" + ", ".join(names) + "]"
         body.append(f"def {row} : Json := {json_object(module_row, {'functions': functions})}")
@@ -133,10 +137,17 @@ def module_definitions(index, package, modules):
         else:
             rows, values, decoded = "[]", "[]", "(by rfl)"
         result = f"moduleResult{index}_{m}"
-        rest = f"Wire.moduleWith (fun _ => .ok ({values})) {row}"
+        if unobserved and len(own) > 1:
+            plain = nested([f"{chunk}Plain" for chunk, _ in own],
+                           lambda a, b: f"({PACKAGES}.unobserved_append {a} {b})")
+            rest = f"{PACKAGES}.residual {row}"
+            assemble = f"{PACKAGES}.module_unobserved (rows := {rows}) kernel_rfl% {plain} kernel_rfl% kernel_rfl%"
+        else:
+            rest = f"Wire.moduleWith (fun _ => .ok []) {row}"
+            assemble = f"{PACKAGES}.module_of_rows (rows := {rows}) kernel_rfl%"
         body.append(f"def {result} : {{m : ResourceSource.Module // {rest} = .ok m}} :=\n  kernel_decode% ({rest})")
-        body.append(f"theorem moduleDecoded{index}_{m} : Wire.module {row} = .ok {result}.val :=\n"
-                    f"  {PACKAGES}.module_of_rows (rows := {rows}) kernel_rfl%\n"
+        body.append(f"theorem moduleDecoded{index}_{m} : Wire.module {row} = .ok ({PACKAGES}.fillFunctions {result}.val ({values})) :=\n"
+                    f"  {assemble}\n"
                     f"    {decoded} {result}.property")
     return body
 
@@ -221,8 +232,13 @@ theorem fields : Wire.decodeFields headerWire = .ok raw :=
                "  · change VastitasKernel.reservedSource " + root + " = false; cbv\n"
                "  · change List.any [" + ", ".join(values) + "] _ = false\n"
                f"    simp only [List.any_cons, List.any_nil, Bool.false_or, {per_package}]")
+    elif wire["root"] == "vastitas:compat:flat":
+        ids = f"exact {PACKAGES}.flat_identities (by rfl)"
     yield "SourceIdentities", module("import SourceFields",
         f"theorem identities : (Wire.reservedIdentities raw.root raw.packages).isOk = true := by {ids}")
-    yield "SourceOperators", module("import SourceIdentities", """theorem operators : (Wire.operatorNames raw).isOk = true := by cbv
+    yield "SourceOperators", module("import SourceIdentities", """theorem operators : (Wire.operatorNames raw).isOk = true := by
+  first
+  | exact VastitasOracle.CertificateOperators.plain_operators (by rfl)
+  | cbv
 theorem decoded : (Wire.sourceCandidate headerWire).isOk = true :=
   VastitasOracle.CertificatePackages.candidate_of_stages fields identities operators""")

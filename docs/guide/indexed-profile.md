@@ -141,13 +141,14 @@ bare names `Point`, `Morphism` and `Pointed` in front of `<` belong to the
 core syntax of the previous chapter.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/geometry/indexed/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
-./target/indexed-demo
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/indexed/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
 ```
 
-The program writes `increment(int(geo::dim(Y))) = 42` and exits with
-status 0: `make(41)` hides an object of dimension 41, and `main` adds 1 to
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
+
+`make(41)` hides an object of dimension 41, and `main` adds 1 to
 the dimension.
 
 ## Capabilities and object types
@@ -208,8 +209,7 @@ module of `indexed-objects` uses two object types:
 `Object<shapes::Grid, shapes::QQ>`. `Grid` is in the domains of `Measured`
 and of `Shape`, so both `measure` and `hide` accept `X`. The witness `Y` has
 the type that the first case of `Hidden` declares,
-`Object<shapes::Shape, shapes::QQ>`. The program writes
-`int(measure(X)) = 42` and exits with status 0.
+`Object<shapes::Shape, shapes::QQ>`. Here `measure(X)` has value 42.
 
 The object type belongs to a binding, not to the object: two bindings of
 one object can have different object types. An annotation with a wider

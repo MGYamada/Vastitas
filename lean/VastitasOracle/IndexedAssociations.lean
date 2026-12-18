@@ -154,13 +154,13 @@ theorem relativePair_association {env : Environment} {family fiber lf rf : DeclI
     · rintro ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       simp
 
-theorem relativeIso_association {env : Environment} {forward backward : Application × AlgebraRuntime.Map}
+theorem relativeIso_association {env : Environment} {forward backward : RelativeRef}
     {allowed : List ObjectRef} {brand : Nat} {arguments : List ValueType} {result : ValueType} :
     ¬ PrimitiveAssociation env (.relativeIso forward backward) allowed brand arguments result := by
   simp [PrimitiveAssociation, Shape.Association, PrimitiveBinding.contract, PrimitiveDescriptor.ofBool,
     PrimitiveDescriptor.evidence, Shape.uncallable, ResultTemplate.instantiate]
 
-theorem relativeCartesian_association {env : Environment} {first second inverse : Application × AlgebraRuntime.Map}
+theorem relativeCartesian_association {env : Environment} {first second inverse : RelativeRef}
     {fiber : DeclId} {allowed : List ObjectRef} {brand : Nat} {arguments : List ValueType} {result : ValueType} :
     ¬ PrimitiveAssociation env (.relativeCartesian first second inverse fiber) allowed brand arguments result := by
   simp [PrimitiveAssociation, Shape.Association, PrimitiveBinding.contract, PrimitiveDescriptor.ofBool,

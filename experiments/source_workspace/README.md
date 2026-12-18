@@ -1,13 +1,16 @@
 # Checked source and backend workspace costs
 
-This optional diagnostic connects the actual public two-edge contraction-tree
-source to distinct observations in the same process: selected Lean
-FFI/emitted-constructor objects, native arena data/metadata traffic, and the
-pinned OpenBLAS `memory.c` pool/backing events around each actual CBLAS call.
-Optional calibrated allocator, block lifetime and actual GEMM packing channels
-are described below.
-It does not change the compiler, public protocol, production runtime or numerical
-backend. The older allocation schema-2 records remain separate and unchanged.
+Schema 5 measures the checked LLVM two-edge contraction tree and its arena-C
+counterpart. A public build with the stock archive runs both the normal source
+and a second source whose first expectation differs by one bit. The runner
+compares each LLVM module with independent kernel replay, then links the same
+instrumented object against stock and calibrated diagnostic OpenBLAS. It checks
+the arena costs, actual CBLAS call spans, workspace events, optional packing
+and failure cleanup. Operation clocks are disabled.
+
+The generated LLVM program does not use Lean heap objects. Schemas 1–4 and
+their Lean allocator and heap observations remain replayable for the original
+revisions. Their allocator arguments apply only to those historical versions.
 
 Retained full records at clean `605a5a7c82697bd53241983e8a42c03a68fd372a`:
 [macOS](results/2026-11-01-macos/RESULTS.md) and
@@ -43,7 +46,7 @@ The repository tracks the manifests and summaries. Downloads at the original
 result paths are ignored by Git. Full clones that include the original commits
 still contain the historical blobs.
 
-## Reproduce a source observation
+## Reproduce an LLVM source observation
 
 Build a stock/diagnostic pair with the [workspace calibration](../openblas_workspace/README.md)
 from the **same observer sources** first. Its full verified record is required;
@@ -52,9 +55,8 @@ are rechecked. The diagnostic prefix is linked only into private observed execut
 Every canonical public `check`, `build` and execution uses the stock prefix.
 
 ```sh
-lake -d lean-kernel build
-cargo build --locked
-python3 experiments/openblas_workspace/run.py --out /tmp/workspace-record --build-dir /tmp/workspace-build --jobs 4
+lake build
+python3 experiments/openblas_packing/run.py --out /tmp/workspace-record --build-dir /tmp/workspace-build --jobs 4
 python3 experiments/source_workspace/run.py --prefix /tmp/workspace-build/stock --diagnostic-prefix /tmp/workspace-build/diagnostic --backend-record /tmp/workspace-record --output /tmp/source-workspace-record
 python3 experiments/source_workspace/verify.py /tmp/source-workspace-record
 python3 experiments/source_workspace/archive.py /tmp/source-workspace-record /tmp/source-workspace-compact/evidence.zip
@@ -82,15 +84,13 @@ a bottleneck on a particular host. This diagnostic still has no operation clocks
 
 Streaming records use batches **1 and 2**, separately from the standard profile's
 1/2/17, to stay within the calibrated packing observer's fixed capacity. Overflow
-is fatal, never truncated or silently replaced by stock results. Full streaming
-coverage with the allocator has 24 canonical executions, 192 normal observations
-and 24 failure-cleanup processes. `--streaming --one-case` is explicitly labeled
-`debug-streaming-one`; it cannot stand in for the complete four-case matrix.
-`--smoke` and `--streaming` are mutually exclusive. Existing records and default
-coverage remain unchanged. Use the same calibration command below with
-`--streaming` and a new output directory; retain host/cache information separately
-before drawing any memory-bound performance conclusion. No such acceptance is
-implied by adding this profile.
+is fatal, never truncated or silently replaced by stock results. The LLVM streaming
+profile covers eight canonical executions, 64 normal observations and eight
+failure cleanups. The standard profile covers 24 canonical executions, 288
+normal observations and 24 failure cleanups. `--streaming --one-case` labels
+a debugging run. `--smoke` and `--streaming` are mutually exclusive.
+
+## Historical source observations (schema 1)
 
 The complete [macOS](results/2026-11-01-macos-streaming/RESULTS.md) and
 [Linux](results/2026-11-01-linux-streaming/RESULTS.md) streaming records at clean
@@ -147,7 +147,7 @@ their exact executable hashes/sizes remain recorded. Verification reads archived
 bytes without executing or extracting archived code. Hashes establish integrity
 and correspondence, not authenticity or a proof about the native toolchain.
 
-## Calibrated Lean allocator composition (schema 2)
+## Historical Lean allocator composition (schema 2)
 
 The retained [macOS record](results/2026-11-01-macos-allocator/RESULTS.md) and
 [Linux record](results/2026-11-01-linux-allocator/RESULTS.md) measure clean
@@ -223,7 +223,7 @@ controlled-host timing remain separate gates. This experiment establishes no
 native refinement or transfer of diagnostic counts to a stock runtime performance
 claim.
 
-## Actual source GEMM packing composition (schema 3)
+## Historical source GEMM packing composition (schema 3)
 
 The retained [macOS](results/2026-11-01-macos-packing/RESULTS.md) and
 [Linux](results/2026-11-01-linux-packing/RESULTS.md) records both measure clean
@@ -302,7 +302,7 @@ requests and pushes to `main`. Superseded runs are cancelled within each event/b
 two current event runs remain independent. Retained schema-1/2 replay and mutation
 tests continue to run alongside the new address/route/footprint regressions.
 
-## Source block lifetimes and transient peaks (schema 4)
+## Historical source block lifetimes and transient peaks (schema 4)
 
 The retained [macOS](results/2026-11-02-macos-lifetimes/RESULTS.md) and
 [Linux](results/2026-11-02-linux-lifetimes/RESULTS.md) standard records, and the

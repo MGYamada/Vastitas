@@ -133,13 +133,20 @@ jobs:
           test ! -d target
           test ! -d lean-kernel/.lake
           lake build
-          target/debug/vastitas check examples/book/geometry/pointed.vast
+          target/lake/release/vastitas check examples/book/geometry/pointed.vast
+          target/lake/release/vastitas build tests/fixtures/llvm-cli/main.vast -o target/answer
+          status=0
+          ./target/answer || status=$?
+          test "$status" -eq 42
           lake build cli.Tests
           CARGO_TARGET_DIR="$RUNNER_TEMP/test-target" cargo test --locked --all-targets --no-run
+      - name: Select the published release for CLI comparison
+        id: baseline
+        run: echo "commit=$(python3 scripts/check_cli_migration.py --baseline)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          ref: cd1cde8ad45869a96327856a30079841f912b2f9
+          ref: ${{ steps.baseline.outputs.commit }}
           path: previous
           sparse-checkout: |
             src
@@ -149,13 +156,32 @@ jobs:
         run: |
           (cd previous && lake -d lean-kernel build vastitas-kernel && cargo build --locked --bin vastitas)
           previous="$PWD/previous/target/debug/vastitas"
+          baseline=$(git -C previous rev-parse HEAD)
+          candidate=$(git rev-parse HEAD)
           cd "$RUNNER_TEMP/clean source"/vastitas-*/
-          python3 scripts/check_cli_migration.py "$previous" target/debug/vastitas \
+          python3 scripts/check_cli_migration.py "$previous" target/lake/release/vastitas \
+            --previous-commit "$baseline" --current-commit "$candidate" \
             > "$RUNNER_TEMP/cli-migration.json"
+      - name: Compare the dev and release frontends and test an incremental Lake rebuild
+        run: |
+          cd "$RUNNER_TEMP/clean source"/vastitas-*/
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/test-target"
+          export VASTITAS_TEST_CLI="$PWD/target/lake/release/vastitas"
+          cargo build --locked --features llvm-native --bin vastitas
+          python3 scripts/measure_cli_profiles.py "$CARGO_TARGET_DIR/debug/vastitas" "$VASTITAS_TEST_CLI" \
+            > "$RUNNER_TEMP/cli-profiles.json"
+          # Change only this job's unpacked copy. A stale host cannot print the marker.
+          python3 -c 'from pathlib import Path; p = Path("cli/Main.lean"); p.write_text(p.read_text().replace("Usage:", "Usage (rebuilt):"))'
+          lake build
+          "$VASTITAS_TEST_CLI" --help | grep -F 'Usage (rebuilt):'
+          cargo test --locked --test llvm_migration
+          "$VASTITAS_TEST_CLI" --help | grep -F 'Usage (rebuilt):'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-migration-${{ matrix.os }}
-          path: ${{ runner.temp }}/cli-migration.json
+          path: |
+            ${{ runner.temp }}/cli-migration.json
+            ${{ runner.temp }}/cli-profiles.json
           if-no-files-found: error
 
   compiler-without-mathlib:
@@ -192,7 +218,8 @@ jobs:
             /experiments/compiler_validation/llvm/results/macos-arm64/unary-table.json
             /experiments/compiler_validation/llvm/CallComparison.vast
             /experiments/compiler_validation/reduction/
-            /docs/appendix/grammar.md
+            /docs/
+            /README.md
             /Cargo.toml
             /Cargo.lock
             /build.rs
@@ -202,8 +229,12 @@ jobs:
             /.gitignore
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
+        with:
+          components: clippy
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-llvm
+      - name: Lint the native LLVM compiler and its tests
+        run: cargo clippy --locked --all-targets --features llvm-native -- -D warnings
       - name: Measure isolated 1000-operation reduction validation
         run: |
           python3 experiments/compiler_validation/reduction/run.py \
@@ -223,7 +254,7 @@ jobs:
         run: lake build
       - name: Check the 20,000-function watchdog in isolation
         env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
       - name: Compare boxed LLVM libraries and executables with generated Lean controls
         run: python3 llvm/check_exact_native.py --lean-clang
@@ -241,17 +272,21 @@ jobs:
         run: bash scripts/check_storage_native.sh
       - name: Rust, native compiler, and standard-library tests
         env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
           cargo test --locked --target-dir target/host-tests --all-targets
+      - name: Check long integer literals under a fixed time budget
+        run: python3 scripts/check_decimal_scaling.py
       - name: Check the indexed examples and run their native witnesses
         run: python3 -u scripts/check_conformance_corpus.py --run
+      - name: Build examples from the book and README
+        run: python3 scripts/check_book_builds.py
       - name: Lean export audit through the pinned toolchain's nanoda_bin
         run: |
           # The integration tests above run the same checker; this step records
           # which toolchain binary the built CLI resolved on this platform.
-          target/debug/vastitas audit-lean tests/fixtures/lean_audit/id_prop.ndjson \
+          target/lake/release/vastitas audit-lean tests/fixtures/lean_audit/id_prop.ndjson \
             | tee "$RUNNER_TEMP/lean-audit.txt"
           grep -F 'nanoda_bin 0.4.19 from the Lean 4.35.0 toolchain' "$RUNNER_TEMP/lean-audit.txt"
           grep -F '/toolchains/leanprover--lean4---v4.35.0/bin/nanoda_bin' "$RUNNER_TEMP/lean-audit.txt"
@@ -259,13 +294,13 @@ jobs:
         run: python3 scripts/check_resource_cleanup.py
       - name: Diagnostic reference against the built compiler
         run: |
-          test -x target/debug/vastitas
+          test -x target/lake/release/vastitas
           test -x lean-kernel/.lake/build/bin/vastitas-kernel
           python3 -m unittest discover -s scripts -p 'test_diagnostic_reference.py' -v
       # Texts that the productions of the grammar summary derive give no parse
       # diagnostic that no rule of the Reference gives (#746).
       - name: Derived grammar texts against the built compiler
-        run: python3 scripts/check_grammar_derivations.py --compiler target/debug/vastitas
+        run: python3 scripts/check_grammar_derivations.py --compiler target/lake/release/vastitas
 
   macos-compiler-without-mathlib:
     name: Native compiler (macos-latest, no mathlib)
@@ -304,7 +339,7 @@ jobs:
         run: lake build
       - name: Check the 20,000-function watchdog in isolation
         env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: cargo test --locked --target-dir target/host-tests --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1
       - name: Check dependency boundary
         run: |
@@ -312,7 +347,7 @@ jobs:
           python3 scripts/check_boundaries.py
       - name: Check filesystem, build identity and child-process behavior
         env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
           cargo test --locked --target-dir target/host-tests --test driver_hardening --test native_build_identity --test native_build_concurrency
@@ -435,9 +470,13 @@ jobs:
           else
             python3 scripts/check_gemm_checked.py --prefix "$RUNNER_TEMP/vastitas-openblas"
           fi
+      - name: Build book examples that use OpenBLAS
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: python3 scripts/check_book_builds.py --only-openblas --openblas-prefix "$RUNNER_TEMP/vastitas-openblas"
       - name: Public typed real and complex GEMM source execution
         env:
-          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/debug/vastitas
+          VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
           OPENBLAS_NUM_THREADS: '1'
           VASTITAS_TEST_OPENBLAS_PREFIX: ${{ runner.temp }}/vastitas-openblas
           VASTITAS_TEST_NATIVE_CC: ${{ runner.os == 'Linux' && 'cc' || '' }}

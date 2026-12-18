@@ -4,18 +4,20 @@ This chapter builds one program step by step. It declares two polynomial
 maps between real affine spaces and composes them. It then pulls a covector
 back along the composite, from the target of the maps to their source, and
 computes a differential and a gradient. Every number in the program is an
-exact rational number. The program writes `failures = 0` and exits with
-status 0 only when every observation holds.
+exact rational number. The variable `failures` counts the observations that fail.
 
 The program is
 [`examples/packages/stdlib/stdlib-differential/main.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/packages/stdlib/stdlib-differential/main.vast).
-Run it from the repository root:
+Check the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
-target/debug/vastitas build --manifest-path examples/packages/stdlib/stdlib-differential/Vastitas.toml -o target/stdlib-differential
-./target/stdlib-differential
+target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdlib-differential/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-differential/Vastitas.toml -o target/stdlib-differential
 ```
+
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).
@@ -30,12 +32,15 @@ derivative, 6:
 {{#include ../../examples/packages/geometry/first-derivative/main.vast:all}}
 ```
 
-After the first command above, build and run it:
+Check it after generating the standard library.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/geometry/first-derivative/Vastitas.toml -o target/first-derivative
-./target/first-derivative
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/first-derivative/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/first-derivative/Vastitas.toml -o target/first-derivative
 ```
+
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
 Three names compute the result:
 
@@ -45,9 +50,7 @@ Three names compute the result:
 - `dt` reads the component of a covector at the coordinate `t`. A component
   is a fraction, a `Pair<Int>` of a numerator and a denominator, so `dt`
   gives the pair (6, 1).
-- `pair_first` takes the numerator of that pair, 6, which `main` shows. The
-  program writes `pair_first(dt(differential(square(), line_at(3)))) = 6` and
-  exits with status 0.
+- `pair_first` takes the numerator of that pair, 6.
 
 ## A derivative of two composed maps
 
@@ -58,19 +61,21 @@ differentiates the composite at the point 2:
 {{#include ../../examples/packages/geometry/composed-derivative/main.vast:all}}
 ```
 
-Build and run it in the same way:
+Check the composed derivative in the same way.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/geometry/composed-derivative/Vastitas.toml -o target/composed-derivative
-./target/composed-derivative
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/composed-derivative/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/composed-derivative/Vastitas.toml -o target/composed-derivative
 ```
+
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
 `compose_smooth(square(), shift())` applies `shift` first and `square`
 second, so the composite sends t to (t + 1)². Its derivative at 2 is
-2 · 3 = 6. The program writes
-`dt(differential(composition, point)) = (6, 1)` and exits with status 0.
+2 · 3 = 6. The component is the pair `(6, 1)`.
 
-`show!` writes a component as the pair of its numerator and its denominator.
+A component pairs its numerator with its denominator.
 The fraction is reduced, and its denominator is positive. So (6, 1) reads
 6/1, the derivative 6, and (33, 2) reads 33/2. The pair (0, 0) is no
 fraction: it is the component of the failure value, which
@@ -257,20 +262,17 @@ the image:
 ```
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/geometry/seed-point/Vastitas.toml -o target/seed-point
-./target/seed-point
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/seed-point/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/seed-point/Vastitas.toml -o target/seed-point
 ```
 
-```text
-lies_over(good, image) = true
-lies_over(wrong, image) = false
-dt(pullback(square(), point, good)) = (6, 1)
-dt(pullback(square(), point, wrong)) = (0, 0)
-```
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
+The good seed lies over the image and gives component `(6, 1)`.
 The pullback of the seed over 8 is the failure value. Its component reads
 (0, 0), which no fraction has, so a component read shows the failure. The
-guard returns −1 for that seed instead, and the program exits with status 0.
+guard returns −1 for that seed instead.
 
 ## The forward pass and the reverse pass
 
@@ -318,8 +320,7 @@ A [*gradient*](../appendix/glossary.md#gradient) turns the differential into
 a vector, and that step needs a
 [*metric*](../appendix/glossary.md#smooth-metric): a symmetric bilinear form
 on the vectors at a point, the same form at every point. The program
-declares its metric, evidence for the metric, and the primitives and the
-function that use it:
+declares its metric, the evidence for that metric and a `flat` binding.
 
 ```vast
 {{#include ../../examples/packages/stdlib/stdlib-differential/main.vast:metric}}
@@ -355,19 +356,22 @@ the inverse of the Gram matrix times the components of `α`, so the binding
 metric with `using =`. The compiler chooses no metric: a `flat` binding
 without `using =` is an error, even in a program with one metric.
 
-`gradient` is an ordinary function: `sharp_skew` applied to the
-differential. Under `Skew`, the gradient of `g` at (1, 2) is the vector
-(1, 0), which codes 8 and 11 check. `flat_skew` sends it back to the
-differential (code 9), and the pairing of the differential with it is 2
-(code 10). With the Gram matrix `euclidean`, the identity matrix, the
-gradient of `g` at (1, 2) is (2, 1): two metrics give two gradients of one
-differential.
+The function `std::differential::gradient` applies the certified inverse
+to the differential. The point `p` and the map `g()` determine the object
+`Plane`. The caller chooses the metric and names evidence for that metric.
 
-The metric, its evidence, `flat_skew`, `sharp_skew` and `gradient` stand in
-the program, next to the metric that they name. A metric is not a value, and
-a type such as `Tangent<X>` accepts a declared object and never a parameter.
-So no function of a library takes the metric or the object of a program as
-a parameter, and the standard library has no `gradient`.
+```vast
+let grad: Tangent<Plane> = gradient(g(), p, using = Skew, evidence = SkewInvertible);
+```
+
+Under `Skew`, the gradient of `g` at (1, 2) is the vector (1, 0), which
+codes 8 and 11 check. `flat_skew` sends it back to the differential
+(code 9), and the pairing of the differential with it is 2 (code 10).
+The Euclidean metric gives the vector (2, 1) for the same differential.
+Even if two metrics have identical matrices, the evidence must refer to
+the selected declaration. The compiler checks these
+[static arguments](../language/smooth-declarations.md#canonical-object-parameters)
+for each call.
 
 ## The observations
 

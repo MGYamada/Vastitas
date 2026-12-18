@@ -104,10 +104,30 @@ def staticBinder (j : Json) : Except String FunctionSource.StaticBinder := do
   | "object" =>
     fields j ["kind", "name", "category", "span"]
     return .object (← str j "name") (← str j "category") (← decodeSpan j)
+  | "canonical" =>
+    fields j ["kind", "name", "domain", "span"]
+    return .canonical (← str j "name") (← path (← field j "domain")) (← decodeSpan j)
+  | "metric_on" =>
+    fields j ["kind", "name", "object", "span"]
+    return .metricOn (← str j "name") (← str j "object") (← decodeSpan j)
+  | "nondegenerate" =>
+    fields j ["kind", "name", "metric", "cotangent", "tangent", "span"]
+    return .nondegenerate (← str j "name") (← str j "metric") (← path (← field j "cotangent"))
+      (← path (← field j "tangent")) (← decodeSpan j)
   | "monad_object" =>
     fields j ["kind", "name", "monad", "span"]
     return .monadObject (← str j "name") (← str j "monad") (← decodeSpan j)
   | _ => throw "unknown finite function binder kind"
+
+def staticArguments (j : Json) : Except String FunctionSource.StaticArguments := do
+  match j with
+  | .arr indices =>
+    if indices.isEmpty then throw "an explicit finite call requires indices"
+    return .ordered (← indices.toList.mapM path)
+  | .obj _ =>
+    fields j ["using", "evidence"]
+    return .metric (← path (← field j "using")) (← path (← field j "evidence"))
+  | _ => throw "expected static indices or a metric and evidence"
 
 mutual
   def expression : Nat → Json → Except String FunctionSource.Expr
@@ -136,9 +156,7 @@ mutual
         return .finiteLookup (← path (← field j "table")) (← args.mapM (expression fuel)) span
       | "finite_call" =>
         fields j (common ++ ["callee", "indices", "args"])
-        let indices ← array j "indices"
-        if indices.isEmpty then throw "an explicit finite call requires indices"
-        return .finiteCall (← path (← field j "callee")) (← indices.mapM path)
+        return .finiteCall (← path (← field j "callee")) (← staticArguments (← field j "indices"))
           (← (← array j "args").mapM (expression fuel)) span
       | "invoke" =>
         fields j (common ++ ["callee", "args"])

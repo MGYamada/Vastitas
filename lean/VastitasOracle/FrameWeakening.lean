@@ -87,9 +87,9 @@ def bindingFrames : PrimitiveBinding → List DeclId
   | .relativeConstant application _ | .smoothConstant application _ | .cotangentJacobian _ application _
   | .spectralInvariant application _ _ =>
     applicationFrames application
-  | .relativeIso forward backward => applicationFrames forward.1 ++ applicationFrames backward.1
+  | .relativeIso forward backward => applicationFrames forward.value.1 ++ applicationFrames backward.value.1
   | .relativeCartesian first second inverse _ =>
-    applicationFrames first.1 ++ applicationFrames second.1 ++ applicationFrames inverse.1
+    applicationFrames first.value.1 ++ applicationFrames second.value.1 ++ applicationFrames inverse.value.1
   | .frameEncode _ _ _ frame | .frameDecode _ _ _ frame => [frame.frame]
   | .frameVector _ _ _ frame => [frame]
   | .frameMatrix _ _ source target | .frameTransition _ _ source target => [source.frame, target.frame]
@@ -357,14 +357,14 @@ theorem validApplication_frame2 (family : DeclId) {first second : DeclId}
 theorem relativeConstantValid_append {application : Application} (map : AlgebraRuntime.Map)
     (frames : ∀ id ∈ applicationFrames application, lookup big id = lookup small id) :
     relativeConstantValid big application map = relativeConstantValid small application map := by
-  simp only [relativeConstantValid, isRelativeFamily_append ext.profile, affineData_append ext.profile,
+  simp only [relativeConstantValid, relativeConstantValidWith, isRelativeFamily_append ext.profile, affineData_append ext.profile,
     structureImages_append ext.profile, validApplication_append ext frames]
 
 theorem relativeIsoValid_append (forward backward : Application × AlgebraRuntime.Map)
     (forwardFrames : ∀ id ∈ applicationFrames forward.1, lookup big id = lookup small id)
     (backwardFrames : ∀ id ∈ applicationFrames backward.1, lookup big id = lookup small id) :
     relativeIsoValid big forward backward = relativeIsoValid small forward backward := by
-  simp only [relativeIsoValid, relativeIsoCheck, relativeConstantValid_append ext forward.2 forwardFrames,
+  simp only [relativeIsoValid, relativeIsoCheck, relativeIsoCheckWith, relativeConstantValid_append ext forward.2 forwardFrames,
     relativeConstantValid_append ext backward.2 backwardFrames, affineData_append ext.profile]
 
 theorem relativeCartesianValid_append (first second inverse : Application × AlgebraRuntime.Map) (fiber : DeclId)
@@ -373,7 +373,7 @@ theorem relativeCartesianValid_append (first second inverse : Application × Alg
     (inverseFrames : ∀ id ∈ applicationFrames inverse.1, lookup big id = lookup small id) :
     relativeCartesianValid big first second inverse fiber =
       relativeCartesianValid small first second inverse fiber := by
-  simp only [relativeCartesianValid, relativeCartesianCheck, relativeConstantValid_append ext first.2 firstFrames,
+  simp only [relativeCartesianValid, relativeCartesianCheck, relativeCartesianCheckWith, relativeConstantValid_append ext first.2 firstFrames,
     relativeConstantValid_append ext second.2 secondFrames, relativeConstantValid_append ext inverse.2 inverseFrames,
     plainFiber_append ext.profile, affineData_append ext.profile]
 
@@ -407,12 +407,12 @@ theorem validPrimitiveBinding_of_extension {binding : PrimitiveBinding}
   | relativeIso forward backward =>
     simp only [validPrimitiveBinding, PrimitiveBinding.contract, PrimitiveDescriptor.evidence,
       PrimitiveDescriptor.ofBool]
-    exact relativeIsoValid_append ext forward backward (fun id member => names id (by simp [bindingFrames, member]))
+    exact relativeIsoValid_append ext forward.value backward.value (fun id member => names id (by simp [bindingFrames, member]))
       (fun id member => names id (by simp [bindingFrames, member]))
   | relativeCartesian first second inverse fiber =>
     simp only [validPrimitiveBinding, PrimitiveBinding.contract, PrimitiveDescriptor.evidence,
       PrimitiveDescriptor.ofBool]
-    exact relativeCartesianValid_append ext first second inverse fiber
+    exact relativeCartesianValid_append ext first.value second.value inverse.value fiber
       (fun id member => names id (by simp [bindingFrames, member]))
       (fun id member => names id (by simp [bindingFrames, member]))
       (fun id member => names id (by simp [bindingFrames, member]))

@@ -2,6 +2,9 @@
  * Poisoning and coordinate checks are correctness instrumentation, not costs
  * claimed for ordinary execution. Exact arena counters exclude those probes. */
 #define _POSIX_C_SOURCE 200809L
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE 1
+#endif
 #define vstorage_new storage_new_impl
 #define vstorage_allocate storage_allocate_impl
 #define vstorage_drop storage_drop_impl

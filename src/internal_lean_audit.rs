@@ -5,6 +5,7 @@
 use crate::sources::shown;
 use serde_json::{Map, Value};
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -317,13 +318,14 @@ pub fn audit(path: PathBuf) -> Result<(), String> {
             diagnostics(&output.stderr)
         ));
     }
-    println!(
+    writeln!(
+        std::io::stdout().lock(),
         "internal-only conditional Lean audit completed ({NANODA_IDENTITY} from the Lean {LEAN_VERSION} toolchain): {checked} declarations in {}\nChecker: {} (toolchain {LEAN_TOOLCHAIN}, commit {LEAN_COMMIT})\nResult is relative to the supplied environment. Axioms named {} are admitted by name only; their statements and dependencies are NOT authenticated as the standard Lean axioms.\nnanoda is not the official Lean kernel. This is NOT official Lean-kernel verification and confers no Vastitas Core or constitutional acceptance.",
         shown(&path),
         shown(&nanoda),
         PERMITTED_AXIOMS.join(", ")
-    );
-    Ok(())
+    )
+    .map_err(|e| format!("E_OUTPUT: cannot write the audit report: {e}"))
 }
 
 #[cfg(test)]

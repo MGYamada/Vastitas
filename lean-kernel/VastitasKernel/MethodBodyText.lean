@@ -278,13 +278,26 @@ mutual
         takeText ">"
         takeText "("
         separated args (expr fuel 0) ")"
-      | .finiteCall callee indices args _ =>
+      | .finiteCall callee (.ordered indices) args _ =>
         if callee.path == ["finite","lookup"] || indices.isEmpty then throw "invalid finite method call"
         reference callee
         spell ["::", "<"]
         separated indices reference ">"
         takeText "("
         separated args (expr fuel 0) ")"
+      | .finiteCall callee (.metric metric evidence) args _ =>
+        reference callee
+        grouped ← remainingGroups grouped
+        takeText "("
+        for arg in args do
+          expr fuel 0 arg
+          takeText ","
+        spell ["using", "="]
+        reference metric
+        spell [",", "evidence", "="]
+        reference evidence
+        discard <| optional ","
+        takeText ")"
       | .invoke callee args _ =>
         if callee matches .variable .. | .functionValue .. then throw "a named method call must retain its path"
         expr fuel 15 callee
@@ -368,13 +381,16 @@ mutual
       let start ← here
       let span ← match s with
         | .letE name annotation value span => do
-          takeText "let"
-          identifier name
-          if let some ty := annotation then
-            takeText ":"
-            fnType ty
-          takeText "="
-          if observed then spell ["show", "!", "("]
+          if observed && printBinding name annotation span then
+            spell ["println", "!", "("]
+          else
+            takeText "let"
+            identifier name
+            if let some ty := annotation then
+              takeText ":"
+              fnType ty
+            takeText "="
+            if observed then spell ["show", "!", "("]
           expr fuel 0 value
           if observed then takeText ")"
           pure span
@@ -408,6 +424,28 @@ attribute [cbv_eval] expr.eq_def block.eq_def statement.eq_def
 private def staticBinder (b : StaticBinder) : Parser Unit := do
   let start ← here
   let span ← match b with
+    | .canonical name domain span => do
+      identifier name
+      spell [":", "Canonical", "<"]
+      reference domain
+      takeText ">"
+      pure span
+    | .metricOn name object span => do
+      identifier name
+      spell [":", "MetricOn", "<"]
+      identifier object
+      takeText ">"
+      pure span
+    | .nondegenerate name metric cotangent tangent span => do
+      identifier name
+      spell [":", "Nondegenerate", "<"]
+      identifier metric
+      takeText ","
+      reference cotangent
+      takeText ","
+      reference tangent
+      takeText ">"
+      pure span
     | .category name schema span => do
       identifier name
       takeText ":"
@@ -448,15 +486,15 @@ def checkFunction (file : File) (first : Token) (function : Function) (shown : L
     sameSpan first.span function.span
   let code := if function.finiteBinders.isEmpty then "E_FUNCTION_SOURCE" else "E_FINITE_SOURCE"
   unless first.kind matches .word "fn" do
-    throw ⟨code, "expected a named function", first.span, []⟩
+    throw { code, message := "expected a named function", span := first.span }
   match check.run file ⟨first, some ("fn", first), []⟩ with
   | .ok _ _ => return ()
   | .error message state =>
     let token := state.ahead.map Prod.snd |>.getD state.last
-    throw ⟨code, message, token.span, []⟩
+    throw { code, message, span := token.span }
 
 def check (f : File) (opening : Span) (body : Block) : Except Diagnostic Token := do
-  let errorAt := fun (span : Span) (message : String) => Diagnostic.mk "E_ASSEMBLY" message span []
+  let errorAt := fun (span : Span) (message : String) => ({ code := "E_ASSEMBLY", message, span } : Diagnostic)
   unless f.base ≤ opening.start && opening.end ≤ f.base + f.input.utf8ByteSize do
     throw (errorAt opening "method outside its file")
   let first ← (f.next ⟨⟨opening.start - f.base⟩, opening.line, opening.column⟩).mapError (errorAt opening)

@@ -180,12 +180,12 @@ def resolveBody (p : Namespace.Indexed) (graphs : GraphSources) (projections : P
         base := none, bindings := [], structureImages := [], basis := [], cofactors := [] }
       return add (.affine implementation data)
   | .iso forward backward => do
-      -- Placeholders name the referenced morphisms; elaboration copies their checked maps.
-      let reference (id : DeclId) : Application × AlgebraRuntime.Map := (⟨id, []⟩, ⟨0, [], []⟩)
+      -- Elaboration fills the exact maps and preserves their canonical declaration IDs.
+      let reference (id : DeclId) : RelativeRef := ⟨id, (⟨id, []⟩, ⟨0, [], []⟩)⟩
       return { env with primitives := env.primitives ++ [⟨owner,
         .relativeIso (reference (← resolveId p scope forward)) (reference (← resolveId p scope backward))⟩] }
   | .cartesian first second fiber inverse => do
-      let reference (id : DeclId) : Application × AlgebraRuntime.Map := (⟨id, []⟩, ⟨0, [], []⟩)
+      let reference (id : DeclId) : RelativeRef := ⟨id, (⟨id, []⟩, ⟨0, [], []⟩)⟩
       let first ← resolveId p scope first
       let second ← resolveId p scope second
       let fiber ← resolveId p scope fiber
@@ -355,7 +355,8 @@ def atExportEntry {α : Type} (owner : Namespace.PackageId) (key : String) (acti
   match action references with
   | .ok result => .ok result
   | .error diagnostic => .error { diagnostic with
-      message := s!"{exportName owner}, entry `{key}`: {diagnostic.message}" }
+      message := s!"{exportName owner}, entry `{key}`: {diagnostic.message}"
+      geometryEntry := some (owner.source, key) }
 
 def resolveGeometrySetting (p : Namespace.Indexed) (scope : Namespace.Scope) (table : String)
     (setting : GeometrySetting Path) : ResolveM (GeometrySetting DeclId) := do
@@ -397,11 +398,13 @@ first entry of its table that does not fit. The conjuncts are those of
 `GeometryProfile.valid`, in its order. Acceptance is `GeometryProfile.valid`
 alone; an export that it rejects for a reason that this function does not
 find is reported without the entry. -/
-def invalidExportEntry (env : Core.Declarations) (profile : GeometryProfile DeclId) : Option String :=
-  let names (entry : String × DeclId) : Option String :=
-    some s!"`{entry.1}` names `{qualified entry.2}`, which does not fit that entry"
+def invalidExportEntry (env : Core.Declarations) (profile : GeometryProfile DeclId) :
+    Option (String × String) :=
+  let names (entry : String × DeclId) : Option (String × String) :=
+    some (entry.1, s!"`{entry.1}` names `{qualified entry.2}`, which does not fit that entry")
   if profile.scheme.marker == profile.smooth.marker then
-    some s!"`scheme.marker` and `smooth.marker` name one marker, `{qualified profile.scheme.marker}`"
+    some ("smooth.marker",
+      s!"`scheme.marker` and `smooth.marker` name one marker, `{qualified profile.scheme.marker}`")
   else if !profile.familyValid env profile.point .point then names ("point", profile.point)
   else if !profile.familyValid env profile.morphism .morphism then names ("morphism", profile.morphism)
   else if let some entry := invalidSettingEntry env profile "scheme" profile.scheme then names entry
@@ -424,11 +427,11 @@ def resolveGeometry (p : Program) (env : Core.Declarations) :
        ← entry "pointed" profile.pointed, ← entry "compose" profile.compose,
        ← entry "apply" profile.apply⟩
     unless resolved.valid env do
-      let reason := match invalidExportEntry env resolved with
-        | some reason => s!": {reason}"
-        | none => ""
-      Namespace.problem {} "E_TYPE"
-        s!"{exportName owner} does not match its declared finite contracts{reason}"
+      let entry := invalidExportEntry env resolved
+      let reason := entry.map (fun e => s!": {e.2}") |>.getD ""
+      throw ({ code := "E_TYPE"
+               message := s!"{exportName owner} does not match its declared finite contracts{reason}"
+               geometryEntry := entry.map (fun e => (owner.source, e.1)) } : Diagnostic)
     return resolved
   -- Several independently named libraries may coexist. Only the legacy
   -- unqualified dialect needs a unique interpretation; new syntax still works.
@@ -468,8 +471,8 @@ def lower (p : Program) : Namespace.Result Resolved := do
       let target ← Namespace.resolve index owner.scope morphism.path morphism.span
       pure (some (owner, target.owner))
     | _ => pure none
-  let declarations ← elaborateRelative sources declarations restrictTargets
-  let declarations ← elaborateGluing sources declarations
+  let (primitives, images) ← elaborateRelativeWithImages sources declarations restrictTargets
+  let declarations ← elaborateGluing sources {declarations with primitives} images
   let (geometry, geometryReferences) ← (resolveGeometry p declarations).run []
   return ⟨declarations, references.reverse ++ geometryReferences.reverse, geometry⟩
 

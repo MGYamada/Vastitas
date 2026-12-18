@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Correctness/cost-only actual emitted runtime shapes versus checked direct CBLAS."""
+"""Public dynamic-shape refusals, static LLVM controls and standalone arena checks."""
 import argparse
 import datetime as dt
 import importlib.util
@@ -8,9 +8,10 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import re
 import sys
 
-from cases import HERE, ROOT, cleanup_envelope, driver, shapes, split_generated, write_package
+from cases import HERE, ROOT, shapes, static_source, write_package
 
 # Reuse only bounded command logging/capture/hash utilities. No tensor fixture,
 # transformation, arithmetic or timing result is reused.
@@ -28,11 +29,9 @@ Runner, dump, sha, capture_wire, verify_inputs = (_module.Runner, _module.dump, 
 FLAGS = ["-std=c11", "-O3", "-fno-lto", "-Wall", "-Wextra", "-Werror"]
 
 
-def pair(a, b):
-    # C receives uint64 extents and checks arithmetic; it has no Lean Nat boxing
-    # or narrowing. This explicitly reported boundary difference is not hidden.
-    if a.keys() != b.keys() or any(a[k] != b[k] for k in a if k != "scope_nat_narrowings"):
-        raise ValueError(f"output/cost mismatch: {a} != {b}")
+_spec = importlib.util.spec_from_file_location("llvm_measurement", ROOT / "experiments/llvm_measurement.py")
+measurement = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(measurement)
 
 
 def profile(path, scalar, transpose):
@@ -62,81 +61,49 @@ def native(runner, path, scalar, transpose, prefix, cc, sanitize, no_lsan):
     return dict(scalar=scalar, transpose=transpose, sanitizer=sanitize, rows=rows)
 
 
-def private_runtime(work, scalar, transpose):
-    for name in ("native", "numerical"):
-        shutil.copytree(ROOT / "lean-kernel" / name, work / name, ignore=shutil.ignore_patterns(".lake"))
-    profile(work / "native", scalar, transpose)
-    instrument_gemm(work / "numerical/gemm.c")
-    shutil.copyfile(HERE / "calls.h", work / "numerical/calls.h")
-    shutil.copyfile(HERE / "calls.h", work / "native/calls.h")
-    (work / "native/storage.c").write_text(f'#include {json.dumps(str(HERE / "probe.c"))}\n')
-    with (work / "native/ffi.c").open("a") as stream:
-        stream.write("\n" + (HERE / "ffi.c").read_text())
-    p = work / "native/lakefile.lean"
-    p.write_text(p.read_text().replace('"-std=c11", "-O3"', '"-std=c11", "-O3", "-fno-lto", ' + json.dumps("-I" + str(work / "native")) + ", " + json.dumps("-I" + str(work / "include"))))
+def check_dynamic(runner, args, work, scalar, transpose, twice, target):
+    package = work / ("two-calls" if twice else "one-call")
+    write_package(package, scalar, transpose, twice=twice)
+    wire = capture_wire(runner, args.frontend, package)
+    inputs = ["--manifest-path", package / "Vastitas.toml"]
+    runner.run([args.frontend, "check", *inputs], phase="public_check")
+    result = runner.run([args.kernel, "llvm-build", *target], input=wire, required=False,
+                        phase="independent_dynamic_refusal")
+    response = json.loads(result["stdout"])
+    dump(package / "response.json", response)
+    if (result["returncode"] != 1 or response["version"] != _module.PROTOCOL
+            or response["ok"] is not False or "llvm" in response
+            or response["diagnostics"][0]["code"] != "E_UNSUPPORTED"):
+        raise ValueError("unexpected dynamic shape translation result")
+    previous = package / "program"
+    previous.write_bytes(b"previous")
+    result = runner.run([args.frontend, "build", *inputs, "--openblas-prefix", args.prefix,
+                         "--native-cc", args.cc, "-o", previous],
+                        required=False, phase="public_dynamic_refusal")
+    first = re.search(r"\bE_[A-Z0-9_]+:", result["stderr"])
+    if (result["returncode"] != 1 or result["stdout"] or not first
+            or first[0] != "E_UNSUPPORTED:" or previous.read_bytes() != b"previous"):
+        raise ValueError("dynamic shape build changed the executable or the diagnostic")
 
 
-def build(runner, work, scalar, transpose, args, lean_root):
-    # This unmodified executable has two real source call sites and four GEMMs.
-    canonical = work / "public"
-    write_package(canonical, scalar, transpose, twice=True)
-    for mode in ("check", "build"):
-        command = [args.frontend, mode, "--manifest-path", canonical / "Vastitas.toml"]
-        if mode == "build":
-            command += ["--openblas-prefix", args.prefix, "--native-cc", args.cc, "-o", work / "canonical"]
-        runner.run(command, phase="public_" + mode)
-    result = runner.run([work / "canonical"], phase="public_execution")
-    cleanup_envelope.require_success(result)
-    public_wire = capture_wire(runner, args.frontend, canonical)
-    response = json.loads(runner.run([args.kernel, "emit"], input=public_wire, phase="public_emit")["stdout"])
-    if not response.get("ok") or response["lean_source"].count("    VastitasGemmNative.gemm ") != 4:
-        raise ValueError("public multiple-call expansion changed")
-    dump(work / "public-response.json", response)
-    # The parameterized experimental wrapper is a distinct retained emission.
-    write_package(work / "wrapper-source", scalar, transpose)
-    wire = capture_wire(runner, args.frontend, work / "wrapper-source")
-    result = json.loads(runner.run([args.kernel, "check"], input=wire, phase="wrapper_source_check")["stdout"])
-    if not result.get("ok"):
-        raise ValueError(result)
-    response = json.loads(runner.run([args.kernel, "emit"], input=wire, phase="wrapper_source_emit")["stdout"])
-    if not response.get("ok") or not response.get("numerical_runtime"):
-        raise ValueError(response)
-    dump(work / "response.json", response)
-    generated = response["lean_source"]
-    (work / "Generated.lean").write_text(generated)
-    (work / "Main.lean").write_text(driver(generated))
-    _, setup, operation, cleanup = split_generated(generated)
-    audit = dict(setup=setup, operation=operation, cleanup=cleanup,
-                 guards=sum("    unless " in x for x in setup+operation),
-                 narrowings=sum(" ← runtimeExtentNat " in x for x in setup+operation))
-    if (audit["guards"], audit["narrowings"]) != (6, 9):
-        raise ValueError("guard/narrowing contract changed")
-    dump(work / "transformation.json", audit)
-    private_runtime(work, scalar, transpose)
-    (work / "include").symlink_to(args.prefix / "include", target_is_directory=True)
-    shutil.copyfile(ROOT / "lean-kernel/lean-toolchain", work / "lean-toolchain")
-    (work / "lakefile.lean").write_text(f'''import Lake
-open Lake DSL
-package runtime_shape_audit where
-  moreLinkArgs := #["-fno-lto", "-L", {json.dumps(str(lean_root / 'lib'))}]
-require vastitas_kernel from {json.dumps(str(ROOT / 'lean-kernel'))}
-require vastitas_gemm_native from "./numerical" with
-  NameMap.empty.insert `openblas {json.dumps(str(args.prefix))}
-lean_exe audit where
-  root := `Main
-  moreLeancArgs := #["-O3", "-fno-lto"]
-''')
-    runner.run(["lake", "build", "audit"], cwd=work, env=dict(runner.env, LEAN_CC=args.cc), phase="wrapper_compile")
-    exe = work / ".lake/build/bin/audit"
-    runner.run(["nm", exe], phase="symbols", stdout_path=work / "symbols.txt")
-    return exe
+def check_static(runner, args, work, scalar, transpose, shape):
+    name, m, k, n, pad = shape
+    package = work / name
+    write_package(package, scalar, transpose)
+    (package / "src/main.vast").write_text(static_source(scalar, transpose, m, k, n, pad))
+    wire = capture_wire(runner, args.frontend, package)
+    ir = measurement.checked_build(runner, package, package, args.frontend, args.kernel,
+                                   args.prefix, args.cc, wire, _module.PROTOCOL)
+    if ir.count("call i32 @vq_storage_gemm(") != 2 or ir.count("call i32 @vq_storage_expect(") != m * n:
+        raise ValueError("fixed-layout control lost a GEMM or result check")
+    return measurement.target_header(ir)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--frontend", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--frontend", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--kernel", type=Path, default=ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--no-leak-sanitizer", action="store_true")
@@ -153,7 +120,7 @@ def main():
                 lsan="explicitly unavailable" if args.no_leak_sanitizer else "enabled", commands={})
     for name, command in {"git":["git","rev-parse","HEAD"],"dirty":["git","status","--short"],"lean":["lean","--version"],"cc":[args.cc,"--version"]}.items():
         info["commands"][name] = runner.run(command, phase="environment")
-    for rel in ("experiments/runtime_shapes", "experiments/native_cleanup.py", "experiments/contraction_trees/run.py", "experiments/contraction_trees/cases.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical", "src/storage.rs", "src/frontend/resource_parser.rs", "src/frontend/numerical_representation.rs", "lean-kernel/VastitasKernel/ResourceSource.lean", "lean-kernel/VastitasKernel/ResourceCodegen.lean", "lean-kernel/VastitasKernel/StorageCodegen.lean", "lean-kernel/VastitasKernel/ResourceProtocol.lean", "lean-kernel/VastitasKernel/StorageFunctions.lean", "lean-kernel/VastitasKernel/StorageFunctionSyntax.lean", "lean-kernel/VastitasKernel/StorageFunctionReceipts.lean", "lean-kernel/VastitasKernel/StorageFunctionContext.lean", "lean-kernel/VastitasKernel/StorageFunctionOperations.lean", "lean-kernel/VastitasKernel/StorageFunctionNumerical.lean", "lean-kernel/VastitasKernel/StorageFunctionCalls.lean", "lean-kernel/VastitasKernel/StorageFunctionExpansion.lean", "lean-kernel/VastitasKernel/StorageFunctionChecks.lean"):
+    for rel in ("experiments/llvm_measurement.py", "llvm/runtime", "experiments/runtime_shapes", "experiments/native_cleanup.py", "experiments/contraction_trees/run.py", "experiments/contraction_trees/cases.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical", "src/storage.rs", "src/frontend/resource_parser.rs", "src/frontend/numerical_representation.rs", "lean-kernel/VastitasKernel/ResourceSource.lean", "lean-kernel/VastitasKernel/ResourceCodegen.lean", "lean-kernel/VastitasKernel/StorageCodegen.lean", "lean-kernel/VastitasKernel/ResourceProtocol.lean", "lean-kernel/VastitasKernel/StorageFunctions.lean", "lean-kernel/VastitasKernel/StorageFunctionSyntax.lean", "lean-kernel/VastitasKernel/StorageFunctionReceipts.lean", "lean-kernel/VastitasKernel/StorageFunctionContext.lean", "lean-kernel/VastitasKernel/StorageFunctionOperations.lean", "lean-kernel/VastitasKernel/StorageFunctionNumerical.lean", "lean-kernel/VastitasKernel/StorageFunctionCalls.lean", "lean-kernel/VastitasKernel/StorageFunctionExpansion.lean", "lean-kernel/VastitasKernel/StorageFunctionChecks.lean"):
         path = ROOT / rel
         files = [path] if path.is_file() else path.rglob("*")
         for f in files:
@@ -166,8 +133,7 @@ def main():
     for f in (args.frontend,args.kernel,args.prefix / "lib/libopenblas.a",args.prefix / "include/cblas.h",args.prefix / "include/openblas_config.h"):
         info["source_sha256"][str(f)] = sha(f)
     dump(args.output / "environment.json", info)
-    lean_root = Path(runner.run(["lean", "--print-prefix"])["stdout"].strip())
-    records, validation, failures = [], [], []
+    records, validation = [], []
     try:
         for scalar in (0,1):
             for transpose in (0,1):
@@ -176,31 +142,23 @@ def main():
                 for sanitize in (False,True):
                     validation.append(native(runner,work / ("sanitized" if sanitize else "native-test"),scalar,transpose,args.prefix,args.cc,sanitize,args.no_leak_sanitizer))
                     dump(args.output / "native-validation.json",validation)
-                exe=build(runner,work,scalar,transpose,args,lean_root)
-                dimensions=[str(v) for c in shapes() for v in c[1:]]
-                for scope in (0,1):
-                    for reps in (1,3,7):
-                        found={}
-                        for implementation in ("generated","c"):
-                            result=runner.run([exe,implementation,scope,reps,1,*dimensions],phase="coordinate_cost_validation")
-                            rows=[json.loads(line) for line in result["stdout"].splitlines()]
-                            if len(rows)!=len(shapes()):raise ValueError("missing dynamic shapes in one process")
-                            found[implementation]=rows
-                            records += [dict(profile=name,scope=scope,implementation=implementation,**row) for row in rows]
-                        for a,b in zip(found["generated"],found["c"]):pair(a,b)
-                        dump(args.output / "records.json",records)
-                for dims in ((2147483648,3,4,1),(2**64,3,4,1),(2,3,4,2**63)):
-                    result=runner.run([exe,"generated",0,1,1,*dims],required=False,phase="narrowing_failure_cleanup")
-                    if not result["returncode"] or result["stdout"] or "E_RUNTIME_" not in result["stderr"] or "AUDIT_FAILURE_CLEANUP" not in result["stderr"]:
-                        raise ValueError(f"failure did not preserve clean exit: {result}")
-                    failures.append(dict(profile=name,dimensions=dims,**result));dump(args.output / "failure-validation.json",failures)
-                print(f"{name}: public + emitted multiple shapes, native/sanitizers, output/cost/cleanup passed",flush=True)
+                for shape in shapes():
+                    target = check_static(runner, args, work, scalar, transpose, shape)
+                    records.append(dict(profile=name, shape=shape, result="static-llvm"))
+                for twice in (False, True):
+                    check_dynamic(runner, args, work, scalar, transpose, twice, target)
+                    records.append(dict(profile=name, calls=1 + int(twice), result="E_UNSUPPORTED"))
+                dump(args.output / "records.json", records)
+                print(f"{name}: {len(shapes())} static LLVM controls, two dynamic refusals and C probes passed",
+                      flush=True)
         verify_inputs(info["source_sha256"])
-        info["inputs_unchanged"]=True
-        dump(args.output / "status.json",dict(status="passed",records=len(records),native=len(validation),failures=len(failures),performance="not measured"))
+        info["inputs_unchanged"] = True
+        dump(args.output / "status.json", dict(schema="llvm-static-controls-v1", status="passed",
+             records=len(records), native=len(validation), performance="not measured"))
     except Exception as error:
         dump(args.output / "status.json",dict(status="failed",reason=str(error),performance="not measured"));raise
     finally:
+        dump(args.output / "commands.json", runner.commands)
         info["finished"]=dt.datetime.now(dt.timezone.utc).isoformat();dump(args.output / "environment.json",info)
 
 

@@ -91,46 +91,54 @@ private def bitBudget : Core.Term → Nat
   | .natToInt t | .scope t | .ascribe _ t | .unary _ t _ => 1 + bitBudget t
   | _ => 1
 
-private def visit (budget : Nat) (ctx : Bindings) : (term : Core.Term) → Option {v // Folded ctx term v}
-  | .natural n => some ⟨.nat n, .nat⟩
-  | .integer n => some ⟨.int n, .int⟩
+inductive FoldError where
+  | unsupported
+  | bits (budget : Nat)
+
+private def visit (budget : Nat) (ctx : Bindings) : (term : Core.Term) → Except FoldError {v // Folded ctx term v}
+  | .natural n => .ok ⟨.nat n, .nat⟩
+  | .integer n => .ok ⟨.int n, .int⟩
   | .variable n r => do
     match h : ctx.lookup n with
     | some v =>
-      guard (r == ⟨v.type, none⟩)
+      unless r == ⟨v.type, none⟩ do throw .unsupported
       return ⟨v, .var h⟩
-    | none => none
+    | none => .error .unsupported
   | .unary .neg t r => do
-    let ⟨.int n, h⟩ ← visit budget ctx t | none
-    guard (r == ⟨.pure .int, none⟩)
+    let ⟨.int n, h⟩ ← visit budget ctx t | throw .unsupported
+    unless r == ⟨.pure .int, none⟩ do throw .unsupported
     return ⟨.int (-n), .neg h⟩
   | .binary op a b r => do
     let ⟨x, hx⟩ ← visit budget ctx a
     let ⟨y, hy⟩ ← visit budget ctx b
     match h : Scalar.binary op x y with
     | some v =>
-      guard (v.bits ≤ budget && r == ⟨v.type, none⟩)
+      unless v.bits ≤ budget do throw (.bits budget)
+      unless r == ⟨v.type, none⟩ do throw .unsupported
       return ⟨v, .binary hx hy h⟩
-    | none => none
+    | none => .error .unsupported
   | .natToInt t => do
-    let ⟨.nat n, h⟩ ← visit budget ctx t | none
+    let ⟨.nat n, h⟩ ← visit budget ctx t | throw .unsupported
     return ⟨.int (Int.ofNat n), .convert h⟩
   | .scope t => do
     let ⟨v, h⟩ ← visit budget ctx t
     return ⟨v, .scope h⟩
   | .ascribe ty t => do
     let ⟨v, h⟩ ← visit budget ctx t
-    guard (ty == v.type)
+    unless ty == v.type do throw .unsupported
     return ⟨v, .ascribe h⟩
   | .letE n a b => do
     let ⟨x, hx⟩ ← visit budget ctx a
     let ⟨v, hv⟩ ← visit budget ((n,x)::ctx) b
     return ⟨v, .bind hx hv⟩
-  | _ => none
+  | _ => .error .unsupported
 
-def integer (t : Core.Term) : Option {n : Int // Folded [] t (.int n)} := do
-  let ⟨.int n, h⟩ ← visit (bitBudget t) [] t | none
+def integerResult (t : Core.Term) : Except FoldError {n : Int // Folded [] t (.int n)} := do
+  let ⟨.int n, h⟩ ← visit (bitBudget t) [] t | throw .unsupported
   return ⟨n,h⟩
+
+def integer (t : Core.Term) : Option {n : Int // Folded [] t (.int n)} :=
+  (integerResult t).toOption
 
 /-- The same family-local methods used in the wire revision. -/
 abbrev candidates := ExactOperators.candidates

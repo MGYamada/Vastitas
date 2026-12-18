@@ -425,7 +425,7 @@ fn main() -> Int { adjust(40) }
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--frontend", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--frontend", type=Path, default=ROOT / "target/lake/release/vastitas")
     emission = parser.add_mutually_exclusive_group(required=True)
     emission.add_argument("--backend", type=Path, help="use the pinned libLLVM qualification adapter")
     emission.add_argument("--lean-clang", action="store_true", help="use the pinned Lean toolchain's clang")

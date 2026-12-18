@@ -1183,13 +1183,14 @@ module `geo` through paths:
 ```
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/geometry/indexed/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
-./target/indexed-demo
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/indexed/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
 ```
 
-The executable writes `increment(int(geo::dim(Y))) = 42` and exits with
-status 0. `make` hides an object of dimension 41 together with its origin.
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
+
+`make` hides an object of dimension 41 together with its origin.
 `main` opens the existential package, applies the identity morphism of the
 witness to the point, and shows the dimension plus 1.
 

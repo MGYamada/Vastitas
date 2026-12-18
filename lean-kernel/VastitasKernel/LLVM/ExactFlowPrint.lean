@@ -26,6 +26,7 @@ def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : L
   | .invoke callee args =>
     [assign ++ "call " ++ ((fs[callee]?).map Func.result |>.getD .int).abi ++ " " ++ fnName callee ++
       "(" ++ String.intercalate ", " (args.map (typedArg kinds b)) ++ ")"]
+  | .unit => [assign ++ "add i32 0, 0"]
   | .boolean bit => [assign ++ "or i32 0, " ++ (if bit then "1" else "0")]
   | .boolNot a => [assign ++ "xor i32 " ++ reg b a ++ ", 1"]
   | .boolAnd a c => [assign ++ "and i32 " ++ reg b a ++ ", " ++ reg b c]
@@ -37,10 +38,10 @@ def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : L
 own the reference passed on the taken edge. Every boxed instruction result owns one. -/
 def ownedSlots (block arity : Nat) (kinds : Array Kind) : List Nat :=
   (List.range kinds.size).reverse.filter fun i =>
-    (block != 0 || arity ≤ i) && kinds[i]?.any (· != .bool)
+    (block != 0 || arity ≤ i) && kinds[i]?.any (·.abi == "ptr")
 
 def retainedSlots (args : List Nat) (kinds : Array Kind) :=
-  args.filter fun i => kinds[i]?.any (· != .bool)
+  args.filter fun i => kinds[i]?.any (·.abi == "ptr")
 
 private def rc (name : String) (b i : Nat) := "  call void " ++ symbol name ++ "(ptr " ++ reg b i ++ ")"
 
@@ -53,13 +54,34 @@ private def predecessors (f : Func) : Incoming := Id.run do
       result := result.modify e.dest fun xs => (i,e.args.toArray) :: xs
   return result.map List.reverse
 
+/-- Every label byte is escaped, including quotes, embedded NULs and UTF-8.
+Use an iterative encoder for labels that span long source comments. -/
+private def outputGlobal (item : Nat × Option String) : String := Id.run do
+  let (i, some label) := item | return s!"; println {item.1}"
+  let mut data := ByteArray.empty
+  for byte in label.toUTF8 do
+    data := ((data.push 92).push (Bytes.hexDigit (byte.toNat / 16))).push (Bytes.hexDigit (byte.toNat % 16))
+  return s!"@show{i} = private constant [{label.utf8ByteSize} x i8] c\"{String.fromUTF8! data}\""
+
+private def outputCall (i : Nat) (k : Kind) (label : Option String) : String :=
+  let name := match label with
+    | some s => s!"ptr @show{i}, i64 {s.utf8ByteSize}"
+    | none => "ptr null, i64 0"
+  let tag := match k with
+    | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5
+  let arg := if k.abi == "ptr" then s!"ptr {reg i 0}, i32 0" else s!"ptr null, i32 {reg i 0}"
+  s!"  call void @vastitas_print_v1({name}, i32 {tag}, {arg})"
+
 private def blockLines (fs : Array Func) (fn i : Nat) (b : Block)
-    (incoming : List (Nat × Array Nat)) : List String := Id.run do
+    (incoming : List (Nat × Array Nat)) (output : Option (Option String)) : List String := Id.run do
   let kinds := (b.slotKinds fs).getD #[]
   let phis := if i == 0 then [] else b.params.zipIdx.map fun (k,s) =>
     let legs := incoming.map fun (pred,args) =>
       "[ " ++ reg pred (args[s]?.getD 0) ++ ", %" ++ edgeLabel pred i ++ " ]"
     "  " ++ reg i s ++ " = phi " ++ k.abi ++ " " ++ String.intercalate ", " legs
+  let writes := match output, b.params with
+    | some label, k :: _ => [outputCall i k label]
+    | _, _ => []
   let ops := (b.ops.zipIdx b.params.length).flatMap fun (op,dst) => opLines fs kinds fn i dst op
   let drops := (ownedSlots i b.params.length kinds).map (rc "release" i)
   let transfer (args : List Nat) := (retainedSlots args kinds).map (rc "retain" i) ++ drops
@@ -73,15 +95,21 @@ private def blockLines (fs : Array Func) (fn i : Nat) (b : Block)
   let edges := b.exit.edges.flatMap fun e =>
     [edgeLabel i e.dest ++ ":"] ++ transfer e.args ++ [s!"  br label %b{e.dest}"]
   return ["; block (" ++ String.intercalate ", " (b.params.map Kind.name) ++ ")", s!"b{i}:"] ++
-    phis ++ ops ++ control ++ edges
+    phis ++ writes ++ ops ++ control ++ edges
 
-private def functionLines (fs : Array Func) (fn : Nat) (f : Func) : List String := Id.run do
+private def functionLines (fs : Array Func) (fn : Nat) (f : Func)
+    (sites : Array (Nat × Option String)) : List String := Id.run do
+  -- Use the dense block indices so lookup reduces in the proof of the printed bytes.
+  let mut outputs : Array (Option (Option String)) :=
+    if sites.isEmpty then #[] else Array.replicate f.blocks.size none
+  for (i,label) in sites do
+    outputs := outputs.modify i fun _ => some label
   let globals := f.blocks.toList.zipIdx.flatMap fun (b,i) =>
     (b.ops.zipIdx b.params.length).filterMap fun (op,dst) => do
       let .exact step := op | none
       return global (← step.literal) dst (constantScope fn i)
   let incoming := predecessors f
-  let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines fs fn i b (incoming[i]?.getD [])
+  let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines fs fn i b (incoming[i]?.getD []) (outputs[i]?.join)
   let params := (f.params.getD []).zipIdx.map fun (k,j) => k.abi ++ " " ++ reg 0 j
   return ["; flow -> " ++ f.result.name] ++ globals ++
     ["define internal " ++ f.result.abi ++ " " ++ fnName fn ++ "(" ++ String.intercalate ", " params ++ ") {"] ++
@@ -98,10 +126,12 @@ private def sameDeclaration : Step → Step → Bool
 def Code.bodyLines (c : Code) : List String :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
     b.ops.filterMap fun op => match op with | .exact s => some s | _ => none
-  ["declare void @vastitas_initialize_v1()", "declare i32 @vastitas_exit_status_v1(ptr)",
+  let declarations := if c.outputs.isEmpty then [] else
+    ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] ++ c.outputs.toList.map outputGlobal
+  declarations ++ ["declare void @vastitas_initialize_v1()", "declare i32 @vastitas_exit_status_v1(ptr)",
    "declare void @vastitas_retain_v1(ptr)", "declare void @vastitas_release_v1(ptr)"] ++
   (ops.eraseDupsBy sameDeclaration).map Step.declaration ++
-  (c.functions.toList.zipIdx.flatMap fun (f,i) => functionLines c.functions i f) ++
+  (c.functions.toList.zipIdx.flatMap fun (f,i) => functionLines c.functions i f (if i == c.entry then c.outputs else #[])) ++
   ["define i32 @main() {", "entry:", "  call void @vastitas_initialize_v1()",
    "  %result = call ptr " ++ fnName c.entry ++ "()", "  %status = call i32 @vastitas_exit_status_v1(ptr %result)",
    "  ret i32 %status", "}"]

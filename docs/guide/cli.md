@@ -11,14 +11,15 @@ diagnostic and the exit status. This appendix repeats none of their rules.
 ## Synopsis
 
 ```text
-vastitas check INPUT.vast [--lib LIBRARY.vast]...
-vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT
-vastitas check --manifest-path Vastitas.toml
-vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]
-vastitas check --manifest-path Vastitas.toml --llvm-preview --target-triple TRIPLE --data-layout LAYOUT
-vastitas check --manifest-path Vastitas.toml --llvm-proof-input --target-triple TRIPLE --data-layout LAYOUT
-vastitas check --manifest-path Vastitas.toml --mode=fast|official --target-triple TRIPLE --data-layout LAYOUT
-vastitas build --manifest-path Vastitas.toml -o OUTPUT [--native-cc COMPILER] [--mode=fast|official]
+SOURCE = INPUT.vast [--lib LIBRARY.vast]... | --manifest-path Vastitas.toml
+TARGET = --target-triple TRIPLE --data-layout LAYOUT
+MODE   = --mode=fast | --mode=official
+
+vastitas check SOURCE [--print-function-revision | --expect-function-revision FILE]
+vastitas check SOURCE --llvm-preview TARGET [--expect-function-revision FILE]
+vastitas check SOURCE --llvm-proof-input TARGET
+vastitas check SOURCE MODE TARGET
+vastitas build SOURCE -o OUTPUT [--llvm-preview] [--openblas-prefix PREFIX] [--native-cc COMPILER] [MODE | --expect-function-revision FILE]
 vastitas audit-lean LEAN4EXPORT.ndjson
 vastitas --help
 vastitas --version
@@ -107,8 +108,8 @@ Rules:
 
 From v0.1.1, `build` always generates LLVM. The preview flag remains
 available for inspecting assembly. A program can pass `check` and still
-fail to build with `E_UNSUPPORTED`. This includes `show!` and some geometry
-programs. No failure triggers another backend.
+fail to build with `E_UNSUPPORTED`. This includes some geometry programs,
+even when the only value they print is an integer. No failure triggers another backend.
 
 A native executable carries a JSON build record. On Linux x86-64,
 the LLVM SDK can extract the record into a file.
@@ -234,12 +235,14 @@ ordinary checks.
 `build --mode=fast` and `build --mode=official`
 prove the LLVM module that the build links, for the target of the host, in
 the same way. The build links and installs `OUTPUT` only after the replay
-succeeds. A failure leaves an existing `OUTPUT` as it was. `build --mode`
+succeeds. A verification failure leaves an existing `OUTPUT` as it was. `build --mode`
 does not combine with `--expect-function-revision`.
 
 The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
-byte of the LLVM module. For a finite program, the Lean kernel checks the
+byte of the LLVM module. For a program with output statements, this
+includes the calls and label bytes. Formatting in the C runtime and writes
+to the two streams are covered by native tests. For a finite program, the Lean kernel checks the
 complete module, runs its entry to the exit status of the integer result and
 prints every byte. The receipt then names the endpoint `finite execution
 model and complete LLVM bytes`. For a storage program, the Lean kernel checks
@@ -314,16 +317,18 @@ Rules:
   function, is an error (`E_VERIFY`) before any proof module is checked
   ([#1062](https://github.com/MGYamada/Vastitas/issues/1062)). The text of a
   manifest may contain either word without a scan.
-- The proof checks a program in pieces of bounded size, function by
-  function ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
-  One function is one piece, and the checker of each mode replays the whole
-  proof in one process. So the code that fits the limits below has a size,
-  which is measured, not proved. On a 16 GiB Apple-silicon Mac, both modes
-  proved 650 one-line functions, 25 KB of code. They also proved one function
-  of 128 `let` bindings of one addition each. Eleven functions of 48 such
-  bindings, 10 KB of code, took `leanchecker` 86 seconds. Twice as many
-  took `leanchecker` more than 120 seconds, and one function of 192 bindings
-  exceeds a limit in either mode
+- The proof decodes groups of functions once and uses those results when
+  assembling the module. For a long boxed function the proof of its LLVM
+  text splits the instructions into groups of at most 96. It checks the
+  order of the calls and releases against the entire function. Each mode
+  still replays the whole sealed export in a single process
+  ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
+- On a 24 GiB Apple silicon Mac, both modes proved 780 one-line functions
+  plus `main` (27,115 source bytes). They also proved one function with
+  256 `let` bindings of one addition each. On these inputs every worker
+  finished within 120 seconds and used at most 6 GiB. These
+  [capacity tests](../development/validation.md) measure particular program
+  shapes. A different mix of expressions and calls can reach a limit sooner
   ([#1068](https://github.com/MGYamada/Vastitas/issues/1068),
   [#1069](https://github.com/MGYamada/Vastitas/issues/1069)).
 - A failure in either mode is an error (`E_VERIFY`). The command never retries
@@ -393,10 +398,15 @@ Rules:
 
 `build` writes one file, the executable `OUTPUT`. An executable exits with
 the exit status of its
-[entry point](../language/programs.md#the-entry-point). A successful program writes nothing
-to standard output. The checker accepts
-[`show!`](../language/programs.md#showing-values-with-show), but v0.1.1
-rejects such a build with `E_UNSUPPORTED`.
+[entry point](../language/programs.md#the-entry-point). The exact control-flow backend supports
+[`println!` and `show!`](../language/programs.md#showing-values-with-show).
+The first writes a value to standard output. The second writes the expression
+and its value to standard error. Neither changes the exit status.
+
+Each output statement adds one control-flow block. The
+[LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
+4096 blocks per function and 4096 bits per executed integer. A program
+outside these limits can still pass source checking.
 
 Rules:
 
@@ -448,6 +458,8 @@ signal interrupts it.
 | --- | --- | --- |
 | `VASTITAS_KERNEL_ROOT` | `check`, `build` | The [kernel root](#the-kernel-and-its-build-identity) |
 | `VASTITAS_KERNEL` | `check`, `build` | The kernel executable. The variable serves work on the compiler |
+| `VASTITAS_BUNDLED_OPENBLAS` | `build` | The installed launcher sets this default prefix for a checked GEMM. An explicit `--openblas-prefix` takes precedence |
+| `VASTITAS_BUNDLED_OPENBLAS_SHA256` | `build` | The launcher supplies the SHA-256 digests of `include/cblas.h`, `include/openblas_config.h` and `lib/libopenblas.a` as JSON. The compiler checks them when the selected prefix is the bundled installation |
 | `PATH` | `build` | Where `build` finds the host linker and Lean tools for boxed values |
 | `TMPDIR` | `build`, `check --mode`, `audit-lean` | The directory in which the command makes its [temporary directory](#temporary-files) |
 | `ELAN_HOME`, `HOME` | `check --mode`, `build --mode`, `audit-lean` | Where the command finds the pinned Lean toolchain |
@@ -475,9 +487,10 @@ Rules:
   checkout.
 - The kernel executable is the file `.lake/build/bin/vastitas-kernel` in the
   kernel root, unless `VASTITAS_KERNEL` names another file.
-- An explicit `VASTITAS_KERNEL` selects the executable directly. Verification
-  modes also use the kernel directory for proof replay.
-- A kernel root that does not exist, a kernel executable that is not built
+- With an explicit `VASTITAS_KERNEL`, `check` and `build` resolve the kernel
+  root only for `--mode` proof replay. Both ordinary `build` and the
+  compatibility spelling `build --llvm-preview` can use the executable alone.
+- A required kernel root that does not exist, a kernel executable that is not built
   and a kernel that does not start are errors (`E_BACKEND`). So are an answer
   that neither accepts nor rejects the program, and a kernel that fails after
   it accepts the program. The diagnostic for a kernel that is not built gives
@@ -644,7 +657,7 @@ The command serves the review of the proofs of this repository. It checks no
 Vastitas program, and its result is no acceptance of one.
 
 ```sh
-target/debug/vastitas audit-lean path/to/lean4export.ndjson
+target/lake/release/vastitas audit-lean path/to/lean4export.ndjson
 ```
 
 The export is a file in the format of `lean4export`. The checker is the

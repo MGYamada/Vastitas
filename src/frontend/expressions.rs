@@ -7,6 +7,12 @@ fn division_policy_name(start: usize) -> String {
     format!("$newmath_{start}")
 }
 
+struct CallArguments {
+    args: Vec<Expr>,
+    depth: usize,
+    metric: Option<Box<MetricSelection>>,
+}
+
 impl Parser {
     // For root bodies only. A block nested in an expression must contribute
     // its depth through block_with_depth.
@@ -23,7 +29,10 @@ impl Parser {
         let start = self.expect("{")?.span;
         let mut statements = Vec::new();
         let mut depth = 0;
-        while self.peek().is("let") || self.peek().is("unpack") {
+        while self.peek().is("let")
+            || self.peek().is("unpack")
+            || (observing && self.peek().is("println") && self.macro_invocation())
+        {
             let (statement, value) = self.statement(observing.then_some(statements.len()))?;
             depth = depth.max(value + 1);
             statements.push(statement);
@@ -66,9 +75,33 @@ impl Parser {
 
     // Also returns the depth of the statement's value expression. `position`
     // is the place of the statement among the top-level statements of the
-    // body of `fn main`, whose `let` may observe its value with `show!`.
+    // body of `fn main`, where both output forms are available.
     fn statement(&mut self, position: Option<usize>) -> Result<(Statement, usize), Diagnostic> {
         let token = self.advance();
+        if token.is("println") {
+            self.expect("!")?;
+            self.expect("(")?;
+            let (value, depth) = self.expression_with_depth(0)?;
+            let span = token.span.through(self.expect(")")?.span);
+            let end = self.expect(";")?.span;
+            self.observations.push(crate::ir::Observation {
+                statement: position.expect("print statement in main"),
+                label: None,
+                span,
+            });
+            // The kernel reconstructs this unspellable name from the source span.
+            return Ok((
+                Statement {
+                    kind: StatementKind::Let {
+                        name: format!("$println_{}", token.span.start),
+                        annotation: None,
+                        value,
+                    },
+                    span: token.span.through(end),
+                },
+                depth,
+            ));
+        }
         if token.is("let") {
             if self.peek().is("mut")
                 && self
@@ -155,7 +188,7 @@ impl Parser {
     }
 
     // `name!(` at the current token: a macro invocation.
-    fn macro_invocation(&self) -> bool {
+    pub(super) fn macro_invocation(&self) -> bool {
         matches!(self.peek().kind, TokenKind::Name(_))
             && self.second_is("!")
             && self
@@ -166,7 +199,6 @@ impl Parser {
 
     // `show!(expr)` as the whole initializer of the `statement`-th top-level
     // `let` of `fn main` (#836): the value `expr` and the observation of it.
-    // No other macro exists.
     #[inline(never)]
     fn observation(
         &mut self,
@@ -193,7 +225,7 @@ impl Parser {
             depth,
             crate::ir::Observation {
                 statement,
-                label,
+                label: Some(label),
                 span,
             },
         ))
@@ -315,28 +347,60 @@ impl Parser {
     // recursion through nested calls.
     #[inline(never)]
     fn call(&mut self, callee: Expr, callee_depth: usize) -> Result<(Expr, usize), Diagnostic> {
-        let (args, mut children) = self.call_arguments()?;
+        let direct = matches!(callee.kind, ExprKind::Variable { .. });
+        let CallArguments {
+            args,
+            mut depth,
+            metric,
+        } = self.call_arguments(direct)?;
         let span = callee.span.through(self.previous().span);
-        let kind = match callee.kind {
-            ExprKind::Variable { name } => ExprKind::Call { callee: name, args },
-            _ => {
-                children = children.max(callee_depth);
+        let kind = match (callee.kind, metric) {
+            (ExprKind::Variable { name }, Some(selection)) => ExprKind::FiniteCall {
+                callee: TypePath {
+                    path: name.split("::").map(str::to_owned).collect(),
+                    span: callee.span,
+                },
+                indices: StaticIndices::Metric(selection),
+                args,
+            },
+            (ExprKind::Variable { name }, None) => ExprKind::Call { callee: name, args },
+            (kind, _) => {
+                let callee = Expr {
+                    kind,
+                    span: callee.span,
+                };
+                depth = depth.max(callee_depth);
                 ExprKind::Invoke {
                     callee: Box::new(callee),
                     args,
                 }
             }
         };
-        let depth = Self::tree_depth(children, span)?;
+        let depth = Self::tree_depth(depth, span)?;
         Ok((Expr { kind, span }, depth))
     }
 
     #[inline(never)]
-    fn call_arguments(&mut self) -> Result<(Vec<Expr>, usize), Diagnostic> {
+    fn call_arguments(&mut self, direct: bool) -> Result<CallArguments, Diagnostic> {
         let mut args = Vec::new();
         let mut children = 0;
+        let mut metric = None;
         if !self.consume(")") {
             loop {
+                if direct && self.peek().is("using") && self.second_is("=") {
+                    self.indexed = true;
+                    self.advance();
+                    self.expect("=")?;
+                    let using = self.type_path()?;
+                    self.expect(",")?;
+                    self.expect("evidence")?;
+                    self.expect("=")?;
+                    let evidence = self.type_path()?;
+                    metric = Some(Box::new(MetricSelection { using, evidence }));
+                    self.consume(",");
+                    self.expect(")")?;
+                    break;
+                }
                 let (arg, arg_depth) = self.expression_with_depth(0)?;
                 children = children.max(arg_depth);
                 args.push(arg);
@@ -349,7 +413,11 @@ impl Parser {
                 }
             }
         }
-        Ok((args, children))
+        Ok(CallArguments {
+            args,
+            depth: children,
+            metric,
+        })
     }
 
     // Compound forms are parsed out of line, so the recursive path through
@@ -435,7 +503,7 @@ impl Parser {
                         name.push_str(&component);
                     }
                 }
-                // `show!` stands only where `statement` takes it (#836).
+                // Output forms are handled only by `statement`.
                 if self.peek().is("!") && self.second_is("(") {
                     let span = start.through(self.peek().span);
                     return Err(unsupported_macro(&name, span));
@@ -477,7 +545,11 @@ impl Parser {
             Vec::new()
         };
         self.expect("(")?;
-        let (args, children) = self.call_arguments()?;
+        let CallArguments {
+            args,
+            depth: children,
+            ..
+        } = self.call_arguments(false)?;
         let kind = if name == "finite::lookup" {
             ExprKind::FiniteLookup { table: first, args }
         } else {
@@ -486,7 +558,7 @@ impl Parser {
                     path: name.split("::").map(str::to_owned).collect(),
                     span: callee_span,
                 },
-                indices: std::iter::once(first).chain(remaining).collect(),
+                indices: StaticIndices::Ordered(std::iter::once(first).chain(remaining).collect()),
                 args,
             }
         };

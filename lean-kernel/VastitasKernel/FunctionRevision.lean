@@ -18,12 +18,17 @@ def ownerJson (owner : Namespace.Owner) : Json :=
 def functionIdJson (id : Namespace.FunctionId) : Json := ownerJson id.owner
 
 private def binderJson : IndexParam → Json
+  | .canonical domain => Json.mkObj [("canonical", ownerJson domain)]
+  | .metric domain => Json.mkObj [("metric_on", ownerJson domain)]
+  | .nondegenerate cotangent tangent =>
+    Json.mkObj [("cotangent", ownerJson cotangent), ("tangent", ownerJson tangent)]
   | .category schema => Json.mkObj [("schema", ownerJson schema)]
   | .monad schema => Json.mkObj [("monad_schema", ownerJson schema)]
   | .object slot => Json.mkObj [("category_slot", slot)]
   | .monadObject slot => Json.mkObj [("monad_slot", slot)]
 
 private def indexJson : StaticIndex → Json
+  | .global owner => Json.mkObj [("global", ownerJson owner)]
   | .category owner => Json.mkObj [("category", ownerJson owner)]
   | .monad owner => Json.mkObj [("monad", ownerJson owner)]
   | .object owner tag => Json.mkObj [("category", ownerJson owner), ("object", tag)]

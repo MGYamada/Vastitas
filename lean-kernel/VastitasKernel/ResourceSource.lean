@@ -159,7 +159,7 @@ structure Function where
 structure Module where
   pureModule : Indexed.DispatchSource.Module
   functions : List Function
-  /-- The `show!` observations of pure functions of the module, by function
+  /-- The output observations of pure functions of the module, by function
   name (#836). Only the entry point `main` may have them
   (`checkObservations`). -/
   observations : List (String × List Indexed.Core.Observation) := []
@@ -1179,10 +1179,9 @@ structure Execution (functions : List Functions.Function) (entry : Nat) (environ
   realizationOrigins : ∀ receipt ∈ checked.context.realizationRuns.toList,
     receipt.environment = environment ∧ sourceRun functions receipt.location.source = some receipt.plan
 
-/-- The diagnostic of a `show!` outside the top-level `let` statements of the
-entry point, as the frontend reports it. -/
+/-- Check output placement again, independently of the parser. -/
 def misplacedObservation : String :=
-  "`show!` is allowed only as the whole initializer of a `let` statement at the top level of `fn main`"
+  "`show!` and `println!` are allowed only at the top level of `fn main`"
 
 /-- The compiled entry point does not bind the top-level statements of its
 source in order. Elaboration keeps them, so no accepted program reaches it. -/
@@ -1193,8 +1192,8 @@ private def unbound (span : Span) : Namespace.Result α :=
 frontend (#836): only the pure entry point `main` has them; each names a
 top-level `let` statement of its body, each statement at most once and in the
 order of the statements; and its value, in the compiled Core of the checked
-pure program, has a type that `show!` writes. The labels are presentation only
-and are not checked. -/
+pure program, has a displayable type. Label presence selects the statement
+form. The text of a label is presentation data. -/
 def checkObservations (program : Program) {requireMain : Bool}
     (checked : Indexed.AuthoritySource.CheckedProgram program.pureProgram requireMain) :
     Namespace.Result (List Indexed.Core.Observation) := do
@@ -1213,9 +1212,12 @@ def checkObservations (program : Program) {requireMain : Bool}
   let .mk statements _ _ := function.body
   unless Indexed.Core.Observation.ordered observations do
     Namespace.problem function.span "E_PROTOCOL" "observations must name top-level statements of main in order"
+  let statements := statements.toArray
   for observation in observations do
     match statements[observation.statement]? with
-    | some (.letE ..) => pure ()
+    | some (.letE name annotation _ span) =>
+      unless observation.label.isNone == Indexed.FunctionSource.printBinding name annotation span do
+        Namespace.problem span "E_PROTOCOL" "output form differs from its statement"
     | some (.unpack _ _ _ span) => Namespace.problem span "E_UNSUPPORTED" misplacedObservation
     | none => Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of main"
   let core := checked.compiled.core.module
@@ -1224,18 +1226,21 @@ def checkObservations (program : Program) {requireMain : Bool}
   let .scope body := compiled.body | unbound function.span
   let some (steps, _) := Indexed.Core.Observation.statements (Indexed.Core.Observation.extent observations) body
     | unbound function.span
+  let steps := steps.toArray
+  let functionLets := Std.HashMap.ofList checked.executable.lowered.functionLets
   for observation in observations do
+    let macroName := if observation.label.isSome then "show!" else "println!"
     let some (.letE _ _ _ statementSpan) := statements[observation.statement]? | unbound function.span
     let some (.letE symbol value) := steps[observation.statement]? | unbound function.span
     -- Core erases a Fn value to `Unit`; elaboration remembers it.
-    if let some (_, label) := checked.executable.lowered.functionLets.find? (·.1 == symbol) then
+    if let some label := functionLets[symbol]? then
       Namespace.problem statementSpan "E_TYPE"
-        s!"`show!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+        s!"`{macroName}` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
     unless Indexed.Core.Observation.displayable value.result.type do
       let label := Indexed.Source.Diagnostics.typeLabel core.declarations checked.compiler.input.body.geometry {}
         value.result.type
       Namespace.problem statementSpan "E_TYPE"
-        s!"`show!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+        s!"`{macroName}` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
   return observations
 
 /-- The value of an accepted result with the equation that accepts it. -/
@@ -1447,13 +1452,13 @@ private def resourceError (program : Program) (lowered : Lowered) (error : Stora
                 unless notes.any (fun note => note.message == message && decide (note.span = introduced)) do
                   notes := notes ++ [⟨message, introduced⟩]
       let message := (callBasisMessage program lowered sites primary).getD error.message
-      return ⟨error.code, message, span, notes.take 32⟩
+      return { code := error.code, message, span, notes := notes.take 32 }
   -- Header-only failures have no expanded statement. Never re-run every body
   -- probe merely to decorate a diagnostic.
   for (function, (_, source)) in lowered.functions.zip owned do
     if !(Functions.definitions [function]).isOk then
-      return ⟨error.code, error.message, source.span, []⟩
-  return ⟨error.code, error.message, (owned.head?).map (·.2.span) |>.getD {}, []⟩
+      return { code := error.code, message := error.message, span := source.span }
+  return { code := error.code, message := error.message, span := (owned.head?).map (·.2.span) |>.getD {} }
 
 /-- One origin audit of `check`: the proof of `p`, or `E_OWNER` with `message`. -/
 private def requireOrigin (p : Prop) [Decidable p] (message : String) : Namespace.Result (PLift p) :=

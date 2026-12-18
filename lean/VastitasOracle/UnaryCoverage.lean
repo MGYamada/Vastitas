@@ -72,9 +72,10 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
         Evaluation.invoke a.opt (depth+1) f.target [v] = evalUnary op v ∧
         Evaluation.invoke a.exe (depth+1) f.target [v] = evalUnary op v := by
   dsimp only at shape
-  obtain ⟨orig, key, localId, resolve, atFn, atKey, _, lowered⟩ := linked_function_lowering a original present
+  obtain ⟨orig, key, localId, resolve, atFn, atKey, _, _, step⟩ := linked_function_lowering a original present
   rw [shape] at atFn
   cases Option.some.inj atFn
+  have lowered := parameter_lowering step rfl
   rw [lower_unary_parameter] at lowered
   cases Option.some.inj lowered
   obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req _ _ a.lowering i _ present

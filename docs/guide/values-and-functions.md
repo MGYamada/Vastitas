@@ -15,7 +15,7 @@ has three functions:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/functions/calls.vast -o target/calls
+target/lake/release/vastitas build examples/book/functions/calls.vast -o target/calls
 ./target/calls
 ```
 
@@ -99,7 +99,7 @@ squares a number of 30 digits and adds 1:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/expressions/unbounded-integers.vast -o target/unbounded-integers
+target/lake/release/vastitas build examples/book/expressions/unbounded-integers.vast -o target/unbounded-integers
 ./target/unbounded-integers
 ```
 

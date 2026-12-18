@@ -153,6 +153,10 @@ class RuleTests(unittest.TestCase):
         inner = Node("Statement", [show(Node("Expression", [Node("BlockExpression", [
             "{", show(expression("a")), expression("b"), "}"])]))])
         self.assertEqual(self.names(inner), ["show! outside the top level of main"])
+        printed = Node("PrintlnStatement", ["println", "!", "(", expression("a"), ")", ";"])
+        self.assertEqual(self.names(Node("Statement", [printed])), [])
+        nested = Node("Expression", [Node("BlockExpression", ["{", printed, expression("b"), "}"])])
+        self.assertEqual(self.names(nested), ["println! outside the top level of main"])
         # A flat program has the legacy geometry with show! too (#533).
         legacy = Node("Statement", [show(expression("dim"))])
         self.assertEqual(self.names(legacy), [])

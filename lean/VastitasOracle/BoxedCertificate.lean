@@ -1,3 +1,4 @@
+import VastitasOracle.BoxedLines
 import VastitasOracle.CertificatePackages
 import VastitasOracle.ExactProgram
 import VastitasOracle.IndexedReverseCore

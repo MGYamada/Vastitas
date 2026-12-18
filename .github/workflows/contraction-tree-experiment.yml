@@ -12,13 +12,20 @@ on:
       - 'experiments/contraction_trees/**'
       - 'experiments/storage_copy/run.py'
       - 'src/**'
-      - 'lean-kernel/native/**'
-      - 'lean-kernel/numerical/**'
-      - 'lean-kernel/VastitasKernel/Resource*.lean'
-      - 'lean-kernel/VastitasKernel/Storage*.lean'
-      - 'lean-kernel/VastitasKernel/Tensor*.lean'
-      - 'lean-kernel/VastitasKernel/LoanIndex.lean'
-      - 'lean-kernel/lean-toolchain'
+      - 'cli/**'
+      - 'lakefile.lean'
+      - 'lake-manifest.json'
+      - 'llvm/runtime/**'
+      - '.github/actions/setup-llvm/**'
+      - 'experiments/llvm_measurement.py'
+      - 'experiments/llvm_bench.c'
+      - 'scripts/test_numerical_llvm.py'
+      - 'lean-kernel/**'
+      - 'lean-toolchain'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'rust-toolchain.toml'
       - 'scripts/build_openblas.py'
       - 'experiments/plain_c/**'
       - 'experiments/native_cleanup.py'
@@ -75,12 +82,15 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-elan
-      - name: Build the independent kernel
-        run: lake -d lean-kernel build vastitas-kernel
+      - uses: ./.github/actions/setup-llvm
+        env:
+          MEASURE_PERFORMANCE: 'true'
+      - name: Build the LLVM compiler and independent kernel
+        run: lake build
       - uses: ./.github/actions/setup-openblas
-      - name: Build frontend and check the harness
+      - name: Check the harness
         run: |
-          cargo build --release --locked
+          python3 -m unittest discover -s scripts -p 'test_numerical_llvm.py'
           python3 -m unittest discover -s scripts -p 'test_plain_c_measurements.py'
           python3 -m unittest discover -s experiments/contraction_trees -p 'test_*.py'
       - name: Validate generated, arena-C and plain-C output/cost contracts
@@ -100,8 +110,8 @@ jobs:
             ${{ runner.temp }}/contraction-tree-results/*.json
             ${{ runner.temp }}/contraction-tree-results/*.md
             ${{ runner.temp }}/contraction-tree-results/*.csv
-            ${{ runner.temp }}/contraction-tree-results/cases/**/Generated.lean
-            ${{ runner.temp }}/contraction-tree-results/cases/**/Main.lean
+            ${{ runner.temp }}/contraction-tree-results/cases/**/program.ll
+            ${{ runner.temp }}/contraction-tree-results/cases/**/instrumented.ll
             ${{ runner.temp }}/contraction-tree-results/cases/**/response.json
             ${{ runner.temp }}/contraction-tree-results/cases/**/case.h
             ${{ runner.temp }}/contraction-tree-results/cases/**/*-symbols.txt

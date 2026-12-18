@@ -13,7 +13,7 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
     (header : TargetHeader) extends ExitFunction.CheckedSites req where
   linked : PackageLink.Artifact req
   model : Code
-  lowered : translate linked.exe header = some model
+  lowered : translate linked.exe header linked.outputs = some model
   target : model.header = header
   fuel : Nat
   cost : FiniteCost.entryWith true (PackageLink.core req) = some fuel
@@ -26,8 +26,8 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
 open ResourceSource UnaryFunction in
 def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (Artifact req header) := do
-  let linked ← PackageLink.compile req
-  let ⟨model,lowered⟩ ← getChecked (translate linked.exe header)
+  let linked ← PackageLink.compile req true
+  let ⟨model,lowered⟩ ← getChecked (translate linked.exe header linked.outputs)
   let ⟨target⟩ ← confirm (model.header = header)
   let ⟨fuel,cost⟩ ← getChecked (FiniteCost.entryWith true (PackageLink.core req))
   let ⟨value,modeled⟩ ← getChecked model.entryValue

@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "ec066f4343bd4f31384e1bc598a305cb495acabf",
-    "schema_sha256": "9375066cbda975fa919520d660ea14c13b071a514948501665679aeaa0004e31"
+    "base_commit": "7d8a9acf010304b54699a151f9684df08499705f",
+    "schema_sha256": "6a8d30ab61b2dbd205a445b152d6baffd792fbb93d15beee9616b9df61961706"
   },
   "schema": {
     "sources": [
@@ -190,7 +190,7 @@
         "source": "lean-kernel/VastitasKernel/Core.lean",
         "kind": "structure",
         "header": "structure Diagnostic",
-        "fields": "code : String message : String span : Span : = { } notes : List DiagnosticNote : = [ ]"
+        "fields": "code : String message : String span : Span : = { } notes : List DiagnosticNote : = [ ] geometryEntry : Option ( String × String ) : = none"
       },
       {
         "id": "VastitasKernel.DiagnosticNote",
@@ -348,7 +348,7 @@
         "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
         "kind": "structure",
         "header": "structure Declarations . Valid ( env : Declarations ) : Prop",
-        "fields": "indexed : env . indexed . Valid bounded : env . ids . length ≤ 4096 unique : env . ids . Nodup packages : ∀ declaration ∈ env . packages , declaration . Valid env . indexed primitives : ∀ declaration ∈ env . primitives , declaration . binding . Valid env . indexed"
+        "fields": "indexed : env . indexed . Valid bounded : env . ids . length ≤ 4096 unique : env . ids . Nodup packages : ∀ declaration ∈ env . packages , declaration . Valid env . indexed primitives : ∀ declaration ∈ env . primitives , declaration . binding . Valid env . indexed references : ∀ declaration ∈ env . primitives , ∀ ref ∈ declaration . binding . contract . references , env . primitive ? ref . id = some ( . relativeConstant ref . value . 1 ref . value . 2 )"
       },
       {
         "id": "VastitasKernel.Indexed.Core.Function",

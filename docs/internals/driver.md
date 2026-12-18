@@ -438,8 +438,10 @@ as it is until that step.
   inputs again. It creates a staging file beside the target, which only the
   user can read and write, and copies the executable in blocks, with a
   check for a signal before each block. It gives the staging file the mode
-  of the executable, flushes it to the disk and repeats the two checks.
-  Then it renames the staging file onto the target.
+  of the executable, flushes it to disk and closes the writable file handle.
+  It repeats the two checks and renames the staging file onto the target.
+  Closing the handle before the rename lets another process run the
+  executable immediately on Linux.
 - For an output that is a symbolic link the target is the file that the
   link names. The link stays, and the driver fails when the link names
   another file after the copy.

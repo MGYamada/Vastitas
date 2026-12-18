@@ -856,6 +856,9 @@ fn install_output(binary: &Path, output: &Path, sources: &Sources) -> Result<(),
         }
         file.set_permissions(compiled.metadata()?.permissions())?;
         file.sync_all()?;
+        // A concurrent reader may exec the target as soon as rename succeeds.
+        // Linux returns ETXTBSY while this inode still has a writable handle.
+        drop(file);
         crate::process::check()?;
         validate_output(output).map_err(std::io::Error::other)?;
         sources

@@ -543,8 +543,13 @@ These are measured cases. The source size alone cannot predict proof cost.
   `openblas-workspace.yml`. A fork-only branch needs a maintainer to make
   the reviewed revision available in the repository first.
   Each workflow runs `lake build` with the pinned SDK and passes
-  `target/lake/release/vastitas` to the experiment. Independent `llvm-build`
-  replay checks the exact bytes captured at the public link step. The OpenBLAS
+  `target/lake/release/vastitas` to the experiment. Before sampling,
+  `scripts/check_llvm_host.py` checks an input hard link, compares the
+  linker's LLVM file with the checked bytes at the same target, and runs
+  the executable. The source distribution job runs it on both hosts.
+  The independent `check-entry` and `llvm-build` calls must agree on the
+  kernel build identity. Replay checks the target, layout and bytes captured
+  at the public link step. The OpenBLAS
   observation records native arena and backend costs separately from the
   historical Lean allocator observations.
 

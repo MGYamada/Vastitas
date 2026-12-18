@@ -1,0 +1,214 @@
+import cli.Process
+
+/-! File policy shared by the compiler, linker and audit. The parser owns
+source text and labels. Only the original Unix paths and the identities of
+the descriptors actually read are used to protect those inputs. -/
+namespace Vastitas.Host.Files
+
+structure Staging where
+  path : Path
+  fd : UInt32
+
+@[export vhost_staging] def staging (path : Path) (fd : UInt32) : Staging := ⟨path,fd⟩
+
+@[extern "vhost_open_read"] private opaque openRead (p : @& Path) : IO UInt32
+@[extern "vhost_create_new"] private opaque createNew (p : @& Path) : IO UInt32
+@[extern "vhost_open_lock"] private opaque openLock (p : @& Path) : IO UInt32
+@[extern "vhost_getuid"] opaque uid : BaseIO UInt32
+@[extern "vhost_try_lock"] private opaque tryLock (fd : UInt32) : IO Bool
+@[extern "vhost_write"] private opaque write (fd : UInt32) (b : @& ByteArray) (i : USize) : IO USize
+@[extern "vhost_stage"] private opaque createStage (p : @& Path) : IO Staging
+@[extern "vhost_chmod"] private opaque chmod (fd mode : UInt32) : IO Unit
+@[extern "vhost_sync"] private opaque sync (fd : UInt32) : IO Unit
+@[extern "vhost_rename"] private opaque rename (src dst : @& Path) : IO Unit
+
+private def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
+  let mut i := 0
+  while i < data.size.toUSize do
+    checkInterrupt
+    i ← write fd data i
+
+def writeNew (p : Path) (data : ByteArray) : IO Unit := do
+  let fd ← createNew (p.push 0)
+  try writeAll fd data finally Process.close fd
+
+/-- Never reopen an existing path in the compiler's private directory. -/
+def handoff (p : Path) (bytes : Process.Input) : IO Unit := do
+  let fd ← createNew (p.push 0)
+  try
+    Process.writeFile fd bytes
+    unless (← fstat fd).size.toNat == bytes.size.toNat do fail "incomplete LLVM handoff"
+  finally Process.close fd
+
+def maxFiles := 8192
+def maxFileBytes := 16 * 1024 * 1024
+def maxInputBytes := 64 * 1024 * 1024
+
+def remaining (used : Nat) := min maxFileBytes (maxInputBytes - used)
+
+/-- Sources and revision receipts have distinct budgets and diagnostics.
+Both check the opened descriptor before reading, including when given a FIFO. -/
+inductive Input where
+  | source (count used : Nat)
+  | revision (requestSpace : Nat)
+
+def readBounded (path canonical : Path) (kind : Input) : IO (ByteArray × FileId) := do
+  checkInterrupt
+  let limit ← match kind with
+    | .source count used => do
+      if count ≥ maxFiles then fail s!"E_LIMIT: compilation inputs exceed {maxFiles} files"
+      pure (remaining used)
+    | .revision space => pure (min maxFileBytes space)
+  let reading := fun _ : Unit => match kind with
+    | .source .. => s!"E_INPUT: cannot read {shown path}"
+    | .revision .. => "E_INPUT: cannot read function revision"
+  let fd ← context (openRead (canonical.push 0)) fun _ => match kind with
+    | .source .. => reading ()
+    | .revision .. => s!"E_INPUT: cannot open function revision {shown path}"
+  try
+    let itemInfo ← context (fstat fd) fun _ => match kind with
+      | .source .. => s!"E_INPUT: cannot inspect {shown path}"
+      | .revision .. => "E_INPUT: cannot inspect function revision"
+    unless itemInfo.regular do
+      match kind with
+      | .source .. => fail s!"E_INPUT: input must be a regular file: {shown path}"
+      | .revision .. => fail "E_INPUT: function revision must be a regular file"
+    let tooLarge := fun _ : Unit => match kind with
+      | .source .. => s!"E_LIMIT: input {shown path} exceeds the 16 MiB file or 64 MiB compilation input budget"
+      | .revision .. => "E_LIMIT: function revision exceeds receipt or request limit"
+    if itemInfo.size.toNat > limit then fail (tooLarge ())
+    let mut data := ByteArray.emptyWithCapacity itemInfo.size.toNat
+    repeat
+      checkInterrupt
+      -- fstat is only a preflight. Refuse growth, reading at most one
+      -- byte beyond the available budget, including when it is zero.
+      let n := min 65536 (limit + 1 - data.size)
+      let some chunk ← context (Process.read fd n.toUSize) reading | continue
+      if chunk.isEmpty then break
+      if data.size + chunk.size > limit then fail (tooLarge ())
+      data := chunk.copySlice 0 data data.size chunk.size false
+    return (data, itemInfo.id)
+  finally Process.close fd
+
+/-- The linker hashes the same bytes it copies. Give it a checked descriptor
+and a size bound rather than retaining whole toolchain archives in memory. -/
+def linkInput (canonical : Path) : IO (UInt32 × UInt64) := do
+  checkInterrupt
+  let fd ← openRead (canonical.push 0)
+  try
+    let item ← fstat fd
+    unless item.regular do fail "expected a regular file"
+    return (fd,item.size)
+  catch e =>
+    Process.close fd
+    throw e
+
+structure Identity where
+  canonical : Path
+  id : FileId
+
+structure Protected extends Identity where
+  path : Path
+  kind : String
+
+def aliases (a b : Identity) : Bool := a.id == b.id || a.canonical == b.canonical
+
+def inspect (output : Path) : IO (Option Identity) := do
+  context (do
+    let some itemInfo ← stat? output | return none
+    return some ⟨← realpath output,itemInfo.id⟩)
+    fun _ => s!"E_OUTPUT: cannot inspect {shown output}"
+
+def protect (output : Identity) (inputs : Array Protected) : IO Unit := do
+  for input in inputs do
+    if aliases output input.toIdentity then
+      fail s!"E_OUTPUT: output would overwrite {input.kind} {shown input.path}"
+
+def checkOutput (output : Path) (inputs : Array Protected) : IO Unit := do
+  if let some id ← inspect output then protect id inputs
+
+def fileName (path : Path) : Bool := Id.run do
+  let mut i := path.size
+  while i > 0 && path[i-1]? != some 47 do i := i - 1
+  let name := path.extract i path.size
+  return !name.isEmpty && name != ".".toUTF8 && name != "..".toUTF8
+
+/-- A symlink must point at a regular file. Install beside its final target
+and replace that target, preserving the link. Do not normalize a trailing /. -/
+private def target (p : Path) : IO Path := do
+  unless fileName p do fail "E_OUTPUT: output must name a file"
+  let dir := parent p
+  let itemInfo ← context (stat dir) fun _ => s!"E_OUTPUT: cannot inspect parent {shown dir}"
+  unless itemInfo.directory do fail s!"E_OUTPUT: parent is not a directory: {shown dir}"
+  let some item ← context (stat? p false) (fun _ => s!"E_OUTPUT: cannot inspect {shown p}")
+    | return p
+  if item.regular then return p
+  if item.symlink then
+    if let .ok dest ← (stat p).toBaseIO then
+      if dest.regular then
+        return ← context (realpath p) fun _ => s!"E_OUTPUT: cannot resolve symlink {shown p}"
+  fail s!"E_OUTPUT: output must name a regular file: {shown p}"
+
+private def stage (dir : Path) : IO Staging := do
+  createStage ((join dir s!".vastitas-{← IO.Process.getPID}-XXXXXX.tmp").push 0)
+
+/-- Check the actual destination directory before starting the backend. -/
+def probe (output : Path) : IO Unit := do
+  let dir := parent (← target output)
+  let tmp ← context (stage dir) fun _ => s!"E_OUTPUT: cannot write to output directory {shown dir}"
+  Process.close tmp.fd
+  context (unlink tmp.path) fun _ => s!"E_OUTPUT: cannot remove probe {shown tmp.path}"
+
+private def copy (binary : Path) (dest : UInt32) : IO FileId := do
+  let src ← openRead (binary.push 0)
+  try
+    let itemInfo ← fstat src
+    unless itemInfo.regular do fail "linker output must be a regular file"
+    repeat
+      checkInterrupt
+      let some bytes ← Process.read src 65536 | continue
+      if bytes.isEmpty then break
+      writeAll dest bytes
+    chmod dest (itemInfo.mode &&& 0o7777)
+    sync dest
+    return (← fstat dest).id
+  finally Process.close src
+
+def install (binary output : Path) (inputs : Array Protected) : IO Unit := do
+  let dest ← target output
+  checkOutput output inputs
+  let tmp ← context (stage (parent dest)) fun _ => s!"E_OUTPUT: cannot stage {shown output}"
+  try
+    -- Linux exec can observe ETXTBSY if any writable fd survives rename.
+    let staged ← try copy binary tmp.fd finally Process.close tmp.fd
+    checkInterrupt
+    if (← target output) != dest then fail "the output symlink changed during the build"
+    checkOutput dest inputs
+    let final ← stat tmp.path false
+    unless final.regular && final.id == staged && final.links == 1 do
+      fail "the staging file changed during the build"
+    checkInterrupt
+    rename (tmp.path.push 0) (dest.push 0)
+  catch e =>
+    discard <| (unlink tmp.path).toBaseIO
+    checkInterrupt
+    fail s!"E_OUTPUT: cannot install {shown output}: {e}"
+
+/-- Hold the descriptor, never issue LOCK_UN. A proof worker inherits a
+duplicate so an interrupted parent cannot release a live worker's slot. -/
+def lock (path : Path) : IO UInt32 := do
+  let fd ← context (openLock (path.push 0)) fun _ => "cannot open the compiler-proof worker lock"
+  try
+    let itemInfo ← context (fstat fd) fun _ => "cannot inspect the compiler-proof worker lock"
+    unless itemInfo.regular && itemInfo.uid == (← uid) && itemInfo.links == 1 do
+      fail "invalid compiler-proof worker lock"
+    repeat
+      checkInterrupt
+      if ← context (tryLock fd) (fun _ => "cannot lock the compiler-proof worker lock") then break
+      IO.sleep 20
+    return fd
+  catch e =>
+    Process.close fd
+    throw e
+
+end Vastitas.Host.Files

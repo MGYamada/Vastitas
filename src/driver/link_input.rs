@@ -3,7 +3,9 @@ use super::Sources;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::fd::FromRawFd;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 pub(super) fn snapshot(
@@ -13,20 +15,23 @@ pub(super) fn snapshot(
     sources: &mut Sources,
 ) -> io::Result<String> {
     let canonical = path.canonicalize()?;
-    let source = File::options()
-        .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK)
-        .open(&canonical)?;
+    let descriptor =
+        crate::host::link_input(canonical.as_os_str().as_bytes()).map_err(io::Error::other)?;
+    // SAFETY: Files.linkInput transfers the checked descriptor on success.
+    let source = unsafe { File::from_raw_fd(descriptor.first as i32) };
     let meta = source.metadata()?;
-    if !meta.is_file() {
-        return Err(io::Error::other("expected a regular file"));
-    }
-    sources.protect_input(canonical, &meta, label);
-    let mut input = source.take(meta.len().saturating_add(1));
+    sources.protect_input(canonical, (meta.dev(), meta.ino()), label);
+    let mut input = source.take(descriptor.second.saturating_add(1));
     let mut output = File::create_new(dest)?;
     let mut hash = Sha256::new();
     let mut buffer = [0_u8; 64 * 1024];
     loop {
+        if crate::process::interrupted() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "compilation interrupted",
+            ));
+        }
         let size = match input.read(&mut buffer) {
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             result => result?,
@@ -38,7 +43,7 @@ pub(super) fn snapshot(
         hash.update(&buffer[..size]);
     }
     let digest = format!("{:x}", hash.finalize());
-    if output.metadata()?.len() != meta.len() {
+    if output.metadata()?.len() != descriptor.second {
         return Err(io::Error::other("link input changed size while staging"));
     }
     Ok(digest)

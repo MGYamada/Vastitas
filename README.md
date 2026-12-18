@@ -60,7 +60,9 @@ The compiler preserves any previous output.
 [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)
 
-From v0.1.1, Lake builds both the native CLI and the matching kernel. The
+From v0.1.1, Lake builds both the native CLI and the matching kernel.
+The v0.1.2 development version uses Lean to protect inputs, run the kernel
+and install the executable. Rust still parses the source and links the program. The
 build still uses Cargo internally. If you previously installed v0.1.0, unset
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
@@ -125,7 +127,7 @@ tests to measured performance. The type-name row is a naming contract with no
 executable claim. The numerical, scalar-indexed, resource and
 edition-verification rows keep their complete cells. Their remaining cells
 and the open work of every row's issues, including the production MidIR path,
-are deferred to v0.2.0. In v0.1.1, `build` accepts the old
+are deferred to v0.2.0. From v0.1.1, `build` accepts the old
 `--llvm-preview` flag for compatibility. Fast and Official verification are
 optional and require the proof oracle of a source checkout.
 [Release gates](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/historical-roadmap.md#release-gates-and-performance) ·

@@ -1,7 +1,7 @@
 # Installation
 
 The compiler has two parts. The
-[*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`. Lean reads the command line and Rust reads the source files. The
+[*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`. Lean reads the command line and the files. Rust parses the source. The
 [*kernel*](../appendix/glossary.md#kernel) is `vastitas-kernel`, a Lean program
 that checks every program and generates its code. It decides whether a
 program keeps the rules of the language, so this book also calls it the
@@ -104,7 +104,7 @@ target/lake/release/vastitas --version
 target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
-For v0.1.1 the version line reads `vastitas 0.1.1 (wire protocol 10)`.
+For v0.1.2 the version line reads `vastitas 0.1.2 (wire protocol 10)`.
 Keep the checkout and the matching kernel together. To invoke the command
 as `vastitas` from elsewhere, run `export PATH="$PWD/target/lake/release:$PATH"`
 in the same source directory. Repeat these settings in any shell that still

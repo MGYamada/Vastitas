@@ -1,17 +1,20 @@
 //! Host driver. Semantic acceptance always comes from the Lean backend.
 use crate::ir::Span;
 use crate::sources::{Sources, shown};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::ffi::OsStr;
 #[cfg(any(test, feature = "llvm-native"))]
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
+use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+#[cfg(feature = "llvm-native")]
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+
+pub(crate) mod host {
+    include!(concat!(env!("OUT_DIR"), "/host_abi.rs"));
+}
 
 #[cfg(feature = "llvm-native")]
 mod link_input;
@@ -24,7 +27,7 @@ mod native_record;
 mod openblas;
 mod revision;
 
-static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+const KERNEL_DIR: &[u8] = concat!(env!("CARGO_MANIFEST_DIR"), "/lean-kernel").as_bytes();
 
 /// Private record from Vastitas.CLI.Request. Paths and target strings are
 /// argv indices. The host never interprets an option or recovers lost bytes.
@@ -47,17 +50,12 @@ struct CliRequest {
 }
 
 pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
-    crate::process::install()
-        .map_err(|error| format!("E_BACKEND: cannot install signal handlers: {error}"))?;
     let req: CliRequest = serde_json::from_slice(request)
         .map_err(|error| format!("E_BACKEND: invalid CLI request: {error}"))?;
     let invalid = || "E_BACKEND: invalid CLI path reference".to_owned();
     let path = |index: usize| args.get(index).map(PathBuf::from).ok_or_else(invalid);
     let input = req.input.map(path).transpose()?;
     let mode = req.mode.as_str();
-    if mode == "audit-lean" {
-        return crate::internal_lean_audit::audit(input.ok_or_else(invalid)?);
-    }
     let manifest = req.manifest.map(path).transpose()?;
     let libraries = req
         .libraries
@@ -88,8 +86,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         _ => return Err(invalid()),
     };
     if let Some(output) = &output {
-        validate_output(output)?;
-        probe_output_directory(output)?;
+        host::probe(output.as_os_str().as_bytes())?;
     }
     let display_input = manifest
         .as_ref()
@@ -140,32 +137,22 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
             sources.protect_output(path)?;
         }
     }
-    let configured_executable = std::env::var_os("VASTITAS_KERNEL").map(PathBuf::from);
-    let default_executable = configured_executable.is_none();
-    let root = default_executable.then(kernel_root).transpose()?;
-    let executable = configured_executable.unwrap_or_else(|| {
-        root.as_ref()
-            .expect("default executable requires kernel root")
-            .join(".lake/build/bin/vastitas-kernel")
-    });
-    if default_executable && !executable.is_file() {
-        let root = root
-            .as_deref()
-            .expect("default executable requires kernel root");
-        return Err(missing_kernel(root, &executable));
-    }
+    let location = host::locate(KERNEL_DIR)?;
+    let executable = Path::new(OsStr::from_bytes(location.data()));
+    let root =
+        (!location.extra().is_empty()).then(|| Path::new(OsStr::from_bytes(location.extra())));
     let llvm_target = if mode == "llvm-build" {
         Some(llvm::host_target()?)
     } else {
         llvm_target
     };
     let (response, printed_revision) = invoke_kernel(
-        &executable,
+        executable,
         mode,
         llvm_target.as_ref(),
         &request,
         &sources,
-        root.as_deref(),
+        root,
         shape,
     )?;
     if mode == "function-revision" {
@@ -180,9 +167,9 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         let artifact = llvm::checked_bytes(&response, &target, output.is_some())?;
         // Prove the publication of an emission and print the receipt.
         let verify = |selected, llvm: &Value, revision: Option<&str>| {
-            let kernel = match &root {
-                Some(root) => root.clone(),
-                None => kernel_root()?,
+            let kernel = match root {
+                Some(root) => root.to_path_buf(),
+                None => PathBuf::from(OsStr::from_bytes(host::root(KERNEL_DIR)?.data())),
             };
             crate::verification::run(
                 &crate::verification::Invocation {
@@ -213,12 +200,12 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
             // that `llvm-build` emitted, with the function revision.
             if let Some(selected) = verification {
                 let (proof, revision) = invoke_kernel(
-                    &executable,
+                    executable,
                     "llvm-proof-input",
                     Some(&target),
                     &request,
                     &sources,
-                    root.as_deref(),
+                    root,
                     shape,
                 )?;
                 if proof["llvm"] != response["llvm"] {
@@ -260,10 +247,6 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
     .map_err(|e| format!("E_OUTPUT: cannot report the check: {e}"))
 }
 
-pub fn failure_exit_code() -> i32 {
-    crate::process::exit_code()
-}
-
 /// The binary distribution launcher supplies its own qualified installation.
 /// A pure program never opens its headers or links the archive.
 #[cfg(feature = "llvm-native")]
@@ -275,14 +258,6 @@ fn bundled_openblas(required: bool) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn kernel_root() -> Result<PathBuf, String> {
-    let root = std::env::var_os("VASTITAS_KERNEL_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("lean-kernel"));
-    root.canonicalize()
-        .map_err(|error| format!("E_BACKEND: cannot locate {}: {error}", shown(&root)))
-}
-
 // Build-time identity of the kernel sources next to this driver (see build.rs).
 mod expected_kernel {
     include!(concat!(env!("OUT_DIR"), "/kernel_identity.rs"));
@@ -291,63 +266,6 @@ mod expected_kernel {
 /// The kernel's `currentProtocol`, which `build.rs` reads from
 /// `lean-kernel/VastitasKernel/Protocol.lean`; `ir::PROTOCOL` must equal it.
 pub(crate) const KERNEL_PROTOCOL: u32 = expected_kernel::PROTOCOL;
-
-// Responses may carry checked LLVM assembly for the whole program; bound them anyway.
-const MAX_BACKEND_RESPONSE: usize = 256 * 1024 * 1024;
-
-/// Every kernel response reports the digest of the Lean sources and of the
-/// compiler limits it was built from, and its Lean version. Protocol numbers
-/// stay fixed across releases, so only this identity ties the checker to this
-/// driver. Native inputs are identified separately in the build record.
-fn kernel_identity_problem(response: &Value) -> Option<String> {
-    let identity = response.get("kernel");
-    let field = |name| {
-        identity
-            .and_then(|value| value.get(name))
-            .and_then(Value::as_str)
-    };
-    match (field("sources"), field("lean")) {
-        (Some(sources), Some(lean))
-            if sources == expected_kernel::SOURCES && lean == expected_kernel::LEAN =>
-        {
-            None
-        }
-        (Some(sources), Some(lean)) => Some(format!(
-            "the kernel was built from kernel sources {sources} with Lean {lean}, but this compiler requires kernel sources {} with Lean {}",
-            expected_kernel::SOURCES,
-            expected_kernel::LEAN
-        )),
-        _ => Some("the backend did not report a Vastitas kernel build identity".into()),
-    }
-}
-
-fn rebuild_advice(root: Option<&Path>) -> String {
-    let build = root.map_or_else(
-        || "lake -d <kernel root> build vastitas-kernel".to_string(),
-        |root| format!("lake -d {} build vastitas-kernel", shown(root)),
-    );
-    format!(
-        "Rebuild the kernel from the same Vastitas sources as this compiler: {build}\n\
-         VASTITAS_KERNEL_ROOT and VASTITAS_KERNEL must name a kernel of this compiler's version."
-    )
-}
-
-/// The root Lake build selects the matching kernel unless the caller overrides it.
-fn missing_kernel(root: &Path, executable: &Path) -> String {
-    let build = format!("lake -d {} build vastitas-kernel", shown(root));
-    let advice = if std::env::var_os("VASTITAS_KERNEL_ROOT").is_some() {
-        format!("Build it with: {build}")
-    } else {
-        "VASTITAS_KERNEL_ROOT is not set; the default is this compiler's build-time source directory.\n\
-         Run lake build at the root of the matching Vastitas sources, or set VASTITAS_KERNEL_ROOT \
-         to their absolute lean-kernel path (docs/guide/installation.md)."
-            .to_string()
-    };
-    format!(
-        "E_BACKEND: kernel executable {} is not built\n{advice}",
-        shown(executable)
-    )
-}
 
 /// The request of a program, or the limit on the size of a request. The
 /// kernel refuses a request beyond `requestBytes` of the compiler limits
@@ -460,29 +378,50 @@ fn invoke_kernel(
             message.to_owned()
         }
     };
-    let mut command = Command::new(executable);
-    command.arg(mode);
-    if let Some(target) = target {
-        command.args([&target.triple, &target.layout]);
-    }
-    let retention = crate::process::Retention::Complete(MAX_BACKEND_RESPONSE);
-    let output = crate::process::capture(command, Some(request), retention)
-        .map_err(|error| subprocess_error(error, "E_BACKEND", &shown(executable), true))?;
-    let (response, printed_revision) =
-        if matches!(mode, "function-revision" | "llvm-proof-input") {
-            revision::decode_print_response(&output.stdout)
-        } else {
-            serde_json::from_slice(&output.stdout).map(|v| (v, None))
-        }
-        .map_err(|error| {
-            format!(
-                "E_PROTOCOL: invalid backend response: {error}\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            )
-        })?;
-    let identity_problem = kernel_identity_problem(&response);
-    let version_mismatch = response.get("version") != Some(&json!(crate::ir::PROTOCOL));
-    if response.get("ok") == Some(&Value::Bool(false)) {
+    let target_args = target.map(|t| [t.triple.as_bytes(), t.layout.as_bytes()]);
+    let output = host::invoke(
+        executable.as_os_str().as_bytes(),
+        mode.as_bytes(),
+        target_args.as_ref().map_or(&[], |a| a.as_slice()),
+        request,
+    )?;
+    let (response, printed_revision) = revision::decode_response(
+        output.data(),
+        matches!(mode, "function-revision" | "llvm-proof-input"),
+    )
+    .map_err(|error| {
+        format!(
+            "E_PROTOCOL: invalid backend response: {error}\n{}",
+            String::from_utf8_lossy(output.extra())
+        )
+    })?;
+    // Extract only the envelope. Missing/wrongly typed fields cannot
+    // masquerade as a well-formed version, identity or success flag.
+    let identity = response.get("kernel").and_then(|k| {
+        Some([
+            k.get("sources")?.as_str()?.as_bytes(),
+            k.get("lean")?.as_str()?.as_bytes(),
+        ])
+    });
+    let ok: &[u8] = match response.get("ok").and_then(Value::as_bool) {
+        Some(true) => b"true",
+        Some(false) => b"false",
+        None => b"",
+    };
+    let verdict = host::validate(
+        executable.as_os_str().as_bytes(),
+        root.map_or(&[], |dir| dir.as_os_str().as_bytes()),
+        expected_kernel::SOURCES.as_bytes(),
+        expected_kernel::LEAN.as_bytes(),
+        identity.as_ref().map_or(&[], |a| a.as_slice()),
+        u64::from(KERNEL_PROTOCOL),
+        response.get("version").and_then(Value::as_u64).unwrap_or(0),
+        ok,
+        output.first,
+        output.extra(),
+    )?;
+    drop(output);
+    if verdict.first != 0 {
         let diagnostics = response
             .get("diagnostics")
             .and_then(Value::as_array)
@@ -534,36 +473,8 @@ fn invoke_kernel(
             })
             .collect::<Vec<_>>()
             .join("\n");
-        if version_mismatch {
-            rendered.push_str("\nnote: incompatible backend protocol version in failure response");
-        }
-        if let Some(problem) = identity_problem {
-            rendered.push_str(&format!(
-                "\nnote: these diagnostics may come from a stale or foreign kernel: {problem}\n{}",
-                rebuild_advice(root)
-            ));
-        }
+        rendered.push_str(&String::from_utf8_lossy(verdict.data()));
         return Err(rendered);
-    }
-    if version_mismatch {
-        return Err("E_PROTOCOL: incompatible backend protocol version".into());
-    }
-    if response.get("ok") != Some(&Value::Bool(true)) || !output.status.success() {
-        let note = identity_problem.map_or_else(String::new, |problem| {
-            format!("\nnote: {problem}\n{}", rebuild_advice(root))
-        });
-        return Err(format!(
-            "E_BACKEND: backend failed ({})\n{}{note}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    if let Some(problem) = identity_problem {
-        return Err(format!(
-            "E_BACKEND: incompatible kernel {}: {problem}\n{}",
-            shown(executable),
-            rebuild_advice(root)
-        ));
     }
     Ok((response, printed_revision))
 }
@@ -590,29 +501,8 @@ pub(crate) struct PrivateDirectory(pub(crate) PathBuf);
 impl PrivateDirectory {
     /// Create one with errors labelled `code` and describing the `purpose`.
     pub(crate) fn create(code: &str, purpose: &str) -> Result<Self, String> {
-        for _ in 0..100 {
-            let path = std::env::temp_dir().join(format!(
-                "vastitas-{}-{}",
-                std::process::id(),
-                NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
-            ));
-            // The name is predictable and child processes trust its contents
-            // (Lake executes a generated lakefile; nanoda reads its configuration),
-            // so only the invoking user may enter the directory, whatever the umask.
-            match fs::DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => {
-                    let directory = Self(path);
-                    fs::set_permissions(&directory.0, fs::Permissions::from_mode(0o700))
-                        .map_err(|error| format!("{code}: cannot secure {purpose}: {error}"))?;
-                    return Ok(directory);
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(error) => {
-                    return Err(format!("{code}: cannot create {purpose}: {error}"));
-                }
-            }
-        }
-        Err(format!("{code}: cannot allocate a unique {purpose}"))
+        let dir = host::temporary().map_err(|e| format!("{code}: cannot create {purpose}: {e}"))?;
+        Ok(Self(PathBuf::from(OsStr::from_bytes(dir.data()))))
     }
 }
 
@@ -628,9 +518,12 @@ fn check_lean_version(directory: &Path, toolchain: &str) -> Result<(), String> {
     let expected = expected_kernel::LEAN;
     let mut command = Command::new("lean");
     command.current_dir(directory).arg("--version");
-    let retention = crate::process::Retention::Complete(64 * 1024);
-    let result = crate::process::capture(command, None, retention)
-        .map_err(|error| subprocess_error(error, "E_BUILD", "Lean version query", false))?;
+    let result = crate::process::capture(
+        command,
+        "Lean version query",
+        None,
+        crate::process::Retention::Complete(64 * 1024),
+    )?;
     let text = String::from_utf8_lossy(&result.stdout);
     let reported = text
         .split_once("version ")
@@ -655,10 +548,10 @@ fn pinned_lean_prefix(directory: &Path) -> Result<PathBuf, String> {
         .arg("--print-prefix");
     let result = crate::process::capture(
         command,
+        "Lean prefix query",
         None,
         crate::process::Retention::Complete(64 * 1024),
-    )
-    .map_err(|error| subprocess_error(error, "E_BUILD", "Lean prefix query", false))?;
+    )?;
     if !result.status.success() {
         return Err("E_BUILD: cannot query the pinned Lean installation".into());
     }
@@ -688,205 +581,10 @@ fn invocation_compiler(compiler: &OsStr) -> Result<OsString, String> {
     Ok(directory.join(path).into_os_string())
 }
 
-#[cfg(feature = "llvm-native")]
-struct StagingFile(PathBuf);
-#[cfg(feature = "llvm-native")]
-impl Drop for StagingFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-fn subprocess_error(
-    error: crate::process::CaptureError,
-    code: &str,
-    program: &str,
-    backend_hint: bool,
-) -> String {
-    use crate::process::CaptureError;
-    match error {
-        CaptureError::Interrupted => "E_INTERRUPTED: compilation interrupted".into(),
-        CaptureError::Spawn(error) => {
-            let hint = if backend_hint {
-                "\nBuild it with: lake -d lean-kernel build vastitas-kernel"
-            } else {
-                ""
-            };
-            format!("{code}: cannot start {program}: {error}{hint}")
-        }
-        CaptureError::Wait(error) => format!("{code}: waiting for {program} failed: {error}"),
-        CaptureError::Io(error) => format!("{code}: {program} I/O failed: {error}"),
-        CaptureError::OutputLimit(limit) => format!(
-            "{code}: {program} wrote more than {} MiB to standard output",
-            limit / (1024 * 1024)
-        ),
-    }
-}
-
-fn validate_output(output: &Path) -> Result<(), String> {
-    // Path::file_name normalizes trailing separators and `/.`; inspect the
-    // original spelling as well so a directory request cannot become a file.
-    let last = output
-        .as_os_str()
-        .as_bytes()
-        .rsplit(|byte| *byte == b'/')
-        .next();
-    if output.file_name().is_none() || matches!(last, Some(b"" | b"." | b"..")) {
-        return Err("E_OUTPUT: output must name a file".into());
-    }
-    let parent = output
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let metadata = fs::metadata(parent)
-        .map_err(|error| format!("E_OUTPUT: cannot inspect parent {}: {error}", shown(parent)))?;
-    if !metadata.is_dir() {
-        return Err(format!(
-            "E_OUTPUT: parent is not a directory: {}",
-            shown(parent)
-        ));
-    }
-    match fs::symlink_metadata(output) {
-        Ok(metadata) if metadata.is_file() => Ok(()),
-        Ok(metadata)
-            if metadata.is_symlink()
-                && fs::metadata(output).is_ok_and(|target| target.is_file()) =>
-        {
-            Ok(())
-        }
-        Ok(_) => Err(format!(
-            "E_OUTPUT: output must name a regular file: {}",
-            shown(output)
-        )),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!(
-            "E_OUTPUT: cannot inspect {}: {error}",
-            shown(output)
-        )),
-    }
-}
-
-fn parent_directory(path: &Path) -> &Path {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-}
-
-/// The file that `-o OUTPUT` replaces. A symlink to a regular file is written
-/// through: the binary is staged beside the link's final target and renamed
-/// onto it, so the link survives. Input protection compares canonical targets,
-/// so it refuses exactly the outputs whose installation would replace an input.
-fn install_target(output: &Path) -> Result<PathBuf, String> {
-    match fs::symlink_metadata(output) {
-        Ok(metadata) if metadata.is_symlink() => output.canonicalize().map_err(|error| {
-            format!(
-                "E_OUTPUT: cannot resolve symlink {}: {error}",
-                shown(output)
-            )
-        }),
-        Ok(_) => Ok(output.to_path_buf()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(output.to_path_buf()),
-        Err(error) => Err(format!(
-            "E_OUTPUT: cannot inspect {}: {error}",
-            shown(output)
-        )),
-    }
-}
-
-/// Create a new staging file beside `target`. Names are retried, so a file
-/// left by a killed run whose PID was reused cannot block later builds.
-fn create_staging(target: &Path) -> std::io::Result<(PathBuf, fs::File)> {
-    let parent = parent_directory(target);
-    for _ in 0..100 {
-        let staging = parent.join(format!(
-            ".vastitas-{}-{}.tmp",
-            std::process::id(),
-            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
-        ));
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&staging)
-        {
-            Ok(file) => return Ok((staging, file)),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    Err(std::io::Error::new(
-        std::io::ErrorKind::AlreadyExists,
-        "cannot allocate a unique staging file",
-    ))
-}
-
-/// Before any backend or Lake work, prove that the installation directory
-/// accepts a staging file.
-fn probe_output_directory(output: &Path) -> Result<(), String> {
-    let target = install_target(output)?;
-    let (staging, file) = create_staging(&target).map_err(|error| {
-        format!(
-            "E_OUTPUT: cannot write to output directory {}: {error}",
-            shown(parent_directory(&target))
-        )
-    })?;
-    drop(file);
-    fs::remove_file(&staging)
-        .map_err(|error| format!("E_OUTPUT: cannot remove probe {}: {error}", shown(&staging)))
-}
-
-#[cfg(feature = "llvm-native")]
-fn install_output(binary: &Path, output: &Path, sources: &Sources) -> Result<(), String> {
-    validate_output(output)?;
-    sources.protect_output(output)?;
-    let target = install_target(output)?;
-    let (staging, mut file) = create_staging(&target)
-        .map_err(|error| format!("E_OUTPUT: cannot stage {}: {error}", shown(output)))?;
-    let _staging_guard = StagingFile(staging.clone());
-    let result = (|| {
-        let mut compiled = fs::File::open(binary)?;
-        let mut buffer = [0u8; 65536];
-        loop {
-            crate::process::check()?;
-            let count = compiled.read(&mut buffer)?;
-            if count == 0 {
-                break;
-            }
-            file.write_all(&buffer[..count])?;
-        }
-        file.set_permissions(compiled.metadata()?.permissions())?;
-        file.sync_all()?;
-        // A concurrent reader may exec the target as soon as rename succeeds.
-        // Linux returns ETXTBSY while this inode still has a writable handle.
-        drop(file);
-        crate::process::check()?;
-        validate_output(output).map_err(std::io::Error::other)?;
-        sources
-            .protect_output(output)
-            .map_err(std::io::Error::other)?;
-        if install_target(output).map_err(std::io::Error::other)? != target {
-            return Err(std::io::Error::other(
-                "the output symlink changed during the build",
-            ));
-        }
-        fs::rename(&staging, &target)
-    })();
-    if let Err(error) = result {
-        let _ = fs::remove_file(&staging);
-        if error.kind() == std::io::ErrorKind::Interrupted {
-            return Err("E_INTERRUPTED: compilation interrupted".into());
-        }
-        return Err(format!(
-            "E_OUTPUT: cannot install {}: {error}",
-            shown(output)
-        ));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     // Resolve relative paths where `vastitas` runs. Bare names keep the PATH lookup.
     #[test]

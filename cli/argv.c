@@ -1,16 +1,26 @@
 // Transitional ABI between Lean's main and the Rust host. Unix paths may
 // contain arbitrary non-NUL bytes. Keep argv alive until Lean returns.
 #include <lean/lean.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <unistd.h>
 
 static int count;
 static char **args;
 
-extern int vastitas_prepare_stdio(void);
+extern void vhost_from_lean(void);
 extern int vastitas_lean_main(int, char **);
 extern uint32_t vastitas_run(const char *, int, char **);
 
 int main(int argc, char **argv) {
-    if (vastitas_prepare_stdio() != 0) return 1;
+    // Before the runtime opens a file, reserve any inherited closed streams.
+    // open returns the lowest free descriptor in this single-threaded entry.
+    for (int fd = STDIN_FILENO; fd <= STDERR_FILENO; fd++) {
+        if (fcntl(fd, F_GETFD) == -1 && open("/dev/null", O_RDWR) != fd) return 1;
+    }
+    // Closed pipes must report write errors. Auto-reaping a child would
+    // allow its process group number to be reused during cleanup.
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || signal(SIGCHLD, SIG_DFL) == SIG_ERR) return 1;
     count = argc > 0 ? argc - 1 : 0;
     args = argv + (argc > 0);
     return vastitas_lean_main(argc, argv);
@@ -36,6 +46,7 @@ lean_obj_res vastitas_protocol(void) {
 }
 
 lean_obj_res vastitas_execute(b_lean_obj_arg request) {
+    vhost_from_lean();
     uint32_t code = vastitas_run(lean_string_cstr(request), count, args);
     return lean_io_result_mk_ok(lean_box_uint32(code));
 }

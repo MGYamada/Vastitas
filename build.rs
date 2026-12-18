@@ -187,7 +187,7 @@ fn kernel_protocol(root: &Path) -> u32 {
 /// supply its own main without pulling in the executable entry point.
 fn build_cli(out: &Path) {
     use std::process::Command;
-    for file in ["cli/Main.lean", "cli/argv.c", "lean-toolchain"] {
+    for file in ["cli", "config/nanoda-internal-audit.json", "lean-toolchain"] {
         println!("cargo:rerun-if-changed={file}");
     }
     let run = |command: &mut Command| {
@@ -200,43 +200,87 @@ fn build_cli(out: &Path) {
         .expect("find Lean");
     assert!(prefix.status.success());
     let lib = Path::new(std::str::from_utf8(&prefix.stdout).unwrap().trim()).join("lib");
-    let generated = out.join("Main.c");
-    let main = out.join("Main.o");
-    let argv = out.join("argv.o");
-    let archive = out.join("libvastitas_cli.a");
+    let include = lib.parent().unwrap().join("include");
+    fs::create_dir_all(out.join("cli")).expect("create CLI module directory");
+    // Compile each POSIX shim in the same translation unit as the Lean
+    // declaration. The system compiler can also see the platform SDK.
+    let native = || {
+        let mut cc = cc::Build::new();
+        cc.cargo_metadata(false)
+            .warnings(false)
+            .opt_level(2)
+            .include(&include)
+            .include("cli")
+            .include(out)
+            .define("_GNU_SOURCE", None)
+            .define("_DARWIN_C_SOURCE", None);
+        cc
+    };
+    let mut host = native();
+    let mut cli = native();
+    for (module, shim) in [
+        ("Platform", "platform.c"),
+        ("Process", "process_io.c"),
+        ("Files", "files_io.c"),
+        ("Kernel", ""),
+        ("Host", "bridge.c"),
+        ("Audit", ""),
+        ("Main", ""),
+    ] {
+        let source = out.join(format!("Vcli{module}.c"));
+        run(Command::new("lean")
+            .env("LEAN_PATH", out)
+            .arg("-DwarningAsError=true")
+            .arg("-o")
+            .arg(out.join(format!("cli/{module}.olean")))
+            .arg("-c")
+            .arg(&source)
+            .arg(format!("cli/{module}.lean")));
+        if module == "Main" {
+            cli.file(source);
+        } else if shim.is_empty() {
+            host.file(source);
+        } else {
+            let unit = out.join(format!("Vhost{module}.c"));
+            fs::write(
+                &unit,
+                format!("#include \"Vcli{module}.c\"\n#include \"{shim}\"\n"),
+            )
+            .expect("write CLI native unit");
+            host.file(unit);
+        }
+    }
     run(Command::new("lean")
-        .arg("-c")
-        .arg(&generated)
-        .arg("cli/Main.lean"));
-    run(Command::new("leanc")
-        .args(["-O2", "-Dmain=vastitas_lean_main", "-c"])
-        .arg(generated)
-        .arg("-o")
-        .arg(&main));
-    run(Command::new("leanc")
-        .args(["-O2", "-c", "cli/argv.c"])
-        .arg(format!(
-            "-DVASTITAS_VERSION=\"{}\"",
-            env!("CARGO_PKG_VERSION")
-        ))
-        .arg(format!(
-            "-DVASTITAS_PROTOCOL=\"{}\"",
-            kernel_protocol(Path::new("lean-kernel"))
-        ))
-        .arg("-o")
-        .arg(&argv));
-    run(Command::new("ar")
-        .arg("crs")
-        .arg(&archive)
-        .arg(argv)
-        .arg(main));
+        .env("LEAN_PATH", out)
+        .env("VASTITAS_BINDINGS_OUT", out)
+        .args(["-DwarningAsError=true", "cli/Generate.lean"]));
+    host.compile("vastitas_host");
+    cli.define("main", "vastitas_lean_main");
+    cli.compile("vastitas_cli");
+    native()
+        .define(
+            "VASTITAS_VERSION",
+            format!("\"{}\"", env!("CARGO_PKG_VERSION")).as_str(),
+        )
+        .define(
+            "VASTITAS_PROTOCOL",
+            format!("\"{}\"", kernel_protocol(Path::new("lean-kernel"))).as_str(),
+        )
+        .file("cli/argv.c")
+        .compile("vastitas_argv");
 
-    let link = |arg: &str| println!("cargo:rustc-link-arg-bin=vastitas={arg}");
+    for name in ["libvastitas_argv.a", "libvastitas_cli.a"] {
+        println!(
+            "cargo:rustc-link-arg-bin=vastitas={}",
+            out.join(name).display()
+        );
+    }
+    let link = |arg: &str| println!("cargo:rustc-link-arg={arg}");
     let linux = env::var("CARGO_CFG_TARGET_OS").unwrap() == "linux";
     if linux {
         link("-Wl,--start-group");
     }
-    link(archive.to_str().unwrap());
+    link(out.join("libvastitas_host.a").to_str().unwrap());
     for name in [
         "lean/libleancpp.a",
         "lean/libInit.a",

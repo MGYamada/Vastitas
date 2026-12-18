@@ -1,0 +1,81 @@
+// Unix calls for cli/Files.lean. The flags below implement the three open
+// modes. In particular, do not block waiting for a writer on a named pipe.
+#include "platform.h"
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+
+static lean_obj_res open_file(b_lean_obj_arg path, int flags) {
+    V_PATH(p, path);
+    int fd = open(p, flags | O_CLOEXEC, 0600);
+    if (fd < 0) return v_errno(errno);
+    return v_ok(lean_box_uint32(fd));
+}
+
+lean_obj_res vhost_open_read(b_lean_obj_arg path) {
+    return open_file(path, O_RDONLY | O_NONBLOCK);
+}
+
+lean_obj_res vhost_create_new(b_lean_obj_arg path) {
+    return open_file(path, O_WRONLY | O_CREAT | O_EXCL);
+}
+
+lean_obj_res vhost_open_lock(b_lean_obj_arg path) {
+    return open_file(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK);
+}
+
+uint32_t vhost_getuid(void) { return getuid(); }
+
+lean_obj_res vhost_try_lock(uint32_t fd) {
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) return v_ok(lean_box(1));
+    if (errno == EWOULDBLOCK || errno == EINTR) return v_ok(lean_box(0));
+    return v_errno(errno);
+}
+
+lean_obj_res vhost_write(uint32_t fd, b_lean_obj_arg bytes, size_t start) {
+    size_t size = lean_sarray_size(bytes);
+    if (start >= size) return v_errno(EINVAL);
+    ssize_t wrote = write(fd, lean_sarray_cptr(bytes) + start, size - start);
+    if (wrote == 0) return v_errno(EIO);
+    if (wrote < 0 && errno != EINTR) return v_errno(errno);
+    return v_ok(lean_box_usize(wrote > 0 ? start + wrote : start));
+}
+
+lean_obj_res vhost_stage(b_lean_obj_arg path) {
+    V_PATH(name, path);
+    char *buf = strdup(name);
+    if (!buf) return v_errno(ENOMEM);
+#ifdef __linux__
+    int fd = mkostemps(buf, 4, O_CLOEXEC);
+#else
+    int fd = mkstemps(buf, 4);
+    if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        int err = errno;
+        close(fd);
+        unlink(buf);
+        errno = err;
+        fd = -1;
+    }
+#endif
+    int err = errno;
+    lean_object *result = fd < 0 ? v_errno(err) : v_ok(vhost_staging(v_path(buf), fd));
+    free(buf);
+    return result;
+}
+
+lean_obj_res vhost_chmod(uint32_t fd, uint32_t mode) {
+    if (fchmod(fd, mode) < 0) return v_errno(errno);
+    return v_unit();
+}
+
+lean_obj_res vhost_sync(uint32_t fd) {
+    if (fsync(fd) < 0) return v_errno(errno);
+    return v_unit();
+}
+
+lean_obj_res vhost_rename(b_lean_obj_arg source, b_lean_obj_arg target) {
+    V_PATH(src, source);
+    V_PATH(dst, target);
+    if (rename(src, dst) < 0) return v_errno(errno);
+    return v_unit();
+}

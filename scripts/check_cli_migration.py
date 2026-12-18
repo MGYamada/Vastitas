@@ -77,7 +77,9 @@ def current_version(root):
 def normalize(data, previous, current):
     banner = rb"^vastitas " + re.escape(previous.encode()) + rb"(?=(?: \(wire protocol 10\))?$)"
     data = re.sub(banner, b"vastitas " + current.encode(), data, flags=re.MULTILINE)
-    if (previous, current) != ("0.1.0", "0.1.1"):
+    # The host migration retains the v0.1.1 public synopsis. Only these
+    # two explicit targets share its reviewed differences from v0.1.0.
+    if previous != "0.1.0" or current not in ("0.1.1", "0.1.2"):
         return data
     prefix = b"vastitas " + current.encode()
     data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + SYNOPSIS_0_1_1,

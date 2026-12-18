@@ -11,7 +11,7 @@ language are in the Vastitas Reference.
 ## Components
 
 The [frontend](../appendix/glossary.md#frontend) is the native program `vastitas`.
-Lean parses the command line. The Rust parser and resolver in `src/` turn source text into the declarations
+Lean parses the command line, reads bounded inputs, starts the kernel and installs the output. The Rust parser and resolver in `src/` turn source text into the declarations
 of a request of the [wire protocol](../appendix/glossary.md#wire-protocol).
 The **driver** is the rest of the frontend. It reads the command line and the
 input files, starts the kernel, shows the diagnostics, runs the native build
@@ -26,7 +26,7 @@ checked entry needs one, and closes it at its end.
 | Component | Directory | Receives | Produces |
 | --- | --- | --- | --- |
 | Parser and resolver of the frontend | `src/frontend.rs`, `src/frontend/`, `src/ir.rs`, `src/namespace.rs`, `src/indexed.rs`, `src/storage.rs` | The text of each source file | The declarations of a request, with unresolved names and source positions |
-| Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `src/driver.rs`, `src/sources.rs`, `src/packages.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
+| Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `cli/Files.lean`, `cli/Kernel.lean`, `cli/Process.lean`, `src/driver.rs`, `src/sources.rs`, `src/packages.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
 | Kernel | `lean-kernel/Main.lean`, `lean-kernel/VastitasKernel/` | One request on standard input and a check or LLVM action | One response on standard output: acceptance or one diagnostic |
 | LLVM generator | `lean-kernel/VastitasKernel/LLVM/Emission.lean` | The checked program and target header | Checked LLVM assembly or an explicit rejection |
 | Kernel runtime | `IndexedRuntime.lean`, `AlgebraRuntime.lean`, `SmoothRuntime.lean` and `FrameRuntime.lean` in the kernel | Calls of a generated program | The values of descriptor objects, points and morphisms, of exact polynomial algebra, of smooth maps and of coordinates and matrices in frames |
@@ -107,7 +107,7 @@ states the guarantee and its evidence.
 | Component | The compiler relies on it for | Evidence |
 | --- | --- | --- |
 | Parser and resolver | The request is the program that the source files denote | Tested. Not Proved: the [assumption registry](../spec/assumptions.md) lists the frontend |
-| Driver | It reads the files that the command names, runs a kernel of its own build, builds the source that the kernel returns and replaces only the output file | Tested by the tests that [The driver](../internals/driver.md) names |
+| Driver | It reads the files that the command names, runs a kernel of its own build, compiles the checked LLVM bytes and replaces only the output file | Tested by the tests that [The driver](../internals/driver.md) names |
 | Kernel | Acceptance: every rule on names, types, dispatch, authority and resources | Implemented and Tested. Proved for the properties that [Verification boundaries](../verification.md) states |
 | Code generators | The generated source is the program that the kernel checked | The repeated check is Proved to precede every returned source. That the source computes what the Core denotes is Tested, not Proved |
 | Kernel runtime | The values of the operations that generated programs call: Lean definitions of the kernel | Proved for the properties that Verification boundaries states: [Primitive and package semantics](../verification.md#primitive-and-package-semantics), [Exact affine algebra checker](../verification.md#exact-affine-algebra-checker) and the [oracle theorems](../verification.md#oracle-theorems) of the smooth runtime. Tested otherwise |
@@ -221,4 +221,4 @@ each phase to its input and the execution phase to the LLVM text. The
 production MidIR with its complete opcode registry and translation validation
 is deferred to v0.2.0. Both compiler verification modes prove
 the LLVM module that the preview publishes. LLVM, the linker and the foreign
-runtime have separate premises. In v0.1.1, `build` uses this LLVM path exclusively.
+runtime have separate premises. From v0.1.1, `build` uses this LLVM path exclusively.

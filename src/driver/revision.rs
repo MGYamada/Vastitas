@@ -1,6 +1,8 @@
 //! Host transport only: equality, function identities and selections are checked by Lean.
 use super::*;
+use serde::de::{MapAccess, Visitor};
 use serde_json::value::RawValue;
+use std::collections::BTreeMap;
 
 const MAX_RECEIPT: usize = 16 * 1024 * 1024;
 
@@ -15,43 +17,21 @@ pub(super) fn attach(
             shown(path)
         )
     })?;
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK)
-        .open(&canonical)
-        .map_err(|err| {
-            format!(
-                "E_INPUT: cannot open function revision {}: {err}",
-                shown(path)
-            )
-        })?;
-    let metadata = file
-        .metadata()
-        .map_err(|err| format!("E_INPUT: cannot inspect function revision: {err}"))?;
-    if !metadata.is_file() {
-        return Err("E_INPUT: function revision must be a regular file".into());
-    }
     const KEY: &[u8] = br#","expected_function_revision":"#;
-    let limit =
-        MAX_RECEIPT.min(crate::limits::MAX_REQUEST_BYTES.saturating_sub(request.len() + KEY.len()));
-    if metadata.len() > limit as u64 {
-        return Err("E_LIMIT: function revision exceeds receipt or request limit".into());
-    }
-    let mut bytes = Vec::new();
-    file.take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|err| format!("E_INPUT: cannot read function revision: {err}"))?;
-    if bytes.len() > limit {
-        return Err("E_LIMIT: function revision exceeds receipt or request limit".into());
-    }
+    let space = crate::limits::MAX_REQUEST_BYTES.saturating_sub(request.len() + KEY.len());
+    let read = host::revision(
+        path.as_os_str().as_bytes(),
+        canonical.as_os_str().as_bytes(),
+        space as u64,
+    )?;
     // Validate framing before inserting; keep the original object bytes so WireScan
     // sees duplicate keys, number spellings and any other invalid raw wire.
-    let raw: &RawValue = serde_json::from_slice(&bytes)
+    let raw: &RawValue = serde_json::from_slice(read.data())
         .map_err(|_| "E_FUNCTION_REVISION: expected one JSON object")?;
     if !raw.get().starts_with('{') {
         return Err("E_FUNCTION_REVISION: expected one JSON object".into());
     }
-    sources.protect_input(canonical, &metadata, "function revision");
+    sources.protect_input(canonical, (read.first, read.second), "function revision");
     if request.pop() != Some(b'}') {
         return Err("E_PROTOCOL: invalid package envelope".into());
     }
@@ -61,18 +41,67 @@ pub(super) fn attach(
     Ok(())
 }
 
-// A checked source can legitimately nest more than serde_json::Value's
-// default recursion limit. Keep its exact returned serialization opaque.
-pub(super) fn decode_print_response(bytes: &[u8]) -> serde_json::Result<(Value, Option<String>)> {
-    let mut fields: std::collections::BTreeMap<&str, &RawValue> = serde_json::from_slice(bytes)?;
-    let receipt = fields
-        .remove("function_revision")
-        .map(|v| v.get().to_owned());
-    let mut envelope = serde_json::Map::new();
-    for (key, raw) in fields {
-        envelope.insert(key.to_owned(), serde_json::from_str(raw.get())?);
+// Response objects must be unambiguous before Lean checks the envelope.
+// Decode keys (including JSON escapes) but keep the exact value bytes. A
+// revision can be deeper than serde_json::Value's default recursion limit.
+struct Fields<'a>(BTreeMap<String, &'a RawValue>);
+
+impl<'de> serde::Deserialize<'de> for Fields<'de> {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        struct Object;
+        impl<'de> Visitor<'de> for Object {
+            type Value = Fields<'de>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("an object with unique keys")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut fields = BTreeMap::new();
+                while let Some((key, raw)) = map.next_entry()? {
+                    if fields.insert(key, raw).is_some() {
+                        return Err(serde::de::Error::custom("duplicate response field"));
+                    }
+                }
+                Ok(Fields(fields))
+            }
+        }
+        de.deserialize_map(Object)
     }
-    Ok((Value::Object(envelope), receipt))
+}
+
+impl Fields<'_> {
+    fn decode(self, envelope: bool) -> serde_json::Result<Value> {
+        let mut object = serde_json::Map::new();
+        for (key, raw) in self.0 {
+            let value = if envelope
+                && matches!(key.as_str(), "kernel" | "llvm")
+                && raw.get().starts_with('{')
+            {
+                serde_json::from_str::<Fields<'_>>(raw.get())?.decode(false)?
+            } else {
+                serde_json::from_str(raw.get())?
+            };
+            object.insert(key, value);
+        }
+        Ok(Value::Object(object))
+    }
+}
+
+pub(super) fn decode_response(
+    bytes: &[u8],
+    with_receipt: bool,
+) -> serde_json::Result<(Value, Option<String>)> {
+    let mut fields: Fields<'_> = serde_json::from_slice(bytes)?;
+    let receipt = if with_receipt {
+        fields
+            .0
+            .remove("function_revision")
+            .map(|v| v.get().to_owned())
+    } else {
+        None
+    };
+    Ok((fields.decode(true)?, receipt))
 }
 
 pub(super) fn print(receipt: Option<&str>) -> Result<(), String> {
@@ -104,7 +133,7 @@ pub(super) fn write_proof_input(
     llvm: &Value,
     fields: Option<&str>,
 ) -> Result<(), String> {
-    let fields: std::collections::BTreeMap<&str, &RawValue> =
+    let Fields(fields) =
         serde_json::from_str(fields.ok_or("E_PROTOCOL: missing LLVM revision fields")?)
             .map_err(|_| "E_PROTOCOL: invalid LLVM revision fields")?;
     if fields.contains_key("input") || !fields.contains_key("schema") {
@@ -118,7 +147,7 @@ pub(super) fn write_proof_input(
         out.write_all(request)?;
         for (key, value) in fields {
             out.write_all(b",")?;
-            serde_json::to_writer(&mut out, key)?;
+            serde_json::to_writer(&mut out, &key)?;
             out.write_all(b":")?;
             out.write_all(value.get().as_bytes())?;
         }

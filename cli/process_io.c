@@ -1,0 +1,234 @@
+// POSIX primitives for cli/Process.lean. The child owns only its ends of
+// the pipes. The parent retains the process group until the terminal wait.
+#include "platform.h"
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <libproc.h>
+#define V_ENV (*_NSGetEnviron())
+#else
+#include <dirent.h>
+#include <limits.h>
+extern char **environ;
+#define V_ENV environ
+#endif
+
+static int make_pipe(int pair[2], int parent_end) {
+#ifdef __linux__
+    if (pipe2(pair, O_CLOEXEC) < 0) return errno;
+#else
+    if (pipe(pair) < 0) return errno;
+    for (int i = 0; i < 2; i++) {
+        if (fcntl(pair[i], F_SETFD, FD_CLOEXEC) < 0) return errno;
+    }
+#endif
+    if (fcntl(pair[parent_end], F_SETFL, O_NONBLOCK) < 0) return errno;
+    return 0;
+}
+
+static char **arguments(b_lean_obj_arg argv) {
+    size_t n = lean_array_size(argv);
+    char **args = calloc(n + 1, sizeof(char *));
+    if (!args) return NULL;
+    for (size_t i = 0; i < n; i++) {
+        const char *arg = v_cstr(lean_array_cptr(argv)[i]);
+        if (!arg) { free(args); errno = EINVAL; return NULL; }
+        args[i] = (char *)arg;
+    }
+    return args;
+}
+
+// Apply just the command's env and env_remove operations. Never mutate the
+// parent environment. The CLI passes only a few toolchain or linker options.
+static char **environment(b_lean_obj_arg updates) {
+    char **env = V_ENV;
+    size_t n = 0;
+    while (env[n]) n++;
+    char **copy = calloc(n + lean_array_size(updates) + 1, sizeof(char *));
+    if (!copy) return NULL;
+    memcpy(copy, env, n * sizeof(char *));
+    for (size_t i = 0; i < lean_array_size(updates); i++) {
+        const char *s = v_cstr(lean_array_cptr(updates)[i]);
+        if (!s || !s[0] || s[0] == '=') { free(copy); errno = EINVAL; return NULL; }
+        size_t len = strcspn(s, "=");
+        for (size_t k = 0; k < n; ) {
+            if (!strncmp(copy[k], s, len) && copy[k][len] == '=') copy[k] = copy[--n];
+            else k++;
+        }
+        if (s[len] == '=') copy[n++] = (char *)s;
+    }
+    copy[n] = NULL;
+    return copy;
+}
+
+lean_obj_res vhost_spawn(b_lean_obj_arg argv, b_lean_obj_arg updates,
+                         b_lean_obj_arg dir, uint8_t input) {
+    V_PATH(cwd, dir);
+    if (!lean_array_size(argv)) return v_errno(EINVAL);
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
+    pid_t pid;
+    int in[2] = {-1,-1}, out[2] = {-1,-1}, err[2] = {-1,-1};
+    char **args = arguments(argv);
+    if (!args) return v_errno(errno);
+    char **envp = environment(updates);
+    int rc = envp ? 0 : errno;
+    if (rc || (rc = posix_spawn_file_actions_init(&actions))) goto fail;
+    if ((rc = posix_spawnattr_init(&attr))) goto destroy_actions;
+    sigset_t defaults;
+    sigemptyset(&defaults);
+    sigaddset(&defaults, SIGPIPE);
+#define TRY(call) do { if ((rc = (call))) goto destroy; } while (0)
+    TRY(posix_spawnattr_setpgroup(&attr, 0));
+    TRY(posix_spawnattr_setsigdefault(&attr, &defaults));
+    short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF;
+#ifdef __APPLE__
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+    TRY(posix_spawnattr_setflags(&attr, flags));
+#if defined(__APPLE__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 260000
+    if (*cwd) TRY(posix_spawn_file_actions_addchdir(&actions, cwd));
+#else
+    if (*cwd) TRY(posix_spawn_file_actions_addchdir_np(&actions, cwd));
+#endif
+    if (input) {
+        TRY(make_pipe(in, 1));
+        TRY(posix_spawn_file_actions_adddup2(&actions, in[0], STDIN_FILENO));
+    } else {
+        TRY(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0));
+    }
+    TRY(make_pipe(out, 0));
+    TRY(make_pipe(err, 0));
+    TRY(posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO));
+    TRY(posix_spawn_file_actions_adddup2(&actions, err[1], STDERR_FILENO));
+    rc = posix_spawnp(&pid, args[0], &actions, &attr, args, envp);
+#undef TRY
+destroy:
+    posix_spawnattr_destroy(&attr);
+destroy_actions:
+    posix_spawn_file_actions_destroy(&actions);
+fail:
+    free(args);
+    free(envp);
+    if (in[0] >= 0) close(in[0]);
+    if (out[1] >= 0) close(out[1]);
+    if (err[1] >= 0) close(err[1]);
+    if (rc) {
+        if (in[1] >= 0) close(in[1]);
+        if (out[0] >= 0) close(out[0]);
+        if (err[0] >= 0) close(err[0]);
+        return v_errno(rc);
+    }
+    return v_ok(vhost_child(pid, input ? in[1] : 0, out[0], err[0]));
+}
+
+// Wait only when no pipe made progress. Readiness wakes the pump
+// immediately even for multi-megabyte duplex requests. A finite timeout
+// keeps leader exit, interrupted syscalls and cleanup deadlines observable.
+lean_obj_res vhost_ready(uint32_t input, uint32_t out, uint32_t err, uint32_t timeout) {
+    struct pollfd pipes[] = {
+        {input ? (int)input : -1, POLLOUT, 0},
+        {out ? (int)out : -1, POLLIN, 0},
+        {err ? (int)err : -1, POLLIN, 0}
+    };
+    if (poll(pipes, 3, (int)timeout) < 0 && errno != EINTR) return v_errno(errno);
+    return v_unit();
+}
+
+lean_obj_res vhost_read(uint32_t fd, size_t cap) {
+    if (cap > 65536) return v_errno(EINVAL);
+    lean_object *b = lean_alloc_sarray(1, 0, cap);
+    ssize_t got = read(fd, lean_sarray_cptr(b), cap);
+    if (got < 0) {
+        int e = errno;
+        lean_dec(b);
+        if (e == EAGAIN || e == EWOULDBLOCK || e == EINTR) return v_ok(lean_box(0));
+        return v_errno(e);
+    }
+    lean_sarray_set_size(b, got);
+    return v_ok(v_some(b));
+}
+
+// The only borrowed pointer is the caller's live request. Do not duplicate
+// up to 1 GiB to construct a Lean ByteArray.
+lean_obj_res vhost_write_request(uint32_t fd, size_t ptr, size_t size, size_t start) {
+    if (!ptr || start >= size) return v_errno(EINVAL);
+    size_t n = size - start;
+    ssize_t sent = write(fd, (const uint8_t *)ptr + start, n > 65536 ? 65536 : n);
+    if (sent >= 0) start += sent;
+    else if (errno == EPIPE) start = size;
+    else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return v_errno(errno);
+    return v_ok(lean_box_usize(start));
+}
+
+lean_obj_res vhost_close(uint32_t fd) {
+    if (fd > 2) close(fd);
+    return lean_box(0);
+}
+
+lean_obj_res vhost_poll(uint32_t pid) {
+    siginfo_t info = {0};
+    int rc;
+    do rc = waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT);
+    while (rc < 0 && errno == EINTR);
+    if (rc < 0) return v_errno(errno);
+    return v_ok(lean_box(info.si_pid == (pid_t)pid));
+}
+
+// Observe real group probes and signal attempts in the Rust regression
+// tests without keeping any history or touching another test thread.
+static _Thread_local uint32_t probes, signals;
+uint64_t vhost_process_observations(void) { return ((uint64_t)probes << 32) | signals; }
+
+// A signal-0 probe would also see the unreaped group leader.
+lean_obj_res vhost_others(uint32_t group) {
+    probes++;
+    int found = 0;
+#ifdef __APPLE__
+    pid_t members[2] = {0};
+    if (proc_listpgrppids(group, members, sizeof(members)) < 0) return v_errno(errno);
+    for (int i = 0; i < 2; i++) {
+        if (members[i] > 0 && members[i] != (pid_t)group) found = 1;
+    }
+#else
+    DIR *dir = opendir("/proc");
+    if (!dir) return v_errno(errno);
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(dir);
+        if (!e) {
+            int error = errno;
+            closedir(dir);
+            if (error) return v_errno(error);
+            break;
+        }
+        char *end;
+        long pid = strtol(e->d_name, &end, 10);
+        if (!*end && pid > 0 && pid <= INT_MAX && pid != group && getpgid(pid) == (pid_t)group) {
+            found = 1;
+            closedir(dir);
+            break;
+        }
+    }
+#endif
+    return v_ok(lean_box(found));
+}
+
+lean_obj_res vhost_kill(uint32_t pid, uint32_t sig) {
+    signals++;
+    if ((pid_t)pid > 1) killpg((pid_t)pid, sig);
+    return lean_box(0);
+}
+
+lean_obj_res vhost_wait(uint32_t pid) {
+    int status;
+    pid_t result;
+    do result = waitpid(pid, &status, WNOHANG);
+    while (result < 0 && errno == EINTR);
+    if (result < 0) return v_errno(errno);
+    return v_ok(result ? v_some(lean_box_uint32((uint32_t)status)) : lean_box(0));
+}

@@ -40,7 +40,7 @@ fn exited_compilers_cannot_leave_pipe_holders_or_silent_descendants() {
             fs::create_dir(&bin).unwrap();
             let worker = scratch.0.join("worker");
             let mock = if build {
-                bin.join("lake")
+                bin.join("cc")
             } else {
                 bin.join("kernel")
             };
@@ -166,7 +166,7 @@ fn interrupted_build_reaps_children_and_removes_temporary_files() {
         let ready = scratch.0.join("ready");
         let worker = scratch.0.join("worker");
         executable(
-            &bin.join("lake"),
+            &bin.join("cc"),
             if detached_pipes {
                 // This descendant ignores cancellation and closes every pipe.
                 // Waiting only for the direct child and I/O would leak it.
@@ -204,7 +204,7 @@ fn interrupted_build_reaps_children_and_removes_temporary_files() {
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(15);
         while !ready.exists() || !worker.exists() {
-            assert!(Instant::now() < deadline, "Lake mock did not start");
+            assert!(Instant::now() < deadline, "linker mock did not start");
             assert!(
                 child.try_wait().unwrap().is_none(),
                 "build exited before mock readiness"
@@ -390,8 +390,14 @@ fn explicit_kernel_check_does_not_require_a_kernel_root() {
         .env("VASTITAS_KERNEL_ROOT", scratch.0.join("absent"))
         .output()
         .unwrap();
-    assert!(!result.status.success());
-    common::expect_code(&result, "E_BACKEND");
+    common::success(&result);
+    assert_eq!(
+        Command::new(scratch.0.join("program"))
+            .status()
+            .unwrap()
+            .code(),
+        Some(42)
+    );
 }
 
 #[test]
@@ -421,114 +427,12 @@ fn unbuilt_default_kernel_names_its_absolute_root() {
 }
 
 #[test]
-fn native_project_uses_the_selected_kernel_toolchain() {
-    let scratch = Scratch::new();
-    let root = scratch.0.join("selected kernel");
-    fs::create_dir(&root).unwrap();
-    // The selected root's file is copied verbatim (sentinel blank lines), but its
-    // pin must be the toolchain this compiler was built for (#550).
-    let pinned = include_str!("../lean-kernel/lean-toolchain").trim();
-    let expected = format!("{pinned}\n\n\n");
-    fs::write(root.join("lean-toolchain"), &expected).unwrap();
-    common::copy_runtime_inputs(&root, false, false);
-    let bin = scratch.0.join("bin");
-    fs::create_dir(&bin).unwrap();
-    executable(
-        &bin.join("lake"),
-        "#!/bin/sh\nset -eu\ncat lean-toolchain > \"$VASTITAS_TEST_TOOLCHAIN\"\nmkdir -p .lake/build/bin\ncp \"$VASTITAS_TEST_NATIVE\" .lake/build/bin/program\n",
-    );
-    let native = scratch.0.join("native");
-    executable(&native, "#!/bin/sh\nprintf '42\\n'\n");
-    let captured = scratch.0.join("captured");
-    let mut paths = vec![bin];
-    paths.extend(std::env::split_paths(
-        &std::env::var_os("PATH").unwrap_or_default(),
-    ));
-    let result = scratch
-        .kernel_cli()
-        .args(["build", "main.vast", "-o", "program"])
-        .env("VASTITAS_KERNEL_ROOT", &root)
-        .env("PATH", std::env::join_paths(paths).unwrap())
-        .env("VASTITAS_TEST_TOOLCHAIN", &captured)
-        .env("VASTITAS_TEST_NATIVE", &native)
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    assert_eq!(fs::read_to_string(&captured).unwrap(), expected);
-    assert_eq!(
-        fs::read(scratch.0.join("program")).unwrap(),
-        fs::read(&native).unwrap()
-    );
-    // A root pinned to another Lean fails closed before Lake can rebuild the
-    // shared kernel artifacts with it.
-    fs::remove_file(&captured).unwrap();
-    fs::write(root.join("lean-toolchain"), "leanprover/lean4:v99.98.97\n").unwrap();
-    let result = scratch
-        .kernel_cli()
-        .args(["build", "main.vast", "-o", "other"])
-        .env("VASTITAS_KERNEL_ROOT", &root)
-        .env("PATH", std::env::join_paths(paths_with(&scratch)).unwrap())
-        .env("VASTITAS_TEST_TOOLCHAIN", &captured)
-        .env("VASTITAS_TEST_NATIVE", &native)
-        .output()
-        .unwrap();
-    let error = String::from_utf8_lossy(&result.stderr);
-    assert!(!result.status.success());
-    assert!(
-        error.starts_with("E_BUILD: kernel root")
-            && error.contains("pins leanprover/lean4:v99.98.97")
-            && error.contains(&format!("built for {pinned}")),
-        "{error}"
-    );
-    assert!(!captured.exists() && !scratch.0.join("other").exists());
-}
-
-fn paths_with(scratch: &Scratch) -> Vec<std::path::PathBuf> {
-    let mut paths = vec![scratch.0.join("bin")];
-    paths.extend(std::env::split_paths(
-        &std::env::var_os("PATH").unwrap_or_default(),
-    ));
-    paths
-}
-
-#[test]
-fn missing_or_empty_kernel_toolchain_preserves_output() {
-    let scratch = Scratch::new();
-    let root = scratch.0.join("selected kernel");
-    fs::create_dir(&root).unwrap();
-    let output = scratch.0.join("program");
-    fs::write(&output, b"existing artifact").unwrap();
-    for toolchain in [None, Some("")] {
-        if let Some(text) = toolchain {
-            fs::write(root.join("lean-toolchain"), text).unwrap();
-        }
-        let result = scratch
-            .kernel_cli()
-            .args(["build", "main.vast", "-o", "program"])
-            .env("VASTITAS_KERNEL_ROOT", &root)
-            .output()
-            .unwrap();
-        assert!(!result.status.success());
-        let error = String::from_utf8_lossy(&result.stderr);
-        assert!(
-            error.contains("E_BUILD:") && error.contains("lean-toolchain"),
-            "{error}"
-        );
-        assert_eq!(fs::read(&output).unwrap(), b"existing artifact");
-    }
-}
-
-#[test]
-fn runtime_native_artifacts_are_prebuilt_and_reused() {
+fn native_build_reuses_the_kernel_without_a_generated_project() {
     let scratch = Scratch::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("lean-kernel");
     let artifacts = [
-        root.join(".lake/build/lib/lean/VastitasKernel/IndexedRuntime.olean"),
-        root.join(".lake/build/ir/VastitasKernel/IndexedRuntime.c.o.export"),
+        kernel(),
+        root.join(".lake/build/lib/lean/VastitasKernel/LLVM/Emission.olean"),
     ];
     let before: Vec<_> = artifacts
         .iter()
@@ -631,11 +535,7 @@ fn relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain() {
     }
     fs::create_dir_all(data.join(kernel_bin.parent().unwrap())).unwrap();
     symlink(kernel(), data.join(kernel_bin)).unwrap();
-    symlink(
-        env!("CARGO_BIN_EXE_vastitas"),
-        stage.join("libexec/vastitas"),
-    )
-    .unwrap();
+    symlink(common::compiler_path(), stage.join("libexec/vastitas")).unwrap();
     let pin = include_str!("../lean-toolchain")
         .trim()
         .replace('/', "--")
@@ -679,4 +579,87 @@ fn relocated_launcher_checks_with_its_kernel_and_audits_with_its_toolchain() {
     let rejected = run(&["check", "main.vast"]);
     common::expect_code(&rejected, "E_BUILD");
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("missing executable"));
+}
+
+#[test]
+fn cli_rejects_ambiguous_requests_before_host_io() {
+    for args in [
+        &["check", "--manifest-path", "missing", "--lib", "lib"][..],
+        &["check", "input", "--mode=fast", "--mode", "official"],
+        &[
+            "build",
+            "input",
+            "--mode=fast",
+            "--mode=fast",
+            "-o",
+            "missing/out",
+        ],
+        &["check", "input", "--llvm-preview", "--target-triple", "x"],
+        &[
+            "check",
+            "input",
+            "--llvm-proof-input",
+            "--expect-function-revision",
+            "rev",
+        ],
+        &[
+            "check",
+            "input",
+            "--print-function-revision",
+            "--print-function-revision",
+        ],
+        &["audit-lean", "export", "extra"],
+    ] {
+        let result = common::cli().args(args).output().unwrap();
+        assert_eq!(result.status.code(), Some(1), "{args:?}");
+        assert!(result.stdout.is_empty());
+        let message = String::from_utf8(result.stderr).unwrap();
+        assert!(message.starts_with("E_USAGE:"), "{args:?}: {message}");
+        assert_eq!(message.contains("Usage:"), args[0] != "audit-lean");
+    }
+}
+
+#[test]
+fn cli_preserves_raw_unix_paths_and_rejects_non_utf8_target_text() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let scratch = Scratch::new();
+    let source = OsStr::from_bytes(b"input-\xff.vast");
+    // Even on filesystems that reject non-UTF-8 names, lossy conversion
+    // would incorrectly open this existing file containing U+FFFD.
+    fs::write(scratch.0.join("input-�.vast"), "fn main() -> Int { 42 }").unwrap();
+    let missing = scratch
+        .kernel_cli()
+        .arg("check")
+        .arg(source)
+        .output()
+        .unwrap();
+    assert!(missing.stderr.starts_with(b"E_INPUT: cannot read input-"));
+    #[cfg(target_os = "linux")]
+    {
+        let library = OsStr::from_bytes(b"lib-\xfe.vast");
+        fs::write(scratch.0.join(source), "fn main() -> Int { answer() }").unwrap();
+        fs::write(scratch.0.join(library), "fn answer() -> Int { 42 }").unwrap();
+        let check = scratch
+            .kernel_cli()
+            .arg("check")
+            .arg(source)
+            .arg("--lib")
+            .arg(library)
+            .output()
+            .unwrap();
+        common::success(&check);
+    }
+    let invalid = scratch
+        .kernel_cli()
+        .arg("check")
+        .arg(source)
+        .args(["--llvm-preview", "--target-triple"])
+        .arg(source)
+        .args(["--data-layout", "x"])
+        .output()
+        .unwrap();
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stderr.starts_with(b"E_USAGE:"));
 }

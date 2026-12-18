@@ -67,6 +67,20 @@ class ConformanceCorpusTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected rejection"):
                 corpus.execute(case, Path("/fake/compiler"))
 
+    def test_deferred_witness_requires_acceptance_then_exact_llvm_refusal(self):
+        case = {"id": "book.values.one", "path": "book/values/one.vast", "kind": "source",
+                "expect": "accept", "stderr": "one = 1\n", "build_diagnostic": "E_UNSUPPORTED"}
+        ok = subprocess.CompletedProcess([], 0, b"", b"")
+        refused = subprocess.CompletedProcess([], 1, b"", b"E_UNSUPPORTED: unavailable\n")
+        wrong = subprocess.CompletedProcess([], 1, b"", b"E_BUILD: failed\n")
+        with mock.patch.object(corpus.subprocess, "run") as run:
+            run.side_effect = [ok, refused]
+            corpus.execute(case, Path("/fake/compiler"))
+            for results in ([ok, ok], [ok, wrong], [refused]):
+                run.side_effect = results
+                with self.assertRaises(ValueError):
+                    corpus.execute(case, Path("/fake/compiler"))
+
     def test_native_witness_checks_both_output_streams(self):
         case = {"id": "book.values.one", "path": "book/values/one.vast", "kind": "source",
                 "expect": "accept", "stdout": "", "stderr": "one = 1\n"}

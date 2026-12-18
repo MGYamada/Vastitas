@@ -4,7 +4,7 @@
 //! `examples/packages/stdlib/stdlib-differential` against copies of the stdlib, and
 //! check the name audit and the package boundaries of ADR 0001 §10.
 mod common;
-use common::{Run, Scratch, exits, expect_code, read, success};
+use common::{Scratch, expect_code, read, success};
 use serde_json::Value;
 
 const MAIN: &str = include_str!("../examples/packages/stdlib/stdlib-differential/main.vast");
@@ -59,18 +59,8 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn run(s: &Scratch) -> Run {
-    s.check_build_and_run("app/Vastitas.toml")
-}
-
-/// What the example does when the codes of its failed checks add up to
-/// `failures`: it shows the sum, and returns 0 only when it is 0.
-fn failed(failures: u64) -> Run {
-    Run {
-        status: i32::from(failures != 0),
-        stdout: String::new(),
-        stderr: format!("failures = {failures}\n"),
-    }
+fn unsupported(s: &Scratch) {
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 /// The example with extra items inserted before its helpers.
@@ -107,9 +97,9 @@ fn strings(value: &Value, out: &mut Vec<String>) {
 }
 
 #[test]
-fn library_profile_checks_builds_and_runs_from_a_path_package() {
+fn library_profile_checks_but_needs_llvm_lowering() {
     let s = fixture(MAIN, &[]);
-    assert_eq!(run(&s), failed(0));
+    unsupported(&s);
     // The library and the application share one request.
     let wire = request(&s);
     for name in ["vastitas_geometry", "vastitas_differential", "vastitas_std"] {
@@ -272,7 +262,7 @@ fn library_fiber_and_map_operations_work_from_an_application() {
             "       + verdict(",
         ),
     );
-    assert_eq!(run(&fixture(&main, &[])), failed(0));
+    unsupported(&fixture(&main, &[]));
     // Each new check can fail: a vector at (1, 2) does not lie over (0, 0),
     // and the composite is not t^2.
     let failing = common::checked_replace(
@@ -285,11 +275,11 @@ fn library_fiber_and_map_operations_work_from_an_application() {
         "verdict(same_smooth(gAfterF, twice_square()), 15)",
         "verdict(same_smooth(gAfterF, square()), 15)",
     );
-    assert_eq!(run(&fixture(&failing, &[])), failed(27));
+    unsupported(&fixture(&failing, &[]));
 }
 
 #[test]
-fn mutated_observations_change_the_native_result() {
+fn mutated_observations_check_but_need_llvm_lowering() {
     // 13 dt is wrong (code 1). The seed at 18 is right, so the failure check
     // fails (6). Under sharp with Euclid, the gradient (2, 1) is not (1, 0)
     // (8 and 11), flat under Skew maps it to (5, 3), not dg (9), and it pairs
@@ -310,7 +300,7 @@ fn mutated_observations_change_the_native_result() {
         "indexed evidence SkewInvertible",
         "indexed metric Euclid: MetricForm<Plane> = euclidean;\nindexed evidence EuclidInvertible = nondegenerate(Euclid);\nindexed evidence SkewInvertible",
     );
-    assert_eq!(run(&fixture(&main, &[])), failed(45));
+    unsupported(&fixture(&main, &[]));
 }
 
 #[test]
@@ -452,7 +442,7 @@ fn smooth_operations_are_not_ambiguous_with_stage_one_geometry() {
         "    let failures = verdict(",
         "    let X = std::geometry::smooth::Affine(2);\n    let m: std::geometry::Morphism<X, X> = compose(id(X), id(X));\n    let failures = verdict(",
     );
-    assert_eq!(run(&fixture(&main, &[])), failed(0));
+    unsupported(&fixture(&main, &[]));
 }
 
 #[test]
@@ -541,7 +531,7 @@ fn metric_free_programs_need_no_metric_module() {
         &common::checked_replace(&root, "pub mod metric;\n", ""),
     );
     assert!(!s.0.join("stdlib/src/geometry/metric").exists());
-    assert_eq!(run(&s), exits(42));
+    unsupported(&s);
     s.write("app/main.vast", MAIN);
     expect_code(&check(&s), "E_NAME");
 }

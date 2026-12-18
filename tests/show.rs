@@ -4,8 +4,7 @@
 //! order and the exit status.
 mod common;
 use common::{
-    Run, Scratch, captured_wire, checked_replace, cli, exits, expect_code, kernel, native, shows,
-    success,
+    Run, Scratch, captured_wire, checked_replace, cli, exits, expect_code, kernel, native, success,
 };
 use serde_json::{Value, json};
 
@@ -78,7 +77,7 @@ fn a_resource_entry_returns_its_exit_status() {
 
 #[test]
 fn shown_values_print_once_in_order_and_are_used_later() {
-    run(
+    common::unsupported_flat(
         "fn twice(x: Int) -> Int { x + x }
 fn main() -> Int {
     let a = show!(twice(21));
@@ -90,43 +89,35 @@ fn main() -> Int {
     let total = show!(pair_first(p) + pair_second(p) + a);
     total - 81
 }",
-        shows(&[
-            "twice(21) = 42",
-            "3 - 5 = 0",
-            "a < 50 && !(a == 43) = true",
-            "() = ()",
-            "pair(a, -3) = (42, -3)",
-            "pair(n, n + 7) = (0, 7)",
-            "pair_first(p) + pair_second(p) + a = 81",
-        ]),
+        &[],
+        FILE,
     );
     // Evaluated once: a value used many times is written once, and the
     // statements without `show!` write nothing. The result is still the
     // exit status.
-    run(
+    common::unsupported_flat(
         "fn main() -> Int {
     let x = show!(10 * 10 * 10);
     let y = x + x + x;
     let z = show!(y - x);
     z + x - 3000 + 300
 }",
-        Run {
-            status: 44,
-            ..shows(&["10 * 10 * 10 = 1000", "y - x = 2000"])
-        },
+        &[],
+        FILE,
     );
 }
 
 #[test]
 fn a_label_is_the_source_text_with_runs_of_whitespace_as_one_space() {
-    run(
+    common::unsupported_flat(
         "fn add(a: Int, b: Int) -> Int { a + b }
 fn main() -> Int {
     let shown = show!(  self::add(1,
             2)   +   3 );
     0
 }",
-        shows(&["self::add(1, 2) + 3 = 6"]),
+        &[],
+        FILE,
     );
 }
 
@@ -134,7 +125,7 @@ fn main() -> Int {
 fn shown_names_do_not_collide_with_generated_names() {
     // The generated entry point binds Core symbols, never source names, and
     // writes the label as a string literal.
-    run(
+    common::unsupported_flat(
         "fn main() -> Int {
     let v_0 = 7;
     let status = show!(v_0 + 1);
@@ -142,7 +133,8 @@ fn shown_names_do_not_collide_with_generated_names() {
     let pure = show!(toString - status);
     pure - 8
 }",
-        shows(&["v_0 + 1 = 8", "status * 2 = 16", "toString - status = 8"]),
+        &[],
+        FILE,
     );
 }
 
@@ -193,18 +185,10 @@ fn show_stands_beside_legacy_geometry_in_flat_input() {
     let n = show!(int(d) - 3);
     n
 }";
-    run(
-        &format!("{geometry}\n{main}"),
-        shows(&["dim(X) = 3", "int(d) - 3 = 0"]),
-    );
+    common::unsupported_flat(&format!("{geometry}\n{main}"), &[], FILE);
     let library = Scratch::empty("show geometry library");
     let path = library.write("geometry.vast", geometry);
-    native(
-        main,
-        &[path],
-        shows(&["dim(X) = 3", "int(d) - 3 = 0"]),
-        FILE,
-    );
+    common::unsupported_flat(main, &[path], FILE);
     let wire = flat_wire(&format!("{geometry}\n{main}"), common::CURRENT_PROTOCOL);
     assert_eq!(wire["legacy_geometry"], true, "{wire}");
 }
@@ -316,7 +300,7 @@ fn show_adds_observations_to_the_flat_request_and_check_is_unchanged() {
 fn the_kernel_refuses_tampered_observations() {
     let source = "fn helper() -> Int { let h = 1 + 1; h }\nfn main() -> Int { let f = helper; let x = show!(f() + 1); x }";
     let wire = flat_wire(source, common::CURRENT_PROTOCOL);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_eq!(kernel(&wire, mode)["ok"], true, "{mode}");
     }
     let tampered = |change: &dyn Fn(&mut Value)| {
@@ -360,7 +344,7 @@ fn the_kernel_refuses_tampered_observations() {
         ),
     ];
     for (name, wire, code) in cases {
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&wire, mode);
             assert_eq!(response["ok"], false, "{name}: {response}");
             assert_eq!(
@@ -517,7 +501,7 @@ fn compatibility_package_identities_are_reserved_for_the_flat_unit() {
         ),
     ];
     for (name, wire) in cases {
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let response = kernel(&wire, mode);
             common::assert_wire_rejected(&response, "E_PROTOCOL");
             let message = response["diagnostics"][0]["message"].as_str().unwrap();

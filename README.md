@@ -38,21 +38,32 @@ The declarations add nothing to the generated code. [Guide](https://github.com/M
 
 ## Build and use
 
-From the repository root with Rust 1.99.1, Lean 4.35.0 and a host C toolchain:
+Use Rust 1.99.1, Lean 4.35.0, LLVM 23.1.4 and a host C toolchain.
+Follow the [SDK setup](docs/guide/installation.md#build-from-a-checkout) first.
 
 ```sh
-lake -d lean-kernel build vastitas-kernel
-cargo build --locked
-target/debug/vastitas check examples/book/geometry/pointed.vast
-target/debug/vastitas build examples/book/geometry/pointed.vast -o target/pointed
-./target/pointed
+lake build
+target/debug/vastitas --version
+target/debug/vastitas check tests/fixtures/llvm-cli/main.vast
+target/debug/vastitas build tests/fixtures/llvm-cli/main.vast -o target/answer
+./target/answer
+echo $?
 ```
 
-The program writes no line and exits with status 0: an executable exits with
-the result of `main` and writes only the lines of `show!`, on standard error. [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
+The executable returns 42. From v0.1.1, every build uses LLVM. The checker
+accepts a wider language. Programs outside LLVM coverage, including `show!`
+and the pointed geometry example, fail to build with `E_UNSUPPORTED`.
+The compiler preserves any previous output.
+
+[Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)
 
-## Install the release
+From v0.1.1, Lake builds both the native CLI and the matching kernel. The
+build still uses Cargo internally. If you previously installed v0.1.0, unset
+`VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
+[Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
+
+## Install the last crates.io release
 
 The release `0.1.0` runs on macOS and Linux. Install Rust 1.99.1, Lean 4.35.0
 (with Lake) and a host C toolchain. Cargo installs the driver. Build its
@@ -112,11 +123,9 @@ tests to measured performance. The type-name row is a naming contract with no
 executable claim. The numerical, scalar-indexed, resource and
 edition-verification rows keep their complete cells. Their remaining cells
 and the open work of every row's issues, including the production MidIR path,
-are deferred to v0.2.0. The LLVM backend runs as `build --llvm-preview`, with
-opt-in Fast and Official verification modes. It needs a compiler built with
-the `llvm-native` feature and LLVM 23.1.4. The modes also need the built proof
-oracle of a source checkout. The crate installed above has neither. The
-default `build` emits Lean and uses the Lean/C toolchain.
+are deferred to v0.2.0. In v0.1.1, `build` accepts the old
+`--llvm-preview` flag for compatibility. Fast and Official verification are
+optional and require the proof oracle of a source checkout.
 [Release gates](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/historical-roadmap.md#release-gates-and-performance) ·
 [LLVM preview](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md#llvm-preview) · [Verification modes](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md#verification-modes)
 
@@ -136,7 +145,7 @@ open. [Storage and performance contract](https://github.com/MGYamada/Vastitas/bl
 
 ## Architecture
 
-The Rust frontend supplies versioned input to the mathlib-independent Lean
+The Lean CLI passes validated options to the Rust frontend, which supplies versioned input to the mathlib-independent Lean
 kernel. Optional native storage and numerical runtimes link when the checked
 entry needs them. [Compiler architecture](https://github.com/MGYamada/Vastitas/blob/main/docs/development/architecture.md) ·
 [Wire protocol](https://github.com/MGYamada/Vastitas/blob/main/docs/protocol.md) · [Contributor guidance](https://github.com/MGYamada/Vastitas/blob/main/AGENTS.md)

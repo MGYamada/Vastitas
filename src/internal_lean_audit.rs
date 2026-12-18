@@ -4,7 +4,6 @@
 //! the official Lean kernel, and no result here confers Vastitas acceptance.
 use crate::sources::shown;
 use serde_json::{Map, Value};
-use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -39,13 +38,6 @@ const POLICY_KEYS: [&str; 9] = [
 const DIAGNOSTIC_CHARS: usize = 2000;
 /// Standard output retained from the toolchain binaries, in bytes.
 const STDOUT_LIMIT: usize = 64 * 1024;
-
-fn export_path(args: &[OsString]) -> Result<PathBuf, String> {
-    if args.len() != 1 || args[0] == "--help" || args[0] == "-h" {
-        return Err("E_USAGE: expected vastitas audit-lean LEAN4EXPORT.ndjson".into());
-    }
-    Ok(PathBuf::from(args[0].clone()))
-}
 
 /// The checked-in policy as an upstream configuration object. It must allow
 /// exactly the three reviewed axiom names, reject any other exported axiom even
@@ -276,8 +268,7 @@ fn checked_declarations(stdout: &[u8]) -> Option<u64> {
 
 /// An opt-in, non-authoritative cross-check. The official Lean kernel remains
 /// the only authority for CI proofs, kernel compilation, and the Constitution.
-pub fn run_cli(args: &[OsString]) -> Result<(), String> {
-    let path = export_path(args)?;
+pub fn audit(path: PathBuf) -> Result<(), String> {
     let export = std::path::absolute(&path)
         .map_err(|error| format!("E_LEAN_AUDIT: cannot resolve {}: {error}", shown(&path)))?;
     // Check the policy before starting any process.

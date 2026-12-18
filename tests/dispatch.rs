@@ -1,6 +1,6 @@
 //! Stage 1a source declarations must be independently resolved by the Lean kernel.
 mod common;
-use common::{Run, Scratch, cli, exits, flat_module, root, shows, success};
+use common::{Run, Scratch, cli, exits, flat_module, root, success};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ fn request(source: &str) -> Value {
 }
 
 fn kernel(request: Value) -> Value {
-    common::kernel(request, "emit")
+    common::kernel(request, "check-entry")
 }
 
 fn assert_rejected(request: Value, code: &str) -> Value {
@@ -40,16 +40,16 @@ fn assert_rejected(request: Value, code: &str) -> Value {
 fn native_generic_arithmetic_uses_explicit_source_libraries() {
     let libraries = ["generic.vast", "nat.vast", "int.vast"]
         .map(|file| root().join("stdlib/src/arithmetic").join(file));
-    native(
+    common::unsupported_flat(
         include_str!("../examples/book/dispatch/dispatch-arithmetic.vast"),
         &libraries,
-        shows(&["maximum(nat_to_int(total), 41) = 42"]),
+        FILE,
     );
 }
 
 #[test]
 fn unused_specializations_are_checked_but_not_emitted() {
-    let response = kernel(request(
+    let response = common::renderer_model(request(
         "fn wide(a,b,c,d,e,f) domain();
 fn wide(a: Any,b: Any,c: Any,d: Any,e: Any,f: Any) -> Int { 0 }
 fn unused() -> Int { 7 }
@@ -82,7 +82,7 @@ fn recursive(x: Int) -> Int { recursive(x) }",
 
 #[test]
 fn native_dispatch_lowering_preserves_dependent_geometry_and_packages() {
-    native(
+    common::unsupported_flat(
         "fn scalar_dimension(n) domain((Nat));
 fn scalar_dimension(n: Nat) -> Int { int(n) }
 fn make_ordinary(n: Nat) -> Pointed<Scheme, QQ> {
@@ -110,7 +110,7 @@ fn main() -> Int {
     scalar_dimension(dim(Z)) + scalar_dimension(dim(Y)) + 35
 }",
         &[],
-        exits(42),
+        FILE,
     );
 }
 
@@ -194,23 +194,23 @@ fn rank(value) domain((Int), (Nat), (Bool), (Unit));";
     if selection && capabilities { 42 } else { -1 }
 }";
     for ordered in [methods.to_vec(), methods.into_iter().rev().collect()] {
-        native(
+        common::unsupported_flat(
             &format!("{families}\n{}\n{main}", ordered.join("\n")),
             &[],
-            exits(42),
+            FILE,
         );
     }
 }
 
 #[test]
 fn empty_families_and_zero_argument_domains_have_distinct_meanings() {
-    native(
+    common::unsupported_flat(
         "fn empty(x) domain();
 fn constant() domain(());
 fn constant() -> Int { 42 }
 fn main() -> Int { constant() }",
         &[],
-        exits(42),
+        FILE,
     );
     reject(
         "fn empty(x) domain();

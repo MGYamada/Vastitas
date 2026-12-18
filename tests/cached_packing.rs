@@ -1,5 +1,5 @@
 mod common;
-use common::{Scratch, assert_rejected, kernel, success};
+use common::{Scratch, assert_rejected, success};
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -101,7 +101,7 @@ fn cached_pack_has_actual_repeated_consumer_and_erases_without_extra_copy() {
     ] {
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        let emission = kernel(captured(&s), "emit");
+        let emission = common::renderer_model(captured(&s));
         assert_eq!(emission["ok"], true, "{emission}");
         let native = emission["lean_source"].as_str().unwrap();
         assert_eq!(native.matches("pack3 arena").count(), 2 * branches);
@@ -226,15 +226,7 @@ fn unused_cached_numerical_body_does_not_link_openblas() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    success(
-        &command(&s, "build")
-            .args(["-o", "ordinary"])
-            .env_remove("VASTITAS_OPENBLAS_PREFIX")
-            .output()
-            .unwrap(),
-    );
-    let run = Command::new(s.0.join("ordinary")).output().unwrap();
-    assert_eq!(common::ran(&run), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
 }
 #[test]
 #[ignore = "requires pinned OpenBLAS; numerical CI runs this test"]

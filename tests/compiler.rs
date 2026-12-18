@@ -1,6 +1,6 @@
 //! End-to-end tests require `lake -d lean-kernel build vastitas-kernel` first.
 mod common;
-use common::{Run, Scratch, assert_rejected, cli, exits, shows, success as assert_success};
+use common::{Run, Scratch, assert_rejected, cli, exits, success as assert_success};
 use serde_json::{Value, json};
 use std::fs;
 use std::process::Output;
@@ -27,33 +27,37 @@ fn functions(request: &mut Value) -> &mut Value {
 
 #[test]
 fn native_pointed_object_survives_return_unpack_and_dependent_call() {
-    native(
+    common::unsupported_flat(
         include_str!("../examples/book/geometry/pointed.vast"),
-        exits(0),
+        &[],
+        FILE,
     );
 }
 
 #[test]
 fn native_smooth_objects_preserve_their_setting() {
-    native(
+    common::unsupported_flat(
         include_str!("../examples/book/geometry/smooth.vast"),
-        exits(0),
+        &[],
+        FILE,
     );
 }
 
 #[test]
 fn native_arbitrary_precision_and_forward_calls() {
-    native(
+    common::unsupported_flat(
         include_str!("../examples/book/values/arithmetic.vast"),
-        shows(&["value * 10 = 1234567890123456789012345678900"]),
+        &[],
+        FILE,
     );
 }
 
 #[test]
 fn native_nat_subtraction_and_unit() {
-    native(
+    common::unsupported_flat(
         "fn empty() -> Unit {} fn main() -> Int { let u: Unit = empty(); let n: Nat = 2; let shown = show!(if n - 5 == 0 { -42 } else { 1 }); 0 }",
-        shows(&["if n - 5 == 0 { -42 } else { 1 } = -42"]),
+        &[],
+        FILE,
     );
 }
 
@@ -235,9 +239,10 @@ fn anonymous_outer_endpoints_remain_in_scope_for_nested_returns() {
 
 #[test]
 fn native_base_objects_pack_and_unpack_in_both_settings() {
-    native(
+    common::unsupported_flat(
         "fn main() -> Int { let X = Base(QQ); let Y = Base(CInfReal); let ordinary = pack { scheme: X, point: origin(X) }; let smooth = pack { scheme: Y, point: origin(Y) }; unpack ordinary as { scheme: A, point: a }; unpack smooth as { scheme: B, point: b }; let p: Point<A, Base(QQ)> = apply(id(A), a); let q: Point<B, Base(CInfReal)> = apply(id(B), b); if dim(A) == 0 && dim(B) == 0 { 42 } else { -1 } }",
-        exits(42),
+        &[],
+        FILE,
     );
 }
 
@@ -398,7 +403,7 @@ fn native_long_straight_line_blocks_match_checker_limits() {
     }
     source.push_str("if x4089 == 4090 { 0 } else { 1 }\n}");
     assert_success(&check(&source));
-    native(&source, exits(0));
+    common::unsupported_flat(&source, &[], FILE);
 }
 
 fn unpack_budget_source(extra_let: bool) -> String {
@@ -423,7 +428,7 @@ fn unpack_budget_source(extra_let: bool) -> String {
 fn native_unpack_expansion_at_the_generated_let_budget() {
     let source = unpack_budget_source(false);
     assert_success(&check(&source));
-    native(&source, exits(2));
+    common::unsupported_flat(&source, &[], FILE);
 }
 
 #[test]
@@ -530,13 +535,13 @@ fn native_toolchain_failure_preserves_existing_output() {
     let source = scratch.write(FILE, "fn main() -> Int { 42 }");
     let output = scratch.0.join("existing");
     fs::write(&output, b"previous artifact").unwrap();
-    let lake = scratch.0.join("lake");
+    let linker = scratch.0.join("cc");
     fs::write(
-        &lake,
+        &linker,
         "#!/bin/sh\necho 'test toolchain failure' >&2\nexit 12\n",
     )
     .unwrap();
-    fs::set_permissions(&lake, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&linker, fs::Permissions::from_mode(0o755)).unwrap();
     let paths = std::iter::once(scratch.0.clone()).chain(
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>(),
     );

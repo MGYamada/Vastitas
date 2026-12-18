@@ -111,7 +111,7 @@ Cited by:
 
 - Assumption: `lean-to-c`
 
-The Lean compiler and the C compiler translate generated Lean into native code that computes the Lean definitions. Native refinement is not proved.
+The Lean and C compilers implement the Lean definitions of the CLI and checker faithfully. This assumption also applies to standalone Lean test fixtures. Vastitas programs use LLVM. Native refinement remains unproved.
 
 Cited by:
 

@@ -23,7 +23,7 @@ fn unused_singletons_replay_bodies_signatures_visibility_and_spans_in_their_modu
         assert_eq!(kernel(&other, "check")["ok"], true);
         let mut forged = original.clone();
         forged["root_source"] = other["root_source"].clone();
-        for mode in ["check", "emit", "function-revision"] {
+        for mode in ["check", "check-entry", "function-revision"] {
             let error = kernel(&forged, mode);
             assert_wire_rejected(&error, "E_FUNCTION_SOURCE");
             assert_eq!(error["diagnostics"][0]["span"]["line"], 2);
@@ -43,7 +43,7 @@ fn unused_singletons_replay_bodies_signatures_visibility_and_spans_in_their_modu
         .find(|m| m["path"] == json!(["defs"]))
         .unwrap();
     definitions["functions"] = json!([]);
-    assert_wire_rejected(&kernel(missing, "emit"), "E_FUNCTION_SOURCE");
+    assert_wire_rejected(&kernel(missing, "check-entry"), "E_FUNCTION_SOURCE");
     let mut moved = original;
     let root = moved["packages"][0]["modules"]
         .as_array_mut()
@@ -70,7 +70,7 @@ fn raw_flat_singletons_require_the_physical_show_initializer_and_the_same_expres
     let mut changed = observed.clone();
     changed["root_source"]["text"] = json!(source.replace("show!(7)", "show!(8)"));
     for invalid in [omitted, stale, changed] {
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(&invalid, mode), "E_FUNCTION_SOURCE");
         }
     }
@@ -88,7 +88,7 @@ fn empty_singleton_requirements_replay_on_each_side_of_the_arrow() {
         assert_eq!(kernel(&raw, "check")["ok"], true);
         let mut forged = raw;
         forged["root_source"]["text"] = json!(source.replace("requires()", "requires(X)"));
-        assert_wire_rejected(&kernel(forged, "emit"), "E_ASSEMBLY");
+        assert_wire_rejected(&kernel(forged, "check-entry"), "E_ASSEMBLY");
     }
 }
 
@@ -165,7 +165,7 @@ fn flat_main_belongs_to_the_entry_file_on_every_kernel_route() {
     let layout = "e-m:o-i64:64-n32:64-S128";
     for args in [
         &["check"][..],
-        &["emit"],
+        &["check-entry"],
         &["function-revision"],
         &["llvm-check", triple, layout],
         &["llvm-build", triple, layout],
@@ -203,7 +203,7 @@ fn complete_llvm_requires_valid_physical_item_boundaries() {
             changed["root_source"]["text"] = json!(source.replace(comment, replacement));
             for args in [
                 &["check"][..],
-                &["emit"],
+                &["check-entry"],
                 &["function-revision"],
                 &["llvm-check", triple, layout],
                 &["llvm-build", triple, layout],
@@ -283,7 +283,7 @@ fn indexed_global_replays_its_selected_implementation_and_path_span() {
     for wire in [&stale, &moved] {
         for args in [
             &["check"][..],
-            &["emit"],
+            &["check-entry"],
             &["function-revision"],
             &["llvm-check", triple, layout],
             &["llvm-build", triple, layout],

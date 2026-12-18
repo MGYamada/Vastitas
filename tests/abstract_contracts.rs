@@ -21,12 +21,12 @@ fn abstract_domains_extend_empty_generic_domains_with_and_without_functions() {
         } else {
             "fn main() -> Int { let n: Nat = 20; widen(n) + widen(22) }"
         };
-        native(
-            &format!("{TYPES} fn widen(x) domain(); {CONTRACT} {METHODS} {main}"),
-            &[],
-            exits(42),
-            "contracts.vast",
-        );
+        let source = format!("{TYPES} fn widen(x) domain(); {CONTRACT} {METHODS} {main}");
+        if higher_order {
+            common::unsupported_flat(&source, &[], "contracts.vast");
+        } else {
+            native(&source, &[], exits(42), "contracts.vast");
+        }
     }
     let s = Scratch::empty("contract library");
     let library = s.write(
@@ -230,7 +230,7 @@ fn raw_contract_ir_cannot_repeat_a_parameter_name() {
     let params = &mut flat_module(&mut bad)["abstract_methods"][0]["params"];
     assert_eq!(params.as_array().map(Vec::len), Some(2), "{params}");
     params[1]["name"] = params[0]["name"].clone();
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let response = kernel(&bad, mode);
         common::assert_wire_rejected(&response, "E_DUPLICATE");
         assert_eq!(

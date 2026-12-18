@@ -143,7 +143,7 @@ fn the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence() {
         } else {
             d["iso"][field] = json!(true);
         }
-        assert_wire_rejected(&kernel(forged, "emit"), code);
+        assert_wire_rejected(&kernel(forged, "check-entry"), code);
     }
     let revision = kernel(&wire, "function-revision")["function_revision"].clone();
     let other = checked_replace(
@@ -158,5 +158,5 @@ fn the_wire_rechecks_the_named_inverse_and_rejects_supplied_law_evidence() {
     let mut changed = p.captured(MANIFEST, 10);
     assert_eq!(kernel(&changed, "check")["ok"], true);
     changed["expected_function_revision"] = revision;
-    assert_wire_rejected(&kernel(changed, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(changed, "check-entry"), "E_FUNCTION_REVISION");
 }

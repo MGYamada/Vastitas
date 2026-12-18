@@ -71,12 +71,11 @@ Each `use` names one function by its path: the alias `std`, the modules
 difference `-42`, and `int_abs` returns its absolute value.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/stdlib/stdlib-arithmetic/Vastitas.toml -o target/stdlib-arithmetic
-./target/stdlib-arithmetic
+target/debug/vastitas check --manifest-path examples/packages/stdlib/stdlib-arithmetic/Vastitas.toml
 ```
 
-The executable writes `int_abs(int_sub(8, 50)) = 42` and exits with
-status 0. The compiler checks the whole library with the program, as it
+The program observes `int_abs(int_sub(8, 50)) = 42` with `show!`. LLVM
+generation for this statement is pending. The compiler checks the whole library with the program, as it
 checks every dependency.
 
 ## Flat mode with `--lib`
@@ -92,18 +91,16 @@ is the program above without its `use` declarations:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/programs/flat-library.vast \
-  --lib stdlib/src/arithmetic/int.vast -o target/flat-library
-./target/flat-library
+target/debug/vastitas check examples/book/programs/flat-library.vast \
+  --lib stdlib/src/arithmetic/int.vast
 ```
 
-The executable writes `int_abs(int_sub(8, 50)) = 42` and exits with
-status 0. In flat mode every function of every file is
+The same restriction on `show!` applies here. In flat mode every function of every file is
 visible in every other file, so the program calls `int_sub` without an
 import. The program holds only the files that the command names. Without
 the option, the compiler does not know `int_sub`.
 
-`--lib` may appear several times, and `check` takes it too. The entry file
+`--lib` may appear several times with either command. The entry file
 holds `main`, and a library does not. This mode needs no generated file.
 
 | File | Functions |

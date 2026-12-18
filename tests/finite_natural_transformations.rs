@@ -70,7 +70,7 @@ fn closure_unit_uses_the_standard_schema_and_retains_component_path_spans() {
         .as_array_mut()
         .unwrap()
         .reverse();
-    assert_eq!(kernel(wire, "emit")["ok"], true);
+    assert_eq!(kernel(wire, "check-entry")["ok"], true);
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn main() -> Int {{ if finite::lookup::<H::components>(Obj::o) == Arr::p120 {{ 4
     let mut wire = p.captured(MANIFEST, 10);
     // Recreate the ill-commuting Id ⇒ Id square directly in untrusted wire.
     decl(&mut wire, "H")["transformation"]["target"]["path"] = json!(["F"]);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&wire, mode), "E_NAT_TRANS");
     }
 }
@@ -223,7 +223,7 @@ fn malformed_or_forged_transformation_records_fail_without_output() {
     for (field, record) in [("graph", graph), ("functor", functor)] {
         let mut copy = wire.clone();
         decl(&mut copy, "Eta")[field] = record;
-        assert_wire_rejected(&kernel(copy, "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(copy, "check-entry"), "E_PROTOCOL");
     }
     for (field, path) in [
         ("source", "NatTrans"),
@@ -232,10 +232,10 @@ fn malformed_or_forged_transformation_records_fail_without_output() {
     ] {
         let mut copy = wire.clone();
         decl(&mut copy, "Eta")["transformation"][field]["path"] = json!([path]);
-        assert_wire_rejected(&kernel(copy, "emit"), "E_NAT_TRANS");
+        assert_wire_rejected(&kernel(copy, "check-entry"), "E_NAT_TRANS");
     }
     decl(&mut wire, "Eta")["transformation"]["natural"] = json!(true);
-    assert_wire_rejected(&kernel(wire, "emit"), "E_PROTOCOL");
+    assert_wire_rejected(&kernel(wire, "check-entry"), "E_PROTOCOL");
 }
 
 #[test]
@@ -256,5 +256,5 @@ fn replay_rejects_an_equal_component_table_with_a_new_nominal_owner() {
     let accepted = kernel(&changed, "check");
     assert_eq!(accepted["ok"], true, "{accepted}");
     changed["expected_function_revision"] = old["function_revision"].clone();
-    assert_wire_rejected(&kernel(changed, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(changed, "check-entry"), "E_FUNCTION_REVISION");
 }

@@ -84,7 +84,7 @@ fn closure_endofunctor_checks_executes_and_preserves_all_path_spans() {
         .as_array_mut()
         .unwrap()
         .reverse();
-    let result = kernel(&wire, "emit");
+    let result = kernel(&wire, "check-entry");
     assert_eq!(result["ok"], true, "{result}");
 }
 
@@ -239,7 +239,7 @@ fn raw_functor_rejects_forged_paths_and_ambiguous_constructor_records() {
     for (field, path) in [("source", "Obj"), ("target", "Mapping"), ("arrows", "s")] {
         let mut tampered = wire.clone();
         declaration(&mut tampered, "Closure")["functor"][field]["path"] = json!([path]);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             assert_wire_rejected(&kernel(&tampered, mode), "E_FUNCTOR");
         }
     }
@@ -253,7 +253,7 @@ fn raw_functor_rejects_forged_paths_and_ambiguous_constructor_records() {
     let mut unknown = wire;
     declaration(&mut unknown, "Closure")["functor"]["trusted"] = json!(true);
     for malformed in [ambiguous, neither, unknown] {
-        assert_wire_rejected(&kernel(malformed, "emit"), "E_PROTOCOL");
+        assert_wire_rejected(&kernel(malformed, "check-entry"), "E_PROTOCOL");
     }
 }
 
@@ -303,5 +303,5 @@ fn changing_to_an_equivalent_category_instance_invalidates_the_functor_revision(
     let result = kernel(&other, "check");
     assert_eq!(result["ok"], true, "{result}");
     other["expected_function_revision"] = evidence["function_revision"].clone();
-    assert_wire_rejected(&kernel(other, "emit"), "E_FUNCTION_REVISION");
+    assert_wire_rejected(&kernel(other, "check-entry"), "E_FUNCTION_REVISION");
 }

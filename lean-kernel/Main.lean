@@ -1,4 +1,3 @@
-import VastitasKernel.IndexedRuntime
 import VastitasKernel.ResourceProtocol
 import VastitasKernel.LLVM.Emission
 import VastitasKernel.WireScan
@@ -10,13 +9,13 @@ import VastitasKernel.LLVM.Census
 open VastitasKernel
 
 private inductive Action where
-  | check | emit | revision | census
+  | check | entry | revision | census
   | llvm (header : LLVM.TargetHeader) (requireExecutable proofInput : Bool)
   | midir (header : LLVM.TargetHeader)
 
 private def action : List String → Except Diagnostic Action
   | [] | ["check"] => .ok .check
-  | ["emit"] => .ok .emit
+  | ["check-entry"] => .ok .entry
   | ["function-revision"] => .ok .revision
   | ["census"] => .ok .census
   | [mode, triple, layout] => do
@@ -29,7 +28,7 @@ private def action : List String → Except Diagnostic Action
     if mode == "midir-dump" then return .midir ⟨t,l⟩
     return .llvm ⟨t,l⟩ (mode == "llvm-build") (mode == "llvm-proof-input")
   | _ => .error {code := "E_ARGUMENT", message :=
-      "usage: vastitas-kernel [check|emit|function-revision|census] or [llvm-check|llvm-build|llvm-proof-input|midir-dump] TRIPLE LAYOUT"}
+      "usage: vastitas-kernel [check|check-entry|function-revision|census] or [llvm-check|llvm-build|llvm-proof-input|midir-dump] TRIPLE LAYOUT"}
 
 private def process (mode : Action) (input : String) : Lean.Json := Id.run do
   if let .error message := WireScan.scan input then
@@ -60,7 +59,7 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
           ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),
           ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),
           ("official_kernel_checked", false), ("native_generated", false)]
-        let response := (successJson none).setObjVal! "llvm" evidence
+        let response := successJson.setObjVal! "llvm" evidence
         if proofInput then
           let some fields := ResourceSource.FunctionRevision.derivedFields? artifact.revision
             | return failureJson {code := "E_PROTOCOL", message := "invalid LLVM artifact revision"}
@@ -88,7 +87,7 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
         let some origins := LLVM.Census.census output MidIR.Dump.maxBytes
           | return failureJson {code := "E_LIMIT", message :=
               s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
-        return acknowledge <| (successJson none).setObjVal! "midir"
+        return acknowledge <| successJson.setObjVal! "midir"
           (Lean.Json.mkObj [("optimization", optimization), ("execution", execution),
             ("tags", Lean.toJson tags), ("origins", Lean.toJson origins)])
     | .census =>
@@ -100,14 +99,12 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       | .ok none => return failureJson {code := "E_LIMIT", message :=
           s!"the constructor census exceeds its {MidIR.Dump.maxBytes}-byte bound"}
       | .ok (some origins) =>
-        return acknowledge <| (successJson none).setObjVal! "census"
+        return acknowledge <| successJson.setObjVal! "census"
           (Lean.Json.mkObj [("origins", Lean.toJson origins)])
-    | .emit =>
-      match ResourceSource.Wire.emit json with
+    | .entry =>
+      match ResourceSource.Wire.check json true with
       | .error diagnostic => return failureJson diagnostic
-      | .ok generated =>
-        return acknowledge <| ((successJson (some generated.source)).setObjVal! "storage_runtime" (Lean.toJson generated.storageRuntime)).setObjVal!
-          "numerical_runtime" (Lean.toJson generated.numericalRuntime)
+      | .ok _ => return acknowledge successJson
     | .check | .revision =>
       match ResourceSource.Wire.check json false with
       | .error diagnostic => return failureJson diagnostic
@@ -116,8 +113,8 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
           let artifact := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) input.checked
           unless ResourceSource.FunctionRevision.bounded artifact do
             return failureJson { code := "E_LIMIT", message := "function revision exceeds its 64 MiB output limit" }
-          return acknowledge <| (successJson none).setObjVal! "function_revision" artifact
-        return acknowledge (successJson none)
+          return acknowledge <| successJson.setObjVal! "function_revision" artifact
+        return acknowledge successJson
 
 /-- Stop reading past the byte bound, so an oversized request is never
 buffered whole; `main` then answers it with `E_PROTOCOL`. -/

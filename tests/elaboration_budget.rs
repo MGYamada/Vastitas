@@ -43,7 +43,7 @@ fn assert_budget(response: &serde_json::Value) {
 fn expanded_body_work_is_bounded_for_check_emit_and_native_build() {
     let source = family("wide", 300) + "fn main() -> Int { 0 }";
     let raw = request(&source, "large-dispatch.vast");
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_budget(&kernel(&raw, mode));
     }
     let scratch = Scratch::empty("elaboration budget");

@@ -27,21 +27,23 @@ inductive Term where
 end Example
 """
 MANIFEST = """\
-pub const KERNEL: Package = Package {
-    name: "kernel runtime",
-    directory: "",
-    files: &["lakefile.toml"],
-    forbidden: &["lakefile.lean"],
-    modules: &["Kernel.First", "Kernel.Second"],
-};
-pub const OPTIONAL: Package = Package {
-    name: "optional runtime",
-    directory: "optional",
-    files: &["runtime.c"],
-    forbidden: &["lakefile.toml"],
-    modules: &["Optional"],
-};
-const TOOLCHAIN_LIBRARIES: &[&str] = &["Init", "Std", "Lean", "Lake"];
+toolchain_libraries = ["Init", "Std", "Lean", "Lake"]
+
+[[package]]
+id = "KERNEL"
+name = "kernel runtime"
+directory = ""
+files = ["lakefile.toml"]
+forbidden = ["lakefile.lean"]
+modules = ["Kernel.First", "Kernel.Second"]
+
+[[package]]
+id = "OPTIONAL"
+name = "optional runtime"
+directory = "optional"
+files = ["runtime.c"]
+forbidden = ["lakefile.toml"]
+modules = ["Optional"]
 """
 
 
@@ -117,7 +119,7 @@ class CoverageTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.write("lean-kernel/Core.lean", CORE)
-        self.write("src/runtime_inputs.rs", MANIFEST)
+        self.write("config/midir-runtime.toml", MANIFEST)
         self.write("lean-kernel/lakefile.toml", 'name = "runtime"\n')
         self.write("lean-kernel/Kernel/First.lean", "import Kernel.Shared\nimport Init\n")
         self.write("lean-kernel/Kernel/Second.lean", "import Kernel.First\n")
@@ -167,10 +169,10 @@ class CoverageTests(unittest.TestCase):
 
     def test_new_runtime_root_and_import_change_fail(self):
         self.write("lean-kernel/Kernel/New.lean", "import Init\n")
-        self.write("src/runtime_inputs.rs", MANIFEST.replace('"Kernel.Second"', '"Kernel.Second", "Kernel.New"'))
+        self.write("config/midir-runtime.toml", MANIFEST.replace('"Kernel.Second"', '"Kernel.Second", "Kernel.New"'))
         with self.assertRaisesRegex(guard.CoverageError, "source schema drift"):
             self.check()
-        self.write("src/runtime_inputs.rs", MANIFEST)
+        self.write("config/midir-runtime.toml", MANIFEST)
         self.write("lean-kernel/Kernel/First.lean", "import Kernel.New\nimport Init\n")
         with self.assertRaisesRegex(guard.CoverageError, "source schema drift"):
             self.check()
@@ -183,8 +185,8 @@ class CoverageTests(unittest.TestCase):
                 with self.assertRaisesRegex(guard.CoverageError, "source schema drift"):
                     self.check()
 
-    def test_manifest_implementation_change_requires_review_even_with_same_roots(self):
-        self.write("src/runtime_inputs.rs", MANIFEST + "\nfn changed_selection() {}\n")
+    def test_manifest_bytes_require_review_even_with_same_roots(self):
+        self.write("config/midir-runtime.toml", MANIFEST + "\n# reviewed inventory changed\n")
         with self.assertRaisesRegex(guard.CoverageError, "source schema drift"):
             self.check()
 
@@ -487,16 +489,17 @@ class CoverageTests(unittest.TestCase):
 
 class ManifestTests(unittest.TestCase):
     def test_manifest_comments_are_ignored_but_strings_are_not_commands(self):
-        manifest = MANIFEST + '\n/* nested /* pub const FAKE: Package = Package {}; */ */\n'
-        manifest += 'const TEXT: &str = "pub const FAKE: Package = Package {};";\n'
+        manifest = MANIFEST + '\n# [[package]]\n# id = "FAKE"\n'
         self.assertEqual(guard.parse_runtime_manifest(manifest), guard.parse_runtime_manifest(MANIFEST))
+        with self.assertRaises(guard.CoverageError):
+            guard.parse_runtime_manifest(manifest + 'extra = "[[package]]"')
 
     def test_nonliteral_partial_duplicate_or_unsafe_paths_fail_closed(self):
-        for changed in [MANIFEST.replace('&["Optional"]', 'module_roots()'),
-                        MANIFEST.replace('    name: "optional runtime",', ''),
-                        MANIFEST.replace('pub const OPTIONAL:', 'pub const KERNEL:'),
-                        MANIFEST.replace('name: "optional runtime",', 'name: "optional runtime", name: "again",'),
-                        MANIFEST.replace('modules: &["Optional"]', 'modules: &["Optional", "Optional"]')]:
+        for changed in [MANIFEST.replace('["Optional"]', 'module_roots()'),
+                        MANIFEST.replace('name = "optional runtime"', ''),
+                        MANIFEST.replace('id = "OPTIONAL"', 'id = "KERNEL"'),
+                        MANIFEST.replace('name = "optional runtime"', 'name = "one"\nname = "two"'),
+                        MANIFEST.replace('["Optional"]', '["Optional", "Optional"]')]:
             with self.subTest(manifest=changed), self.assertRaises(guard.CoverageError):
                 guard.parse_runtime_manifest(changed)
         for path in ["/private/source", "../escape", "native/../escape", "native\\escape"]:

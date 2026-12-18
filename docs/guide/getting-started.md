@@ -13,7 +13,10 @@ check, build and run. It has four sections:
 
 Vastitas runs on macOS and Linux. You write `.vast` source files, and two
 commands work on them: `vastitas check` checks a program, and
-`vastitas build` checks it and builds a native executable. There is no REPL,
+`vastitas build` checks it and builds a native executable for the supported
+[LLVM subset](cli.md#llvm-preview). Throughout the guide, examples with
+`show!` describe reference output. In v0.1.1 you can check those examples,
+but `build` reports `E_UNSUPPORTED`. There is no REPL,
 interpreter, language server or package registry.
 
 ## See also

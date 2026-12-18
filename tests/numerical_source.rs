@@ -165,7 +165,7 @@ fn owned_numerical_results_preserve_identity_storage_and_reject_forged_contracts
     s.write("src/complex/mod.vast", &owned_result_source(true));
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     let generated = response["lean_source"].as_str().unwrap();
     assert_eq!(generated.matches("allocate arena").count(), 6);
@@ -249,7 +249,7 @@ fn owned_numerical_results_preserve_identity_storage_and_reject_forged_contracts
     ] {
         let mut altered = raw.clone();
         module(&mut altered, "real")["resource_functions"][3]["results"][0]["type"] = replacement;
-        common::assert_wire_rejected(&kernel(&altered, "emit"), code);
+        common::assert_wire_rejected(&kernel(&altered, "check-entry"), code);
     }
     let local_basis = source.replace(
         "map result = owned(buffer, layout(8, 1, 1, 3, false), bu, bw);",
@@ -285,7 +285,7 @@ fn owned_numerical_results_build_without_openblas() {
     };
     let s = fixture(&without_gemm(false));
     s.write("src/complex/mod.vast", &without_gemm(true));
-    let response = kernel(captured(&s), "emit");
+    let response = common::renderer_model(captured(&s));
     assert_eq!(response["ok"], true, "{response}");
     assert!(
         !response["lean_source"]
@@ -395,7 +395,7 @@ fn exact_gemm_coefficients_keep_the_existing_real_and_complex_wire() {
     success(&command(&s, "check").output().unwrap());
     let payload = || {
         let mut wire = captured(&s);
-        assert_eq!(kernel(&wire, "emit")["ok"], true);
+        assert_eq!(kernel(&wire, "check-entry")["ok"], true);
         let source = &mut wire["root_source"];
         let mut paths = Vec::new();
         let mut offset = 0;
@@ -471,7 +471,7 @@ fn numerical_coefficients_check_actual_computed_scalar_loans_and_strict_wire() {
     s.write("src/complex/mod.vast", &coefficient_source(true));
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     let generated = response["lean_source"].as_str().unwrap();
     assert_eq!(generated.matches("gemmScaled arena").count(), 6);
@@ -492,7 +492,7 @@ fn numerical_coefficients_check_actual_computed_scalar_loans_and_strict_wire() {
         let mut altered = raw.clone();
         module(&mut altered, "real")["resource_functions"][1]["body"][0]["operation"]["alpha"] =
             value;
-        common::assert_wire_rejected(&kernel(altered, "emit"), code);
+        common::assert_wire_rejected(&kernel(altered, "check-entry"), code);
     }
     let source = coefficient_source(false);
     for (before, after, code) in [
@@ -535,7 +535,7 @@ fn numerical_inputs_preserve_nominal_contracts_and_emit_without_extra_storage() 
         &with_interfaces(COMPLEX, "ComplexSmooth"),
     );
     success(&command(&s, "check").output().unwrap());
-    let response = kernel(captured(&s), "emit");
+    let response = common::renderer_model(captured(&s));
     assert_eq!(response["ok"], true, "{response}");
     let generated = response["lean_source"].as_str().unwrap();
     assert_eq!(
@@ -549,7 +549,7 @@ fn numerical_inputs_preserve_nominal_contracts_and_emit_without_extra_storage() 
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let response = kernel(captured(&s), "emit");
+    let response = common::renderer_model(captured(&s));
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["numerical_runtime"], false);
     assert_eq!(response["storage_runtime"], false);
@@ -647,7 +647,7 @@ fn public_numerical_check_and_emit_do_not_require_openblas() {
     let s = fixture(REAL);
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["storage_runtime"], true);
     assert_eq!(response["numerical_runtime"], true);
@@ -673,12 +673,10 @@ fn public_numerical_check_and_emit_do_not_require_openblas() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    let response = kernel(captured(&s), "emit");
+    let response = common::renderer_model(captured(&s));
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["numerical_runtime"], false);
-    success(&command(&s, "build").args(["-o", "pure"]).output().unwrap());
-    let output = Command::new(s.0.join("pure")).output().unwrap();
-    assert_eq!(common::ran(&output), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
     s.write(
         "src/real/mod.vast",
         &REAL.replace(
@@ -834,7 +832,7 @@ fn raw_numerical_bodies_recheck_nominal_identity_and_live_loans_even_when_unused
     ] {
         s.write("src/main.vast", main);
         let raw = captured(&s);
-        let response = kernel(&raw, "emit");
+        let response = common::renderer_model(&raw);
         assert_eq!(response["ok"], true, "{response}");
         assert_eq!(response["numerical_runtime"], main == MAIN);
         for name in ["real", "complex"] {
@@ -954,7 +952,7 @@ fn raw_numerical_wire_rejects_forged_ids_and_flags() {
             .find(|s| s["operation"]["op"] == op)
             .unwrap()["operation"];
         operation[key] = value;
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         assert_eq!(response["ok"], false, "{op}/{key}: {response}");
         common::assert_wire_rejected(&response, "E_PROTOCOL");
     }
@@ -1176,7 +1174,7 @@ fn public_maps_check_domain_and_precision_before_emitting_gemm() {
             .find(|a| a["op"] == "allocate" && a["owner"] == "c")
             .unwrap();
         allocation["scalar"] = json!(wrong_scalar);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             common::assert_wire_rejected(&kernel(&forged, mode), code);
         }
     }
@@ -1313,7 +1311,7 @@ fn typed_linear_transforms_check_preserve_views_and_reject_bad_authority() {
     for source in [TRANSFORMS.to_owned(), real_transforms()] {
         let s = transform_fixture(&source);
         success(&command(&s, "check").output().unwrap());
-        let response = kernel(captured(&s), "emit");
+        let response = common::renderer_model(captured(&s));
         assert_eq!(response["ok"], true, "{response}");
         let generated = response["lean_source"].as_str().unwrap();
         assert_eq!(generated.matches("allocate arena").count(), 3);
@@ -1429,7 +1427,7 @@ fn typed_linear_transform_wire_rejects_forged_evidence() {
     ] {
         let mut changed = raw.clone();
         local_operation(transform_body(&mut changed), name)[key] = value;
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         assert_eq!(response["ok"], false, "{name}/{key}: {response}");
         common::assert_wire_rejected(&response, expected);
     }
@@ -1448,7 +1446,7 @@ fn typed_linear_transform_wire_rejects_forged_evidence() {
             .find(|f| f["name"] == "adjoint_into")
             .unwrap();
         helper["body"][0]["operation"]["operation"][field] = json!(true);
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         common::assert_wire_rejected(&response, "E_PROTOCOL");
     }
 }
@@ -1463,14 +1461,7 @@ fn typed_transform_metadata_builds_without_openblas_and_checks_unused_helpers() 
         &TRANSFORMS[end..]
     );
     let s = transform_fixture(&source);
-    success(
-        &command(&s, "build")
-            .args(["-o", "program"])
-            .output()
-            .unwrap(),
-    );
-    let output = Command::new(s.0.join("program")).output().unwrap();
-    assert_eq!(common::ran(&output), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
     // Removing calls does not bypass independent checking of invalid bodies.
     s.write(
         "src/main.vast",
@@ -1710,7 +1701,7 @@ fn finite_network_public_source_has_deterministic_gemm_and_no_port_allocations()
     s.write("src/complex/mod.vast", NETWORK_COMPLEX);
     success(&command(&s, "check").output().unwrap());
     let raw = captured(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     let generated = response["lean_source"].as_str().unwrap();
     assert_eq!(generated.matches("allocate arena").count(), 6);
@@ -1725,7 +1716,7 @@ fn finite_network_public_source_has_deterministic_gemm_and_no_port_allocations()
         .unwrap()
         .reverse();
     assert_eq!(
-        kernel(&reordered, "emit")["lean_source"],
+        common::renderer_model(&reordered)["lean_source"],
         response["lean_source"]
     );
     {
@@ -1733,7 +1724,7 @@ fn finite_network_public_source_has_deterministic_gemm_and_no_port_allocations()
         let reuse = fixture(&real);
         reuse.write("src/complex/mod.vast", &complex);
         success(&command(&reuse, "check").output().unwrap());
-        let emission = kernel(captured(&reuse), "emit");
+        let emission = common::renderer_model(captured(&reuse));
         assert_eq!(emission["ok"], true, "{emission}");
         let code = emission["lean_source"].as_str().unwrap();
         assert_eq!(code.matches("allocate arena").count(), 4);
@@ -1895,17 +1886,10 @@ fn finite_network_unused_bodies_keep_ordinary_build_independent_of_blas() {
         "mod real; mod complex; mod profiles; fn main() -> Int { 42 }",
     );
     success(&command(&s, "check").output().unwrap());
-    let emission = kernel(captured(&s), "emit");
+    let emission = common::renderer_model(captured(&s));
     assert_eq!(emission["ok"], true, "{emission}");
     assert_eq!(emission["numerical_runtime"], false);
-    success(
-        &command(&s, "build")
-            .args(["-o", "ordinary"])
-            .output()
-            .unwrap(),
-    );
-    let output = Command::new(s.0.join("ordinary")).output().unwrap();
-    assert_eq!(common::ran(&output), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]
@@ -2035,7 +2019,7 @@ fn vector_evaluation_checks_nominal_roles_loans_and_all_shapes() {
             for transposed in [false, true] {
                 let s = evaluation_fixture(&evaluation_source(complex, dimension, transposed));
                 success(&command(&s, "check").output().unwrap());
-                let response = kernel(captured(&s), "emit");
+                let response = common::renderer_model(captured(&s));
                 assert_eq!(response["ok"], true, "{response}");
                 let generated = response["lean_source"].as_str().unwrap();
                 assert_eq!(generated.matches("allocate arena").count(), 2);
@@ -2127,7 +2111,7 @@ fn vector_evaluation_wire_rejects_injected_authority() {
     ] {
         let mut changed = raw.clone();
         local_operation(transform_body(&mut changed), name)[key] = value;
-        common::assert_wire_rejected(&kernel(changed, "emit"), code);
+        common::assert_wire_rejected(&kernel(changed, "check-entry"), code);
     }
     for field in ["conjugate_left", "loan", "checked", "metric"] {
         let mut changed = raw.clone();
@@ -2144,7 +2128,7 @@ fn vector_evaluation_wire_rejects_injected_authority() {
             .find(|f| f["name"] == "algebraic")
             .unwrap();
         function["body"][0]["operation"]["operation"][field] = json!(true);
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         common::assert_wire_rejected(&response, "E_PROTOCOL");
     }
 }
@@ -2159,14 +2143,7 @@ fn vector_evaluation_unused_helpers_need_no_blas_but_remain_checked() {
         &EVALUATION[end..]
     );
     let s = evaluation_fixture(&source);
-    success(
-        &command(&s, "build")
-            .args(["-o", "program"])
-            .output()
-            .unwrap(),
-    );
-    let result = Command::new(s.0.join("program")).output().unwrap();
-    assert_eq!(common::ran(&result), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
     let binary = std::fs::read(s.0.join("program")).unwrap();
     s.write(
         "src/main.vast",
@@ -2330,7 +2307,7 @@ fn vector_cell_statements_write_and_read_stored_cells_and_run_without_openblas()
     for source in &sources {
         let s = cells_fixture(source);
         success(&command(&s, "check").output().unwrap());
-        let response = kernel(captured(&s), "emit");
+        let response = common::renderer_model(captured(&s));
         assert_eq!(response["ok"], true, "{response}");
         // The statements lower to the cell instructions of the loans: no
         // allocation, product or conjugation is added.
@@ -2537,7 +2514,7 @@ fn vector_cell_statements_keep_the_rules_of_loans_vectors_and_promises() {
 #[test]
 fn vector_cell_wire_rejects_vectors_that_the_checker_refuses() {
     let raw = captured(&cells_fixture(CELLS));
-    assert_eq!(kernel(&raw, "emit")["ok"], true);
+    assert_eq!(kernel(&raw, "check-entry")["ok"], true);
     let body = |raw: &mut Value, function: &str, op: &str| -> usize {
         cells_function(raw, function)["body"]
             .as_array()
@@ -2680,7 +2657,7 @@ fn vector_cell_wire_rejects_vectors_that_the_checker_refuses() {
             changed, raw,
             "ineffective mutation: {function} {op} {label}"
         );
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         assert_eq!(response["ok"], false, "{function} {op} {label}: {response}");
         common::assert_wire_rejected(&response, code);
     }
@@ -2688,13 +2665,13 @@ fn vector_cell_wire_rejects_vectors_that_the_checker_refuses() {
     // breaks the promise.
     let mut downgraded = raw.clone();
     cells_function(&mut downgraded, "unit_vector")["parameters"][2]["access"] = json!("read");
-    common::assert_wire_rejected(&kernel(downgraded, "emit"), "E_RESOURCE_ACCESS");
+    common::assert_wire_rejected(&kernel(downgraded, "check-entry"), "E_RESOURCE_ACCESS");
     let mut unwritten = raw.clone();
     cells_function(&mut unwritten, "unit_vector")["body"]
         .as_array_mut()
         .unwrap()
         .remove(0);
-    common::assert_wire_rejected(&kernel(unwritten, "emit"), "E_RESOURCE_INIT");
+    common::assert_wire_rejected(&kernel(unwritten, "check-entry"), "E_RESOURCE_INIT");
 }
 
 #[test]
@@ -2739,7 +2716,7 @@ fn generated_owned_packages_feed_real_complex_gemm_without_copying() {
     let s = fixture(&source(false));
     s.write("src/complex/mod.vast", &source(true));
     success(&command(&s, "check").output().unwrap());
-    let response = kernel(captured(&s), "emit");
+    let response = common::renderer_model(captured(&s));
     assert_eq!(response["ok"], true, "{response}");
     let generated = response["lean_source"].as_str().unwrap();
     assert_eq!(generated.matches("allocate arena").count(), 6);

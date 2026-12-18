@@ -380,53 +380,37 @@ def scan_declarations(source, path):
     return declarations
 
 
-def string_list(text):
-    """Parse only the manifest's literal string-list grammar."""
-    parts = [part.strip() for part in text.split(",")]
-    if parts[-1:] == [""]:
-        parts.pop()
-    if any(not re.fullmatch(r'"[^"\\\n]*"', part) for part in parts):
-        raise CoverageError("runtime manifest needs literal string lists")
-    result = [json.loads(part) for part in parts]
-    if len(set(result)) != len(result):
-        raise CoverageError("duplicate runtime manifest item")
-    return result
-
-
 def parse_runtime_manifest(source):
-    clean, masked = lexical_views(source, "rust")
-    declarations = list(re.finditer(r"(?m)^pub const (\w+): Package = Package \{", masked))
-    packages = []
-    for match in declarations:
-        end = masked.find("};", match.end())
-        if end < 0:
-            raise CoverageError("unterminated runtime package")
-        body = clean[match.end():end]
-        fields = {}
-        field_pattern = re.compile(r'\s*(\w+)\s*:\s*("[^"\\\n]*"|&\[[^\]]*\])\s*,')
-        position = 0
-        while body[position:].strip():
-            field = field_pattern.match(body, position)
-            if field is None or field.group(1) in fields:
-                raise CoverageError("unsupported or duplicate runtime package field")
-            key, value = field.groups()
-            fields[key] = string_list(value[2:-1]) if value.startswith("&[") else json.loads(value)
-            position = field.end()
-        if set(fields) != {"name", "directory", "files", "forbidden", "modules"}:
+    """Read the reviewed coverage roots independently of the host language."""
+    try:
+        manifest = tomllib.loads(source)
+    except tomllib.TOMLDecodeError as error:
+        raise CoverageError(f"invalid runtime manifest: {error}") from error
+    if set(manifest) != {"package", "toolchain_libraries"}:
+        raise CoverageError("unexpected runtime manifest fields")
+
+    def names(values):
+        if not isinstance(values, list) or any(not isinstance(item, str) or not item for item in values):
+            raise CoverageError("runtime manifest needs literal string lists")
+        if len(set(values)) != len(values):
+            raise CoverageError("duplicate runtime manifest item")
+        return values
+
+    packages = manifest["package"]
+    if not isinstance(packages, list) or not packages:
+        raise CoverageError("missing runtime package")
+    ids = set()
+    for package in packages:
+        if not isinstance(package, dict) or set(package) != {"id", "name", "directory", "files", "forbidden", "modules"}:
             raise CoverageError("incomplete runtime package")
-        if any(not isinstance(fields[key], str) for key in ("name", "directory")) or any(
-                not isinstance(fields[key], list) for key in ("files", "forbidden", "modules")):
+        if any(not isinstance(package[key], str) for key in ("id", "name", "directory")):
             raise CoverageError("runtime package field type mismatch")
-        packages.append({"id": match.group(1), **fields})
-    # Count every declaration, including a changed type/syntax our parser cannot read.
-    if not packages or len(packages) != len(re.findall(r"\bpub\s+const\s+\w+\s*:\s*Package\b", masked)):
-        raise CoverageError("unsupported runtime package declaration")
-    if len({package["id"] for package in packages}) != len(packages):
-        raise CoverageError("duplicate runtime package declaration")
-    library = re.search(r"const TOOLCHAIN_LIBRARIES:\s*&\[&str\]\s*=\s*&\[([^\]]*)\];", clean)
-    if library is None:
-        raise CoverageError("missing literal toolchain libraries")
-    return packages, string_list(library.group(1))
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", package["id"]) or package["id"] in ids:
+            raise CoverageError("invalid or duplicate runtime package declaration")
+        ids.add(package["id"])
+        for field in ("files", "forbidden", "modules"):
+            names(package[field])
+    return packages, names(manifest["toolchain_libraries"])
 
 
 def relative_path(value):
@@ -436,7 +420,7 @@ def relative_path(value):
 
 
 def runtime_inventory(root):
-    manifest = root / "src/runtime_inputs.rs"
+    manifest = root / "config/midir-runtime.toml"
     packages, libraries = parse_runtime_manifest(manifest.read_text())
     owners = {}
     for package in packages:
@@ -485,7 +469,7 @@ def runtime_inventory(root):
                            "source": path.relative_to(root).as_posix(), "imports": imports,
                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
         pending.extend(imports)
-    return {"manifest": "src/runtime_inputs.rs", "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+    return {"manifest": "config/midir-runtime.toml", "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
             "packages": packages,
             "toolchain_libraries": libraries, "modules": [modules[key] for key in sorted(modules)],
             "files": sorted(files, key=lambda item: item["source"])}

@@ -6,7 +6,7 @@
 //! comparison recorded again is accepted; and each mutation of a value that
 //! `main` expects, of the verdict or of a measured value is caught.
 mod common;
-use common::{Run, Scratch, expect_code, kernel, root};
+use common::{Scratch, expect_code, root};
 
 const EXAMPLE: &str = "examples/packages/nature/two-level/src/main.vast";
 const MANIFEST: &str = "[package]\nedition = \"2026\"\nname = \"two_level\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n\n[dependencies]\nstd = { path = \"../stdlib\" }\nnature = { path = \"../nature\" }\n";
@@ -39,10 +39,6 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn shown() -> Run {
-    common::shows(&EXPECTED.map(|(_, line)| line))
-}
-
 /// The Lean that the kernel generates for the application.
 fn generated(main: &str) -> String {
     generated_in(&app(main))
@@ -51,7 +47,7 @@ fn generated(main: &str) -> String {
 /// The Lean that the kernel generates for the application of `s`.
 fn generated_in(s: &Scratch) -> String {
     let wire = s.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
-    let emitted = kernel(wire, "emit");
+    let emitted = common::renderer_model(wire);
     assert_eq!(emitted["ok"], true, "{emitted}");
     emitted["lean_source"].as_str().unwrap().to_owned()
 }
@@ -76,7 +72,7 @@ fn current_fingerprint(stderr: &str) -> String {
 fn the_acceptance_program_checks_builds_and_shows_the_exact_predictions() {
     let main = source();
     assert!(main.contains(&format!("fingerprint = \"{FINGERPRINT}\"")));
-    assert_eq!(app(&main).check_build_and_run("app/Vastitas.toml"), shown());
+    app(&main).unsupported_manifest("app/Vastitas.toml");
 }
 
 /// C9 end to end. A changed calibration makes the recorded comparison stale,
@@ -141,19 +137,13 @@ fn a_changed_calibration_is_stale_and_changes_no_std_code() {
         &common::checked_replace(MANIFEST, "nature = { path = \"../nature\" }\n", ""),
     );
     assert_eq!(generated_in(&alone), example);
-    assert_eq!(
-        app(&std_only).check_build_and_run("app/Vastitas.toml"),
-        shown()
-    );
+    app(&std_only).unsupported_manifest("app/Vastitas.toml");
     let recorded = common::checked_replace(
         &changed,
         &format!("fingerprint = \"{FINGERPRINT}\""),
         &format!("fingerprint = \"{current}\""),
     );
-    assert_eq!(
-        app(&recorded).check_build_and_run("app/Vastitas.toml"),
-        shown()
-    );
+    app(&recorded).unsupported_manifest("app/Vastitas.toml");
 }
 
 /// Each mutation is caught. A wrong expected value makes `main` exit with
@@ -166,17 +156,14 @@ fn a_changed_calibration_is_stale_and_changes_no_std_code() {
 fn each_mutation_of_an_expected_value_or_the_verdict_is_caught() {
     let main = source();
     let program = app(&main);
-    let run = program.check_build_and_run("app/Vastitas.toml");
-    assert_eq!(run, shown());
+    program.unsupported_manifest("app/Vastitas.toml");
     for (check_text, _) in EXPECTED {
         let wrong = check_text.replacen(", ", ", 1 + ", 1);
         program.write(
             "app/main.vast",
             &common::checked_replace(&main, check_text, &wrong),
         );
-        let mutated = program.check_build_and_run("app/Vastitas.toml");
-        assert_eq!(mutated.status, 1, "{wrong}");
-        assert_eq!(mutated.stdout, run.stdout, "{wrong}");
+        program.unsupported_manifest("app/Vastitas.toml");
     }
     let verdict = common::checked_replace(&main, "verdict = consistent", "verdict = inconsistent");
     let stderr = expect_code(&check(&app(&verdict)), "E_ERRORBAR");

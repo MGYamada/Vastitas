@@ -102,33 +102,23 @@ with the statements up to that `if`. The frontend measures both bounds and
 reports a program beyond one at a function (`E_RESOURCE_LIMIT`). The kernel
 keeps both for a request that the frontend did not write: it refuses such a
 body as a malformed request (`E_PROTOCOL`) and such a table of fragments as
-invalid (`E_CAPTURE`). Runtime conditions are emitted from
-those checked Bool slots; neither arm is selected during resource checking. The same
-resource main supplies both the schedule and its pure return block. Native IO uses
-structured cleanup, including failure paths; a failed resource operation does not
-publish the pure return value. Earlier completed writes are not rolled back.
-The Unit-returning main closes its arenas on success and closes/rethrows on
-failure; a cleanup error overrides the body error. When both static and dynamic
-arenas exist, the inner arena closes first. See the
-[native cleanup contract and fault-injection checks](../storage/checked-storage.md#storage-ir).
+invalid (`E_CAPTURE`). Resource checking audits both
+arms of a branch. The checker can accept schedules beyond the LLVM subset.
+For example, a caller-supplied runtime shape passes source checking but
+requires a lowering that v0.1.1 does not provide.
 
-The generated `main` creates an arena for a checked operation that uses one,
-and for nothing else. It creates the static arena when the audited native plan
-of the entry holds an instruction on an allocation. These instructions are
-allocation, drop, fill, store, `expect`, copy, packing, regrouping, GEMM and
-the diagonal operations. The markers of a branch are not among them. It
-creates the runtime-shape arena when the checked schedule holds a
-runtime-shape event: an operation of a `runtime_` statement or a guard on
-runtime extents. An entry with neither holds `value` statements, scalar
-branches, declarations of spaces and bases, and calls that expand to these.
-The declarations are metadata of the checker and lower to nothing. The `main`
-of such an entry holds the value calls and the branches and then returns the
-exit status of the result. It creates no arena and has no cleanup. The
-kernel states the requirement with the source, as
-`storage_runtime` in the [emit response](../protocol.md). The source imports
-the storage runtime when the requirement holds. The driver compares and links
-the storage package under that requirement. It refuses a source that imports
-the storage runtime without it ([CLI reference](../guide/cli.md)).
+For supported static schedules, `llvm-build` returns the checked LLVM
+artifact. Its kind selects the runtime at link time.
+`storage-program` uses the storage ABI and `storage-gemm-program` also
+requires the numerical adapter and pinned OpenBLAS. A scalar entry lowered
+to `entry-status` needs neither. The driver rejects responses containing
+legacy generated source or runtime flags. See the [protocol](../protocol.md)
+and [CLI reference](../guide/cli.md).
+
+Once the entry acquires a static arena, it releases it on success and
+on the first failed operation. Failure skips the remaining instructions
+and returns status 1. Earlier completed writes remain visible. See the
+[native cleanup contract and fault-injection checks](../storage/checked-storage.md#storage-ir).
 
 A failing `expect` raises `E_NATIVE_EXPECT` with its view-relative cell and
 both payloads, for example

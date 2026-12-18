@@ -199,7 +199,7 @@ def Output.midir {json : Json} {header : TargetHeader} :
 
 private def supported {α : Type} (o : Option α) : Except Diagnostic α :=
   o.elim (.error {code := "E_UNSUPPORTED", message :=
-    "checked module is outside the LLVM preview (closed exact integer main, assembled Bool branch, closed finite program, static storage program, boxed integer program or library, unary or binary table lookup, or static forwarder)"}) .ok
+    "checked module is outside the supported LLVM subset (closed exact integer main, assembled Bool branch, closed finite program, static storage program, boxed integer program or library, unary or binary table lookup, or static forwarder)"}) .ok
 
 /-- Look only in the root module of the root package. A dependency or a
 nested module may publish a function named main without making the root an executable. -/

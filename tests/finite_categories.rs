@@ -21,7 +21,7 @@ fn s3_and_partial_composition_check_independently() {
             .find(|d| d["kind"] == "instance")
             .unwrap();
         inst["schema"] = inst["graph"]["objects"].clone();
-        let result = kernel(forged, "emit");
+        let result = kernel(forged, "check-entry");
         assert_wire_rejected(&result, "E_CATEGORY");
     }
 }
@@ -92,7 +92,7 @@ fn main() -> Int { 0 }";
     p.write_package("app", app, "lib={path='../lib'}");
     common::success(&p.check_manifest("app/Vastitas.toml"));
     let wire = p.captured("app/Vastitas.toml", 10);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let result = kernel(&wire, mode);
         assert_eq!(result["ok"], true, "{result}");
     }
@@ -186,7 +186,7 @@ fn main() -> Int { if keep(C::up) == C::up { 42 } else { 1 } }",
         }
     }
     assert!(change_index(&mut wire));
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&wire, mode), "E_TYPE");
     }
 }
@@ -234,7 +234,7 @@ fn law_work_is_bounded_before_the_laws_are_enumerated() {
     ] {
         p.write_package("app", &parallel_arrows(parallel), "");
         let wire = p.captured("app/Vastitas.toml", 10);
-        for mode in ["check", "emit"] {
+        for mode in ["check", "check-entry"] {
             let result = kernel(&wire, mode);
             assert_wire_rejected(&result, "E_LIMIT");
             let message = result["diagnostics"][0]["message"].as_str().unwrap();

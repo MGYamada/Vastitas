@@ -63,7 +63,7 @@ fn main() -> Int {
     if empty == () && v == 27 && pair_second(failed) == 0 && 1 / 0 == 0 { 0 } else { 1 }
 }"#,
     );
-    assert_eq!(s.check_build_and_run(MANIFEST), common::exits(0));
+    s.unsupported_manifest(MANIFEST);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn kernel_rejects_replaced_keys_wrong_scope_and_plain_slash() {
                                   "left":slash["args"][1], "right":slash["args"][2]})
             }
         }
-        for mode in ["check", "emit", "function-revision"] {
+        for mode in ["check", "check-entry", "function-revision"] {
             assert_wire_rejected(&kernel(&bad, mode), "E_FUNCTION_SOURCE");
         }
     }

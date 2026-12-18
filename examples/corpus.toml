@@ -1,4 +1,6 @@
 # Stable case IDs and expected results for the examples/ conformance corpus.
+# build_diagnostic pins v0.1.1 LLVM refusals. Preserve the reference streams
+# so a migrated case must match them as soon as its diagnostic is removed.
 # Rejection codes come from the pinned diagnostics beside the examples.
 schema_version = 1
 
@@ -7,6 +9,7 @@ id = "book.abstract.abstract-contracts"
 kind = "source"
 path = "book/abstract/abstract-contracts.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "widen(n) + widen(22) = 42\n"
 
@@ -15,6 +18,7 @@ id = "book.abstract.abstract-selectors"
 kind = "source"
 path = "book/abstract/abstract-selectors.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "classify(n) = 42\n"
 
@@ -24,6 +28,7 @@ kind = "source"
 path = "book/dispatch/dispatch-arithmetic.vast"
 expect = "accept"
 libraries = ["stdlib/src/arithmetic/int.vast", "stdlib/src/arithmetic/nat.vast", "stdlib/src/arithmetic/generic.vast"]
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "maximum(nat_to_int(total), 41) = 42\n"
 
@@ -116,6 +121,7 @@ id = "book.functions.functions"
 kind = "source"
 path = "book/functions/functions.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "invoke(keep(increment), 41) = 42\n"
 
@@ -136,6 +142,7 @@ id = "book.geometry.pointed"
 kind = "source"
 path = "book/geometry/pointed.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 
 [[case]]
@@ -175,6 +182,7 @@ kind = "source"
 path = "book/stdlib/stdlib-arithmetic.vast"
 expect = "accept"
 libraries = ["stdlib/src/arithmetic/int.vast", "stdlib/src/arithmetic/nat.vast"]
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "int_abs(int_neg(answer)) = 42\nnat_sub(nat_add(2, 3), 8) = 0\n"
 
@@ -184,6 +192,7 @@ kind = "source"
 path = "book/stdlib/promotion.vast"
 expect = "accept"
 libraries = ["stdlib/src/arithmetic/int.vast", "stdlib/src/arithmetic/nat.vast", "stdlib/src/arithmetic/generic.vast"]
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "maximum(self::add(pair_first(p), pair_second(p)), self::add(n, -7)) = 42\n"
 
@@ -198,6 +207,7 @@ id = "book.values.arithmetic"
 kind = "source"
 path = "book/values/arithmetic.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "value * 10 = 1234567890123456789012345678900\n"
 
@@ -206,6 +216,7 @@ id = "book.values.pairs"
 kind = "source"
 path = "book/values/pairs.vast"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "reverse(pair(big, zero)) = (0, 123456789012345678901234567890)\nchoose(false, pair(0, 0), pair(-7, 42)) = (-7, 42)\noffset(40) = 42\n"
 
@@ -300,6 +311,7 @@ id = "package.geometry.affine-geometry"
 kind = "package"
 path = "packages/geometry/affine-geometry/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "failures = 0\n"
 
@@ -332,6 +344,7 @@ id = "package.geometry.indexed"
 kind = "package"
 path = "packages/geometry/indexed/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "increment(int(geo::dim(Y))) = 42\n"
 
@@ -490,6 +503,7 @@ id = "package.stdlib.stdlib-geometry"
 kind = "package"
 path = "packages/stdlib/stdlib-geometry/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y))) = 42\n"
 
@@ -1363,5 +1377,6 @@ id = "package.newmath"
 kind = "package"
 path = "packages/newmath/Vastitas.toml"
 expect = "accept"
+build_diagnostic = "E_UNSUPPORTED"
 stdout = ""
 stderr = "newmath 3 { 1 / 0 } = 3\nnewmath 0 { 1 / 0 } = 0\nnewmath 3 { newmath::admits_meadow(1 / 0) } = false\n"

@@ -67,7 +67,7 @@ fn changing_a_member_in_the_wire_reaches_the_independent_checker() {
     let p = build_source(APP);
     let mut req = p.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
     assert!(forge(&mut req));
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(&req, mode), "E_TYPE");
     }
 }

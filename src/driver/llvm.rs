@@ -1,5 +1,5 @@
-//! The LLVM preview shares the ordinary public parser, source checks
-//! and installation rules. Its byte endpoint also works in a check-only build.
+//! The executable backend consumes only checked LLVM. The byte endpoint
+//! also works in an internal check-only build.
 use super::Sources;
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -57,7 +57,9 @@ pub(super) fn checked_bytes<'a>(
         || artifact["verifier"] != "compiled-lean-checker"
         || artifact["official_kernel_checked"] != false
         || artifact["native_generated"] != false
-        || response.get("lean_source").is_some()
+        || ["lean_source", "storage_runtime", "numerical_runtime"]
+            .iter()
+            .any(|field| response.get(*field).is_some())
     {
         return Err("E_PROTOCOL: incompatible LLVM checker response".into());
     }
@@ -254,7 +256,8 @@ fn stage_gemm_adapter(dir: &Path, inputs: &mut super::native_record::Inputs) -> 
 }
 
 #[cfg(not(feature = "llvm-native"))]
-const MISSING: &str = "E_BUILD: LLVM native generation requires Vastitas built with --features llvm-native and LLVM 23.1.4";
+const MISSING: &str =
+    "E_BUILD: LLVM native generation requires LLVM 23.1.4 and a compiler built with lake build";
 
 #[cfg(not(feature = "llvm-native"))]
 pub(super) fn host_target() -> Result<Target, String> {

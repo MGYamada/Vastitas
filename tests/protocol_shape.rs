@@ -72,7 +72,7 @@ fn flat_requests_reject_unknown_fields_in_every_nested_record_shape() {
         for path in records.values() {
             let mut changed = raw.clone();
             changed.pointer_mut(path).unwrap()["forged_authority"] = json!("untrusted");
-            let response = kernel(changed, "emit");
+            let response = kernel(changed, "check-entry");
             assert_eq!(response["version"], raw["version"], "{response}");
             assert_eq!(response["ok"], false, "accepted {path}: {response}");
             common::assert_wire_rejected(&response, "E_PROTOCOL");
@@ -154,7 +154,7 @@ fn public_decoder_rejects_unknown_fields_in_every_captured_record_shape() {
         for part in forgeries.chunks(chunk) {
             scope.spawn(move || {
                 for (name, version, path, changed) in part {
-                    let response = kernel(changed, "emit");
+                    let response = kernel(changed, "check-entry");
                     assert_eq!(&response["version"], version, "{name} {path}: {response}");
                     common::assert_wire_rejected(&response, "E_PROTOCOL");
                     let message = response["diagnostics"][0]["message"].as_str().unwrap();
@@ -261,7 +261,7 @@ fn frame_and_nature_records_reject_unknown_fields() {
     for path in &paths {
         let mut changed = raw.clone();
         changed.pointer_mut(path).unwrap()["forged_authority"] = json!("untrusted");
-        let response = kernel(changed, "emit");
+        let response = kernel(changed, "check-entry");
         assert_eq!(
             response["version"],
             common::CURRENT_PROTOCOL,
@@ -328,7 +328,7 @@ fn malformed_versions_and_non_utf8_input_return_protocol_json() {
         );
     }
     common::assert_wire_rejected(&kernel(json!({}), "check"), "E_PROTOCOL");
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         let mut input =
             format!("{{\"version\":{},\"file\":\"", common::CURRENT_PROTOCOL).into_bytes();
         input.extend_from_slice(b"\xff\"}");

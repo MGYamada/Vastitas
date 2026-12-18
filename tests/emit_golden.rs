@@ -1,10 +1,10 @@
-//! The Lean source that the kernel emits for representative packages is
+//! The historical renderer model for representative packages is
 //! pinned byte for byte. A codegen change is intentional only when a fixture
 //! is regenerated with `VASTITAS_UPDATE_EMIT_FIXTURES=1 cargo test --test
 //! emit_golden` and its diff is reviewed. `scripts/capture_emit.py` does the
 //! same for every example without storing the output in the repository.
 mod common;
-use common::{CURRENT_PROTOCOL, captured_wire, kernel, regenerate_fixture, root};
+use common::{CURRENT_PROTOCOL, captured_wire, regenerate_fixture, root};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -334,7 +334,7 @@ fn emit_and_compare(cases: &[(&str, &str, u64)], declared: &mut BTreeSet<String>
     for (name, manifest, version) in cases {
         let wire = request(manifest, *version);
         primitive_operations(&wire, declared);
-        let response = kernel(&wire, "emit");
+        let response = common::renderer_model(&wire);
         assert_eq!(response["ok"], true, "{name}: {response}");
         let actual = response["lean_source"]
             .as_str()

@@ -7,6 +7,10 @@ id = "metric"
 title = "std::geometry::metric"
 subject = "std::geometry::metric"
 description = """
+In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
+cannot yet build them. The observations describe the reference behavior.
+The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
+
 The laws of the musical maps of a named metric, from ADR 0001 §10. A metric g
 on a smooth affine object, of the family `MetricForm`, has a symmetric rational
 Gram matrix G. `flat` with g maps a vector v at x to the covector Gv at x.
@@ -27,7 +31,7 @@ example = """
 For the Euclidean metric and for the metric gram((2, 1), (1, 1)) of the plane,
 sharp(flat(v)) = v for the vector v = (5, -7) at (1, 2).
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."metric.sharp-flat".claim.binding]
 status = "proved-oracle"
@@ -61,8 +65,8 @@ assumes = ["mathlib", "rust-frontend"]
 [property."metric.sharp-flat".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
+  "tests/smooth_differential.rs::mutated_observations_check_but_need_llvm_lowering",
 ]
 note = """
 Observation 23 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
@@ -74,7 +78,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Lean runtime definitions that the checker and the
 generated programs share. No claim states that the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."metric.flat-sharp"]
@@ -91,7 +95,7 @@ Take the metric gram((2, 1), (1, 1)) of the plane and g(x, y) = x² + y. The
 differential (2, 1) of g at (1, 2) raises to the gradient (1, 0), and `flat`
 lowers (1, 0) back to (2, 1).
 """
-example_test = "tests/stdlib_differential.rs::library_profile_checks_builds_and_runs_from_a_path_package"
+example_test = "tests/stdlib_differential.rs::library_profile_checks_but_needs_llvm_lowering"
 
 [property."metric.flat-sharp".claim.binding]
 status = "proved-oracle"
@@ -125,8 +129,8 @@ assumes = ["mathlib", "rust-frontend"]
 [property."metric.flat-sharp".claim.test]
 status = "tested"
 evidence = [
-  "tests/stdlib_differential.rs::library_profile_checks_builds_and_runs_from_a_path_package",
-  "tests/stdlib_differential.rs::mutated_observations_change_the_native_result",
+  "tests/stdlib_differential.rs::library_profile_checks_but_needs_llvm_lowering",
+  "tests/stdlib_differential.rs::mutated_observations_check_but_need_llvm_lowering",
 ]
 note = """
 The library example lowers the gradient of g with `flat` and compares the
@@ -138,5 +142,5 @@ status = "not-claimed"
 reason = """
 The theorems concern the Lean runtime definitions that the checker and the
 generated programs share. No claim states that the compiled native code
-refines them. Tests run the native code.
+refines them.
 """

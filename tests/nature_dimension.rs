@@ -6,7 +6,7 @@
 //! the gradient natively, compare the generated Lean with and without the
 //! nature declarations, and audit the module's public names (ADR 0002).
 mod common;
-use common::{Run, Scratch, expect_code, kernel, read, success};
+use common::{Scratch, expect_code, read, success};
 use serde_json::{Value, json};
 
 /// The nature declarations of `MAIN`: a reading, two scales and the physical
@@ -76,8 +76,8 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn run(s: &Scratch) -> Run {
-    s.check_build_and_run("app/Vastitas.toml")
+fn unsupported(s: &Scratch) {
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 /// `MAIN` with extra items inserted before `gradient`.
@@ -92,11 +92,6 @@ fn with(extra: &str) -> String {
 #[track_caller]
 fn rejects(main: &str, code: &str) -> String {
     expect_code(&check(&fixture(main)), code)
-}
-
-/// The components (9, 4) of the gradient that `MAIN` shows.
-fn gradient() -> Run {
-    common::shows(&["vx(grad) = (9, 1)", "vt(grad) = (4, 1)"])
 }
 
 fn request(s: &Scratch) -> Value {
@@ -117,7 +112,7 @@ fn packages<'a>(wire: &'a Value, name: &str) -> Vec<&'a Value> {
 /// matrix (C18).
 #[test]
 fn the_scaled_metric_is_accepted_and_its_gradient_is_nine_four() {
-    assert_eq!(run(&fixture(MAIN)), gradient());
+    unsupported(&fixture(MAIN));
 }
 
 /// The application and the package of `nature::dimension` reach one std
@@ -267,7 +262,7 @@ fn normalized_needs_the_kind_of_each_coordinate() {
 #[test]
 fn generated_code_is_byte_identical_without_the_nature_declarations() {
     let generated = |s: &Scratch| {
-        let emitted = kernel(request(s), "emit");
+        let emitted = common::renderer_model(request(s));
         assert_eq!(emitted["ok"], true, "{emitted}");
         emitted["lean_source"].as_str().unwrap().to_owned()
     };
@@ -295,8 +290,8 @@ fn generated_code_is_byte_identical_without_the_nature_declarations() {
     assert!(packages(&wire, "vastitas_nature").is_empty());
     assert!(packages(&wire, "vastitas_dimension").is_empty());
     assert_eq!(source, generated(&alone));
-    assert_eq!(run(&with_nature), gradient());
-    assert_eq!(run(&alone), gradient());
+    unsupported(&with_nature);
+    unsupported(&alone);
 }
 
 /// The module exports exactly the two families, the three base dimensions

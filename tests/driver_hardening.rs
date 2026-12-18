@@ -7,22 +7,9 @@ use common::{CURRENT_PROTOCOL, Scratch, kernel_identity, kernel_path};
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
-
-const PINNED: &str = include_str!("../lean-kernel/lean-toolchain");
-const RESOURCE_MAIN: &str = "resource fn main() -> Int {
-    allocate data: F64<RR>[1];
-    borrow output = write(data, layout(0, 1, 1, 1, false));
-    store(output, 0, 0, f64_bits(4631107791820423168));
-    release(output);
-    borrow input = read(data, layout(0, 1, 1, 1, false));
-    expect(input, 0, 0, f64_bits(4631107791820423168));
-    release(input);
-    drop(data);
-    value { 42 }
-}";
 
 fn executable(path: &Path, source: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -45,11 +32,11 @@ fn mock_path(s: &Scratch) -> OsString {
     std::env::join_paths(paths).unwrap()
 }
 
-/// A Lake mock that installs a shell "binary" printing `$NATIVE_TEXT`.
-fn successful_lake(s: &Scratch) {
+/// The linker receives the output after its last -o.
+fn successful_linker(s: &Scratch) {
     executable(
-        &s.0.join("bin/lake"),
-        "#!/bin/sh\nset -eu\nmkdir -p .lake/build/bin\nprintf '#!/bin/sh\\necho %s\\n' \"$NATIVE_TEXT\" > .lake/build/bin/program\nchmod +x .lake/build/bin/program\n",
+        &s.0.join("bin/cc"),
+        "#!/bin/sh\nset -eu\nfor output do :; done\nprintf '#!/bin/sh\\necho %s\\n' \"$NATIVE_TEXT\" > \"$output\"\nchmod +x \"$output\"\n",
     );
 }
 
@@ -82,7 +69,7 @@ fn running_as_root() -> bool {
 #[test]
 fn output_symlink_is_written_through_to_its_target() {
     let s = fixture();
-    successful_lake(&s);
+    successful_linker(&s);
     fs::create_dir_all(s.0.join("dist")).unwrap();
     fs::create_dir_all(s.0.join("bin-links")).unwrap();
     fs::write(s.0.join("dist/app"), "old contents\n").unwrap();
@@ -139,8 +126,8 @@ fn build_directory_is_private_under_a_permissive_umask() {
     let s = fixture();
     let modes = s.0.join("modes");
     executable(
-        &s.0.join("bin/lake"),
-        "#!/bin/sh\npython3 -c 'import os, stat; print(oct(stat.S_IMODE(os.stat(\".\").st_mode)))' > \"$MODES\"\nexit 3\n",
+        &s.0.join("bin/cc"),
+        "#!/bin/sh\npython3 -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.stat(os.path.dirname(sys.argv[1])).st_mode)))' \"$1\" > \"$MODES\"\nexit 3\n",
     );
     let temp = s.0.join("tmp");
     fs::create_dir(&temp).unwrap();
@@ -149,7 +136,7 @@ fn build_directory_is_private_under_a_permissive_umask() {
     let result = Command::new("sh")
         .current_dir(&s.0)
         .args(["-c", "umask 000; exec \"$0\" build main.vast -o program"])
-        .arg(env!("CARGO_BIN_EXE_vastitas"))
+        .arg(common::compiler_path())
         .env_remove("VASTITAS_KERNEL_ROOT")
         .env("VASTITAS_KERNEL", kernel_path())
         .env("PATH", mock_path(&s))
@@ -171,8 +158,8 @@ fn staging_names_are_retried_and_output_directory_is_probed_first() {
     fs::create_dir(&out).unwrap();
     // The mock's parent is the driver: leave names that its counter will reach.
     executable(
-        &s.0.join("bin/lake"),
-        "#!/bin/sh\nset -eu\ni=0\nwhile [ $i -lt 50 ]; do : > \"$OUT/.vastitas-$PPID-$i.tmp\"; i=$((i + 1)); done\nmkdir -p .lake/build/bin\nprintf '#!/bin/sh\\necho staged\\n' > .lake/build/bin/program\nchmod +x .lake/build/bin/program\n",
+        &s.0.join("bin/cc"),
+        "#!/bin/sh\nset -eu\ni=0\nwhile [ $i -lt 50 ]; do : > \"$OUT/.vastitas-$PPID-$i.tmp\"; i=$((i + 1)); done\nfor output do :; done\nprintf '#!/bin/sh\\necho staged\\n' > \"$output\"\nchmod +x \"$output\"\n",
     );
     let result = cli(&s)
         .args(["build", "main.vast", "-o", "out/program"])
@@ -210,18 +197,18 @@ fn staging_names_are_retried_and_output_directory_is_probed_first() {
 fn subprocess_output_is_bounded() {
     let s = fixture();
     executable(
-        &s.0.join("bin/lake"),
-        "#!/bin/sh\nhead -c 40000000 /dev/zero | tr '\\0' x\nhead -c 40000000 /dev/zero | tr '\\0' y >&2\necho last-lake-line >&2\nexit 9\n",
+        &s.0.join("bin/cc"),
+        "#!/bin/sh\nhead -c 40000000 /dev/zero | tr '\\0' x\nhead -c 40000000 /dev/zero | tr '\\0' y >&2\necho last-linker-line >&2\nexit 9\n",
     );
     let result = cli(&s)
         .args(["build", "main.vast", "-o", "program"])
         .output()
         .unwrap();
     let error = stderr(&result);
-    assert!(error.starts_with("E_BUILD: native compilation failed"));
+    assert!(error.starts_with("E_BUILD: LLVM native link failed"));
     assert!(error.len() < 3 * 1024 * 1024, "{} bytes", error.len());
     assert!(error.contains("earlier bytes omitted]"));
-    assert!(error.trim_end().ends_with("last-lake-line"));
+    assert!(error.trim_end().ends_with("last-linker-line"));
 
     let backend = s.0.join("flooding-backend");
     executable(&backend, "#!/bin/sh\ncat >/dev/null\nexec yes\n");
@@ -297,147 +284,22 @@ fn module_files_must_match_module_names_exactly() {
     assert!(result.status.success(), "{}", stderr(&result));
 }
 
-/// A kernel root (only the files a mocked Lake build reads) named `name`.
-fn kernel_root(s: &Scratch, name: &str) -> PathBuf {
-    let root = s.0.join(name);
-    fs::create_dir_all(root.join("native")).unwrap();
-    fs::create_dir_all(root.join("numerical")).unwrap();
-    fs::write(root.join("lean-toolchain"), PINNED).unwrap();
-    common::copy_runtime_inputs(&root, true, true);
-    root
-}
-
-fn capturing_lake(s: &Scratch) -> PathBuf {
-    let capture = s.0.join("capture");
-    fs::create_dir_all(&capture).unwrap();
-    executable(
-        &s.0.join("bin/lake"),
-        "#!/bin/sh\ncp lakefile.* \"$CAPTURE/\"\nexit 1\n",
-    );
-    capture
-}
-
-/// Evaluate a Lean string literal with the pinned toolchain.
-fn lean_literal(s: &Scratch, literal: &str) -> String {
-    let directory = s.0.join("literal");
-    fs::create_dir_all(&directory).unwrap();
-    fs::write(directory.join("lean-toolchain"), PINNED).unwrap();
-    fs::write(
-        directory.join("Literal.lean"),
-        format!("def main : IO Unit := IO.print {literal}\n"),
-    )
-    .unwrap();
-    let result = Command::new("lean")
-        .current_dir(&directory)
-        .args(["--run", "Literal.lean"])
-        .output()
-        .unwrap();
-    assert!(result.status.success(), "{}", stderr(&result));
-    String::from_utf8(result.stdout).unwrap()
-}
-
-// #522: manifests use TOML or Lean string escaping, never JSON escaping.
 #[test]
-fn generated_manifests_escape_paths_for_their_own_syntax() {
+fn explicit_kernel_ignores_unrelated_root_and_environment_toolchain() {
     let s = fixture();
-    let capture = capturing_lake(&s);
-    let name = "root\u{8}bs \"quote\" back\\slash\u{c}feed\ttab";
-    let root = kernel_root(&s, name).canonicalize().unwrap();
-    let root_text = root.to_str().unwrap();
-    let result = cli(&s)
-        .args(["build", "main.vast", "-o", "program"])
-        .env("VASTITAS_KERNEL_ROOT", &root)
-        .env("CAPTURE", &capture)
-        .output()
-        .unwrap();
-    common::expect_code(&result, "E_BUILD");
-    let manifest: toml::Value =
-        toml::from_str(&fs::read_to_string(capture.join("lakefile.toml")).unwrap()).unwrap();
-    assert_eq!(manifest["require"][0]["path"].as_str(), Some(root_text));
-
-    // Numerical builds use lakefile.lean: a mocked backend asks for both
-    // optional runtimes.
-    s.write(
-        "pkg/Vastitas.toml",
-        "[package]\nedition = \"2026\"\nname = 'numeric'\nversion = '0.1.0'\nroot = 'main.vast'\n",
-    );
-    s.write("pkg/main.vast", RESOURCE_MAIN);
-    let backend = s.0.join("numerical-backend");
-    executable(
-        &backend,
-        &format!(
-            "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{{\"version\":{},\"ok\":true,\"kernel\":{},\"lean_source\":\"def main : IO Unit := pure ()\",\"storage_runtime\":true,\"numerical_runtime\":true}}'\n",
-            common::CURRENT_PROTOCOL,
-            kernel_identity()
-        ),
-    );
-    let prefix = s.0.join("openblas \"prefix\"\u{8}");
-    fs::create_dir_all(&prefix).unwrap();
-    let result = cli(&s)
-        .args([
-            "build",
-            "--manifest-path",
-            "pkg/Vastitas.toml",
-            "-o",
-            "numeric",
-        ])
-        .arg("--openblas-prefix")
-        .arg(&prefix)
-        .env("VASTITAS_KERNEL", &backend)
-        .env("VASTITAS_KERNEL_ROOT", &root)
-        .env("CAPTURE", &capture)
-        .output()
-        .unwrap();
-    common::expect_code(&result, "E_BUILD");
-    let lakefile = fs::read_to_string(capture.join("lakefile.lean")).unwrap();
-    assert!(
-        !lakefile.contains("\\b") && !lakefile.contains("\\f"),
-        "{lakefile}"
-    );
-    let literal = |marker: &str| {
-        let start = lakefile.find(marker).unwrap() + marker.len();
-        let line = lakefile[start..].lines().next().unwrap();
-        line.trim_end_matches(" with").to_string()
-    };
-    assert_eq!(
-        lean_literal(&s, &literal("require vastitas_kernel from ")),
-        root_text
-    );
-    assert_eq!(
-        lean_literal(&s, &literal("require vastitas_gemm_native from ")),
-        root.join("numerical").to_str().unwrap()
-    );
-    assert_eq!(
-        lean_literal(&s, &literal("insert `openblas ")),
-        prefix.canonicalize().unwrap().to_str().unwrap()
-    );
-}
-
-// #522: a non-UTF-8 kernel root is named and rejected before the backend runs.
-#[test]
-fn non_utf8_kernel_root_is_rejected_before_the_backend() {
-    use std::os::unix::ffi::OsStrExt;
-    let s = fixture();
-    let root = s.0.join(std::ffi::OsStr::from_bytes(b"root\xfflatin1"));
-    if let Err(error) = fs::create_dir(&root) {
-        // APFS and other UTF-8-only filesystems cannot express the case.
-        eprintln!("skipping: cannot create a non-UTF-8 directory name: {error}");
-        return;
+    for tool in ["lake", "lean"] {
+        executable(&s.0.join("bin").join(tool), "#!/bin/sh\nexit 1\n");
     }
-    fs::write(root.join("lean-toolchain"), PINNED).unwrap();
     let result = cli(&s)
         .args(["build", "main.vast", "-o", "program"])
-        .env("VASTITAS_KERNEL", s.0.join("absent-backend"))
-        .env("VASTITAS_KERNEL_ROOT", &root)
+        .env("VASTITAS_KERNEL_ROOT", s.0.join("absent"))
         .output()
         .unwrap();
-    let error = stderr(&result);
-    assert!(
-        error.starts_with("E_BUILD: kernel root path is not valid UTF-8")
-            && error.contains("latin1"),
-        "{error}"
+    common::success(&result);
+    assert_eq!(
+        Command::new(s.0.join("program")).status().unwrap().code(),
+        Some(42)
     );
-    assert!(!error.contains("E_BACKEND"), "{error}");
 }
 
 // #550: only a kernel built from this compiler's kernel sources is accepted.
@@ -517,16 +379,7 @@ fn non_boolean_runtime_requirements_are_refused() {
     let s = fixture();
     let identity = kernel_identity();
     let backend = s.0.join("kernel");
-    for (field, message) in [
-        (
-            "storage_runtime",
-            "E_PROTOCOL: invalid optional storage runtime requirement",
-        ),
-        (
-            "numerical_runtime",
-            "E_PROTOCOL: invalid optional numerical runtime requirement",
-        ),
-    ] {
+    for field in ["storage_runtime", "numerical_runtime"] {
         for value in [r#""true""#, "1", "null", "[true]"] {
             let response = format!(
                 r#"{{"version":{CURRENT_PROTOCOL},"ok":true,"kernel":{identity},"lean_source":"","{field}":{value}}}"#
@@ -542,7 +395,10 @@ fn non_boolean_runtime_requirements_are_refused() {
                 .unwrap();
             let error = stderr(&result);
             assert!(!result.status.success(), "accepted {response}");
-            assert_eq!(error.trim_end(), message, "{field} = {value}");
+            assert_eq!(
+                error.trim_end(),
+                "E_PROTOCOL: incompatible LLVM checker response"
+            );
             assert!(!s.0.join("program").exists(), "{field} = {value}");
         }
     }
@@ -743,38 +599,12 @@ fn kernel_executable_needs_every_file_of_its_identity() {
     }
 }
 
-// #550: Lake must not run with a Lean other than the pinned toolchain.
-#[test]
-fn lean_toolchain_mismatch_fails_before_lake() {
-    let s = fixture();
-    let ran = s.0.join("lake-ran");
-    executable(&s.0.join("bin/lake"), "#!/bin/sh\n: > \"$RAN\"\nexit 1\n");
-    executable(
-        &s.0.join("bin/lean"),
-        "#!/bin/sh\necho 'Lean (version 4.0.0, x86_64-unknown-linux-gnu, commit 0, Release)'\n",
-    );
-    fs::write(s.0.join("program"), "existing").unwrap();
-    let result = cli(&s)
-        .args(["build", "main.vast", "-o", "program"])
-        .env("RAN", &ran)
-        .output()
-        .unwrap();
-    let error = stderr(&result);
-    assert!(
-        error.starts_with("E_BUILD: Lean toolchain mismatch: `lean --version` reports 4.0.0")
-            && error.contains(PINNED.trim()),
-        "{error}"
-    );
-    assert!(!ran.exists(), "Lake ran with a mismatched toolchain");
-    assert_eq!(fs::read_to_string(s.0.join("program")).unwrap(), "existing");
-}
-
 // #557: building over an existing regular output replaces its bytes and mode
 // and leaves no staging file behind.
 #[test]
 fn existing_output_is_replaced_with_new_bytes_and_mode() {
     let s = fixture();
-    successful_lake(&s);
+    successful_linker(&s);
     let output = s.0.join("program");
     fs::write(&output, "previous output\n").unwrap();
     fs::set_permissions(&output, fs::Permissions::from_mode(0o600)).unwrap();
@@ -802,32 +632,28 @@ fn existing_output_is_replaced_with_new_bytes_and_mode() {
     }
 }
 
-// #557: native-runtime options are refused for a program without checked
-// numerical operations, before Lake runs and without touching the output.
 #[test]
-fn native_options_require_a_numerical_program() {
+fn openblas_requires_a_checked_gemm_and_never_reaches_the_linker() {
     let s = fixture();
-    let lake_ran = s.0.join("lake-ran");
+    let linked = s.0.join("linked");
     executable(
-        &s.0.join("bin/lake"),
-        &format!("#!/bin/sh\n: > '{}'\nexit 1\n", lake_ran.display()),
+        &s.0.join("bin/cc"),
+        &format!("#!/bin/sh\ntouch '{}'\nexit 1\n", linked.display()),
     );
     s.write("program", "previous output");
-    for options in [
-        vec!["--openblas-prefix", "openblas"],
-        vec!["--native-cc", "cc"],
-    ] {
+    let options = ["--openblas-prefix", "openblas"];
+    {
         let result = cli(&s)
             .args(["build", "main.vast", "-o", "program"])
-            .args(&options)
+            .args(options)
             .output()
             .unwrap();
         let error = common::expect_code(&result, "E_USAGE");
         assert!(
-            error.contains("require a program with checked numerical operations"),
+            error.contains("requires a checked GEMM"),
             "{options:?}: {error}"
         );
-        assert!(!lake_ran.exists(), "{options:?} reached Lake");
+        assert!(!linked.exists(), "{options:?} reached linker");
         assert_eq!(fs::read(s.0.join("program")).unwrap(), b"previous output");
     }
 }

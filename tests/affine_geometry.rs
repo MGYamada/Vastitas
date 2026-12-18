@@ -57,7 +57,7 @@ fn declaration_pointer(raw: &Value, name: &str) -> String {
 }
 
 fn rejected_with(changed: Value, code: &str) {
-    common::assert_wire_rejected(&kernel(changed, "emit"), code);
+    common::assert_wire_rejected(&kernel(changed, "check-entry"), code);
 }
 
 /// The result type `R<P, X, P>` of `relative_int_point(R, X, P)` is fixed by
@@ -125,27 +125,17 @@ fn an_affine_error_about_a_named_object_is_reported_at_its_path() {
 }
 
 #[test]
-fn affine_example_checks_builds_and_executes() {
+fn affine_example_checks_but_needs_llvm_lowering() {
     let s = fixture(MAIN);
     success(&check(&s));
-    let output = s.0.join("program");
-    success(
-        &cli()
-            .current_dir(&s.0)
-            .args(["build", "--manifest-path", "Vastitas.toml", "-o"])
-            .arg(&output)
-            .output()
-            .unwrap(),
-    );
-    let result = std::process::Command::new(output).output().unwrap();
-    assert_eq!(common::ran(&result), common::shows(&["failures = 0"]));
+    s.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]
 fn affine_forms_are_accepted_in_the_current_envelope() {
     let raw = request(&fixture(MAIN));
     assert_eq!(raw["version"], common::CURRENT_PROTOCOL);
-    let accepted = kernel(&raw, "emit");
+    let accepted = kernel(&raw, "check-entry");
     assert_eq!(accepted["ok"], true, "{accepted}");
 }
 
@@ -195,7 +185,7 @@ fn physical_affine_relations_and_substitutions_match_before_normalization() {
         changed["root_source"]["text"] = source.clone().into();
         for args in [
             &["check"][..],
-            &["emit"],
+            &["check-entry"],
             &["function-revision"],
             &[
                 "llvm-check",
@@ -505,11 +495,11 @@ fn coordinates_named_frac_are_not_fraction_literals() {
     *raw.pointer_mut(&format!("{a}/relations/0/base/name"))
         .unwrap() = json!("frac");
     assert_eq!(parsed.pointer(&a), raw.pointer(&a));
-    common::assert_wire_rejected(&kernel(&raw, "emit"), "E_AFFINE_SOURCE");
+    common::assert_wire_rejected(&kernel(&raw, "check-entry"), "E_AFFINE_SOURCE");
     raw["root_source"]["text"] = minimal("frac").into();
-    let expected = kernel(&raw, "emit");
+    let expected = kernel(&raw, "check-entry");
     assert_eq!(expected["ok"], true, "{expected}");
-    assert_eq!(kernel(&parsed, "emit"), expected);
+    assert_eq!(kernel(&parsed, "check-entry"), expected);
 
     // In pullback images: beside fraction literals, qualified by a factor
     // (`Q::frac`) and as a factor name (`frac::t`).
@@ -738,32 +728,13 @@ fn rejected_relative_primitives_name_the_disagreeing_objects() {
 }
 
 #[test]
-fn mutated_observations_change_the_native_result() {
+fn mutated_observations_check_but_need_llvm_lowering() {
     let s = fixture(
         &MAIN
             .replace("verdict(!same(p(), q()), 1)", "verdict(same(p(), q()), 1)")
             .replace("== 9, 7)", "== 3, 7)"),
     );
-    let output = s.0.join("program");
-    success(
-        &cli()
-            .current_dir(&s.0)
-            .args(["build", "--manifest-path", "Vastitas.toml", "-o"])
-            .arg(&output)
-            .output()
-            .unwrap(),
-    );
-    let result = std::process::Command::new(output).output().unwrap();
-    // Checks 1 and 7 fail: the program shows the sum of their codes and
-    // returns 1.
-    assert_eq!(
-        common::ran(&result),
-        common::Run {
-            status: 1,
-            stdout: String::new(),
-            stderr: "failures = 8\n".into(),
-        }
-    );
+    s.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]
@@ -794,17 +765,7 @@ fn main() -> Int {{
 "
     ));
     success(&check(&s));
-    let output = s.0.join("program");
-    success(
-        &cli()
-            .current_dir(&s.0)
-            .args(["build", "--manifest-path", "Vastitas.toml", "-o"])
-            .arg(&output)
-            .output()
-            .unwrap(),
-    );
-    let result = std::process::Command::new(output).output().unwrap();
-    assert_eq!(common::ran(&result), common::exits(42));
+    s.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]

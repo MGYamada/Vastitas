@@ -7,6 +7,10 @@ id = "frame"
 title = "std::geometry::frame"
 subject = "std::geometry::frame"
 description = """
+In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
+cannot yet build them. The observations describe the reference behavior.
+The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
+
 The properties of the ordered frames of smooth affine objects, from ADR 0001
 §11. A frame b of a smooth affine object X of dimension n has n columns in the
 coordinate frame of X, which form the matrix P(p) at each point p. The module
@@ -82,7 +86,7 @@ The primitive `enc_b = frame_encode(Tangent, Coords, frame = b)` carries the
 columns (1, 0) and (1, 2) of b and the inverse that the kernel computes for
 them.
 """
-example_test = "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package"
+example_test = "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering"
 
 [property."frame.embedded".claim.binding]
 status = "proved-oracle"
@@ -98,7 +102,7 @@ assumes = ["rust-frontend"]
 [property."frame.embedded".claim.test]
 status = "tested"
 evidence = [
-  "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering",
   "VastitasKernel.FrameRegression",
 ]
 note = """
@@ -120,7 +124,7 @@ At p = (1, 2) the vector (3, 2) has the array (2, 1) in b = columns((1, 0),
 (1, 2)), and the array decodes to (3, 2). The covector (2, 1) has the array
 (2, 4) in b, which decodes to (2, 1).
 """
-example_test = "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package"
+example_test = "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering"
 
 [property."frame.adequacy".claim.oracle]
 status = "proved-oracle"
@@ -146,8 +150,8 @@ environment makes the embedded frame invertible.
 [property."frame.adequacy".claim.test]
 status = "tested"
 evidence = [
-  "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package",
-  "tests/stdlib_frames.rs::mutated_frame_observations_change_the_native_result",
+  "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering",
+  "tests/stdlib_frames.rs::mutated_frame_observations_check_but_need_llvm_lowering",
   "VastitasKernel.FrameRuntimeRegression",
   "VastitasKernel.FrameRegression",
 ]
@@ -156,8 +160,7 @@ evidence = [
 status = "not-claimed"
 reason = """
 The frame runtime is Lean code that the checker and the generated programs
-share. No claim states that the compiled native code refines it. Tests run
-the native code.
+share. No claim states that the compiled native code refines it.
 """
 
 [property."frame.transitions"]
@@ -174,7 +177,7 @@ Let r = columns((1, 0), (x, 1)), with the inverse columns((1, 0), (-x, 1)). At
 p = (1, 2) the transition from r to b takes the array (1, 2) in r to the
 array (2, 1) in b, and the transition back gives (1, 2) again.
 """
-example_test = "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package"
+example_test = "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering"
 
 [property."frame.transitions".claim.oracle]
 status = "proved-oracle"
@@ -199,7 +202,7 @@ and that no transition between frames of two objects is accepted.
 [property."frame.transitions".claim.test]
 status = "tested"
 evidence = [
-  "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering",
   "tests/frame_primitives.rs::frame_program_checks_builds_and_exits_with_42",
   "VastitasKernel.FrameRuntimeRegression",
   "VastitasKernel.FrameRegression",
@@ -219,7 +222,7 @@ For f(x, y) = x² + y at (1, 2) and the frame l = columns((2)) of the line,
 the map array in (b, l) is (1, 2). After the transition from r to b it is the
 map array (1, 3/2) in (r, l).
 """
-example_test = "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package"
+example_test = "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering"
 
 [property."frame.change-of-frame".claim.oracle]
 status = "proved-oracle"
@@ -264,8 +267,8 @@ real map of F at p. The second array is the first between the transitions
 [property."frame.change-of-frame".claim.test]
 status = "tested"
 evidence = [
-  "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package",
-  "tests/stdlib_frames.rs::mutated_frame_observations_change_the_native_result",
+  "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering",
+  "tests/stdlib_frames.rs::mutated_frame_observations_check_but_need_llvm_lowering",
   "tests/frame_primitives.rs::frame_program_checks_builds_and_exits_with_42",
   "VastitasKernel.FrameRegression",
 ]
@@ -282,7 +285,7 @@ example = """
 The covector (2, 1) and the vector (3, 2) at (1, 2) pair to 8. Their arrays
 (2, 4) and (2, 1) in b pair to 8 as well.
 """
-example_test = "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package"
+example_test = "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering"
 
 [property."frame.pairing".claim.oracle]
 status = "proved-oracle"
@@ -318,6 +321,6 @@ as a basis of ℝⁿ, and it equals α ⬝ᵥ v.
 [property."frame.pairing".claim.test]
 status = "tested"
 evidence = [
-  "tests/stdlib_frames.rs::frames_from_the_library_check_build_and_run_from_a_path_package",
+  "tests/stdlib_frames.rs::library_frames_check_but_need_llvm_lowering",
   "tests/frame_primitives.rs::frame_program_checks_builds_and_exits_with_42",
 ]

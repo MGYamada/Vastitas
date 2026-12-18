@@ -229,21 +229,12 @@ fn literal_runtime_guards_reject_contradictions_and_erase_true_checks() {
     let s = fixture(LITERAL_SHAPES);
     success(&command(&s, "check").output().unwrap());
     let raw = request(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     let emitted = response["lean_source"].as_str().unwrap();
     assert!(!emitted.contains("runtimeLayoutValid"), "{emitted}");
     assert!(!emitted.contains("E_RUNTIME_GUARD:"), "{emitted}");
-    let output = s.0.join("literal-shapes");
-    success(
-        &command(&s, "build")
-            .arg("-o")
-            .arg(&output)
-            .output()
-            .unwrap(),
-    );
-    let result = Command::new(output).output().unwrap();
-    assert_eq!(common::ran(&result), common::exits(0));
+    s.unsupported_manifest("Vastitas.toml");
 
     for invalid in [
         LITERAL_SHAPES.replace("RealSmooth, 2)", "RealSmooth, 3)"),
@@ -277,7 +268,7 @@ fn literal_runtime_guards_reject_contradictions_and_erase_true_checks() {
     let space = &mut functions_mut(&mut changed)[0]["body"][0]["operation"];
     assert_eq!(space["op"], "space");
     space["dimension"] = json!({"kind":"literal","value":3});
-    let response = kernel(changed, "emit");
+    let response = kernel(changed, "check-entry");
     common::assert_wire_rejected(&response, "E_RUNTIME_GUARD");
 }
 
@@ -505,7 +496,7 @@ fn emitted_calls_use_runtime_extents_and_reuse_each_callers_destination() {
         let scratch = fixture(&repeated_runtime_extents(complex));
         success(&command(&scratch, "check").output().unwrap());
         let raw = request(&scratch);
-        let response = kernel(&raw, "emit");
+        let response = common::renderer_model(&raw);
         assert_eq!(response["ok"], true, "{response}");
         let emitted = response["lean_source"].as_str().unwrap();
         let products: Vec<_> = emitted
@@ -548,7 +539,7 @@ fn kernel_rejects_forged_runtime_metadata() {
 
 #[test]
 #[ignore = "requires pinned sequential LP64 OpenBLAS"]
-fn runtime_native_executes_caller_shapes_padding_empty_axes_and_preflight_failure() {
+fn runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents() {
     // As examples.rs builds the runtime shapes package: with `cc` named.
     let options = common::numerical_build_options(Some("cc"));
     let mut positive = [false, true]
@@ -583,23 +574,13 @@ fn runtime_native_executes_caller_shapes_padding_empty_axes_and_preflight_failur
         let scratch = fixture(&source);
         success(&command(&scratch, "check").output().unwrap());
         let program = scratch.0.join("program");
-        success(
-            &command(&scratch, "build")
-                .args(&options)
-                .arg("-o")
-                .arg(&program)
-                .output()
-                .unwrap(),
-        );
-        let output = Command::new(&program).output().unwrap();
-        assert_eq!(common::ran(&output), common::exits(42));
+        common::unsupported_build(command(&scratch, "build").args(&options), &program);
     }
-    // Each invalid caller shape must stop in physical preflight, before any
-    // write. A missing preflight would let GEMM write with the wrong shape and
-    // fail later in runtime_expect with E_NATIVE_EXPECT, so that code is refused.
+    // These invalid caller shapes remain valid source. Preserve the expected
+    // preflight failures for the port. LLVM must refuse them before linking.
     let valid = source(false, 2, 3, 2, 0);
     let padded = source(false, 2, 3, 2, 1);
-    for (source, code) in [
+    for (source, _future_preflight_error) in [
         (
             common::checked_replace(&valid, "value { m + 0 }", "value { 1 }"),
             "E_RUNTIME_GUARD",
@@ -631,21 +612,8 @@ fn runtime_native_executes_caller_shapes_padding_empty_axes_and_preflight_failur
     ] {
         let scratch = fixture(&source);
         let program = scratch.0.join("invalid-runtime");
-        success(
-            &command(&scratch, "build")
-                .args(&options)
-                .arg("-o")
-                .arg(&program)
-                .output()
-                .unwrap(),
-        );
-        let output = Command::new(program).output().unwrap();
-        assert!(output.stdout.is_empty(), "{output:?}");
-        let error = common::expect_code(&output, code);
-        assert!(
-            !common::diagnostic_codes(&error).contains(&"E_NATIVE_EXPECT".to_string()),
-            "a write happened before the shape failure: {error}"
-        );
+        success(&command(&scratch, "check").output().unwrap());
+        common::unsupported_build(command(&scratch, "build").args(&options), &program);
     }
 }
 
@@ -671,21 +639,12 @@ resource fn main() -> Int {
 }
 "#,
     );
-    let response = kernel(request(&scratch), "emit");
+    let response = common::renderer_model(request(&scratch));
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["numerical_runtime"], false);
     let source = response["lean_source"].as_str().unwrap();
     assert!(!source.contains("VastitasGemmNative"));
-    let program = scratch.0.join("storage-only");
-    success(
-        &command(&scratch, "build")
-            .arg("-o")
-            .arg(&program)
-            .output()
-            .unwrap(),
-    );
-    let output = Command::new(program).output().unwrap();
-    assert_eq!(common::ran(&output), common::exits(42));
+    scratch.unsupported_manifest("Vastitas.toml");
 }
 
 #[test]

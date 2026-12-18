@@ -1,8 +1,7 @@
 # Installation
 
 The compiler has two parts. The
-[*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`, a
-Rust program that reads your source files. The
+[*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`. Lean reads the command line and Rust reads the source files. The
 [*kernel*](../appendix/glossary.md#kernel) is `vastitas-kernel`, a Lean program
 that checks every program and generates its code. It decides whether a
 program keeps the rules of the language, so this book also calls it the
@@ -16,6 +15,7 @@ for every check and every build, and it accepts no program without it.
 | Rust, with Cargo | 1.99.1 | [`rust-toolchain.toml`](https://github.com/MGYamada/Vastitas/blob/main/rust-toolchain.toml) |
 | Lean, with Lake | 4.35.0 | [`lean-kernel/lean-toolchain`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/lean-toolchain) |
 | A C toolchain for your machine | — | On macOS, the Xcode Command Line Tools |
+| LLVM SDK with static libraries | 23.1.4 | The host build uses `llvm-sys` 231.0.1 |
 | Python 3 | — | Runs the script that prepares [the standard library](stdlib.md) |
 
 Vastitas runs on macOS and Linux. Building some numerical programs also
@@ -25,16 +25,36 @@ needs the OpenBLAS library. You can leave it until
 ## Build from a checkout
 
 Clone the [repository](https://github.com/MGYamada/Vastitas) and run these
-commands from its root. Build the kernel first:
+commands from its root. The same commands work in an unpacked source archive.
+Set the SDK directory to the one containing `bin/llvm-config`. The compiler
+uses LLVM for every native build from v0.1.1.
 
 ```sh
-lake -d lean-kernel build vastitas-kernel
-cargo build --locked
+export LLVM_SYS_231_PREFIX=/path/to/LLVM-23.1.4
+"$LLVM_SYS_231_PREFIX/bin/llvm-config" --version
 ```
 
-The first command builds the kernel inside the directory `lean-kernel`. The
-second builds the frontend as `target/debug/vastitas`. Ask it for its
-version:
+On macOS arm64, select the SDK linker for the Rust host.
+
+```sh
+mkdir -p target
+cat > target/llvm-linker <<'EOF'
+#!/bin/sh
+exec /usr/bin/clang "-fuse-ld=$LLVM_SYS_231_PREFIX/bin/ld64.lld" "$@"
+EOF
+chmod +x target/llvm-linker
+export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$PWD/target/llvm-linker"
+```
+
+Build the command and the matching kernel together.
+
+```sh
+lake build
+```
+
+Lake builds the kernel inside `lean-kernel` and the native command
+`target/debug/vastitas`. It calls Cargo internally with the locked dependencies.
+Run the command directly to see its version.
 
 ```sh
 target/debug/vastitas --version
@@ -43,12 +63,31 @@ target/debug/vastitas --version
 It prints a line that begins with `vastitas` and the version of the
 compiler. The commands
 of this book call the compiler by this path, from the root of the
-repository. You can also run it through Cargo, as in
-`cargo run --locked -- check FILE.vast`.
+repository.
 
 Build both parts again after you update the checkout. Each kernel reports
 which sources it was built from, and `vastitas` refuses a kernel that was
 built from other sources than its own.
+
+## Upgrading from v0.1.0
+
+The last crates.io release is v0.1.0. From v0.1.1, run Lake in the source
+directory. Clear any settings that select the v0.1.0 kernel. Use the path
+of the executable you built so that an earlier installation on `PATH` cannot
+take precedence.
+
+```sh
+unset VASTITAS_KERNEL_ROOT VASTITAS_KERNEL
+lake build
+target/debug/vastitas --version
+target/debug/vastitas check examples/book/geometry/pointed.vast
+```
+
+For v0.1.1 the version line reads `vastitas 0.1.1 (wire protocol 10)`.
+Keep the checkout and the matching kernel together. To invoke the command
+as `vastitas` from elsewhere, run `export PATH="$PWD/target/debug:$PATH"`
+in the same source directory. Repeat these settings in any shell that still
+selects the previous release.
 
 ## Install the release crate
 
@@ -91,18 +130,16 @@ Two environment variables say which kernel `vastitas` starts:
   a checkout, that is the directory where you built the kernel, so you set
   nothing.
 - `VASTITAS_KERNEL` names a kernel executable directly. It is for work on
-  the compiler. With it, `check` needs no kernel directory, and `build`
-  still needs one.
+  the compiler. Both commands check the identity of the selected executable.
 
 When `vastitas` finds no built kernel, it accepts no program. It prints a
 message that begins with the word `E_BACKEND` and that names the `lake`
 command that builds a kernel. [The next section](hello-vastitas.md#when-the-compiler-says-no)
 shows how the compiler reports that it refuses a program.
 
-Keep the kernel directory as it is, and keep it writable. `build` compares
-its files with the files that the compiler was built from, and it rejects a
-directory that differs. The first build of a program that uses storage or
-numerical operations compiles a runtime library inside that directory.
+For a source checkout, keep the compiler and kernel together. Native builds
+use a private directory for each invocation and the runtime inputs selected
+by the checked LLVM module.
 
 ## Use a native qualification archive
 

@@ -243,6 +243,16 @@ class FixtureTests(unittest.TestCase):
                   '"tests/demo.rs::helper", "scripts')
         self.assertRejected("tests/demo.rs has no #[test] function `helper`")
 
+    def test_cli_module_needs_source_and_an_unconditional_lake_build(self):
+        self.edit("docs/spec/demo.toml", '"VastitasKernel.DemoRegression"', '"cli.Tests"')
+        self.put("cli/Tests.lean", "#guard true\n")
+        self.assertRejected("no CI step runs `lake build cli.Tests`")
+        self.edit(".github/workflows/ci.yml", "      - run: cargo test",
+                  "      - run: lake build cli.Tests\n      - run: cargo test")
+        self.assertEqual(self.errors(), [])
+        (self.root / "cli/Tests.lean").unlink()
+        self.assertRejected("CLI test module `cli.Tests` has no regular source file")
+
     def test_missing_test_file(self):
         self.edit("docs/spec/demo.toml", '"tests/demo.rs::identity_runs", "scripts',
                   '"tests/missing.rs::identity_runs", "scripts')

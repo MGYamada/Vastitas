@@ -2,7 +2,7 @@
 """Validate the indexed examples/ corpus; optionally check/build/run its cases.
 
 No compiler is needed for the default structural validation. Pass --run after
-building the Rust CLI and Lean kernel; native output witnesses are also tested.
+running lake build. Deferred LLVM translations require a specific rejection.
 """
 
 import argparse
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
 IDENTIFIER = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\Z")
 DIAGNOSTIC = re.compile(r"E_[A-Z0-9_]+\Z")
-FIELDS = {"id", "kind", "path", "expect", "stdout", "stderr", "diagnostic", "libraries", "covered_by"}
+FIELDS = {"id", "kind", "path", "expect", "stdout", "stderr", "diagnostic", "libraries", "covered_by", "build_diagnostic"}
 
 
 def relative_path(value, origin):
@@ -97,6 +97,9 @@ def load_cases(examples=EXAMPLES, repository=ROOT):
                 raise ValueError(f"{name}: dependency fixtures require a covering case ID")
         elif "covered_by" in case:
             raise ValueError(f"{name}: only dependency fixtures may declare covered_by")
+        if "build_diagnostic" in case and (expect != "accept" or case["build_diagnostic"] != "E_UNSUPPORTED"
+                                           or not ({"stdout", "stderr"} & case.keys())):
+            raise ValueError(f"{name}: invalid deferred LLVM witness")
         for stream in ("stdout", "stderr"):
             if stream in case and (expect != "accept" or not isinstance(case[stream], str)):
                 raise ValueError(f"{name}: {stream} must be exact text for an accepted native witness")
@@ -209,6 +212,12 @@ def execute(case, cli):
         binary = Path(temporary) / "program"
         built = subprocess.run([str(cli), "build", *args, "-o", str(binary)],
                                cwd=ROOT, capture_output=True, timeout=300)
+        if "build_diagnostic" in case:
+            diagnostic = built.stderr.decode("utf-8", errors="replace")
+            if (built.returncode != 1 or first_diagnostic(diagnostic) != case["build_diagnostic"]
+                    or built.stdout or binary.exists() or binary.is_symlink()):
+                raise ValueError(f"{name}: expected LLVM refusal without output, got {built.returncode}: {diagnostic[-2000:]}")
+            return
         if built.returncode:
             raise ValueError(f"{name}: build failed: {built.stderr.decode('utf-8', 'replace')[-2000:]}")
         run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, timeout=120)

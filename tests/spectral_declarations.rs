@@ -424,7 +424,7 @@ fn raw_wire_rejects_certificates_and_forged_spectral_fields() {
         ("numeric basis", with("V", "/basis", json!([1, 2]))),
     ];
     for (what, forged) in forgeries {
-        let response = kernel(forged, "emit");
+        let response = kernel(forged, "check-entry");
         assert_eq!(response["ok"], false, "{what}: {response}");
         assert_eq!(
             response["diagnostics"][0]["code"], "E_PROTOCOL",

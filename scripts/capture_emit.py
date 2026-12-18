@@ -11,11 +11,11 @@ records:
   stub backend (the pattern of `captured_wire` in `tests/common/wire.rs`);
 - `cli.txt`: the exit code and output of `vastitas check` with the kernel under
   test;
-- `check.json` and `emit.json`: the kernel's responses to that request in
-  `check` and `emit` mode, without the build identity (`kernel`), which changes
-  with every kernel edit, and `check.txt`/`emit.txt` with the kernel's exit code
+- `check.json` and `llvm-build.json`: the kernel's responses to that request in
+  `check` and `llvm-build` mode, without the build identity (`kernel`), which changes
+  with every kernel edit, and `check.txt`/`llvm-build.txt` with the kernel's exit code
   and standard error;
-- `emit.lean`: the `lean_source` of the `emit` response, when there is one.
+- `program.ll`: the complete LLVM assembly of the `llvm-build` response, when there is one.
 
 With `--kernel-fixtures`, it also records the generated modules of
 `scripts/check_indexed_codegen.lean`.
@@ -52,10 +52,9 @@ and after, each time with the binaries built from that tree:
     python3 scripts/capture_emit.py --out /tmp/baseline --kernel-fixtures   # on the base commit
     python3 scripts/capture_emit.py --out /tmp/after --kernel-fixtures --compare /tmp/baseline
 
-Limits. `build` sends the kernel the same request as `check`, so `emit` on the
-captured request is the kernel step of `build`; the emitted Lean is not
-compiled or run here (the documented examples in `tests/examples.rs` do that).
-Library packages without an entry point reject `emit` with `E_MAIN`, so their
+The capture supplies one fixed target header to keep LLVM bytes comparable
+across hosts. It never compiles or links the captured assembly.
+Library packages without an entry point reject `llvm-build` with `E_MAIN`, so their
 primitives are lowered only through the packages that use them.
 """
 import argparse
@@ -171,8 +170,11 @@ def capture_case(name, arguments, rejected_example, out, cli, kernel, stub, work
     (directory / "wire.raw.json").write_text(decoded(wire))
     (directory / "wire.json").write_text(normalize(json.dumps(json.loads(wire), indent=1, ensure_ascii=False)) + "\n")
     summary = []
-    for mode in ("check", "emit"):
-        result = run([kernel, mode], stdin=wire)
+    for mode in ("check", "llvm-build"):
+        args = [kernel, mode]
+        if mode == "llvm-build":
+            args += ["aarch64-apple-darwin", "e-m:o-i64:64-n32:64-S128"]
+        result = run(args, stdin=wire)
         try:
             response = json.loads(result.stdout)
         except ValueError:
@@ -182,11 +184,11 @@ def capture_case(name, arguments, rejected_example, out, cli, kernel, stub, work
             response.pop("kernel", None)
         (directory / f"{mode}.json").write_text(normalize(json.dumps(response, indent=1, ensure_ascii=False)) + "\n")
         summary.append(f"{mode}={'ok' if isinstance(response, dict) and response.get('ok') else 'rejected'}")
-        if mode == "emit":
-            source = response.get("lean_source") if isinstance(response, dict) else None
+        if mode == "llvm-build":
+            source = response.get("llvm", {}).get("ir") if isinstance(response, dict) else None
             if isinstance(source, str):
-                (directory / "emit.lean").write_text(normalize(source))
-                summary.append(f"{len(source)} bytes of Lean")
+                (directory / "program.ll").write_bytes(source.encode("ascii"))
+                summary.append(f"{len(source)} bytes of LLVM")
     return ", ".join(summary)
 
 

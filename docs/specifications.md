@@ -41,7 +41,7 @@ every invertible Gram matrix. Each of these facts is a claim of its own.
 | --- | --- | --- |
 | <a id="proved-oracle"></a>Proved (oracle) | A mathlib-free theorem in `lean/` states it | Fully qualified names of theorems under `VastitasOracle`, each with its pinned statement and only approved axioms |
 | <a id="proved-bridge"></a>Proved (bridge) | A mathlib theorem in `lean-bridge/`, the mathematical bridge, states it | The same, for theorems under `VastitasBridge` |
-| <a id="tested"></a>Tested | A test that a CI step runs exercises it | A Rust test `tests/<file>.rs::<function>`, a Python test `<directory>/test_<name>.py::<Class>::<method>`, or a module that `scripts/check_kernel_regressions.sh` builds |
+| <a id="tested"></a>Tested | A test that a CI step runs exercises it | A Rust test `tests/<file>.rs::<function>`, a Python test `<directory>/test_<name>.py::<Class>::<method>`, a CLI test module built by a direct `lake build cli.Tests` step, or a module that `scripts/check_kernel_regressions.sh` builds |
 | <a id="assumed"></a>Assumed | A trusted component supplies it | An entry of the assumption registry |
 | <a id="not-claimed"></a>Not claimed | It is outside the finite profile that the specification covers | A reason |
 | <a id="planned"></a>Planned | A GitHub issue proposes it, and nothing establishes it | The number of the issue |
@@ -148,7 +148,7 @@ subject = "std::differential::pullback"
 statement = "Pullback along the identity map is the identity on covectors."
 specified_in = "[ADR 0001 §10, Laws](adr/0001-mathematics-first-stdlib.md#laws)"
 example = "The identity of the plane pulls the covector (5, 7) at (1, 2) back to itself."
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."differential.pullback.identity".claim.oracle]
 status = "proved-oracle"

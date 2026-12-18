@@ -81,7 +81,7 @@ fn assembly_binds_the_resolved_family_even_without_installing_a_method() {
     // The borrow and its return are valid alone, as are the two seals. The
     // independent checker still rejects the forged cross-family grouping.
     assembly["events"][0]["grant"] = json!(["right", "g"]);
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         common::assert_wire_rejected(&kernel(&wire, mode), "E_ASSEMBLY");
     }
     expect_code(
@@ -148,10 +148,7 @@ fn a_higher_order_singleton_seals_by_its_defining_owner() {
     );
     let source = "use lib::twice as run; assemble run {} fn inc(x: Int) -> Int { x + 1 } fn main() -> Int { run(inc, 40) }";
     s.write_package("app", source, "lib={path='../lib'}");
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(42)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     s.write(
         "app/main.vast",
         &format!("{source} assemble lib::twice {{}}"),
@@ -177,18 +174,12 @@ fn a_grant_through_many_aliases_selects_the_current_assembly() {
     let caller = "use lib::link0 as selected; fn callback() -> Fn<Int, Int> { selected } fn main() -> Int { callback()(41) }";
     let manifest = "lib={path='../lib'}\next={path='../ext'}";
     s.write_package("app", &format!("{caller} assemble selected {{}}"), manifest);
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(41)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     s.write(
         "app/main.vast",
         &format!("{caller} assemble selected {{ borrow lib::write {{ apply ext::shifted; }} }}"),
     );
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(42)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
 }
 
 #[test]
@@ -209,7 +200,7 @@ fn independently_replays_source_operands_labels_and_closing_braces() {
     assert_eq!(items[1]["kind"], "borrow");
     assert!(items[1]["label"].is_null());
     assert_eq!(items[2]["kind"], "close");
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_eq!(kernel(&raw, mode)["ok"], true);
         for (at, replacement) in [
             // Each of the changed traces has legal authority on its own.
@@ -236,7 +227,7 @@ fn independently_replays_source_operands_labels_and_closing_braces() {
     changed.pointer_mut(&path).unwrap()["source"][1]["label"] = json!("named");
     changed.pointer_mut(&path).unwrap()["events"][0]["loan"] = json!("named");
     changed.pointer_mut(&path).unwrap()["events"][1]["loan"] = json!("named");
-    for mode in ["check", "emit", "function-revision"] {
+    for mode in ["check", "check-entry", "function-revision"] {
         common::assert_wire_rejected(&kernel(&changed, mode), "E_ASSEMBLY");
     }
     // The same label edit made in the physical file supplies matching spans
@@ -279,7 +270,7 @@ fn an_implicit_loan_skips_an_explicit_label_in_a_later_family() {
     for event in &mut events[..2] {
         event["loan"] = json!("fresh");
     }
-    common::assert_wire_rejected(&kernel(&wire, "emit"), "E_ASSEMBLY");
+    common::assert_wire_rejected(&kernel(&wire, "check-entry"), "E_ASSEMBLY");
 }
 
 #[test]
@@ -306,7 +297,7 @@ fn entry_bytes_bind_every_assembly_even_if_the_entire_trace_is_removed() {
         header["start"].as_u64().unwrap() as usize - base,
         source.find("assemble via { //").unwrap()
     );
-    for mode in ["check", "emit"] {
+    for mode in ["check", "check-entry"] {
         assert_eq!(kernel(&raw, mode)["ok"], true);
         let mut missing = raw.clone();
         missing

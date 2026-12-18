@@ -1,10 +1,10 @@
 use std::{env, fs, path::Path, path::PathBuf};
 
-// Shared with the driver, which digests the same files in the selected root.
+// Mirror the kernel executable digest at host build time.
 #[allow(dead_code)]
 #[path = "src/runtime_inputs.rs"]
 mod runtime_inputs;
-use runtime_inputs::{Package, executable_digest, executable_inputs, required_inputs};
+use runtime_inputs::{executable_digest, executable_inputs};
 
 fn main() {
     #[cfg(feature = "llvm-native")]
@@ -63,6 +63,7 @@ fn main() {
         source.push_str(&format!("pub const {name}: usize = {value};\n"));
     }
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
+    build_cli(&output);
     fs::write(output.join("compiler_limits.rs"), source).expect("write compiler limits");
     fs::write(output.join("kernel_identity.rs"), kernel_identity()).expect("write kernel identity");
 }
@@ -149,18 +150,10 @@ fn kernel_identity() -> String {
         println!("cargo:rerun-if-changed={}", root.join(relative).display());
     }
     let sources = executable_digest(&files);
-    let mut identity = format!(
-        "pub const SOURCES: &str = \"{sources}\";\npub const LEAN: &str = {lean:?};\npub const TOOLCHAIN: &str = {toolchain:?};\npub const PROTOCOL: u32 = {};\n",
+    format!(
+        "pub const SOURCES: &str = \"{sources}\";\npub const LEAN: &str = {lean:?};\n#[cfg(feature = \"llvm-native\")]\npub const TOOLCHAIN: &str = {toolchain:?};\npub const PROTOCOL: u32 = {};\n",
         kernel_protocol(root)
-    );
-    for (name, package) in [
-        ("KERNEL_RUNTIME", &runtime_inputs::KERNEL),
-        ("STORAGE_RUNTIME", &runtime_inputs::STORAGE),
-        ("NUMERICAL_RUNTIME", &runtime_inputs::NUMERICAL),
-    ] {
-        identity.push_str(&runtime_table(root, name, package));
-    }
-    identity
+    )
 }
 
 /// The wire schema epoch of the kernel: the value of the one definition
@@ -190,35 +183,78 @@ fn kernel_protocol(root: &Path) -> u32 {
     }
 }
 
-/// The runtime inputs of one package in the sources this driver is built with,
-/// as a table of relative paths and digests. A native build compares it with
-/// the same files of the selected kernel root before Lake compiles them.
-///
-/// Every entry is a file that exists, and Cargo watches each one. Cargo cannot
-/// watch for a file that does not exist yet: it reruns this script on every
-/// build for a missing path, and it scans a watched directory with its build
-/// products. The table therefore records no absence. The sources must hold
-/// exactly what the lists of `src/runtime_inputs.rs` name, or the build fails
-/// here, and the driver applies the rule on forbidden names to the selected
-/// root itself.
-fn runtime_table(root: &Path, name: &str, package: &Package) -> String {
-    let directory = package.directory_in(root);
-    let entries = required_inputs(&directory, package).unwrap_or_else(|error| {
-        panic!(
-            "the {} inputs in {} do not match the lists of src/runtime_inputs.rs: {error}. \
-             Restore the package, or change its lists together with its Lake configuration.",
-            package.name,
-            directory.display()
-        )
-    });
-    let mut table = format!("pub const {name}: &[(&str, &str)] = &[\n");
-    for (relative, digest) in &entries {
-        println!(
-            "cargo:rerun-if-changed={}",
-            directory.join(relative).display()
-        );
-        table.push_str(&format!("    ({relative:?}, {digest:?}),\n"));
+/// Link only the CLI binary with Lean. An archive lets the Rust test harness
+/// supply its own main without pulling in the executable entry point.
+fn build_cli(out: &Path) {
+    use std::process::Command;
+    for file in ["cli/Main.lean", "cli/argv.c", "lean-toolchain"] {
+        println!("cargo:rerun-if-changed={file}");
     }
-    table.push_str("];\n");
-    table
+    let run = |command: &mut Command| {
+        let status = command.status().expect("start CLI build tool");
+        assert!(status.success(), "{command:?} failed: {status}");
+    };
+    let prefix = Command::new("lean")
+        .arg("--print-prefix")
+        .output()
+        .expect("find Lean");
+    assert!(prefix.status.success());
+    let lib = Path::new(std::str::from_utf8(&prefix.stdout).unwrap().trim()).join("lib");
+    let generated = out.join("Main.c");
+    let main = out.join("Main.o");
+    let argv = out.join("argv.o");
+    let archive = out.join("libvastitas_cli.a");
+    run(Command::new("lean")
+        .arg("-c")
+        .arg(&generated)
+        .arg("cli/Main.lean"));
+    run(Command::new("leanc")
+        .args(["-O2", "-Dmain=vastitas_lean_main", "-c"])
+        .arg(generated)
+        .arg("-o")
+        .arg(&main));
+    run(Command::new("leanc")
+        .args(["-O2", "-c", "cli/argv.c"])
+        .arg(format!(
+            "-DVASTITAS_VERSION=\"{}\"",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .arg(format!(
+            "-DVASTITAS_PROTOCOL=\"{}\"",
+            kernel_protocol(Path::new("lean-kernel"))
+        ))
+        .arg("-o")
+        .arg(&argv));
+    run(Command::new("ar")
+        .arg("crs")
+        .arg(&archive)
+        .arg(argv)
+        .arg(main));
+
+    let link = |arg: &str| println!("cargo:rustc-link-arg-bin=vastitas={arg}");
+    let linux = env::var("CARGO_CFG_TARGET_OS").unwrap() == "linux";
+    if linux {
+        link("-Wl,--start-group");
+    }
+    link(archive.to_str().unwrap());
+    for name in [
+        "lean/libleancpp.a",
+        "lean/libInit.a",
+        "lean/libleanrt.a",
+        "libgmp.a",
+        "libuv.a",
+        "libssl.a",
+        "libcrypto.a",
+    ] {
+        link(lib.join(name).to_str().unwrap());
+    }
+    if linux {
+        for name in ["libc++.a", "libc++abi.a", "libunwind.a"] {
+            link(lib.join(name).to_str().unwrap());
+        }
+        link("-Wl,--end-group");
+        link("-lm");
+    } else {
+        link("-lc++");
+    }
 }

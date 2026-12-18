@@ -25,7 +25,7 @@ fn main() -> Int { choose(40, 2) }
 "#;
 
 fn rejected(wire: &Value) {
-    for action in ["check", "emit"] {
+    for action in ["check", "check-entry"] {
         assert_wire_rejected(&kernel(wire, action), "E_ASSEMBLY");
     }
 }
@@ -34,10 +34,7 @@ fn rejected(wire: &Value) {
 fn edits_bind_the_selected_fallback_and_unapplied_method_bodies() {
     let s = Scratch::empty("method body source");
     s.write_package("app", SCALAR, "");
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(83)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     for (before, after) in [
         ("0017", "0018"),
@@ -107,7 +104,7 @@ fn a_method_token_error_reports_the_dependency_file_position() {
         "column": before.rsplit('\n').next().unwrap().chars().count() + 1
     });
     file["text"] = json!(text.replacen("x + y", "x - y", 1));
-    for action in ["check", "emit"] {
+    for action in ["check", "check-entry"] {
         let response = kernel(&wire, action);
         assert_wire_rejected(&response, "E_ASSEMBLY");
         assert_eq!(response["diagnostics"][0]["span"], span, "{response}");
@@ -142,10 +139,7 @@ fn main() -> Int { let n: Nat = 42; inspect(n) }
         "app/geo.vast",
         include_str!("../examples/packages/geometry/indexed/geo.vast"),
     );
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(42)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     let mut wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     let physical = wire["root_source"]["text"].as_str().unwrap();
     wire["root_source"]["text"] = json!(physical.replace("int(geo::dim(Y))", "int(geo::dim(X))"));
@@ -181,10 +175,7 @@ fn main() -> Int { probe(true) }
         &source,
         "std={path='../stdlib'}\nmonad={path='../monad'}",
     );
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(42)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     for (original, changed) in [
         ("M::T<Obj::hi>", "M::T<Obj::lo>"),
@@ -223,10 +214,7 @@ fn main() -> Int { inspect(true) }
 "#,
         "",
     );
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(42)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     for (old, new) in [
         ("cb(int(dim(Y)))", "cb(int(dim(X)))"),
@@ -253,17 +241,14 @@ fn main() -> Int { choose(38) + convert(true) }
 "#;
     let s = Scratch::empty("family files");
     s.write_package("app", source, "");
-    assert_eq!(
-        s.check_build_and_run("app/Vastitas.toml"),
-        common::exits(42)
-    );
+    s.unsupported_manifest("app/Vastitas.toml");
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     let mut reordered = wire.clone();
     reordered["packages"][0]["modules"][0]["methods"]
         .as_array_mut()
         .unwrap()
         .reverse();
-    for action in ["check", "emit"] {
+    for action in ["check", "check-entry"] {
         assert_eq!(kernel(&reordered, action)["ok"], true);
     }
     reordered["root_source"]["text"] = json!(source.replace("{ 17 }", "{ 71 }"));
@@ -336,7 +321,7 @@ fn flat_libraries_bind_inferred_methods_to_their_own_file() {
         let original = row["text"].as_str().unwrap();
         let start = row["offset"].as_u64().unwrap() + original.find(old).unwrap() as u64;
         row["text"] = json!(original.replace(old, new));
-        for action in ["check", "emit"] {
+        for action in ["check", "check-entry"] {
             let response = kernel(&bad, action);
             assert_wire_rejected(&response, "E_ASSEMBLY");
             assert_eq!(response["diagnostics"][0]["span"]["start"], start);

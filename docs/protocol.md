@@ -24,12 +24,12 @@ states what is proved about the result of the checker.
 ## Requests, decoders and checkers
 
 The Rust frontend sends one JSON object on stdin to `vastitas-kernel check`
-or `vastitas-kernel emit`. The Lean backend writes one response on stdout;
+or a target-specific LLVM action. The Lean backend writes one response on stdout;
 tool logs belong on stderr. Neither the frontend's annotations nor names are
 trusted. The backend allocates nominal identities while checking lexical
 bindings; the wire format cannot supply a trusted object identity.
 
-The LLVM preview actions `llvm-check` and `llvm-build` take the same target
+The LLVM actions `llvm-check` and `llvm-build` take the same target
 triple and data layout. A pure or resource `main` in the root package's root
 module selects the executable entry rule for both actions. They return the
 same diagnostic or the same artifact, including its complete LLVM text.
@@ -94,7 +94,7 @@ driver writes and the kernel accepts. The kernel holds it in
 `PROTOCOL` in `src/ir.rs` holds the same number: `build.rs` reads the Lean
 definition, and a constant assertion fails the build of the driver when the
 two differ. `vastitas --version` prints that number, as in
-`vastitas 0.1.0 (wire protocol 10)`. The version is a schema epoch, not
+`vastitas 0.1.1 (wire protocol 10)`. The version is a schema epoch, not
 a feature level: an optional record of the envelope never selects a version.
 
 `lean-kernel/Main.lean` reads the request up to its byte bound, decodes it
@@ -106,16 +106,15 @@ come before it. A request of the epoch goes to one decoder and one checker:
 
 | Version | Decoder | Checker | Emit |
 | --- | --- | --- | --- |
-| 10 | `ResourceSource.Wire.program` in `ResourceProtocol.lean` | `ResourceSource.Wire.check` | `ResourceSource.Wire.emit` |
+| 10 | `ResourceSource.Wire.program` in `ResourceProtocol.lean` | `ResourceSource.Wire.check` | `LLVM.Emission.check` |
 
 `ResourceSource.Wire.program` decodes each module with the decoders of
 `IndexedProtocol.lean` (`Indexed.Wire.module` and `Indexed.Wire.package`), its
 indexed declarations with those of `IndexedDeclarationProtocol.lean` and its
 bodies with those of `IndexedBodyProtocol.lean`. The decoders of the module
 envelope and of its types, generics, abstract declarations, imports, grants,
-transfers, contributions and assembly are in `EnvelopeProtocol.lean`. In the
-mode `emit`, `Main` calls `ResourceSource.Wire.emit`, which runs the check and
-passes its result to `ResourceSource.Codegen.generateChecked`.
+transfers, contributions and assembly are in `EnvelopeProtocol.lean`. The `check-entry` action requires an entry
+point but produces no code. The compiler uses `llvm-build` for generation.
 [The checker route](development/architecture.md#the-checker-route) describes
 the route.
 
@@ -356,7 +355,7 @@ package, its bodies or its selected keys. A typed function value refers to
 the selected method in the same compilation revision.
 
 A request may carry a saved object in `expected_function_revision`. Both
-`check` and `emit` reconstruct the receipt from the independent checks and
+`check` and `check-entry` reconstruct the receipt from the independent checks and
 compare the complete compact JSON serializations; JSON member order and
 formatting do not select a method. A mismatch is `E_FUNCTION_REVISION`.
 Success with a supplied receipt adds `function_revision_matched: true` to
@@ -470,15 +469,9 @@ the full declaration/Fn/dispatch/authority checks of the pure program. Each
 resource function carries `name`, `parameters`, ordered owned `results`,
 resource `body`, pure `value_type`/`value_body`, `public` and `span`. Calls
 carry unresolved paths and local names, not checked IDs. The schema is defined
-by `storage.rs::source` and `ResourceProtocol.lean`. Emit responses include
-`storage_runtime: Bool` and `numerical_runtime: Bool` to request optional
-native packages only when the entry needs them. `storage_runtime` is
-true when the checked entry has an operation on an arena or a runtime-shape
-event. A resource entry that computes scalars alone reports false, and its
-`lean_source` imports no `VastitasStorageNative` and creates no arena
-([Resource checking](internals/resource-checking.md#all-body-checking-and-generation)).
-A numerical requirement
-also requires storage and explicit driver build configuration. The [internal storage component schema](storage/checked-storage.md#storage-ir)
+by `storage.rs::source` and `ResourceProtocol.lean`. The driver selects runtime inputs by the kind
+of the checked LLVM artifact. Entry checking never selects native packages.
+The [internal storage component schema](storage/checked-storage.md#storage-ir)
 is not an alternative public envelope: a top-level `resources` or
 `resource_functions` field is an error (`E_PROTOCOL`), as an unknown field of
 the envelope.
@@ -495,8 +488,7 @@ No match or several matches is `E_OWNER`, even for unused declarations. A name
 collision cannot be resolved by version, module availability or list order.
 
 A recipient record has no other location field: `grantee_source` is an unknown
-field (`E_PROTOCOL`), even beside `grantee_package`. A program without
-resource functions emits both optional-runtime flags as false.
+field (`E_PROTOCOL`), even beside `grantee_package`.
 [Source migrations](appendix/history.md#source-migrations) describes the
 source migration, and
 [Geometry compatibility exports](packages.md#geometry-compatibility-exports)
@@ -1346,8 +1338,9 @@ Only the ring argument of `Affine`/`Base` accepts the reserved variable
 
 ## Responses
 
-Success: `{ "version": 10, "ok": true, "lean_source": "..." }` (the source
-is present for emit and absent for check).
+A successful ordinary check returns `"version": 10` and `"ok": true`
+with the kernel identity. Successful LLVM actions add the `llvm` object.
+The former `emit` action returns `E_ARGUMENT`.
 Failure: `{ "version": 10, "ok": false, "diagnostics": [
 { "code": "E_TYPE", "message": "...", "span": Span,
   "notes": [{ "message": "...", "span": Span }] }] }`.
@@ -1363,13 +1356,8 @@ Drivers reject a success response whose
 identity is missing or differs from their own build, and add a note to failure
 diagnostics. The identity is a build-consistency check, not a semantic proof.
 It covers the kernel executable, not the files that a native build compiles.
-The driver compares those files of the selected kernel root with its own build
-before it runs Lake ([CLI reference](guide/cli.md)). It refuses (`E_PROTOCOL`)
-a `lean_source` that imports a module other than
-`VastitasKernel.IndexedRuntime`, `VastitasKernel.AlgebraRuntime` and
-`VastitasKernel.SmoothRuntime`, with `VastitasStorageNative` when the response
-selects the storage runtime and `VastitasGemmNative` when it selects the
-numerical runtime. These are the modules whose sources the driver compares.
+The driver validates the LLVM report against the requested target, rejects
+obsolete source fields and compares the exact bytes before object generation.
 Notes carry related source locations, including object introduction sites. They
 are diagnostic metadata, not trusted identity evidence. Current backends emit
 an empty array when there are no notes; drivers also accept omitted notes.
@@ -1418,7 +1406,7 @@ Higher-order specialization has a separate 4096-instance bound.
 The checker rejects recursion (including mutual recursion), duplicate function
 names, reserved names, unbound references, incompatible annotations, escaping
 nominal identities, and a main signature other than `fn main() -> Int`.
-Check accepts modules without main; emit requires main.
+`check` accepts modules without `main`. Both `check-entry` and `llvm-build` require it.
 Source declaration order does not constrain function calls.
 The `__vastitas_` prefix is reserved for hygienic specialization names and for
 the declarations (`__vastitas_rd…`) and generated functions (`__vastitas_rf…`)
@@ -1446,14 +1434,12 @@ it, and a source dependency cannot resolve through it. The declaration and
 profile, authority, Fn/dispatch and Core checks run on every program.
 Internal Core formats are not alternative wire protocols.
 
-Runtime representation: generated Lean code imports
-`VastitasKernel.IndexedRuntime`, and `VastitasKernel.AlgebraRuntime` or
-`VastitasKernel.SmoothRuntime` only when it uses them. A program that
-selects the storage or the numerical runtime also imports
-`VastitasStorageNative` or `VastitasGemmNative`. Scalar types map to Lean `Nat`, `Int`, `Bool`,
-`Unit`; geometric objects, indexed points/morphisms and existential payloads use
-the common runtime representations. Nominal typing is established before erasure.
-The old runtime remains for retained legacy evaluation proofs.
+The public `llvm-build` response identifies its runtime by artifact kind.
+Nominal typing is established before erasure. An accepted indexed request
+can still lack an LLVM lowering. In that case the compiler returns
+`E_UNSUPPORTED` and does not invoke a second generator.
+The Lean runtime definitions for indexed points, morphisms, algebra and
+smooth maps remain available for evaluation proofs and standalone tests.
 The [finite migration acceptance map](internals/indexed-checker.md#finite-geometry-migration-acceptance) records checked
 primitive result compatibility, source regressions and the limits of the
 source/native proof claims. The compatibility profile is not an additional
@@ -1866,11 +1852,9 @@ acceptance.
 `ResourceSource.Wire.check` retains the decoded request and the result of
 `Indexed.AuthoritySource.checkProgram` on its pure program. The authority
 assembler, all-key footprints, every applied/unapplied body, independent Fn
-audits and both Core checks therefore run before success. For a program
-without a resource entry, `emit` passes the compiled module of the pure
-program to `Indexed.Core.Codegen.generate`: the executable Core with its
-reverse passes compiled into Core and checked again by the Core audit. The
-generator rechecks it independently.
+audits and both Core checks therefore run before success. For a build,
+the kernel validates the LLVM translation of the checked program. A
+missing translation is `E_UNSUPPORTED`.
 See [source syntax and limitations](indexed-source.md).
 
 ## Other versions
@@ -1934,7 +1918,7 @@ receipts, doctest execution, or official package admission.
   takes the versions from 0 to `currentProtocol` − 1, and
   `the_next_protocol_fails_closed` takes `currentProtocol` + 1. Each sends a
   flat and a package request at each version, in the shape of the epoch and,
-  for 2 to 9, in the shape that the version had, to `check` and `emit`; each
+  for 2 to 9, in the shape that the version had, to `check` and `check-entry`; each
   answer is `E_PROTOCOL` with the message of [Other versions](#other-versions)
   and the request's version.
   `a_protocol_nine_envelope_relabelled_as_the_epoch_keeps_input_unknown`,

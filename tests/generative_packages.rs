@@ -1,5 +1,5 @@
 mod common;
-use common::{Scratch, assert_rejected, kernel, success};
+use common::{Scratch, assert_rejected, success};
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -52,7 +52,7 @@ fn owned_packages_preserve_public_contracts_and_reject_forged_wire() {
     let s = fixture(REAL, COMPLEX);
     success(&command(&s, "check").output().unwrap());
     let raw = capture(&s);
-    let response = kernel(&raw, "emit");
+    let response = common::renderer_model(&raw);
     assert_eq!(response["ok"], true, "{response}");
     let source = response["lean_source"].as_str().unwrap();
     assert_eq!(source.matches("allocate arena").count(), 2);

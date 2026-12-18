@@ -398,7 +398,12 @@ fn the_matching_arguments_are_accepted_and_run() {
         (RESULT, "basis_arg, other_arg);", "basis_arg, basis_arg);"),
         (RUNTIME, MAP_VIEW, "view(input, sensor_basis, sensor_basis)"),
     ] {
-        accepted(&checked_replace(&program(body), from, to), common::exits(0));
+        let source = checked_replace(&program(body), from, to);
+        if body == RUNTIME {
+            fixture(&source).unsupported_manifest("Vastitas.toml");
+        } else {
+            accepted(&source, common::exits(0));
+        }
     }
 }
 

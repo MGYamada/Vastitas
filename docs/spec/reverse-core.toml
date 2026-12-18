@@ -6,6 +6,10 @@ id = "reverse-core"
 title = "Compiled reverse Core"
 subject = "the smooth profile's reverse passes"
 description = """
+In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
+cannot yet build them. The observations describe the reference behavior.
+The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
+
 After acceptance, the kernel compiles every reverse site of a checked module
 that it can read into Core of its own. A site is a pullback in either mode, a differential or
 the reverse pass of a tape. The forward Core at the site binds the input point r₀ and the
@@ -36,7 +40,7 @@ gAfterF = compose(g(), f()), saves f(3) = (3, 9) and g(3, 9) = 18. Its
 generated function pulls dt at 18 back to 12 dt at 3, and the seed dt at 17
 gives the failure value.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."reverse-core.backward.saved".claim.oracle]
 status = "proved-oracle"
@@ -66,8 +70,8 @@ is not proved, and no theorem needs it.
 status = "tested"
 evidence = [
   "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
+  "tests/smooth_differential.rs::mutated_observations_check_but_need_llvm_lowering",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
@@ -105,7 +109,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."reverse-core.backward.recomputed"]
@@ -126,7 +130,7 @@ function and agrees with the saved pullback. Along sq ∘ g ∘ f the recomputin
 function evaluates sq at its own forward point 18, so dt at 324 pulls back to
 36 · 12 = 432 dt.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."reverse-core.backward.recomputed".claim.oracle]
 status = "proved-oracle"
@@ -152,8 +156,8 @@ steps, and `scripts/check_chain_rule_free.lean` checks this.
 status = "tested"
 evidence = [
   "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
+  "tests/smooth_differential.rs::mutated_observations_check_but_need_llvm_lowering",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
@@ -187,7 +191,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."reverse-core.forward"]
@@ -208,7 +212,7 @@ At the site pullback(gAfterF, x, seed) of the acceptance example, the forward
 Core binds f(3) = (3, 9) and then g(3, 9) = 18 before it calls the generated
 function.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."reverse-core.forward".claim.oracle]
 status = "proved-oracle"
@@ -229,7 +233,7 @@ note = "None of these theorems uses the chain rule."
 status = "tested"
 evidence = [
   "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
@@ -243,7 +247,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."reverse-core.meaning"]
@@ -262,7 +266,7 @@ The compiled sites of stepwise pull dt at g(f(3)) = 18 back to 12 dt at 3, the
 derivative of g ∘ f(t) = 2t² at 3. The compiled differential of
 g(x, y) = x² + y at (1, 2) is (2, 1).
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."reverse-core.meaning".claim.oracle]
 status = "proved-oracle"
@@ -289,8 +293,8 @@ cot f x η is Σᵢ ηᵢ (∂ⱼ fᵢ)(x).
 [property."reverse-core.meaning".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
-  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
+  "tests/smooth_differential.rs::mutated_observations_check_but_need_llvm_lowering",
 ]
 note = """
 Observations 1 and 18 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
@@ -330,7 +334,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."reverse-core.sites"]
@@ -391,7 +395,7 @@ evidence = [
   "VastitasAlgebraTest.ReverseExampleRegression",
   "tests/reverse_core.rs::a_branch_chooses_the_map_of_a_reverse_pass",
   "tests/reverse_core.rs::a_tape_bound_by_let_compiles_and_a_tape_passed_to_a_function_keeps_its_routine",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
 ]
 note = """
 `ReverseCoreRegression` evaluates every source site and its compiled Core.
@@ -438,7 +442,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."reverse-core.validation"]
@@ -542,7 +546,7 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """
 
 [property."reverse-core.steps"]
@@ -561,7 +565,7 @@ example = """
 The table step of g(x, y) = x² + y at (3, 9) pulls dt at 18 back to 6 dx + dy,
 and the table step of f(t) = (t, t²) at 3 pulls that back to 12 dt.
 """
-example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
 
 [property."reverse-core.steps".claim.oracle]
 status = "proved-oracle"
@@ -581,7 +585,7 @@ note = "None of these theorems uses the chain rule."
 status = "tested"
 evidence = [
   "tests/reverse_core.rs::acceptance_sites_compile_to_generated_backward_functions",
-  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
   "VastitasKernel.ReverseCoreRegression",
 ]
 note = """
@@ -596,5 +600,5 @@ status = "not-claimed"
 reason = """
 The theorems concern the Core that the kernel generates and the kernel
 evaluator. No claim states that the generated text or the compiled native code
-refines them. Tests run the native code.
+refines them.
 """

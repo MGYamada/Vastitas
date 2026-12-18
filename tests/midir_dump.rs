@@ -14,7 +14,7 @@ const LAYOUT: &str = "e-m:o-i64:64-n32:64-S128";
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_DEPTH: usize = 512;
 
-/// The example packages that the LLVM preview accepts, with the nominal
+/// A fixed corpus of packages accepted by the LLVM preview, with the nominal
 /// numerical operations that their storage effects must keep.
 const PACKAGES: &[(&str, &[&str])] = &[
     ("core/dependency/answers", &[]),
@@ -182,6 +182,7 @@ fn dumps(wire: &Value, label: &str) -> (Shape, Shape) {
 
 #[test]
 fn preview_programs_dump_both_midir_phases_and_read_back() {
+    assert_eq!((PACKAGES.len(), SOURCES.len()), (22, 4));
     for (package, meanings) in PACKAGES {
         let (optimization, execution) = dumps(&package_wire(package), package);
         // A storage program is a storage module; its effects become invokes.

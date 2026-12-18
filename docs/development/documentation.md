@@ -118,7 +118,7 @@ one of those codes, or it is an error of another class at or before the
 first place that breaks a rule, because the frontend checks some rules on
 names and types while it parses and stops at the first error. Run it as
 `python3 scripts/check_grammar_derivations.py --compiler
-target/debug/vastitas` after a change of a Syntax block or of the parser;
+target/lake/release/vastitas` after a change of a Syntax block or of the parser;
 `--seed` takes another fixed seed.
 
 The grammar summary is a generated chapter. After a change of a Syntax block,

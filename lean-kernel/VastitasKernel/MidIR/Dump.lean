@@ -254,6 +254,7 @@ deriving instance ToJson, FromJson for VastitasKernel.MidIR.Function
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.FrameRef
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.BranchRef
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.AverageRef
+deriving instance ToJson, FromJson for VastitasKernel.Indexed.RelativeRef
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.PrimitiveBinding
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.NamedPrimitive
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Module

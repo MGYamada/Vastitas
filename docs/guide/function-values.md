@@ -27,8 +27,8 @@ lambda. Like a named function, it declares the type of each parameter and its
 result type.
 
 ```sh
-target/debug/vastitas check examples/book/functions/functions.vast
-target/debug/vastitas build examples/book/functions/functions.vast -o target/functions
+target/lake/release/vastitas check examples/book/functions/functions.vast
+target/lake/release/vastitas build examples/book/functions/functions.vast -o target/functions
 ./target/functions
 ```
 

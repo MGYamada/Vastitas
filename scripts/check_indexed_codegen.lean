@@ -42,7 +42,7 @@ def observed (module : Module) : Option Module := do
     if function.id == id then { function with body := .scope (.letE fresh function.body (.integer 0)) }
     else function }
 
-def shown : List Observation := [{ statement := 0, label := "main" }]
+def shown : List Observation := [{ statement := 0, label := some "main" }]
 
 /-- Writes `{name}.lean`, the program of `module`, and `{name}_shown.lean`, the
 program that observes the result of its `main` and exits with 0. `compile`

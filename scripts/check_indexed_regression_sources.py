@@ -7,7 +7,7 @@ import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "target/debug/vastitas"
+CLI = ROOT / "target/lake/release/vastitas"
 EXPORT = "scripts/export_indexed_regression_sources.lean"
 
 

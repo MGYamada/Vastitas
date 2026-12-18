@@ -4,11 +4,14 @@ def usage (version : String) : String :=
   "vastitas " ++ version ++ "
 
 Usage:
-  vastitas check INPUT.vast [--lib LIBRARY.vast]...
-  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT
-  vastitas check --manifest-path Vastitas.toml
-  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]
+  vastitas check INPUT.vast [--lib LIBRARY.vast]... [CHECK-OPTIONS]
+  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT [BUILD-OPTIONS]
+  vastitas check --manifest-path Vastitas.toml [CHECK-OPTIONS]
+  vastitas build --manifest-path Vastitas.toml -o OUTPUT [BUILD-OPTIONS]
   vastitas audit-lean LEAN4EXPORT.ndjson
+
+CHECK-OPTIONS include --llvm-preview, --llvm-proof-input or --mode=fast|official, each with --target-triple TRIPLE --data-layout LAYOUT.
+BUILD-OPTIONS include [--llvm-preview] [--mode=fast|official] [--openblas-prefix PREFIX] [--native-cc COMPILER].
 
 --lib adds explicitly selected source libraries to the same checked compilation unit.
 Manifest mode accepts local path packages and cannot be mixed with INPUT.vast or --lib.
@@ -162,11 +165,14 @@ end Vastitas.CLI
 
 open Vastitas.CLI in
 def main : IO UInt32 := do
-  match parse (← arguments) with
-  | .ok .help => IO.print (usage (← version))
-  | .ok .version => IO.println s!"vastitas {← version} (wire protocol {← protocol})"
-  | .ok (.run req) => return ← execute req.encode
-  | .error reason =>
-    IO.eprintln (reason.render (← version))
-    return 1
-  return 0
+  try
+    match parse (← arguments) with
+    | .ok .help => IO.print (usage (← version))
+    | .ok .version => IO.println s!"vastitas {← version} (wire protocol {← protocol})"
+    | .ok (.run req) => return ← execute req.encode
+    | .error reason =>
+      IO.eprintln (reason.render (← version))
+      return 1
+    (← IO.getStdout).flush
+    return 0
+  catch _ => return 1

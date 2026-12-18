@@ -18,8 +18,10 @@ theorem spectral : Source.elaborateSpectral sources [] accumulated = .ok accumul
 theorem averages : Source.elaborateAverages sources accumulated = .ok accumulated := by rfl
 theorem models : Source.elaborateModels sources accumulated = .ok accumulated := by rfl
 theorem errorbars : Source.elaborateErrorbars sources accumulated = .ok accumulated := by rfl
-theorem relative : Source.elaborateRelative sources accumulated [] = .ok accumulated := by rfl
-theorem gluing : Source.elaborateGluing sources accumulated = .ok accumulated := by rfl
+theorem relative : Source.elaborateRelativeWithImages sources accumulated [] =
+    .ok (accumulated.primitives, {}) := by rfl
+theorem gluing : Source.elaborateGluing sources
+    { accumulated with primitives := accumulated.primitives } {} = .ok accumulated := by rfl
 
 attribute [local cbv_opaque] Source.resolveId idx Indexed.CompatibilityProfile.profileId fallbackId
 attribute [local cbv_eval] shortcut

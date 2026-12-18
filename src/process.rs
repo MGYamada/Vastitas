@@ -1,7 +1,7 @@
 //! Interruptible compiler subprocesses. Signal handlers only publish a number;
 //! normal control flow forwards it, reaps children, and unwinds resource guards.
-use nix::errno::Errno;
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
+use nix::libc;
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
@@ -172,24 +172,94 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Probe (`None`) or signal the child's process group, unless it is known to be
-/// gone. Before the direct child is reaped, its PID reserves the group ID. After
-/// it is reaped and the group is observed empty (`ESRCH`), the number may be
-/// reused by an unrelated process group, so it is never signaled again.
-fn signal_group(group: Pid, signal: Option<Signal>, reaped: bool, gone: &mut bool) -> bool {
-    if *gone {
-        return false;
-    }
-    #[cfg(test)]
-    SENT.with(|sent| sent.borrow_mut().push((group, signal)));
-    match killpg(group, signal) {
-        Ok(()) => true,
-        Err(Errno::ESRCH) if reaped => {
-            *gone = true;
-            false
+/// Observe termination without releasing the group number. The compiler is the
+/// only waiter for each child, and the host restores the default SIGCHLD
+/// disposition before spawning. Even an exited leader reserves its PID until
+/// the final wait. On ECHILD we no longer own the number.
+pub(crate) fn leader_exited(leader: Pid) -> io::Result<bool> {
+    loop {
+        // SAFETY: waitid writes a siginfo_t, or leaves the zeroed pid on a
+        // nonblocking poll with no exit. Only WEXITED reports are requested.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let result = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                leader.as_raw() as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            )
+        };
+        if result == 0 {
+            // SAFETY: the initialized child-status record has a pid field.
+            return Ok(unsafe { info.si_pid() } == leader.as_raw());
         }
-        Err(_) => false,
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
     }
+}
+
+// A probe with signal 0 can count the unreaped leader itself. Check whether
+// *another* process belongs to the group, even if it closed all its pipes.
+#[cfg(target_os = "macos")]
+fn other_members(group: Pid) -> io::Result<bool> {
+    let mut members = [0 as libc::pid_t; 2];
+    // SAFETY: the buffer holds two pids. Any second entry suffices and the
+    // kernel returns the number of entries, or -1 on failure.
+    let count = unsafe {
+        libc::proc_listpgrppids(
+            group.as_raw(),
+            members.as_mut_ptr().cast(),
+            std::mem::size_of_val(&members) as libc::c_int,
+        )
+    };
+    if count < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(members.iter().any(|&pid| pid > 0 && pid != group.as_raw()))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn other_members(group: Pid) -> io::Result<bool> {
+    // Linux has no group-members query. Stream just the numeric directory
+    // names and ask for the group, without opening any process's files.
+    for entry in std::fs::read_dir("/proc")? {
+        let name = entry?.file_name();
+        let Some(pid) = name.to_str().and_then(|s| s.parse::<i32>().ok()) else {
+            continue;
+        };
+        let pid = Pid::from_raw(pid);
+        if pid != group && nix::unistd::getpgid(Some(pid)) == Ok(group) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn has_descendants(group: Pid) -> io::Result<bool> {
+    #[cfg(test)]
+    SENT.with(|sent| sent.borrow_mut().push((group, None)));
+    other_members(group)
+}
+
+/// Only a successful non-reaping wait establishes that this is our group.
+/// Once the leader has exited, leave a group without descendants alone (#520).
+fn with_reserved_group(group: Pid, send: impl FnOnce(Pid)) {
+    match leader_exited(group) {
+        Err(_) => return,
+        Ok(true) if matches!(has_descendants(group), Ok(false)) => return,
+        _ => {}
+    }
+    send(group)
+}
+
+pub(crate) fn signal_group(group: Pid, signal: Signal) {
+    with_reserved_group(group, |group| {
+        #[cfg(test)]
+        SENT.with(|sent| sent.borrow_mut().push((group, Some(signal))));
+        let _ = killpg(group, signal);
+    });
 }
 
 /// Run a compiler subprocess in its own process group. Standard error keeps a
@@ -213,8 +283,6 @@ pub(crate) fn capture(
         .map_err(CaptureError::Spawn)?;
     let group = Pid::from_raw(child.id() as i32);
     let stdout_retention = stdout;
-    let mut reaped = false;
-    let mut gone = false;
     let result = (|| {
         let mut stdout = child.stdout.take();
         let mut stderr = child.stderr.take();
@@ -228,7 +296,6 @@ pub(crate) fn capture(
         let mut written = 0;
         let mut output = Sink::new(stdout_retention);
         let mut errors = Sink::new(Retention::Tail(DIAGNOSTIC_TAIL));
-        let mut status = None;
         let mut exited = None;
         let mut terminating = None;
         let mut killed = None;
@@ -238,15 +305,11 @@ pub(crate) fn capture(
             let now = Instant::now();
             if terminating.is_none() && received() != 0 {
                 let signal = Signal::try_from(received() as i32).unwrap_or(Signal::SIGTERM);
-                signal_group(group, Some(signal), reaped, &mut gone);
+                signal_group(group, signal);
                 terminating = Some(now);
             }
-            if status.is_none() {
-                status = child.try_wait().map_err(CaptureError::Wait)?;
-                if status.is_some() {
-                    reaped = true;
-                    exited = Some(now);
-                }
+            if exited.is_none() && leader_exited(group).map_err(CaptureError::Wait)? {
+                exited = Some(now);
             }
             drain(&mut stdout, &mut output)?;
             drain(&mut stderr, &mut errors)?;
@@ -270,22 +333,24 @@ pub(crate) fn capture(
                     stdin = None;
                 }
             }
-            let group_alive = signal_group(group, None, reaped, &mut gone);
             let io_done = stdout.is_none() && stderr.is_none() && stdin.is_none();
-            if status.is_some() && io_done && (!group_alive || killed.is_some()) {
+            if exited.is_some()
+                && io_done
+                && (killed.is_some() || !has_descendants(group).map_err(CaptureError::Io)?)
+            {
                 break;
             }
             if terminating.is_none()
                 && exited.is_some_and(|start| now.duration_since(start) >= DRAIN_GRACE)
             {
                 forced = true;
-                signal_group(group, Some(Signal::SIGTERM), reaped, &mut gone);
+                signal_group(group, Signal::SIGTERM);
                 terminating = Some(now);
             }
             if killed.is_none()
                 && terminating.is_some_and(|start| now.duration_since(start) >= TERM_GRACE)
             {
-                signal_group(group, Some(Signal::SIGKILL), reaped, &mut gone);
+                signal_group(group, Signal::SIGKILL);
                 killed = Some(now);
             }
             if killed.is_some_and(|start| now.duration_since(start) >= KILL_GRACE) {
@@ -307,25 +372,33 @@ pub(crate) fn capture(
                 "subprocess exited with surviving descendants or open pipes; forced cleanup was required",
             )));
         }
-        Ok(Output {
-            status: status.expect("child reaped"),
-            stdout: output.finish(),
-            stderr: errors.finish(),
-        })
+        Ok((output.finish(), errors.finish()))
     })();
-    if result.is_err() {
-        signal_group(group, Some(Signal::SIGKILL), reaped, &mut gone);
-        // Reap the direct child without an unbounded wait, including I/O/setup
-        // errors. No reader or writer threads remain to join.
-        let deadline = Instant::now() + KILL_GRACE;
-        while !reaped && Instant::now() < deadline {
-            match child.try_wait() {
-                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-                _ => reaped = true,
+    // Terminal waits below are the last operations on this child. A wait
+    // error or an interrupt cannot trigger a signal after either wait.
+    match result {
+        Ok((stdout, stderr)) => {
+            let status = child.wait().map_err(CaptureError::Wait)?;
+            Ok(Output {
+                status,
+                stdout,
+                stderr,
+            })
+        }
+        Err(error) => {
+            signal_group(group, Signal::SIGKILL);
+            // Reap the direct child without an unbounded wait, including I/O/setup
+            // errors. No reader or writer threads remain to join.
+            let deadline = Instant::now() + KILL_GRACE;
+            while Instant::now() < deadline {
+                match child.try_wait() {
+                    Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                    _ => break,
+                }
             }
+            Err(error)
         }
     }
-    result
 }
 
 #[cfg(test)]
@@ -349,10 +422,31 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_cannot_follow_a_reused_group_before_its_first_probe() {
+        // The fake signal would succeed for the new owner. Never send an
+        // actual OS signal, or assume that the number stays unallocated.
+        let mut child = Command::new("true").process_group(0).spawn().unwrap();
+        let group = Pid::from_raw(child.id() as i32);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !leader_exited(group).unwrap() {
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert!(
+            leader_exited(group).unwrap(),
+            "the observation must not reap"
+        );
+        assert!(child.wait().unwrap().success());
+        SENT.with(|sent| sent.borrow_mut().clear());
+        with_reserved_group(group, |_| panic!("signaled the new owner"));
+        SENT.with(|sent| assert!(sent.borrow().is_empty(), "probed the new owner"));
+    }
+
+    #[test]
     fn cleanup_never_signals_an_emptied_process_group() {
         // The direct child exits only after a descendant has left its process
         // group (setsid) while keeping the stdout/stderr pipes open. The group ID
-        // then reserves nothing, so cleanup must not send SIGTERM/SIGKILL to it.
+        // has no other members, so cleanup must not send SIGTERM/SIGKILL to it.
         let directory = std::env::temp_dir().join(format!(
             "vastitas-process-test-{}-{:?}",
             std::process::id(),

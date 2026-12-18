@@ -197,9 +197,57 @@ def Output.midir {json : Json} {header : TargetHeader} :
   | .dispatch a .. => (a.opt, a.exe)
   | .finite a .. => (a.linked.opt, a.linked.exe)
 
-private def supported {α : Type} (o : Option α) : Except Diagnostic α :=
-  o.elim (.error {code := "E_UNSUPPORTED", message :=
-    "checked module is outside the supported LLVM subset (closed exact integer main, assembled Bool branch, closed finite program, static storage program, boxed integer program or library, unary or binary table lookup, or static forwarder)"}) .ok
+private def unsupported (detail : String) : Diagnostic :=
+  {code := "E_UNSUPPORTED", message := "checked module is outside the supported LLVM subset: " ++ detail}
+
+private def limit (detail : String) : Diagnostic :=
+  {code := "E_LIMIT", message := "LLVM build limit exceeded: " ++ detail}
+
+/-- Only diagnose after *all* candidate emitters have declined. A failed
+constant fold or finite translation can still have an exact translation.
+This path never publishes an artifact or substitutes for a checked stage. -/
+private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetHeader) :
+    Diagnostic := Id.run do
+  if req.input.entry.isSome then
+    if let some bits := StorageProgram.terminalLimit? req then
+      return limit s!"at most {bits} bits for this folded storage result"
+    if let some a := StorageProgram.compile req header then
+      if a.model.render.isNone then return limit s!"at most {StorageModule.byteLimit} bytes of static storage LLVM"
+    return unsupported "resource entry has no static storage translation"
+  let some linked := MidIR.PackageLink.compile req true
+    | return unsupported "cannot lower the checked entry and its retained definitions to pure LLVM functions"
+  let m := linked.exe
+  let core := MidIR.PackageLink.core req
+  let costLimit := limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)"
+  if let some model := ExactFlow.translate m header linked.outputs then
+    if (FiniteCost.entryWith true core).isNone then return costLimit
+    match model.evaluate with
+    | .error .work => return limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments and instructions)"
+    | .error .bits => return limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component"
+    | .ok _ =>
+      if model.print.length > ExactLibrary.maxBytes then return limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
+    | .error .invalid => pure ()
+    return unsupported "the exact entry failed validation"
+  if linked.outputs.isEmpty then
+    if let some model := FiniteModule.translate m header then
+      if model.print.length > FiniteModule.maxBytes then return limit s!"at most {FiniteModule.maxBytes} bytes of finite LLVM"
+      if (FiniteCost.entry core).isNone then return costLimit
+    else if m.functions.any (fun f => f.blocks.any (fun b => b.ops.any (fun op => op.code matches .lookupOrdinal _))) then
+      if let some why := FiniteModule.sizeFailure? m then return limit why
+  for f in m.functions do
+    for b in f.blocks do
+      for op in b.ops do
+        if linked.outputs.isEmpty && (op.code matches .unit) then
+          return unsupported s!"Unit or erased function value in function {f.coreId}"
+        if (ExactFlow.translateOp op.code (op.args.map (·.slot))).isNone then
+          return unsupported s!"operation {op.code.tag} in function {f.coreId}"
+  if let some why := ExactFlow.sizeFailure? m linked.outputs then return limit why
+  return unsupported "the checked functions have no exact or finite translation"
+
+private def supported {α : Type} (o : Option α) (reason : Unit → Diagnostic) : Except Diagnostic α :=
+  match o with
+  | some result => .ok result
+  | none => .error (reason ())
 
 /-- Look only in the root module of the root package. A dependency or a
 nested module may publish a function named main without making the root an executable. -/
@@ -212,10 +260,10 @@ private def checkInput {json : Json} {p : ResourceSource.Program} (decoded : Wir
     (header : TargetHeader) (requireExecutable : Bool) : Except Diagnostic (Output json header) := do
   if declaresEntry p then
     let req ← Wire.checkDecoded decoded true
-    return ← supported (app req header)
+    return ← supported (app req header) (fun _ => refusal req header)
   let req ← Wire.checkDecoded decoded false
   if requireExecutable then throw {code := "E_MAIN", message := "entry point must have signature fn main() -> Int"}
-  supported (library req header)
+  supported (library req header) (fun _ => unsupported "expected an exact function, a finite table lookup or a static forwarder")
 
 def check (json : Json) (header : TargetHeader) (requireExecutable : Bool) : Except Diagnostic (Output json header) :=
   match decoded : Wire.program json with

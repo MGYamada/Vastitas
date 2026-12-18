@@ -16,18 +16,20 @@ and five measured points, and records that the data agree with the
 prediction. The compiler checks the agreement again from the numbers. When
 the calibration changes, the recorded agreement is no longer accepted until
 it is recorded again, while everything that the model computes still
-checks. Every number is a rational number. The program shows the prediction
-at each data point and exits with status 0.
+checks. Every number is a rational number.
 
 The program is the package
 [`examples/packages/nature/two-level/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/two-level).
-Run it from the repository root:
+Check the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
-target/debug/vastitas build --manifest-path examples/packages/nature/two-level/Vastitas.toml -o target/two-level
-./target/two-level
+target/lake/release/vastitas check --manifest-path examples/packages/nature/two-level/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/nature/two-level/Vastitas.toml -o target/two-level
 ```
+
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
 ## The package
 
@@ -194,7 +196,7 @@ coordinates and the map that halves both:
 {{#include ../../examples/packages/nature/two-level/src/main.vast:main}}
 ```
 
-The program shows:
+The model predicts these exact fractions.
 
 ```text
 avg(at(0, 5)) = (1, 2)
@@ -204,7 +206,7 @@ avg(at(-2, 5)) = (25, 58)
 avg(at(5, 5)) = (1, 4)
 ```
 
-and exits with status 0. Each pair is a reduced fraction: 1/2 on resonance,
+Each pair is a reduced fraction: 1/2 on resonance,
 25/58 at δ = ±1, 25/82 at δ = 2 and 1/4 at δ = 5/2. Off the region of the
 branch the observation gives `(0, 0)`.
 

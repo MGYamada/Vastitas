@@ -1,0 +1,97 @@
+"""Guard the experiment protocol against unsupported kernel commands and stale loops."""
+import ast
+import importlib.util
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MEASUREMENT = ROOT / 'experiments/llvm_measurement.py'
+spec = importlib.util.spec_from_file_location('numerical_measurement', MEASUREMENT)
+measurement = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(measurement)
+
+
+def check_actions(source):
+    kernel = (ROOT / 'lean-kernel/Main.lean').read_text()
+    simple = set(re.findall(r'\["([a-z-]+)"\] =>', kernel))
+    guard = re.search(r'unless (mode == .*?) do', kernel)[1]
+    targeted = set(re.findall(r'mode == "([a-z-]+)"', guard))
+    seen = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.List, ast.Tuple)) or len(node.elts) < 2:
+            continue
+        command = ast.unparse(node.elts[0])
+        if command not in ('kernel', 'args.kernel') and not command.endswith("vastitas-kernel'"):
+            continue
+        operation = ast.literal_eval(node.elts[1])
+        if operation not in simple | targeted:
+            raise ValueError(f'unsupported kernel action {operation}')
+        if operation in simple and len(node.elts) != 2:
+            raise ValueError(f'extra arguments for {operation}')
+        if operation in targeted and len(node.elts) != 4 and not (
+                len(node.elts) == 3 and isinstance(node.elts[2], ast.Starred)):
+            raise ValueError(f'missing LLVM target for {operation}')
+        seen.add(operation)
+    return seen
+
+
+def example_ir():
+    calls = [('allocate', i) for i in range(3)] + [('gemm', 0)] + [('drop', i) for i in (2, 1, 0)]
+    blocks = ''.join(f'''next{i}:
+  %status{i} = call i32 @vq_storage_{op}(ptr %arena, i64 {buffer})
+  %ok{i} = icmp eq i32 %status{i}, 0
+  br i1 %ok{i}, label %next{i+1}, label %failed
+''' for i, (op, buffer) in enumerate(calls))
+    return ('target triple = "\\61"\ntarget datalayout = "\\62"\n'
+            'define i32 @main() {\n' + measurement.ENTRY + blocks +
+            f'next{len(calls)}:\n' + measurement.CLEANUP)
+
+
+class NumericalLLVM(unittest.TestCase):
+    def test_runners_use_the_kernel_command_parser(self):
+        seen = set()
+        for name in (*measurement.PROFILES, 'runtime_shapes', 'source_workspace'):
+            source = (ROOT / 'experiments' / name / 'run.py').read_text()
+            self.assertNotIn('lean_source', source)
+            seen.update(check_actions(source))
+        seen.update(check_actions(MEASUREMENT.read_text()))
+        seen.update(check_actions((ROOT / 'scripts/check_numerical_harness.py').read_text()))
+        self.assertIn('check-entry', seen)
+        self.assertIn('llvm-build', seen)
+
+    def test_unknown_and_incomplete_commands_fail(self):
+        for call in ('[kernel, "emit"]', '[args.kernel, "nonexistent"]', '[kernel, "llvm-build"]'):
+            with self.subTest(call=call), self.assertRaises(ValueError):
+                check_actions('runner.run(' + call + ')')
+
+    def test_loop_preserves_body_releases_and_failure_edges(self):
+        ir = example_ir()
+        result = measurement.instrument(ir, 'public_gemm')
+        original = ir.split('define i32 @main() {\n')[1]
+        self.assertIn('define i32 @generated_once() {\n' + original, result)
+        self.assertEqual(result.count(measurement.CLEANUP), 2)
+        loop = result.split('repeat:\n')[1].split('verified:\n')[0]
+        self.assertEqual(loop.count('call i32 @vq_storage_'), 1)
+        self.assertIn('@vq_storage_gemm(', loop)
+        self.assertIn('label %failed', loop)
+
+    def test_operation_and_cleanup_drift_fail_closed(self):
+        for old, new in (('_gemm(', '_pack3('), ('_drop(ptr %arena, i64 1', '_drop(ptr %arena, i64 2'),
+                         ('label %failed', 'label %next6'), ('  call void @vstorage_delete(ptr %arena)\n', '')):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                measurement.instrument(example_ir().replace(old, new, 1), 'public_gemm')
+
+    def test_workflows_pass_lake_compiler_to_all_harnesses(self):
+        for name in ('public-gemm-experiment', 'tensor-packing-experiment',
+                     'contraction-tree-experiment', 'openblas-workspace'):
+            workflow = (ROOT / '.github/workflows' / (name + '.yml')).read_text()
+            self.assertLess(workflow.index('uses: ./.github/actions/setup-llvm'), workflow.index('run: lake build'))
+            if name != 'openblas-workspace':
+                self.assertIn('uses: ./.github/actions/run-numerical-experiment', workflow)
+                workflow = (ROOT / '.github/actions/run-numerical-experiment/action.yml').read_text()
+            self.assertIn('--frontend target/lake/release/vastitas', workflow)
+
+
+if __name__ == '__main__':
+    unittest.main()

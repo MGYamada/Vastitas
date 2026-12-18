@@ -20,6 +20,7 @@ use std::geometry::smooth::affine::pairing;
 use std::geometry::metric::MetricForm;
 use std::differential::pullback;
 use std::differential::differential;
+use std::differential::gradient;
 use std::differential::linearize;
 use std::differential::backward;
 // ANCHOR_END: imports
@@ -49,17 +50,10 @@ indexed primitive pullback_recomputed = cotangent_pullback(Smooth, Cotangent, re
 // ANCHOR_END: recomputed
 
 // ANCHOR: metric
-// The metric, its evidence, flat and sharp name one metric, so they are
-// declared here, next to the metric.
+// The library gradient uses the named metric and its own evidence.
 indexed metric Skew: MetricForm<Plane> = gram((2, 1), (1, 1));
 indexed evidence SkewInvertible = nondegenerate(Skew);
 indexed primitive flat_skew = flat(Tangent, Cotangent, using = Skew);
-indexed primitive sharp_skew = sharp(Cotangent, Tangent, using = Skew, evidence = SkewInvertible);
-
-// The gradient under Skew: sharp applied to the metric-free differential.
-fn gradient(h: Smooth<Plane, Line>, p: Smooth<Pt, Plane>) -> Tangent<Plane> {
-    sharp_skew(differential(h, p))
-}
 // ANCHOR_END: metric
 
 // ANCHOR: helpers
@@ -82,7 +76,7 @@ fn main() -> Int {
     // ANCHOR_END: pullbacks
     let p: Smooth<Pt, Plane> = plane_at(1, 2);
     let dg: Cotangent<Plane> = differential(g(), p);
-    let grad: Tangent<Plane> = gradient(g(), p);
+    let grad: Tangent<Plane> = gradient(g(), p, using = Skew, evidence = SkewInvertible);
     let failures = verdict(reads(dt(stepped), 12, 1), 1)
         + verdict(same_covector(stepped, pullback(gAfterF, x, seed)), 2)
         + verdict(lies_over(stepped, x), 3)

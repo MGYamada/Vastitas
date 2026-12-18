@@ -51,7 +51,23 @@ impl Parser {
                 };
                 self.expect(",")?;
                 let return_type = Box::new(self.ty()?);
-                self.type_close()?;
+                let end = self.type_close()?.span;
+                // Nested Fn nodes passed this check when parsed. Hom names
+                // still resolve in the declaration scope in the kernel.
+                let callable = |ty: &Type| match ty {
+                    Type::Named { name } => {
+                        matches!(name.as_str(), "Nat" | "Int" | "Bool" | "Unit")
+                    }
+                    Type::FiniteHom { .. } | Type::Function { .. } => true,
+                    _ => false,
+                };
+                if !params.iter().all(callable) || !callable(&return_type) {
+                    return Err(diagnostic(
+                        "E_TYPE",
+                        "Fn signatures support scalars, finite Hom and recursive Fn types",
+                        span.through(end),
+                    ));
+                }
                 Ok(Type::Function {
                     params,
                     return_type,

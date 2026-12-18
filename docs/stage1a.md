@@ -302,10 +302,11 @@ contract and its evidence.
 ```
 
 ```sh
-target/debug/vastitas build examples/book/stdlib/promotion.vast \
+target/lake/release/vastitas build examples/book/stdlib/promotion.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast \
   --lib stdlib/src/arithmetic/generic.vast -o target/promotion
+./target/promotion
 ```
 
 The executable writes

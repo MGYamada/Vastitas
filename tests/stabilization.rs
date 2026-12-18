@@ -29,9 +29,10 @@ fn closed_integer_expression_typing_is_symmetric_without_conversion_or_folding()
         "E_TYPE",
         "variable.vast",
     );
-    common::unsupported_flat(
+    native(
         "fn main() -> Int { let shown: Int = show!((1 - 2) * 3); 0 }",
         &[],
+        common::shows(&["(1 - 2) * 3 = -3"]),
         "default.vast",
     );
 }

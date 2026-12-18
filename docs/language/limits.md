@@ -155,6 +155,33 @@ declaration lists one key, and the limit counts them all:
 {{#include ../../examples/reject/limits/seven-parameters.stderr}}
 ```
 
+## Limits of LLVM builds
+
+Ordinary `check` does not generate LLVM. `build`, LLVM previews and verification
+modes run additional checks. A failed optimization can still leave another
+valid translation. For example, an exact constant too large to fold can
+run as boxed arithmetic. If no translation succeeds, an exhausted execution
+budget reports `E_LIMIT` and names the bound. Unsupported operations report
+`E_UNSUPPORTED`.
+
+| LLVM path | Bound |
+| --- | --- |
+| Boxed executable | 4096 functions, 4096 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
+| Boxed control flow | 1,000,000 units per function for live captures and separately for slots and outgoing arguments |
+| Boxed execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block |
+| Boxed execution | 4096 bits of magnitude per executed integer, including each component of a pair |
+| Boxed LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
+| Finite lowering | 32,768 work units including generated lookup helpers, 4096 table rows and up to 4096 tags per axis |
+| Finite LLVM text | 8 MiB per module |
+| Finite and boxed Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, and both arms of a branch count |
+| Folded storage result | The bit budget is the number of nodes in the terminal Core expression plus the sum of its integer literal widths. Zero counts as one bit. Each binary result must fit |
+| Static storage LLVM text | 16 MiB per module |
+
+The number of calls alone does not determine the cost. For example, take
+`s1(x) = x + 1` and define each `s2k(x)` by applying `sk` twice. The entry
+`s4096(0)` uses 32,767 execution units. `s4096(s1(0))` exceeds 32,768,
+although ordinary `check` accepts both.
+
 ## What has no limit
 
 Rules:
@@ -163,7 +190,8 @@ Rules:
   literal, as [Scalar types](types.md#scalar-types) and
   [Integer literals](lexical-structure.md#integer-literals) say. The limits on
   the size of a number hold only where a chapter gives one.
-- No limit counts the functions of a program or the calls of a chain of calls
+- During ordinary source checking, no limit counts the functions of a
+  program or the calls of a chain of calls
   between functions. The work budgets of the whole program bound both,
   because every function uses units of work.
 - Resource functions differ. Each ends with a `value` block, so the limit on

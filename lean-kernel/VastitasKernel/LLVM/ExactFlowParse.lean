@@ -28,6 +28,7 @@ private def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiIn
   return inputs
 
 private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
+  if rhs == "add i32 0, 0" then return .unit
   if rhs.startsWith "or i32 0, " then
     match ← strip rhs "or i32 0, " "" with
     | "0" => return .boolean false | "1" => return .boolean true | _ => none
@@ -47,7 +48,7 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
 private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
     Option (Block × PhiInputs) := do
   let signature :: label :: lines := s.splitOn "\n" | none
-  let params ← (fields (← strip signature "" ")")).mapM Kind.read
+  let params ← (fields (← strip signature "" ")")).mapM readKind
   guard (label == s!"b{i}:")
   let mut ops := #[]
   let mut comparison : Option Op := none
@@ -96,7 +97,7 @@ private def function (s : String) (fn : Nat) : Option Func := do
   let heading :: sections := s.splitOn "; block (" | none
   guard (0 < sections.length && sections.length ≤ 4096)
   let ret :: lines := heading.splitOn "\n" | none
-  let result ← Kind.read ret
+  let result ← readKind ret
   let mut constants : Constants := {}
   for line in lines do
     if line.startsWith "@c" then
@@ -116,17 +117,37 @@ private def function (s : String) (fn : Nat) : Option Func := do
       | .ret r => .ret r | .jump e => .jump (attach e) | .branch r y n => .branch r (attach y) (attach n) }
   return ⟨result,connected⟩
 
+/-- Read the output descriptors in order. The final canonical byte check
+also verifies each use, including placement, ABI, length and stream. -/
+private def readOutputs (prelude : String) : Option (Array (Nat × Option String)) := do
+  let mut outputs := #[]
+  for line in prelude.splitOn "\n" do
+    if line.startsWith "; println " then
+      outputs := outputs.push (← indexOf line "; println ", none)
+    else if line.startsWith "@show" then
+      let [name, rhs] := line.splitOn " = private constant [" | none
+      let [_, quoted] := rhs.splitOn " x i8] c\"" | none
+      let data := (← strip quoted "" "\"").toUTF8
+      guard (data.size % 3 == 0)
+      let mut bytes := ByteArray.empty
+      for i in [:data.size / 3] do
+        guard (data[3*i]? == some 92)
+        bytes := bytes.push (← Bytes.parseByte (← data[3*i+1]?) (← data[3*i+2]?))
+      outputs := outputs.push (← indexOf name "@show", some (← String.fromUTF8? bytes))
+    guard (outputs.size ≤ 4096)
+  return outputs
+
 private def decode (bytes : List UInt8) : Option Code := do
-  guard (bytes.length ≤ 16777216)
+  guard (bytes.length ≤ ExactLibrary.maxBytes)
   let (header,rest) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
   let text ← String.fromUTF8? ⟨(rest ++ bytes.drop TargetHeader.maxBytes).toArray⟩
   let [body,main] := text.splitOn "define i32 @main() {" | none
-  let _ :: sections := body.splitOn "; flow -> " | none
+  let prelude :: sections := body.splitOn "; flow -> " | none
   guard (sections.length ≤ 4096)
   let funcs ← sections.zipIdx.mapM fun (s,i) => function s i
   let [_,tail] := main.splitOn "  %result = call ptr @vq_f" | none
   let [entry,_] := tail.splitOn "()\n" | none
-  return ⟨header,funcs.toArray,← indexOf entry ""⟩
+  return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude⟩
 
 def parse (bytes : List UInt8) : Option Code :=
   match decode bytes with

@@ -338,6 +338,11 @@ impl Loader {
             ));
         }
         self.sources.relabel_last(source.clone().into());
+        let geometry_compat = parsed.geometry_compat.map(|profile| {
+            let (wire, positions) = profile.into_wire();
+            self.sources.record_geometry(positions);
+            wire
+        });
         self.manifests.insert(source.clone(), manifest.clone());
         let directory = manifest.parent().unwrap();
         let root = canonical(&directory.join(&parsed.package.root))?;
@@ -391,7 +396,7 @@ impl Loader {
             edition: parsed.package.edition,
             dependencies,
             modules,
-            geometry_compat: parsed.geometry_compat.map(Into::into),
+            geometry_compat,
         });
         self.active.remove(&manifest);
         Ok(source)
@@ -729,7 +734,7 @@ pub(crate) fn load(manifest: &Path, output: Option<&Path>) -> Result<(Sources, P
     let root = loader.package(manifest)?;
     prepare_function_families(&mut loader.packages, &loader.sources)?;
     // Only the entry point observes values (#836): `fn main` of the root
-    // module of the root package. The parser takes `show!` in the root module
+    // module of the root package. The parser accepts both output forms in the root module
     // of every package.
     for package in loader
         .packages
@@ -745,7 +750,11 @@ pub(crate) fn load(manifest: &Path, output: Option<&Path>) -> Result<(Sources, P
         if let Some(observation) = observed {
             return Err(loader.sources.diagnostic(
                 "E_UNSUPPORTED",
-                frontend::MISPLACED_SHOW,
+                if observation.label.is_some() {
+                    frontend::MISPLACED_SHOW
+                } else {
+                    frontend::MISPLACED_PRINTLN
+                },
                 observation.span,
             ));
         }
@@ -790,7 +799,7 @@ pub(crate) fn load(manifest: &Path, output: Option<&Path>) -> Result<(Sources, P
 }
 
 impl Program {
-    /// Whether a function of the program has `show!` observations (#836).
+    /// Whether a function of the program has output statements (#836).
     pub(crate) fn observes(&self) -> bool {
         modules(&self.packages)
             .flat_map(|module| &module.functions)
@@ -806,7 +815,7 @@ fn modules(packages: &[Package]) -> impl Iterator<Item = &Module> {
 /// Whether a package request carries `legacy_geometry`, with which the kernel
 /// appends the compatibility profile of the legacy geometry (#533): a program
 /// with none of the records of the indexed envelope. A program with named
-/// recipients, algebraic forms, the observations of `show!`, resource
+/// recipients, algebraic forms, output statements, resource
 /// functions, indexed declarations and implementations, or a
 /// `geometry_compat` export of a manifest has none, and has the legacy
 /// geometry only from a `geometry_compat` export.
@@ -843,7 +852,7 @@ pub(crate) const FLAT_PACKAGE: &str = "legacy_flat";
 const FLAT_SOURCE: &str = "vastitas:compat:flat";
 
 /// The request of a flat compilation unit, with or without `--lib` inputs and
-/// `show!` (#533, #836). Every request is a package request, so the unit
+/// output statements (#533, #836). Every request is a package request, so the unit
 /// becomes the root module of one package, with every declaration public. The
 /// request carries `legacy_geometry`, so the kernel also appends the
 /// compatibility profile of the legacy geometry (`Scheme`, `Point`, …).

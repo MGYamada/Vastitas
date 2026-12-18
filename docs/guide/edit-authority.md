@@ -72,8 +72,8 @@ in the order given by the source:
 | Closing brace of `assemble base::choose` | Closes `choose` and checks it with all its methods |
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/authority/edit-borrow/app/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/authority/edit-borrow/app/Vastitas.toml -o target/edit-borrow
+target/lake/release/vastitas check --manifest-path examples/packages/authority/edit-borrow/app/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/authority/edit-borrow/app/Vastitas.toml -o target/edit-borrow
 ./target/edit-borrow
 ```
 
@@ -178,7 +178,7 @@ transfer the same event is an error. `choose` keeps its owner, the package
 right to add methods moves.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/authority/edit-authority/app/Vastitas.toml -o target/edit-authority
+target/lake/release/vastitas build --manifest-path examples/packages/authority/edit-authority/app/Vastitas.toml -o target/edit-authority
 ./target/edit-authority
 ```
 

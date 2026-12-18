@@ -6,12 +6,13 @@ mod profile;
 // cover the runtime rows of the #604 checklist: C3, C4, C5, the runtime part
 // of C6, C7, C9, C12 and the positive bullets of C13. Each has its own failure
 // code, 1 to 25, so `main` shows `failures = 0` and exits with status 0 only when all of them hold.
-use profile::Smooth;
-use profile::Cotangent;
-use profile::Tangent;
-use profile::MetricForm;
-use profile::Pt;
-use profile::Line;
+use std::geometry::smooth::affine::Smooth;
+use std::geometry::smooth::affine::Cotangent;
+use std::geometry::smooth::affine::Tangent;
+use std::geometry::smooth::affine::Pt;
+use std::geometry::smooth::affine::Line;
+use std::geometry::metric::MetricForm;
+use std::differential::gradient;
 use profile::Plane;
 use profile::compose;
 use profile::same;
@@ -70,19 +71,6 @@ indexed primitive sharp_lorentz = sharp(Cotangent, Tangent, using = Lorentz, evi
 // Pull a seed back along g at f(x), then along f at x.
 fn stepwise(x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
     pullback(f(), x, pullback(g(), compose(f(), x), seed))
-}
-
-// A gradient is an ordinary function: sharp applied to the metric-free differential.
-fn gradient_euclid(h: Smooth<Plane, Line>, p: Smooth<Pt, Plane>) -> Tangent<Plane> {
-    sharp_euclid(differential(h, p))
-}
-
-fn gradient_skew(h: Smooth<Plane, Line>, p: Smooth<Pt, Plane>) -> Tangent<Plane> {
-    sharp_skew(differential(h, p))
-}
-
-fn gradient_lorentz(h: Smooth<Plane, Line>, p: Smooth<Pt, Plane>) -> Tangent<Plane> {
-    sharp_lorentz(differential(h, p))
 }
 
 fn verdict(ok: Bool, code: Int) -> Int { if ok { 0 } else { code } }
@@ -147,15 +135,15 @@ fn main() -> Int {
         // dg = (2, 1) at (1, 2); no metric is involved.
         + verdict(reads_covector(dg, 2, 1), 18)
         // Euclid gives the gradient (2, 1), Skew (1, 0) and Lorentz (2, -1).
-        + verdict(reads_vector(gradient_euclid(g(), p), 2, 1), 19)
-        + verdict(reads_vector(gradient_skew(g(), p), 1, 0), 20)
-        + verdict(reads_vector(gradient_lorentz(g(), p), 2, -1), 21)
+        + verdict(reads_vector(gradient(g(), p, using = Euclid, evidence = EuclidInvertible), 2, 1), 19)
+        + verdict(reads_vector(gradient(g(), p, using = Skew, evidence = SkewInvertible), 1, 0), 20)
+        + verdict(reads_vector(gradient(g(), p, using = Lorentz, evidence = LorentzInvertible), 2, -1), 21)
         // Two metrics give two gradients of the same differential.
-        + verdict(!same_vector(gradient_euclid(g(), p), gradient_skew(g(), p)), 22)
+        + verdict(!same_vector(gradient(g(), p, using = Euclid, evidence = EuclidInvertible), gradient(g(), p, using = Skew, evidence = SkewInvertible)), 22)
         // sharp after flat is the identity.
         + verdict(same_vector(sharp_euclid(flat_euclid(v)), v) && same_vector(sharp_skew(flat_skew(v)), v), 23)
         // dg pairs with the Skew gradient to 2 = Skew(grad, grad).
-        + verdict(pair_first(pairing(dg, gradient_skew(g(), p))) == 2 && pair_second(pairing(dg, gradient_skew(g(), p))) == 1, 24);
+        + verdict(pair_first(pairing(dg, gradient(g(), p, using = Skew, evidence = SkewInvertible))) == 2 && pair_second(pairing(dg, gradient(g(), p, using = Skew, evidence = SkewInvertible))) == 1, 24);
     let shown = show!(failures);
     if failures == 0 { 0 } else { 1 }
 }

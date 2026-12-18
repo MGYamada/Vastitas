@@ -202,7 +202,21 @@ fn kernel_with_stdin(args: &[&str], stdin: Stdio, input: Option<Vec<u8>>) -> Out
 /// Never give a model response to the driver or compile its text.
 #[track_caller]
 pub fn renderer_model(request: impl std::borrow::Borrow<Value>) -> Value {
-    let wire = request.borrow();
+    checked_fixture(request.borrow(), "tests/RendererModel.lean")
+}
+
+/// Read the result of main on both sides of the reverse transformation.
+#[track_caller]
+pub fn reverse_results(wire: &Value) -> (i64, i64) {
+    let results = checked_fixture(wire, "tests/ReverseResults.lean");
+    (
+        results["executable"].as_i64().unwrap(),
+        results["compiled"].as_i64().unwrap(),
+    )
+}
+
+#[track_caller]
+fn checked_fixture(wire: &Value, script: &str) -> Value {
     let accepted = kernel(wire, "check-entry");
     assert_eq!(accepted["ok"], true, "{accepted}");
     for key in ["lean_source", "storage_runtime", "numerical_runtime"] {
@@ -212,7 +226,7 @@ pub fn renderer_model(request: impl std::borrow::Borrow<Value>) -> Value {
         Command::new("lean")
             .current_dir(root())
             .env("LEAN_PATH", root().join("lean-kernel/.lake/build/lib/lean"))
-            .args(["--run", "tests/RendererModel.lean"]),
+            .args(["--run", script]),
         Stdio::piped(),
         Some(serde_json::to_vec(wire).unwrap()),
     );

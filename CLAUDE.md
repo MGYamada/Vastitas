@@ -3,7 +3,7 @@
 ## File limits
 
 AGENTS.md/CLAUDE.md must match within **100 lines / 6,000 UTF-8 bytes**.
-Only explicit user instruction may raise limits. Rules/links here, specs in docs,
+Only explicit user instructions may raise limits. Rules/links here, specs in docs,
 decisions in Issues, fixture results/history in Git. Omit release/publication histories.
 
 ## Scope and evidence
@@ -16,7 +16,7 @@ decisions in Issues, fixture results/history in Git. Omit release/publication hi
 - **Fast like C is the primary goal.** Follow [storage ownership](docs/storage-ownership.md):
   explicit layouts/aliases, destination/scratch reuse, allocation/packing/retention
   costs and equivalent-C measurements. Record gaps; native/BLAS use is insufficient.
-- User instructions set scope; authorized work needs no extra approval. No REPL, user-facing interpreter,
+- User sets scope. Authorized work needs no extra approval. No REPL, user-facing interpreter,
   LSP or package manager without scope expansion. Keep AD, solver, physics and broader profiles separate.
 - Keep `.env`/`.env.*` ignored and untracked. Use `.env.local` temporarily and
   `.env` for external settings. Load only one, with no fallback.
@@ -63,13 +63,14 @@ Read the [book contracts](docs/SUMMARY.md) and [style guide](docs/development/do
 
 ## Validation
 
-- All verification must scale end to end. Bound worst-case time, peak RAM and temp disk
-  by input/output size. Test increasing sizes and supported limits under fixed budgets.
-  Separate measurements from proved bounds. Preserve every check across batches and streams.
-- Check free RAM and active jobs. Run Lean checks serially by default.
+- Bound worst-case verification time, peak RAM and temp disk end to end
+  by input/output size. Test growing sizes through limits under fixed budgets.
+  Separate measurements and proofs. Keep all checks in batches/streams.
+- Check free RAM and active jobs. Default to serial Lean checks.
 - Run `python3 scripts/check_docs.py` and `python3 -m unittest discover scripts`. Book
-  changes also run `mdbook build` and `python3 scripts/check_book.py`. Add behavior regressions.
+  changes also run `mdbook build` and `python3 scripts/check_book.py`. Add regressions.
 - Rust: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  `cargo clippy --locked --all-targets --features llvm-native -- -D warnings`,
   `cargo test --locked --all-targets`. Kernel: `lake -d lean-kernel build`.
   Oracle: `lake -d lean build` and `lake -d lean env lean scripts/audit_axioms.lean`
   (first build every kernel lib, exe and regression it audits).

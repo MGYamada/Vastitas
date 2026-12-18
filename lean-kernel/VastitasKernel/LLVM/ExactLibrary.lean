@@ -17,22 +17,22 @@ inductive Step where
   deriving DecidableEq
 
 inductive Kind where
-  | nat | int | bool
+  | nat | int | bool | unit
   | pair (element : PairElem)
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
-  | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .pair e => s!"Pair<{e.label}>"
+  | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
 def Kind.ofTy : MidIR.Ty → Option Kind
   | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e) | _ => none
 def Kind.type : Kind → MidIR.Ty
-  | .nat => .nat | .int => .int | .bool => .bool | .pair e => .pair e
+  | .nat => .nat | .int => .int | .bool => .bool | .unit => .unit | .pair e => .pair e
 
 /-- C uint32_t represents a Boolean without target-specific byte extension attributes. -/
-def Kind.abi : Kind → String | .bool => "i32" | _ => "ptr"
+def Kind.abi : Kind → String | .bool | .unit => "i32" | _ => "ptr"
 
 structure Code where
   header : TargetHeader
@@ -178,10 +178,13 @@ def readCall (constants : Std.HashMap Nat String) (i : Nat) (line : String) (sco
   guard (operands.length == op.operands.length)
   return .apply op (← operands.mapM (indexOf · "ptr %v"))
 
+/-- Maximum size of a boxed library, straight-line or control-flow module. -/
+def maxBytes := 16777216
+
 /-- Reconstruct constants, calls and SSA operands. Canonical reprinting also
 checks the declarations, literal lengths, register definitions and RC schedule. -/
 private def decode (bytes : List UInt8) : Option Code := do
-  guard (bytes.length ≤ 16777216)
+  guard (bytes.length ≤ maxBytes)
   let (header,tail) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
   let s ← String.fromUTF8? ⟨(tail ++ bytes.drop TargetHeader.maxBytes).toArray⟩
   let signature :: lines := (← strip s "\n" "").splitOn "\n" | none

@@ -1,4 +1,4 @@
-import VastitasKernel.Indexed
+import VastitasKernel.IndexedStructureImages
 import VastitasKernel.Limits
 
 set_option autoImplicit false
@@ -85,7 +85,8 @@ def checkSmoothOpen (env : Environment) (implementation : DeclId) (data : Affine
 
 /-- The structure images of both opens to the common base of their charts,
 for a Zariski gluing with a base; `none` without a base or in the smooth site. -/
-def baseImages? (env : Environment) (site : Site) (first second : DeclId) (a b : Open) :
+def baseImagesWith (images : DeclId → DeclId → Option (List Poly)) (site : Site)
+    (first second : DeclId) (a b : Open) :
     Option (Option (List Poly × List Poly)) :=
   match site with
   | .smooth => some none
@@ -94,9 +95,32 @@ def baseImages? (env : Environment) (site : Site) (first second : DeclId) (a b :
     match a.chartData.base with
     | none => some none
     | some base =>
-      match structureImages? env first base, structureImages? env second base with
+      match images first base, images second base with
       | some sx, some sy => some (some (sx, sy))
       | _, _ => none
+
+def baseImages? (env : Environment) (site : Site) (first second : DeclId) (a b : Open) :
+    Option (Option (List Poly × List Poly)) :=
+  baseImagesWith (structureImages? env) site first second a b
+
+/-- Opens share the pass's structure maps with relative morphisms. -/
+def cachedBases {env : Environment} (cache : StructureImages.Cache env) (site : Site)
+    (first second : DeclId) (a b : Open) :
+    Option (Option (List Poly × List Poly)) × StructureImages.Cache env :=
+  let ready := match site, a.chartData.base with
+    | .zariski, some base =>
+      if a.chartData.base == b.chartData.base then
+        StructureImages.includePair (StructureImages.includePair cache first base) second base
+      else cache
+    | _, _ => cache
+  (baseImagesWith (fun x s => (StructureImages.read ready x s).toOption) site first second a b, ready)
+
+theorem cachedBases_eq {env : Environment} (cache : StructureImages.Cache env) (site : Site)
+    (first second : DeclId) (a b : Open) :
+    (cachedBases cache site first second a b).1 = baseImages? env site first second a b := by
+  unfold cachedBases
+  simp only [StructureImages.read_eq]
+  rfl
 
 /-- Every check of a gluing, in one budget: the transition, and over a base
 the commuting triangle. -/
@@ -112,6 +136,13 @@ def gluingOpens? (env : Environment) (implementation first second : DeclId) : Op
   let b ← open? env site implementation second
   pure (site, a, b)
 
+def validTransition (a b : Open) (bases : Option (Option (List Poly × List Poly)))
+    (forward backward : List Poly) : Bool :=
+  a.chart != b.chart &&
+  match bases with
+  | some images => (run (checkGluing a b images forward backward)).isOk
+  | none => false
+
 /-- A glued object: two opens of distinct charts in the site of its
 implementation, a transition between them that is an isomorphism, and over a
 common base a map over that base. -/
@@ -119,11 +150,26 @@ def checkGlued (env : Environment) (implementation first second : DeclId) (forwa
     Bool :=
   match gluingOpens? env implementation first second with
   | some (site, a, b) =>
-    a.chart != b.chart &&
-    match baseImages? env site first second a b with
-    | some bases => (run (checkGluing a b bases forward backward)).isOk
-    | none => false
+    validTransition a b (baseImages? env site first second a b) forward backward
   | none => false
+
+def auditGlued {env : Environment} (cache : StructureImages.Cache env)
+    (implementation first second : DeclId) (forward backward : List Poly) :
+    Bool × StructureImages.Cache env :=
+  match gluingOpens? env implementation first second with
+  | some (site, a, b) =>
+    let bases := cachedBases cache site first second a b
+    (validTransition a b bases.1 forward backward, bases.2)
+  | none => (false, cache)
+
+theorem auditGlued_eq {env : Environment} (cache : StructureImages.Cache env)
+    (implementation first second : DeclId) (forward backward : List Poly) :
+    (auditGlued cache implementation first second forward backward).1 =
+      checkGlued env implementation first second forward backward := by
+  unfold auditGlued checkGlued
+  split
+  · simp only [cachedBases_eq]
+  · rfl
 
 /-- The site, implementation and presentation of the object of a cover. -/
 def coverObject? (env : Environment) (object : DeclId) : Option (Site × DeclId × AffineData) :=

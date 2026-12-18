@@ -119,7 +119,7 @@ def write_package(directory, name, program):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--compiler", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--kernel-root", type=Path, default=ROOT / "lean-kernel")
     parser.add_argument("--profile", choices=("static", "runtime"), default="static")
     parser.add_argument("--sizes", type=int, nargs="+", default=[64, 128, 256])

@@ -4,18 +4,20 @@ This chapter builds one program step by step. It declares geometric objects
 by polynomial equations and maps between them. It then puts a curve over a
 line, takes the fiber of the curve over a point, and restricts a map to an
 open subset. Every coefficient in the program is an exact rational number.
-The program writes `failures = 0` and exits with status 0 only when every
-observation holds.
+The variable `failures` counts the observations that fail.
 
 The program is
 [`examples/packages/stdlib/stdlib-affine/main.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/packages/stdlib/stdlib-affine/main.vast).
-Run it from the repository root:
+Check the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
-target/debug/vastitas build --manifest-path examples/packages/stdlib/stdlib-affine/Vastitas.toml -o target/stdlib-affine
-./target/stdlib-affine
+target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdlib-affine/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-affine/Vastitas.toml -o target/stdlib-affine
 ```
+
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).

@@ -819,8 +819,11 @@ fn verify(
             (module, generate::TABLE_PROOF)
         }
         _ => {
-            // The printed lines are checked in their own declarations (#1061).
-            roots.push("VastitasProof.linesChecked".into());
+            roots.extend([
+                "VastitasProof.linesChecked".into(),
+                "VastitasProof.typed".into(),
+                "VastitasProof.evaluated".into(),
+            ]);
             ("Authority", generate::PROOF)
         }
     };

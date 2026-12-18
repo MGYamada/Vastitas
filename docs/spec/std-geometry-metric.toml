@@ -131,10 +131,13 @@ status = "tested"
 evidence = [
   "tests/stdlib_differential.rs::library_profile_checks_but_needs_llvm_lowering",
   "tests/stdlib_differential.rs::mutated_observations_check_but_need_llvm_lowering",
+  "tests/stdlib_differential.rs::metric_selection_uses_exact_declarations_and_input_endpoints",
+  "tests/stdlib_differential.rs::the_function_name_does_not_select_the_projection",
 ]
 note = """
-The library example lowers the gradient of g with `flat` and compares the
-result with the differential of g.
+The library example lowers `std::differential::gradient` of g with `flat`
+and compares the result with the differential of g. Both Core modules
+return zero. Selecting the Euclidean metric changes the comparison as expected.
 """
 
 [property."metric.flat-sharp".claim.native]

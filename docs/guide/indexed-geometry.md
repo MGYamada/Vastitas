@@ -42,15 +42,16 @@ The second parameter of `carry` has a type that names the first parameter.
 is a point of the same object.
 
 ```sh
-target/debug/vastitas check examples/book/geometric-types/objects.vast
-target/debug/vastitas build examples/book/geometric-types/objects.vast -o target/objects
-./target/objects
+target/lake/release/vastitas check examples/book/geometric-types/objects.vast
+target/lake/release/vastitas build examples/book/geometric-types/objects.vast -o target/objects
 ```
 
-The program writes no line and exits with status 0: `main` returns 0 when
-the object has dimension 42, and 1 otherwise. A flat program with this
-geometry cannot use
-[`show!`](../language/programs.md#showing-values-with-show).
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
+
+The expression in `main` tests whether the object has dimension 42.
+[`show!`](../language/programs.md#showing-values-with-show) can display
+the integer dimension but cannot display the object itself.
 [Operations](../language/geometric-types.md#operations) lists the operations
 with their types.
 
@@ -117,12 +118,14 @@ statement opens it: it binds `X` to the hidden object and `p` to its point,
 of type `Point<X, Base(CInfReal)>`.
 
 ```sh
-target/debug/vastitas build examples/book/geometry/smooth.vast -o target/smooth
-./target/smooth
+target/lake/release/vastitas check examples/book/geometry/smooth.vast
+target/lake/release/vastitas build examples/book/geometry/smooth.vast -o target/smooth
 ```
 
-The program writes no line and exits with status 0, because the object has
-dimension 2.
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
+
+The object has dimension 2.
 
 Each `unpack` gives the object a fresh identity, even when a program opens
 one package twice. The point is a point of that object, and it cannot leave
@@ -175,13 +178,14 @@ the library's package root first, as
 
 ```sh
 python3 scripts/build_stdlib_package.py
-target/debug/vastitas build --manifest-path examples/packages/stdlib/stdlib-geometry/Vastitas.toml -o target/stdlib-geometry
-./target/stdlib-geometry
+target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdlib-geometry/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-geometry/Vastitas.toml -o target/stdlib-geometry
 ```
 
-The program writes
-`std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y))) = 42`,
-the sum of the two dimensions, and exits with status 0. The rules of identity
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
+
+The two dimensions add up to 42. The rules of identity
 are those of the core: `p` is a point of `X`, and no operation accepts it as
 a point of `Y`.
 [The standard geometry library](../indexed-source.md#the-standard-geometry-library)
@@ -206,11 +210,14 @@ type here, so `q` and `r` are points of one type. `Affine(QQ, n)` and
 `origin(X)` are calls of the library's operations.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/geometry/geometry-compat/Vastitas.toml -o target/geometry-compat
-./target/geometry-compat
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/geometry-compat/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/geometry-compat/Vastitas.toml -o target/geometry-compat
 ```
 
-The program writes `int(scheme::dim(Y)) = 42` and exits with status 0.
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
+
+The dimension of `Y` is 42.
 
 A flat program uses the built-in core, as the first sections of this chapter
 do. So does a package, until its program has an indexed declaration or one

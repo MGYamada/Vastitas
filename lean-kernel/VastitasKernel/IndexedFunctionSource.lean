@@ -44,10 +44,26 @@ structure Param where
 /-- Static model and object parameters. The schema declaration determines
 whether an unqualified model binder names a category or a Monad. -/
 inductive StaticBinder where
+  | canonical (name : String) (domain : Source.Path) (span : Span)
+  | metricOn (name object : String) (span : Span)
+  | nondegenerate (name metric : String) (cotangent tangent : Source.Path) (span : Span)
   | category (name : String) (schema : Source.Path) (span : Span)
   | object (name category : String) (span : Span)
   | monadObject (name monad : String) (span : Span)
   deriving Repr, Inhabited
+
+def StaticBinder.nameSpan : StaticBinder → String × Span
+  | .category n _ s | .object n _ s | .monadObject n _ s | .canonical n _ s
+  | .metricOn n _ s | .nondegenerate n _ _ _ s => (n, s)
+
+inductive StaticArguments where
+  | ordered (indices : List Source.Path)
+  | metric (metric evidence : Source.Path)
+  deriving Repr, Inhabited
+
+def StaticArguments.length : StaticArguments → Nat
+  | .ordered indices => indices.length
+  | .metric .. => 2
 
 mutual
   inductive Expr where
@@ -57,7 +73,7 @@ mutual
     | variable (name : String) (span : Span)
     | functionValue (path : Source.Path) (span : Span)
     | call (callee : Source.Path) (arguments : List Expr) (span : Span)
-    | finiteCall (callee : Source.Path) (indices : List Source.Path) (arguments : List Expr) (span : Span)
+    | finiteCall (callee : Source.Path) (indices : StaticArguments) (arguments : List Expr) (span : Span)
     | finiteLookup (table : Source.Path) (arguments : List Expr) (span : Span)
     | invoke (callee : Expr) (arguments : List Expr) (span : Span)
     | lambda (params : List Param) (result : FnType) (body : Block) (span : Span)
@@ -76,6 +92,10 @@ mutual
     | mk (statements : List Stmt) (result : Expr) (span : Span)
     deriving Repr, Inhabited
 end
+
+/-- No source identifier can refer to the result of a standalone print. -/
+def printBinding (name : String) (annotation : Option FnType) (span : Span) : Bool :=
+  annotation.isNone && name == s!"$println_{span.start}"
 
 /-- Synthetic Reader bindings live outside the alphabet of source identifiers.
 The body checker and the independent source replay recognize the same let. -/

@@ -11,6 +11,14 @@ on:
       - '.github/actions/run-numerical-experiment/**'
       - 'experiments/public_gemm/**'
       - 'src/**'
+      - 'cli/**'
+      - 'lakefile.lean'
+      - 'lake-manifest.json'
+      - 'llvm/runtime/**'
+      - '.github/actions/setup-llvm/**'
+      - 'experiments/llvm_measurement.py'
+      - 'experiments/llvm_bench.c'
+      - 'scripts/test_numerical_llvm.py'
       - 'build.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -73,12 +81,15 @@ jobs:
       - uses: ./.github/actions/setup-python
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-elan
-      - name: Build the independent kernel
-        run: lake -d lean-kernel build vastitas-kernel
+      - uses: ./.github/actions/setup-llvm
+        env:
+          MEASURE_PERFORMANCE: 'true'
+      - name: Build the LLVM compiler and independent kernel
+        run: lake build
       - uses: ./.github/actions/setup-openblas
-      - name: Build frontend and check the harness
+      - name: Check the harness
         run: |
-          cargo build --release --locked
+          python3 -m unittest discover -s scripts -p 'test_numerical_llvm.py'
           python3 -m unittest discover -s scripts -p 'test_plain_c_measurements.py'
           python3 experiments/public_gemm/test_harness.py
       - name: Validate generated, arena-C and plain-C output/cost contracts
@@ -98,8 +109,8 @@ jobs:
             ${{ runner.temp }}/public-gemm-results/*.json
             ${{ runner.temp }}/public-gemm-results/*.md
             ${{ runner.temp }}/public-gemm-results/*.csv
-            ${{ runner.temp }}/public-gemm-results/cases/**/Generated.lean
-            ${{ runner.temp }}/public-gemm-results/cases/**/Main.lean
+            ${{ runner.temp }}/public-gemm-results/cases/**/program.ll
+            ${{ runner.temp }}/public-gemm-results/cases/**/instrumented.ll
             ${{ runner.temp }}/public-gemm-results/cases/**/response.json
             ${{ runner.temp }}/public-gemm-results/cases/**/case.h
             ${{ runner.temp }}/public-gemm-results/cases/**/*-symbols.txt

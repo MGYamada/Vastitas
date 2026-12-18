@@ -45,19 +45,17 @@ fn native_smooth_objects_preserve_their_setting() {
 
 #[test]
 fn native_arbitrary_precision_and_forward_calls() {
-    common::unsupported_flat(
+    native(
         include_str!("../examples/book/values/arithmetic.vast"),
-        &[],
-        FILE,
+        common::shows(&["value * 10 = 1234567890123456789012345678900"]),
     );
 }
 
 #[test]
 fn native_nat_subtraction_and_unit() {
-    common::unsupported_flat(
+    native(
         "fn empty() -> Unit {} fn main() -> Int { let u: Unit = empty(); let n: Nat = 2; let shown = show!(if n - 5 == 0 { -42 } else { 1 }); 0 }",
-        &[],
-        FILE,
+        common::shows(&["if n - 5 == 0 { -42 } else { 1 } = -42"]),
     );
 }
 
@@ -403,7 +401,14 @@ fn native_long_straight_line_blocks_match_checker_limits() {
     }
     source.push_str("if x4089 == 4090 { 0 } else { 1 }\n}");
     assert_success(&check(&source));
-    common::unsupported_flat(&source, &[], FILE);
+    let scratch = Scratch::empty("block slot limit");
+    let input = scratch.write(FILE, &source);
+    let diagnostic = common::refused_build(
+        cli().arg("build").arg(input),
+        &scratch.0.join("program"),
+        "E_LIMIT",
+    );
+    assert!(diagnostic.contains("4096 SSA slots per block"));
 }
 
 fn unpack_budget_source(extra_let: bool) -> String {

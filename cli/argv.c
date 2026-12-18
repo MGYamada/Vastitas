@@ -5,10 +5,12 @@
 static int count;
 static char **args;
 
+extern int vastitas_prepare_stdio(void);
 extern int vastitas_lean_main(int, char **);
 extern uint32_t vastitas_run(const char *, int, char **);
 
 int main(int argc, char **argv) {
+    if (vastitas_prepare_stdio() != 0) return 1;
     count = argc > 0 ? argc - 1 : 0;
     args = argv + (argc > 0);
     return vastitas_lean_main(argc, argv);

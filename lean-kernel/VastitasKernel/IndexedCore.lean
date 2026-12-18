@@ -1,4 +1,6 @@
 import VastitasKernel.FiniteLookup
+import VastitasKernel.Namespace
+import Std.Data.HashMap.Lemmas
 import VastitasKernel.Core
 import VastitasKernel.IndexedContractAudit
 import VastitasKernel.OrderedDistinct
@@ -58,11 +60,76 @@ structure Declarations.Valid (env : Declarations) : Prop where
   unique : env.ids.Nodup
   packages : ∀ declaration ∈ env.packages, declaration.Valid env.indexed
   primitives : ∀ declaration ∈ env.primitives, declaration.binding.Valid env.indexed
+  /-- The exact maps used as evidence are still the ones under these IDs. -/
+  references : ∀ declaration ∈ env.primitives, ∀ ref ∈ declaration.binding.contract.references,
+    env.primitive? ref.id = some (.relativeConstant ref.value.1 ref.value.2)
+
+def validReferences (env : Declarations) : Bool :=
+  env.primitives.all fun entry => entry.binding.contract.references.all fun ref =>
+    env.primitive? ref.id == some (.relativeConstant ref.value.1 ref.value.2)
+
+/-- Build a first-match index only for programs with evidence references.
+The references and the values in the index both come from this Core. -/
+def indexedReferences (env : Declarations) : Bool :=
+  let refs := env.primitives.flatMap fun entry => entry.binding.contract.references
+  if refs.isEmpty then true else
+    let index := Namespace.firstIndex env.primitives NamedPrimitive.id NamedPrimitive.binding
+    refs.all fun ref => index[ref.id]? == some (.relativeConstant ref.value.1 ref.value.2)
+
+private theorem primitiveIndex_lookup (items : List NamedPrimitive) (id : DeclId) :
+    (Namespace.firstIndex items NamedPrimitive.id NamedPrimitive.binding)[id]? =
+    (items.find? (·.id == id)).map NamedPrimitive.binding := by
+  induction items with
+  | nil => simp [Namespace.firstIndex]
+  | cons head rest ih =>
+    change ((Namespace.firstIndex rest NamedPrimitive.id NamedPrimitive.binding).insert head.id head.binding)[id]? = _
+    rw [Std.HashMap.getElem?_insert, List.find?_cons]
+    by_cases equal : head.id = id
+    · simp [equal]
+    · simp [beq_eq_false_iff_ne.mpr equal, ih]
+
+theorem indexedReferences_eq (env : Declarations) : indexedReferences env = validReferences env := by
+  unfold indexedReferences validReferences
+  simp only [primitiveIndex_lookup, Declarations.primitive?, ← List.all_flatMap]
+  split
+  · rename_i empty
+    rw [List.isEmpty_iff.mp empty]
+    rfl
+  · rfl
+
+/-- Thread the environment-indexed memo through the descriptor audits. -/
+def auditPrimitives (env : Environment) : List NamedPrimitive → RelativeMemo env → Bool
+  | [], _ => true
+  | entry :: rest, memo =>
+    let result := entry.binding.contract.audit env entry.id memo
+    result.val.1 && auditPrimitives env rest result.val.2
+
+theorem auditPrimitives_eq (env : Environment) (entries : List NamedPrimitive) (memo : RelativeMemo env) :
+    auditPrimitives env entries memo =
+    entries.all (fun entry => validPrimitiveBinding env entry.binding) := by
+  induction entries generalizing memo with
+  | nil => rfl
+  | cons entry rest ih =>
+    rw [auditPrimitives, List.all_cons, ih, (entry.binding.contract.audit env entry.id memo).property]
+    rfl
 
 def validDeclarations (env : Declarations) : Bool :=
   validEnvironment env.indexed && env.ids.length ≤ 4096 && Namespace.distinctIds env.ids &&
     env.packages.all (fun declaration => decide (declaration.Valid env.indexed)) &&
+    validReferences env &&
     env.primitives.all (fun declaration => validPrimitiveBinding env.indexed declaration.binding)
+
+/-- The compiled pass threads structure maps and checked morphisms through
+the declaration registry. The logical contracts remain the direct checks. -/
+def validDeclarationsOnce (env : Declarations) : Bool :=
+  let result := auditEnvironment env.indexed
+  result.1 && env.ids.length ≤ 4096 && Namespace.distinctIds env.ids &&
+    env.packages.all (fun declaration => decide (declaration.Valid env.indexed)) &&
+    indexedReferences env && auditPrimitives env.indexed env.primitives { images := result.2 }
+
+@[csimp] theorem validDeclarations_eq_once : @validDeclarations = @validDeclarationsOnce := by
+  funext env
+  simp only [validDeclarations, validDeclarationsOnce, auditEnvironment_eq, indexedReferences_eq, auditPrimitives_eq]
 
 inductive PureType where
   | nat | int | bool | unit

@@ -52,6 +52,7 @@ struct SourceFile {
     /// the packages lie (#1046).
     label: OsString,
     name: String,
+    geometry: crate::indexed::GeometryPositions,
     text: Rc<String>,
     offset: usize,
 }
@@ -181,6 +182,24 @@ impl Sources {
         file.label = label;
     }
 
+    pub(crate) fn record_geometry(&mut self, positions: crate::indexed::GeometryPositions) {
+        self.files.last_mut().expect("loaded manifest").geometry = positions;
+    }
+
+    /// Locate a role in the TOML already parsed by the loader. A backend
+    /// diagnostic cannot make the driver open a path or supply byte offsets.
+    pub(crate) fn geometry_span(&self, source: &str, key: &str) -> Option<Span> {
+        let file = self.files.iter().find(|file| file.name == source)?;
+        let range = file.geometry.get(key)?;
+        let before = file.text.get(..range.start)?;
+        Some(Span {
+            start: file.offset + range.start,
+            end: file.offset + range.end,
+            line: before.bytes().filter(|&b| b == b'\n').count() + 1,
+            column: before.rsplit('\n').next()?.chars().count() + 1,
+        })
+    }
+
     fn push_file(&mut self, path: &Path, canonical: PathBuf) -> Result<(), String> {
         crate::process::check().map_err(|_| "E_INTERRUPTED: compilation interrupted")?;
         if self.files.len() >= MAX_INPUT_FILES {
@@ -254,6 +273,7 @@ impl Sources {
             identity: (metadata.dev(), metadata.ino()),
             label: path.as_os_str().to_owned(),
             name: path.to_string_lossy().into_owned(),
+            geometry: Default::default(),
             text: Rc::new(text),
             offset,
         });

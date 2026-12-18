@@ -146,7 +146,7 @@ place where the program introduced each of them.
 Check the example from the repository root:
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/numerical/numerical/Vastitas.toml
+target/lake/release/vastitas check --manifest-path examples/packages/numerical/numerical/Vastitas.toml
 ```
 
 A build needs more. A
@@ -158,7 +158,7 @@ runtime and the OpenBLAS library for a program whose entry point reaches a
 product statement, and the command must say where the library is:
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/numerical/numerical/Vastitas.toml \
+target/lake/release/vastitas build --manifest-path examples/packages/numerical/numerical/Vastitas.toml \
   --openblas-prefix "$PWD/target/openblas-0.3.34" -o target/numerical-example
 ./target/numerical-example
 ```

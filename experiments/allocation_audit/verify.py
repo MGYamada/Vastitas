@@ -225,7 +225,7 @@ def verify(read,names):
             relative=path[len(root):]
             if 'source/'+relative in names:
                 assert hashlib.sha256(read('source/'+relative)).hexdigest()==digest;snapshots+=1
-            else:assert relative in ('target/debug/vastitas','target/release/vastitas','lean-kernel/.lake/build/bin/vastitas-kernel')
+            else:assert relative in ('target/debug/vastitas','target/release/vastitas','target/lake/release/vastitas','lean-kernel/.lake/build/bin/vastitas-kernel')
         elif path.endswith('/include/lean/lean.h'):assert hashlib.sha256(read('pinned-lean.h')).hexdigest()==digest
         elif path.endswith('/include/lean/config.h'):assert hashlib.sha256(read('pinned-config.h')).hexdigest()==digest
     emissions = {phase: [command for command in commands if command['phase'] == phase]

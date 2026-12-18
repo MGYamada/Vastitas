@@ -47,24 +47,22 @@ The root source file holds the example with `show!` from the previous section:
 The option `--manifest-path` names the manifest:
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/core/hello/Vastitas.toml
+target/lake/release/vastitas check --manifest-path examples/packages/core/hello/Vastitas.toml
 ```
 
-The checker accepts `hello`. Its `show!` statement requires a lowering
-that LLVM does not yet support. A build of this package reports
-`E_UNSUPPORTED`. To build and run the program that returns 42, use the
-[manifest](https://github.com/MGYamada/Vastitas/blob/main/tests/fixtures/llvm-cli/Vastitas.toml)
-whose root is the first example from [Hello, Vastitas](hello-vastitas.md).
+Build the package and run it. The executable writes one line to standard
+error and the shell prints its exit status.
 
 ```sh
-target/debug/vastitas build --manifest-path tests/fixtures/llvm-cli/Vastitas.toml -o target/hello-package
+target/lake/release/vastitas build --manifest-path examples/packages/core/hello/Vastitas.toml -o target/hello-package
 ./target/hello-package
 echo $?
 ```
 
 ```text
 built target/hello-package
-42
+40 + 2 = 42
+0
 ```
 
 The compiler does not search for a manifest, so every command on a package
@@ -91,7 +89,7 @@ that other packages can name it. A function without `pub` is
 and `build` does not, because a library has no entry point:
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/core/dependency/answers/Vastitas.toml
+target/lake/release/vastitas check --manifest-path examples/packages/core/dependency/answers/Vastitas.toml
 ```
 
 ## Depending on a package
@@ -123,7 +121,7 @@ alone. `answer()` is a call: the name of a function and its arguments in
 parentheses, of which this function has none.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/core/dependency/ask/Vastitas.toml
+target/lake/release/vastitas check --manifest-path examples/packages/core/dependency/ask/Vastitas.toml
 ```
 
 This example also uses `show!`. The compiler reads the manifest of `ask`, follows its dependencies and checks every
@@ -150,7 +148,7 @@ The program is the one above:
 ```
 
 ```sh
-target/debug/vastitas check --manifest-path examples/reject/packages/private-dependency/Vastitas.toml
+target/lake/release/vastitas check --manifest-path examples/reject/packages/private-dependency/Vastitas.toml
 ```
 
 ```text
@@ -170,7 +168,7 @@ a key that the compiler does not know:
 ```
 
 ```sh
-target/debug/vastitas check --manifest-path examples/reject/packages/unknown-manifest-key/Vastitas.toml
+target/lake/release/vastitas check --manifest-path examples/reject/packages/unknown-manifest-key/Vastitas.toml
 ```
 
 ```text

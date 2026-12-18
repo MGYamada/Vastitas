@@ -16,7 +16,7 @@ from demo_diagnostic_reference import dispatch_table, fixture, package_sources
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "target/debug/vastitas"
+CLI = ROOT / "target/lake/release/vastitas"
 KERNEL = ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel"
 
 

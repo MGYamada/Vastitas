@@ -191,7 +191,7 @@ def translateFn (env : Environment) (entry : Nat) (f : MidIR.Function .execution
 
 /-- Charge branch/phi and table work before building case blocks, allocating
 their text, or asking the nominal checker to expand a dense Cartesian product. -/
-private def withinLimit (m : MidIR.Module .execution) : Bool := Id.run do
+def sizeFailure? (m : MidIR.Module .execution) : Option String := Id.run do
   let mut cost := m.functions.size
   for f in m.functions do
     cost := cost + f.params.size + f.blocks.size
@@ -201,14 +201,16 @@ private def withinLimit (m : MidIR.Module .execution) : Bool := Id.run do
       for op in b.ops do
         cost := cost + op.args.length
         if let .lookupOrdinal s := op.code then
-          unless s.inputs.length ≤ FiniteTables.maxInputs do return false
-          let some axes := s.inputs.mapM (FiniteSort.tags m.env) | return false
+          unless s.inputs.length ≤ FiniteTables.maxInputs do return some s!"at most {FiniteTables.maxInputs} finite table inputs"
+          let some axes := s.inputs.mapM (FiniteSort.tags m.env) | return some "invalid finite table axes"
           let dims := axes.map List.length
-          unless dims.all (· ≤ 4096) && dims.prod ≤ 4096 do return false
+          unless dims.all (· ≤ 4096) && dims.prod ≤ 4096 do return some "at most 4096 finite table rows or tags per axis"
           cost := cost + dims.prod * 2 + 8 + (dims.length - 2) * 4
-        if cost > maxUnits then return false
-      if cost > maxUnits then return false
-  return cost ≤ maxUnits
+        if cost > maxUnits then return some s!"at most {maxUnits} finite lowering work units"
+      if cost > maxUnits then return some s!"at most {maxUnits} finite lowering work units"
+  return if cost > maxUnits then some s!"at most {maxUnits} finite lowering work units" else none
+
+private def withinLimit (m : MidIR.Module .execution) : Bool := (sizeFailure? m).isNone
 
 def hostMain (entry : Nat) : Func :=
   ⟨"main",false,.word,[],[⟨"start",[.call "result" .word (functionName entry) []],

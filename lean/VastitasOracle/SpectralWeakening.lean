@@ -477,17 +477,17 @@ theorem validApplication_fun : validApplication big = validApplication small :=
 
 theorem relativeConstantValid_append (application : Application) (map : AlgebraRuntime.Map) :
     relativeConstantValid big application map = relativeConstantValid small application map := by
-  simp only [relativeConstantValid, isRelativeFamily_append ext, affineData_append ext,
+  simp only [relativeConstantValid, relativeConstantValidWith, isRelativeFamily_append ext, affineData_append ext,
     structureImages_append ext, validApplication_append ext]
 
 theorem relativeIsoValid_append (forward backward : Application × AlgebraRuntime.Map) :
     relativeIsoValid big forward backward = relativeIsoValid small forward backward := by
-  simp only [relativeIsoValid, relativeIsoCheck, relativeConstantValid_append ext, affineData_append ext]
+  simp only [relativeIsoValid, relativeIsoCheck, relativeIsoCheckWith, relativeConstantValid_append ext, affineData_append ext]
 
 theorem relativeCartesianValid_append (first second inverse : Application × AlgebraRuntime.Map) (fiber : DeclId) :
     relativeCartesianValid big first second inverse fiber =
       relativeCartesianValid small first second inverse fiber := by
-  simp only [relativeCartesianValid, relativeCartesianCheck, relativeConstantValid_append ext,
+  simp only [relativeCartesianValid, relativeCartesianCheck, relativeCartesianCheckWith, relativeConstantValid_append ext,
     plainFiber_append ext, affineData_append ext]
 
 /-! ### The embedded spectral declarations

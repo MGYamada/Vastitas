@@ -28,6 +28,25 @@ fn executable(path: &Path, source: &str) {
 }
 
 #[test]
+fn ignored_sigchld_does_not_auto_reap_compiler_subprocesses() {
+    use nix::libc;
+    use std::os::unix::process::CommandExt;
+
+    let scratch = Scratch::new();
+    let mut command = scratch.kernel_cli();
+    // SAFETY: only change the child process's disposition before exec.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::signal(libc::SIGCHLD, libc::SIG_IGN) == libc::SIG_ERR {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    common::success(&command.args(["check", "main.vast"]).output().unwrap());
+}
+
+#[test]
 fn exited_compilers_cannot_leave_pipe_holders_or_silent_descendants() {
     use nix::sys::signal::{Signal, kill};
     use nix::unistd::Pid;

@@ -257,7 +257,7 @@ def main():
     parser.add_argument("--out", required=True, type=Path,
                         help="directory for this capture; an earlier capture there is replaced")
     parser.add_argument("--compare", type=Path, help="an earlier capture to compare byte for byte")
-    parser.add_argument("--cli", type=Path, default=ROOT / "target/debug/vastitas")
+    parser.add_argument("--cli", type=Path, default=ROOT / "target/lake/release/vastitas")
     parser.add_argument("--kernel", type=Path, default=ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel")
     parser.add_argument("--kernel-fixtures", action="store_true",
                         help="also capture the generated modules of scripts/check_indexed_codegen.lean")

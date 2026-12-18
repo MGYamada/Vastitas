@@ -21,8 +21,8 @@ between the braces gives the integer result.
 Run these commands from the repository root after [installation](installation.md).
 
 ```sh
-target/debug/vastitas check tests/fixtures/llvm-cli/main.vast
-target/debug/vastitas build tests/fixtures/llvm-cli/main.vast -o target/hello
+target/lake/release/vastitas check tests/fixtures/llvm-cli/main.vast
+target/lake/release/vastitas build tests/fixtures/llvm-cli/main.vast -o target/hello
 ./target/hello
 echo $?
 ```
@@ -38,16 +38,24 @@ The kernel checks every function. A file without `main` can pass `check`,
 but `build` needs an entry point and a supported LLVM translation.
 A failed build leaves an existing output in place.
 
-In v0.1.1, try `target/debug/vastitas check examples/book/programs/hello.vast`
-to check the [rules for `show!`](../language/programs.md#showing-values-with-show).
-The example binds the result and returns zero.
+## Printing a value
+
+The next program binds the result of `40 + 2` and returns zero.
 
 ```vast
 {{#include ../../examples/book/programs/hello.vast}}
 ```
 
-Building that example reports `E_UNSUPPORTED` because LLVM generation for
-`show!` is pending.
+```sh
+target/lake/release/vastitas build examples/book/programs/hello.vast -o target/show
+./target/show
+```
+
+The executable writes `40 + 2 = 42` to standard error and exits with
+status 0. Add `println!(answer);`
+before the final `0` to write `42` on its own line to standard output as well.
+Both statements use the same value. See the
+[output rules](../language/programs.md#showing-values-with-show).
 
 ## When the compiler says no
 
@@ -60,7 +68,7 @@ In
 ```
 
 ```sh
-target/debug/vastitas check examples/reject/types/bool-result.vast
+target/lake/release/vastitas check examples/reject/types/bool-result.vast
 ```
 
 The compiler prints one
@@ -88,7 +96,7 @@ is a preview of the geometry that later chapters teach:
 ```
 
 ```sh
-target/debug/vastitas check examples/book/geometry/pointed.vast
+target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
 This example also lies outside LLVM coverage in v0.1.1. The program builds an

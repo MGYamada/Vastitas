@@ -47,9 +47,21 @@ fn pairs_preserve_values_arguments_results_branches_and_lambda_bodies() {
     let scratch = Scratch::new(include_str!("../examples/book/values/pairs.vast"));
     for package in [false, true] {
         success(&scratch.compiler("check", package).output().unwrap());
-        common::unsupported_build(
-            &mut scratch.compiler("build", package),
-            &scratch.0.join("program"),
+        success(
+            &scratch
+                .compiler("build", package)
+                .args(["-o", "program"])
+                .output()
+                .unwrap(),
+        );
+        let output = Command::new(scratch.0.join("program")).output().unwrap();
+        assert_eq!(
+            ran(&output),
+            common::shows(&[
+                "reverse(pair(big, zero)) = (0, 123456789012345678901234567890)",
+                "choose(false, pair(0, 0), pair(-7, 42)) = (-7, 42)",
+                "offset(40) = 42",
+            ])
         );
     }
     let mut first_order =
@@ -83,7 +95,6 @@ fn pair_construction_infers_operands_without_conversion_or_expected_type_selecti
             "fn f(n: Nat) -> Pair<Int> { if true { pair(n, n) } else { pair(1, 2) } }",
             "E_TYPE",
         ),
-        ("fn f(p: Fn<Pair<Int>, Int>) -> Int { 0 }", "E_TYPE"),
         (
             "fn f() -> Int { let p = fn() -> Pair<Int> { pair(1, 2) }; 0 }",
             "E_TYPE",
@@ -96,6 +107,25 @@ fn pair_construction_infers_operands_without_conversion_or_expected_type_selecti
         common::assert_first_code(&error, code);
         rejects(request(source), code);
     }
+}
+
+#[test]
+fn pair_in_a_callable_signature_fails_at_the_source_type_and_on_forged_wire() {
+    let scratch = Scratch::new("fn f(p: Fn<Pair<Int>, Int>) -> Int { 0 }");
+    for package in [false, true] {
+        let output = scratch.compiler("check", package).output().unwrap();
+        let error = common::expect_code(&output, "E_TYPE");
+        assert!(error.contains("main.vast:1:9: E_TYPE"), "{error}");
+    }
+
+    // The frontend no longer transmits this type. Test the kernel independently.
+    let mut raw = request("fn f(p: Fn<Int, Int>) -> Int { 0 }");
+    assert_eq!(backend(&raw)["ok"], true);
+    let param = &mut common::flat_module(&mut raw)["functions"][0]["params"][0]["ty"]["params"][0];
+    assert_eq!(*param, json!({"kind": "named", "name": "Int"}));
+    *param = json!({"kind": "pair", "element": "Int"});
+    // A pair decodes as data. The kernel rejects its use in the signature.
+    rejects(raw, "E_TYPE");
 }
 
 // #868: `==` and `!=` between two pairs of one type are `E_OPERATOR`, and the

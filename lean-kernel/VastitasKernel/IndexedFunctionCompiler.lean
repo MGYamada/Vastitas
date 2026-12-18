@@ -1,4 +1,5 @@
 import VastitasKernel.IndexedFunctionBodies
+import VastitasKernel.CanonicalTemplate
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
 
@@ -151,6 +152,8 @@ structure PreparedProgram where
   initial : Source.Bodies.State
   discoveryNamespaceWork : Nat := 0
   discoveryElaborationWork : Nat := 0
+  /-- Extra bindings, derived from the demanded keys of both passes. -/
+  projections : List Core.NamedPrimitive := []
 
 private def prepareOrdinary (program : Program) (declarations : Core.Declarations) (lifted : Lifted)
     (dispatch : DispatchInput := {}) (excluded : Std.HashSet Nat := {}) : Namespace.Result PreparedProgram := do
@@ -223,6 +226,35 @@ def lowerPass (prepared : PreparedProgram) (audit : Bool) : Namespace.Result Pas
     state.emittedCalls, state.calls, state.staticUses, state.body.references, state.dispatchCalls,
     state.probeReuses, state.elaborationWork, (state.body.queries.map (·.units)).getD 0, state.functionLets, state.familyRefs, state.finiteCalls, state.forwardUses⟩
 
+/-- Static projections extend only the primitive list. Source declarations,
+in order, remain a prefix and no generated name enters the resolver. -/
+def withProjections (declarations : Core.Declarations) (projections : List Core.NamedPrimitive) :
+    Core.Declarations :=
+  {declarations with primitives := declarations.primitives ++ projections}
+
+/-- Share a sharp binding between all instances choosing the very same
+metric certificate and nominal pair of fiber families. -/
+private def projectionBindings (declarations : Core.Declarations)
+    (templates : Std.HashMap DeclId (Function × FiniteTemplate)) (calls : Array FiniteInstanceKey) :
+    Namespace.Result (List Core.NamedPrimitive) := do
+  let mut seen : Std.HashMap DeclId PrimitiveBinding := {}
+  let mut generated := []
+  let sourceCount := declarations.ids.length
+  for (owner, key) in calls do
+    let some (fn, template) := templates[owner]?
+      | Namespace.problem {} "E_INTERNAL_FUNCTION" "unknown finite function"
+    let [.canonical _, .metric _, .nondegenerate c t] := template.binders | continue
+    let some arrow := FiniteTemplate.sharpBinding? declarations.indexed key c t
+      | Namespace.problem fn.span "E_METRIC" "invalid sharp projection for this substitution"
+    if let some prior := seen[arrow.id]? then
+      unless prior == arrow.binding do Namespace.problem fn.span "E_OWNER" "conflicting static projections"
+      continue
+    if sourceCount + seen.size >= 4096 then
+      Namespace.problem fn.span "E_LIMIT" "metric projections exceed the 4096-declaration limit"
+    seen := seen.insert arrow.id arrow.binding
+    generated := arrow :: generated
+  return generated.reverse
+
 /-- Discover the finite substitutions demanded by both the executable and all-body
 passes. Only the subsequent runs over the sealed instance map become checked Core. -/
 def prepareProgram (program : Program) (declarations : Core.Declarations) (lifted : Lifted)
@@ -240,7 +272,9 @@ def prepareProgram (program : Program) (declarations : Core.Declarations) (lifte
       Namespace.problem fn.span "E_MAIN" "entry point cannot have finite binders"
     work ← WorkBudget.charge work (WorkBudget.function fn) fn.span
     let index := ordinary.input.body.index
-    let template ← FiniteTemplate.check index declarations owner fn
+    let template ← match fn.finiteBinders with
+      | .canonical .. :: _ => CanonicalTemplate.check index declarations owner fn
+      | _ => FiniteTemplate.check index declarations owner fn
     if templates.contains owner then Namespace.problem fn.span "E_DUPLICATE" "duplicate finite represented method"
     for ref in template.references do
       let (hit,next) ← (Source.Bodies.lookupPath index ref.scope ref.path).run initial
@@ -268,14 +302,17 @@ def prepareProgram (program : Program) (declarations : Core.Declarations) (lifte
   let audit ← lowerPass discover true
   let exec ← lowerPass discover false
   work ← WorkBudget.charge work (audit.elaborationWork + exec.elaborationWork) {}
+  let calls := audit.finiteCalls ++ exec.finiteCalls
+  let projections ← projectionBindings declarations templates calls
+  let extended := withProjections declarations projections
   let mut instances : Std.HashMap FiniteInstanceKey Nat := {}
   let mut prepared := ordinary.input.prepared
-  for (owner,key) in audit.finiteCalls ++ exec.finiteCalls do
+  for (owner,key) in calls do
     if instances.contains (owner,key) then continue
     let some (fn,template) := templates[owner]? | Namespace.problem {} "E_INTERNAL_FUNCTION" "unknown finite template"
     if instances.size ≥ Limits.specializations then Namespace.problem fn.span "E_LIMIT" "finite fn specialization limit exceeded"
     work ← WorkBudget.charge work (WorkBudget.function fn) fn.span
-    let (params,returnType,term) ← template.instantiate declarations key (List.range fn.params.length)
+    let (params,returnType,term) ← template.instantiate extended key (List.range fn.params.length)
     let i := prepared.size
     let definition : Definition := {id := i, origin := i, owner, function := fn}
     prepared := prepared.push {
@@ -286,7 +323,9 @@ def prepareProgram (program : Program) (declarations : Core.Declarations) (lifte
   let initialUnits := (initial.queries.map (·.units.val)).getD 0
   let discoveryNamespaceWork := (audit.namespaceWork.val - initialUnits) + (exec.namespaceWork.val - initialUnits)
   return {
-    initial, discoveryNamespaceWork, discoveryElaborationWork := work,
-    input := {ordinary.input with prepared, templates, forwardMethods, finiteInstances := instances}}
+    initial, discoveryNamespaceWork, discoveryElaborationWork := work, projections,
+    input := {ordinary.input with
+      body := {ordinary.input.body with declarations := extended},
+      prepared, templates, forwardMethods, finiteInstances := instances}}
 
 end VastitasKernel.Indexed.FunctionSource.Compiler

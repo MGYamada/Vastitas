@@ -30,6 +30,23 @@ class SourceDistributionTests(unittest.TestCase):
                 self.assertEqual(set(archive.getnames()), {f"vastitas-1.2.3/{name}" for name in kept})
                 self.assertTrue(all(not item.uname and not item.gname for item in archive))
 
+    def test_compressed_bytes_do_not_depend_on_the_clock_or_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for name in package_source.REQUIRED:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('[package]\nversion = "1.2.3"\n' if name == "Cargo.toml" else "")
+            first, second = root / "one.tar.gz", root / "two.tar.gz"
+            with patch("package_source.subprocess.check_output", return_value=b""):
+                for stamp, path in ((1_000_000, first), (2_000_000, second)):
+                    with patch("time.time", return_value=stamp):
+                        package_source.package(root, path)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            header = first.read_bytes()[:10]
+            self.assertFalse(header[3] & 8, "FNAME must be absent")
+            self.assertEqual(int.from_bytes(header[4:8], "little"), 0)
+
     def test_incomplete_checkout_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp, patch(
                 "package_source.subprocess.check_output", return_value=b"Cargo.toml\0"):

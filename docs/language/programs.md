@@ -69,9 +69,10 @@ lists. This program calls `int_add` from that library:
 ```
 
 ```sh
-target/debug/vastitas build examples/book/stdlib/stdlib-arithmetic.vast \
+target/lake/release/vastitas build examples/book/stdlib/stdlib-arithmetic.vast \
   --lib stdlib/src/arithmetic/int.vast \
   --lib stdlib/src/arithmetic/nat.vast -o target/stdlib-arithmetic
+./target/stdlib-arithmetic
 ```
 
 The executable writes `int_abs(int_neg(answer)) = 42` and
@@ -100,8 +101,9 @@ flat mode, or of the root module of its root package in manifest mode. An
 executable evaluates `main` and exits with the **exit status** of its result:
 the `Int` result modulo 256, which is never negative, as in C and POSIX. The
 executable writes nothing for the result. A program returns 0 on success. The
-only other output of a program is the lines of
-[`show!`](#showing-values-with-show), on standard error. The compiler checks every function of a
+entry point may use [`println!` and `show!`](#showing-values-with-show)
+to write to standard output and standard error respectively.
+The compiler checks every function of a
 program, whether or not `main` calls it, before it generates any code.
 
 Rules:
@@ -137,25 +139,33 @@ The executable writes `n - 5 = 0` and exits with status 0.
 > **Syntax**
 >
 > ```text
+> PrintlnStatement -> `println` `!` `(` Expression `)` `;`
 > ShowStatement -> `let` IDENTIFIER ( `:` Type )? `=` `show` `!` `(` Expression `)` `;`
 > ```
+
+`println!(e);` evaluates one expression and writes its value followed by a
+line feed to standard output. It binds no name. For example, `println!(40 + 2);`
+writes `42` on its own line. The parentheses and the semicolon are required.
+There is no empty, string, format or multiple-argument form.
 
 `let x = show!(e);` at the top level of the body of `main` is a
 [`let` statement](statements.md#let-statements) that binds `x` to the value of
 `e`, and the executable writes the **label** of `e`, ` = `, the value and a line
 feed on standard error when it binds `x`. The label is the source text of `e`,
 with each run of whitespace replaced by one space and without leading or
-trailing whitespace. `show!` is built into the compiler: it has no
-declaration and no other form.
+trailing whitespace. Both macros are built into the compiler.
 
 Rules:
 
+- `println!` may stand only as a statement at the top level of the body of
+  the entry point `fn main`. Using it as an expression, in another function
+  or in a nested block is an error (`E_UNSUPPORTED`).
 - `show!` may stand only as the whole initializer of a `let` statement at the
   top level of the body of the entry point `fn main`. `show!` anywhere else,
   such as in another function, in a nested block, in a function expression, in
   an argument, in an operand or as the result of `main`, is an error
   (`E_UNSUPPORTED`).
-- `show!` in a resource entry point `resource fn main` is an error
+- Either macro in a resource entry point `resource fn main` is an error
   (`E_UNSUPPORTED`).
 - Any other macro invocation `name!(…)` is an error (`E_UNSUPPORTED`). There are
   no user macros.
@@ -164,24 +174,19 @@ Rules:
   (`E_TYPE`), and the message names the type.
 - `Int` and `Nat` values are written in decimal, `Bool` values as `true` or
   `false`, the `Unit` value as `()`, and a `Pair<T>` as `(a, b)`.
-- The executable writes the lines in the order of the `let` statements, and
-  evaluates each shown expression once. The binding has the value and the type
-  of the expression, as without `show!`.
-- The lines go to standard error, and the executable writes nothing to
-  standard output. Standard output stays free for the output of the program.
-- The label is presentation only. It never decides whether a program is
-  accepted.
-- `vastitas check` checks `show!` like the rest of the program and writes no
-  line of it.
-- A flat program that uses `show!` may use the legacy geometry of flat mode,
+- The executable evaluates each expression once and writes the lines in
+  statement order. A `show!` binding has the same value and type as an
+  ordinary `let`. The text of its label is presentation data.
+- `vastitas check` checks both forms without running the program.
+
+- A flat program that uses either macro may use the legacy geometry of flat mode,
   such as `Scheme`, `Point`, `pack` or `Affine`, as a flat program without
   it does. A value of such a type is not shown (`E_TYPE`). In manifest mode,
-  a package program that uses `show!` has geometry only from a
+  a package program that uses either macro has geometry only from a
   `geometry_compat` export or an `indexed` profile, as in
   [Indexed declarations](../indexed-source.md). Such a program that uses a
   legacy form such as `Affine(QQ, 2)` without a `geometry_compat` export is an
-  error at the legacy form (`E_TYPE`), with a note that names `show!` as the
-  cause.
+  error at the legacy form (`E_TYPE`), with a note about output statements.
 
 ```vast
 {{#include ../../examples/book/functions/calls.vast}}
@@ -189,10 +194,10 @@ Rules:
 
 The executable writes `add_twice(2, 20) = 42` and exits with status 0.
 
-> **Implementation note.** A program that uses `show!` is sent to the kernel
+> **Implementation note.** A program that uses either macro is sent to the kernel
 > with an `observations` field on `main`
-> ([The wire protocol](../protocol.md#observations-of-show)); a flat program
-> becomes the root module of one package. The kernel checks the observations again: only the entry point
-> has them, each names a top-level `let` of its body in order, and each value
-> has a displayable type. Core stays pure: the observations are metadata of the
-> entry point, and only code generation sequences the writes.
+> ([The wire protocol](../protocol.md#observations-of-show)). A flat program
+> becomes the root module of one package. The kernel checks that only the
+> entry point has observations, that each names a top-level statement in
+> order and that each value has a displayable type. Observations are metadata
+> of the entry point. Core stays pure and code generation sequences the writes.

@@ -23,9 +23,13 @@ Build the tools and the repository-pinned OpenBLAS prefix first (see
 [the adapter instructions](../../docs/internals/numerical-backend.md#build-and-dependency-boundary)). Run from the
 repository root:
 
+Use the [LLVM SDK and host dependencies](../../docs/guide/installation.md).
+The default compiler is `target/lake/release/vastitas`. Clang compiles the
+private LLVM measurement modules. Older archived measurements used Lean
+executables and describe that version only.
+
 ```sh
-cargo build --release --locked
-lake -d lean-kernel build
+lake build
 python3 -m unittest discover -s experiments/tensor_packing -p 'test_*.py' -v
 python3 experiments/tensor_packing/run.py \
   --prefix /path/to/pinned-openblas --output /tmp/tensor-smoke \
@@ -81,10 +85,10 @@ are not throughput cases here.
 
 | Scope | Included in reported time | Outside reported time |
 |---|---|---|
-| `lifecycle` | Emitted allocation, sentinel and operand initialization, pack, GEMM, drops, arena cleanup, Lean FFI | Compiler, process startup, common warmup, terminal pure-result printing |
-| `reused_buffers` | Repeated pack + GEMM, both generated FFI calls and physical preflights | One allocation/setup and final validation/cleanup |
-| `pack_adapter` | Pack API and physical preflight, including exact copy/write accounting | Lean FFI, GEMM, setup, cleanup |
-| `blas_kernel` | Actual pinned CBLAS call | Both FFI calls, pack, physical preflight, setup, cleanup |
+| `lifecycle` | Emitted allocation, sentinel and operand initialization, pack, GEMM, drops, arena cleanup, LLVM runtime adapter | Compiler, process startup, common warmup |
+| `reused_buffers` | Repeated pack + GEMM, both generated adapter calls and physical preflights | One allocation/setup and final validation/cleanup |
+| `pack_adapter` | Pack API and physical preflight, including exact copy/write accounting | LLVM runtime adapter, GEMM, setup, cleanup |
+| `blas_kernel` | Actual pinned CBLAS call | Both adapter calls, pack, physical preflight, setup, cleanup |
 
 The last two scopes still execute the complete pack + GEMM schedule and time
 only the named region. Their `timed_*` counters describe the **whole repeated
@@ -108,10 +112,11 @@ The pack is never hidden as an untimed one-time preprocessing step.
 
 ## Acceptance and diagnostics
 
-Each case runs the real frontend check, canonical build and executable,
-independent Lean wire check/emit, then compiles a wrapper around that **actual
-emitted source**. In `lifecycle`, the wrapper removes only terminal printing
-and preserves the whole resource schedule and emitted cleanup/error envelope. In the three
+For each case the runner checks, builds and executes the public program.
+A forwarding link driver keeps `program.ll`. Independent `check-entry` and
+`llvm-build` calls on the captured wire must reproduce the public LLVM bytes
+for that target. The private `instrumented.ll` keeps the whole lifecycle,
+including success and failure cleanup. In the three
 reused scopes, it explicitly hoists the emitted setup/cleanup around a runtime
 loop of the emitted pack + GEMM instructions. This hoisting is an experimental
 reuse measurement, not execution of an unchanged single-shot public schedule.

@@ -352,12 +352,15 @@ theorem opposite_sound {json : Lean.Json} {main : Bool} (req : ResourceSource.Wi
 theorem core_indexed {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json false) :
     (LLVM.UnaryFunction.checkedCore req).declarations.indexed = declarations req := by
   have env : req.checked.pureProgram.executable.core.module.declarations =
-      req.checked.pureProgram.authority.headers.declarations.resolved.declarations := by
+      VastitasKernel.Indexed.FunctionSource.Compiler.withProjections
+        req.checked.pureProgram.authority.headers.declarations.resolved.declarations
+        req.checked.pureProgram.compiler.projections := by
     rw [req.checked.pureProgram.executable.coreInput,
       IndexedFunctions.pass_env req.checked.pureProgram.executable.reconstructed]
     exact IndexedFunctions.prepared_env req.checked.pureProgram.prepareFrom
   show req.checked.pureProgram.compiled.core.module.declarations.indexed = _
   rw [(IndexedReverseCore.compiled_shape req.checked.pureProgram.compiled).1, env]
+  rfl
 
 /-- Every emitted composite table of a named opposite returns the opposite
 composite, in its Core function and in its parsed module. -/

@@ -187,13 +187,12 @@ jobs:
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           lake build
           curl --fail --location --retry 2 --output "$RUNNER_TEMP/llvm-license.txt" \
             https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.4/llvm/LICENSE.TXT
           extra=()
           if [[ "$RUNNER_OS" == macOS ]]; then extra=(--zstd-license "$(brew --prefix zstd)/LICENSE"); fi
-          python3 scripts/package_native.py --frontend "$CARGO_TARGET_DIR/debug/vastitas" \
+          python3 scripts/package_native.py --frontend target/lake/release/vastitas \
             --lean-prefix "$(lean --print-prefix)" --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
             --llvm-license "$RUNNER_TEMP/llvm-license.txt" "${extra[@]}" --output "$RUNNER_TEMP/vastitas"
           cd "$RUNNER_TEMP"

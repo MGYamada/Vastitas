@@ -338,6 +338,45 @@ impl Parser {
                 });
             }
             let schema = parser.type_path()?;
+            if parser.consume("<") {
+                if schema.path == ["Canonical"] {
+                    let domain = parser.type_path()?;
+                    let end = parser.type_close()?.span;
+                    return Ok(StaticBinder::Canonical {
+                        name,
+                        domain,
+                        span: start.through(end),
+                    });
+                }
+                let (object, _) = parser.binding_name()?;
+                if schema.path == ["Nondegenerate"] {
+                    parser.expect(",")?;
+                    let cotangent = parser.type_path()?;
+                    parser.expect(",")?;
+                    let tangent = parser.type_path()?;
+                    let end = parser.type_close()?.span;
+                    return Ok(StaticBinder::Nondegenerate {
+                        name,
+                        metric: object,
+                        cotangent,
+                        tangent,
+                        span: start.through(end),
+                    });
+                }
+                if schema.path != ["MetricOn"] {
+                    return Err(diagnostic(
+                        "E_TYPE",
+                        "expected Canonical, MetricOn or Nondegenerate in a static binder",
+                        schema.span,
+                    ));
+                }
+                let end = parser.type_close()?.span;
+                return Ok(StaticBinder::MetricOn {
+                    name,
+                    object,
+                    span: start.through(end),
+                });
+            }
             if schema.path == ["Type"] {
                 return Err(diagnostic(
                     "E_TYPE",
@@ -531,8 +570,15 @@ impl Parser {
                 declaration.span(),
             ));
         };
-        if !function.observations.is_empty() {
-            return Err(misplaced_show(function.observations[0].span));
+        if let Some(observation) = function.observations.first() {
+            return Err(unsupported_macro(
+                if observation.label.is_some() {
+                    "show"
+                } else {
+                    "println"
+                },
+                observation.span,
+            ));
         }
         if !function.finite_binders.is_empty() {
             return Err(diagnostic(

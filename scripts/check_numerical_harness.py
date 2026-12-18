@@ -66,7 +66,7 @@ def check_case(runner, frontend, kernel, family, package, prefix, cc):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--frontend', type=Path, default=ROOT / 'target/debug/vastitas')
+    parser.add_argument('--frontend', type=Path, default=ROOT / 'target/lake/release/vastitas')
     parser.add_argument('--prefix', type=Path,
                         help='build supported fixtures with pinned OpenBLAS 0.3.34')
     parser.add_argument('--cc', help='optional numerical native compiler executable')

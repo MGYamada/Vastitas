@@ -262,7 +262,7 @@ qualification backend, run the smaller native comparison separately.
 
 ```sh
 python3 experiments/compiler_validation/llvm/run_table.py \
-  --frontend target/debug/vastitas \
+  --frontend target/lake/release/vastitas \
   --backend /path/to/target/debug/vastitas-llvm-qualification \
   --lean-prefix /path/to/lean-4.35.0 --llvm-prefix /path/to/llvm-23.1.4
 ```
@@ -329,7 +329,7 @@ With the public kernel and frontend built against the same sources, run
 
 ```sh
 python3 experiments/compiler_validation/llvm/run_call.py \
-  --frontend target/debug/vastitas \
+  --frontend target/lake/release/vastitas \
   --backend /path/to/target/debug/vastitas-llvm-qualification \
   --lean-prefix /path/to/lean-4.35.0 --llvm-prefix /path/to/llvm-23.1.4
 ```
@@ -363,7 +363,7 @@ same pinned LLVM. [Literal source](../../../llvm/fixtures/ExitStatus.vast) ·
 ```sh
 python3 experiments/compiler_validation/llvm/run_exit.py \
   --case folded-arithmetic \
-  --frontend target/debug/vastitas \
+  --frontend target/lake/release/vastitas \
   --backend /path/to/target/debug/vastitas-llvm-qualification \
   --llvm-prefix /path/to/llvm-23.1.4 --lean-prefix /path/to/lean-4.35.0
 ```
@@ -544,7 +544,7 @@ With the native LLVM qualification adapter and compiler built, run
 
 ```sh
 python3 experiments/compiler_validation/llvm/measure_exact_arithmetic.py \
-  --frontend target/debug/vastitas \
+  --frontend target/lake/release/vastitas \
   --backend /path/to/vastitas-llvm-qualification \
   --clang /path/to/clang \
   --lean-prefix /path/to/lean-4.35.0

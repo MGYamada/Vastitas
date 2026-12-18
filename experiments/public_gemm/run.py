@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional public GEMM comparison at the wire schema epoch. Linux, pinned sequential OpenBLAS."""
+"""Optional public GEMM comparison at the wire schema epoch. Linux and macOS, pinned sequential OpenBLAS."""
 import argparse
 import datetime as dt
 import hashlib
@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-from cases import cleanup_envelope, ROOT, c_header, cases, driver, write_package
+from cases import ROOT, c_header, cases, write_package
 
 HERE = Path(__file__).resolve().parent
 # Reuse the copy experiment's statistical definitions, not a new convention.
@@ -81,7 +81,11 @@ class Runner:
                          stdout_bytes=stdout_path.stat().st_size, stdout_sha256=sha(stdout_path))
         entry.update(wall_ns=time.perf_counter_ns()-start, phase=phase)
         self.commands.append(entry)
-        dump(self.out / "commands.json",self.commands)
+        # Write checkpoints at powers of two, so cumulative I/O is linear
+        # in the command count even during long calibration runs.
+        count = len(self.commands)
+        if count & (count - 1) == 0 or (required and entry["returncode"]):
+            dump(self.out / "commands.json",self.commands)
         if required and entry["returncode"]:
             raise RuntimeError(f"{shlex.join(entry['command'])}\n{entry['stderr']}\n{entry['stdout']}")
         return entry
@@ -148,68 +152,14 @@ sys.exit(1)
     return wire.read_text()
 
 
-def private_runtime(work, c):
-    """Instrument private copies; the repository's compiler/runtime is untouched."""
-    for pkg in ("native", "numerical"):
-        shutil.copytree(ROOT / "lean-kernel" / pkg,work / pkg,
-                        ignore=shutil.ignore_patterns(".lake"))
-    (work / "native/case.h").write_text(c_header(c))
-    # Include the original storage in probe.c, not the copied wrapper recursively.
-    (work / "native/storage.c").write_text(f'#include {json.dumps(str(HERE / "probe.c"))}\n')
-    (work / "native/ffi.c").write_text((ROOT / "lean-kernel/native/ffi.c").read_text() + "\n" + (HERE / "ffi.c").read_text())
-    instrument_gemm(ROOT / "lean-kernel/numerical/gemm.c",work / "numerical/gemm.c")
-    for pkg in ("native", "numerical"):
-        shutil.copyfile(HERE / "calls.h",work / pkg / "calls.h")
-        path = work / pkg / "lakefile.lean"
-        text = path.read_text().replace('"-std=c11", "-O3"',
-            '"-std=c11", "-O3", "-fno-lto", ' + json.dumps("-I" + str(work / "native")) +
-            ', ' + json.dumps("-I" + str(work / "numerical")) +
-            ', ' + json.dumps("-I" + str(HERE)) +
-            ', ' + json.dumps("-I" + str(work / "openblas_include")))
-        path.write_text(text)
-
-
-def build_case(runner, c, work, wire, prefix, cc, kernel, lean_root, frontend):
-    env = dict(runner.env,VASTITAS_KERNEL=str(kernel),VASTITAS_KERNEL_ROOT=str(ROOT / "lean-kernel"))
-    manifest = work / "package/Vastitas.toml"
-    runner.run([frontend,"check","--manifest-path",manifest],env=env,phase="public_check_total")
-    canonical = work / "canonical-program"
-    runner.run([frontend,"build","--manifest-path",manifest,"--openblas-prefix",prefix,
-                "--native-cc",cc[0],"-o",canonical],env=env,phase="public_build_total")
-    result = runner.run([canonical],phase="canonical_execution_validation")
-    cleanup_envelope.require_success(result)
-    result = runner.run([kernel,"check"],input=wire,phase="independent_lean_check")
-    if not json.loads(result["stdout"]).get("ok"):
-        raise ValueError("independent Lean rejection")
-    result = runner.run([kernel,"emit"],input=wire,phase="independent_lean_emit")
-    response = json.loads(result["stdout"])
-    dump(work / "response.json",response)
-    if response.get("version") != PROTOCOL or not response.get("ok") or not response.get("numerical_runtime"):
-        raise ValueError("not a checked public numerical response")
-    generated = response["lean_source"]
-    (work / "Generated.lean").write_text(generated)
-    (work / "Main.lean").write_text(driver(generated))
-    private_runtime(work,c)
-    (work / "openblas_include").symlink_to(prefix / "include",target_is_directory=True)
-    (work / "lean-toolchain").write_text((ROOT / "lean-kernel/lean-toolchain").read_text())
-    (work / "lakefile.lean").write_text(f'''import Lake
-open Lake DSL
-package gemm_benchmark where
-  moreLinkArgs := #["-fno-lto", "-L", {json.dumps(str(lean_root / 'lib'))}]
-require vastitas_kernel from {json.dumps(str(ROOT / 'lean-kernel'))}
-require vastitas_gemm_native from "./numerical" with
-  NameMap.empty.insert `openblas {json.dumps(str(prefix))}
-lean_exe bench where
-  root := `Main
-  moreLeancArgs := #["-O3", "-fno-lto"]
-''')
-    env = dict(runner.env,LEAN_CC=cc[0])
-    runner.run(["lake","build","bench"],cwd=work,env=env,phase="generated_native_compile")
-    exe = work / ".lake/build/bin/bench"
-    for name,command in {"symbols.txt":["nm", "-S",exe], "disassembly.txt":["objdump","-d",exe],
-                        "linked-libraries.txt":["ldd",exe]}.items():
-        runner.run(command,required=False,phase="inspection",stdout_path=work / name)
-    return exe
+def build_case(runner, c, work, wire, prefix, cc, kernel, frontend):
+    spec = importlib.util.spec_from_file_location("llvm_measurement", ROOT / "experiments/llvm_measurement.py")
+    measurement = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(measurement)
+    ir = measurement.checked_build(runner, work, work / "package", frontend, kernel, prefix, cc[0],
+                                   wire, PROTOCOL)
+    return measurement.benchmark(runner, work, HERE.name, ir, c_header(c), instrument_gemm,
+                                 prefix, cc[0], FLAGS)
 
 
 def measure(runner, c, exe, plain, samples, target_ms, rows, raw, index):
@@ -224,7 +174,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--prefix",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--frontend",type=Path,default=ROOT / "target/release/vastitas")
+    p.add_argument("--frontend",type=Path,default=ROOT / "target/lake/release/vastitas")
     p.add_argument("--cc",default=os.environ.get("CC","cc"))
     p.add_argument("--samples",type=int,default=12)
     p.add_argument("--target-ms",type=float,default=5)
@@ -233,19 +183,24 @@ def main():
     p.add_argument("--no-leak-sanitizer",action="store_true")
     p.add_argument("--allow-unavailable",action="store_true",help="Save unmeasured status if the pinned Lean toolchain cannot run; still require native correctness")
     args = p.parse_args()
-    if not sys.platform.startswith("linux"):
-        p.error("this initial experiment uses Linux RSS units, flags and affinity")
+    if not (sys.platform.startswith("linux") or sys.platform == "darwin"):
+        p.error("supported hosts are Linux and macOS")
+    if sys.platform == "darwin" and not args.no_leak_sanitizer:
+        p.error("Apple ASan has no LeakSanitizer; pass --no-leak-sanitizer explicitly")
     if not 3 <= args.samples <= 1000 or not 0 < args.target_ms <= 1000:
         p.error("samples 3..1000; target-ms (0,1000]")
     cc = shlex.split(args.cc)
     if len(cc) != 1:
-        p.error("--cc must be a single compiler executable (also used for LEAN_CC)")
+        p.error("--cc must be a single compiler executable")
     out,prefix,frontend = args.output.resolve(),args.prefix.resolve(),args.frontend.resolve()
     out.mkdir(parents=True,exist_ok=False)
     env = dict(os.environ,OPENBLAS_NUM_THREADS="1",OMP_NUM_THREADS="1",GOTO_NUM_THREADS="1")
-    allowed = sorted(os.sched_getaffinity(0))
-    cpu = allowed[0] if args.cpu is None else args.cpu
-    os.sched_setaffinity(0,{cpu})
+    allowed = sorted(os.sched_getaffinity(0)) if hasattr(os,"sched_getaffinity") else []
+    cpu = (allowed[0] if args.cpu is None else args.cpu) if allowed else None
+    if allowed:
+        os.sched_setaffinity(0,{cpu})
+    elif args.cpu is not None:
+        p.error("CPU affinity is not available on this host")
     runner = Runner(out,env)
     all_cases = cases(args.smoke)
     dump(out / "cases.json",all_cases)
@@ -253,12 +208,12 @@ def main():
         platform=platform.platform(),python=sys.version,cpu_affinity_before=allowed,cpu=cpu,flags=FLAGS,
         policy="NativeFast",threads=1,source_sha256={},toolchains={},host={},
         measurement_schema=2, acceptance_comparator="plain_c",
-        implementations={"generated":"emitted Lean/FFI plus arena", "arena_c":"direct CBLAS with the shared arena preflight/accounting",
+        implementations={"generated":"instrumented checked LLVM plus arena", "arena_c":"direct CBLAS with the shared arena preflight/accounting",
                          "plain_c":"standalone aligned allocation/packing/CBLAS, no arena or timed cost counters"},
         performance="unmeasured",leak_sanitizer="disabled explicitly" if args.no_leak_sanitizer else "enabled",
         memory_scope="arena data counters in generated/arena-C; plain-C logical costs only in separate diagnostic replay; ru_maxrss may include launcher pre-exec footprint and is not isolated executable heap; BLAS private packing/allocations not instrumented")
     environment["expected_lean_toolchain"] = (ROOT / "lean-kernel/lean-toolchain").read_text().strip()
-    for rel in ["experiments/public_gemm", "experiments/native_cleanup.py", "experiments/plain_c", "scripts/native_sanitizers.py", "scripts/kernel_protocol.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical"]:
+    for rel in ["experiments/llvm_measurement.py", "experiments/llvm_bench.c", "llvm/runtime", "experiments/public_gemm", "experiments/native_cleanup.py", "experiments/plain_c", "scripts/native_sanitizers.py", "scripts/kernel_protocol.py", "experiments/storage_copy/run.py", "lean-kernel/native", "lean-kernel/numerical"]:
         path = ROOT / rel
         files = [path] if path.is_file() else path.rglob("*")
         for f in files:
@@ -272,7 +227,7 @@ def main():
         shutil.copyfile(prefix / "vastitas-openblas.json",out / "openblas-build.json")
     for name,cmd in {"cc":cc+["--version"],"rustc":["rustc","--version"],"cargo":["cargo","--version"],
                      "lean":["lean","--version"],"lake":["lake","--version"],"git":["git","rev-parse","HEAD"],
-                     "git_status":["git","status","--short"],"cpu":["lscpu"],"libc":["ldd","--version"]}.items():
+                     "git_status":["git","status","--short"],"cpu":(["sysctl","-n","machdep.cpu.brand_string"] if sys.platform == "darwin" else ["lscpu"]),"libc":(["sw_vers"] if sys.platform == "darwin" else ["ldd","--version"])}.items():
         environment["toolchains"][name] = runner.run(cmd,required=False,phase="environment")
     for name in ("/proc/loadavg","/sys/fs/cgroup/cpu.max","/sys/fs/cgroup/memory.max","/sys/fs/cgroup/cpu.stat"):
         if Path(name).exists(): environment["host"][name] = Path(name).read_text()
@@ -280,7 +235,7 @@ def main():
     dump(out / "status.json",dict(performance="unmeasured",status="in_progress"))
     try:
         if not frontend.is_file():
-            runner.run(["cargo","build","--release","--locked"],phase="frontend_build")
+            raise ValueError("run lake build first or pass --frontend")
         # Require C correctness and sanitizers even when Lean is unavailable.
         validation = []
         for c in all_cases:
@@ -298,7 +253,7 @@ def main():
             dump(out / "native-validation.json",validation)
             print(f"{c['case']}: frontend capture and native correctness passed",flush=True)
         # This is a real independent build attempt, never a fabricated response.
-        build = runner.run(["lake","-d","lean-kernel","build"],required=False,phase="kernel_build")
+        build = runner.run(["lake","-d","lean-kernel","build","vastitas-kernel"],required=False,phase="kernel_build")
         if build["returncode"]:
             unavailable = any(environment["toolchains"][name]["returncode"] != 0 for name in ("lean","lake"))
             if not args.allow_unavailable or not unavailable:
@@ -318,7 +273,6 @@ def main():
         if "version 4.35.0" not in environment["toolchains"]["lean"]["stdout"]:
             raise ValueError("this experiment requires the repository-pinned Lean 4.35.0")
         kernel = ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel"
-        lean_root = Path(runner.run(["lean","--print-prefix"])["stdout"].strip())
         rows = []
         with (out / "raw.csv").open("w",newline="") as raw:
             for i,c in enumerate(all_cases):
@@ -326,7 +280,7 @@ def main():
                 wire = (work / "package/wire.json").read_text()
                 started = time.perf_counter()
                 print(f"[{i+1}/{len(all_cases)}] {c['case']}: public check/build and wrapper compilation",flush=True)
-                exe = build_case(runner,c,work,wire,prefix,cc,kernel,lean_root,frontend)
+                exe = build_case(runner,c,work,wire,prefix,cc,kernel,frontend)
                 built = time.perf_counter()
                 print(f"[{i+1}/{len(all_cases)}] {c['case']}: generated validation/compilation passed in {built-started:.1f}s; three-arm scopes",flush=True)
                 measure(runner,c,exe,work / "plain-native/timing",args.samples,args.target_ms,rows,raw,i)
@@ -338,10 +292,11 @@ def main():
         dump(out / "status.json",dict(status="failed",performance="unmeasured",reason=str(error)))
         raise
     finally:
+        dump(out / "commands.json", runner.commands)
         environment["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
         if Path("/proc/loadavg").exists(): environment["host"]["loadavg_after"] = Path("/proc/loadavg").read_text()
         dump(out / "environment.json",environment)
-        dump(out / "compile-times.json",[r for r in runner.commands if any(x in r["phase"] for x in ("compile","check","capture","build","emit"))])
+        dump(out / "compile-times.json",[r for r in runner.commands if any(x in r["phase"] for x in ("compile","check","capture","build"))])
 
 
 if __name__ == "__main__":

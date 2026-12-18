@@ -9,6 +9,9 @@ namespace VastitasKernel.Indexed.FunctionSource
 
 /-- Static parameters are ordered. An object slot refers to its preceding model slot. -/
 inductive IndexParam where
+  | canonical (domain : DeclId)
+  | metric (domain : DeclId)
+  | nondegenerate (cotangent tangent : DeclId)
   | category (schema : DeclId)
   | monad (schema : DeclId)
   | monadObject (monad : Nat)
@@ -29,7 +32,20 @@ def Endpoint.tag (category : DeclId) (objects : FiniteCategories.Table) (key : L
     return tag
   | .action e => do FiniteFunctors.image objects (← e.tag category objects key)
 
+/-- One object parameter and any number of fixed, resolved endpoints. -/
+inductive SmoothIndex where
+  | parameter
+  | fixed (owner : DeclId)
+  deriving Repr, Inhabited, DecidableEq, BEq
+
+def SmoothIndex.realize (key : List StaticIndex) : SmoothIndex → Option Index
+  | .fixed id => some (.object (.global id))
+  | .parameter => do
+    let .global id ← key[0]? | none
+    return .object (.global id)
+
 inductive TemplateType where
+  | indexed (family : DeclId) (indices : List SmoothIndex)
   | hom (category source target : Nat)
   | monadHom (monad : Nat) (source target : Endpoint)
   | bool
@@ -37,6 +53,10 @@ inductive TemplateType where
 
 def TemplateType.realize (t : TemplateType) (key : List StaticIndex) (env : Environment := []) : Option Core.DataType :=
   match t with
+  | .indexed family indices => do
+    let app : Application := ⟨family, ← indices.mapM (SmoothIndex.realize key)⟩
+    guard (validApplication env app)
+    return .indexed app
   | .bool => some (.pure .bool)
   | .hom c x y => do
     let .category cat ← key[c]? | none
@@ -52,6 +72,8 @@ def TemplateType.realize (t : TemplateType) (key : List StaticIndex) (env : Envi
 /-- Lexical value slots are distinct from static binder slots. Case arms and
 let expressions retain ordinary evaluation order during specialization. -/
 inductive TemplateExpr where
+  | binaryPrimitive (id : DeclId) (result : TemplateType) (left right : TemplateExpr)
+  | sharp (cotangent tangent : DeclId) (argument : TemplateExpr)
   | variable (slot : Nat)
   | boolean (value : Bool)
   | compare (equal : Bool) (left right : TemplateExpr)
@@ -64,7 +86,9 @@ inductive TemplateExpr where
   | letE (value body : TemplateExpr)
   deriving Inhabited
 
-private def TemplateExpr.generatedLets : TemplateExpr → Nat
+def TemplateExpr.generatedLets : TemplateExpr → Nat
+  | .binaryPrimitive _ _ a b => a.generatedLets + b.generatedLets
+  | .sharp _ _ a => a.generatedLets
   | .variable _ | .boolean _ | .identity _ | .component .. => 0
   | .compare _ a b => a.generatedLets + b.generatedLets
   | .monadMap _ f => 1 + f.generatedLets
@@ -104,11 +128,12 @@ private def binderList (index : Namespace.Indexed) (env : Core.Declarations)
   let mut slots : Slots := {}
   let mut refs := []
   for b in source do
-    let (name, span) := match b with
-      | .category n _ s | .object n _ s | .monadObject n _ s => (n,s)
+    let (name, span) := b.nameSpan
     let _ ← Namespace.binder index scope name span
     if slots.names.contains name then Namespace.problem span "E_DUPLICATE" "duplicate finite index parameter"
     let sort ← match b with
+      | .canonical .. | .metricOn .. | .nondegenerate .. =>
+        Namespace.problem span "E_TYPE" "canonical object parameters cannot mix with finite models or Fn overloads"
       | .category _ schema _ => do
         let found ← Namespace.resolve index scope schema.path schema.span
         unless found.kind == .indexedDeclaration do Namespace.problem schema.span "E_CATEGORY" "expected a finite schema"
@@ -302,10 +327,9 @@ def checkForwarder (index : Namespace.Indexed) (env : Core.Declarations) (owner 
     Namespace.problem fn.span "E_TYPE" "finite forwarding method requires the same model binders and arity"
   unless (← typeOf slots fn.result fn.span) == t.result do
     Namespace.problem fn.span "E_TYPE" "finite forwarding method changes the symbolic result"
-  let .mk [] (.finiteCall callee indices args _) _ := fn.body
+  let .mk [] (.finiteCall callee (.ordered indices) args _) _ := fn.body
     | Namespace.problem fn.span "E_TYPE" "finite forwarding body must call the represented method with explicit indices"
-  let binderNames := fn.finiteBinders.map fun
-    | .category n .. | .object n .. | .monadObject n .. => [n]
+  let binderNames := fn.finiteBinders.map fun b => [b.nameSpan.1]
   unless indices.map (·.path) == binderNames && args.length == fn.params.length do
     Namespace.problem callee.span "E_TYPE" "finite forwarding must preserve static indices and argument order"
   let selected ← Namespace.resolve index owner.scope callee.path callee.span
@@ -338,9 +362,48 @@ private def hasObject (env : Environment) (owner : DeclId) (name : String) : Boo
   | some (.finiteOpposite ..) => (FiniteSort.selected env owner).any fun (_, g) => g.objects.contains name
   | _ => false
 
+def objectIn (env : Environment) (source object : DeclId) : Bool :=
+  match lookup env object with
+  | some (.smoothAffine implementation _) => (domain env source).contains implementation
+  | _ => false
+
+def metricOn (env : Environment) (source x metric : DeclId) : Bool :=
+  match lookup env metric with
+  | some (.metric family y _) =>
+    match lookup env family with
+    | some (.family f) => x == y && f.representation == .metricForm && f.parameters == [.object source]
+    | _ => false
+  | _ => false
+
+/-- The scope and name of the evidence identify its owner. The positions
+of both fiber families in this exact environment distinguish projections.
+The generated name is outside the source identifier alphabet. -/
+def sharpId (env : Environment) (evidence cotangent tangent : DeclId) : DeclId :=
+  let c := env.findIdx (·.id == cotangent)
+  let t := env.findIdx (·.id == tangent)
+  ⟨evidence.scope, s!"$sharp_{c}_{t}_{evidence.name}"⟩
+
+/-- Bind the existing sharp operation to the exact checked certificate.
+Only a demanded specialization may add this binding to the Core. -/
+def sharpBinding? (env : Environment) (key : List StaticIndex)
+    (cotangent tangent : DeclId) : Option Core.NamedPrimitive := do
+  let [.global x, .global metric, .global evidence] := key | none
+  let .metric _ y gram ← lookup env metric | none
+  let .metricEvidence owner (.nondegenerate inverse) ← lookup env evidence | none
+  guard (owner == metric && x == y)
+  let binding := PrimitiveBinding.metricSharp metric evidence x gram inverse cotangent tangent
+  guard (validPrimitiveBinding env binding)
+  return ⟨sharpId env evidence cotangent tangent, binding⟩
+
 def validKey (t : FiniteTemplate) (env : Environment) (key : List StaticIndex) : Bool :=
   let bySlot := key.toArray
   t.binders.length == key.length && (t.binders.zip key).all fun
+    | (.canonical domain, .global object) => objectIn env domain object
+    | (.metric source, .global metric) =>
+      match (bySlot[0]? : Option StaticIndex) with
+      | some (.global x) => metricOn env source x metric
+      | _ => false
+    | (.nondegenerate c v, .global _) => (sharpBinding? env key c v).isSome
     | (.category schema, .category owner) =>
       match lookup env owner with
       | some (.finiteCategory s _) | some (.finiteOpposite s _) => s == schema
@@ -364,6 +427,14 @@ private def fresh : Emit Nat := do
 
 private def emit (env : Core.Declarations) (key : List StaticIndex) (locals : Array Core.Parameter) :
     TemplateExpr → Emit Core.Term
+  | .binaryPrimitive id result a b => do
+    let type ← liftM (result.realize key env.indexed)
+    return .primitive id [← emit env key locals a, ← emit env key locals b] ⟨type, none⟩
+  | .sharp cotangent tangent a => do
+    let arrow ← liftM (sharpBinding? env.indexed key cotangent tangent)
+    guard (env.primitive? arrow.id == some arrow.binding)
+    let type ← liftM ((TemplateType.indexed tangent [.parameter]).realize key env.indexed)
+    return .primitive arrow.id [← emit env key locals a] ⟨type, none⟩
   | .variable i => do
     let param ← liftM locals[i]?
     return .variable param.symbol param.result

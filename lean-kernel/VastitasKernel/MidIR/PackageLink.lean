@@ -209,11 +209,18 @@ theorem aligned_calls {json main} {req : Request json main} {ids opt}
       simp [List.count_eq_zero.mpr member.1, List.count_eq_zero.mpr member.2]
   next => contradiction
 
+def lowerBody (env : Environment) (key : FunctionSource.Compiler.Key) (orig : Core.Function)
+    (resolve : Nat → Option CallTarget) (observations : List Core.Observation) :
+    Option (Function .optimization × Array (Nat × Option String)) :=
+  if orig.parameters.isEmpty && !observations.isEmpty then
+    lowerObservedEntry env key orig resolve observations
+  else (lowerLinkedFunction env key orig resolve).map (·, #[])
+
 /-- Run structural lowering over each retained original body; the resolver
 remaps only checked direct calls. Every actual call must also occur in the
 source compiler's emitted-call multiset. -/
 def lowerFunctions {json main} (req : Request json main) (originals : Array Nat) :
-    Option (Array (Function .optimization)) := do
+    Option (Array (Function .optimization) × Array (Nat × Option String)) := do
   let locals := Std.HashMap.ofList originals.toList.zipIdx
   let src := req.checked.pureProgram
   let fs := (core req).functions.toArray
@@ -224,15 +231,19 @@ def lowerFunctions {json main} (req : Request json main) (originals : Array Nat)
     guard (f.id == id)
     let t ← CallTarget.ofCore f (← src.executable.lowered.origins[id]?)
     return {t with symbol := localId}
-  let functions ← originals.mapM fun id => do
+  let bodies ← originals.mapM fun id => do
     let orig ← fs[id]?
     let key ← src.executable.lowered.origins[id]?
-    lowerLinkedFunction env key {orig with id := ← locals[id]?} resolve
+    let observations := if (core req).main == some id then req.checked.observations else []
+    lowerBody env key {orig with id := ← locals[id]?} resolve observations
+  let functions := bodies.map Prod.fst
+  let outputs := bodies.flatMap Prod.snd
+  guard (outputs.toList.map Prod.snd == req.checked.observations.map (·.label))
   let keys := Std.HashSet.ofList (functions.toList.map (·.specialization))
   let recorded ← (src.executable.lowered.emittedCalls.filter (fun e => keys.contains e.caller)).mapM fun e => do
     return {e with id := ← locals[e.id]?}
   guard (exactCalls functions.toList recorded)
-  return functions
+  return (functions, outputs)
 
 /-- One disposition in original order for each accepted Core symbol. -/
 def ledger {json main} (req : Request json main) (originals : Array Nat) :
@@ -265,7 +276,8 @@ structure Artifact {json main} (req : Request json main) where
   allSiblings : familiesCovered (core req) originals = true
   staticTargets : staticClosed req originals = true
   allCalls : closed (core req) originals = true
-  bodies : lowerFunctions req originals = some opt.functions
+  outputs : Array (Nat × Option String)
+  bodies : lowerFunctions req originals = some (opt.functions, outputs)
   lowering : aligned req originals opt = true
   optEntry : opt.entry = some entry
   revision : opt.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
@@ -277,10 +289,10 @@ private def takeChecked {α : Type} (x : Option α) : Option {y // x = some y} :
 
 private def certify (P : Prop) [Decidable P] : Option (PLift P) := if h : P then some ⟨h⟩ else none
 
-def compile {json main} (req : Request json main) : Option (Artifact req) := do
+def compile {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Artifact req) := do
   let checked := req.checked
   let src := checked.pureProgram
-  guard (checked.lowered.functions.isEmpty && checked.observations.isEmpty &&
+  guard (checked.lowered.functions.isEmpty && (allowOutput || checked.observations.isEmpty) &&
     req.input.pureFragments.isEmpty)
   let ⟨noReverse⟩ ← certify (src.compiled.entries = [])
   let m := core req
@@ -296,7 +308,7 @@ def compile {json main} (req : Request json main) : Option (Artifact req) := do
   let originals := (fs.filter (fun f => keep.contains f.id)).map (·.id)
   let locals := Std.HashMap.ofList originals.toList.zipIdx
   let entry ← locals[sourceEntry]?
-  let ⟨functions,bodies⟩ ← takeChecked (lowerFunctions req originals)
+  let ⟨(functions,outputs),bodies⟩ ← takeChecked (lowerFunctions req originals)
   let rev := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) checked
   guard (ResourceSource.FunctionRevision.boundedDerived rev)
   let opt := Module.mk rev m.declarations.indexed functions (some entry) m.declarations.primitives
@@ -313,7 +325,7 @@ def compile {json main} (req : Request json main) : Option (Artifact req) := do
   | some exe, some dispositions =>
     return ⟨originals,dispositions,sourceEntry,entry,opt,exe,noReverse,originalEntry,entryMap,
       recorded,allRoots,sourceRoots,rootMethods,allSiblings,staticTargets,
-      allCalls,bodies,lowering,rfl,rfl,rfl,h⟩
+      allCalls,outputs,bodies,lowering,rfl,rfl,rfl,h⟩
   | _, _ => none
 
 end VastitasKernel.MidIR.PackageLink

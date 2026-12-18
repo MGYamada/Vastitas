@@ -9,7 +9,10 @@ package vastitas where
 private def buildCompiler (dir : System.FilePath) : FetchM (Job Unit) :=
   Job.async do
     proc { cmd := "lake", args := #["-d", "lean-kernel", "build", "vastitas-kernel"], cwd := dir }
-    proc { cmd := "cargo", args := #["build", "--locked", "--features", "llvm-native", "--bin", "vastitas"], cwd := dir }
+    -- A second Lake build must ignore the Cargo tests' target directory.
+    proc { cmd := "cargo", cwd := dir
+           args := #["build", "--locked", "--release", "--target-dir", "target/lake",
+                     "--features", "llvm-native", "--bin", "vastitas"] }
 
 @[default_target]
 target vastitas pkg : Unit := buildCompiler pkg.dir

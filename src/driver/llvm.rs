@@ -111,8 +111,11 @@ pub(super) fn build(
         (_, Some(_)) => return Err("E_USAGE: --openblas-prefix requires a checked GEMM operation in the LLVM program".into()),
         (_, None) => None,
     };
+    let ir = std::str::from_utf8(artifact.bytes).expect("checked ASCII LLVM");
     let mut command = if matches!(artifact.runtime, Runtime::Boxed) {
-        boxed_linker(&dir.0, cc, sources, &mut inputs)?
+        // ExactFlow emits this declaration only for programs with output.
+        let output = ir.contains("\ndeclare void @vastitas_print_v1(");
+        boxed_linker(&dir.0, cc, sources, &mut inputs, output)?
     } else {
         std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
     };
@@ -159,7 +162,7 @@ pub(super) fn build(
         artifact.kind,
         &artifact.target.triple,
         &artifact.target.layout,
-        std::str::from_utf8(bytes).expect("checked ASCII LLVM"),
+        ir,
         inputs,
     )
     .map_err(|e| format!("E_BUILD: cannot record native build: {e}"))?;
@@ -189,6 +192,7 @@ fn boxed_linker(
     cc: Option<&OsStr>,
     sources: &mut Sources,
     inputs: &mut super::native_record::Inputs,
+    output: bool,
 ) -> Result<std::process::Command, String> {
     let pin = super::expected_kernel::TOOLCHAIN;
     std::fs::write(dir.join("lean-toolchain"), pin)
@@ -205,10 +209,6 @@ fn boxed_linker(
     .map_err(|e| format!("E_BUILD: cannot stage Lean runtime archive: {e}"))?;
     inputs.sha256.insert(archive, digest);
     inputs.lean_toolchain = Some(pin);
-    inputs.bytes("exact.c", include_bytes!("../../llvm/runtime/exact.c"));
-    let shim = dir.join("exact.c");
-    std::fs::write(&shim, include_bytes!("../../llvm/runtime/exact.c"))
-        .map_err(|e| format!("E_BUILD: cannot write integer runtime shim: {e}"))?;
     let mut command = std::process::Command::new(prefix.join("bin/leanc"));
     command
         .current_dir(dir)
@@ -218,7 +218,19 @@ fn boxed_linker(
         command.env("LEAN_CC", super::invocation_compiler(cc)?);
         command.arg("-L").arg(prefix.join("lib"));
     }
-    command.arg("-O2").arg(shim);
+    command.arg("-O2");
+    let mut add_shim = |name: &'static str, contents: &[u8]| -> Result<(), String> {
+        let path = dir.join(name);
+        inputs.bytes(name, contents);
+        std::fs::write(&path, contents)
+            .map_err(|e| format!("E_BUILD: cannot write runtime shim {name}: {e}"))?;
+        command.arg(path);
+        Ok(())
+    };
+    add_shim("exact.c", include_bytes!("../../llvm/runtime/exact.c"))?;
+    if output {
+        add_shim("output.c", include_bytes!("../../llvm/runtime/output.c"))?;
+    }
     Ok(command)
 }
 

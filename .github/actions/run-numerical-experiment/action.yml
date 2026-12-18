@@ -24,6 +24,6 @@ runs:
           full) profile_args=(--samples 12 --target-ms 5) ;;
           *) echo "Unsupported numerical experiment profile: $PROFILE" >&2; exit 2 ;;
         esac
-        python3 "$HARNESS" --prefix "$RUNNER_TEMP/vastitas-openblas" \
+        python3 "$HARNESS" --frontend target/lake/release/vastitas --prefix "$RUNNER_TEMP/vastitas-openblas" \
           --output "$RUNNER_TEMP/$RESULTS" "${profile_args[@]}"
         cat "$RUNNER_TEMP/$RESULTS/status.json"

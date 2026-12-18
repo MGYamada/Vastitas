@@ -61,19 +61,33 @@ theorem linked_function_lowering {json main} {req : PackageLink.Request json mai
       (PackageLink.core req).functions.toArray[id]? = some orig ∧
       req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
       (Std.HashMap.ofList a.originals.toList.zipIdx)[id]? = some localId ∧
-      lowerLinkedFunction (PackageLink.core req).declarations.indexed key
-        {orig with id := localId} resolve = some f := by
+      ∃ outputs, PackageLink.lowerBody (PackageLink.core req).declarations.indexed key
+        {orig with id := localId} resolve
+        (if (PackageLink.core req).main == some id then req.checked.observations else []) =
+          some (f, outputs) := by
   have built := a.bodies
   unfold PackageLink.lowerFunctions at built
   obtain ⟨fs, mapped, rest⟩ := Option.bind_eq_some_iff.mp built
-  obtain ⟨_, _, guarded⟩ := Option.bind_eq_some_iff.mp rest
+  obtain ⟨_, _, fields⟩ := Option.bind_eq_some_iff.mp rest
+  obtain ⟨_, _, guarded⟩ := Option.bind_eq_some_iff.mp fields
   obtain ⟨_, _, returned⟩ := Option.bind_eq_some_iff.mp guarded
-  change some fs = some a.opt.functions at returned
-  cases Option.some.inj returned
-  have one := mapped_at mapped original present
+  have eq := congrArg Prod.fst (Option.some.inj returned)
+  change fs.map Prod.fst = a.opt.functions at eq
+  rw [← eq, Array.getElem?_map] at present
+  obtain ⟨⟨_, outputs⟩, atBody, rfl⟩ := Option.map_eq_some_iff.mp present
+  have one := mapped_at mapped original atBody
   simp only [bind, Option.bind_eq_some_iff] at one
   obtain ⟨orig, atFn, key, atKey, localId, atLocal, lowered⟩ := one
-  exact ⟨orig, key, localId, _, atFn, atKey, atLocal, lowered⟩
+  exact ⟨orig, key, localId, _, atFn, atKey, atLocal, outputs, lowered⟩
+
+/-- Only the nullary entry can carry output continuations. -/
+theorem parameter_lowering {env key orig resolve observations f outputs}
+    (h : PackageLink.lowerBody env key orig resolve observations = some (f, outputs))
+    (params : orig.parameters.isEmpty = false) :
+    lowerLinkedFunction env key orig resolve = some f := by
+  simp [PackageLink.lowerBody, params] at h
+  obtain ⟨_, lowered, rfl, _⟩ := h
+  exact lowered
 
 /-- The induction premise concerns the selected callee's body on its bound
 parameters. The call site evaluates arguments in Core order and reaches that

@@ -204,7 +204,7 @@ theorem cartesian_sound {env : Environment} {first second inverse : Application 
         affineData? env t = some dt ∧ affineData? env fiber = some dp ∧
         Map.same (Map.compose inverse.2 (Map.pair first.2 second.2)) (Map.identity dt.arity dt.basis) = true ∧
         Map.same (Map.compose (Map.pair first.2 second.2) inverse.2) (Map.identity dp.arity dp.basis) = true := by
-  unfold relativeCartesianValid relativeCartesianCheck at h
+  unfold relativeCartesianValid relativeCartesianCheck relativeCartesianCheckWith at h
   obtain ⟨_, hvalid, h⟩ := except_bind_isOk h
   have hvalid := guardE_ok hvalid
   simp only [Bool.and_eq_true] at hvalid

@@ -18,22 +18,23 @@ private theorem bind_ok {a : Except ε α} {next : α → Except ε β}
   | ok x => exact ⟨x,rfl,ok⟩
 
 set_option maxRecDepth 4096 in
-/-- Finite discovery and sealing replace the prepared table, preserving the header declarations. -/
+/-- Finite discovery and sealing retain all header declarations in order.
+The only extension is the list of metric projections produced by discovery. -/
 theorem prepared_env {decls : Core.Declarations} {pp : PreparedProgram}
     (ok : prepareProgram source decls lifted disp excluded = .ok pp) :
-    pp.input.body.declarations = decls := by
+    pp.input.body.declarations = withProjections decls pp.projections := by
   unfold prepareProgram at ok
   obtain ⟨ordinary, fromOrdinary, rest⟩ := bind_ok ok
-  have initial : ordinary.input.body.declarations = decls := by
+  have initial : ordinary.input.body.declarations = decls ∧ ordinary.projections = [] := by
     obtain ⟨_,_,h⟩ := bind_ok fromOrdinary
     obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
     obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
     cases h
-    rfl
+    exact ⟨rfl, rfl⟩
   by_cases no : source.finiteFunctions.isEmpty = true
   · simp only [no, ite_true] at rest
     cases rest
-    exact initial
+    simp [initial.1, initial.2, withProjections]
   · simp only [no] at rest
     obtain ⟨_,_,h⟩ := bind_ok rest
     obtain ⟨⟨_,_,_⟩,_,h⟩ := bind_ok h
@@ -41,9 +42,16 @@ theorem prepared_env {decls : Core.Declarations} {pp : PreparedProgram}
     obtain ⟨_,_,h⟩ := bind_ok h
     obtain ⟨_,_,h⟩ := bind_ok h
     obtain ⟨_,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
     obtain ⟨⟨_,_,_⟩,_,h⟩ := bind_ok h
     cases h
-    exact initial
+    rfl
+
+theorem prepared_indexed {decls : Core.Declarations} {pp : PreparedProgram}
+    (ok : prepareProgram source decls lifted disp excluded = .ok pp) :
+    pp.input.body.declarations.indexed = decls.indexed := by
+  rw [prepared_env ok]
+  rfl
 
 /-- Lowering the executable pass places its input declarations in the emitted module. -/
 theorem pass_env {pp : PreparedProgram} (ok : lowerPass pp false = .ok pass) :

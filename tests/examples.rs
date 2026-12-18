@@ -1,5 +1,4 @@
-//! Check the book corpus and distinguish LLVM programs from examples whose
-//! show! observations are still awaiting translation.
+//! Check the book corpus and run each supported LLVM program with both streams.
 mod common;
 use common::{Run, Scratch, cli, root, shows, success};
 use std::collections::BTreeSet;
@@ -25,8 +24,7 @@ fn documented_build(inputs: &[&str], build_options: &[&str], expected: Run) {
         .arg("build")
         .args(inputs)
         .args(build_options);
-    // Keep the reference show! lines for each port. These additional
-    // programs have no observations, but require unsupported operations.
+    // These programs need operations outside the current LLVM subset.
     let pending = [
         "examples/book/geometric-types/pointed-origin.vast",
         "examples/book/geometric-types/objects.vast",
@@ -37,8 +35,26 @@ fn documented_build(inputs: &[&str], build_options: &[&str], expected: Run) {
         "examples/packages/storage/runtime-extents/Vastitas.toml",
         "examples/packages/storage/runtime-shapes/Vastitas.toml",
         "examples/packages/storage/resource-values/Vastitas.toml",
+        "examples/packages/geometry/affine-geometry/Vastitas.toml",
+        "examples/packages/geometry/composed-derivative/Vastitas.toml",
+        "examples/packages/geometry/first-derivative/Vastitas.toml",
+        "examples/packages/geometry/frames/Vastitas.toml",
+        "examples/packages/geometry/geometry-compat/Vastitas.toml",
+        "examples/packages/geometry/indexed-objects/Vastitas.toml",
+        "examples/packages/geometry/indexed/Vastitas.toml",
+        "examples/packages/geometry/projective-line/Vastitas.toml",
+        "examples/packages/geometry/seed-point/Vastitas.toml",
+        "examples/packages/geometry/smooth-differential/Vastitas.toml",
+        "examples/packages/geometry/smooth-geometry/Vastitas.toml",
+        "examples/packages/geometry/spectral-observations/Vastitas.toml",
+        "examples/packages/nature/physical-dimensions/Vastitas.toml",
+        "examples/packages/nature/two-level/Vastitas.toml",
+        "examples/packages/stdlib/stdlib-affine/Vastitas.toml",
+        "examples/packages/stdlib/stdlib-differential/Vastitas.toml",
+        "examples/packages/stdlib/stdlib-frames/Vastitas.toml",
+        "examples/packages/stdlib/stdlib-geometry/Vastitas.toml",
     ];
-    if !expected.stderr.is_empty() || inputs.iter().any(|path| pending.contains(path)) {
+    if inputs.iter().any(|path| pending.contains(path)) {
         common::unsupported_build(&mut build, &program);
         return;
     }

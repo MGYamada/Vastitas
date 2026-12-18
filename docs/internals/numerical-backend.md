@@ -637,9 +637,17 @@ the former `dgemm`/`zgemm` call, whose kernels may use FMA and their own order.
 As in the pinned level-3 driver, zero beta reads no old output, one beta
 preserves it, and zero alpha reads neither input; an alpha of one is applied
 exactly. Preflight, write accounting and the returned report are unchanged; the
-loop counts as the operation's one kernel call. When every product and partial
-sum is exactly representable, the result equals the former call bit for bit;
-the adapter tests check this for every orientation, conjugation and coefficient form.
+loop counts as the operation's one kernel call.
+
+The scalar path keeps the sign of zero produced by that fixed sequence of
+operations. Exact products and partial sums alone do not guarantee the same
+zero bits as a BLAS implementation that uses another order. In real binary64
+accumulation with `A = [+0, +0]`, `B = [+0, -0]ᵀ`, `C = +0` and
+`alpha = beta = -1`, the sum is `+0` in round-to-nearest mode. Both scaled
+terms are `-0` and adding them gives `-0`. A source `expect` distinguishes
+`f64_bits(9223372036854775808)` from `f64_bits(0)`. The former BLAS call
+can give `+0` for this input. The adapter tests compare bits for their
+specific orientation, conjugation and coefficient cases.
 
 ### Evidence and remaining obligations
 
@@ -814,8 +822,8 @@ laws or all mathematical adjoint identities.
 ### Example and regression evidence of transforms
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/numerical/linear-transforms/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/numerical/linear-transforms/Vastitas.toml \
+target/lake/release/vastitas check --manifest-path examples/packages/numerical/linear-transforms/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/numerical/linear-transforms/Vastitas.toml \
   --openblas-prefix /path/to/openblas-0.3.34 -o /tmp/linear-transforms
 /tmp/linear-transforms
 ```
@@ -889,8 +897,8 @@ OpenBLAS. Numerical CI executes all shape/orientation cases, mixed complex
 components and explicit accumulation.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/numerical/vector-evaluation/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/numerical/vector-evaluation/Vastitas.toml \
+target/lake/release/vastitas check --manifest-path examples/packages/numerical/vector-evaluation/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/numerical/vector-evaluation/Vastitas.toml \
   --openblas-prefix /path/to/openblas-0.3.34 -o /tmp/vector-evaluation
 /tmp/vector-evaluation
 ```
@@ -960,8 +968,8 @@ wire requests that name a vector where the checker refuses one.
 validity of a cache.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/numerical/vector-cells/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/numerical/vector-cells/Vastitas.toml \
+target/lake/release/vastitas check --manifest-path examples/packages/numerical/vector-cells/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/numerical/vector-cells/Vastitas.toml \
   -o /tmp/vector-cells
 /tmp/vector-cells
 ```
@@ -1053,8 +1061,8 @@ prove that an unrelated composite buffer holds a matrix product, source/native
 refinement, numerical error bounds, or floating-point field identities.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/numerical/diagonal-metrics/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/numerical/diagonal-metrics/Vastitas.toml \
+target/lake/release/vastitas check --manifest-path examples/packages/numerical/diagonal-metrics/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/numerical/diagonal-metrics/Vastitas.toml \
   --openblas-prefix /path/to/openblas-0.3.34 -o /tmp/diagonal-metrics
 /tmp/diagonal-metrics
 ```

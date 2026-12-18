@@ -205,7 +205,7 @@ private def forceProducer (input : Input) (value : Value) (span : Span) : M Valu
     return ⟨← probeVariable input (← producerType value span) span, none, none⟩
 
 private def invokeFinite (input : Input) (scope : Namespace.Scope) (path : Source.Path)
-    (target : Namespace.Target) (template : FiniteTemplate) (indices : Option (List Source.Path))
+    (target : Namespace.Target) (template : FiniteTemplate) (indices : Option StaticArguments)
     (args : List Expr) (visit : Expr → M Value) : M Value := do
   unless target.kind == .function do error path.span "E_TYPE" "expected a named finite function"
   let work ← result (WorkBudget.charge (← get).elaborationWork
@@ -569,8 +569,10 @@ mutual
     | fuel + 1, input, scope, ctx, [], result, expected, _ => expression fuel input scope ctx result expected
     | fuel + 1, input, scope, ctx, .letE name type value span :: rest, output, expected, blockSpan => do
         -- MethodBodyText independently replays the header and each slash.
-        -- Only its synthetic let can have a non-identifier for a name.
-        if (divisionPolicyKey? name type value span).isSome then
+        -- A print uses a synthetic binding that never enters the lexical context.
+        let printing := printBinding name type span
+        if printing then pure ()
+        else if (divisionPolicyKey? name type value span).isSome then
           if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
         else body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
@@ -585,7 +587,7 @@ mutual
         if let some ref := value.family then
           modify fun state => { state with functionLets := (symbol, s!"fn family {ref.target.owner.qualified}") :: state.functionLets }
         body (Source.Bodies.nameObject term.result.reference name)
-        let inner := ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family⟩]
+        let inner := if printing then ctx else ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family⟩]
         let value ← statementsThen fuel input scope inner rest output expected blockSpan
         return { value with term := .letE symbol term value.term }
     | fuel + 1, input, scope, ctx, .unpack value witness fields span :: rest, output, expected, blockSpan => do

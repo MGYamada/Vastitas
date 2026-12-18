@@ -1,4 +1,5 @@
 import VastitasKernel.MidIR.Check
+import VastitasKernel.IndexedObservation
 import VastitasKernel.MidIR.ExactFold
 import VastitasKernel.MidIR.Literal
 
@@ -537,6 +538,46 @@ def lowerLinkedFunction (env : Environment) (origin : FunctionSource.Compiler.Ke
     params := params.toArray, result, blocks }
   guard (validFunction env out)
   return out
+
+/-- An observed entry cannot fold away its bindings. Give each output a
+continuation whose first parameter is the initializer result. A variable
+initializer can reference an earlier block, so pass it along the checked
+edge just like a branch result. The continuation reuses this parameter. -/
+def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key)
+    (f : Core.Function) (resolve : Nat → Option CallTarget) (observations : List Core.Observation) :
+    Option (Function .optimization × Array (Nat × Option String)) := do
+  guard (f.parameters.isEmpty && f.returnType == .pure .int)
+  let .scope body := f.body | none
+  let (steps, rest) ← Core.Observation.statements (Core.Observation.extent observations) body
+  let mut pending := observations
+  let mut outputs := #[]
+  let mut drafts : Array Draft := #[{params := #[]}]
+  let mut ctx := []
+  for (step, i) in steps.zipIdx do
+    let .letE symbol rhs := step | none
+    let (value, next) ← (lowerTerm resolve ctx rhs).run drafts
+    drafts := next
+    if let obs :: more := pending then
+      if obs.statement == i then
+        let ty ← Ty.ofCore rhs.result.type
+        let src := drafts.size - 1
+        let dest := drafts.size
+        guard (dest < 4096)
+        let (_, closed) ← (finishBlock src (.jump ⟨dest, ⟨src⟩, [value]⟩)).run drafts
+        drafts := closed.push {params := #[ty]}
+        outputs := outputs.push (dest, obs.label)
+        pending := more
+        ctx := (symbol, ⟨dest, 0⟩) :: ctx
+        continue
+    ctx := (symbol, value) :: ctx
+  guard pending.isEmpty
+  let (result, finalDrafts) ← (lowerTerm resolve ctx rest).run drafts
+  let last := finalDrafts.size - 1
+  let (_, closed) ← (finishBlock last (.ret ⟨last⟩ result)).run finalDrafts
+  let blocks ← closed.mapM fun d => do return (⟨d.params, d.ops, ← d.terminator⟩ : Block .optimization)
+  let out : Function .optimization := ⟨⟨f.definition⟩, f.id, origin, #[], .int, blocks⟩
+  guard (validFunction env out)
+  return (out, outputs)
 
 /-- Complete lowering of the explicit conversion in a one-parameter method.
 The selected definition, local symbol and specialization carry through the

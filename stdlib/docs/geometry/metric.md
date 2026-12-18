@@ -30,8 +30,7 @@ none, because it cannot name an application's metric, and so no metric is a
 default. A program that uses no metric needs no metric module.
 
 [`examples/packages/stdlib/stdlib-differential/main.vast`](../../../examples/packages/stdlib/stdlib-differential/main.vast),
-which `tests/examples.rs` builds and runs, declares a metric on its plane and
-the declarations that name it:
+declares a metric on its plane and names the inverse explicitly.
 
 - `indexed metric Skew: MetricForm<Plane> = gram((2, 1), (1, 1));` declares
   the metric.
@@ -39,12 +38,10 @@ the declarations that name it:
   Gram matrix is invertible.
 - `indexed primitive flat_skew = flat(Tangent, Cotangent, using = Skew);`
   maps a vector to a covector with the metric.
-- `indexed primitive sharp_skew = sharp(Cotangent, Tangent, using = Skew, evidence = SkewInvertible);`
-  maps a covector to a vector with the metric and its evidence.
-
-The program computes a gradient as `sharp_skew` applied to a differential of
-[`std::differential`](../differential.md). It writes `failures = 0` and exits
-with status 0.
+- `gradient(g(), p, using = Skew, evidence = SkewInvertible)`
+  calls [`std::differential::gradient`](../differential.md). It applies
+  the certified inverse to the differential at `p`. A program can also
+  bind `sharp` directly for conversions of arbitrary covectors.
 
 ## Use
 

@@ -45,10 +45,10 @@ pub(crate) const ROOTS: [&str; 11] = [
     GOAL,
 ];
 pub(crate) const PROOF: &str = "by
-  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, rfl, ?_⟩
+  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, ?_⟩
   exact VastitasOracle.BoxedCertificate.printedLines code headerBytes lines rfl linesChecked";
 pub(crate) const FLOW_PROOF: &str = "by
-  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, rfl, evaluated, printed⟩";
+  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, (by with_unfolding_all rfl), evaluated, printed⟩";
 pub(crate) const FINITE_PROOF: &str = "by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, printed⟩";
 /// The kernel checks, runs and prints a finite module in time and memory that
@@ -93,6 +93,7 @@ pub(crate) const STORAGE_CHUNK_BYTES: usize = 4096;
 /// most this many bytes of LLVM text in one declaration and module (#1061); a
 /// longer function is compared alone.
 pub(crate) const LINE_CHUNK_BYTES: usize = 16384;
+const OPS_PER_PIECE: usize = 96;
 
 // From source_program.py.
 pub(crate) const BIND_TEXT_CHARS: usize = 40;
@@ -127,7 +128,7 @@ const ROWS_PER_MODULE: usize = 128;
 const PACKAGE_ROWS_PER_MODULE: usize = 16;
 const MANIFEST_PROOF: &str = "VastitasOracle.CertificateManifests";
 pub(super) const SCANNER: &str = "VastitasOracle.CertificatePublicSource";
-const FLAT_OWNER: &str = "vastitas:compat:flat";
+pub(super) const FLAT_OWNER: &str = "vastitas:compat:flat";
 
 fn require(condition: bool, message: &str) -> Result<(), String> {
     if condition {
@@ -143,6 +144,7 @@ pub(crate) fn kind_term(name: &str) -> Option<&'static str> {
         "Int" => ".int",
         "Nat" => ".nat",
         "Bool" => ".bool",
+        "Unit" => ".unit",
         "Pair<Int>" => "(.pair .int)",
         "Pair<Nat>" => "(.pair .nat)",
         _ => return None,
@@ -390,6 +392,7 @@ pub(crate) fn flow_op(step: &Json) -> Result<String, String> {
                 natural(b)?
             ))
         }
+        Some([Json::Str(tag)]) if tag == "unit" => Ok(".unit".into()),
         Some([Json::Str(tag), Json::Bool(value)]) if tag == "bool" => {
             Ok(format!(".boolean {value}"))
         }
@@ -2677,6 +2680,59 @@ fn chunks_within(sections: &[&[&str]], budget: usize) -> Vec<Vec<usize>> {
     chunks
 }
 
+/// One function can exceed the budget on its own. Check its instructions in
+/// consecutive pieces, then compare the assembled lines with the actual LLVM
+/// section. The oracle proves the order of globals, calls and releases (#1068).
+fn printed_function(
+    chunk: usize,
+    id: usize,
+    f: &Json,
+    lines: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let params = f.array_field("params")?;
+    let args = params.iter().map(kind).collect::<Result<Vec<_>, _>>()?;
+    let result = kind(f.field("result")?)?;
+    let slot = natural(f.field("slot")?)?;
+    let mut pieces = Vec::new();
+    let mut proofs = Vec::new();
+    let mut modules = Vec::new();
+    for (j, part) in f.array_field("ops")?.chunks(OPS_PER_PIECE).enumerate() {
+        let steps = part
+            .iter()
+            .map(instruction)
+            .collect::<Result<Vec<_>, _>>()?;
+        let start = params.len() + j * OPS_PER_PIECE;
+        let index = format!("{chunk}_{j}");
+        modules.push((
+            format!("LLVMOps{index}"),
+            format!(
+                "def ops{index} : List ExactProgram.Instruction := [{}]\n\
+                 def piece{index} := kernel_decode% (VastitasOracle.BoxedLines.spell {id} {slot} {start} ops{index})",
+                steps.join(", ")
+            ),
+        ));
+        pieces.push(format!("ops{index}"));
+        proofs.push(format!("(VastitasOracle.BoxedLines.checked piece{index})"));
+    }
+    require(!pieces.is_empty(), "empty split function")?;
+    let ops = nested(&pieces, |a, b| format!("{a} ++ ({b})"));
+    let proof = nested(&proofs, |a, b| {
+        format!("(VastitasOracle.BoxedLines.append {a} kernel_rfl% {b})")
+    });
+    modules.push((
+        format!("LLVMLines{chunk}"),
+        format!(
+            "def llvmFn{chunk} : ExactProgram.Function := ⟨[{}], {result}, {ops}, {slot}⟩\n\
+             def llvmFns{chunk} : List ExactProgram.Function := [llvmFn{chunk}]\n\
+             def linesChunk{chunk} : List String := [{lines}]\n\
+             theorem printedChunk{chunk} : ExactProgram.functionsLines llvmFns{chunk} {id} = linesChunk{chunk} :=\n  \
+             VastitasOracle.BoxedLines.single (f := llvmFn{chunk}) {proof} kernel_rfl%",
+            args.join(", ")
+        ),
+    ));
+    Ok(modules)
+}
+
 fn module_source(namespace: &str, dependency: &str, body: &str, extra: &[&str]) -> String {
     let mut imports = format!("import {dependency}");
     for name in extra {
@@ -2894,6 +2950,24 @@ pub(crate) fn authority_modules(
             steps.join(", "),
             natural(f.field("slot")?)?
         ));
+    }
+    let mut output_sites = String::new();
+    if flow {
+        let mut sites = Vec::new();
+        if let Some(outputs) = model_fields.get("outputs") {
+            for site in outputs.as_array().ok_or("invalid output descriptors")? {
+                let Some([block, label]) = site.as_array() else {
+                    return Err("invalid output descriptor".into());
+                };
+                let label = match label {
+                    Json::Null => "none".to_owned(),
+                    Json::Str(s) => format!("some {}", q.quote(s)),
+                    _ => return Err("invalid output label".into()),
+                };
+                sites.push(format!("({}, {label})", natural(block)?));
+            }
+        }
+        output_sites = format!(", #[{}]", sites.join(", "));
     }
     let wire = physical_wire(wire_input, &mut q, &captured_rows)?;
     let triple_term = q.quote(triple);
@@ -3133,6 +3207,20 @@ pub(crate) fn authority_modules(
                 .iter()
                 .flat_map(|&i| sections[i].iter().copied())
                 .collect();
+            if let [id] = members.as_slice()
+                && boxed_functions[*id].array_field("ops")?.len() > OPS_PER_PIECE
+            {
+                for (part, text) in
+                    printed_function(c, *id, &boxed_functions[*id], &literal(&printed))?
+                {
+                    out.push((
+                        part.clone(),
+                        module_source(namespace, &dependency, &text, &[]),
+                    ));
+                    dependency = part;
+                }
+                continue;
+            }
             let body = format!(
                 "def llvmFns{c} : List ExactProgram.Function := [{}]\n\
                  def linesChunk{c} : List String := [{}]\n\
@@ -3316,7 +3404,7 @@ pub(crate) fn authority_modules(
     } else {
         (
             format!(
-                "def code : VastitasKernel.LLVM.{code_type}.Code := ⟨header, #[{functions}], {}⟩\n\
+                "def code : VastitasKernel.LLVM.{code_type}.Code := ⟨header, #[{functions}], {}{output_sites}⟩\n\
                  def headerBytes : List UInt8 := {header_bytes}\n\
                  def lines : List String := [{lines}]",
                 natural(model.field("entry")?)?
@@ -3357,6 +3445,15 @@ theorem packageOwners : VastitasOracle.CertificatePackages.read wire = .ok packa
 def obligation : Prop := Valid subject
 "
     ));
+    if namespace == "BoxedCertificate" {
+        // Keep type checking and evaluation in distinct kernel declarations.
+        parts.push(
+            "theorem typed : code.valid = true := kernel_rfl%
+theorem evaluated : code.entryValue = some subject.value := kernel_rfl%
+"
+            .into(),
+        );
+    }
     out.push((
         "Authority".into(),
         module_source(
@@ -3920,6 +4017,39 @@ pub(super) mod tests {
     /// of at most `FUNCTION_CHUNK_BYTES` and two chunks of printed lines of
     /// at most `LINE_CHUNK_BYTES` (#1061). The certificate assembles both.
     #[test]
+    fn instruction_pieces_keep_ssa_offsets_and_the_literal_llvm_section() {
+        // The first two slots are parameters. The result is in the last
+        // piece, whose only instruction uses a slot from the preceding one.
+        let count = 2 * OPS_PER_PIECE;
+        let ops = (0..=count)
+            .map(|i| format!(r#"["apply","int_add",[0,{}]]"#, i + 1))
+            .collect::<Vec<_>>()
+            .join(",");
+        let f = parse_json(&format!(
+            r#"{{"params":["Int","Int"],"result":"Int","ops":[{ops}],"slot":{}}}"#,
+            count + 2
+        ))
+        .unwrap();
+        let modules = printed_function(7, 13, &f, r#""actual LLVM""#).unwrap();
+        assert_eq!(modules.len(), 4);
+        for (j, (name, body)) in modules[..3].iter().enumerate() {
+            assert_eq!(*name, format!("LLVMOps7_{j}"));
+            let start = 2 + j * OPS_PER_PIECE;
+            assert!(body.contains(&format!(
+                "BoxedLines.spell 13 {} {start} ops7_{j}",
+                count + 2
+            )));
+            assert!(body.contains(&format!("[0, {}]", start - 1)));
+        }
+        let (name, assembled) = &modules[3];
+        assert_eq!(name, "LLVMLines7");
+        assert!(assembled.contains("ops7_0 ++ (ops7_1 ++ (ops7_2))"));
+        assert_eq!(assembled.matches("BoxedLines.append").count(), 2);
+        assert!(assembled.contains(r#"linesChunk7 : List String := ["actual LLVM"]"#));
+        assert!(assembled.contains("functionsLines llvmFns7 13 = linesChunk7"));
+    }
+
+    #[test]
     fn chunked_program_splits_rows_and_lines() {
         use super::super::decode::FUNCTION_CHUNK_BYTES;
         let fixture = fixture("chunked-program");
@@ -3948,7 +4078,12 @@ pub(super) mod tests {
         assert_eq!(rows.len(), 2);
         for (_, text) in &rows {
             assert!(sum(text, "def fnRow") <= FUNCTION_CHUNK_BYTES);
+            assert!(text.contains(".Unobserved ["));
         }
+        let package = &named("SourcePackage0")[0].1;
+        assert!(package.contains(".residual "));
+        assert!(package.contains(".module_unobserved "));
+        assert!(package.contains(".unobserved_append fnChunk0_0Plain fnChunk0_1Plain"));
         let lines = named("LLVMLines");
         assert_eq!(lines.len(), 2);
         let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();

@@ -96,7 +96,9 @@ affine objects and exact polynomial maps, and covectors and vectors at
 rational points. Its reverse pass runs with saved or recomputed forward
 values over the program that checked Core builds. Its metrics are named and
 constant, with checked nondegeneracy and Riemannian evidence. The acceptance
-example runs natively. The oracle proves
+example uses `std::differential::gradient` with three metrics (#626).
+The checked Core returns zero before and after reverse compilation.
+LLVM lowering for smooth maps is pending. The oracle proves
 the chain rule without mathlib, and the mathlib bridge proves the Fréchet and
 Kähler comparisons as separate theorems. The kernel compiles each reverse
 pass that it can read into Core and checks that Core again. The oracle and
@@ -108,8 +110,7 @@ their refinement is Planned (#665;
 [compiled reverse Core acceptance](../reverse-core-acceptance.md), closed
 tracker #623). Planned, in open issues: forward execution by a third party
 (#161), the semantics of Hessian-vector products (#381), custom rules (#163),
-gluing (#606), position-dependent metrics (#264), a `gradient` that the
-standard library exports (#626) and performance (#222).
+gluing (#606), position-dependent metrics (#264) and performance (#222).
 Compiled reverse Core keeps its residuals as immutable pure Core values,
 retained or recomputed, as
 [Residual retention](../storage-ownership.md#residual-retention) of the storage model
@@ -440,9 +441,12 @@ library workloads record tiny calls, which no budget accepts (#875). The C
 baseline of the boxed integer rows calls the same runtime functions, and both
 arms of a GEMM workload spend their time in the same OpenBLAS calls, so the
 rows do not show C-class integer arithmetic. The default `build` is not
-timed. Stage 8 (#874, #875) and the deferred native path of Stage 9 carry
-the label `0.2.0 TODO`. Stage 10 and the tensor networks of Stage 12 (#69)
-carry `0.3.0 TODO`, and Stage 11 carries `0.4.0 TODO`.
+timed. Release labels group individual issues. Stage 8 measurement
+(#874, #875) and the deferred Stage 9 work belong to the v0.2.0 plan. Later
+work includes Stage 10 and tensor networks (#69) for v0.3.0 and Stage 11
+for v0.4.0. The plan also refers to the long-term performance goal (#222),
+opt-in `fastfloat` (#860) and the application acceptance gate (#688).
+Those references do not assign a release label to a whole stage.
 [Performance evidence and acceptance](../storage-ownership.md#performance-evidence-and-acceptance)
 states the conditions of that comparison. Preserve
 both full-lifecycle and prepared/reuse measurements with matching algorithms,

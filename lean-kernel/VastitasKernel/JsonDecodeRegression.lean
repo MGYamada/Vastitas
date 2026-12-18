@@ -31,4 +31,12 @@ private def digitStrings : Nat → List String
 theorem splitPath_kernel : splitPath "self::scheme::Affine" = ["self", "scheme", "Affine"] := by decide +kernel
 theorem decimalNat_kernel : decimalNat? "4096" = some 4096 := by decide +kernel
 
+theorem decimal_halves_kernel :
+    decimalNat? "00012345678901234567890000000000000000001" = some 12345678901234567890000000000000000001 :=
+  by decide +kernel
+
+#guard ([17, 18, 19, 35, 36, 37, 63, 64, 65, 255, 256, 257, 4096] : List Nat).all fun n =>
+  let digits := String.ofList ((List.range n).map fun i => Char.ofNat (48 + (i * 7) % 10))
+  decimalNat? digits == digits.toNat? && decimalInt? ("-" ++ digits) == digits.toNat?.map (fun v => -(v : Int))
+
 end VastitasKernel.JsonDecodeRegression

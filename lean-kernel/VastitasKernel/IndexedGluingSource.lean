@@ -153,7 +153,8 @@ def requireGlued (env : Environment) (span : Span) (claim : String) (site : Site
 
 /-- Elaborate one glued object. -/
 def elaborateGlued (env : Environment) (span : Span) (implementation first second : DeclId)
-    (body : Option Body) : Namespace.Result Indexed.Declaration := do
+    (body : Option Body) (cache : StructureImages.Cache env) :
+    Namespace.Result (Indexed.Declaration × StructureImages.Cache env) := do
   let some site := site? env implementation
     | glueProblem span <| s!"a gluing needs a presented or a smooth implementation, but " ++
         s!"`{Namespace.Owner.qualified implementation}` is neither"
@@ -165,12 +166,13 @@ def elaborateGlued (env : Environment) (span : Span) (implementation first secon
   let some (.glued _ _ forward backward) := body | glueProblem span "missing gluing source"
   let forward ← transitionImages span b.data a.data forward
   let backward ← transitionImages span a.data b.data backward
-  let some bases := baseImages? env site first second a b
+  let (bases, cache) := cachedBases cache site first second a b
+  let some bases := bases
     | glueProblem span <| s!"the charts `{Namespace.Owner.qualified a.chart}` and `{Namespace.Owner.qualified b.chart}` of a gluing must have " ++
         "one base"
   runGlue span s!"the transition from `{Namespace.Owner.qualified first}` to `{Namespace.Owner.qualified second}`"
     (checkGluing a b bases forward backward)
-  pure (.glued implementation first second forward backward)
+  pure (.glued implementation first second forward backward, cache)
 
 /-- Elaborate one cover. -/
 def elaborateCover (env : Environment) (span : Span) (object : DeclId) (opens : List DeclId)
@@ -220,23 +222,24 @@ def elaborateProjectiveChart (span : Span) (homogeneous : List String) (o : Open
 /-- Elaborate every glued object and cover, and then every claim. Only these
 declarations look up their source, and each loop conses its entries and
 reverses them once, so other declarations cost one step each (#1037). -/
-def elaborateGluing (sources : List (DeclId × Span × Body)) (env : Core.Declarations) :
-    Namespace.Result Core.Declarations := do
-  let mut indexed := env.indexed
+def elaborateGluing (sources : List (DeclId × Span × Body)) (env : Core.Declarations)
+    (images : StructureImages.Cache env.indexed := {}) : Namespace.Result Core.Declarations := do
+  let mut cache := images
   -- Glued objects and covers read opens and charts only.
   let mut first := []
-  for entry in indexed do
+  for entry in env.indexed do
     match entry.declaration with
     | .glued implementation a b _ _ =>
-      let glued ← elaborateGlued indexed (spanOf sources entry.id) implementation a b
-        (bodyOf sources entry.id)
+      let (glued, updated) ← elaborateGlued env.indexed (spanOf sources entry.id) implementation a b
+        (bodyOf sources entry.id) cache
+      cache := updated
       first := ⟨entry.id, glued⟩ :: first
     | .cover object opens _ =>
-      let cover ← elaborateCover indexed (spanOf sources entry.id) object opens
+      let cover ← elaborateCover env.indexed (spanOf sources entry.id) object opens
         (bodyOf sources entry.id)
       first := ⟨entry.id, cover⟩ :: first
     | _ => first := entry :: first
-  indexed := first.reverse
+  let indexed := first.reverse
   -- Claims read the transition of their glued object.
   let mut second := []
   for entry in indexed do

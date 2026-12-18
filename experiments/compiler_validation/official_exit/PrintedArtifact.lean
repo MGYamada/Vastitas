@@ -8,8 +8,18 @@ set_option maxHeartbeats 8000000
 
 def llvmText : String := (String.fromUTF8? ⟨bytes.toArray⟩).getD ""
 
-theorem completeText : llvmText.toUTF8.data.toList = bytes := by rfl
-theorem returnedParse (a receipt) : ExitMain.parse llvmText.toUTF8.data.toList = some (actualArtifact a receipt).toModule := by rfl
+theorem completeText : llvmText.toUTF8.data.toList = bytes := by
+  -- Each byte of this ASCII fixture encodes one character. Supply the exact
+  -- witness so the kernel need not unfold the recursive UTF-8 validator.
+  have valid : ByteArray.IsValidUTF8 ⟨bytes.toArray⟩ :=
+    ⟨bytes.map (fun b => Char.ofNat b.toNat), rfl⟩
+  simp [llvmText, String.fromUTF8?, valid]
+  rfl
+
+theorem returnedParse (a receipt) :
+    ExitMain.parse llvmText.toUTF8.data.toList = some (actualArtifact a receipt).toModule := by
+  rw [completeText]
+  rfl
 
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.completeText

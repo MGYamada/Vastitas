@@ -116,7 +116,7 @@ os.execvp(cc, [cc, *args])
 
 
 def main():
-    frontend = ROOT / "target/debug/vastitas"
+    frontend = ROOT / "target/lake/release/vastitas"
     kernel = ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel"
     runner = Runner(dict(os.environ, VASTITAS_KERNEL=str(kernel)))
     with tempfile.TemporaryDirectory(prefix="vastitas-resource-cleanup-") as directory:

@@ -533,8 +533,8 @@ numerical runtime and OpenBLAS for a program whose entry point reaches a
 `contract_tree`.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/numerical/numerical/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/numerical/numerical/Vastitas.toml \
+target/lake/release/vastitas check --manifest-path examples/packages/numerical/numerical/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/numerical/numerical/Vastitas.toml \
   --openblas-prefix /path/to/openblas -o target/numerical-example
 ./target/numerical-example
 ```

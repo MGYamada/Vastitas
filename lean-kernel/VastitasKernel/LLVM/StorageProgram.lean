@@ -178,4 +178,16 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
     result, terminal, effects, revision, rfl, identity, ⟨rfl, rfl, keyAt⟩, effectsOf, grouped, optimized, rfl,
     executed, phase, readBack⟩
 
+/-- A resource entry needs a closed integer terminal. Preserve the actual
+fold failure only when the selected target is that entry's terminal. -/
+def terminalLimit? {json main} (req : Wire.CheckedInput json main) : Option Nat := do
+  let ⟨entry, selected⟩ ← getChecked req.input.entry
+  let function ← req.checked.lowered.functions[entry]?
+  let (fragment, [], .int) ← function.valueResult | none
+  let target ← req.checked.targets.entries[fragment]?
+  guard (covers req entry selected target.function)
+  let core ← req.checked.values.compiled.core.module.functions[target.function]?
+  let .error (.bits budget) := ExactFold.integerResult core.body | none
+  return budget
+
 end VastitasKernel.LLVM.StorageProgram

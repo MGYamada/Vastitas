@@ -170,7 +170,7 @@ theorem validApplication_mk_of_found {family : DeclId} {indices : List Index}
 
 theorem relativeConstantValid_append (application : Application) (map : AlgebraRuntime.Map) :
     relativeConstantValid big application map = relativeConstantValid small application map := by
-  simp only [relativeConstantValid, isRelativeFamily_append ext.profile, affineData_append ext.profile,
+  simp only [relativeConstantValid, relativeConstantValidWith, isRelativeFamily_append ext.profile, affineData_append ext.profile,
     structureImages_append ext.profile]
   cases relative : isRelativeFamily small application.family
   · simp
@@ -178,12 +178,12 @@ theorem relativeConstantValid_append (application : Application) (map : AlgebraR
 
 theorem relativeIsoValid_append (forward backward : Application × AlgebraRuntime.Map) :
     relativeIsoValid big forward backward = relativeIsoValid small forward backward := by
-  simp only [relativeIsoValid, relativeIsoCheck, relativeConstantValid_append ext, affineData_append ext.profile]
+  simp only [relativeIsoValid, relativeIsoCheck, relativeIsoCheckWith, relativeConstantValid_append ext, affineData_append ext.profile]
 
 theorem relativeCartesianValid_append (first second inverse : Application × AlgebraRuntime.Map) (fiber : DeclId) :
     relativeCartesianValid big first second inverse fiber =
       relativeCartesianValid small first second inverse fiber := by
-  simp only [relativeCartesianValid, relativeCartesianCheck, relativeConstantValid_append ext,
+  simp only [relativeCartesianValid, relativeCartesianCheck, relativeCartesianCheckWith, relativeConstantValid_append ext,
     plainFiber_append ext.profile, affineData_append ext.profile]
 
 /-! ### The spectral contracts (Stage 5)

@@ -9,14 +9,18 @@ import argparse
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
 import time
 import threading
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The release tag, not the later pre-migration development snapshot.
+PREVIOUS_VERSION, PREVIOUS_COMMIT = "0.1.0", "87e34b62eb4ce5bd6a2a78c785e6b9b69eda899c"
 CASES = {
     "flat": ["tests/fixtures/llvm-cli/main.vast"],
     "manifest": ["--manifest-path", "tests/fixtures/llvm-cli/Vastitas.toml"],
@@ -34,9 +38,51 @@ USAGE = [
                                  "--llvm-preview"],
 ]
 
+# Compare the entire command synopsis, including the option lists for both
+# input forms. Any additional edit to either side must still fail comparison.
+SYNOPSIS_0_1_0 = b"""
 
-def normalize(data):
-    return data.replace(b"vastitas 0.1.0", b"vastitas 0.1.1").replace(
+Usage:
+  vastitas check INPUT.vast [--lib LIBRARY.vast]...
+  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT
+  vastitas check --manifest-path Vastitas.toml
+  vastitas build --manifest-path Vastitas.toml -o OUTPUT [--openblas-prefix PREFIX] [--native-cc COMPILER]
+  vastitas audit-lean LEAN4EXPORT.ndjson
+
+"""
+SYNOPSIS_0_1_1 = b"""
+
+Usage:
+  vastitas check INPUT.vast [--lib LIBRARY.vast]... [CHECK-OPTIONS]
+  vastitas build INPUT.vast [--lib LIBRARY.vast]... -o OUTPUT [BUILD-OPTIONS]
+  vastitas check --manifest-path Vastitas.toml [CHECK-OPTIONS]
+  vastitas build --manifest-path Vastitas.toml -o OUTPUT [BUILD-OPTIONS]
+  vastitas audit-lean LEAN4EXPORT.ndjson
+
+CHECK-OPTIONS include --llvm-preview, --llvm-proof-input or --mode=fast|official, each with --target-triple TRIPLE --data-layout LAYOUT.
+BUILD-OPTIONS include [--llvm-preview] [--mode=fast|official] [--openblas-prefix PREFIX] [--native-cc COMPILER].
+
+"""
+
+
+def current_version(root):
+    version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
+    lake = (root / "lakefile.lean").read_text()
+    versions = re.findall(r'^\s*version\s*:=\s*v!"([^"]+)"\s*$', lake, re.MULTILINE)
+    if versions != [version]:
+        raise ValueError(f"lakefile.lean versions {versions} disagree with Cargo.toml {version}")
+    return version
+
+
+def normalize(data, previous, current):
+    banner = rb"^vastitas " + re.escape(previous.encode()) + rb"(?=(?: \(wire protocol 10\))?$)"
+    data = re.sub(banner, b"vastitas " + current.encode(), data, flags=re.MULTILINE)
+    if (previous, current) != ("0.1.0", "0.1.1"):
+        return data
+    prefix = b"vastitas " + current.encode()
+    data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + SYNOPSIS_0_1_1,
+                  data, flags=re.MULTILINE)
+    return data.replace(
         b"Build the backend first: lake -d lean-kernel build vastitas-kernel",
         b"Build from source: lake build").replace(
         b"compiler/linker for numerical builds", b"compiler/linker for native builds").replace(
@@ -87,21 +133,25 @@ def measured(command, env, scratch, expected_code):
                             "sampled_scratch_bytes": peak}
 
 
-def compare(previous, current):
+def compare(previous, current, previous_commit, current_commit):
+    if previous_commit != PREVIOUS_COMMIT or not re.fullmatch(r"[0-9a-f]{40}", current_commit):
+        raise ValueError("expected the pinned release commit and a full candidate commit ID")
+    version = current_version(ROOT)
     env = {k: v for k, v in os.environ.items() if not k.startswith("VASTITAS_")}
     env["LEAN_NUM_THREADS"] = "1"
     for args in USAGE:
         old, new = (subprocess.run([exe, *args], cwd=ROOT, env=env, capture_output=True, timeout=30)
                     for exe in (previous, current))
-        if (old.returncode, normalize(old.stdout), normalize(old.stderr)) != (
-                new.returncode, new.stdout, new.stderr):
+        if (old.returncode, normalize(old.stdout, PREVIOUS_VERSION, version),
+                normalize(old.stderr, PREVIOUS_VERSION, version)) != (new.returncode, new.stdout, new.stderr):
             raise ValueError(f"CLI status or output changed for {args!r}")
     versions = {label: subprocess.check_output([exe, "--version"], env=env, text=True, timeout=30).strip()
                 for label, exe in (("previous", previous), ("current", current))}
-    if versions != {"previous": "vastitas 0.1.0 (wire protocol 10)",
-                    "current": "vastitas 0.1.1 (wire protocol 10)"}:
+    if versions != {"previous": f"vastitas {PREVIOUS_VERSION} (wire protocol 10)",
+                    "current": f"vastitas {version} (wire protocol 10)"}:
         raise ValueError(f"unexpected CLI versions: {versions}")
     report = {"os": platform.system(), "arch": platform.machine(), "cli_cases": len(USAGE),
+              "commits": {"previous": previous_commit, "current": current_commit},
               "versions": versions, "inputs": CASES, "lean_threads": 1, "cases": {}}
     with tempfile.TemporaryDirectory(prefix="vastitas cli ") as temp:
         work = Path(temp)
@@ -124,7 +174,7 @@ def compare(previous, current):
                 records[label]["program_bytes"] = output.stat().st_size
                 output.unlink()
         for inputs in (["examples/book/geometry/pointed.vast"],
-                       ["--manifest-path", "examples/packages/core/hello/Vastitas.toml"]):
+                       ["--manifest-path", "examples/packages/geometry/indexed/Vastitas.toml"]):
             subprocess.run([current, "check", *inputs], cwd=ROOT, env=env, capture_output=True,
                            check=True, timeout=60)
             output.write_bytes(b"preserve")
@@ -138,7 +188,12 @@ def compare(previous, current):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", action="version", version=PREVIOUS_COMMIT,
+                        help="print the commit to check out for the previous CLI")
+    parser.add_argument("--previous-commit", required=True)
+    parser.add_argument("--current-commit", required=True)
     parser.add_argument("previous", type=Path)
     parser.add_argument("current", type=Path)
     options = parser.parse_args()
-    print(json.dumps(compare(options.previous.resolve(), options.current.resolve()), indent=2))
+    print(json.dumps(compare(options.previous.resolve(), options.current.resolve(),
+                             options.previous_commit, options.current_commit), indent=2))

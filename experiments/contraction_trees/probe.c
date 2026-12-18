@@ -36,6 +36,10 @@ static void require(int valid) {
     if (!valid) { fputs("benchmark contract failure\n", stderr); abort(); }
 }
 static void ok(VStorageStatus s) { require(s == VS_OK); }
+#ifdef SOURCE_WORKSPACE_DIAGNOSTIC
+#include "bridge.h"
+static uint64_t now_ns(void) { return 0; }
+#else
 static uint64_t now_ns(void) {
     struct timespec t;
 #if defined(__APPLE__) || defined(CLOCK_MONOTONIC_RAW)
@@ -45,6 +49,7 @@ static uint64_t now_ns(void) {
 #endif
     return (uint64_t)t.tv_sec * UINT64_C(1000000000) + (uint64_t)t.tv_nsec;
 }
+#endif
 static uint64_t word(double x) { uint64_t u; memcpy(&u, &x, 8); return u; }
 static uint64_t maximum(uint64_t a, uint64_t b) { return a > b ? a : b; }
 
@@ -53,7 +58,13 @@ void bench_dgemm(enum CBLAS_ORDER o, enum CBLAS_TRANSPOSE ta, enum CBLAS_TRANSPO
     const double *y, blasint ly, double b, double *z, blasint lz) {
     unsigned selected = 4+(unsigned)(blas_sequence++%2);
     uint64_t t = scope == selected ? now_ns() : 0;
+#ifdef SOURCE_WORKSPACE_DIAGNOSTIC
+    source_workspace_begin(0,o,ta,tb,m,n,k,lx,ly,lz,a,0.0,b,0.0,x,y,z);
+#endif
     cblas_dgemm(o, ta, tb, m, n, k, a, x, lx, y, ly, b, z, lz);
+#ifdef SOURCE_WORKSPACE_DIAGNOSTIC
+    source_workspace_end();
+#endif
     if (scope == selected) { kernel_ns += now_ns() - t; ++kernel_calls; }
 }
 void bench_zgemm(enum CBLAS_ORDER o, enum CBLAS_TRANSPOSE ta, enum CBLAS_TRANSPOSE tb,
@@ -61,7 +72,14 @@ void bench_zgemm(enum CBLAS_ORDER o, enum CBLAS_TRANSPOSE ta, enum CBLAS_TRANSPO
     const void *y, blasint ly, const void *b, void *z, blasint lz) {
     unsigned selected = 4+(unsigned)(blas_sequence++%2);
     uint64_t t = scope == selected ? now_ns() : 0;
+#ifdef SOURCE_WORKSPACE_DIAGNOSTIC
+    const double *av = a, *bv = b;
+    source_workspace_begin(1,o,ta,tb,m,n,k,lx,ly,lz,av[0],av[1],bv[0],bv[1],x,y,z);
+#endif
     cblas_zgemm(o, ta, tb, m, n, k, a, x, lx, y, ly, b, z, lz);
+#ifdef SOURCE_WORKSPACE_DIAGNOSTIC
+    source_workspace_end();
+#endif
     if (scope == selected) { kernel_ns += now_ns() - t; ++kernel_calls; }
 }
 

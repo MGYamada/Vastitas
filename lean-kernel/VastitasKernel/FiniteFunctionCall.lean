@@ -9,18 +9,23 @@ private def unifyIndex (span : Span) (slots : Array (Option StaticIndex)) (i : N
     unless expected == value do error span "E_TYPE" "inconsistent category or object index in finite call"
   return slots.setIfInBounds i (some value)
 
+private def namedIndex (input : Input) (scope : Namespace.Scope) (p : Source.Path)
+    (expected : String) : M DeclId := do
+  let hit ← body (Source.Bodies.lookupPath input.body.index scope p)
+  unless hit.kind == .indexedDeclaration do error p.span "E_TYPE" expected
+  modify fun s => {s with body := {s.body with references := ⟨scope,p,hit⟩ :: s.body.references}}
+  return hit.owner
+
 private def explicitKey (input : Input) (scope : Namespace.Scope) (template : FiniteTemplate)
     (paths : List Source.Path) (span : Span) : M (List StaticIndex) := do
   unless paths.length == template.binders.length do error span "E_ARITY" "wrong number of static indices"
   let env := input.body.declarations.indexed
-  let named (p : Source.Path) := do
-    let hit ← body (Source.Bodies.lookupPath input.body.index scope p)
-    unless hit.kind == .indexedDeclaration do error p.span "E_TYPE" "expected a named finite model"
-    modify fun s => {s with body := {s.body with references := ⟨scope,p,hit⟩ :: s.body.references}}
-    return hit.owner
+  let named (p : Source.Path) := namedIndex input scope p "expected a named finite model"
   let mut key : Array StaticIndex := #[]
   for (binder,path) in template.binders.zip paths do
     let value ← match binder with
+      | .canonical .. | .metric .. | .nondegenerate .. =>
+        error path.span "E_TYPE" "a canonical object is inferred from the argument types"
       | .category _ => do
         if let some (base, _, category) := Source.projectedMonadCategory? input.body.index scope env path then
           let _ ← named base
@@ -50,13 +55,52 @@ private def explicitKey (input : Input) (scope : Namespace.Scope) (template : Fi
     key := key.push value
   return key.toList
 
+/-- A smooth application contributes its canonical input IDs. Metric
+selection happens after unification, so it cannot supply the object. -/
+private def canonicalKey (input : Input) (scope : Namespace.Scope) (template : FiniteTemplate)
+    (explicit : Option StaticArguments) (types : List Core.DataType) (span : Span) :
+    M (List StaticIndex) := do
+  let env := input.body.declarations.indexed
+  let mut slots : Array (Option StaticIndex) := #[none]
+  for (formal, type) in template.inputs.zip types do
+    let (.indexed family indices, Core.DataType.indexed actual) := (formal, type)
+      | error span "E_TYPE" "expected a smooth map or a fiber over a declared object"
+    unless family == actual.family && indices.length == actual.indices.length do
+      error span "E_TYPE" "the argument belongs to a different indexed family"
+    for (index, value) in indices.zip actual.indices do
+      let .object (.global object) := value | error span "E_TYPE" "expected a canonical smooth object"
+      match index with
+      | .parameter => slots ← unifyIndex span slots 0 (.global object)
+      | .fixed id =>
+        unless id == object do error span "E_ENDPOINT" "the argument has a different fixed endpoint"
+  let some (some (StaticIndex.global x)) := slots[0]? | error span "E_TYPE" "the argument types must determine the object"
+  let key ← match template.binders, explicit with
+    | [.canonical _], none => pure [StaticIndex.global x]
+    | [.canonical _, .metric source, .nondegenerate ..], some (.metric selected witness) => do
+      let metric ← namedIndex input scope selected "expected a named metric"
+      let evidence ← namedIndex input scope witness "expected named nondegenerate evidence"
+      unless FiniteTemplate.metricOn env source x metric do
+        error selected.span "E_METRIC" "using requires a metric on this object in the declared domain"
+      let some (.metricEvidence owner (.nondegenerate _)) := lookup env evidence
+        | error witness.span "E_METRIC" "sharp requires nondegenerate evidence"
+      unless owner == metric do error witness.span "E_METRIC" "the evidence certifies a different metric"
+      pure [.global x, .global metric, .global evidence]
+    | [_], _ => error span "E_TYPE" "this function infers its object and takes no static arguments"
+    | _, _ => error span "E_TYPE" "this function requires using = metric, evidence = proof"
+  unless template.validKey env key && template.inputs.mapM (·.realize key env) == some types do
+    error span "E_TYPE" "invalid substitution for a declared smooth object"
+  return key
+
 /-- Only actual arguments supply inference constraints. Expected result types and
 import order never choose an instance. Explicit indices are checked by the same equations. -/
 def finiteCallKey (input : Input) (scope : Namespace.Scope) (template : FiniteTemplate)
-    (explicit : Option (List Source.Path)) (types : List Core.DataType) (span : Span) : M (List StaticIndex) := do
+    (explicit : Option StaticArguments) (types : List Core.DataType) (span : Span) : M (List StaticIndex) := do
   unless types.length == template.inputs.length do error span "E_ARITY" "wrong number of finite function arguments"
+  if let .canonical _ :: _ := template.binders then
+    return ← canonicalKey input scope template explicit types span
   let mut slots ← match explicit with
-    | some paths => do pure (((← explicitKey input scope template paths span).map some).toArray)
+    | some (.metric metric _) => error metric.span "E_TYPE" "this finite model takes no metric arguments"
+    | some (.ordered paths) => do pure (((← explicitKey input scope template paths span).map some).toArray)
     | none => pure (Array.replicate template.binders.length none)
   for (formal,type) in template.inputs.zip types do
     match formal, type with

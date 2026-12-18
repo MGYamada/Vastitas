@@ -213,7 +213,8 @@ def monomialOf (coordinates : List String) (e : PolyExpr) : Except Error (List N
 An error names the position of the object of the type `Over<X, Y, S>` that
 it is about, where it is about one: 0 for `X`, 1 for `Y` and 2 for `S`. -/
 def morphismMap (env : Environment) (application : Application) (definition : MorphismDefinition)
-    (restricted : Option (Application × Map) := none) : Except (Error × Option Nat) Map := do
+    (restricted : Option (Application × Map) := none)
+    (cache : StructureImages.Cache env := {}) : Except (Error × Option Nat) Map := do
   let [.object (.global x), .object (.global y), .object (.global s)] := application.indices
     | throw (.base "a morphism over a base names three declared objects", none)
   let some dx := affineData? env x | throw (.base "the source is not a presented affine object", some 0)
@@ -268,21 +269,27 @@ def morphismMap (env : Environment) (application : Application) (definition : Mo
 where
   /-- Structure images to the base, keeping a budget failure as `E_LIMIT`. -/
   chainTo (object base : DeclId) (missing : String) : Except Error (List Poly) :=
-    match structureImagesWithin env object base with
+    match StructureImages.read cache object base with
     | .ok images => pure images
     | .error (.limit resource) => throw (.limit resource)
     | .error _ => throw (.base missing)
 
 /-- Elaborate declared morphisms and coefficient selectors once objects are known. -/
-def elaborateRelative (sources : List (DeclId × Span × Body)) (env : Core.Declarations)
-    (restrictTargets : List (DeclId × DeclId) := []) : Namespace.Result Core.Declarations := do
+def elaborateRelativeWithImages (sources : List (DeclId × Span × Body)) (env : Core.Declarations)
+    (restrictTargets : List (DeclId × DeclId)) :
+    Namespace.Result (List Core.NamedPrimitive × StructureImages.Cache env.indexed) := do
+  let mut cache : StructureImages.Cache env.indexed := {}
   let mut primitives := []
   for entry in env.primitives do
     let some (_, span, body) := sources.find? (·.1 == entry.id) | primitives := primitives ++ [entry]; continue
     match entry.binding, body with
     | .relativeConstant _ _, .morphism _ _ (.restrict _) => primitives := primitives ++ [entry]
     | .relativeConstant application _, .morphism _ indices definition =>
-      match morphismMap env.indexed application definition with
+      cache := prepareImages cache application
+      if let .structureMap := definition then
+        if let some (x, y, _) := objectsOf application then
+          cache := StructureImages.includePair cache x y
+      match morphismMap env.indexed application definition (cache := cache) with
       | .ok map => primitives := primitives ++ [⟨entry.id, .relativeConstant application map⟩]
       | .error (error, position) => algebraProblem (pathSpan indices position span) error
     | .relativeCoefficient family source target _ _, .primitive primitive =>
@@ -327,7 +334,8 @@ def elaborateRelative (sources : List (DeclId × Span × Body)) (env : Core.Decl
       else
         let some phi := constantIn primitives target
           | Namespace.problem span "E_TYPE" "restrict names a declared morphism"
-        match morphismMap env.indexed application (.restrict ⟨[], {}⟩) (some phi) with
+        cache := prepareImages cache application
+        match morphismMap env.indexed application (.restrict ⟨[], {}⟩) (some phi) cache with
         | .ok map => primitives := primitives.map fun entry =>
             if entry.id == id then ⟨id, .relativeConstant application map⟩ else entry
         | .error (error, position) =>
@@ -340,24 +348,42 @@ def elaborateRelative (sources : List (DeclId × Span × Body)) (env : Core.Decl
       | (_, _, _, span) :: _ => Namespace.problem span "E_TYPE" "restrictions form a cycle"
       | [] => pure ()
     pending := waiting
-  let constant := constantIn primitives
-  let mut evidence := []
-  for entry in primitives do
+  -- Every ordinary or restricted morphism now carries the map checked by
+  -- morphismMap. Compute the remaining header tests once for each arrow.
+  -- The independently reconstructed Core audit rechecks the full maps.
+  unless primitives.any (fun entry => !entry.binding.contract.references.isEmpty) do
+    return (primitives, cache)
+  let headers := Namespace.firstIndex primitives Core.NamedPrimitive.id fun entry =>
+    match entry.binding with
+    | .relativeConstant application map =>
+      let ok := isRelativeFamily env.indexed application.family && validApplication env.indexed application &&
+        map.images.all (Poly.canonical map.arity)
+      some ((application, map), ok)
+    | _ => none
+  let constant (ref : RelativeRef) := headers[ref.id]?.join
+  let evidence ← primitives.mapM fun entry => do
     let span := ((sources.find? (·.1 == entry.id)).map (·.2.1)).getD {}
     match entry.binding with
-    | .relativeIso (forward, _) (backward, _) =>
-      let (some f, some g) := (constant forward.family, constant backward.family)
+    | .relativeIso forward backward =>
+      let (some (f, vf), some (g, vg)) := (constant forward, constant backward)
         | Namespace.problem span "E_TYPE" "an isomorphism names two declared morphisms"
-      match relativeIsoCheck env.indexed f g with
-      | .ok () => evidence := evidence ++ [⟨entry.id, .relativeIso f g⟩]
+      match relativeIsoCheckWith env.indexed f g vf vg with
+      | .ok () => pure { entry with binding := .relativeIso ⟨forward.id, f⟩ ⟨backward.id, g⟩ }
       | .error error => algebraProblem span error
-    | .relativeCartesian (first, _) (second, _) (inverse, _) fiber =>
-      let (some q1, some q2, some h) := (constant first.family, constant second.family, constant inverse.family)
+    | .relativeCartesian first second inverse fiber =>
+      let (some (q1, v1), some (q2, v2), some (h, vh)) := (constant first, constant second, constant inverse)
         | Namespace.problem span "E_TYPE" "a Cartesian square names three declared morphisms"
-      match relativeCartesianCheck env.indexed q1 q2 h fiber with
-      | .ok () => evidence := evidence ++ [⟨entry.id, .relativeCartesian q1 q2 h fiber⟩]
+      match relativeCartesianCheckWith env.indexed q1 q2 h fiber v1 v2 vh with
+      | .ok () =>
+        let binding := PrimitiveBinding.relativeCartesian ⟨first.id, q1⟩ ⟨second.id, q2⟩ ⟨inverse.id, h⟩ fiber
+        pure { entry with binding }
       | .error error => algebraProblem span error
-    | _ => evidence := evidence ++ [entry]
-  pure { env with primitives := evidence }
+    | _ => pure entry
+  pure (evidence, cache)
+
+def elaborateRelative (sources : List (DeclId × Span × Body)) (env : Core.Declarations)
+    (restrictTargets : List (DeclId × DeclId) := []) : Namespace.Result Core.Declarations := do
+  let (primitives, _) ← elaborateRelativeWithImages sources env restrictTargets
+  pure { env with primitives }
 
 end VastitasKernel.Indexed.Source

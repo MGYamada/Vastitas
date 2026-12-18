@@ -4,17 +4,16 @@ import VastitasKernel.IndexedCore
 the top level of the body of `fn main` binds the value of `expr`, and the
 native program writes `expr = value` and a line feed to standard error when
 it binds it. Core stays pure: an observation is metadata of the entry point,
-the position of a top-level `let` of `main` and the text written before the
-value. The text is the source text of `expr`; it is presentation only and
-never affects acceptance. Native code generation alone sequences the writes
-(`Codegen.entryPoint`). -/
+the position of a top-level binding and its output form. A string is the
+presentation label of `show!`. A missing label selects the standalone
+`println!` statement, which prints only the value to standard output. -/
 namespace VastitasKernel.Indexed.Core
 
 structure Observation where
   /-- The position of a `let` among the top-level statements of the body of `main`. -/
   statement : Nat
-  /-- The text written before ` = value`. -/
-  label : String
+  /-- A label for `show!`, or none for `println!`. -/
+  label : Option String
   deriving Repr, Inhabited, DecidableEq, BEq
 
 namespace Observation

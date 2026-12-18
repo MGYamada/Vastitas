@@ -83,9 +83,10 @@ theorem linked_branch_method {json main} {req : PackageLink.Request json main}
         Evaluation.invoke a.opt (depth+1) f.target args = expected ∧
         Evaluation.invoke a.exe (depth+1) f.target args = expected := by
   dsimp only at shape
-  obtain ⟨orig, key, localId, resolve, atFn, atKey, _, lowered⟩ := linked_function_lowering a original present
+  obtain ⟨orig, key, localId, resolve, atFn, atKey, _, _, step⟩ := linked_function_lowering a original present
   rw [shape] at atFn
   cases Option.some.inj atFn
+  have lowered := parameter_lowering step rfl
   rw [lower_parameter_branch _ _ _ _ _ _ _ _ _ cy cn yn] at lowered
   cases Option.some.inj lowered
   obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req _ _ a.lowering i _ present

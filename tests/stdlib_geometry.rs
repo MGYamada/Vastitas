@@ -828,64 +828,102 @@ fn kernel_reconstructs_module_visibility_and_geometry_contracts_from_wire() {
     }
 }
 
-/// The request has no span for a manifest, so a diagnostic about the export
-/// of a dependency stays at the root manifest. Its message names the package
-/// of the export, the manifest that declares it and the entry of the table
-/// (#704). `raw_compatibility_roles_and_misplaced_exports_are_rejected`
-/// sends the same invalid exports to the kernel alone.
+/// The compiler locates each role using its TOML value in the declaring
+/// manifest. The checker names only the package label and role (#704, #730).
 #[test]
 fn an_invalid_export_names_its_package_its_manifest_and_the_entry() {
-    for (before, after, code, reason) in [
+    for (key, before, after, code, reason) in [
         (
+            "scheme.origin",
             "origin = \"self::scheme::origin\"",
             "origin = \"self::scheme::dim\"",
             "E_TYPE",
             " does not match its declared finite contracts: `scheme.origin` names `vastitas_geometry::scheme::dim`, which does not fit that entry",
         ),
         (
+            "scheme.base_object",
             "base_object = \"self::scheme::BaseQQ\"",
             "base_object = \"self::smooth::BaseSmooth\"",
             "E_TYPE",
             " does not match its declared finite contracts: `scheme.base_object` names `vastitas_geometry::smooth::BaseSmooth`, which does not fit that entry",
         ),
         (
+            "smooth.marker",
             "marker = \"self::smooth::CInfReal\"",
             "marker = \"self::scheme::QQ\"",
             "E_TYPE",
             " does not match its declared finite contracts: `scheme.marker` and `smooth.marker` name one marker, `vastitas_geometry::scheme::QQ`",
         ),
         (
+            "point",
             "point = \"self::Point\"",
             "point = \"self::Morphism\"",
             "E_TYPE",
             " does not match its declared finite contracts: `point` names `vastitas_geometry::Morphism`, which does not fit that entry",
         ),
         (
+            "smooth.identity",
             "identity = \"self::smooth::id\"",
             "identity = \"self::smooth::Missing\"",
             "E_NAME",
             ", entry `smooth.identity`: undefined name 'Missing' in this module",
         ),
         (
+            "apply",
             "apply = \"self::apply\"",
             "apply = \"self::scheme\"",
             "E_TYPE",
             ", entry `apply`: expected an indexed declaration",
+        ),
+        (
+            "scheme.dimension",
+            "dimension = \"self::scheme::dim\"",
+            "dimension = \"self::scheme::Missing\"",
+            "E_NAME",
+            ", entry `scheme.dimension`: undefined name 'Missing' in this module",
         ),
     ] {
         let manifest = common::checked_replace(MANIFEST, before, after);
         let s = fixture("fn main() -> Int { 42 }", str::to_owned);
         s.write("geo/Vastitas.toml", &manifest);
         let error = common::expect_code(&check(&s), code);
-        // The place is the absolute path of the root manifest; the kernel
-        // names the package by its label (#1046).
+        let line = MANIFEST.split_once(before).unwrap().0.lines().count() + 1;
+        let column = after.find('"').unwrap() + 1;
+        let response = kernel(captured_wire(&s), "check");
+        common::assert_wire_rejected(&response, code);
+        assert_eq!(
+            response["diagnostics"][0]["geometry_entry"],
+            json!({"source": "vastitas_geometry@0.1.0/Vastitas.toml", "key": key})
+        );
         let root = s.0.canonicalize().unwrap();
         let expected = format!(
-            "{}:1:1: {code}: the geometry compatibility export of package `vastitas_geometry` (vastitas_geometry@0.1.0/Vastitas.toml){reason}\n",
-            root.join("app/Vastitas.toml").display(),
+            "{}:{line}:{column}: {code}: the geometry compatibility export of package `vastitas_geometry` (vastitas_geometry@0.1.0/Vastitas.toml){reason}\n",
+            root.join("geo/Vastitas.toml").display(),
         );
         assert_eq!(error, expected, "{after}");
     }
+}
+
+#[test]
+fn geometry_export_positions_follow_toml_values_not_path_text() {
+    let s = fixture("fn main() -> Int { 42 }", str::to_owned);
+    let manifest = common::checked_replace(
+        MANIFEST,
+        "origin = \"self::scheme::origin\"",
+        "# λ and a decoy: origin = \"self::scheme::Missing\"\n  'origin'  =  \"self::scheme::\\u004dissing\"",
+    ).replace('\n', "\r\n");
+    s.write("geo/Vastitas.toml", &manifest);
+    let error = common::expect_code(&check(&s), "E_NAME");
+    let line = manifest
+        .lines()
+        .position(|l| l.contains("'origin'"))
+        .unwrap()
+        + 1;
+    assert!(
+        error.contains(&format!("geo/Vastitas.toml:{line}:16: E_NAME")),
+        "{error}"
+    );
+    assert!(error.contains("scheme.origin"), "{error}");
 }
 
 #[test]

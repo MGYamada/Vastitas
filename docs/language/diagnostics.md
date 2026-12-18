@@ -33,8 +33,8 @@ note: message
 
 Rules:
 
-- The compiler writes every diagnostic to standard error. A command that fails
-  writes nothing to standard output.
+- The compiler writes diagnostics to standard error. When a source check
+  fails, the command writes nothing to standard output.
 - A command that succeeds writes no diagnostic: the compiler has no warnings.
   `check` writes the line `checked INPUT` to standard output, and `build` the
   line `built OUTPUT`. `INPUT` is the entry file or the manifest, and `OUTPUT`
@@ -158,11 +158,6 @@ Rules:
   [The entry point](programs.md#the-entry-point) gives has the place of the
   function, and so do a generic named `main` and a resource function `main`
   with another result type.
-- The compiler reports an invalid
-  [geometry compatibility export](../packages.md#geometry-compatibility-exports)
-  at this place. It reports an invalid
-  [function type](types.md#function-types) there too, in the programs that
-  the rule of function types names.
 - Two limits have this place (`E_LIMIT`): the budget on the work of the
   names of the whole program, and the size of the
   [request](../appendix/limits.md#request) of the program. Each counts the
@@ -304,6 +299,12 @@ different arities. One run reports all three diagnostics:
 with status 0. [Appendix A](../guide/cli.md) names the signals that interrupt
 the compiler.
 
+At startup the CLI connects any closed standard descriptors to `/dev/null`.
+Such a descriptor leaves the exit status unchanged. If an open pipe loses
+its reader, a failed write of a check or build report gives `E_OUTPUT` and
+status 1. A failed write of `built OUTPUT` leaves the installed executable in
+place. The compiler can report the error only if standard error is writable.
+
 ## Run-time diagnostics
 
 An executable that fails a run-time check writes a **run-time diagnostic**: a
@@ -320,8 +321,8 @@ Rules:
 - An executable that stops with a run-time diagnostic writes nothing to
   standard output and exits with an unsuccessful status.
 - An executable that ends without one exits with the exit status of the
-  result of its entry point. It writes nothing to standard output, and only
-  the lines of `show!` to standard error, as
+  result of its entry point. It writes the lines of `println!` to standard
+  output and those of `show!` to standard error, as
   [The entry point](programs.md#the-entry-point) says.
 
 > **Implementation note.** The line begins with `uncaught exception: `, as in

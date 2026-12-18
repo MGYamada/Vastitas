@@ -419,7 +419,7 @@ of the whole stage are recorded when it closes:
 - `python3 scripts/check_boundaries.py` and
   `python3 -m unittest discover -s scripts -p 'test_*.py'`.
 - `python3 scripts/check_docs.py`, `mdbook build`, `python3 scripts/check_book.py`
-  and `python3 scripts/check_grammar_derivations.py --compiler target/debug/vastitas`.
+  and `python3 scripts/check_grammar_derivations.py --compiler target/lake/release/vastitas`.
 
 The documentation step of batch 4, on the integration branch of batches 3
 and 4 at `e9863e5`, ran `python3 scripts/check_docs.py`, `mdbook build` and
@@ -429,7 +429,7 @@ oracle pins and changed none, then `--write` and the plain check (43
 properties, 112 claims, 157 oracle and 37 bridge pins); the oracle resolver
 `(cd lean && VASTITAS_SPEC_INPUT=../docs/spec/pins/oracle.json lake env lean -DwarningAsError=true ../scripts/spec_resolve.lean)`
 (154 theorems and 3 kernel definitions resolved);
-`python3 scripts/check_grammar_derivations.py --compiler target/debug/vastitas`
+`python3 scripts/check_grammar_derivations.py --compiler target/lake/release/vastitas`
 (500 derived texts, no parse diagnostic that no rule allows); and
 `python3 -m unittest discover -s scripts -p 'test_*.py'` (1134 tests, OK).
 Each passed. After the bridge integration (B2) the documentation step ran,

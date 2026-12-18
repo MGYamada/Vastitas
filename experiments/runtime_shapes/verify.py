@@ -55,10 +55,84 @@ def expected(row):
                 blas_calls=2*reps if m and k and n else 0)
 
 
+def check_native(read):
+    validation=json.loads(read("native-validation.json"))
+    assert len(validation)==8 and sum(v["sanitizer"] for v in validation)==4
+    assert all(type(v["sanitizer"]) is bool and type(v["scalar"]) is int and type(v["transpose"]) is int for v in validation)
+    assert {(v["scalar"],v["transpose"],v["sanitizer"]) for v in validation}=={
+        (scalar,transpose,sanitizer) for scalar in (0,1) for transpose in (0,1) for sanitizer in (False,True)}
+    assert all(len(v["rows"])==12 for v in validation)
+    for item in validation:
+        native_scenarios=[]
+        for raw in item["rows"]:
+            row=dict(profile=("complex" if item["scalar"] else "real")+("-transpose" if item["transpose"] else "-normal"),implementation="c",scope=1 if raw["scope_data_allocations"]==0 else 0,**raw)
+            # For zero-capacity cases scope is still determined by metadata.
+            row["scope"]=0 if raw["scope_metadata_allocations"] else 1
+            native_scenarios.append((row["scope"],row["repetitions"],*(row[x] for x in ("m","k","n","pad"))))
+            for key,value in expected(row).items():assert row[key]==value,(key,row)
+        assert set(native_scenarios)=={(scope,3,*shape) for scope in (0,1) for shape in SHAPES}
+    return validation
+
+
+def verify_controls(read, names, status, records, info):
+    assert status == dict(schema="llvm-static-controls-v1", status="passed",
+                          records=32, native=8, performance="not measured")
+    assert info["inputs_unchanged"]
+    validation = check_native(read)
+    static = [row for row in records if row["result"] == "static-llvm"]
+    refused = [row for row in records if row["result"] == "E_UNSUPPORTED"]
+    assert len(static) == 24 and len(refused) == 8 and len(records) == 32
+    assert {(row["profile"], *row["shape"][1:]) for row in static} == {
+        (p, *shape) for p in PROFILES for shape in SHAPES}
+    assert {(row["profile"], row["calls"]) for row in refused} == {
+        (p, count) for p in PROFILES for count in (1, 2)}
+    for row in static:
+        shape, m, _, n, _ = row["shape"]
+        assert shape in ("tiny", "padded", "modest", "zero_m", "zero_k", "zero_n")
+        base = row["profile"] + "/" + shape + "/"
+        module = read(base + "program.ll")
+        response = json.loads(read(base + "response.json"))
+        assert response["ok"] and response["llvm"]["ir"].encode() == module
+        assert module.count(b"call i32 @vq_storage_gemm(") == 2
+        assert module.count(b"call i32 @vq_storage_expect(") == m * n
+    for row in refused:
+        base = row["profile"] + ("/one-call/" if row["calls"] == 1 else "/two-calls/")
+        result = json.loads(read(base + "response.json"))
+        assert not result["ok"] and "llvm" not in result
+        assert result["diagnostics"][0]["code"] == "E_UNSUPPORTED"
+        assert read(base + "program") == b"previous"
+    commands = json.loads(read("commands.json"))
+    for phase, count, code in (("canonical_execution_validation", 24, 0),
+                               ("independent_llvm_build", 24, 0),
+                               ("public_dynamic_refusal", 8, 1),
+                               ("independent_dynamic_refusal", 8, 1)):
+        selected = [c for c in commands if c["phase"] == phase]
+        assert len(selected) == count and all(c["returncode"] == code for c in selected)
+    snapshots = 0
+    for name, digest in info["source_sha256"].items():
+        if not Path(name).is_absolute():
+            assert "source/" + name in names
+            assert hashlib.sha256(read("source/" + name)).hexdigest() == digest
+            snapshots += 1
+    return dict(static=len(static), refused=len(refused), native=len(validation),
+                source_snapshots=snapshots, performance="not measured")
+
+
+def check_pair(generated, native):
+    """Compare a retained generated/C pair after each cost has been checked."""
+    assert generated["implementation"] == "generated" and native["implementation"] == "c"
+    assert generated.keys() == native.keys()
+    # Only the historical Lean implementation narrowed Nat extents.
+    for key in generated.keys() - {"implementation", "scope_nat_narrowings"}:
+        assert generated[key] == native[key], (key, generated[key], native[key])
+
+
 def verify(read, names):
     info = json.loads(read("environment.json"))
     status = json.loads(read("status.json"))
     records = json.loads(read("records.json"))
+    if status.get("schema") == "llvm-static-controls-v1":
+        return verify_controls(read, names, status, records, info)
     assert status == dict(status="passed",records=288,native=8,failures=12,performance="not measured"), status
     assert info["inputs_unchanged"] and len(records)==288
     scenario_fields=("profile","scope","repetitions","m","k","n","pad","implementation")
@@ -83,24 +157,9 @@ def verify(read, names):
         pairs[key][row["implementation"]]=row
     assert len(pairs)==144
     for values in pairs.values():
-        a,b=values["generated"],values["c"]
-        assert all(a[key]==b[key] for key in a if key not in ("implementation","scope_nat_narrowings"))
+        check_pair(values["generated"], values["c"])
     assert len({r["peak_metadata_bytes"] for r in records})==1
-    validation=json.loads(read("native-validation.json"))
-    assert len(validation)==8 and sum(v["sanitizer"] for v in validation)==4
-    assert all(type(v["sanitizer"]) is bool and type(v["scalar"]) is int and type(v["transpose"]) is int for v in validation)
-    assert {(v["scalar"],v["transpose"],v["sanitizer"]) for v in validation}=={
-        (scalar,transpose,sanitizer) for scalar in (0,1) for transpose in (0,1) for sanitizer in (False,True)}
-    assert all(len(v["rows"])==12 for v in validation)
-    for item in validation:
-        native_scenarios=[]
-        for raw in item["rows"]:
-            row=dict(profile=("complex" if item["scalar"] else "real")+("-transpose" if item["transpose"] else "-normal"),implementation="c",scope=1 if raw["scope_data_allocations"]==0 else 0,**raw)
-            # For zero-capacity cases scope is still determined by metadata.
-            row["scope"]=0 if raw["scope_metadata_allocations"] else 1
-            native_scenarios.append((row["scope"],row["repetitions"],*(row[x] for x in ("m","k","n","pad"))))
-            for key,value in expected(row).items():assert row[key]==value,(key,row)
-        assert set(native_scenarios)=={(scope,3,*shape) for scope in (0,1) for shape in SHAPES}
+    validation = check_native(read)
     failures=json.loads(read("failure-validation.json"))
     assert len(failures)==12
     assert all(type(x) is int for r in failures for x in r["dimensions"])

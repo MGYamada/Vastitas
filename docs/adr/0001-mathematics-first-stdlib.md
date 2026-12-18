@@ -591,7 +591,7 @@ gives ⊥, and ⊥ propagates through a wrong intermediate basepoint.
   - `std::differential` admits `pullback`, `differential`, `linearize`,
     `backward` and `gradient`. `pullback` is the operation of §6, and its wire
     operation is `cotangent_pullback`. `gradient` is the `grad` of §4 and §6.
-    The standard library exports the first four; see the deviation below.
+    The first four exports are primitives. The fifth is an ordinary checked function.
   - The smooth map type is `Smooth<X, Y>`, and the tape type is `Tape<X, Y>`.
   - These names must not shadow existing names. Smooth-map `compose` and the identity must not be ambiguous
     with `std::geometry::compose` and `std::geometry::smooth::id`.
@@ -620,16 +620,55 @@ gives ⊥, and ⊥ propagates through a wrong intermediate basepoint.
   - The `Metric` of resource programs keeps its name. A rename is a separate
     decision.
 
-#### Deviation: no `gradient` export
+#### Canonical object parameters for derived operations
 
-The standard library implements this amendment without a `gradient` export.
-A library function cannot be generic over the application's smooth affine
-object, because the smooth families take declared objects only. It also cannot
-take a metric, its evidence or `sharp` as a parameter. An application
-therefore writes `gradient` as an ordinary function that applies its own
-`sharp` to `differential`. This meets the contract above, because `sharp`
-requires a named metric and nondegenerate evidence. The admission of
-`gradient` stands. The History section names the follow-up.
+For [#626](https://github.com/MGYamada/Vastitas/issues/626), use the
+finite specialization path for an ordinary function over a declared
+smooth affine object. A static parameter `X: Canonical<CInfAffine>` ranges
+over declared objects of that classification. Every occurrence in the
+function's input families must agree on one canonical declaration ID.
+An object passed at runtime, an equal dimension and an expected return type
+cannot supply this ID.
+
+The definition resolves the families and the fixed endpoints in its own
+scope. The checker checks the symbolic signature and body even if no call
+selects the definition. A call supplies the substitution from its input
+types. The two compiler passes discover the required instances, seal the
+keys and check the concrete Core for each instance. The existing work,
+specialization and declaration limits apply. There is no runtime object
+argument and no change to the signatures of `Fn` values.
+
+#### Static metric and evidence parameters
+
+Use the following declaration in `std::differential`.
+
+```vast
+pub fn gradient<X: Canonical<CInfAffine>, g: MetricOn<X>, e: Nondegenerate<g, Cotangent, Tangent>>(
+    phi: Smooth<X, Line>, x: Smooth<Pt, X>
+) -> Tangent<X> {
+    e::sharp(differential(phi, x))
+}
+```
+
+The call `gradient(phi, x, using = G, evidence = E)` names two declarations
+in the caller's scope. Both selectors are required, in that order. The
+`MetricOn<X>` binder lets the caller supply the metric family. The
+compiler checks its `metric_form` representation and its nominal domain.
+It checks that `G` belongs to that family over the inferred object and
+that `E` certifies nondegeneracy of that exact metric. The differential
+package therefore needs no import of the metric module.
+Both declaration IDs enter the key. `E` cannot be used as a value.
+Its `sharp` projection selects the existing checked inverse operation for
+the two fiber families named at the definition. The compiler can bind
+that operation without requiring a caller-written wrapper. Generated
+bindings must preserve all source declarations and pass the independent
+Core audit. They carry no edit authority.
+
+The call uses the static arguments of `finite_call` in wire epoch 10.
+The definition's name has no role in checking the body or instantiating
+a key. A library may export the same composition under any visible name.
+The wire has no gradient operation. The proof obligations for the
+metric-free differential and the inverse metric remain separate.
 
 <a id="compiled-reverse-core-amendment"></a>
 
@@ -1206,9 +1245,6 @@ This subsection records architecture and audit obligations only, not a wholesale
   and [#290](https://github.com/MGYamada/Vastitas/issues/290) keep the general
   cases, and [#164](https://github.com/MGYamada/Vastitas/issues/164) the
   optimizer obligation.
-- **Gradient export.** Exporting a generic `gradient` from
-  `std::differential` needs object-polymorphic signatures and metric
-  parameters: [#626](https://github.com/MGYamada/Vastitas/issues/626).
 - **Names and protocol.** `MetricSpace` belongs to
   [#382](https://github.com/MGYamada/Vastitas/issues/382), and the single-protocol policy
   to [#533](https://github.com/MGYamada/Vastitas/issues/533).

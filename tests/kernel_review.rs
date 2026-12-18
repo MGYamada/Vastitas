@@ -415,10 +415,12 @@ fn source_check_bounds_precede_llvm_support() {
     let output = cli().arg("check").arg(&over).output().unwrap();
     common::expect_code(&output, "E_LIMIT");
     success(&cli().arg("check").arg(&accepted).output().unwrap());
-    common::unsupported_build(
+    let diagnostic = common::refused_build(
         cli().arg("build").arg(&accepted),
         &scratch.0.join("program"),
+        "E_LIMIT",
     );
+    assert!(diagnostic.contains("4096 SSA slots per block"));
 }
 
 /// Add deeper branches than the Rust parser permits around a frontend-parsed

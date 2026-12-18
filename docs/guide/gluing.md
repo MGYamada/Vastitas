@@ -12,19 +12,21 @@ projective line over the rational numbers, checks that the result is
 separated and that it is the projective line, and certifies that two open
 subsets cover the line. It then glues the real projective line, a circle,
 from two real lines. Every check is exact. The glued objects and their
-claims have no value at run time. The executable composes morphisms of the
-earlier chapters with the same images as the transition, writes
-`failures = 0` and exits with status 0.
+claims have no value at run time. The program composes morphisms of the
+earlier chapters with the same images as the transition.
 
 The program is the package
 [`examples/packages/geometry/projective-line/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/projective-line).
-Run it from the repository root:
+Check the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
-target/debug/vastitas build --manifest-path examples/packages/geometry/projective-line/Vastitas.toml -o target/projective-line
-./target/projective-line
+target/lake/release/vastitas check --manifest-path examples/packages/geometry/projective-line/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/geometry/projective-line/Vastitas.toml -o target/projective-line
 ```
+
+> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> LLVM cannot yet translate the geometric operations in this example.
 
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).

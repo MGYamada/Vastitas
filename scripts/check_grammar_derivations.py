@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Derive texts from the productions of the Vastitas Reference and check them with the compiler.
 
-    python3 scripts/check_grammar_derivations.py --compiler target/debug/vastitas
+    python3 scripts/check_grammar_derivations.py --compiler target/lake/release/vastitas
 
 The script derives texts from the productions of the grammar summary
 (`docs/appendix/grammar.md`), with a bounded depth and a fixed random seed,
@@ -504,17 +504,17 @@ def dimension_literal(tree, mode, grammar):
                 and node.children[0] != "1")
 
 
-def misplaced_show(tree, mode, grammar):
-    """A show! statement anywhere but at the top level of fn main.
+def misplaced_output(tree, mode, grammar, form):
+    """An output statement anywhere but at the top level of fn main.
 
     Only the statement context places its text at the top level of `fn main`,
-    and there only the derived statement itself is at the top level; a show!
+    and there only the derived statement itself is at the top level. An output
     statement in a nested block, a lambda or another function is misplaced.
     The frontend reads the name and the type of the `let` before `show`, so
     the break lies at the shown expression, after any error of the name.
     """
     for node in tree.nodes():
-        if node.name == "ShowStatement" and not (tree.name == "Statement" and tree.children[0] is node):
+        if node.name == form and not (tree.name == "Statement" and tree.children[0] is node):
             yield [child for child in node.children if isinstance(child, Node) and child.name == "Expression"][-1]
 
 
@@ -565,7 +565,11 @@ RULES = (
     Rule("integer literal of a dimension", "Physical dimensions, Base dimensions and quantity kinds: the only "
          "integer literal of a dimension is 1", "E_PARSE", dimension_literal),
     Rule("show! outside the top level of main", "Programs, Showing values with show!: show! stands only as "
-         "the whole initializer of a let statement at the top level of fn main", "E_UNSUPPORTED", misplaced_show),
+         "the whole initializer of a let statement at the top level of fn main", "E_UNSUPPORTED",
+         lambda *args: misplaced_output(*args, "ShowStatement")),
+    Rule("println! outside the top level of main", "Programs, Showing values with show!: println! stands only "
+         "as a statement at the top level of fn main", "E_UNSUPPORTED",
+         lambda *args: misplaced_output(*args, "PrintlnStatement")),
 )
 
 

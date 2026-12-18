@@ -34,12 +34,26 @@ export LLVM_SYS_231_PREFIX=/path/to/LLVM-23.1.4
 "$LLVM_SYS_231_PREFIX/bin/llvm-config" --version
 ```
 
-On macOS arm64, select the SDK linker for the Rust host.
+The prebuilt native archive already contains the compiler. The following
+packages and linker settings apply only when building the compiler from source.
+
+On Ubuntu, install the host libraries for the static LLVM SDK and Lean runtime.
 
 ```sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends libz3-dev libzstd-dev libxml2-dev libedit-dev libffi-dev libpfm4-dev zlib1g-dev libncurses-dev
+```
+
+On macOS arm64, use Homebrew for Zstandard and Z3. GNU tar can extract the
+SDK. Select the SDK linker for the Rust host and put Homebrew's library
+directory on the search path only inside the linker wrapper.
+
+```sh
+brew install gnu-tar zstd z3
 mkdir -p target
 cat > target/llvm-linker <<'EOF'
 #!/bin/sh
+export LIBRARY_PATH="$(brew --prefix)/lib"
 exec /usr/bin/clang "-fuse-ld=$LLVM_SYS_231_PREFIX/bin/ld64.lld" "$@"
 EOF
 chmod +x target/llvm-linker
@@ -53,11 +67,18 @@ lake build
 ```
 
 Lake builds the kernel inside `lean-kernel` and the native command
-`target/debug/vastitas`. It calls Cargo internally with the locked dependencies.
+`target/lake/release/vastitas`. It uses Cargo's optimized `release` profile and
+locked dependencies. Lake reserves `target/lake` for this build even when
+`CARGO_TARGET_DIR` is set. Keep separate Cargo tests in their own directory.
+A plain `cargo build` or `cargo test` can then run without replacing the compiler.
+
+The [v0.1.1 distribution workflow](https://github.com/MGYamada/Vastitas/blob/v0.1.1/.github/workflows/llvm-linux.yml)
+packaged the `dev` binary. The current workflow packages the same `release`
+binary that Lake builds here.
 Run the command directly to see its version.
 
 ```sh
-target/debug/vastitas --version
+target/lake/release/vastitas --version
 ```
 
 It prints a line that begins with `vastitas` and the version of the
@@ -79,13 +100,13 @@ take precedence.
 ```sh
 unset VASTITAS_KERNEL_ROOT VASTITAS_KERNEL
 lake build
-target/debug/vastitas --version
-target/debug/vastitas check examples/book/geometry/pointed.vast
+target/lake/release/vastitas --version
+target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
 For v0.1.1 the version line reads `vastitas 0.1.1 (wire protocol 10)`.
 Keep the checkout and the matching kernel together. To invoke the command
-as `vastitas` from elsewhere, run `export PATH="$PWD/target/debug:$PATH"`
+as `vastitas` from elsewhere, run `export PATH="$PWD/target/lake/release:$PATH"`
 in the same source directory. Repeat these settings in any shell that still
 selects the previous release.
 
@@ -113,7 +134,7 @@ built kernel of its own, so `VASTITAS_KERNEL_ROOT` names one. Set the variable t
 absolute path in each shell that you open.
 
 With this installation, write `vastitas` where the book writes
-`target/debug/vastitas`, and run the commands from the unpacked directory.
+`target/lake/release/vastitas`, and run the commands from the unpacked directory.
 The book writes its executables to the directory `target`, which the
 unpacked crate lacks, so make it first with `mkdir -p target`. The crate
 holds the examples, the standard library and the `nature` library of its
@@ -130,7 +151,9 @@ Two environment variables say which kernel `vastitas` starts:
   a checkout, that is the directory where you built the kernel, so you set
   nothing.
 - `VASTITAS_KERNEL` names a kernel executable directly. It is for work on
-  the compiler. Both commands check the identity of the selected executable.
+  the compiler. With this setting, `check` and `build` need the kernel root
+  only for `--mode` proof replay. Both commands check the identity of the
+  selected executable.
 
 When `vastitas` finds no built kernel, it accepts no program. It prints a
 message that begins with the word `E_BACKEND` and that names the `lake`
@@ -143,8 +166,14 @@ by the checked LLVM module.
 
 ## Use a native qualification archive
 
-The manual LLVM distribution check builds an archive for each host it
-qualifies. The archive holds the frontend, the kernel, the pinned Lean
+Open [LLVM native qualification](https://github.com/MGYamada/Vastitas/actions/workflows/llvm-linux.yml)
+in GitHub Actions. Select a successful manual run with `distribution` enabled.
+Under **Artifacts**, download `vastitas-linux-x64` or `vastitas-macos-arm64`.
+GitHub retains these artifacts for seven days. If they have expired, a
+maintainer can run the workflow again with **Build and test relocated offline
+distributions** selected.
+
+Unzip the artifact to obtain the archive and its checksum. The archive holds the frontend, the kernel, the pinned Lean
 tools and sequential OpenBLAS. It includes component licenses. To use one,
 verify the checksum from the same run and extract the archive into a
 writable directory. Put its `vastitas/bin` directory on your `PATH`.
@@ -162,8 +191,8 @@ The archive builds executables for the host that it qualifies.
 
 ## See also
 
-- [Appendix A](cli.md): the commands, the two environment variables and the
-  checks that `build` makes on the kernel directory.
+- [Appendix A](cli.md): the commands, the environment variables and the
+  checks on the kernel executable.
 - [Numerical builds](cli.md#numerical-builds): how to build OpenBLAS and
   pass it to `build`.
 - [Programs](../language/programs.md): what `check` and `build` take as a

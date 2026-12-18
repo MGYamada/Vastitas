@@ -158,16 +158,8 @@ Rules:
   Passing its value across a package boundary preserves the category identity
   and both endpoints. Another type, such as a pair or a geometric type, is an error
   (`E_TYPE`). The body of a lambda may still use pairs and geometric values.
-- In some programs the compiler reports the error of the previous rule with
-  another code. They are the programs that write an
-  [indexed type](#indexed-types), and the programs whose package graph holds
-  an `indexed` declaration, a resource function, a grant, a delegation, a
-  transfer or a
-  [geometry compatibility export](../packages.md#geometry-compatibility-exports).
-  There the error has the code `E_PROTOCOL`, and the compiler reports it at
-  the root manifest, as
-  [Diagnostics](diagnostics.md#diagnostics-without-a-place-of-their-own)
-  describes.
+  The diagnostic points to the innermost `Fn` whose parameter or result
+  breaks this rule, including in an indexed package.
 - `fn(Int) -> Int` is not a type. Written as a type, it is an error
   (`E_PARSE`).
 - A function value is not data: it has no equality, as

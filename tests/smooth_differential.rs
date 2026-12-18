@@ -2013,9 +2013,14 @@ const CODES: u32 = 25;
 
 fn acceptance_fixture(main: &str) -> Scratch {
     let s = Scratch::empty("smooth differential");
+    s.copy_stdlib(&common::STDLIB_PACKAGES, &[]);
     s.write(
         "Vastitas.toml",
-        include_str!("../examples/packages/geometry/smooth-differential/Vastitas.toml"),
+        &common::checked_replace(
+            include_str!("../examples/packages/geometry/smooth-differential/Vastitas.toml"),
+            "../../../../stdlib",
+            "stdlib",
+        ),
     );
     s.write("src/main.vast", main);
     s.write("src/profile.vast", ACCEPTANCE_PROFILE);
@@ -2038,49 +2043,6 @@ fn rejects_acceptance(main: &str, code: &str) -> String {
 fn mutate(source: &str, from: &str, to: &str) -> String {
     assert_eq!(source.matches(from).count(), 1, "{from:?} must occur once");
     source.replacen(from, to, 1)
-}
-
-/// The program with the failure code `k` of every `verdict` call replaced by
-/// `2^(k - 1)`. The failures `m` that it shows then name exactly the failed
-/// observations, as the bits of `m`, so two sets of failures never show the
-/// same number. The codes must be exactly `1..=CODES`, each used once.
-fn bitmask(main: &str) -> String {
-    let mut masked = String::new();
-    let mut codes = Vec::new();
-    let mut rest = main;
-    while let Some(at) = rest.find("verdict(") {
-        let open = at + "verdict".len();
-        masked.push_str(&rest[..open]);
-        if rest[..at].ends_with("fn ") {
-            // The helper's definition, not a call.
-            rest = &rest[open..];
-            continue;
-        }
-        // The code is the last argument, before the call's closing parenthesis.
-        let (mut depth, mut comma, mut close) = (0, None, None);
-        for (i, c) in rest[open..].char_indices() {
-            match c {
-                '(' => depth += 1,
-                ')' if depth == 1 => {
-                    close = Some(open + i);
-                    break;
-                }
-                ')' => depth -= 1,
-                ',' if depth == 1 => comma = Some(open + i),
-                _ => {}
-            }
-        }
-        let (comma, close) = (comma.unwrap(), close.unwrap());
-        let code: u32 = rest[comma + 1..close].trim().parse().unwrap();
-        codes.push(code);
-        masked.push_str(&rest[open..=comma]);
-        masked.push_str(&format!(" {}", 1u64 << (code - 1)));
-        rest = &rest[close..];
-    }
-    masked.push_str(rest);
-    codes.sort_unstable();
-    assert_eq!(codes, (1..=CODES).collect::<Vec<_>>());
-    masked
 }
 
 #[test]
@@ -2198,14 +2160,14 @@ fn mutated_observations_check_but_need_llvm_lowering() {
                     &[18],
                 ),
                 (
-                    "gradient_euclid(g(), p), gradient_skew(g(), p)), 22)",
-                    "gradient_euclid(g(), p), gradient_euclid(g(), p)), 22)",
+                    "gradient(g(), p, using = Euclid, evidence = EuclidInvertible), gradient(g(), p, using = Skew, evidence = SkewInvertible)), 22)",
+                    "gradient(g(), p, using = Euclid, evidence = EuclidInvertible), gradient(g(), p, using = Euclid, evidence = EuclidInvertible)), 22)",
                     &[22],
                 ),
                 // dg pairs with the Euclidean gradient (2, 1) to 5.
                 (
-                    "pair_first(pairing(dg, gradient_skew(g(), p))) == 2",
-                    "pair_first(pairing(dg, gradient_euclid(g(), p))) == 2",
+                    "pair_first(pairing(dg, gradient(g(), p, using = Skew, evidence = SkewInvertible))) == 2",
+                    "pair_first(pairing(dg, gradient(g(), p, using = Euclid, evidence = EuclidInvertible))) == 2",
                     &[24],
                 ),
             ],
@@ -2252,7 +2214,14 @@ fn mutated_observations_check_but_need_llvm_lowering() {
         }
         let bits: u64 = flipped.iter().map(|code| 1u64 << (code - 1)).sum();
         assert_eq!(*expected, bits, "group {index}: {flipped:?}");
-        unsupported(&acceptance_fixture(&bitmask(&main)));
+        let masked = acceptance_fixture(&common::failure_mask(&main, CODES));
+        unsupported(&masked);
+        let bits = i64::try_from(bits).unwrap();
+        assert_eq!(
+            common::reverse_results(&request(&masked)),
+            (bits, bits),
+            "group {index}"
+        );
         if index == 0 {
             // The shipped codes add up: 1 + 6 + 11 + 12 + 16 + 19.
             unsupported(&acceptance_fixture(&main));
@@ -2311,20 +2280,36 @@ fn acceptance_rejects_wrong_objects_and_a_gradient_primitive_statically() {
 
 /// JSON pointer to the result expression of a named function in the root module.
 fn result_pointer(raw: &Value, name: &str) -> String {
-    let functions = raw["packages"][0]["modules"][0]["functions"]
+    let package = raw["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|p| p["source"] == raw["root"])
+        .unwrap();
+    let functions = raw["packages"][package]["modules"][0]["functions"]
         .as_array()
         .unwrap();
     let f = functions.iter().position(|f| f["name"] == name).unwrap();
-    format!("/packages/0/modules/0/functions/{f}/body/result")
+    format!("/packages/{package}/modules/0/functions/{f}/body/result")
 }
 
 #[test]
 fn tampered_acceptance_bodies_are_rejected_by_the_kernel() {
     let raw = request(&acceptance_fixture(ACCEPTANCE_MAIN));
     let stepwise = result_pointer(&raw, "stepwise");
-    let gradient = result_pointer(&raw, "gradient_skew");
+    let packages = raw["packages"].as_array().unwrap();
+    let p = packages
+        .iter()
+        .position(|p| p["name"] == "vastitas_differential")
+        .unwrap();
+    let functions = packages[p]["modules"][0]["functions"].as_array().unwrap();
+    let f = functions
+        .iter()
+        .position(|f| f["name"] == "gradient")
+        .unwrap();
+    let gradient = format!("/packages/{p}/modules/0/functions/{f}/body/result");
     assert_eq!(raw.pointer(&stepwise).unwrap()["callee"], "pullback");
-    assert_eq!(raw.pointer(&gradient).unwrap()["callee"], "sharp_skew");
+    assert_eq!(raw.pointer(&gradient).unwrap()["callee"], "e::sharp");
     let forged = |path: &str, value: Value| {
         let mut changed = raw.clone();
         *changed.pointer_mut(path).unwrap() = value;
@@ -2341,18 +2326,23 @@ fn tampered_acceptance_bodies_are_rejected_by_the_kernel() {
         ),
         // The point and the seed swapped.
         (format!("{stepwise}/args"), swapped, "E_ENDPOINT"),
-        // flat where the gradient applies sharp.
-        (
-            format!("{gradient}/callee"),
-            json!("flat_skew"),
-            "E_ENDPOINT",
-        ),
-        // A gradient operation that the program does not declare.
-        (format!("{gradient}/callee"), json!("gradient"), "E_NAME"),
+        // The application cannot lend its own private primitive to the library.
+        (format!("{gradient}/callee"), json!("flat_skew"), "E_NAME"),
+        // An ordinary function cannot replace the evidence projection.
+        (format!("{gradient}/callee"), json!("gradient"), "E_TYPE"),
+        // The primitive behind the name must be a differential.
         (
             format!("{gradient}/args/0/callee"),
             json!("pullback"),
-            "E_ARITY",
+            "E_TYPE",
+        ),
+        // The input point cannot stand in for a cotangent.
+        (
+            format!("{gradient}/args/0"),
+            raw.pointer(&format!("{gradient}/args/0/args/1"))
+                .unwrap()
+                .clone(),
+            "E_ENDPOINT",
         ),
     ] {
         assert_wire_rejected(&kernel(forged(&path, value), "check-entry"), code);

@@ -68,6 +68,14 @@ theorem checked_primitive_contract (program : Source.Program) (checked : Checked
     primitive.binding.Valid checked.resolved.declarations.indexed :=
   (Core.Typing.validDeclarations_iff _ |>.mp checked.accepted).primitives primitive member
 
+/-- An evidence descriptor in the checked Core refers to the very same
+application and map under its resolved canonical morphism ID. -/
+theorem checked_morphism_reference (program : Source.Program) (checked : CheckedDeclarations program)
+    (primitive : Core.NamedPrimitive) (member : primitive ∈ checked.resolved.declarations.primitives)
+    (ref : RelativeRef) (used : ref ∈ primitive.binding.contract.references) :
+    checked.resolved.declarations.primitive? ref.id = some (.relativeConstant ref.value.1 ref.value.2) :=
+  (Core.Typing.validDeclarations_iff _ |>.mp checked.accepted).references primitive member ref used
+
 theorem checked_package_contract (program : Source.Program) (checked : CheckedDeclarations program)
     (package : Core.NamedPackage) (member : package ∈ checked.resolved.declarations.packages) :
     package.Valid checked.resolved.declarations.indexed :=

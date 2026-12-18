@@ -18,6 +18,9 @@ the same method.
 > Function -> `fn` IDENTIFIER FiniteBinders? `(` FunctionParameters? `)` `->` Type BlockExpression
 > FiniteBinders -> `<` FiniteBinder ( `,` FiniteBinder )* `,`? `>`
 > FiniteBinder -> IDENTIFIER `:` Path | IDENTIFIER `:` `Obj` `<` IDENTIFIER ( `::` `category` )? `>`
+>     | IDENTIFIER `:` `Canonical` `<` Path `>`
+>     | IDENTIFIER `:` `MetricOn` `<` IDENTIFIER `>`
+>     | IDENTIFIER `:` `Nondegenerate` `<` IDENTIFIER `,` Path `,` Path `>`
 > FunctionParameters -> FunctionParameter ( `,` FunctionParameter )* `,`?
 > FunctionParameter -> IDENTIFIER `:` Type
 > ```
@@ -26,7 +29,12 @@ A function has no effects. Its result depends only on its arguments. The
 parameters are bindings of the body, and they follow the rules of
 [Scopes of bindings](statements.md#scopes-of-bindings).
 
-A finite function declares a category parameter such as `C: Category`
+A [canonical smooth function](smooth-declarations.md#canonical-object-parameters)
+specializes at a declared object. It can also require a metric on that
+object and the corresponding evidence. These parameters have no runtime
+representation.
+
+A finite category function declares a category parameter such as `C: Category`
 and object parameters such as `X: Obj<C>`. The path after `C:` names a
 visible finite category schema. Each object parameter belongs to an earlier
 category parameter. These indices occur in parameter and result types such

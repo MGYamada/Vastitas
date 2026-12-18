@@ -120,18 +120,24 @@ def check_calls(trace,events,case,reps,*,with_packing=False):
     return signatures
 
 
-def check_allocation(row,case,cleanup='finally'):
-    allocation,cost = row['allocation'],row['costs']
-    objects.balanced(allocation)
-    require(allocation['variant']=='production_shared', 'different Unit implementation')
-    require(cleanup in ('finally','unit-catch'), 'unsupported cleanup')
-    check_surrounding_objects(allocation,row['implementation'],row['scope'],cleanup)
+def check_costs(row, case):
+    cost = row['costs']
     objects.nonnegative_counts(cost,set(cost)-{'checksum','observed'})
     require(cost['elapsed_ns']==0, 'operation clocks must be disabled')
     require(cost['repetitions']==row['repetitions'], 'cost repetition domain')
     require(row['implementation'] in ('generated','c','failure'), 'implementation')
     expected,d = objects.costs(case,row['scope'],row['repetitions'])
     require(all(cost[name]==value for name,value in expected.items()), 'arena/copy/write cost')
+    return d
+
+
+def check_allocation(row,case,cleanup='finally'):
+    allocation,cost = row['allocation'],row['costs']
+    objects.balanced(allocation)
+    require(allocation['variant']=='production_shared', 'different Unit implementation')
+    require(cleanup in ('finally','unit-catch'), 'unsupported cleanup')
+    check_surrounding_objects(allocation,row['implementation'],row['scope'],cleanup)
+    d = check_costs(row, case)
     cold = allocation['phases']['cold']
     require(cold['closed_arena_cycles']==cold['arena_finalizers']==1 and cold['arena_allocations']==cold['arena_frees']==6,
             'missing complete cold source operation')
@@ -222,173 +228,93 @@ def check_input(command,wire):
     require(command['stdin']=={'bytes':len(wire),'sha256':hashlib.sha256(wire).hexdigest()}, 'actual kernel input')
 
 
-def verify(path):
-    if not __debug__: raise ValueError('Run without -O: the inherited object verifier uses assertions')
-    reader = backend.Reader(path)
-    return verify_reader(reader,allow_build_tree=reader.zip is None)
-
-
-def verify_reader(r,*,allow_build_tree=False):
-    if not __debug__: raise ValueError('Run without -O: the inherited object verifier uses assertions')
-    record = r.json('record.json')
-    epoch = objects.wire_epoch.declared(record)
-    require(type(record['schema']) is int and record['schema'] in (1,2,3,4) and
-            record['kind']=='source-workspace-costs', 'record schema')
-    with_lifetimes = record['schema']==4
-    with_packing = record['schema'] in (3,4)
-    with_allocator = record['schema'] in (2,4) or (with_packing and 'lean_allocator' in record)
-    require(('packing' in record)==with_packing, 'packing needs schema 3 or 4')
-    require(('lean_lifetimes' in record)==with_lifetimes, 'heap lifetimes need schema 4')
-    configurations = allocator.configurations(with_allocator,with_lifetimes)
-    backends = tuple(configurations)
-    diagnostic = tuple(b for b in backends if configurations[b]['backend']=='diagnostic')
-    if with_allocator:
-        require(record['configurations']==configurations, 'source configuration coverage')
-    else:
-        require('lean_allocator' not in record and 'configurations' not in record, 'allocator needs schema 2')
-    require(record['claims']==CLAIMS and all(type(v) is bool for v in record['claims'].values()), 'unsupported claim')
-    if not allow_build_tree:
-        require(r.names==set(record['files'])|{'record.json'}, 'archive must contain only compact evidence')
-    visible = {n for n in r.names if '.lake' not in Path(n).parts and 'openblas_include' not in Path(n).parts
-               and n not in record['binaries']}
-    require(visible==set(record['files'])|{'record.json'}, 'compact file inventory')
-    for name,item in record['files'].items():
-        data = r.read(name)
-        require(len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256'], 'file fingerprint: '+name)
-    for name,item in record['binaries'].items():
-        if name in r.names:
-            data = r.read(name)
-            require(len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256'], 'binary fingerprint')
-    for name,digest in record['inputs'].items():
-        require(hashlib.sha256(r.read('source/'+name)).hexdigest()==digest, 'source fingerprint')
-    require(record['environment']['LEAN_NUM_THREADS']=='1' and record['environment']['OPENBLAS_NUM_THREADS']=='1', 'build thread profile')
-    calibration = Prefixed(r,record['backend_record'])
-    calibrated = calibration.json('record.json')
-    if with_packing:
-        require(calibrated['schema']==2, 'source packing needs actual footprint calibration')
-        packing_calibration = packing.backend.verify_reader(calibration)
-        kernels = packing.backend.calibration(calibrated['builds']['stock']['unroll'])['kernels']
-    else:
-        backend.verify_reader(calibration)
-    require(record['backend_archives']=={k:calibrated['builds'][k]['archive_sha256'] for k in ('stock','diagnostic')}, 'uncalibrated backend')
-    for name,digest in record['backend_archives'].items():
-        require(record['external_inputs'][record['prefixes'][name]+'/lib/libopenblas.a']==digest, 'linked archive fingerprint')
-    for name in ('observer.c','observer.h','wrappers.c','patch.py'):
-        relative = 'experiments/openblas_workspace/'+name
-        require(record['inputs'][relative]==calibrated['repository']['inputs'][relative]['sha256'], 'changed observer source')
-    if with_packing:
-        for name in ('observer.c','observer.h','patch.py','calibrate.c'):
-            relative = 'experiments/openblas_packing/'+name
-            require(record['inputs'][relative]==calibrated['repository']['inputs'][relative]['sha256'],
-                    'changed packing source')
-    if with_allocator: allocator.check_calibration(r,record,Prefixed)
-    if with_lifetimes: lifetimes.check_calibration(r,record,Prefixed)
-    cases,repetitions = check_cases(r.json('cases.json'),record['selection'])
-    expected_binaries = {f'programs/{name}/{b}/{file}' for name,b,file in
-        itertools.product(cases,backends,('canonical','.lake/build/bin/audit'))}
-    require(set(record['binaries'])==expected_binaries, 'executable fingerprint coverage')
-    for item in record['binaries'].values():
-        backend.natural(item['bytes'],'executable size',positive=True)
-        require(isinstance(item['sha256'],str) and len(item['sha256'])==64 and
-                all(c in '0123456789abcdef' for c in item['sha256']), 'executable digest')
-    for path in record['tools'].values(): require(path in record['external_inputs'], 'compiler executable fingerprint')
-    observations = r.json('observations.json')
-    all_rows = observations['rows']+observations['failures']
-    keys = [(x['case'],x['backend'],x['implementation'],x['scope'],x['repetitions']) for x in all_rows]
-    required = set(itertools.product(cases,backends,('generated','c'),(0,1),repetitions))
-    required |= {(name,b,'failure',0,1) for name,b in itertools.product(cases,backends)}
-    require(len(keys)==len(set(keys)) and set(keys)==required, 'observation coverage')
-    require(all(type(x[k]) is int for x in all_rows for k in ('scope','repetitions')), 'observation numeric domain')
-    signatures,allocator_summaries,packing_summaries,heap_summaries = {},{},{},{}
-    styles = {(name,b):objects.cleanup_style(r.read,'programs/'+name+'/'+b+'/')
-              for name,b in itertools.product(cases,backends)}
-    if 'unit-catch' in styles.values():
-        require('experiments/native_cleanup.py' in record['inputs'], 'missing cleanup input')
-    for key,row in zip(keys,all_rows):
-        require((row['workspace'] is not None)==(row['backend'] in diagnostic), 'stock/diagnostic distinction')
-        require(('lean_allocator' in row)==with_allocator, 'allocator observation domain')
-        require(('packing' in row)==with_packing, 'packing observation domain')
-        require(('heap_lifetimes' in row)==with_lifetimes, 'heap observation domain')
-        check_allocation(row,cases[row['case']],styles[row['case'],row['backend']])
-        signatures[key] = check_calls(row['calls'],row['workspace'],cases[row['case']],row['repetitions'],
-                                      with_packing=with_packing)
-        if with_packing:
-            require((row['packing'] is not None)==(row['backend'] in diagnostic), 'stock packing is unavailable')
-            packing_summaries[key] = packing.replay(row['calls'],row['packing'],row['workspace'],
-                                                     kernels,packing_calibration['metadata'])
-        if with_allocator:
-            allocator_summaries[key] = allocator.replay(row['lean_allocator'],row['allocation'],
-                                                       configurations[row['backend']]['runtime'])
-        if with_lifetimes:
-            observed = configurations[row['backend']]['runtime']=='lifetimes'
-            require((row['heap_lifetimes'] is not None)==observed, 'unsupported runtime has no lifetime authority')
-            if observed:
-                heap_summaries[key] = lifetimes.replay(row['heap_lifetimes'],row['allocation'],row['lean_allocator'])
-    lookup = dict(zip(keys,all_rows))
+def check_llvm_builds(r, record, commands, cases, with_packing, epoch):
+    """Replay the wire, exact emitted modules, private loops and paired links."""
+    measure = module('source_llvm_replay', ROOT/'experiments/llvm_measurement.py')
+    frontend, kernel = (record['tools'][k] for k in ('frontend', 'kernel'))
+    require(all(c['returncode'] == 0 or (c['returncode'] == 1 and
+                ((c['phase'] == 'frontend_capture' and 'E_CAPTURED' in c['stderr']) or
+                 (c['phase'] == 'canonical_execution_validation' and c['context']['program'] == 'failure')))
+                for c in commands), 'unexpected LLVM command failure')
+    phases = {}
+    for command in commands:
+        context = command['context']
+        if context is None or command['phase'] == 'source_workspace':
+            continue
+        key = (context['case'], context.get('program') or context['backend'], command['phase'])
+        require(key not in phases, 'duplicate LLVM command')
+        phases[key] = command
     for name in cases:
-        reference = lookup[(name,backends[0],'failure',0,1)]
-        for b in backends[1:]:
-            other = lookup[(name,b,'failure',0,1)]
-            require(reference['allocation']==other['allocation'] and
-                    {k:v for k,v in reference['costs'].items() if k!='process_maxrss_kib'}==
-                    {k:v for k,v in other['costs'].items() if k!='process_maxrss_kib'}, 'failure backend mismatch')
-            require(signatures[(name,backends[0],'failure',0,1)]==signatures[(name,b,'failure',0,1)], 'failure call mismatch')
-    for name,scope,reps in itertools.product(cases,(0,1),repetitions):
-        group = [(name,b,impl,scope,reps) for b,impl in itertools.product(backends,('generated','c'))]
-        reference = {k:v for k,v in lookup[group[0]]['costs'].items() if k!='process_maxrss_kib'}
-        require(all({k:v for k,v in lookup[key]['costs'].items() if k!='process_maxrss_kib'}==reference for key in group), 'output/explicit cost mismatch')
-        require(all(signatures[key]==signatures[group[0]] for key in group), 'actual CBLAS call mismatch')
-        for impl in ('generated','c'):
-            require(all(lookup[(name,backends[0],impl,scope,reps)]['allocation']==
-                        lookup[(name,b,impl,scope,reps)]['allocation'] for b in backends[1:]), 'backend changed selected Lean costs')
-        for b in diagnostic:
-            check_backend_pair(lookup[(name,b,'generated',scope,reps)]['workspace'],
-                               lookup[(name,b,'c',scope,reps)]['workspace'])
-            check_backend_pair(lookup[(name,diagnostic[0],'generated',scope,reps)]['workspace'],
-                               lookup[(name,b,'generated',scope,reps)]['workspace'])
-    if with_allocator:
-        for name,impl,scope,reps in ((n,i,s,r) for n in cases for i,s,r in
-                [('failure',0,1)]+list(itertools.product(('generated','c'),(0,1),repetitions))):
-            require(allocator_summaries[(name,'stock-diagnostic2',impl,scope,reps)]==
-                    allocator_summaries[(name,'diagnostic-diagnostic2',impl,scope,reps)],
-                    'backend changed allocator phase costs')
-    if with_packing:
-        for name,impl,scope,reps in ((n,i,s,r) for n in cases for i,s,r in
-                [('failure',0,1)]+list(itertools.product(('generated','c'),(0,1),repetitions))):
-            reference = packing_summaries[(name,diagnostic[0],impl,scope,reps)]
-            for b in diagnostic:
-                require(packing_summaries[(name,b,impl,scope,reps)]==reference,
-                        'Lean variant changed backend packing')
-                if impl=='generated':
-                    require(packing_summaries[(name,b,'c',scope,reps)]==reference,
-                            'generated/C packing cost mismatch')
-    if with_lifetimes:
-        for name,impl,scope,reps in ((n,i,s,r) for n in cases for i,s,r in
-                [('failure',0,1)]+list(itertools.product(('generated','c'),(0,1),repetitions))):
-            left = heap_summaries[(name,'stock-lifetimes',impl,scope,reps)]
-            right = heap_summaries[(name,'diagnostic-lifetimes',impl,scope,reps)]
-            require(lifetimes.phase_signature(left)==lifetimes.phase_signature(right),
-                    'backend changed source heap phase traffic or transient peak')
-    commands = r.json('commands.json')
-    samples = [c for c in commands if c['phase']=='source_workspace']
-    require(len(samples)==len(all_rows), 'raw sample command coverage')
-    raw_keys = set()
-    for command in samples:
-        require(command['compiler_environment']['LEAN_NUM_THREADS']=='0', 'observation worker profile')
-        if with_allocator:
-            require(command['compiler_environment']['LEAN_MAIN_USE_THREAD']=='1', 'allocator entry thread profile')
-            require(not command['stderr'].strip(), 'unexpected allocator execution diagnostic')
-        argv = command['command']; impl,scope,reps = argv[-4:-1]
-        matches = [key for key in keys if f'/programs/{key[0]}/{key[1]}/' in argv[0] and key[2:]==(impl,int(scope),int(reps))]
-        require(len(matches)==1 and matches[0] not in raw_keys and argv[-1]=='1' and command['returncode']==0, 'raw command identity')
-        key = matches[0];raw_keys.add(key);row=lookup[key]
-        require(command['context']=={'case':key[0],'backend':key[1]}, 'sample context')
-        parsed = [json.loads(line) for line in command['stdout'].splitlines()]
-        want = [row['costs'],row['allocation'],row['calls']]+([row['workspace']] if row['workspace'] is not None else [])
-        if with_packing and row['packing'] is not None: want.append(row['packing'])
-        if with_allocator: want.append(row['lean_allocator'])
-        if with_lifetimes and row['heap_lifetimes'] is not None: want.append(row['heap_lifetimes'])
-        require(parsed==want, 'raw/parsed correspondence')
+        modules = []
+        root = f'programs/{name}/'
+        for program in ('normal', 'failure'):
+            prefix = root + program + '/'
+            def get(phase):
+                command = phases.pop((name, program, phase), None)
+                require(command is not None, 'missing LLVM command: ' + phase)
+                return command
+            execute = get('canonical_execution_validation')
+            measure.check_execution(execute, program == 'failure')
+            exe, = execute['command']
+            require(exe.endswith('/' + prefix + 'canonical-program'), 'canonical program identity')
+            work = Path(exe).parent
+            package = work/'package'
+            args = ['--manifest-path', str(package/'Vastitas.toml')]
+            capture = get('frontend_capture')
+            require(capture['command'] == [frontend, 'check', *args] and capture['returncode'] == 1
+                    and capture['kernel'] == str(package/'capture.py'), 'frontend capture')
+            check, build = get('public_check_total'), get('public_build_total')
+            require(check['command'] == [frontend, 'check', *args] and check['kernel'] == build['kernel'] == kernel
+                    and build['command'] == [frontend, 'build', *args, '--openblas-prefix', record['prefixes']['stock'],
+                                            '--native-cc', str(work/'capture-link'), '-o', exe], 'public LLVM build')
+            wire = r.read(prefix+'package/wire.json')
+            checked, replay = get('independent_lean_check'), get('independent_llvm_build')
+            check_input(checked, wire)
+            check_input(replay, wire)
+            ir = r.read(prefix+'program.ll').decode('ascii')
+            response = r.json(prefix+'response.json')
+            objects.wire_epoch.envelopes(epoch, json.loads(wire), json.loads(checked['stdout']), response)
+            require(checked['command'] == [kernel, 'check-entry'] and json.loads(checked['stdout'])['ok'] is True
+                    and replay['command'] == [kernel, 'llvm-build', *measure.target_header(ir)]
+                    and replay['stdout'].encode() == r.read(prefix+'response.json')
+                    and response['ok'] is True and response['llvm']['kind'] == 'storage-gemm-program'
+                    and response['llvm']['verification_endpoint'] == 'modeled-llvm-bytes'
+                    and response['llvm']['ir'] == ir, 'independent LLVM derivation')
+            modules.append(ir)
+        require(measure.instrument_tree_failure(*modules).encode() == r.read(root+'instrumented.ll'),
+                'changed LLVM measurement loop or failure cleanup')
+        directory = work.parent
+        compile_ir = phases.pop((name, 'combined', 'instrumented_llvm_compile'), None)
+        require(compile_ir and compile_ir['command'][1:] == ['-O3', '-c', str(directory/'instrumented.ll'),
+                                                             '-o', str(directory/'instrumented.o')], 'LLVM object')
+        for variant in ('stock', 'diagnostic'):
+            diagnostic = variant == 'diagnostic'
+            link = phases.pop((name, variant, 'generated_native_compile'), None)
+            require(link is not None, 'missing LLVM link')
+            argv = link['command']
+            exe = str(directory/variant/'bench')
+            require(argv[0] == record['host']['cc'] and argv[-2:] == ['-o', exe]
+                    and str(directory/'instrumented.o') in argv
+                    and f'-DSOURCE_WORKSPACE_DIAGNOSTIC={int(diagnostic)}' in argv
+                    and f'-DSOURCE_WORKSPACE_PACKING={int(with_packing)}' in argv
+                    and [arg for arg in argv if arg.endswith('/libopenblas.a')] ==
+                        [record['prefixes'][variant]+'/lib/libopenblas.a'], 'paired source link')
+            symbols = phases.pop((name, variant, 'linked_symbols'), None)
+            libs = phases.pop((name, variant, 'linked_libraries'), None)
+            require(symbols and libs and symbols['command'] == ['nm', '-g', exe] and libs['command'][-1] == exe
+                    and ('vobs_cursor' in symbols['stdout']) == diagnostic
+                    and ('vpack_dump' in symbols['stdout']) == (with_packing and diagnostic)
+                    and 'generated_failure' in symbols['stdout'], 'linked LLVM observers')
+            for command in commands:
+                if command['phase'] == 'source_workspace' and command['context'] == dict(case=name,backend=variant):
+                    expected_error = execute['stderr'] if command['command'][1] == 'failure' else ''
+                    require(command['command'][0] == exe and command['stderr'] == expected_error,
+                            'observation executable or mismatch diagnostic')
+    require(not phases, 'unexpected LLVM build commands')
+
+
+def check_lean_builds(r, record, commands, cases, backends, with_packing, with_allocator,
+                      with_lifetimes, epoch, calibration, configurations, diagnostic):
     require(all(c['returncode']==0 or (c['phase']=='frontend_capture' and c['returncode']==1 and 'E_CAPTURED' in c['stderr']) for c in commands), 'unexpected command failure')
     for name,b in itertools.product(cases,backends):
         prefix = f'programs/{name}/{b}/'
@@ -457,6 +383,196 @@ def verify_reader(r,*,allow_build_tree=False):
             if with_lifetimes:
                 require(b'-DSOURCE_HEAP_LIFETIMES=1' not in r.read(prefix+'native/lakefile.lean'),
                         'control runtime compiles unsupported heap hooks')
+
+
+def verify(path):
+    if not __debug__: raise ValueError('Run without -O: the inherited object verifier uses assertions')
+    reader = backend.Reader(path)
+    return verify_reader(reader,allow_build_tree=reader.zip is None)
+
+
+def verify_reader(r,*,allow_build_tree=False):
+    if not __debug__: raise ValueError('Run without -O: the inherited object verifier uses assertions')
+    record = r.json('record.json')
+    epoch = objects.wire_epoch.declared(record)
+    llvm = record['schema'] == 5
+    require(type(record['schema']) is int and record['schema'] in (1,2,3,4,5) and
+            record['kind']=='source-workspace-costs', 'record schema')
+    with_lifetimes = record['schema']==4
+    if llvm:
+        require('wire_epoch' in record and 'lean_allocator' not in record, 'LLVM record schema')
+    with_packing = record['schema'] in (3,4) or (llvm and 'packing' in record)
+    with_allocator = record['schema'] in (2,4) or (with_packing and 'lean_allocator' in record)
+    require(('packing' in record)==with_packing, 'packing observation schema')
+    require(('lean_lifetimes' in record)==with_lifetimes, 'heap lifetimes need schema 4')
+    configurations = allocator.configurations(with_allocator,with_lifetimes)
+    backends = tuple(configurations)
+    diagnostic = tuple(b for b in backends if configurations[b]['backend']=='diagnostic')
+    if with_allocator:
+        require(record['configurations']==configurations, 'source configuration coverage')
+    else:
+        require('lean_allocator' not in record and 'configurations' not in record, 'allocator needs schema 2')
+    require(record['claims']==CLAIMS and all(type(v) is bool for v in record['claims'].values()), 'unsupported claim')
+    if not allow_build_tree:
+        require(r.names==set(record['files'])|{'record.json'}, 'archive must contain only compact evidence')
+    visible = {n for n in r.names if '.lake' not in Path(n).parts and 'openblas_include' not in Path(n).parts
+               and n not in record['binaries']}
+    require(visible==set(record['files'])|{'record.json'}, 'compact file inventory')
+    for name,item in record['files'].items():
+        data = r.read(name)
+        require(len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256'], 'file fingerprint: '+name)
+    for name,item in record['binaries'].items():
+        if name in r.names:
+            data = r.read(name)
+            require(len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256'], 'binary fingerprint')
+    for name,digest in record['inputs'].items():
+        require(hashlib.sha256(r.read('source/'+name)).hexdigest()==digest, 'source fingerprint')
+    require(record['environment']['LEAN_NUM_THREADS']=='1' and record['environment']['OPENBLAS_NUM_THREADS']=='1', 'build thread profile')
+    calibration = Prefixed(r,record['backend_record'])
+    calibrated = calibration.json('record.json')
+    if with_packing:
+        require(calibrated['schema']==2, 'source packing needs actual footprint calibration')
+        packing_calibration = packing.backend.verify_reader(calibration)
+        kernels = packing.backend.calibration(calibrated['builds']['stock']['unroll'])['kernels']
+    else:
+        backend.verify_reader(calibration)
+    require(record['backend_archives']=={k:calibrated['builds'][k]['archive_sha256'] for k in ('stock','diagnostic')}, 'uncalibrated backend')
+    for name,digest in record['backend_archives'].items():
+        require(record['external_inputs'][record['prefixes'][name]+'/lib/libopenblas.a']==digest, 'linked archive fingerprint')
+    for name in ('observer.c','observer.h','wrappers.c','patch.py'):
+        relative = 'experiments/openblas_workspace/'+name
+        require(record['inputs'][relative]==calibrated['repository']['inputs'][relative]['sha256'], 'changed observer source')
+    if with_packing:
+        for name in ('observer.c','observer.h','patch.py','calibrate.c'):
+            relative = 'experiments/openblas_packing/'+name
+            require(record['inputs'][relative]==calibrated['repository']['inputs'][relative]['sha256'],
+                    'changed packing source')
+    if with_allocator: allocator.check_calibration(r,record,Prefixed)
+    if with_lifetimes: lifetimes.check_calibration(r,record,Prefixed)
+    cases,repetitions = check_cases(r.json('cases.json'),record['selection'])
+    if llvm:
+        names = ('normal/canonical-program', 'failure/canonical-program', 'stock/bench', 'diagnostic/bench',
+                 'instrumented.o')
+        expected_binaries = {f'programs/{name}/{file}' for name, file in itertools.product(cases, names)}
+    else:
+        expected_binaries = {f'programs/{name}/{b}/{file}' for name,b,file in
+            itertools.product(cases,backends,('canonical','.lake/build/bin/audit'))}
+    require(set(record['binaries'])==expected_binaries, 'executable fingerprint coverage')
+    for item in record['binaries'].values():
+        backend.natural(item['bytes'],'executable size',positive=True)
+        require(isinstance(item['sha256'],str) and len(item['sha256'])==64 and
+                all(c in '0123456789abcdef' for c in item['sha256']), 'executable digest')
+    for path in record['tools'].values(): require(path in record['external_inputs'], 'compiler executable fingerprint')
+    observations = r.json('observations.json')
+    all_rows = observations['rows']+observations['failures']
+    keys = [(x['case'],x['backend'],x['implementation'],x['scope'],x['repetitions']) for x in all_rows]
+    required = set(itertools.product(cases,backends,('generated','c'),(0,1),repetitions))
+    required |= {(name,b,'failure',0,1) for name,b in itertools.product(cases,backends)}
+    require(len(keys)==len(set(keys)) and set(keys)==required, 'observation coverage')
+    require(all(type(x[k]) is int for x in all_rows for k in ('scope','repetitions')), 'observation numeric domain')
+    signatures,allocator_summaries,packing_summaries,heap_summaries = {},{},{},{}
+    styles = {} if llvm else {(name,b):objects.cleanup_style(r.read,'programs/'+name+'/'+b+'/')
+              for name,b in itertools.product(cases,backends)}
+    if 'unit-catch' in styles.values():
+        require('experiments/native_cleanup.py' in record['inputs'], 'missing cleanup input')
+    for key,row in zip(keys,all_rows):
+        require((row['workspace'] is not None)==(row['backend'] in diagnostic), 'stock/diagnostic distinction')
+        require(('lean_allocator' in row)==with_allocator, 'allocator observation domain')
+        require(('packing' in row)==with_packing, 'packing observation domain')
+        require(('heap_lifetimes' in row)==with_lifetimes, 'heap observation domain')
+        if llvm:
+            require('allocation' not in row, 'no Lean allocation observations in LLVM')
+            check_costs(row, cases[row['case']])
+        else:
+            check_allocation(row,cases[row['case']],styles[row['case'],row['backend']])
+        signatures[key] = check_calls(row['calls'],row['workspace'],cases[row['case']],row['repetitions'],
+                                      with_packing=with_packing)
+        if with_packing:
+            require((row['packing'] is not None)==(row['backend'] in diagnostic), 'stock packing is unavailable')
+            packing_summaries[key] = packing.replay(row['calls'],row['packing'],row['workspace'],
+                                                     kernels,packing_calibration['metadata'])
+        if with_allocator:
+            allocator_summaries[key] = allocator.replay(row['lean_allocator'],row['allocation'],
+                                                       configurations[row['backend']]['runtime'])
+        if with_lifetimes:
+            observed = configurations[row['backend']]['runtime']=='lifetimes'
+            require((row['heap_lifetimes'] is not None)==observed, 'unsupported runtime has no lifetime authority')
+            if observed:
+                heap_summaries[key] = lifetimes.replay(row['heap_lifetimes'],row['allocation'],row['lean_allocator'])
+    lookup = dict(zip(keys,all_rows))
+    for name in cases:
+        reference = lookup[(name,backends[0],'failure',0,1)]
+        for b in backends[1:]:
+            other = lookup[(name,b,'failure',0,1)]
+            require((llvm or reference['allocation']==other['allocation']) and
+                    {k:v for k,v in reference['costs'].items() if k!='process_maxrss_kib'}==
+                    {k:v for k,v in other['costs'].items() if k!='process_maxrss_kib'}, 'failure backend mismatch')
+            require(signatures[(name,backends[0],'failure',0,1)]==signatures[(name,b,'failure',0,1)], 'failure call mismatch')
+    for name,scope,reps in itertools.product(cases,(0,1),repetitions):
+        group = [(name,b,impl,scope,reps) for b,impl in itertools.product(backends,('generated','c'))]
+        reference = {k:v for k,v in lookup[group[0]]['costs'].items() if k!='process_maxrss_kib'}
+        require(all({k:v for k,v in lookup[key]['costs'].items() if k!='process_maxrss_kib'}==reference for key in group), 'output/explicit cost mismatch')
+        require(all(signatures[key]==signatures[group[0]] for key in group), 'actual CBLAS call mismatch')
+        for impl in (('generated','c') if not llvm else ()):
+            require(all(lookup[(name,backends[0],impl,scope,reps)]['allocation']==
+                        lookup[(name,b,impl,scope,reps)]['allocation'] for b in backends[1:]), 'backend changed selected Lean costs')
+        for b in diagnostic:
+            check_backend_pair(lookup[(name,b,'generated',scope,reps)]['workspace'],
+                               lookup[(name,b,'c',scope,reps)]['workspace'])
+            check_backend_pair(lookup[(name,diagnostic[0],'generated',scope,reps)]['workspace'],
+                               lookup[(name,b,'generated',scope,reps)]['workspace'])
+    if with_allocator:
+        for name,impl,scope,reps in ((n,i,s,r) for n in cases for i,s,r in
+                [('failure',0,1)]+list(itertools.product(('generated','c'),(0,1),repetitions))):
+            require(allocator_summaries[(name,'stock-diagnostic2',impl,scope,reps)]==
+                    allocator_summaries[(name,'diagnostic-diagnostic2',impl,scope,reps)],
+                    'backend changed allocator phase costs')
+    if with_packing:
+        for name,impl,scope,reps in ((n,i,s,r) for n in cases for i,s,r in
+                [('failure',0,1)]+list(itertools.product(('generated','c'),(0,1),repetitions))):
+            reference = packing_summaries[(name,diagnostic[0],impl,scope,reps)]
+            for b in diagnostic:
+                require(packing_summaries[(name,b,impl,scope,reps)]==reference,
+                        'Lean variant changed backend packing')
+                if impl=='generated':
+                    require(packing_summaries[(name,b,'c',scope,reps)]==reference,
+                            'generated/C packing cost mismatch')
+    if with_lifetimes:
+        for name,impl,scope,reps in ((n,i,s,r) for n in cases for i,s,r in
+                [('failure',0,1)]+list(itertools.product(('generated','c'),(0,1),repetitions))):
+            left = heap_summaries[(name,'stock-lifetimes',impl,scope,reps)]
+            right = heap_summaries[(name,'diagnostic-lifetimes',impl,scope,reps)]
+            require(lifetimes.phase_signature(left)==lifetimes.phase_signature(right),
+                    'backend changed source heap phase traffic or transient peak')
+    commands = r.json('commands.json')
+    samples = [c for c in commands if c['phase']=='source_workspace']
+    require(len(samples)==len(all_rows), 'raw sample command coverage')
+    raw_keys = set()
+    for command in samples:
+        if not llvm:
+            require(command['compiler_environment']['LEAN_NUM_THREADS']=='0', 'observation worker profile')
+        if with_allocator:
+            require(command['compiler_environment']['LEAN_MAIN_USE_THREAD']=='1', 'allocator entry thread profile')
+            require(not command['stderr'].strip(), 'unexpected allocator execution diagnostic')
+        argv = command['command']; impl,scope,reps = argv[-4:-1]
+        matches = [key for key in keys if f'/programs/{key[0]}/{key[1]}/' in argv[0] and key[2:]==(impl,int(scope),int(reps))]
+        require(len(matches)==1 and matches[0] not in raw_keys and argv[-1]=='1' and command['returncode']==0, 'raw command identity')
+        key = matches[0];raw_keys.add(key);row=lookup[key]
+        require(command['context']=={'case':key[0],'backend':key[1]}, 'sample context')
+        parsed = [json.loads(line) for line in command['stdout'].splitlines()]
+        if llvm:
+            require(len(argv)==5 and argv[0].endswith('/bench'), 'source observation command')
+        want = [row['costs']] + ([] if llvm else [row['allocation']]) + [row['calls']]
+        if row['workspace'] is not None: want.append(row['workspace'])
+        if with_packing and row['packing'] is not None: want.append(row['packing'])
+        if with_allocator: want.append(row['lean_allocator'])
+        if with_lifetimes and row['heap_lifetimes'] is not None: want.append(row['heap_lifetimes'])
+        require(parsed==want, 'raw/parsed correspondence')
+    if llvm:
+        check_llvm_builds(r, record, commands, cases, with_packing, epoch)
+    else:
+        check_lean_builds(r, record, commands, cases, backends, with_packing, with_allocator,
+                          with_lifetimes, epoch, calibration, configurations, diagnostic)
     summaries = []
     counts = Counter()
     for row in all_rows:

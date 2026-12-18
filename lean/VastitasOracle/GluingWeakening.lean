@@ -126,7 +126,7 @@ theorem gluingOpens_append (implementation first second : DeclId) :
 
 theorem baseImages_append (site : Site) (first second : DeclId) (a b : Open) :
     baseImages? big site first second a b = baseImages? small site first second a b := by
-  simp only [baseImages?, structureImages_append' ext hidden]
+  simp only [baseImages?, baseImagesWith, structureImages_append' ext hidden]
 
 theorem checkSmoothOpen_append (implementation : DeclId) (data : AffineData) :
     checkSmoothOpen big implementation data = checkSmoothOpen small implementation data := by

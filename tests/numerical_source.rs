@@ -1029,6 +1029,61 @@ fn numerical_build_flags_are_explicit_and_failure_preserves_existing_output() {
 
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
+fn scalar_accumulation_keeps_the_fixed_order_negative_zero_bits() {
+    // The dot starts at +0. Both scaling operations produce -0 (#890).
+    let options = common::numerical_build_options(None);
+    let negative = (-0.0_f64).to_bits();
+    for expected in [negative, 0] {
+        let source = format!(
+            "pub resource fn product() -> Unit {{
+                space u = linear(super::profiles::RealSmooth, 1); basis bu = basis(u);
+                space v = linear(super::profiles::RealSmooth, 2); basis bv = basis(v);
+                allocate a: F64<RR>[2]; allocate b: F64<RR>[2]; allocate c: F64<RR>[1];
+                borrow wa = write(a, layout(0, 1, 2, 1, false));
+                fill(wa, f64_bits(0)); release(wa);
+                borrow wb = write(b, layout(0, 2, 1, 2, false));
+                store(wb, 0, 0, f64_bits(0)); store(wb, 1, 0, f64_bits({negative})); release(wb);
+                borrow wc = write(c, layout(0, 1, 1, 1, false));
+                fill(wc, f64_bits(0)); release(wc);
+                borrow ra = read(a, layout(0, 1, 2, 1, false));
+                borrow rb = read(b, layout(0, 2, 1, 2, false));
+                borrow rc = read_write(c, layout(0, 1, 1, 1, false));
+                map left = view(ra, bv, bu); map right = view(rb, bu, bv);
+                map destination = view(rc, bu, bu);
+                gemm(left, right, destination, accumulate, NativeFast,
+                     alpha=f64_bits({minus_one}), beta=f64_bits({minus_one}));
+                expect(rc, 0, 0, f64_bits({expected}));
+                release(rc); release(rb); release(ra); drop(c); drop(b); drop(a);
+                value {{ () }}
+            }}",
+            minus_one = (-1.0_f64).to_bits()
+        );
+        let s = fixture(&source);
+        s.write("src/main.vast", "mod profiles; mod real; resource fn main() -> Int { call real::product() -> (); value { 0 } }");
+        success(
+            &command(&s, "build")
+                .args(["-o", "program"])
+                .args(&options)
+                .output()
+                .unwrap(),
+        );
+        let output = Command::new(s.0.join("program")).output().unwrap();
+        if expected == negative {
+            assert_eq!(common::ran(&output), common::exits(0));
+        } else {
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.code(), Some(1), "{error}");
+            assert!(error.contains("E_NATIVE_EXPECT"), "{error}");
+            assert!(
+                error.contains(&format!("holds f64_bits({negative}); expected f64_bits(0)")),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn numerical_coefficients_build_execute_computed_real_complex_scalars() {
     let options = common::numerical_build_options(None);
     for (real, complex) in [

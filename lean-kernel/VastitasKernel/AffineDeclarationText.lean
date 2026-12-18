@@ -417,7 +417,7 @@ private def primitiveDeclaration (name : String) (p : Source.Primitive) : Parser
 
 def checkAt (file : File) (first : Token) (span : Span) (parser : Parser Unit)
     (code kind : String) : Except Diagnostic Unit := do
-  let error := fun at_ msg => (⟨code, msg, at_, []⟩ : Diagnostic)
+  let error := fun at_ msg => ({ code, message := msg, span := at_ } : Diagnostic)
   unless first.kind matches .word "indexed" do throw (error first.span s!"expected an indexed {kind} declaration")
   match (parser.run file).run first.after with
   | .ok _ after =>

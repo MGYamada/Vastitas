@@ -24,8 +24,8 @@ braces, as in
 `next` in the root module to the function `increment` of `math`.
 
 ```sh
-target/debug/vastitas check --manifest-path examples/packages/core/inline-module/Vastitas.toml
-target/debug/vastitas build --manifest-path examples/packages/core/inline-module/Vastitas.toml -o target/inline-module
+target/lake/release/vastitas check --manifest-path examples/packages/core/inline-module/Vastitas.toml
+target/lake/release/vastitas build --manifest-path examples/packages/core/inline-module/Vastitas.toml -o target/inline-module
 ./target/inline-module
 ```
 
@@ -74,7 +74,7 @@ must exist, and not both.
 rules.
 
 ```sh
-target/debug/vastitas build --manifest-path examples/packages/core/module-paths/Vastitas.toml -o target/module-paths
+target/lake/release/vastitas build --manifest-path examples/packages/core/module-paths/Vastitas.toml -o target/module-paths
 ./target/module-paths
 ```
 

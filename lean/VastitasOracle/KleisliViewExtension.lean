@@ -55,12 +55,12 @@ theorem public_extend {json : Lean.Json} (input : ResourceSource.Wire.CheckedInp
   have model : FiniteSort.monad? env monad = some (fields, m) := by
     change Indexed.FiniteMonads.model (FiniteCategories.view env) base fields = some m at found
     simp [FiniteSort.monad?, monadDecl, found]
-  have environment : program.executable.core.module.declarations = checked.resolved.declarations := by
+  have environment : program.executable.core.module.declarations.indexed = checked.resolved.declarations.indexed := by
     rw [program.executable.coreInput, IndexedFunctions.pass_env program.executable.reconstructed]
-    exact IndexedFunctions.prepared_env program.prepareFrom
+    exact IndexedFunctions.prepared_indexed program.prepareFrom
   refine ⟨revision, selected, explicitOwner, base, fields, schemaMem, baseMem, monadMem, m, model, c, laws, ?_⟩
   intro x y f t inputs output body ps res term instantiated values arg fuel
-  exact FiniteMonadExtend.eval_instantiated_extend c f model t inputs output body instantiated
+  exact FiniteMonadExtend.eval_instantiated_extend_indexed c f model t inputs output body instantiated
     program.executable.core.module environment values arg fuel
 
 end VastitasOracle.KleisliViewExtension

@@ -118,7 +118,7 @@ pub struct Function {
     pub return_type: Type,
     pub body: Block,
     pub span: Span,
-    /// The `show!` of the top-level `let` statements of `fn main` (#836).
+    /// The output statements of `fn main` (#836).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observations: Vec<Observation>,
 }
@@ -126,6 +126,23 @@ pub struct Function {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StaticBinder {
+    Canonical {
+        name: String,
+        domain: TypePath,
+        span: Span,
+    },
+    MetricOn {
+        name: String,
+        object: String,
+        span: Span,
+    },
+    Nondegenerate {
+        name: String,
+        metric: String,
+        cotangent: TypePath,
+        tangent: TypePath,
+        span: Span,
+    },
     Category {
         name: String,
         schema: TypePath,
@@ -143,16 +160,14 @@ pub enum StaticBinder {
     },
 }
 
-/// One `show!(expr)` of the entry point (#836): the `statement`-th top-level
-/// statement of the body of `fn main` is `let name = show!(expr);`, which the
-/// request sends as `let name = expr;`. The program writes `label = value`
-/// when it binds the value. The label is the source text of `expr` with each
-/// run of whitespace replaced by one space; it is presentation only.
+/// An output at a top-level binding of the entry point. A label selects
+/// `show!` on stderr. A standalone `println!` uses a synthetic binding and
+/// sends a null label for stdout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Observation {
     pub statement: usize,
-    pub label: String,
-    /// The place of `show!(expr)`, for the frontend's own diagnostics. Not
+    pub label: Option<String>,
+    /// The place of the macro invocation, for the frontend's own diagnostics. Not
     /// part of the request.
     #[serde(skip)]
     pub span: Span,
@@ -226,12 +241,28 @@ pub struct Expr {
     pub span: Span,
 }
 
+/// The existing positional model arguments and the named metric selection
+/// are disjoint wire shapes. Neither one carries runtime expressions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum StaticIndices {
+    Ordered(Vec<TypePath>),
+    Metric(Box<MetricSelection>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetricSelection {
+    pub using: TypePath,
+    pub evidence: TypePath,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ExprKind {
     FiniteCall {
         callee: TypePath,
-        indices: Vec<TypePath>,
+        indices: StaticIndices,
         args: Vec<Expr>,
     },
     FiniteLookup {

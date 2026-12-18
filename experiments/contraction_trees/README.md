@@ -36,9 +36,13 @@ contraction order, preflight, counted bytes and output oracle are unchanged.
 
 Build the frontend and kernel, then provide the repository-pinned OpenBLAS prefix:
 
+Use the [LLVM SDK and host dependencies](../../docs/guide/installation.md).
+The default compiler is `target/lake/release/vastitas`. Clang compiles the
+private LLVM measurement modules. Older archived measurements used Lean
+executables and describe that version only.
+
 ```sh
-cargo build --release --locked
-lake -d lean-kernel build
+lake build
 python3 -m unittest discover -s experiments/contraction_trees -p 'test_*.py'
 python3 experiments/contraction_trees/run.py \
   --prefix /path/to/pinned-openblas --output /tmp/tree-smoke \
@@ -82,13 +86,13 @@ of later samples.
 | Scope | Timed work |
 | --- | --- |
 | `lifecycle` | Complete emitted arena lifecycle, six allocation/init/drop operations, four numerical operations and three output assertions; metadata and cleanup included |
-| `reused_buffers` | Repeated actual emitted pack3/GEMM/regroup3/GEMM instructions, including all four FFI calls and adapter preflight |
+| `reused_buffers` | Repeated actual emitted pack3/GEMM/regroup3/GEMM instructions, including all four runtime calls and adapter preflight |
 | `pack3_adapter` | First packing adapter or matched C packing; FFI excluded |
 | `regroup3_adapter` | Second regrouping adapter or matched C regroup; FFI excluded |
 | `first_blas` | Actual first CBLAS call only |
 | `second_blas` | Actual second CBLAS call only |
 
-The lifecycle wrapper removes only terminal printing. For reused and diagnostic
+The lifecycle wrapper keeps the entire LLVM entry body. For reused and diagnostic
 scopes it explicitly hoists the emitted allocation/setup and cleanup around a
 runtime repetition loop; this experimental transformation is not a claim that the
 public source supports a dynamic loop. Every diagnostic scope still executes the
@@ -96,10 +100,12 @@ complete four-operation schedule in order. Only its selected interval contribute
 to elapsed time. Primitive clock overhead is included; it matters for tiny inputs.
 Standalone C-adapter selftest timings are validation rows, not public timings.
 
-Each process executes one complete untimed lifecycle of its implementation
-before the measured batch. The runner separately executes canonical check/build/run, sends the
-captured wire request to the actual kernel check/emit path, and keeps exact
-emitted instructions in the wrapper. Unexpected codegen envelopes fail closed.
+Each process executes one complete untimed lifecycle
+before the measured batch. The generated and arena-C arms both warm up with
+the original generated schedule. The public check, build and execution are
+separate. A forwarding link driver keeps `program.ll`. A `check-entry` and
+`llvm-build` replay of the wire must reproduce those bytes for the same target.
+The private `instrumented.ll` retains the exact emitted instructions. Unexpected codegen envelopes fail closed.
 Private instrumented runtime copies leave production files unchanged.
 
 ## Oracles and costs

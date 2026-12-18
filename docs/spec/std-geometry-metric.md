@@ -83,6 +83,8 @@ Claims:
   - Evidence:
     - `library_profile_checks_but_needs_llvm_lowering` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
     - `mutated_observations_check_but_need_llvm_lowering` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
-  - Note: The library example lowers the gradient of g with `flat` and compares the result with the differential of g.
+    - `metric_selection_uses_exact_declarations_and_input_endpoints` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
+    - `the_function_name_does_not_select_the_projection` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)
+  - Note: The library example lowers `std::differential::gradient` of g with `flat` and compares the result with the differential of g. Both Core modules return zero. Selecting the Euclidean metric changes the comparison as expected.
 - `native`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The theorems concern the Lean runtime definitions that the checker and the generated programs share. No claim states that the compiled native code refines them.

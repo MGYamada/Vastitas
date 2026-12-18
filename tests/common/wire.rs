@@ -71,15 +71,14 @@ pub fn assert_wire_rejected(response: &Value, code: &str) {
 }
 #[track_caller]
 fn capture_wire(mut command: impl std::borrow::BorrowMut<Command>, version: u64) -> Scratch {
-    use std::os::unix::fs::PermissionsExt;
     let capture = Scratch::empty("capture");
-    let stub = capture.write(
-        "capture",
+    let stub = capture.0.join("capture");
+    super::process::executable(
+        &stub,
         &format!(
             "#!/bin/sh\ncat > \"$(dirname \"$0\")/wire.json\"\nprintf '%s\\n' '{{\"version\":{version},\"ok\":false,\"diagnostics\":[{{\"code\":\"E_CAPTURED\",\"message\":\"captured\"}}]}}'\nexit 1\n"
         ),
     );
-    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
     let output = command
         .borrow_mut()
         .env("VASTITAS_KERNEL", &stub)

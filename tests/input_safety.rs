@@ -765,19 +765,6 @@ fn package_paths_in_diagnostics_carry_no_terminal_controls() {
     cases.finish();
 }
 
-/// The output of a command whose backend is a script that the test wrote. A
-/// child that another test spawned while the script was written holds it
-/// open for writing until its exec, and the script cannot start before that.
-fn settled(mut command: impl FnMut() -> Output) -> Output {
-    loop {
-        let output = command();
-        if !String::from_utf8_lossy(&output.stderr).contains("Text file busy") {
-            return output;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
 /// The compiler shows a path from the command line or from the environment
 /// like a path that a package chose (#718): the same file name reaches it
 /// through a shell glob. A native build shows the names that it reads from
@@ -947,16 +934,14 @@ fn command_line_and_environment_paths_carry_no_terminal_controls() {
     );
     // A backend that reports no build identity.
     let backend = s.0.join(format!("backend {HOSTILE}"));
-    fs::write(
+    common::executable(
         &backend,
-        format!(
+        &format!(
             "#!/bin/sh\ncat >/dev/null\necho '{{\"version\":{},\"ok\":true}}'\n",
             common::CURRENT_PROTOCOL
         ),
-    )
-    .unwrap();
-    fs::set_permissions(&backend, fs::Permissions::from_mode(0o755)).unwrap();
-    let output = settled(|| with_kernel(&backend));
+    );
+    let output = with_kernel(&backend);
     cases.rejected(
         "kernel identity",
         &output,
@@ -979,21 +964,17 @@ fn command_line_and_environment_paths_carry_no_terminal_controls() {
     });
     s.write("response.json", &response.to_string());
     let importing = s.0.join("importing backend");
-    fs::write(
+    common::executable(
         &importing,
         "#!/bin/sh\ncat >/dev/null\ncat \"$(dirname \"$0\")/response.json\"\n",
-    )
-    .unwrap();
-    fs::set_permissions(&importing, fs::Permissions::from_mode(0o755)).unwrap();
-    let output = settled(|| {
-        bounded(
-            cli()
-                .current_dir(&s.0)
-                .args(["build", "main.vast", "-o", "program"])
-                .env("VASTITAS_KERNEL", &importing)
-                .env("VASTITAS_KERNEL_ROOT", &kernel_root),
-        )
-    });
+    );
+    let output = bounded(
+        cli()
+            .current_dir(&s.0)
+            .args(["build", "main.vast", "-o", "program"])
+            .env("VASTITAS_KERNEL", &importing)
+            .env("VASTITAS_KERNEL_ROOT", &kernel_root),
+    );
     cases.rejected(
         "generated import",
         &output,

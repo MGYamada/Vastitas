@@ -3,19 +3,13 @@
 //! Process-group signaling (#520) and package-lock fallback classification are
 //! unit-tested next to their implementations.
 mod common;
-use common::{CURRENT_PROTOCOL, Scratch, kernel_identity, kernel_path};
+use common::{CURRENT_PROTOCOL, Scratch, executable, kernel_identity, kernel_path};
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
-
-fn executable(path: &Path, source: &str) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, source).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-}
 
 fn fixture() -> Scratch {
     let s = Scratch::empty("driver_hardening");

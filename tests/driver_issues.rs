@@ -1,8 +1,7 @@
 //! Driver configuration regressions; each child receives its own environment.
 mod common;
-use common::{Scratch, kernel_path as kernel};
+use common::{Scratch, executable, kernel_path as kernel};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -21,10 +20,6 @@ impl Scratch {
         command.env("VASTITAS_KERNEL", kernel());
         command
     }
-}
-fn executable(path: &Path, source: &str) {
-    fs::write(path, source).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 #[test]

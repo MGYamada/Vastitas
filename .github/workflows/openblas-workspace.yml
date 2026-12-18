@@ -80,6 +80,8 @@ jobs:
           MEASURE_PERFORMANCE: 'true'
       - name: Build the LLVM compiler and independent kernel
         run: lake build
+      - name: Compare checked LLVM with the native object handoff
+        run: python3 scripts/check_llvm_host.py
       - name: Calibrate the private Lean allocator variants
         run: |
           if [ "$RUNNER_OS" = Linux ]; then

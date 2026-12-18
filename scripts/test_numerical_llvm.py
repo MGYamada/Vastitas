@@ -65,6 +65,25 @@ class NumericalLLVM(unittest.TestCase):
             with self.subTest(call=call), self.assertRaises(ValueError):
                 check_actions('runner.run(' + call + ')')
 
+    def test_kernel_and_native_target_remain_bound_to_the_handoff(self):
+        kernel = {"lean": "4.35.0", "sources": "abc0123456789def"}
+        checked = {"ok": True, "version": 10, "kernel": kernel}
+        ir = example_ir()
+        artifact = {"kind": "storage-gemm-program", "triple": "a", "layout": "b",
+                    "verification_endpoint": "modeled-llvm-bytes", "ir": ir}
+        built = dict(checked, llvm=artifact)
+        self.assertEqual(measurement.checked_ir(checked, built, 10, ir.encode()), ir)
+        for change in ({"ok": 1}, {"version": 10.0}, {"version": 9}, {"kernel": None},
+                       {"kernel": {}}, {"kernel": dict(kernel, lean="other")},
+                       {"kernel": dict(kernel, sources="0" * 16)}, {"lean_source": ""}):
+            for first, second in ((dict(checked, **change), built), (checked, dict(built, **change))):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    measurement.checked_ir(first, second, 10, ir.encode())
+        for field in artifact:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                measurement.checked_ir(checked, dict(built, llvm=dict(artifact, **{field: "x"})),
+                                       10, ir.encode())
+
     def test_loop_preserves_body_releases_and_failure_edges(self):
         ir = example_ir()
         result = measurement.instrument(ir, 'public_gemm')
@@ -87,7 +106,14 @@ class NumericalLLVM(unittest.TestCase):
                      'contraction-tree-experiment', 'openblas-workspace'):
             workflow = (ROOT / '.github/workflows' / (name + '.yml')).read_text()
             self.assertLess(workflow.index('uses: ./.github/actions/setup-llvm'), workflow.index('run: lake build'))
+            probe = workflow.index('run: python3 scripts/check_llvm_host.py')
+            self.assertLess(workflow.index('run: lake build'), probe)
+            harness = ('python3 experiments/source_workspace/run.py' if name == 'openblas-workspace'
+                       else 'uses: ./.github/actions/run-numerical-experiment')
+            self.assertLess(probe, workflow.index(harness))
             if name != 'openblas-workspace':
+                self.assertIn("'scripts/check_llvm_host.py'", workflow)
+                self.assertIn("'tests/fixtures/llvm-cli/**'", workflow)
                 self.assertIn('uses: ./.github/actions/run-numerical-experiment', workflow)
                 workflow = (ROOT / '.github/actions/run-numerical-experiment/action.yml').read_text()
             self.assertIn('--frontend target/lake/release/vastitas', workflow)

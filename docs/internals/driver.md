@@ -27,25 +27,27 @@ tool handles its arguments.
 
 1. Lean answers `--help`, `-h` and `--version` on standard output. The version
    includes the compiler version and the kernel's schema epoch, for example
-   `vastitas 0.1.1 (wire protocol 10)`.
+   `vastitas 0.1.2 (wire protocol 10)`.
 2. Lean validates the entire command, including verification and LLVM modes.
    An invalid combination produces `E_USAGE` on standard error and status 1.
-3. Lean passes one private configuration record to the
-   [Rust host](https://github.com/MGYamada/Vastitas/blob/main/src/host.rs).
-   Only fixed action names and indices into the original arguments cross
-   this boundary. This preserves non-UTF-8 file names. The record is local
-   to the executable and separate from the kernel's wire protocol.
-4. `driver::execute` in `src/driver.rs` installs the
-   [signal handlers](#subprocesses-and-signals). It routes `audit-lean`
-   directly to [the proof-audit command](#the-proof-audit-command).
-   For other requests, it uses the selected mode and paths without parsing
-   the command again. The host reports errors on standard error and
-   returns the status from `process::exit_code`.
+3. Lean installs the [signal handlers](#subprocesses-and-signals). It sends
+   `audit-lean` directly to [the proof-audit command](#the-proof-audit-command).
+4. For other commands Lean gives `driver::execute` one private configuration
+   record through the [Rust entry point](https://github.com/MGYamada/Vastitas/blob/main/src/host.rs).
+   It holds action names and argument indices. The parser keeps non-UTF-8 names
+   as bytes. The record is local to the executable and separate from the wire protocol.
 5. For `build` it checks the output path
    ([Output files](#output-files)).
 6. It reads and parses the inputs and writes the request.
 7. It locates and starts the kernel.
 8. For `build` it runs the native build and installs the output.
+
+`cli/Generate.lean` reads the exported types in `cli/Host.lean` at build
+time. It generates the Rust calls and C wrappers for the host operations.
+The compiler builds each Unix adapter with the C declarations that Lean
+generates for it. The build fails on an unknown parameter type or an
+incompatible C definition. A caller borrows the bytes of a reply until
+it releases the Lean value.
 
 The steps before step 7 need no kernel. The driver therefore reports a wrong
 output path and a syntax error without one.
@@ -67,17 +69,18 @@ has one entry: a manifest, an entry file, a library and a module file. An
 entry holds the path that diagnostics show, the canonical path, the device
 and inode numbers, the text and a byte offset.
 
-`Sources::push_file` reads one file:
+`Sources::push_file` calls `Files.readBounded` in `cli/Files.lean` to read
+one file.
 
 - It opens the canonical path without blocking and inspects the open
   descriptor. A descriptor that is not a regular file is `E_INPUT`. The
   driver therefore reads no byte of a FIFO or a device.
 - It compares the size of the file with what is left of the budgets of
-  `MAX_FILE_BYTES` and `MAX_INPUT_BYTES`, before it reads and again for each
-  block that it reads, because a file can grow. `MAX_INPUT_FILES` bounds the
+  `maxFileBytes` and `maxInputBytes`, before it reads and again for each
+  block that it reads, because a file can grow. `maxFiles` bounds the
   number of entries. A file that two modules load has two entries and counts
   twice. An exceeded budget is `E_LIMIT`.
-- It requires UTF-8 text (`E_INPUT`).
+- The Rust parser requires UTF-8 text (`E_INPUT`).
 - It checks for a signal before each block.
 
 The byte offset of an entry is the offset of the entry before it, plus the
@@ -295,20 +298,23 @@ Tests:
 
 ## Starting the kernel
 
-`kernel_root` gives the [kernel root](../appendix/glossary.md#kernel-root):
-the value of `VASTITAS_KERNEL_ROOT`, or the `lean-kernel` directory of the
-sources that the driver was built from, as a canonical path. The kernel
-executable is the value of `VASTITAS_KERNEL`, or
-`.lake/build/bin/vastitas-kernel` in the kernel root. `run` computes the
-root for the default executable and for every `build`, so a `check` with
-`VASTITAS_KERNEL` reads no root. A default executable that does not exist is
-`E_BACKEND`, with the command that builds it.
+`Kernel.locate` in `cli/Kernel.lean` uses `VASTITAS_KERNEL` when set.
+Otherwise it looks for `.lake/build/bin/vastitas-kernel` in the
+[kernel root](../appendix/glossary.md#kernel-root). `Kernel.root` resolves
+`VASTITAS_KERNEL_ROOT` or the `lean-kernel` directory of the build tree.
+An explicit executable needs no root unless the driver replays a proof.
+A missing default executable gives `E_BACKEND` and build instructions.
 [The kernel and its build identity](../guide/cli.md#the-kernel-and-its-build-identity)
 gives the rules.
 
-`invoke_kernel` starts the executable with the mode as its only argument. It
-writes the request to standard input and reads standard output. It keeps at
-most `MAX_BACKEND_RESPONSE` bytes of standard output and fails beyond them.
+`Kernel.invoke` passes the mode and, for a targeted request, the triple
+and data layout. The driver lends the request buffer to Lean for this
+call. Lean writes it in blocks to standard input. It keeps up to 256 MiB
+of standard output and rejects a larger response. For small responses the
+buffer grows on demand. After 512 KiB it reserves up to 8 MiB. After 8 MiB
+it reserves the full response limit, initializing only the bytes received.
+This bounds the last resize to copying at most 8 MiB. The JSON decoder
+borrows the resulting buffer until it has decoded the envelope.
 
 ### The build identity
 
@@ -333,7 +339,9 @@ executable to a driver. This section says how each side computes it.
   executable. Lake therefore elaborates `Main` again, with its digest, when
   a file changes that changes no compiled module.
 
-`invoke_kernel` applies its checks in this order:
+`invoke_kernel` decodes JSON and preserves the original function revision.
+`Kernel.verdict` in Lean checks the status, wire version and identity.
+The checks run in this order.
 
 1. A kernel that does not start, and a failure of the capture other than
    an interruption, are `E_BACKEND`.
@@ -408,8 +416,11 @@ library, another target, a malformed report and obsolete Lean source fields.
 With `--mode` it compares the complete LLVM report with that of the proof
 input before replay. An error at any stage prevents installation.
 
-`src/driver/llvm.rs` stages the assembly privately. After byte-for-byte
-readback, the LLVM adapter emits an object from the same checked buffer.
+`ABI.emit` stages the assembly in a private directory. The generated
+connection passes the same borrowed buffer to the in-process `llvm-sys`
+adapter in `src/driver/llvm_backend.rs`. The adapter compares every byte
+with the file, checks the target and layout and asks LLVM to verify the
+module before emitting an object.
 The driver records the object and selected runtime inputs, links in the
 private directory and installs only the finished executable.
 [LLVM builds](../guide/cli.md#llvm-preview) describes the runtime choices.
@@ -419,13 +430,13 @@ private directory and installs only the finished executable.
 The driver replaces the output file in one step and leaves an existing file
 as it is until that step.
 
-- `validate_output` runs before the driver reads an input. It rejects a
+- `Files.target` runs before the driver reads an input. It rejects a
   path that names no file, a path whose directory does not exist, and an
   existing output that is neither a regular file nor a symbolic link to one
   (`E_OUTPUT`).
 - A **staging file** is a file beside the final place of the output, to
   which the driver copies the executable before it renames the file onto
-  that place. `probe_output_directory` creates and removes one before the
+  that place. `Files.probe` creates and removes one before the
   driver reads an input, so a directory that admits no file fails before
   the kernel runs.
 - The driver rejects an output that is an input (`E_OUTPUT`).
@@ -434,7 +445,7 @@ as it is until that step.
   with both. Manifest mode compares each file when the loader reads it.
   Flat mode compares the files after it reads them and before it parses
   them.
-- `install_output` runs after the host linker. It validates the path and compares the
+- `Files.install` runs after the host linker. It validates the path and compares the
   inputs again. It creates a staging file beside the target, which only the
   user can read and write, and copies the executable in blocks, with a
   check for a signal before each block. It gives the staging file the mode
@@ -445,9 +456,8 @@ as it is until that step.
 - For an output that is a symbolic link the target is the file that the
   link names. The link stays, and the driver fails when the link names
   another file after the copy.
-- A guard removes the staging file when a step fails. The name of a staging
-  file holds the process number and a counter, and the driver tries the
-  next name when one exists.
+- `mkstemps` creates a unique staging file. Lean checks its identity
+  and link count before the rename and removes the file on failure.
 
 [The output of `build`](../guide/cli.md#the-output-of-build) gives the rules
 that these checks enforce.
@@ -465,38 +475,34 @@ Tests:
 
 ## Subprocesses and signals
 
-`src/process.rs` runs every child process: the kernel, the host linker and the
-checker of `audit-lean`.
+`Process.capture` in `cli/Process.lean` runs the kernel, the toolchain
+probes, the linker and the independent audit. The measured workers in
+`src/verification/worker.rs` use the same interrupt and process group
+checks. They keep their own time limits and `wait4` measurements.
 
-`process::install` registers a handler for SIGINT, SIGTERM, SIGHUP and
-SIGQUIT. The handler stores the number of the signal and does nothing else.
-`process::check` reads the number. The driver calls it where it can wait:
-before each block that it reads from an input, while it waits for a lock
-and before each block that it copies to the staging file. `capture` reads
-the number in each turn of its loop. An interrupted step of `check` or
-`build` returns `E_INTERRUPTED`, and the guards remove the temporary
-directory and the staging file. An interrupted checker of `audit-lean`
-returns `E_LEAN_AUDIT`. `process::exit_code` gives 128 plus the number of
-the signal.
+`installHandlers` registers handlers for SIGINT, SIGTERM, SIGHUP and SIGQUIT.
+Each handler stores only the signal number. Lean checks it between blocks,
+during lock acquisition and during each turn of the capture loop.
+An interrupted compilation reports `E_INTERRUPTED`. An interrupted audit
+reports `E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
 
-`process::capture` runs one child:
-
-- The child gets a process group of its own.
-- All three pipes are nonblocking. One loop writes the input, reads both
-  output streams and waits for the child, with a bound on the work of each
-  turn. The loop sleeps only in a turn that moved no byte.
-- `Retention::Complete` keeps every byte of standard output up to a limit,
-  and the capture fails beyond the limit. `Retention::Tail` keeps the last
-  bytes and counts the bytes that it drops. Standard error always keeps a
-  tail.
-- After a signal the loop sends the same signal to the process group. It
-  sends SIGKILL after `TERM_GRACE` and stops waiting after `KILL_GRACE`.
-- After the child exits, the loop goes on while a pipe is open or a process
-  of the group lives. A descendant that holds a pipe, and a descendant that
-  lives in the group without one, get `DRAIN_GRACE`. Then the loop ends the
-  group in the same way, and the capture fails.
-- After the loop reaps the child and finds its group empty, it sends no
-  signal to that group number, which the system can give to another group.
+- Each child leads a separate process group. The parent uses nonblocking
+  pipes. Each turn bounds both reads and writes. When no byte moves,
+  `poll` waits up to 10 ms for a pipe to become ready. When the last
+  output pipe closes and no input remains, the parent sets a 1 ms
+  timeout for the next exit check. If the child stays alive, later
+  waits use the normal interval.
+- `Retention.complete` fails at the first byte beyond the limit.
+  `Retention.tail` retains the last bytes and counts omitted bytes.
+  Standard error retains at most 1 MiB plus the omission count.
+- After a signal the loop forwards it to the group. After the leader
+  exits, surviving descendants and open pipes have 250 ms to finish.
+  If they remain, the driver sends SIGTERM and fails the capture.
+  In either case it allows one second before SIGKILL and one more
+  second for pipe cleanup.
+- `waitid` with `WNOWAIT` keeps the leader's number reserved. The
+  driver signals only a group it still owns and skips an exited leader
+  with no group members. It sends no signal after the terminal wait.
 
 A live compiler has no time limit. Only the steps after a signal and after
 the exit of the child have one.
@@ -510,16 +516,17 @@ Tests:
 
 ## Locks
 
-Native builds have independent private directories. The driver no longer
-builds shared runtime packages or acquires Lake package locks during
-program compilation. Atomic replacement protects the destination from a
-partial installation.
+Native builds use separate private directories. `Files.lock` opens the
+per-user proof slot without following symlinks. It checks the owner,
+file type and link count, then polls an exclusive `flock`. The proof
+worker inherits the descriptor. Closing the parent handle leaves the
+slot occupied until all holders close their copies.
 
 ## The proof-audit command
 
 `vastitas audit-lean` is a separate command of the same executable, in
-`src/internal_lean_audit.rs`. It runs the checker `nanoda_bin` of the pinned
-Lean toolchain on an export of Lean proofs, under `process::capture`. It
+`cli/Audit.lean`. It runs the checker `nanoda_bin` of the pinned
+Lean toolchain on an export of Lean proofs, under `Process.capture`. It
 reads no `.vast` source and starts no kernel, and its result is no part of
 the acceptance of a program. [Appendix A](../guide/cli.md) describes the
 command, and

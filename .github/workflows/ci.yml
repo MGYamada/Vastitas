@@ -133,6 +133,7 @@ jobs:
           test ! -d target
           test ! -d lean-kernel/.lake
           lake build
+          python3 scripts/check_llvm_host.py
           target/lake/release/vastitas check examples/book/geometry/pointed.vast
           target/lake/release/vastitas build tests/fixtures/llvm-cli/main.vast -o target/answer
           status=0

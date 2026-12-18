@@ -1,3 +1,6 @@
+import cli.Audit
+import cli.Host
+
 namespace Vastitas.CLI
 
 def usage (version : String) : String :=
@@ -166,10 +169,26 @@ end Vastitas.CLI
 open Vastitas.CLI in
 def main : IO UInt32 := do
   try
-    match parse (← arguments) with
+    let args ← arguments
+    match parse args with
     | .ok .help => IO.print (usage (← version))
     | .ok .version => IO.println s!"vastitas {← version} (wire protocol {← protocol})"
-    | .ok (.run req) => return ← execute req.encode
+    | .ok (.run req) =>
+      try
+        Vastitas.Host.context Vastitas.Host.installHandlers fun _ =>
+          "E_BACKEND: cannot install signal handlers"
+        if req.mode == "audit-lean" then
+          let some path := req.input.bind (args[·]?)
+            | throw (IO.userError "E_USAGE: expected vastitas audit-lean LEAN4EXPORT.ndjson")
+          Vastitas.Host.Audit.audit path
+          return 0
+        let status ← execute req.encode
+        let sig ← Vastitas.Host.interrupted
+        return if status != 0 && sig != 0 then 128 + sig else status
+      catch e =>
+        IO.eprintln (toString e)
+        let sig ← Vastitas.Host.interrupted
+        return if sig == 0 then 1 else 128 + sig
     | .error reason =>
       IO.eprintln (reason.render (← version))
       return 1

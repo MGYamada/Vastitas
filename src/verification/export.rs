@@ -37,7 +37,7 @@ const EXPORT_PASSES: usize = 8;
 const INTERRUPT_RECORDS: u64 = 4096;
 /// The reviewed upstream nanoda configuration; `policy_for` requires that it
 /// equals `policy()`.
-pub(super) const POLICY_FILE: &str = crate::internal_lean_audit::POLICY;
+pub(super) const POLICY_FILE: &str = include_str!("../../config/nanoda-internal-audit.json");
 /// The record forms of a Lean4export closure that the audit admits and nanoda
 /// checks, as `(group, forms)`: structured name components, universe levels,
 /// expressions and declarations. Any other form is unsupported

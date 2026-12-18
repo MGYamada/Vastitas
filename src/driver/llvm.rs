@@ -99,6 +99,7 @@ pub(super) fn build(
     openblas: Option<&Path>,
 ) -> Result<(), String> {
     use crate::process;
+    use std::os::unix::ffi::OsStrExt;
     let dir = super::PrivateDirectory::create("E_BUILD", "LLVM build directory")?;
     let mut inputs = super::native_record::Inputs::default();
     let bundled = super::bundled_openblas(matches!(artifact.runtime, Runtime::Gemm));
@@ -124,10 +125,11 @@ pub(super) fn build(
     let handoff = dir.0.join("program.ll");
     let object = dir.0.join("program.o");
     let program = dir.0.join("program");
-    std::fs::write(&handoff, bytes)
-        .map_err(|e| format!("E_BUILD: cannot write LLVM handoff: {e}"))?;
-    super::llvm_backend::emit_object(bytes, &handoff, &object)
-        .map_err(|e| format!("E_BUILD: LLVM object generation failed: {e}"))?;
+    super::host::emit(
+        bytes,
+        handoff.as_os_str().as_bytes(),
+        object.as_os_str().as_bytes(),
+    )?;
     inputs
         .object(&object)
         .map_err(|e| format!("E_BUILD: cannot identify LLVM object: {e}"))?;
@@ -169,10 +171,10 @@ pub(super) fn build(
     command.arg("-o").arg(&program);
     let result = process::capture(
         command,
+        "host linker",
         None,
         process::Retention::Tail(process::DIAGNOSTIC_TAIL),
-    )
-    .map_err(|e| super::subprocess_error(e, "E_BUILD", "host linker", false))?;
+    )?;
     if !result.status.success() {
         return Err(format!(
             "E_BUILD: LLVM native link failed ({})\n{}{}",
@@ -181,7 +183,7 @@ pub(super) fn build(
             String::from_utf8_lossy(&result.stderr),
         ));
     }
-    super::install_output(&program, output, sources)
+    sources.install(&program, output)
 }
 
 /// Link the checked object with the embedded integer shim and the selected Lean

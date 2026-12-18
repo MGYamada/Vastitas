@@ -13,11 +13,19 @@ Run from the repository root.
     python3 scripts/build_stdlib_package.py
     python3 scripts/check_conformance_corpus.py --run
 
-The last command requires the built Rust driver and Lean kernel. It checks
-each selected program and requires the first expected diagnostic for a
-rejection. A case with a native output witness must also build, exit successfully
-and write the declared stdout and stderr bytes. The compiler CI runs these examples on Linux
-and macOS. The Rust book tests also pin complete diagnostics and exercise
+The last command requires the CLI and kernel from `lake build`. It checks each
+selected program and requires the first expected diagnostic for a rejection.
+For a native example it compares the exit status (`exit_code`, default 0)
+and the exact bytes on stdout and stderr.
+
+A case with `build_diagnostic` must pass `check` and fail `build` with
+`E_UNSUPPORTED` without creating an executable. Its exit status and streams
+are the results of running the same case ID with the compiler, examples and
+libraries from v0.1.0. That tag predates changes to the differential library
+and its examples. To repeat the comparison, generate the tag's standard
+library package and use pinned OpenBLAS for `package.storage.runtime-shapes`.
+When LLVM supports a case, remove `build_diagnostic` to enable execution and
+comparison. The compiler CI runs these examples on Linux and macOS. The Rust book tests also pin complete diagnostics and exercise
 programs that need the optional OpenBLAS adapter or fail at runtime.
 
 The wire and emission capture consumes this same index. Test results describe

@@ -4,13 +4,11 @@
 //! in the compilation unit. Lines and columns remain local to each file. The
 //! backend can therefore return its usual spans without knowing filesystem paths.
 use crate::frontend::{self, SourceInput};
+use crate::host;
 use crate::ir::{Module, Span};
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::fs::{self, OpenOptions};
-use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -93,46 +91,29 @@ struct ProtectedInput {
     kind: &'static str,
 }
 
-// Host input budgets apply before parsing or serializing the public request.
-// Reused files count on every load because each logical module retains its text.
-const MAX_INPUT_FILES: usize = 8192;
-const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
+impl SourceFile {
+    fn protected(&self) -> host::Input<'_> {
+        host::Input::new(
+            self.canonical.as_os_str().as_bytes(),
+            self.path.as_os_str().as_bytes(),
+            "input file",
+            self.identity,
+        )
+    }
+}
 
 /// The output's identity is stable for a loading pass. Check each newly loaded
 /// input once, then refresh the identity before the final atomic installation.
-pub(crate) struct OutputIdentity {
-    canonical: PathBuf,
-    identity: (u64, u64),
-}
+pub(crate) struct OutputIdentity(host::Reply);
 
 impl OutputIdentity {
     pub(crate) fn inspect(output: &Path) -> Result<Option<Self>, String> {
-        let canonical = match output.canonicalize() {
-            Ok(path) => path,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => {
-                return Err(format!(
-                    "E_OUTPUT: cannot inspect {}: {error}",
-                    shown(output)
-                ));
-            }
-        };
-        let metadata = fs::metadata(output)
-            .map_err(|error| format!("E_OUTPUT: cannot inspect {}: {error}", shown(output)))?;
-        Ok(Some(Self {
-            canonical,
-            identity: (metadata.dev(), metadata.ino()),
-        }))
+        let reply = host::inspect(output.as_os_str().as_bytes())?;
+        Ok((!reply.data().is_empty()).then_some(Self(reply)))
     }
 
-    fn protect(&self, source: &SourceFile) -> Result<(), String> {
-        if source.canonical == self.canonical || source.identity == self.identity {
-            return Err(format!(
-                "E_OUTPUT: output would overwrite input file {}",
-                shown(&source.path)
-            ));
-        }
+    fn protect(&self, inputs: &[host::Input<'_>]) -> Result<(), String> {
+        host::protect(self.0.data(), self.0.first, self.0.second, inputs)?;
         Ok(())
     }
 }
@@ -165,7 +146,7 @@ impl Sources {
         }
         let file = self.files.last().unwrap();
         if let Some(output) = output {
-            output.protect(file)?;
+            output.protect(&[file.protected()])?;
         }
         Ok(SourceInput {
             source: &file.text,
@@ -201,60 +182,16 @@ impl Sources {
     }
 
     fn push_file(&mut self, path: &Path, canonical: PathBuf) -> Result<(), String> {
-        crate::process::check().map_err(|_| "E_INTERRUPTED: compilation interrupted")?;
-        if self.files.len() >= MAX_INPUT_FILES {
-            return Err(format!(
-                "E_LIMIT: compilation inputs exceed {MAX_INPUT_FILES} files"
-            ));
-        }
-        // Opening a FIFO must not block before we can inspect its type. Inspect
-        // the opened descriptor, not just the path, before reading any bytes.
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(nix::libc::O_NONBLOCK)
-            .open(&canonical)
+        let read = host::source(
+            path.as_os_str().as_bytes(),
+            canonical.as_os_str().as_bytes(),
+            self.files.len() as u64,
+            self.bytes as u64,
+        )?;
+        let text = String::from_utf8(read.data().to_vec())
             .map_err(|error| format!("E_INPUT: cannot read {}: {error}", shown(path)))?;
-        let metadata = file
-            .metadata()
-            .map_err(|error| format!("E_INPUT: cannot inspect {}: {error}", shown(path)))?;
-        if !metadata.is_file() {
-            return Err(format!(
-                "E_INPUT: input must be a regular file: {}",
-                shown(path)
-            ));
-        }
-        let available = MAX_FILE_BYTES.min(MAX_INPUT_BYTES - self.bytes);
-        let too_large = || {
-            format!(
-                "E_LIMIT: input {} exceeds the 16 MiB file or 64 MiB compilation input budget",
-                shown(path)
-            )
-        };
-        if metadata.len() > available as u64 {
-            return Err(too_large());
-        }
-        let mut bytes = Vec::new();
-        let mut buffer = [0; 65536];
-        loop {
-            crate::process::check().map_err(|_| "E_INTERRUPTED: compilation interrupted")?;
-            let count = match file.read(&mut buffer) {
-                Ok(count) => count,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => {
-                    return Err(format!("E_INPUT: cannot read {}: {error}", shown(path)));
-                }
-            };
-            if count == 0 {
-                break;
-            }
-            // Recheck while reading: the file may grow after fstat.
-            if count > available - bytes.len() {
-                return Err(too_large());
-            }
-            bytes.extend_from_slice(&buffer[..count]);
-        }
-        let text = String::from_utf8(bytes)
-            .map_err(|error| format!("E_INPUT: cannot read {}: {error}", shown(path)))?;
+        let identity = (read.first, read.second);
+        drop(read);
         let offset = self
             .files
             .last()
@@ -270,7 +207,7 @@ impl Sources {
         self.files.push(SourceFile {
             path: path.to_path_buf(),
             canonical,
-            identity: (metadata.dev(), metadata.ino()),
+            identity,
             label: path.as_os_str().to_owned(),
             name: path.to_string_lossy().into_owned(),
             geometry: Default::default(),
@@ -307,31 +244,43 @@ impl Sources {
     pub(crate) fn protect_input(
         &mut self,
         canonical: PathBuf,
-        metadata: &fs::Metadata,
+        inode: (u64, u64),
         kind: &'static str,
     ) {
         self.protected.push(ProtectedInput {
             canonical,
-            inode: (metadata.dev(), metadata.ino()),
+            inode,
             kind,
         });
     }
 
+    /// Retain only the parser's existing path and identity records. Lean
+    /// checks them before compilation and again at atomic installation.
+    fn inputs(&self) -> Vec<host::Input<'_>> {
+        self.protected
+            .iter()
+            .map(|file| {
+                let path = file.canonical.as_os_str().as_bytes();
+                host::Input::new(path, path, file.kind, file.inode)
+            })
+            .chain(self.files.iter().map(SourceFile::protected))
+            .collect()
+    }
+
     pub(crate) fn protect_output(&self, output: &Path) -> Result<(), String> {
         if let Some(identity) = OutputIdentity::inspect(output)? {
-            for input in &self.protected {
-                if input.canonical == identity.canonical || input.inode == identity.identity {
-                    return Err(format!(
-                        "E_OUTPUT: output would overwrite {} {}",
-                        input.kind,
-                        shown(&input.canonical)
-                    ));
-                }
-            }
-            for source in &self.files {
-                identity.protect(source)?;
-            }
+            identity.protect(&self.inputs())?;
         }
+        Ok(())
+    }
+
+    #[cfg(feature = "llvm-native")]
+    pub(crate) fn install(&self, binary: &Path, output: &Path) -> Result<(), String> {
+        host::install(
+            binary.as_os_str().as_bytes(),
+            output.as_os_str().as_bytes(),
+            &self.inputs(),
+        )?;
         Ok(())
     }
 

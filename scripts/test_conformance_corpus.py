@@ -67,9 +67,34 @@ class ConformanceCorpusTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected rejection"):
                 corpus.execute(case, Path("/fake/compiler"))
 
+    def test_deferred_cases_retain_an_exact_executable_result(self):
+        examples, root = self.fixture()
+        path = examples / "corpus.toml"
+        original = path.read_text() + 'build_diagnostic = "E_UNSUPPORTED"\n'
+        fields = ['exit_code = 42\n', 'stdout = ""\n', 'stderr = ""\n']
+        for field in fields:
+            path.write_text(original + "".join(fields).replace(field, ""))
+            with self.assertRaisesRegex(ValueError, "deferred LLVM witness"):
+                corpus.load_cases(examples, root)
+        for bad in ("-1", "256", "true"):
+            path.write_text(original + "".join(fields).replace("42", bad))
+            with self.assertRaisesRegex(ValueError, "invalid native exit"):
+                corpus.load_cases(examples, root)
+        path.write_text(original + "".join(fields))
+        case, = corpus.load_cases(examples, root)
+        del case["build_diagnostic"]
+        ok = subprocess.CompletedProcess([], 0, b"", b"")
+        with mock.patch.object(corpus.subprocess, "run") as run:
+            run.side_effect = [ok, ok, subprocess.CompletedProcess([], 42, b"", b"")]
+            corpus.execute(case, Path("/fake/compiler"))
+            run.side_effect = [ok, ok, ok]
+            with self.assertRaisesRegex(ValueError, "expected exit 42"):
+                corpus.execute(case, Path("/fake/compiler"))
+
     def test_deferred_witness_requires_acceptance_then_exact_llvm_refusal(self):
         case = {"id": "book.values.one", "path": "book/values/one.vast", "kind": "source",
-                "expect": "accept", "stderr": "one = 1\n", "build_diagnostic": "E_UNSUPPORTED"}
+                "expect": "accept", "exit_code": 0, "stdout": "", "stderr": "one = 1\n",
+                "build_diagnostic": "E_UNSUPPORTED"}
         ok = subprocess.CompletedProcess([], 0, b"", b"")
         refused = subprocess.CompletedProcess([], 1, b"", b"E_UNSUPPORTED: unavailable\n")
         wrong = subprocess.CompletedProcess([], 1, b"", b"E_BUILD: failed\n")

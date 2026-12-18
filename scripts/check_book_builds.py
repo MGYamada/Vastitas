@@ -100,11 +100,15 @@ def verify(cli, args, prefix, expected):
         flags = ["--openblas-prefix", prefix] if prefix else []
         if prefix and sys.platform.startswith("linux"):
             flags += ["--native-cc", "cc"]
+        if expected is None:
+            exe.write_bytes(b"preserve existing output")
+            previous = exe.stat()
         built = invoke([cli, "build", *args, *flags, "-o", exe])
         if expected is None:
             code = re.search(rb"\bE_[A-Z_0-9]+\b", built.stderr)
             if (built.returncode != 1 or not code or code[0] != b"E_UNSUPPORTED"
-                    or built.stdout or exe.exists()):
+                    or built.stdout or exe.is_symlink() or not exe.is_file()
+                    or exe.stat().st_ino != previous.st_ino or exe.read_bytes() != b"preserve existing output"):
                 raise ValueError(f"expected E_UNSUPPORTED, got {built}")
             return
         if built.returncode or built.stderr:

@@ -6,7 +6,7 @@
 //! the running worker group before the error returns.
 use crate::process;
 use nix::errno::Errno;
-use nix::fcntl::{FcntlArg, FdFlag, FlockArg, OFlag, fcntl};
+use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
 use nix::sys::signal::Signal;
 use nix::unistd::{Pid, setsid};
@@ -14,12 +14,11 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, Read};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -64,13 +63,13 @@ pub(super) fn io_error(context: impl Into<String>) -> impl FnOnce(io::Error) -> 
 
 #[cfg(not(test))]
 fn interrupted() -> bool {
-    process::check().is_err()
+    process::interrupted()
 }
 
 #[cfg(test)]
 fn interrupted() -> bool {
     let injected = testing::INTERRUPT_AT.with(|at| at.get().is_some_and(|at| Instant::now() >= at));
-    injected || process::check().is_err()
+    injected || process::interrupted()
 }
 
 /// Return `Error::Interrupted` once a signal asked the compiler to stop.
@@ -123,62 +122,28 @@ const POLL: Duration = Duration::from_millis(20);
 /// released only when this handle and every worker holding it have closed it.
 pub(super) struct Slot(File);
 
-fn uid() -> u32 {
-    // SAFETY: getuid has no preconditions and cannot fail.
-    unsafe { libc::getuid() }
-}
-
-/// The per-user slot file. Its directory is fixed, so that worktrees with
-/// their own `TMPDIR` still share one slot with `scripts/proof_worker.py`.
-#[cfg(not(test))]
-fn slot_path() -> PathBuf {
-    Path::new("/tmp").join(format!("vastitas-proof-worker-{}.lock", uid()))
-}
-
-#[cfg(test)]
-fn slot_path() -> PathBuf {
-    testing::SLOT
-        .with(|slot| slot.borrow().clone())
-        .expect("unit tests use a private proof slot")
-}
-
-/// Take the cross-process compiler-proof slot (`proof_slot`): an exclusive
-/// `flock` on the invoking user's own regular, singly linked slot file, opened
-/// without following links. The wait polls, so a signal ends it.
+/// Lean acquires the shared per-user lock. Tests pass a private path.
 pub(super) fn proof_slot() -> Result<Slot, Error> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(slot_path())
-        .map_err(io_error("cannot open the compiler-proof worker lock"))?;
-    let info = file
-        .metadata()
-        .map_err(io_error("cannot inspect the compiler-proof worker lock"))?;
-    require(
-        info.file_type().is_file() && info.uid() == uid() && info.nlink() == 1,
-        "invalid compiler-proof worker lock",
-    )?;
-    loop {
-        // `Flock` would unlock on drop, even while a worker still holds the
-        // inherited descriptor. Closing the file releases only this holder.
-        #[allow(deprecated)]
-        let locked = nix::fcntl::flock(file.as_raw_fd(), FlockArg::LockExclusiveNonblock);
-        match locked {
-            Ok(()) => return Ok(Slot(file)),
-            Err(Errno::EWOULDBLOCK | Errno::EINTR) => {}
-            Err(error) => {
-                return Err(Error::Io(
-                    "cannot lock the compiler-proof worker lock".into(),
-                    error.into(),
-                ));
-            }
+    #[cfg(test)]
+    let path = testing::SLOT
+        .with(|slot| slot.borrow().clone())
+        .expect("unit tests use a private proof slot");
+    #[cfg(test)]
+    let name = std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str());
+    #[cfg(not(test))]
+    let name = &[];
+    let result = crate::host::lock(name).map_err(|err| {
+        if process::interrupted() {
+            Error::Interrupted
+        } else if err == "invalid compiler-proof worker lock" {
+            Error::Rejected(err)
+        } else {
+            Error::Io("compiler-proof worker lock".into(), io::Error::other(err))
         }
-        check_interrupt()?;
-        std::thread::sleep(POLL);
-    }
+    })?;
+    // SAFETY: Files.lock transfers sole ownership of the open descriptor.
+    // Workers inherit a duplicate. No holder explicitly unlocks the file.
+    Ok(Slot(unsafe { File::from_raw_fd(result.first as i32) }))
 }
 
 /// Run and measure one worker (`measure`). Under the proof slot, the worker
@@ -603,6 +568,7 @@ pub(super) mod testing {
 mod tests {
     use super::testing::{interrupt_at, workspace};
     use super::*;
+    use nix::fcntl::FlockArg;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 

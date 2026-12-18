@@ -38,17 +38,38 @@ os.execvp({cc!r}, [{cc!r}, *sys.argv[1:]])
     ir = module.read_bytes()
     triple, layout = target_header(ir.decode("ascii"))
     check = runner.run([kernel, "check-entry"], input=wire, phase="independent_lean_check")
-    if json.loads(check["stdout"]).get("ok") is not True:
-        raise ValueError("independent kernel check failed")
+    checked = json.loads(check["stdout"])
+    kernel_identity(checked, protocol)
     replay = runner.run([kernel, "llvm-build", triple, layout], input=wire,
                         phase="independent_llvm_build")
     response = json.loads(replay["stdout"])
     (work / "response.json").write_text(replay["stdout"])
-    llvm = response.get("llvm", {})
-    if (response.get("version") != protocol or response.get("ok") is not True
-            or llvm.get("kind") != "storage-gemm-program"
+    return checked_ir(checked, response, protocol, ir)
+
+
+def kernel_identity(response, protocol):
+    """Require the two independent operations to identify the kernel they used."""
+    if (not isinstance(response, dict) or type(response.get("version")) is not int
+            or response["version"] != protocol or response.get("ok") is not True
+            or "lean_source" in response):
+        raise ValueError("unexpected kernel response for a numerical experiment")
+    identity = response.get("kernel")
+    if (not isinstance(identity, dict) or not isinstance(identity.get("sources"), str)
+            or not re.fullmatch(r"[0-9a-fA-F]{16}", identity["sources"])
+            or not isinstance(identity.get("lean"), str) or not identity["lean"]):
+        raise ValueError("missing or malformed kernel build identity")
+    return identity
+
+
+def checked_ir(checked, response, protocol, ir):
+    if kernel_identity(checked, protocol) != kernel_identity(response, protocol):
+        raise ValueError("kernel build changed between check-entry and llvm-build")
+    triple, layout = target_header(ir.decode("ascii"))
+    llvm = response.get("llvm")
+    if (not isinstance(llvm, dict) or llvm.get("kind") != "storage-gemm-program"
             or llvm.get("verification_endpoint") != "modeled-llvm-bytes"
-            or llvm.get("ir", "").encode() != ir):
+            or llvm.get("triple") != triple or llvm.get("layout") != layout
+            or not isinstance(llvm.get("ir"), str) or llvm["ir"].encode() != ir):
         raise ValueError("wire replay differs from the public LLVM handoff")
     return llvm["ir"]
 

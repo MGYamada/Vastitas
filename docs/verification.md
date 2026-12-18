@@ -705,15 +705,15 @@ source-download or alternate-checker fallback. These checks detect missing,
 stale, foreign-platform and mismatched installations. They rely on the
 binaries' own version reports and do not authenticate the files against local
 tampering: the installed toolchain is trusted exactly as the official-kernel
-path trusts it. The pinned identity lives in `src/internal_lean_audit.rs`, and a
-unit test requires it to match every checked-in `lean-toolchain` file, so a
-toolchain bump must update it.
+path trusts it. `cli/Audit.lean` checks the pinned identity against the CLI and
+kernel toolchain files at build time. The dependency boundary tests
+check that the proof project uses the same pin.
 
 **Policy and protocol.** `config/nanoda-internal-audit.json` is an upstream
 nanoda configuration without its export path. Vastitas adds the absolute
 `export_file_path`, writes the file to a private temporary directory and runs
 `nanoda_bin CONFIG` there. Upstream ignores unknown configuration keys, so the
-driver rejects a policy with any key outside its reviewed set. The policy allows
+Lean build rejects changes to the reviewed policy, including any extra key. The policy allows
 exactly three axiom **names**: `propext`, `Classical.choice`, and `Quot.sound`.
 `unpermitted_axiom_hard_error` is true, and `unsafe_permit_all_axioms` is false.
 This rejects even *unused* exported declarations of other axioms.

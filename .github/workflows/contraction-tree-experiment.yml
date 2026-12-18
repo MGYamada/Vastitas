@@ -20,6 +20,8 @@ on:
       - 'experiments/llvm_measurement.py'
       - 'experiments/llvm_bench.c'
       - 'scripts/test_numerical_llvm.py'
+      - 'scripts/check_llvm_host.py'
+      - 'tests/fixtures/llvm-cli/**'
       - 'lean-kernel/**'
       - 'lean-toolchain'
       - 'Cargo.toml'
@@ -87,6 +89,8 @@ jobs:
           MEASURE_PERFORMANCE: 'true'
       - name: Build the LLVM compiler and independent kernel
         run: lake build
+      - name: Compare checked LLVM with the native object handoff
+        run: python3 scripts/check_llvm_host.py
       - uses: ./.github/actions/setup-openblas
       - name: Check the harness
         run: |

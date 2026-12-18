@@ -1,6 +1,6 @@
 [package]
 name = "vastitas"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.99.1"
 description = "The Vastitas compiler"
@@ -14,21 +14,20 @@ readme = "README.md"
 publish = false
 
 [features]
-llvm-native = ["dep:llvm-sys", "dep:cc", "dep:sha2"]
+llvm-native = ["dep:llvm-sys", "dep:sha2"]
 
 [dependencies]
 llvm-sys = { version = "=231.0.1", optional = true, default-features = false, features = ["force-static"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10.9"
-signal-hook = "0.4"
 nix = { version = "0.29", features = ["signal", "process", "fs"] }
 toml = "0.8"
 semver = "1"
 
 [build-dependencies]
 sha2 = { version = "0.10.9", optional = true }
-cc = { version = "1", optional = true }
+cc = "1"
 serde_json = "1"
 
 [[bin]]

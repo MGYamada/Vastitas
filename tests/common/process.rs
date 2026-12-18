@@ -30,6 +30,20 @@ pub fn native_build_record(program: &Path) -> Value {
     serde_json::from_slice(&fs::read(dir.join("native-build.json")).unwrap()).unwrap()
 }
 
+/// Install a script without opening the executable for writing in the test
+/// runner. A concurrent fork could inherit that descriptor until exec and
+/// cause ETXTBSY on Linux, even after this thread closed its copy.
+#[track_caller]
+pub fn executable(path: &Path, source: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let scratch = Scratch::empty("script source");
+    let input = scratch.write("source", source);
+    let copied = Command::new("cp").arg(input).arg(path).output().unwrap();
+    super::success(&copied);
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 static SERIAL: AtomicU64 = AtomicU64::new(0);
 pub struct Scratch(pub PathBuf);
 impl Scratch {

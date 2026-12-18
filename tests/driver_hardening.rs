@@ -3,19 +3,13 @@
 //! Process-group signaling (#520) and package-lock fallback classification are
 //! unit-tested next to their implementations.
 mod common;
-use common::{CURRENT_PROTOCOL, Scratch, kernel_identity, kernel_path};
+use common::{CURRENT_PROTOCOL, Scratch, executable, kernel_identity, kernel_path};
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
-
-fn executable(path: &Path, source: &str) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, source).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-}
 
 fn fixture() -> Scratch {
     let s = Scratch::empty("driver_hardening");
@@ -370,6 +364,71 @@ fn kernel_build_identity_fails_closed() {
     // The real kernel reports exactly the identity this driver was built for.
     let result = cli(&s).args(["check", "main.vast"]).output().unwrap();
     assert!(result.status.success(), "{}", stderr(&result));
+}
+
+#[test]
+fn corrupt_or_ambiguous_envelopes_do_not_replace_output() {
+    let s = fixture();
+    let identity = kernel_identity();
+    let backend = s.0.join("kernel");
+    let input = s.0.join("main.vast");
+    let before = fs::read(&input).unwrap();
+    let program = s.0.join("program");
+    fs::write(&program, b"previous program").unwrap();
+    let valid = format!(r#""version":{CURRENT_PROTOCOL},"ok":true,"kernel":{identity}"#);
+    let repeated = identity.replacen('{', r#"{"sources":"other","#, 1);
+    let cases = [
+        ("{".into(), 0, "E_PROTOCOL: invalid backend response"),
+        (
+            format!(r#"{{"ok":false,{valid}}}"#),
+            0,
+            "E_PROTOCOL: invalid backend response",
+        ),
+        (
+            format!(r#"{{"\u0076ersion":1,{valid}}}"#),
+            0,
+            "E_PROTOCOL: invalid backend response",
+        ),
+        (
+            format!("{{{}}}", valid.replace(&identity, &repeated)),
+            0,
+            "E_PROTOCOL: invalid backend response",
+        ),
+        (
+            format!(r#"{{{valid},"llvm":{{"ir":"bad","ir":"good"}}}}"#),
+            0,
+            "E_PROTOCOL: invalid backend response",
+        ),
+        (
+            format!(r#"{{"version":9,"ok":true,"kernel":{identity}}}"#),
+            0,
+            "E_PROTOCOL: incompatible backend protocol",
+        ),
+        (
+            format!(r#"{{"version":{CURRENT_PROTOCOL},"ok":1,"kernel":{identity}}}"#),
+            0,
+            "E_BACKEND: backend failed",
+        ),
+        (format!("{{{valid}}}"), 17, "E_BACKEND: backend failed"),
+    ];
+    for (response, status, expected) in cases {
+        executable(
+            &backend,
+            &format!("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{response}'\nexit {status}\n"),
+        );
+        let result = cli(&s)
+            .args(["build", "main.vast", "-o", "program"])
+            .env("VASTITAS_KERNEL", &backend)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        let diagnostic = stderr(&result);
+        assert!(diagnostic.starts_with(expected), "{response}: {diagnostic}");
+        assert_eq!(fs::read(&input).unwrap(), before);
+        assert_eq!(fs::read(&program).unwrap(), b"previous program");
+        assert!(leftovers(&s.0).is_empty());
+    }
 }
 
 // #557: the optional runtime flags of a success response are absent or JSON

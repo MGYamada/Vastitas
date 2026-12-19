@@ -483,8 +483,9 @@ checks. They keep their own time limits and `wait4` measurements.
 `installHandlers` registers handlers for SIGINT, SIGTERM, SIGHUP and SIGQUIT.
 Each handler stores only the signal number. Lean checks it between blocks,
 during lock acquisition and during each turn of the capture loop.
-An interrupted compilation reports `E_INTERRUPTED`. An interrupted audit
-reports `E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
+An interrupted compilation or an interrupted write of the audit configuration
+reports `E_INTERRUPTED`. An interrupt while the audit checker runs reports
+`E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
 
 - Each child leads a separate process group. The parent uses nonblocking
   pipes. Each turn bounds both reads and writes. When no byte moves,
@@ -503,6 +504,11 @@ reports `E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
 - `waitid` with `WNOWAIT` keeps the leader's number reserved. The
   driver signals only a group it still owns and skips an exited leader
   with no group members. It sends no signal after the terminal wait.
+- A failed macOS group listing reports an I/O error and triggers cleanup.
+  Linux may lack a mounted `/proc`. If the leader has exited and all pipes
+  have closed, an unavailable listing alone leaves the status and output
+  intact. The driver keeps the group number reserved and applies the same
+  grace periods and signals in case a silent descendant remains.
 
 A live compiler has no time limit. Only the steps after a signal and after
 the exit of the child have one.
@@ -516,9 +522,13 @@ Tests:
 
 ## Locks
 
-Native builds use separate private directories. `Files.lock` opens the
-per-user proof slot without following symlinks. It checks the owner,
-file type and link count, then polls an exclusive `flock`. The proof
+Native builds use separate private directories. `Files.lock` and
+`scripts/proof_worker.py` use `.vastitas/proof-slot.lock` in the account
+home directory from the operating system. Changing `HOME` or `TMPDIR`
+keeps the same slot. Both open the file relative to the descriptor of
+the user-owned `.vastitas` directory with mode 0700. Neither open follows
+a symlink. The compiler checks the file owner, permissions, type and
+link count, then polls an exclusive `flock`. The proof
 worker inherits the descriptor. Closing the parent handle leaves the
 slot occupied until all holders close their copies.
 

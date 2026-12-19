@@ -166,6 +166,17 @@ by the checked LLVM module.
 
 ## Use a native qualification archive
 
+The Linux x86-64 archive targets
+[Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/).
+This is the supported baseline for the prebuilt tools. A lower version
+on an individual imported symbol gives no guarantee for the full bundle.
+Use the [source build](#build-from-a-checkout) for other host environments.
+
+The macOS arm64 qualification host runs macOS 15. The published v0.1.2
+archive imports a macOS 26 function for changing a child's working
+directory. On macOS 15, build from the checkout on `main` or use a
+subsequent archive qualified on that host.
+
 Open [LLVM native qualification](https://github.com/MGYamada/Vastitas/actions/workflows/llvm-linux.yml)
 in GitHub Actions. Select a successful manual run with `distribution` enabled.
 Under **Artifacts**, download `vastitas-linux-x64` or `vastitas-macos-arm64`.

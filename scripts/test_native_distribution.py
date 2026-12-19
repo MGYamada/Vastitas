@@ -4,11 +4,34 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from check_native_distribution import verify_openblas_inputs
+from check_native_distribution import check_baseline, verify_openblas_inputs
+from check_llvm_host import check_spawn_imports
 
 
 class DistributionInputsTests(unittest.TestCase):
+    def test_frontend_must_import_the_compatible_spawn_action(self):
+        old = " (undefined) external _posix_spawn_file_actions_addchdir_np (from libSystem)"
+        recent = old.replace("_np", "")
+        check_spawn_imports("    minos 11.0", old)
+        check_spawn_imports("    minos 26.0", recent)
+        for imports in ("", recent, old + "\n" + recent):
+            with self.assertRaisesRegex(ValueError, "incompatible spawn"):
+                check_spawn_imports("    minos 11.0", imports)
+        with self.assertRaisesRegex(ValueError, "deployment target"):
+            check_spawn_imports("    sdk 26.0", old)
+
+    def test_qualification_requires_the_selected_linux_baseline(self):
+        with (patch("platform.system", return_value="Linux"),
+              patch("platform.machine", return_value="x86_64"),
+              patch("platform.freedesktop_os_release", return_value={"ID": "ubuntu", "VERSION_ID": "24.04"}),
+              patch("os.confstr", return_value="glibc 2.39") as libc):
+            check_baseline()
+            libc.return_value = "glibc 2.41"
+            with self.assertRaisesRegex(ValueError, "baseline"):
+                check_baseline()
+
     def test_extracted_headers_and_archive_match_the_recorded_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory)

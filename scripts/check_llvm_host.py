@@ -3,12 +3,29 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "target/lake/release/vastitas"
 KERNEL = ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel"
+
+
+def check_spawn_imports(load_commands, imports):
+    target = re.search(r"^\s*minos\s+(\d+)\.", load_commands, re.M)
+    if not target:
+        raise ValueError("missing macOS deployment target")
+    if int(target[1]) < 26:
+        symbols = set(re.findall(r"\b_posix_spawn_file_actions_addchdir(?:_np)?\b", imports))
+        if symbols != {"_posix_spawn_file_actions_addchdir_np"}:
+            raise ValueError(f"incompatible spawn imports for macOS {target[1]}: {symbols}")
+
+
+def check_macos_frontend(frontend):
+    check_spawn_imports(subprocess.check_output(["otool", "-l", frontend], text=True),
+                        subprocess.check_output(["nm", "-m", "-u", frontend], text=True))
 
 
 def run(args, env, *, status=0):
@@ -19,6 +36,8 @@ def run(args, env, *, status=0):
 
 
 def check(work):
+    if sys.platform == "darwin":
+        check_macos_frontend(FRONTEND)
     # One independently selected kernel. Ordinary check must need no PATH.
     env = dict(os.environ, VASTITAS_KERNEL=str(KERNEL))
     manifest = work / "Vastitas.toml"

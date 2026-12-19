@@ -51,10 +51,11 @@ target/lake/release/vastitas build examples/book/programs/hello.vast -o target/s
 ./target/show
 ```
 
-The executable writes `40 + 2 = 42` to standard error and exits with
-status 0. Add `println!(answer);`
-before the final `0` to write `42` on its own line to standard output as well.
-Both statements use the same value. See the
+The executable writes `40 + 2 = 42` to standard error and `42` to standard
+output. It exits with status 0.
+
+`show!` prints the expression and its value, then returns that value.
+`println!` prints the value of `answer` on its own line. See the
 [output rules](../language/programs.md#showing-values-with-show).
 
 ## When the compiler says no
@@ -99,7 +100,7 @@ is a preview of the geometry that later chapters teach:
 target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
-This example also lies outside LLVM coverage in v0.1.1. The program builds an
+This example also lies outside LLVM coverage in v0.1.2. The program builds an
 affine space of dimension 3 with its origin and passes the two around as one
 value. `main` returns 0 when the object that comes back has dimension 3, and
 1 otherwise. The type `Point<X, Base(QQ)>` of a point names the object `X`

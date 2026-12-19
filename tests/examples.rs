@@ -1,7 +1,7 @@
 //! Check the book corpus and run each supported LLVM program with both streams.
 mod common;
 use common::{Run, Scratch, cli, root, shows, success};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -249,10 +249,7 @@ const BOOK_PACKAGES: &[(&str, &[&str])] = &[
             "newmath 3 { newmath::admits_meadow(1 / 0) } = false",
         ],
     ),
-    (
-        "examples/packages/core/hello/Vastitas.toml",
-        &["40 + 2 = 42"],
-    ),
+    ("examples/packages/core/hello/Vastitas.toml", &[]),
     (
         "examples/packages/core/dependency/ask/Vastitas.toml",
         &["answer() = 42"],
@@ -502,12 +499,23 @@ fn with_libs<'a>(path: &'a str, libs: &[&'a str]) -> Vec<&'a str> {
 fn book_programs_check_and_respect_llvm_coverage() {
     // stdlib-geometry depends on the generated standard-library package.
     common::prepare_stdlib_package();
-    for (path, libs, expected) in BOOK_PROGRAMS {
-        documented(&with_libs(path, libs), expected);
+    // Keep the two streams separate, including in examples that use both.
+    let mut stdout = BTreeMap::from([
+        ("examples/book/programs/hello.vast", "42\n"),
+        ("examples/packages/core/hello/Vastitas.toml", "42\n"),
+    ]);
+    let programs = BOOK_PROGRAMS
+        .iter()
+        .map(|&(path, libs, lines)| (path, with_libs(path, libs), lines));
+    let packages = BOOK_PACKAGES
+        .iter()
+        .map(|&(path, lines)| (path, vec!["--manifest-path", path], lines));
+    for (path, inputs, lines) in programs.chain(packages) {
+        let mut expected = shows(lines);
+        expected.stdout = stdout.remove(path).unwrap_or_default().into();
+        documented_build(&inputs, &[], expected);
     }
-    for (manifest, expected) in BOOK_PACKAGES {
-        documented(&["--manifest-path", manifest], expected);
-    }
+    assert!(stdout.is_empty(), "unused stdout expectations: {stdout:?}");
 }
 
 #[test]

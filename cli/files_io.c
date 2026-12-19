@@ -2,6 +2,7 @@
 // modes. In particular, do not block waiting for a writer on a named pipe.
 #include "platform.h"
 #include <fcntl.h>
+#include <pwd.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 
@@ -20,8 +21,37 @@ lean_obj_res vhost_create_new(b_lean_obj_arg path) {
     return open_file(path, O_WRONLY | O_CREAT | O_EXCL);
 }
 
-lean_obj_res vhost_open_lock(b_lean_obj_arg path) {
-    return open_file(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK);
+// The account directory is independent of HOME, TMPDIR and the worktree.
+lean_obj_res vhost_account_home(void) {
+    struct passwd entry, *result;
+    for (size_t n = 4096; n <= 1024 * 1024; n *= 2) {
+        char *buf = malloc(n);
+        if (!buf) return v_errno(ENOMEM);
+        int rc = getpwuid_r(getuid(), &entry, buf, n, &result);
+        if (rc == ERANGE) {
+            free(buf);
+            continue;
+        }
+        lean_obj_res home = rc ? v_errno(rc) :
+            result && entry.pw_dir && entry.pw_dir[0] == '/' ?
+            v_ok(v_path(entry.pw_dir)) : v_errno(ENOENT);
+        free(buf);
+        return home;
+    }
+    return v_errno(ERANGE);
+}
+
+lean_obj_res vhost_open_lock_dir(b_lean_obj_arg path) {
+    V_PATH(p, path);
+    if (mkdir(p, 0700) < 0 && errno != EEXIST) return v_errno(errno);
+    return open_file(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+}
+
+lean_obj_res vhost_open_lock(uint32_t dir, b_lean_obj_arg path) {
+    V_PATH(p, path);
+    int fd = openat(dir, p, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
+    if (fd < 0) return v_errno(errno);
+    return v_ok(lean_box_uint32(fd));
 }
 
 uint32_t vhost_getuid(void) { return getuid(); }

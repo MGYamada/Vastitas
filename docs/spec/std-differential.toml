@@ -6,7 +6,7 @@ id = "differential"
 title = "std::differential"
 subject = "std::differential"
 description = """
-In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
+The public checker accepts the examples in this chapter, but LLVM
 cannot yet build them. The observations describe the reference behavior.
 The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
 The example tests also evaluate the checked Core before and after reverse

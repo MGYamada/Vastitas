@@ -219,6 +219,16 @@ struct Workers<'a> {
 }
 
 impl Workers<'_> {
+    /// Fast replay checks declarations in succession. On macOS the large
+    /// allocation cache can retain the space of many previous declarations
+    /// (#1069). Change only the last worker's environment.
+    fn for_nanoda(mut self) -> Self {
+        if cfg!(target_os = "macos") {
+            self.env.insert("MallocLargeCache".into(), "0".into());
+        }
+        self
+    }
+
     /// Run one worker within [`TIMEOUT`]; its standard output goes to
     /// `output` or is returned. A failure is a rejection naming the phase
     /// (`phase` in `verify.py`).
@@ -949,6 +959,7 @@ fn verify(
                 policy.into_os_string(),
             ];
             let out = workers
+                .for_nanoda()
                 .phase(report, "nanoda", &command, None)?
                 .unwrap_or_default();
             let errors = work.join("nanoda.stderr");
@@ -1052,6 +1063,24 @@ fn python_string(text: &str, out: &mut dyn FnMut(&[u8])) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_replay_limits_allocator_retention_only_on_macos() {
+        let env = Environment::from([
+            ("LEAN_NUM_THREADS".into(), "1".into()),
+            ("MallocLargeCache".into(), "1".into()),
+        ]);
+        let workers = Workers {
+            work: Path::new("."),
+            env: env.clone(),
+            lean: vec![],
+        };
+        let mut expected = env;
+        if cfg!(target_os = "macos") {
+            expected.insert("MallocLargeCache".into(), "0".into());
+        }
+        assert_eq!(workers.for_nanoda().env, expected);
+    }
 
     #[test]
     fn revision_digest_matches_python_compact_json() {

@@ -146,12 +146,13 @@ def audit (path : Path) : IO Unit := do
   let nanoda ← resolve
   let dir ← context temporary fun _ => "E_LEAN_AUDIT: cannot create configuration directory"
   let configPath := join dir "nanoda-config.json"
-  let output ← try
+  let output ← (do
     context (Files.writeNew configPath config) fun _ => "E_LEAN_AUDIT: cannot write the nanoda configuration"
-    run checker #[nanoda,configPath] dir
-  finally
-    discard <| (unlink configPath).toBaseIO
-    discard <| (rmdir dir).toBaseIO
+    run checker #[nanoda,configPath] dir).toBaseIO
+  let cleanup ← (removeTree dir).toBaseIO
+  let output ← match output with
+    | .ok value => pure value
+    | .error e => throw e
   if output.status != 0 then
     fail s!"E_LEAN_AUDIT: {checker} rejected {shown path} ({Process.status output.status})\n{render (lossy output.stderr)}"
   let some checked := checkedDeclarations output.stdout
@@ -160,6 +161,7 @@ def audit (path : Path) : IO Unit := do
     fail "E_LEAN_AUDIT: an export without declarations is not an accepted audit"
   unless output.stderr.isEmpty do
     fail s!"E_LEAN_AUDIT: {checker} reported diagnostics despite success:\n{render (lossy output.stderr)}"
+  if let .error e := cleanup then fail s!"E_LEAN_AUDIT: cannot remove configuration directory: {e}"
   context (do
     IO.println s!"internal-only conditional Lean audit completed ({checker} from the Lean {release} toolchain): {checked} declarations in {shown path}\nChecker: {shown nanoda} (toolchain {toolchain}, commit {commit})\nResult is relative to the supplied environment. Axioms named propext, Classical.choice, Quot.sound are admitted by name only; their statements and dependencies are NOT authenticated as the standard Lean axioms.\nnanoda is not the official Lean kernel. This is NOT official Lean-kernel verification and confers no Vastitas Core or constitutional acceptance."
     (← IO.getStdout).flush) fun _ => "E_OUTPUT: cannot write the audit report"

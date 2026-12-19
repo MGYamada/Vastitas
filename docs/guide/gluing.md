@@ -25,7 +25,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/pr
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/projective-line/Vastitas.toml -o target/projective-line
 ```
 
-> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The first command generates the standard library's package root; see

@@ -9,13 +9,29 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import tempfile
 
+from check_llvm_host import check_macos_frontend
 from package_native import OPENBLAS_LINK_INPUTS, digest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_baseline():
+    if platform.system() == "Linux":
+        release = platform.freedesktop_os_release()
+        actual = (platform.machine(), release["ID"], release["VERSION_ID"],
+                  os.confstr("CS_GNU_LIBC_VERSION"))
+        expected = ("x86_64", "ubuntu", "24.04", "glibc 2.39")
+    else:
+        actual = (platform.system(), platform.machine(), platform.mac_ver()[0].split(".")[0])
+        expected = ("Darwin", "arm64", "15")
+    if actual != expected:
+        raise ValueError(f"expected distribution baseline {expected}, found {actual}")
+    print("Distribution baseline", *actual, flush=True)
 
 
 @contextlib.contextmanager
@@ -41,6 +57,8 @@ def verify_openblas_inputs(data):
 
 def qualify(bundle, work):
     data = bundle / "share/vastitas"
+    if platform.system() == "Darwin":
+        check_macos_frontend(bundle / "libexec/vastitas")
     verify_openblas_inputs(data)
     home = work / "empty-home"
     home.mkdir()
@@ -61,9 +79,13 @@ def qualify(bundle, work):
         return proc
 
     (caller / "main.vast").write_text("fn main() -> Int { 42 }\n")
+    shutil.copyfile(ROOT / "llvm/fixtures/BoxedProgram.vast", caller / "boxed.vast")
     shutil.copytree(ROOT / "examples/packages/numerical/gemm-coefficients", caller / "matrix")
     shutil.copyfile(ROOT / "tests/fixtures/lean_audit/id_prop.ndjson", caller / "proof.ndjson")
     run("vastitas", "audit-lean", "proof.ndjson")
+    run("vastitas", "check", "boxed.vast")
+    run("vastitas", "build", "boxed.vast", "-o", "boxed")
+    run("./boxed", expected=84)
     run("vastitas", "check", "main.vast")
     with absent(data / "openblas"):
         for flags in ((), ("--llvm-preview",)):
@@ -100,7 +122,11 @@ def qualify(bundle, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installation", type=Path, required=True)
+    parser.add_argument("--require-baseline", action="store_true",
+                        help="require the release qualification host")
     args = parser.parse_args()
+    if args.require_baseline:
+        check_baseline()
     with tempfile.TemporaryDirectory(prefix="vastitas-qualification-") as tmp:
         qualify(args.installation.resolve(strict=True), Path(tmp).resolve())
 

@@ -81,10 +81,8 @@ structure Emitter where
   Files.install binary output inputs
   return {}
 
-@[export vcli_lock] def lock (slot : Path) : IO Reply := do
-  let user ← Files.uid
-  let path := if slot.isEmpty then s!"/tmp/vastitas-proof-worker-{user}.lock".toUTF8 else slot
-  return { first := (← Files.lock path).toUInt64 }
+@[export vcli_lock] def lock (testHome : Path) : IO Reply := do
+  return { first := (← Files.lock testHome).toUInt64 }
 
 @[export vcli_poll] def poll (pid : UInt64) : IO Reply := do
   return { first := if ← Process.exited pid.toUInt32 then 1 else 0 }

@@ -557,6 +557,78 @@ fn mismatched_toolchain_or_checker_identity_fails_closed() {
 }
 
 #[test]
+fn audit_removes_the_checker_tree_without_following_links() {
+    for (tail, succeeds) in [
+        ("echo 'Checked 1 declarations with no errors'", true),
+        ("exit 3", false),
+    ] {
+        let elan = FakeElan::new(&[
+            real_lean(),
+            identified_checker(&format!(
+                r#"set -e
+test -f nanoda-config.json
+mkdir -p cache/nested
+echo leftover > cache/nested/file
+ln -s "$ELAN_HOME" cache/external
+{tail}"#
+            )),
+        ]);
+        let scratch = elan.0.join("audit scratch");
+        fs::create_dir(&scratch).unwrap();
+        let output = audit_command(&fixture())
+            .env("ELAN_HOME", &elan.0)
+            .env("TMPDIR", &scratch)
+            .output()
+            .unwrap();
+        if succeeds {
+            accepted(&output);
+        } else {
+            assert!(checker_rejected(&output).contains("exit status: 3"));
+        }
+        assert!(elan.bin().join("nanoda_bin").is_file());
+        assert!(scratch.read_dir().unwrap().next().is_none());
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn audit_defaults_to_the_darwin_user_directory_without_tmpdir() {
+    let elan = FakeElan::new(&[
+        real_lean(),
+        identified_checker(
+            r#"test -f nanoda-config.json || exit 8
+test .. -ef "$EXPECTED_PARENT" || exit 9
+echo 'Checked 1 declarations with no errors'"#,
+        ),
+    ]);
+    for empty in [false, true] {
+        let mut command = audit_command(&fixture());
+        let mut lookup = Command::new("/usr/bin/getconf");
+        lookup.arg("DARWIN_USER_TEMP_DIR").env_remove("TMPDIR");
+        command.env_remove("TMPDIR");
+        if empty {
+            command.env("TMPDIR", "");
+            lookup.env("TMPDIR", "");
+        }
+        // Some sandboxes deny the system lookup. Check the final fallback
+        // there, and the Darwin directory on an ordinary macOS host.
+        let expected = lookup.output().unwrap();
+        let parent = if expected.status.success() {
+            String::from_utf8(expected.stdout).unwrap()
+        } else {
+            "/tmp".to_owned()
+        };
+        accepted(
+            &command
+                .env("ELAN_HOME", &elan.0)
+                .env("EXPECTED_PARENT", parent.trim_end())
+                .output()
+                .unwrap(),
+        );
+    }
+}
+
+#[test]
 fn checker_uses_upstream_configuration_and_its_report_is_validated() {
     // Record the configuration the checker receives, then exit with a status
     // or report chosen by the test.

@@ -36,7 +36,8 @@ The manifest lists the language edition and three package fields:
 - `root` is the root source file, the file where the compiler starts
   reading. Its path starts at the directory of the manifest.
 
-The root source file holds the example with `show!` from the previous section:
+The root source file computes the same answer as the previous example.
+It uses `println!` to print the result.
 
 ```vast
 {{#include ../../examples/packages/core/hello/src/main.vast}}
@@ -50,20 +51,14 @@ The option `--manifest-path` names the manifest:
 target/lake/release/vastitas check --manifest-path examples/packages/core/hello/Vastitas.toml
 ```
 
-Build the package and run it. The executable writes one line to standard
-error and the shell prints its exit status.
+Build the package and run it.
 
 ```sh
 target/lake/release/vastitas build --manifest-path examples/packages/core/hello/Vastitas.toml -o target/hello-package
 ./target/hello-package
-echo $?
 ```
 
-```text
-built target/hello-package
-40 + 2 = 42
-0
-```
+The executable writes `42` to standard output and exits with status 0.
 
 The compiler does not search for a manifest, so every command on a package
 names its manifest. A command that names a manifest runs in
@@ -124,7 +119,7 @@ parentheses, of which this function has none.
 target/lake/release/vastitas check --manifest-path examples/packages/core/dependency/ask/Vastitas.toml
 ```
 
-This example also uses `show!`. The compiler reads the manifest of `ask`, follows its dependencies and checks every
+This example uses `show!`. The compiler reads the manifest of `ask`, follows its dependencies and checks every
 package that it reaches. It checks all of each package, including functions
 that the program never calls.
 

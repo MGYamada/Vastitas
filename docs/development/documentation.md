@@ -258,6 +258,10 @@ chapter.
   part.
 - List the program in `BOOK_PROGRAMS` or `BOOK_PACKAGES` in
   `tests/examples.rs` with the lines of `show!` that the chapter states.
+  For a program with `println!`, list its standard output in
+  `book_programs_check_and_respect_llvm_coverage`. Name the stream of each
+  line in the paragraph after the build commands, as in
+  [Printing a value](../guide/hello-vastitas.md#printing-a-value).
   `cargo test --locked --test examples` builds and runs it, requires exit
   status 0 and these lines, and fails on a file under `examples/book/` that
   the lists omit.

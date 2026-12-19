@@ -1352,7 +1352,7 @@ end VastitasProof
                 continue
             yield name, module_source(dependency, "\n".join([
                 f"def llvmFns{c} : List ExactProgram.Function := [{', '.join(functions[i] for i in members)}]",
-                f"def linesChunk{c} : List String := [{printed_lines}]",
+                f"def linesChunk{c} : List String := boxed_lines% [{printed_lines}]",
                 f"theorem printedChunk{c} : ExactProgram.functionsLines llvmFns{c} {members[0]} = linesChunk{c} := "
                 "kernel_rfl%"]))
             dependency = name

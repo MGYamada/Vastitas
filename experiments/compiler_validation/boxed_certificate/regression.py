@@ -415,6 +415,13 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     changed_call = old.replace(b"%v1", b"%v0")
     require(changed.count(changed_call) == 1, "expected one changed boxed addition")
     reject_obligation("one-changed-LLVM-byte", changed, sources, "printedChunk", changed_call.decode())
+    # A changed terminator must survive the literal fallback of boxed_lines%
+    # and fail the same printer equation as a changed operand (#1069).
+    constant = b'@c3_2 = private constant [2 x i8] c"3\\00"'
+    require(preview.count(constant) == 1, "expected one boxed divisor")
+    altered = constant.replace(b"\\00", b"\\01")
+    reject_obligation("changed-constant-terminator", preview.replace(constant, altered), sources,
+                      "printedChunk", verify.official.lean_string(altered.decode()))
     [(path, offset, source_text)] = sources.files
     reject_obligation("substituted-physical-source", preview,
                       sources._replace(files=[(path, offset, source_text + " ")]), "PhysicalSources.layout", "Authority")

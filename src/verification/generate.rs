@@ -3223,7 +3223,7 @@ pub(crate) fn authority_modules(
             }
             let body = format!(
                 "def llvmFns{c} : List ExactProgram.Function := [{}]\n\
-                 def linesChunk{c} : List String := [{}]\n\
+                 def linesChunk{c} : List String := boxed_lines% [{}]\n\
                  theorem printedChunk{c} : ExactProgram.functionsLines llvmFns{c} {} = \
                  linesChunk{c} := kernel_rfl%",
                 fns.join(", "),

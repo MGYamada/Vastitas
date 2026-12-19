@@ -653,6 +653,15 @@ Lemmas of `VastitasOracle.CertificatePackages` and
 chunks without output statements, the proof checks the absence of observations
 in each chunk. One lemma proves that encoding a list of JSON rows preserves
 every row in order. Replay can then check the module's array directly.
+The JSON decoder walks the keys of each object in order without copying
+them to an array. For the LLVM lines of a group of boxed functions,
+`boxed_lines%` splits a captured line into string literals at the points
+where the printer concatenates its strings. It uses the pieces only if
+they join to the original line. Otherwise it keeps the whole literal.
+The kernel still checks equality with every line of
+`ExactProgram.functionsLines`. The boxed regression changes an operand
+and, separately, one byte in a constant's terminator. Both changes must
+fail that equation.
 The certificate's wire names the package rows of the decoder instead of
 spelling them again. A single function is one piece, so the size of one
 function still has a bound.

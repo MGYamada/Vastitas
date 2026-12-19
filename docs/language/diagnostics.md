@@ -243,6 +243,11 @@ Rules:
 - A command that rejects a program reports at least one diagnostic.
 - Phases 1, 2, 4 and 5 stop at their first error and report one diagnostic.
   The diagnostic of the checker can have notes.
+- Phase 2 reports an unsupported parameter or result type such as
+  `Pair<Int>` in a [function type](../stage1b.md) at the innermost
+  `Fn` that contains it (`E_TYPE`). This precedes name resolution and
+  type checking, even when a duplicate declaration appears earlier in the
+  same file. The checker resolves the names of finite `Hom` types in phase 4.
 - One error of the command line belongs to phase 5: a numerical option of
   `build` for a program that needs none (`E_USAGE`), which
   [Building a numerical program](../linalg/maps-and-gemm.md#building-a-numerical-program)

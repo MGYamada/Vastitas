@@ -195,6 +195,30 @@ fn invalid_callable_types_point_to_the_innermost_fn_in_source() {
 }
 
 #[test]
+fn unsupported_fn_components_precede_namespace_diagnostics() {
+    let duplicate = "fn twin() -> Int { 1 }\nfn twin() -> Int { 2 }\nfn main() -> Int { 0 }";
+    let invalid = format!("{duplicate}\nfn bad(f: Fn<Pair<Int>, Int>) -> Int {{ 0 }}");
+    for manifest in [false, true] {
+        let diagnostic = |source: &str, code: &str| {
+            let s = fixture(source);
+            let result = if manifest {
+                check(&s)
+            } else {
+                s.cli().args(["check", "main.vast"]).output().unwrap()
+            };
+            common::expect_code(&result, code)
+        };
+        assert!(diagnostic(duplicate, "E_DUPLICATE").contains("main.vast:2:"));
+        let error = diagnostic(&invalid, "E_TYPE");
+        assert!(
+            error.contains("main.vast:4:11: E_TYPE: Fn signatures"),
+            "{error}"
+        );
+        assert!(!error.contains("E_DUPLICATE"));
+    }
+}
+
+#[test]
 fn a_forged_indexed_callable_leaf_is_still_a_protocol_error() {
     let mut wire = request(&fixture(
         "mod geo; fn ok(f: Fn<Int, Int>) -> Int { f(0) } fn take_point(p: geo::Point<geo::Base, geo::Base>) -> Int { 0 } fn main() -> Int { 0 }",

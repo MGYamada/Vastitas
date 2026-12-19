@@ -483,8 +483,9 @@ checks. They keep their own time limits and `wait4` measurements.
 `installHandlers` registers handlers for SIGINT, SIGTERM, SIGHUP and SIGQUIT.
 Each handler stores only the signal number. Lean checks it between blocks,
 during lock acquisition and during each turn of the capture loop.
-An interrupted compilation reports `E_INTERRUPTED`. An interrupted audit
-reports `E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
+An interrupted compilation or an interrupted write of the audit configuration
+reports `E_INTERRUPTED`. An interrupt while the audit checker runs reports
+`E_LEAN_AUDIT`. The CLI returns 128 plus the signal number.
 
 - Each child leads a separate process group. The parent uses nonblocking
   pipes. Each turn bounds both reads and writes. When no byte moves,

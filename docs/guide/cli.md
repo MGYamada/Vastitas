@@ -546,6 +546,13 @@ and private inputs. Runtime selection comes from the checked module kind.
 
 ## Temporary files
 
+The compiler creates its private directories under `TMPDIR` when it names
+a nonempty path. With an empty or absent `TMPDIR`, macOS supplies the
+user's temporary directory. If that lookup fails, or on Linux with no
+nonempty `TMPDIR`, the compiler uses `/tmp`. The same rule applies to
+the working directory of `audit-lean`. The command removes that directory
+and its contents when the checker finishes.
+
 The driver creates a private directory for the LLVM file, object, runtime
 inputs and executable. It compares every byte of the LLVM file with the
 checked assembly before generating the object. It removes the directory on

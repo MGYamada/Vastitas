@@ -39,6 +39,22 @@ private def rejects (args : Array String) : Bool :=
 
 open Vastitas.Host
 
+#guard Kernel.subprocessError "lean" false (.limit Process.toolLimit) ==
+  "E_BUILD: lean wrote more than 64 KiB to standard output"
+#guard Kernel.subprocessError "kernel" true (.limit Process.kernelLimit) ==
+  "E_BACKEND: kernel wrote more than 256 MiB to standard output"
+#guard Kernel.subprocessError "tool" false (.limit 1025) ==
+  "E_BUILD: tool wrote more than 1025 bytes to standard output"
+
+#eval show IO Unit from do
+  for label in ["E_BUILD: cannot write LLVM handoff",
+                "E_LEAN_AUDIT: cannot write the nanoda configuration"] do
+    for (cause,expected) in [(interruptMessage, "E_INTERRUPTED: compilation interrupted"),
+                            ("disk full", label ++ ": disk full")] do
+      let result ← (context (fail cause : IO Unit) (fun _ => label)).toBaseIO
+      let .error e := result | throw (IO.userError "lost write error")
+      unless toString e == expected do throw e
+
 -- Audit is conditional on both exact identities, the reviewed policy and
 -- a single complete success line with a representable declaration count.
 private def versionLine := "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit " ++

@@ -66,8 +66,10 @@ def info (device inode size : UInt64) (mode uid : UInt32) (links : UInt64) : Inf
 @[extern "vhost_realpath"] private opaque realpathImpl (p : @& ByteArray) : IO Path
 @[extern "vhost_getenv"] opaque env (name : @& String) : BaseIO (Option Path)
 @[extern "vhost_getcwd"] opaque cwd : IO Path
+@[extern "vhost_user_temp"] private opaque userTemp : BaseIO (Option Path)
 @[extern "vhost_mkdtemp"] private opaque mkdtemp (path : ByteArray) : IO Path
-@[extern "vhost_unlink"] private opaque unlinkImpl (path : @& ByteArray) (dir : Bool) : IO Unit
+@[extern "vhost_unlink"] private opaque unlinkImpl (path : @& ByteArray) : IO Unit
+@[extern "vhost_remove_tree"] private opaque removeTreeImpl (path : @& ByteArray) : IO Unit
 @[extern "vhost_signal"] opaque interrupted : BaseIO UInt32
 @[extern "vhost_install"] opaque installHandlers : IO Unit
 
@@ -79,8 +81,8 @@ def stat (p : Path) (follow := true) : IO Info := do
   return v
 
 def realpath (p : Path) : IO Path := realpathImpl (p.push 0)
-def unlink (p : Path) : IO Unit := unlinkImpl (p.push 0) false
-def rmdir (p : Path) : IO Unit := unlinkImpl (p.push 0) true
+def unlink (p : Path) : IO Unit := unlinkImpl (p.push 0)
+def removeTree (p : Path) : IO Unit := removeTreeImpl (p.push 0)
 
 def absolute (p : Path) : IO Path := do
   if p[0]? == some 47 then return p
@@ -89,16 +91,24 @@ def absolute (p : Path) : IO Path := do
 
 def temporary : IO Path := do
   let tmp := (← env "TMPDIR").filter (fun path => !path.isEmpty)
-  let base ← absolute (tmp.getD "/tmp".toUTF8)
+  let base ← match tmp with
+    | some path => absolute path
+    | none => pure ((← userTemp).getD "/tmp".toUTF8)
   let name := s!"vastitas-{← IO.Process.getPID}-XXXXXX"
   mkdtemp ((join base name).push 0)
 
+def interruptMessage := "E_INTERRUPTED: compilation interrupted"
+
 def checkInterrupt : IO Unit := do
-  if (← interrupted) != 0 then throw (IO.userError "E_INTERRUPTED: compilation interrupted")
+  if (← interrupted) != 0 then throw (IO.userError interruptMessage)
 
 def fail {α : Type} (message : String) : IO α := throw (IO.userError message)
 
 def context {α : Type} (op : IO α) (what : Unit → String) : IO α := do
-  try op catch e => fail s!"{what ()}: {e}"
+  try op catch e =>
+    -- A cancelled write already carries the command's leading diagnostic.
+    if let .userError message := e then
+      if message == interruptMessage then throw e
+    fail s!"{what ()}: {e}"
 
 end Vastitas.Host

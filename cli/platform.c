@@ -1,5 +1,7 @@
 // Primitive Unix operations missing from Init. Lean owns the policy.
 #include "platform.h"
+#include <ftw.h>
+#include <limits.h>
 #include <signal.h>
 #include <sys/stat.h>
 
@@ -47,6 +49,15 @@ lean_obj_res vhost_getenv(b_lean_obj_arg name) {
 
 lean_obj_res vhost_getcwd(void) { return owned_path(getcwd(NULL, 0)); }
 
+lean_obj_res vhost_user_temp(void) {
+#ifdef __APPLE__
+    char path[PATH_MAX];
+    size_t n = confstr(_CS_DARWIN_USER_TEMP_DIR, path, sizeof(path));
+    if (n > 1 && n <= sizeof(path) && path[0] == '/') return v_some(v_path(path));
+#endif
+    return lean_box(0);
+}
+
 lean_obj_res vhost_mkdtemp(lean_obj_arg path) {
     const char *name = v_cstr(path);
     char *buf = name ? strdup(name) : NULL;
@@ -67,9 +78,23 @@ lean_obj_res vhost_mkdtemp(lean_obj_arg path) {
     return owned_path(buf);
 }
 
-lean_obj_res vhost_unlink(b_lean_obj_arg path, uint8_t dir) {
+lean_obj_res vhost_unlink(b_lean_obj_arg path) {
     V_PATH(p, path);
-    if ((dir ? rmdir(p) : unlink(p)) < 0) return v_errno(errno);
+    if (unlink(p) < 0) return v_errno(errno);
+    return v_unit();
+}
+
+static int remove_entry(const char *path, const struct stat *s, int kind, struct FTW *walk) {
+    (void)s;
+    (void)walk;
+    return kind == FTW_DP ? rmdir(path) : unlink(path);
+}
+
+// Visit children before parents. Never follow links left by a checker.
+lean_obj_res vhost_remove_tree(b_lean_obj_arg path) {
+    V_PATH(p, path);
+    if (nftw(p, remove_entry, 16, FTW_DEPTH | FTW_PHYS | FTW_MOUNT) != 0)
+        return v_errno(errno);
     return v_unit();
 }
 

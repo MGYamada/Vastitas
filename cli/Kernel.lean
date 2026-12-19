@@ -21,16 +21,21 @@ def locate (defaultRoot : Path) : IO (Path × Path) := do
       "VASTITAS_KERNEL_ROOT is not set; the default is this compiler's build-time source directory.\nRun lake build at the root of the matching Vastitas sources, or set VASTITAS_KERNEL_ROOT to their absolute lean-kernel path (docs/guide/installation.md)."
   fail s!"E_BACKEND: kernel executable {shown exe} is not built\n{advice}"
 
+private def outputLimit (n : Nat) : String :=
+  if n > 0 && n % (1024 * 1024) == 0 then s!"{n / (1024 * 1024)} MiB"
+  else if n > 0 && n % 1024 == 0 then s!"{n / 1024} KiB"
+  else s!"{n} bytes"
+
 def subprocessError (program : String) (backend : Bool) (e : Process.Failure) : String :=
   let code := if backend then "E_BACKEND" else "E_BUILD"
   match e with
-  | .interrupted => "E_INTERRUPTED: compilation interrupted"
+  | .interrupted => interruptMessage
   | .spawn err =>
     let hint := if backend then "\nBuild it with: lake -d lean-kernel build vastitas-kernel" else ""
     s!"{code}: cannot start {program}: {err}{hint}"
   | .wait err => s!"{code}: waiting for {program} failed: {err}"
   | .io err => s!"{code}: {program} I/O failed: {err}"
-  | .limit n => s!"{code}: {program} wrote more than {n / (1024 * 1024)} MiB to standard output"
+  | .limit n => s!"{code}: {program} wrote more than {outputLimit n} to standard output"
 
 def invoke (exe mode : Path) (target : Array ByteArray) (request : Process.Input) :
     IO Process.Output := do

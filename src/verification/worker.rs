@@ -122,10 +122,10 @@ const POLL: Duration = Duration::from_millis(20);
 /// released only when this handle and every worker holding it have closed it.
 pub(super) struct Slot(File);
 
-/// Lean acquires the shared per-user lock. Tests pass a private path.
+/// Lean acquires the shared per-user lock. Tests pass a private home.
 pub(super) fn proof_slot() -> Result<Slot, Error> {
     #[cfg(test)]
-    let path = testing::SLOT
+    let path = testing::SLOT_HOME
         .with(|slot| slot.borrow().clone())
         .expect("unit tests use a private proof slot");
     #[cfg(test)]
@@ -525,7 +525,7 @@ pub(super) mod testing {
 
     thread_local! {
         /// The proof slot of this test thread.
-        pub(super) static SLOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+        pub(super) static SLOT_HOME: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
         /// When this test thread's simulated signal arrives.
         pub(super) static INTERRUPT_AT: Cell<Option<Instant>> = const { Cell::new(None) };
     }
@@ -534,8 +534,7 @@ pub(super) mod testing {
     /// that unit tests never wait for real proof workers.
     pub(crate) fn workspace() -> PrivateDirectory {
         let directory = PrivateDirectory::create("E_TEST", "test directory").unwrap();
-        let slot = directory.0.join("proof-slot.lock");
-        SLOT.with(|current| *current.borrow_mut() = Some(slot));
+        SLOT_HOME.with(|current| *current.borrow_mut() = Some(directory.0.clone()));
         directory
     }
 
@@ -777,7 +776,7 @@ mod tests {
         let descendant = pid_in(&work.join("descendant"));
         // The compiler closed its descriptor; the worker's descendant still
         // holds the lock through the inherited one.
-        let probe = File::open(work.join("proof-slot.lock")).unwrap();
+        let probe = File::open(work.join(".vastitas/proof-slot.lock")).unwrap();
         #[allow(deprecated)]
         let busy = nix::fcntl::flock(probe.as_raw_fd(), FlockArg::LockExclusiveNonblock);
         let _ = nix::sys::signal::kill(Pid::from_raw(descendant), Signal::SIGKILL);
@@ -791,7 +790,7 @@ mod tests {
     #[test]
     fn proof_slot_requires_a_private_singly_linked_file() {
         let directory = workspace();
-        let lock = directory.0.join("proof-slot.lock");
+        let lock = directory.0.join(".vastitas/proof-slot.lock");
         drop(proof_slot().unwrap());
         assert_eq!(
             fs::metadata(&lock).unwrap().permissions().mode() & 0o777,
@@ -815,6 +814,23 @@ mod tests {
         .unwrap_err();
         assert!(matches!(error, Error::Io(..)));
         assert!(!directory.0.join("unlocked.stdout").exists());
+    }
+
+    #[test]
+    fn proof_slot_rejects_shared_and_redirected_directories() {
+        let directory = workspace();
+        let slot = directory.0.join(".vastitas");
+        let other = directory.0.join("other");
+        fs::create_dir(&other).unwrap();
+        fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).unwrap();
+        std::os::unix::fs::symlink(&other, &slot).unwrap();
+        assert!(proof_slot().is_err());
+        assert!(!other.join("proof-slot.lock").exists());
+        fs::remove_file(&slot).unwrap();
+        fs::create_dir(&slot).unwrap();
+        fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(proof_slot().is_err());
+        assert!(!slot.join("proof-slot.lock").exists());
     }
 
     #[test]

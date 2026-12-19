@@ -13,8 +13,10 @@ structure Staging where
 
 @[extern "vhost_open_read"] private opaque openRead (p : @& Path) : IO UInt32
 @[extern "vhost_create_new"] private opaque createNew (p : @& Path) : IO UInt32
-@[extern "vhost_open_lock"] private opaque openLock (p : @& Path) : IO UInt32
-@[extern "vhost_getuid"] opaque uid : BaseIO UInt32
+@[extern "vhost_account_home"] private opaque accountHome : IO Path
+@[extern "vhost_open_lock_dir"] private opaque openLockDir (p : @& Path) : IO UInt32
+@[extern "vhost_open_lock"] private opaque openLock (dir : UInt32) (p : @& Path) : IO UInt32
+@[extern "vhost_getuid"] private opaque uid : BaseIO UInt32
 @[extern "vhost_try_lock"] private opaque tryLock (fd : UInt32) : IO Bool
 @[extern "vhost_write"] private opaque write (fd : UInt32) (b : @& ByteArray) (i : USize) : IO USize
 @[extern "vhost_stage"] private opaque createStage (p : @& Path) : IO Staging
@@ -194,13 +196,26 @@ def install (binary output : Path) (inputs : Array Protected) : IO Unit := do
     checkInterrupt
     fail s!"E_OUTPUT: cannot install {shown output}: {e}"
 
+-- Keep this location in sync with scripts/proof_worker.py. Open relative
+-- to the checked directory descriptor, even if its name changes.
+private def slotFile (testHome : Path) : IO UInt32 := do
+  let home ← if testHome.isEmpty then accountHome else pure testHome
+  let dir ← openLockDir ((join home ".vastitas").push 0)
+  try
+    let info ← fstat dir
+    unless info.directory && info.uid == (← uid) && info.mode &&& 0o777 == 0o700 do
+      fail "invalid compiler-proof worker directory"
+    openLock dir ("proof-slot.lock".toUTF8.push 0)
+  finally Process.close dir
+
 /-- Hold the descriptor, never issue LOCK_UN. A proof worker inherits a
 duplicate so an interrupted parent cannot release a live worker's slot. -/
-def lock (path : Path) : IO UInt32 := do
-  let fd ← context (openLock (path.push 0)) fun _ => "cannot open the compiler-proof worker lock"
+def lock (testHome : Path) : IO UInt32 := do
+  let fd ← context (slotFile testHome) fun _ => "cannot open the compiler-proof worker lock"
   try
     let itemInfo ← context (fstat fd) fun _ => "cannot inspect the compiler-proof worker lock"
-    unless itemInfo.regular && itemInfo.uid == (← uid) && itemInfo.links == 1 do
+    unless itemInfo.regular && itemInfo.uid == (← uid) && itemInfo.links == 1 &&
+        itemInfo.mode &&& 0o077 == 0 do
       fail "invalid compiler-proof worker lock"
     repeat
       checkInterrupt

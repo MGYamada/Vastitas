@@ -488,8 +488,9 @@ without the compatibility flag `--llvm-preview`. It also tests a missing compone
 earlier executable after a failed build. Successful runs retain the archive
 and its SHA-256 checksum for seven days.
 
-Compiler-proof measurements and LLVM corpus replays share one proof-worker slot per user in the
-system temporary directory. The per-worker deadline begins after the slot becomes available.
+Compiler-proof measurements and LLVM corpus replays share one
+[proof-worker slot](../internals/driver.md#locks) per account.
+The per-worker deadline begins after the slot becomes available.
 The boxed proof regression creates its first certificate once. Each verifier rebuilds its authority
 and checks the entire export. The regression removes intermediate exports after their last consumer.
 

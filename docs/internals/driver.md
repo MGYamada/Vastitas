@@ -517,9 +517,13 @@ Tests:
 
 ## Locks
 
-Native builds use separate private directories. `Files.lock` opens the
-per-user proof slot without following symlinks. It checks the owner,
-file type and link count, then polls an exclusive `flock`. The proof
+Native builds use separate private directories. `Files.lock` and
+`scripts/proof_worker.py` use `.vastitas/proof-slot.lock` in the account
+home directory from the operating system. Changing `HOME` or `TMPDIR`
+keeps the same slot. Both open the file relative to the descriptor of
+the user-owned `.vastitas` directory with mode 0700. Neither open follows
+a symlink. The compiler checks the file owner, permissions, type and
+link count, then polls an exclusive `flock`. The proof
 worker inherits the descriptor. Closing the parent handle leaves the
 slot occupied until all holders close their copies.
 

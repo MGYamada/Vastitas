@@ -6,6 +6,7 @@ whether it may not run as written. `python_shadows` tells whether a directory
 holds a module whose name the standard library uses.
 """
 import ast
+from dataclasses import dataclass
 import importlib.machinery
 from pathlib import Path
 import re
@@ -19,8 +20,8 @@ RUST_NAME = re.compile(r"\s*([A-Za-z_][\w:]*)")
 
 
 def rust_blank(source):
-    """The source without comments, with the contents of string and character
-    literals removed. Newlines stay."""
+    """Remove comments and literal contents except for the exact feature
+    string read by rust_tests. Keep newlines."""
     out, i, n = [], 0, len(source)
 
     def identifier_before(index):
@@ -53,7 +54,8 @@ def rust_blank(source):
             j = i + (2 if source[i] == "b" else 1)
             while j < n and source[j] != '"':
                 j += 2 if source[j] == "\\" else 1
-            out.append('""' + "\n" * source.count("\n", i, j))
+            literal = '"llvm-native"' if source.startswith('"llvm-native"', i) else '""'
+            out.append(literal + "\n" * source.count("\n", i, j))
             i = j + 1
             continue
         if source[i] == "'":
@@ -157,9 +159,30 @@ def rust_effects(attributes, allowed):
     return ignored, conditional, unread
 
 
+LLVM_CFG = 'cfg(feature="llvm-native")'
+
+
+@dataclass
+class RustTest:
+    ignored: bool = False
+    conditional: bool = False
+    unread: bool = False
+    native: bool = False
+    plain: bool = False
+
+    def body_attribute(self, attribute):
+        """A block can disappear even when libtest still collects its test."""
+        cfg = re.sub(r"\s", "", attribute)
+        if cfg == LLVM_CFG:
+            self.native = True
+        elif cfg == 'cfg(not(feature="llvm-native"))':
+            self.plain = True
+        elif rust_attribute(attribute) in ("cfg", "cfg_attr") and cfg != "cfg(test)":
+            self.conditional = True
+
+
 def rust_tests(source):
-    """Map the libtest name of each `#[test]` function, such as `a::b`, to
-    (ignored, conditional, unread), as `rust_effects` reads the attributes of
+    """Map the libtest name of each test to its RustTest. Read attributes of
     the function, its enclosing modules and its file. A function may also
     carry `test` and `should_panic`, and a file `feature`; any attribute
     outside RUST_ATTRIBUTES and those leaves the test unread. A `#[test]`
@@ -168,6 +191,7 @@ def rust_tests(source):
     an expansion would define it."""
     text = rust_without_macros(rust_blank(source))
     found, stack, pending, whole_file, index = {}, [], [], (False, False), 0
+    active = None
     while True:
         match = RUST_TOKEN.search(text, index)
         if not match:
@@ -176,6 +200,9 @@ def rust_tests(source):
         if token.startswith("#"):
             end = rust_closing(text, match.end() - 1)
             body, index = text[match.end():end], end + 1
+            if active is not None:
+                active.body_attribute(body)
+                continue
             if token != "#![":
                 pending.append(body)
             else:
@@ -191,13 +218,19 @@ def rust_tests(source):
         elif match.group(2):
             if all(frame[0] for frame in stack) and any(re.sub(r"\s", "", a) == "test" for a in pending):
                 path = "::".join([frame[1] for frame in stack if frame[0]] + [match.group(2)])
-                ignored, conditional, unread = rust_effects(pending, RUST_ATTRIBUTES | {"test", "should_panic"})
-                found[path] = (ignored, whole_file[0] or any(frame[2] for frame in stack) or conditional,
-                               whole_file[1] or any(frame[3] for frame in stack) or unread)
+                other = [a for a in pending if re.sub(r"\s", "", a) != LLVM_CFG]
+                ignored, conditional, unread = rust_effects(other, RUST_ATTRIBUTES | {"test", "should_panic"})
+                active = RustTest(ignored, whole_file[0] or any(frame[2] for frame in stack) or conditional,
+                                  whole_file[1] or any(frame[3] for frame in stack) or unread,
+                                  native=len(other) != len(pending))
+                found[path] = active
+                outer_depth = len(stack)
         elif token == "{":
             stack.append((False, None, False, False))
         elif token == "}" and stack:
             stack.pop()
+            if active is not None and len(stack) == outer_depth:
+                active = None
         pending = []
 
 

@@ -42,7 +42,9 @@ where
     | c :: rest, acc => go rest (c :: acc)
 
 def fields (j : Json) (allowed : List String) : Except String Unit := do
-  for (key, _) in (← j.getObj?).toArray do
+  -- Visit keys in map order without materializing an array at every node
+  -- when the kernel replays a source decoder (#1069).
+  for (key, _) in (← j.getObj?) do
     if !allowed.contains key then throw s!"unknown protocol field '{key}'"
 
 def decodeSpan (j : Json) : Except String Span := do

@@ -1,5 +1,5 @@
 mod common;
-use common::{Scratch, assert_rejected, success};
+use common::{Scratch, adjoint_only, assert_rejected, success};
 use serde_json::{Value, json};
 use std::process::Command;
 
@@ -33,12 +33,6 @@ fn rejection(source: &str, code: &str) {
         "accepted invalid diagonal operation"
     );
     common::expect_code(&output, code);
-}
-fn adjoint_only(source: &str) -> String {
-    format!(
-        "{}    value {{ () }}\n}}\n",
-        source.split_once("    space vc =").unwrap().0
-    )
 }
 fn branched(source: &str) -> String {
     let body = source

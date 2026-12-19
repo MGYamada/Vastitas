@@ -63,4 +63,41 @@ theorem single {id : Nat} {f : ExactProgram.Function} {p : Piece} {lines : List 
     List.flatMap_nil, List.append_nil]
   rfl
 
+open Lean
+
+-- The printer appends string fragments from the left. Matching that shape
+-- lets both replayers compare the fragments directly, without normalizing
+-- a long chain of UTF-8 array appends for each LLVM line (#1069).
+private def fragments (line : String) : Option (List String) := do
+  if let some rest := line.dropPrefix? "@c" then
+    let [name, rhs] := rest.toString.splitOn " = private constant [" | none
+    let [scope, i] := name.splitOn "_" | none
+    let [size, bytes] := rhs.splitOn " x i8] c\"" | none
+    let value ← bytes.dropSuffix? "\\00\""
+    return ["@c", scope ++ "_", i, " = private constant [", size, " x i8] c\"", value.toString, "\\00\""]
+  if let some rest := line.dropPrefix? "define internal ptr " then
+    let [name, args] := rest.toString.splitOn "(" | none
+    let params ← args.dropSuffix? ") {"
+    return ["define internal ptr ", name, "(", params.toString, ") ", "{"]
+  if let some rest := line.dropPrefix? "  call void " then
+    let [name, args] := rest.toString.splitOn "(" | none
+    return ["  call void ", name, "(", (← args.dropSuffix? ")").toString, ")"]
+  let rest ← line.dropPrefix? "  "
+  let [slot, call] := rest.toString.splitOn " = call " | none
+  let [callee, args] := call.splitOn "(" | none
+  let [abi, name] := callee.splitOn " " | none
+  guard (name.startsWith "@vastitas_")
+  return ["  ", slot, " = call ", abi, " ", name, "(", (← args.dropSuffix? ")").toString, ")"]
+
+private def lineExpr (line : String) : Expr := Id.run do
+  let some (first :: rest) := fragments line | return mkStrLit line
+  unless String.join (first :: rest) == line do return mkStrLit line
+  return rest.foldl (fun e s => mkApp2 (mkConst ``String.append) e (mkStrLit s)) (mkStrLit first)
+
+/-- Spell the captured lines exactly, falling back to a single literal for
+    any other spelling. The kernel still compares every line with the output
+    of `ExactProgram.functionsLines` in the generated `printedChunk` theorem. -/
+elab "boxed_lines% " "[" xs:str,* "]" : term =>
+  Meta.mkListLit (mkConst ``String) (xs.getElems.toList.map fun s => lineExpr s.getString)
+
 end VastitasOracle.BoxedLines

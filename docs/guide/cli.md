@@ -404,6 +404,12 @@ the exit status of its
 The first writes a value to standard output. The second writes the expression
 and its value to standard error. Neither changes the exit status.
 
+If the program needs finite operations such as `finite::lookup`, `check`
+can accept both forms while `build` reports `E_UNSUPPORTED` at the first
+output statement. Remove the output statements to use the finite backend.
+The [output rules](../language/programs.md#showing-values-with-show)
+also cover finite category composition and Kleisli calls.
+
 Each output statement adds one control-flow block. The
 [LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
 4096 blocks per function and 4096 bits per executed integer. A program
@@ -587,16 +593,24 @@ Rules:
 > **Implementation note.** Each program that the compiler starts runs in a
 > process group of its own, and the compiler signals that group. Once the
 > program has ended and its group is empty, the compiler does not signal the
-> number of the group again, because another group can have it by then. A
-> program that ends while a process that it started still runs in its group,
-> with or without the output of the program, is an error of the command: the
-> compiler ends that process after a quarter of a second.
+> number of the group again, because another group can have it by then.
+> If the compiler detects a descendant still running in the group after a
+> quarter of a second, it ends the descendant and reports an error. On Linux
+> without `/proc`, the compiler still signals the group. Once the program
+> exits and all pipes close, the missing listing alone leaves the status
+> and output intact.
 
 ## Concurrent builds
 
 Each invocation stages the inputs it needs in a separate directory. Native
 builds share no generated Lake project. When two successful builds name the
 same output, the last rename determines which complete executable remains.
+
+The [verification modes](#verification-modes) run one proof worker per user
+at a time. They share a [lock](../internals/driver.md#locks) with the proof
+scripts in `.vastitas/proof-slot.lock` under the account home directory.
+The compiler creates `.vastitas` with mode 0700. Changing `HOME` or `TMPDIR`
+does not move the lock.
 
 ## Output of the tools
 

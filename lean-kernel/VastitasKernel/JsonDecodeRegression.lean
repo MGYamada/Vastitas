@@ -8,6 +8,17 @@ digit string of up to four digits and some longer ones. -/
 namespace VastitasKernel.JsonDecodeRegression
 open JsonDecode
 
+-- Both evaluation paths must still reject the first unknown key in map
+-- order, independent of the order in which the object was built (#1069).
+private def keys := Lean.Json.mkObj [("z", .null), ("a", .null), ("m", .null)]
+
+#guard (fields keys ["z", "m", "a"]).isOk
+#guard match fields keys ["a"] with
+  | .error e => e == "unknown protocol field 'm'"
+  | .ok _ => false
+
+theorem fields_kernel : fields keys ["a"] = .error "unknown protocol field 'm'" := by rfl
+
 private def strings : Nat → List String
   | 0 => [""]
   | n + 1 => strings n ++ ((strings n).filter (·.length == n)).flatMap fun s => [':', 'a', 'é'].map (s.push ·)

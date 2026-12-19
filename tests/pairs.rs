@@ -246,13 +246,6 @@ fn main() -> Int {
         let scratch = Scratch::new(&source);
         for package in [false, true] {
             success(&scratch.compiler("check", package).output().unwrap());
-            if !extra.is_empty() {
-                common::unsupported_build(
-                    &mut scratch.compiler("build", package),
-                    &scratch.0.join("program"),
-                );
-                continue;
-            }
             success(
                 &scratch
                     .compiler("build", package)

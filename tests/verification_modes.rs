@@ -261,12 +261,23 @@ fn build_modes_prove_finite_programs_before_installing() {
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn both_modes_replay_the_module_with_output_calls() {
-    let s = Scratch::empty("verification output");
-    s.write(
-        "main.vast",
-        "fn main() -> Int { let x = show!(20 + 22); println!(x); x }",
+    replay_flow("fn main() -> Int { let x = show!(20 + 22); println!(x); x }");
+}
+
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_replay_erased_values_without_output() {
+    replay_flow(
+        "fn inc(x: Int) -> Int { x + 1 }
+fn invoke(f: Fn<Int, Int>, u: Unit) -> Int { f(41) }
+fn main() -> Int { let callback = inc; invoke(callback, ()) }",
     );
-    for mode in ["fast", "official"] {
+}
+
+fn replay_flow(source: &str) {
+    let s = Scratch::empty("verification output");
+    s.write("main.vast", source);
+    let receipt = |mode: &str| {
         let output = s
             .cli()
             .args(["check", "main.vast"])
@@ -279,6 +290,14 @@ fn both_modes_replay_the_module_with_output_calls() {
         assert_eq!(receipt["status"], "passed");
         assert_eq!(receipt["integer_result"], "42");
         assert_eq!(receipt["official_kernel_checked"], mode == "official");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        receipt
+    };
+    let fast = receipt("fast");
+    let official = receipt("official");
+    for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+        assert!(!fast[field].is_null(), "{field}");
+        assert_eq!(fast[field], official[field], "{field}");
     }
 }
 
@@ -753,8 +772,9 @@ fn storage_modules_beyond_the_kernel_bound_fail_before_any_proof() {
 /// resources row, owned F64 and complex payloads and a nested literal branch
 /// with a shared join, and two of the tensor row, the complex binary32
 /// matrix-column contraction and the real rank-three packing and contraction
-/// of the book's example. The kernel checks the step graph and prints every
-/// byte of each storage module.
+/// of the book's example. The numerical example selects the diagonal
+/// adjoint without the pairing. The kernel checks the step graph and prints
+/// every byte of each storage module.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn storage_programs_prove_their_modules_in_both_modes() {
@@ -780,11 +800,35 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     );
     s.copy_sources(&packing.join("profiles"), "packing/profiles", &[]);
     s.copy_sources(&packing.join("real"), "packing/real", &[]);
+    let diagonal = root.join("examples/packages/numerical/diagonal-metrics/src");
+    s.write_package(
+        "adjoint",
+        "mod profiles; mod real;\nresource fn main() -> Int {\n    call real::exercise() -> ();\n    value { 0 }\n}\n",
+        "",
+    );
+    s.copy_sources(&diagonal.join("profiles"), "adjoint/profiles", &[]);
+    s.write(
+        "adjoint/real/mod.vast",
+        &common::adjoint_only(&common::read(&diagonal.join("real/mod.vast"))),
+    );
+    let publication = s
+        .command("check", "adjoint/Vastitas.toml")
+        .arg("--llvm-proof-input")
+        .args(TARGET)
+        .output()
+        .unwrap();
+    common::success(&publication);
+    let proof: serde_json::Value = serde_json::from_slice(&publication.stdout).unwrap();
+    assert_eq!(proof["llvm"]["kind"], "storage-program");
+    let ir = proof["llvm"]["ir"].as_str().unwrap();
+    assert!(ir.contains("call i32 @vq_storage_diagonal_adjoint("));
+    let digest = format!("{:x}", sha2::Sha256::digest(ir));
     for (package, value) in [
         ("payloads", "0"),
         ("branch", "42"),
         ("column", "0"),
         ("packing", "0"),
+        ("adjoint", "0"),
     ] {
         let manifest = format!("{package}/Vastitas.toml");
         let receipt = |mode| {
@@ -809,6 +853,9 @@ fn storage_programs_prove_their_modules_in_both_modes() {
             );
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);
+            if package == "adjoint" {
+                assert_eq!(receipt["llvm_sha256"], digest);
+            }
             print_workers(&format!("{package} {mode}"), seconds, &receipt);
             receipt
         };

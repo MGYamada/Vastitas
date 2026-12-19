@@ -203,6 +203,21 @@ private def unsupported (detail : String) : Diagnostic :=
 private def limit (detail : String) : Diagnostic :=
   {code := "E_LIMIT", message := "LLVM build limit exceeded: " ++ detail}
 
+/-- A retained finite value needs a backend that cannot emit output calls. Locate
+the first checked output statement using the same entry and statement index
+as `ResourceSource.checkObservations`. -/
+private def finiteOutput? {json} (req : Wire.CheckedInput json true) : Option Diagnostic := do
+  let observation ← req.checked.observations.head?
+  let source := req.input.pureProgram.source
+  let i ← Indexed.FunctionSource.Compiler.entryDefinition source
+  let (_, entry) ← source.functions[i]?
+  let .mk statements _ _ := entry.body
+  let .letE _ _ _ span ← statements[observation.statement]? | none
+  let name := if observation.label.isSome then "show!" else "println!"
+  let message := s!"`{name}` cannot be built with finite values. " ++
+    "The finite LLVM backend requires a program without output statements."
+  return { code := "E_UNSUPPORTED", span, message }
+
 /-- Only diagnose after *all* candidate emitters have declined. A failed
 constant fold or finite translation can still have an exact translation.
 This path never publishes an artifact or substitutes for a checked stage. -/
@@ -234,6 +249,10 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
       if (FiniteCost.entry core).isNone then return costLimit
     else if m.functions.any (fun f => f.blocks.any (fun b => b.ops.any (fun op => op.code matches .lookupOrdinal _))) then
       if let some why := FiniteModule.sizeFailure? m then return limit why
+  else if m.functions.any (fun f => f.blocks.any (fun b =>
+      b.params.any (· matches .finite _) || b.ops.any (fun op => op.code.result matches .finite _))) then
+    -- A function parameter or comparison can precede the first table lookup.
+    if let some diagnostic := finiteOutput? req then return diagnostic
   for f in m.functions do
     for b in f.blocks do
       for op in b.ops do

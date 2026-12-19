@@ -97,6 +97,34 @@ mod tests {
     }
 
     #[test]
+    #[cfg(vastitas_test_probes)]
+    fn capture_when_group_listing_fails() {
+        unsafe extern "C" {
+            fn vhost_deny_group_listing(deny: i32);
+        }
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf answer; printf diagnostic >&2; exit 17"]);
+        let before = observations();
+        // SAFETY: the probe override is local to this test thread.
+        unsafe { vhost_deny_group_listing(1) };
+        let result = capture(command, "test", None, Retention::Complete(64));
+        unsafe { vhost_deny_group_listing(0) };
+        let after = observations();
+        assert!(after.0 > before.0);
+        if cfg!(target_os = "linux") {
+            let output = result.unwrap();
+            assert_eq!(output.status.code(), Some(17));
+            assert_eq!(output.stdout, b"answer");
+            assert_eq!(output.stderr, b"diagnostic");
+            assert_eq!(after.1 - before.1, 2, "expected TERM and KILL");
+        } else {
+            let error = result.unwrap_err();
+            assert!(error.contains("I/O failed"), "{error}");
+            assert!(after.1 > before.1, "a failed probe must not skip cleanup");
+        }
+    }
+
+    #[test]
     fn capture_preserves_multimegabyte_input_and_output() {
         // Distinct, unaligned bands expose dropped or duplicated bytes at
         // both capacity changes and at the partial final read.

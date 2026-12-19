@@ -504,6 +504,11 @@ reports `E_INTERRUPTED`. An interrupt while the audit checker runs reports
 - `waitid` with `WNOWAIT` keeps the leader's number reserved. The
   driver signals only a group it still owns and skips an exited leader
   with no group members. It sends no signal after the terminal wait.
+- A failed macOS group listing reports an I/O error and triggers cleanup.
+  Linux may lack a mounted `/proc`. If the leader has exited and all pipes
+  have closed, an unavailable listing alone leaves the status and output
+  intact. The driver keeps the group number reserved and applies the same
+  grace periods and signals in case a silent descendant remains.
 
 A live compiler has no time limit. Only the steps after a signal and after
 the exit of the child have one.

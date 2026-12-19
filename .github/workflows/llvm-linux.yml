@@ -76,7 +76,7 @@ jobs:
             artifact: linux-x64
             timeout: 45
           - platform: macOS arm64
-            runner: macos-latest
+            runner: ${{ inputs.distribution && 'macos-15' || 'macos-latest' }}
             artifact: macos-arm64
             timeout: 75
     runs-on: ${{ matrix.runner }}
@@ -206,7 +206,7 @@ jobs:
       - name: Run the installed compiler without network access
         if: inputs.distribution
         run: |
-          args=(scripts/check_native_distribution.py --installation "$RUNNER_TEMP/relocated installation/vastitas")
+          args=(scripts/check_native_distribution.py --require-baseline --installation "$RUNNER_TEMP/relocated installation/vastitas")
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo unshare --net -- sudo -u "$(id -un)" "$(command -v python3)" "${args[@]}"
           else

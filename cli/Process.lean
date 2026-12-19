@@ -150,6 +150,7 @@ private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref U
   let mut done := none
   let mut term := none
   let mut kill := none
+  let mut forcedCleanup := false
   repeat
     let progress := (pos,out.sink.received,err.sink.received)
     let now ← IO.monoMsNow
@@ -167,9 +168,20 @@ private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref U
       if pos == input.size then
         close fd
         stdin.set 0
+    let mut unknown := false
     if done.isSome && !out.open_ && !err.open_ && (← stdin.get) == 0 then
-      if kill.isSome || !(← op (others c.pid)) then break
+      if kill.isSome then break
+      match ← (others c.pid).toBaseIO with
+      | .ok false => break
+      | .ok true => if term.isSome then forcedCleanup := true
+      | .error e =>
+        -- Linux can lack procfs. Keep the leader reserved through the
+        -- usual TERM/KILL sequence. Missing evidence alone cannot turn
+        -- a completed capture into an I/O failure.
+        unless System.Platform.isLinux do throw (.io (toString e))
+        unknown := true
     if term.isNone && expired done now 250 then
+      forcedCleanup := !unknown
       signal c.pid 15
       term := some now
     if kill.isNone && expired term now 1000 then
@@ -182,7 +194,7 @@ private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref U
       let inputFd ← stdin.get
       op (ready inputFd output errors (idleTimeoutMs wasReading done.isSome inputFd output errors))
   if (← interrupted) != 0 then throw .interrupted
-  if term.isSome then throw forced
+  if forcedCleanup then throw forced
   return (out.sink.finish how,err.sink.finish (.tail tailLimit))
 
 private def reap (pid : UInt32) : BaseIO Unit := do

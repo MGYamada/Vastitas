@@ -6,6 +6,33 @@ use std::{env, fs, path::Path, path::PathBuf};
 mod runtime_inputs;
 use runtime_inputs::{executable_digest, executable_inputs};
 
+// cc otherwise defaults to the installed SDK version. In particular this
+// selects the macOS 26 spelling of addchdir even for an 11.0 executable.
+fn native_build() -> cc::Build {
+    let mut cc = cc::Build::new();
+    cc.cargo_metadata(false).opt_level(2);
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+        let output = std::process::Command::new(env::var_os("RUSTC").unwrap())
+            .arg("--target")
+            .arg(env::var_os("TARGET").unwrap())
+            .args(["--print", "deployment-target"])
+            .output()
+            .expect("query the Rust deployment target");
+        assert!(
+            output.status.success(),
+            "cannot determine the macOS deployment target"
+        );
+        let setting = String::from_utf8(output.stdout).unwrap();
+        let version = setting
+            .trim()
+            .strip_prefix("MACOSX_DEPLOYMENT_TARGET=")
+            .unwrap();
+        cc.env("MACOSX_DEPLOYMENT_TARGET", version);
+    }
+    cc
+}
+
 fn main() {
     #[cfg(feature = "llvm-native")]
     {
@@ -23,10 +50,8 @@ fn main() {
         ] {
             println!("cargo:rerun-if-changed={file}");
         }
-        cc::Build::new()
-            .cargo_metadata(false)
+        native_build()
             .std("c11")
-            .opt_level(2)
             .include("lean-kernel/native")
             .include("lean-kernel/numerical")
             .files([
@@ -204,20 +229,21 @@ fn build_cli(out: &Path) {
     fs::create_dir_all(out.join("cli")).expect("create CLI module directory");
     // Compile each POSIX shim in the same translation unit as the Lean
     // declaration. The system compiler can also see the platform SDK.
-    let native = || {
-        let mut cc = cc::Build::new();
-        cc.cargo_metadata(false)
-            .warnings(false)
-            .opt_level(2)
-            .include(&include)
-            .include("cli")
-            .include(out)
-            .define("_GNU_SOURCE", None)
-            .define("_DARWIN_C_SOURCE", None);
-        cc
-    };
-    let mut host = native();
-    let mut cli = native();
+    let mut native = native_build();
+    native
+        .warnings(false)
+        .include(&include)
+        .include("cli")
+        .include(out)
+        .define("_GNU_SOURCE", None)
+        .define("_DARWIN_C_SOURCE", None);
+    let mut host = native.clone();
+    let mut cli = native.clone();
+    println!("cargo:rustc-check-cfg=cfg(vastitas_test_probes)");
+    if env::var("PROFILE").as_deref() == Ok("debug") {
+        println!("cargo:rustc-cfg=vastitas_test_probes");
+        host.define("VASTITAS_TEST_PROBES", None);
+    }
     for (module, shim) in [
         ("Platform", "platform.c"),
         ("Process", "process_io.c"),
@@ -257,7 +283,7 @@ fn build_cli(out: &Path) {
     host.compile("vastitas_host");
     cli.define("main", "vastitas_lean_main");
     cli.compile("vastitas_cli");
-    native()
+    native
         .define(
             "VASTITAS_VERSION",
             format!("\"{}\"", env!("CARGO_PKG_VERSION")).as_str(),

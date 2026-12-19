@@ -184,19 +184,36 @@ lean_obj_res vhost_poll(uint32_t pid) {
 static _Thread_local uint32_t probes, signals;
 uint64_t vhost_process_observations(void) { return ((uint64_t)probes << 32) | signals; }
 
+#ifdef VASTITAS_TEST_PROBES
+static _Thread_local int deny_listing;
+void vhost_deny_group_listing(int deny) { deny_listing = deny; }
+#endif
+
 // A signal-0 probe would also see the unreaped group leader.
 lean_obj_res vhost_others(uint32_t group) {
     probes++;
     int found = 0;
 #ifdef __APPLE__
     pid_t members[2] = {0};
-    if (proc_listpgrppids(group, members, sizeof(members)) < 0) return v_errno(errno);
+    errno = 0;
+    int count;
+#ifdef VASTITAS_TEST_PROBES
+    if (deny_listing) { count = 0; errno = EACCES; }
+    else
+#endif
+    count = proc_listpgrppids(group, members, sizeof(members));
+    // libproc returns zero on failure as well as for an empty listing.
+    if (count < 0 || (!count && errno)) return v_errno(errno ? errno : EIO);
     for (int i = 0; i < 2; i++) {
         if (members[i] > 0 && members[i] != (pid_t)group) found = 1;
     }
 #else
+#ifdef VASTITAS_TEST_PROBES
+    if (deny_listing) return v_errno(EACCES);
+#endif
     DIR *dir = opendir("/proc");
     if (!dir) return v_errno(errno);
+    int saw_leader = 0;
     for (;;) {
         errno = 0;
         struct dirent *e = readdir(dir);
@@ -204,11 +221,20 @@ lean_obj_res vhost_others(uint32_t group) {
             int error = errno;
             closedir(dir);
             if (error) return v_errno(error);
+            // An empty mount point is not evidence of an empty group.
+            if (!saw_leader) return v_errno(ENOENT);
             break;
         }
-        char *end;
-        long pid = strtol(e->d_name, &end, 10);
-        if (!*end && pid > 0 && pid <= INT_MAX && pid != group && getpgid(pid) == (pid_t)group) {
+        const char *s = e->d_name;
+        int pid = 0;
+        while (*s >= '0' && *s <= '9' && pid <= (INT_MAX - (*s - '0')) / 10)
+            pid = pid * 10 + (*s++ - '0');
+        if (*s || !pid) continue;
+        if (pid == (pid_t)group) {
+            saw_leader = 1;
+            continue;
+        }
+        if (getpgid(pid) == (pid_t)group) {
             found = 1;
             closedir(dir);
             break;

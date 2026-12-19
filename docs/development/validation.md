@@ -480,10 +480,13 @@ The scale harness passes the frontend's wire file directly to the kernel.
 
 Select the `distribution` input on the manual LLVM native qualification
 workflow to build native installation archives. It uses the pinned LLVM
-SDK and the same host kernel and OpenBLAS setup. Each runner extracts its
+SDK and the same host kernel and OpenBLAS setup. The distribution check
+requires [Ubuntu 24.04 x86-64 with glibc 2.39 or macOS 15 arm64](../guide/installation.md#use-a-native-qualification-archive).
+It checks the Mach-O deployment target against the spawn imports on macOS.
+Each runner extracts its
 archive at a different path and disables network access for the installed
 compiler. It checks a source file, runs nanoda on a supplied export, and
-builds and runs pure and numerical programs through LLVM, with and
+builds and runs a boxed integer program. It runs pure and numerical programs through LLVM, with and
 without the compatibility flag `--llvm-preview`. It also tests a missing component and preservation of an
 earlier executable after a failed build. Successful runs retain the archive
 and its SHA-256 checksum for seven days.

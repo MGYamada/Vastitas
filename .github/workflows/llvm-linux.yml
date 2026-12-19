@@ -2,50 +2,8 @@ name: LLVM native qualification
 
 on:
   pull_request:
-    paths:
-      - '.github/workflows/llvm-linux.yml'
-      - '.github/actions/setup-*/**'
-      - 'experiments/compiler_validation/llvm/**'
-      - 'experiments/compiler_validation/performance/**'
-      - 'experiments/contraction_trees/cases.py'
-      - 'config/performance-budgets.toml'
-      - 'src/driver/llvm*.rs'
-      - 'src/verification/**'
-      - 'lean-kernel/VastitasKernel/LLVM/**'
-      - 'lean-kernel/VastitasKernel/MidIR/**'
-      - 'lean-kernel/native/storage.*'
-      - 'llvm/**'
-      - 'tests/llvm_*.rs'
-      - 'tests/verification_modes.rs'
-      - 'tests/qualification/llvm_host.rs'
-      - 'tests/finite_binders.rs'
-      - 'tests/finite_iso.rs'
-      - 'tests/finite_monads.rs'
-      - 'tests/finite_opposite.rs'
-      - 'tests/numerical_realization.rs'
-      - 'tests/numerical_source.rs'
-      - 'tests/indexed_definition_source.rs'
-      - 'tests/tree_source.rs'
-      - 'lean-kernel/numerical/**'
-      - 'examples/packages/numerical/**'
-      - 'examples/packages/float-identity/**'
-      - 'examples/packages/float-complex-identity/**'
-      - 'monad/Vastitas.toml'
-      - 'monad/src/**'
-      - 'stdlib/Vastitas.toml'
-      - 'stdlib/src/category/**'
-      - 'tests/fixtures/FamilyComparison.vast'
-      - 'scripts/build_openblas.py'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - 'build.rs'
-      - 'cli/**'
-      - 'src/host.rs'
-      - 'src/driver.rs'
-      - 'lakefile.lean'
-      - 'lake-manifest.json'
-      - 'lean-toolchain'
-      - 'rust-toolchain.toml'
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       distribution:
@@ -57,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -65,6 +23,50 @@ defaults:
     shell: bash
 
 jobs:
+  # Each command cited by the specifications runs without a matrix or
+  # a conditional step. Keep the per-host ABI and archive checks separate.
+  native-tests:
+    name: Public LLVM compiler tests (Linux x86-64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/experiments/source_workspace/results/*/evidence.zip
+      - uses: ./.github/actions/setup-python
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-elan
+      - uses: ./.github/actions/setup-openblas
+      - uses: ./.github/actions/setup-llvm
+      - name: Build the public kernel
+        run: lake -d lean-kernel build vastitas-kernel VastitasKernel.ResourceCodegen
+      - name: Exercise all public native compiler suites
+        env:
+          VASTITAS_TEST_OPENBLAS_PREFIX: ${{ runner.temp }}/vastitas-openblas
+          VASTITAS_TEST_NATIVE_CC: cc
+        run: |
+          cargo test --locked --features llvm-native --test llvm_preview --test llvm_package_roots --test finite_binders --test finite_iso --test finite_opposite --test numerical_realization
+          cargo test --locked --features llvm-native --test finite_monads -- --test-threads=1
+          cargo test --locked --features llvm-native --test numerical_source four_representations_execute_through_forwarded_public_maps -- --ignored --exact
+          cargo test --locked --features llvm-native --test numerical_source -- --include-ignored --exact \
+            physical_gemm_alpha_changes_the_computed_cells mismatched_openblas_header_preserves_the_installed_executable \
+            bundled_openblas_archive_mismatch_preserves_the_installed_executable
+          cargo test --locked --features llvm-native --test tree_source tensor_column_contraction_executes_without_implicit_conjugation -- --ignored --exact
+          cargo test --locked --features llvm-native --test diagonal_metrics diagonal_llvm_schedules_cover_both_precisions_and_empty_weights -- --ignored --exact
+          cargo test --locked --features llvm-native --test tree_source packed_tree_preserves_axis_order_through_llvm -- --ignored --exact
+          cargo test --locked --features llvm-native --test indexed_definition_source native_cells_follow_the_written_linear_implementation -- --ignored --exact
+          # build --mode proves the linked LLVM bytes in both modes before installing them.
+          cargo test --locked --features llvm-native --test verification_modes
+          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
+            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          cargo test --locked --features llvm-native --test verification_modes build_modes_prove_the_linked_llvm_bytes_before_installing -- --ignored --exact
+          cargo test --locked --features llvm-native --test verification_modes build_modes_prove_finite_programs_before_installing -- --ignored --exact
+          cargo test --locked --features llvm-native --test verification_modes both_modes_replay_the_module_with_output_calls -- --ignored --exact
+
   qualify:
     name: LLVM 23.1.4 static ABI and public integer programs (${{ matrix.platform }})
     strategy:
@@ -116,28 +118,12 @@ jobs:
         if: ${{ !inputs.distribution }}
         run: |
           CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target" cargo test --locked --manifest-path experiments/compiler_validation/llvm/Cargo.toml --test handoff
-      - name: Exercise all public native compiler suites
+      - name: Retain the Linux Kleisli execution log with the ABI records
         if: runner.os == 'Linux' && !inputs.distribution
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
-          cargo test --locked --features llvm-native --test llvm_preview --test llvm_package_roots --test finite_binders --test finite_iso --test finite_opposite --test numerical_realization
           cargo test --locked --features llvm-native --test finite_monads -- --test-threads=1 \
             | tee "$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
-          export VASTITAS_TEST_OPENBLAS_PREFIX="$RUNNER_TEMP/vastitas-openblas" VASTITAS_TEST_NATIVE_CC=cc
-          cargo test --locked --features llvm-native --test numerical_source four_representations_execute_through_forwarded_public_maps -- --ignored --exact
-          cargo test --locked --features llvm-native --test numerical_source -- --include-ignored --exact \
-            physical_gemm_alpha_changes_the_computed_cells mismatched_openblas_header_preserves_the_installed_executable \
-            bundled_openblas_archive_mismatch_preserves_the_installed_executable
-          cargo test --locked --features llvm-native --test tree_source tensor_column_contraction_executes_without_implicit_conjugation -- --ignored --exact
-          cargo test --locked --features llvm-native --test diagonal_metrics diagonal_llvm_schedules_cover_both_precisions_and_empty_weights -- --ignored --exact
-          cargo test --locked --features llvm-native --test tree_source packed_tree_preserves_axis_order_through_llvm -- --ignored --exact
-          cargo test --locked --features llvm-native --test indexed_definition_source native_cells_follow_the_written_linear_implementation -- --ignored --exact
-          # build --mode proves the linked LLVM bytes in both modes before installing them.
-          cargo test --locked --features llvm-native --test verification_modes
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
-            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
-          cargo test --locked --features llvm-native --test verification_modes build_modes_prove_the_linked_llvm_bytes_before_installing -- --ignored --exact
-          cargo test --locked --features llvm-native --test verification_modes build_modes_prove_finite_programs_before_installing -- --ignored --exact
       - name: Check the Apple linker, integer runtime, Kleisli calls and four GEMM representations
         if: runner.os == 'macOS' && !inputs.distribution
         run: |

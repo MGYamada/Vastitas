@@ -19,6 +19,15 @@ pub const STDLIB_PACKAGES: [&str; 5] = [
     "src/linalg",
 ];
 
+/// Retain the diagonal adjoint and its cell checks, omitting the later
+/// pairing that would select the GEMM runtime.
+pub fn adjoint_only(source: &str) -> String {
+    format!(
+        "{}    value {{ () }}\n}}\n",
+        source.split_once("    space vc =").unwrap().0
+    )
+}
+
 impl Scratch {
     /// Copies every `.vast` and `.toml` file under `from` to the same relative
     /// path under `to` in this directory (`""` for the directory itself). The

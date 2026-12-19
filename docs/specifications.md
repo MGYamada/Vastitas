@@ -64,9 +64,15 @@ The rules for claims:
   for a rule about source declarations only through the Rust frontend.
 - A Tested claim's tests must exist, and a CI step must run each of them. An
   ignored Rust test must be selected by a step that passes `--ignored` or
-  `--include-ignored`. These Rust tests do not count as run:
-  - a test under a `cfg` condition other than `cfg(test)`, on the function, an
-    enclosing module or the file, including a `cfg` that `cfg_attr` adds;
+  `--include-ignored`. If the function or a block in its body carries
+  `#[cfg(feature = "llvm-native")]`, one command must select that test and
+  enable the feature. A block under `#[cfg(not(feature = "llvm-native"))]`
+  needs a run without features. If both blocks occur, the claim requires
+  both runs. The check reads the test itself, leaving called helpers
+  and macro expansions to review. These Rust tests do not count as run:
+  - a test with another condition besides `cfg(test)` on the function or in
+    its body, or a condition besides `cfg(test)` on an enclosing module or
+    file. This includes a condition that `cfg_attr` adds;
   - a test with another attribute that the check does not read, on the
     function, an enclosing module or the file, such as an attribute macro.
     The check reads `test`, `ignore`, `should_panic`, `cfg`, `cfg_attr`, lint
@@ -298,7 +304,11 @@ the options that it lists:
   and `--all-targets`, filters, `-p`, `--manifest-path`, options of the build
   that run every selected test, such as `--locked` and `--features`, and
   after `--` the harness options `--ignored`, `--include-ignored`, `--exact`,
-  `--skip` and those of output;
+  `--skip` and those of output. For the root package's `llvm-native`
+  feature, the check accepts an explicit
+  name in `--features` or `-F`, or `--all-features`. A run without features
+  passes none of these options and either has no default features or
+  passes `--no-default-features`;
 - `python3 -m unittest discover` or `python -m unittest discover`, without
   interpreter options, with `-s`, `-p`, `-k`, their long forms, and options of
   output and failure handling. Neither the step's working directory nor the

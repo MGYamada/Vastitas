@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 import check_spec
+from spec_tests import RustTest
 from check_spec import cargo_run, discover_run, every_pull_request, plain_commands, plain_set, python_tests, \
     run_steps, rust_tests
 
@@ -753,6 +754,57 @@ class FixtureTests(unittest.TestCase):
                   "#[test]\n#[cfg(feature = \"none\")]\nfn identity_runs() {}")
         self.assertRejected("`tests/demo.rs::identity_runs` is compiled only under a #[cfg(...)] condition")
 
+    def test_llvm_block_needs_a_matching_feature_run(self):
+        self.put("Cargo.toml", FILES["Cargo.toml"] + '[features]\nllvm-native = []\n')
+        self.edit("tests/demo.rs", "identity_runs() {}",
+                  'identity_runs() { for _ in 0..1 { #[cfg(feature = "llvm-native")] { native(); } } }')
+        missing = "identity_runs` with the llvm-native feature"
+        self.assertRejected(missing)
+        for arguments in ("--features other", "--features other/llvm-native", "-F llvm-native-test",
+                          "--features llvm-native --test other", "--features llvm-native -- --ignored",
+                          "--features llvm-native -- --skip identity_runs", "--features llvm-native --no-run"):
+            with self.subTest(arguments=arguments):
+                self.put(".github/workflows/ci.yml", WORKFLOW + f"      - run: cargo test {arguments}\n")
+                self.assertRejected(missing)
+        for option in ("--features llvm-native", "-F llvm-native", "--features=llvm-native", "--all-features"):
+            with self.subTest(option=option):
+                self.put(".github/workflows/ci.yml", WORKFLOW +
+                         f"      - run: cargo test --test demo {option} identity_runs -- --exact\n")
+                self.assertEqual(self.errors(), [])
+        self.put("Cargo.toml", FILES["Cargo.toml"])
+        self.assertRejected(missing)
+
+    def test_llvm_test_must_satisfy_ignore_and_feature_in_one_run(self):
+        self.put("Cargo.toml", FILES["Cargo.toml"] + '[features]\nllvm-native = []\n')
+        self.edit("tests/demo.rs", "#[ignore = ", '#[cfg(feature = "llvm-native")]\n#[ignore = ')
+        self.edit(".github/workflows/ci.yml", "--all-targets", "--all-targets -F llvm-native")
+        self.assertRejected("ignored_but_run` with the llvm-native feature")
+        self.edit(".github/workflows/ci.yml", "--test demo", "--test demo --features llvm-native")
+        self.assertEqual(self.errors(), [])
+
+    def test_llvm_and_fallback_blocks_need_both_configurations(self):
+        manifest = FILES["Cargo.toml"] + '[features]\nllvm-native = []\n'
+        self.put("Cargo.toml", manifest)
+        self.edit("tests/demo.rs", "identity_runs() {}",
+                  'identity_runs() { #[cfg(feature="llvm-native")] native(); '
+                  '#[cfg(not(feature = "llvm-native"))] fallback(); }')
+        workflow = WORKFLOW.replace("--all-targets", "--all-targets -F llvm-native")
+        self.put(".github/workflows/ci.yml", workflow)
+        self.assertRejected("identity_runs` without features")
+        self.put(".github/workflows/ci.yml", workflow + "      - run: cargo test --test demo\n")
+        self.assertEqual(self.errors(), [])
+        self.put("Cargo.toml", manifest + 'default = ["llvm-native"]\n')
+        self.assertRejected("identity_runs` without features")
+        self.edit(".github/workflows/ci.yml", "cargo test --test demo\n", "cargo test --no-default-features --test demo\n")
+        self.assertEqual(self.errors(), [])
+
+    def test_unread_conditions_in_test_bodies_do_not_count(self):
+        for condition in ('cfg(feature="other")', 'cfg(unix)', 'cfg_attr(all(), cfg(any()))'):
+            with self.subTest(condition=condition):
+                self.put("tests/demo.rs", RUST.replace("identity_runs() {}",
+                         "identity_runs() { #[" + condition + "] { verify(); } }"))
+                self.assertRejected("under a #[cfg(...)] condition")
+
     def test_rust_tests_that_libtest_may_not_build_or_collect(self):
         # The review of #655 found a cfg that cfg_attr adds; a test inside a
         # function is no test, and Cargo.toml may build the file differently.
@@ -1226,14 +1278,27 @@ class ParserTests(unittest.TestCase):
             "#[test]", "#[cfg_attr(miri, my_crate::attr)]", "fn l() {}",
             "#[test]", "#[allow(dead_code)]", "#[cfg_attr(unix, allow(unused))]", "fn m() {}",
             "#[my_crate::wrap]", "mod wrapped {", "    #[test]", "    fn n() {}", "}", ""])
-        self.assertEqual(rust_tests(source), {
+        expected = {
             "a": (False, True, False), "b": (True, False, False), "d": (False, False, False),
             "e": (True, False, False), "f": (False, False, False), "tests::g": (False, False, False),
             "j": (False, False, False), "k": (False, False, True), "l": (False, False, True),
-            "m": (False, False, False), "wrapped::n": (False, False, True)})
-        self.assertEqual(rust_tests("#![my_attr]\n#[test]\nfn o() {}\n"), {"o": (False, False, True)})
+            "m": (False, False, False), "wrapped::n": (False, False, True)}
+        self.assertEqual(rust_tests(source), {name: RustTest(*flags) for name, flags in expected.items()})
+        self.assertEqual(rust_tests("#![my_attr]\n#[test]\nfn o() {}\n"), {"o": RustTest(unread=True)})
         self.assertEqual(rust_tests("#![allow(unused)]\n#![feature(x)]\n#[test]\nfn p() {}\n"),
-                         {"p": (False, False, False)})
+                         {"p": RustTest()})
+
+    def test_llvm_gate_belongs_to_its_test(self):
+        source = '''mod m {
+            #[test] fn a() { { #[cfg(feature = "llvm-native")] { native(); } } }
+            #[test] fn b() {
+                // #[cfg(feature = "llvm-native")]
+                let _ = r#"#[cfg(feature = "llvm-native")]"#;
+                #[cfg(test)] plain();
+            }
+        }
+        #[test] fn c() {}'''
+        self.assertEqual(rust_tests(source), {"m::a": RustTest(native=True), "m::b": RustTest(), "c": RustTest()})
 
     def test_python_skips(self):
         source = "\n".join([
@@ -1266,10 +1331,19 @@ class ParserTests(unittest.TestCase):
                     self.assertIsInstance(step, dict, path.name)
                     self.assertTrue("run" in step or "uses" in step, (path.name, step))
 
+    def test_native_workflow_runs_on_every_pull_request_and_main(self):
+        workflow = check_spec.ROOT / ".github/workflows/llvm-linux.yml"
+        triggers = check_spec.yaml_load(workflow.read_text(encoding="utf-8"))["on"]
+        self.assertTrue(every_pull_request(triggers))
+        self.assertEqual(triggers["push"], {"branches": ["main"]})
+
     def test_repository_workflows(self):
         repository = check_spec.Repository(check_spec.ROOT)
         errors = []
         repository.check_test("tests/promotion.rs::stdlib_ir_matches_proof_fixture", "here", errors)
+        repository.check_test("tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges",
+                              "here", errors)
+        repository.check_test("tests/tree_source.rs::packed_tree_preserves_axis_order_through_llvm", "here", errors)
         repository.check_test("VastitasKernel.MetricFormRegression", "here", errors)
         repository.check_test("scripts/test_check_spec.py::ParserTests::test_repository_workflows", "here", errors)
         self.assertEqual(errors, [])

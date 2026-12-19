@@ -469,6 +469,9 @@ class CargoRun:
     skips: list
     exact: bool
     runs_nothing: bool
+    llvm_native: bool = False
+    no_explicit_features: bool = True
+    no_default_features: bool = False
 
     def runs(self, stem, name, ignored):
         if self.runs_nothing or not (self.every_test or stem in self.targets):
@@ -515,6 +518,15 @@ def cargo_run(arguments, package=None):
             run.runs_nothing = True
         elif name == "--manifest-path" and os.path.normpath(value) != "Cargo.toml":
             run.runs_nothing = True
+        elif name in ("-F", "--features"):
+            run.no_explicit_features = False
+            if "llvm-native" in re.split(r"[,\s]+", value):
+                run.llvm_native = True
+        elif name == "--all-features":
+            run.no_explicit_features = False
+            run.llvm_native = True
+        elif name == "--no-default-features":
+            run.no_default_features = True
         elif name in ("--all-targets", "--tests"):
             run.every_test = selected = True
         elif name == "--test":

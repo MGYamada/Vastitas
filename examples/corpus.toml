@@ -1487,7 +1487,6 @@ id = "package.safediv"
 kind = "package"
 path = "packages/safediv/Vastitas.toml"
 expect = "accept"
-build_diagnostic = "E_UNSUPPORTED"
 exit_code = 0
 stdout = ""
 stderr = ""

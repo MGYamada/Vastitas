@@ -527,6 +527,10 @@ jobs:
       - name: Replay the selected and default Boolean methods in both modes
         if: github.event_name == 'pull_request'
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
+      - name: Replay control flow with output and with erased values in both modes
+        run: |
+          cargo test --locked --test verification_modes both_modes_replay_ \
+            -- --ignored --nocapture --test-threads=1
       - name: Verify the assembled method and its operator in the published revision
         if: ${{ github.event_name != 'pull_request' && !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite assembly --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"

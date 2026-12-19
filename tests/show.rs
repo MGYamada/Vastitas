@@ -74,6 +74,41 @@ fn a_resource_entry_returns_its_exit_status() {
 }
 
 #[test]
+fn unit_and_static_function_slots_build_with_or_without_unrelated_output() {
+    for template in [
+        "fn inc(x: Int) -> Int { x + 1 }
+fn main() -> Int { let f = inc; @ let x = f(1); if x == 2 { 42 } else { 1 } }",
+        "fn invoke(f: Fn<Int, Int>, x: Int) -> Int { f(x) }
+fn keep(f: Fn<Int, Int>) -> Fn<Int, Int> { f }
+fn main() -> Int {
+    let increment: Fn<Int, Int> = fn(x: Int) -> Int { x + 1 };
+    let result = invoke(keep(increment), 41);
+    @
+    result
+}",
+        "fn pick(x: Unit) -> Int { 42 }
+fn main() -> Int { let u: Unit = (); @ pick(u) }",
+    ] {
+        for (statement, stdout, stderr) in [
+            ("", "", ""),
+            ("println!(7);", "7\n", ""),
+            ("let seven = show!(7);", "", "7 = 7\n"),
+        ] {
+            let source = template.replace('@', statement);
+            let expected = || Run {
+                status: 42,
+                stdout: stdout.into(),
+                stderr: stderr.into(),
+            };
+            run(&source, expected());
+            let scratch = Scratch::empty("output and erased values");
+            scratch.write_package("app", &source, "");
+            assert_eq!(scratch.check_build_and_run("app/Vastitas.toml"), expected());
+        }
+    }
+}
+
+#[test]
 fn shown_values_print_once_in_order_and_are_used_later() {
     run(
         "fn twice(x: Int) -> Int { x + x }

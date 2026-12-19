@@ -261,12 +261,23 @@ fn build_modes_prove_finite_programs_before_installing() {
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn both_modes_replay_the_module_with_output_calls() {
-    let s = Scratch::empty("verification output");
-    s.write(
-        "main.vast",
-        "fn main() -> Int { let x = show!(20 + 22); println!(x); x }",
+    replay_flow("fn main() -> Int { let x = show!(20 + 22); println!(x); x }");
+}
+
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_replay_erased_values_without_output() {
+    replay_flow(
+        "fn inc(x: Int) -> Int { x + 1 }
+fn invoke(f: Fn<Int, Int>, u: Unit) -> Int { f(41) }
+fn main() -> Int { let callback = inc; invoke(callback, ()) }",
     );
-    for mode in ["fast", "official"] {
+}
+
+fn replay_flow(source: &str) {
+    let s = Scratch::empty("verification output");
+    s.write("main.vast", source);
+    let receipt = |mode: &str| {
         let output = s
             .cli()
             .args(["check", "main.vast"])
@@ -279,6 +290,14 @@ fn both_modes_replay_the_module_with_output_calls() {
         assert_eq!(receipt["status"], "passed");
         assert_eq!(receipt["integer_result"], "42");
         assert_eq!(receipt["official_kernel_checked"], mode == "official");
+        assert_eq!(receipt["public_source_program_checked"], true);
+        receipt
+    };
+    let fast = receipt("fast");
+    let official = receipt("official");
+    for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+        assert!(!fast[field].is_null(), "{field}");
+        assert_eq!(fast[field], official[field], "{field}");
     }
 }
 

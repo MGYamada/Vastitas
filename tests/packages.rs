@@ -119,7 +119,7 @@ fn path_aliases_reexports_and_higher_order_dispatch_execute() {
     let s = Scratch::empty("packages");
     s.package("lib", "mod inner { pub fn add(x, y) domain((Int, Int)); fn add(x: Int, y: Int) -> Int { x + y } pub fn next(x: Int) -> Int { self::add(x, 1) } } pub use inner::next; pub fn invoke(f: Fn<Int, Int>, x: Int) -> Int { f(x) }", "");
     s.package("app", "use math::next as increment; fn main() -> Int { let package = 40; let f: Fn<Int, Int> = if true { increment } else { alias::next }; math::invoke(f, f(package)) }", "math = { path = '../lib' }\nalias = { path = '../lib/.' }");
-    s.unsupported_manifest("app/Vastitas.toml");
+    s.native(common::exits(42));
 }
 
 #[test]

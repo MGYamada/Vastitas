@@ -148,7 +148,10 @@ fn a_higher_order_singleton_seals_by_its_defining_owner() {
     );
     let source = "use lib::twice as run; assemble run {} fn inc(x: Int) -> Int { x + 1 } fn main() -> Int { run(inc, 40) }";
     s.write_package("app", source, "lib={path='../lib'}");
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     s.write(
         "app/main.vast",
         &format!("{source} assemble lib::twice {{}}"),
@@ -174,12 +177,18 @@ fn a_grant_through_many_aliases_selects_the_current_assembly() {
     let caller = "use lib::link0 as selected; fn callback() -> Fn<Int, Int> { selected } fn main() -> Int { callback()(41) }";
     let manifest = "lib={path='../lib'}\next={path='../ext'}";
     s.write_package("app", &format!("{caller} assemble selected {{}}"), manifest);
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(41)
+    );
     s.write(
         "app/main.vast",
         &format!("{caller} assemble selected {{ borrow lib::write {{ apply ext::shifted; }} }}"),
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
 }
 
 #[test]

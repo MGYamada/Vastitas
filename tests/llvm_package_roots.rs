@@ -115,11 +115,29 @@ fn an_uninvoked_borrowed_integer_family_keeps_both_bodies_and_the_revision() {
 }
 
 #[test]
+fn unit_slots_in_an_uncalled_contribution_or_sibling_reach_the_preview() {
+    let body = "let empty = (); let p = pair(1, 2); b";
+    for (base, implementation) in [("false", body), (body, "b")] {
+        let project = package(base, implementation, true);
+        let output = preview(&project);
+        success(&output);
+        let llvm = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(llvm.matches("add i32 0, 0").count(), 1, "{llvm}");
+        assert_eq!(
+            llvm.matches("call ptr @vastitas_int_pair_v1").count(),
+            1,
+            "{llvm}"
+        );
+        assert_eq!(project.check_build_and_run(MANIFEST), common::exits(7));
+    }
+}
+
+#[test]
 fn unsupported_root_contribution_or_foreign_sibling_rejects_the_closed_package() {
-    for (base, implementation) in [
-        ("false", "let empty = (); let p = pair(1, 2); b"),
-        ("let empty = (); let p = pair(1, 2); b", "b"),
-    ] {
+    // Exact control flow supports Unit slots but not equality on Unit.
+    // The finite backend cannot lower the pair.
+    let body = "let empty = (); let p = pair(1, 2); b && empty == ()";
+    for (base, implementation) in [("false", body), (body, "b")] {
         let project = package(base, implementation, true);
         success(&project.check_manifest(MANIFEST));
         let output = preview(&project);

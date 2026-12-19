@@ -237,8 +237,6 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   for f in m.functions do
     for b in f.blocks do
       for op in b.ops do
-        if linked.outputs.isEmpty && (op.code matches .unit) then
-          return unsupported s!"Unit or erased function value in function {f.coreId}"
         if (ExactFlow.translateOp op.code (op.args.map (·.slot))).isNone then
           return unsupported s!"operation {op.code.tag} in function {f.coreId}"
   if let some why := ExactFlow.sizeFailure? m linked.outputs then return limit why

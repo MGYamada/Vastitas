@@ -67,10 +67,7 @@ fn frontend_and_kernel_use_the_same_name_violation_codes() {
             "E_NAME",
         ),
     ] {
-        assert_eq!(
-            vastitas::frontend::parse(source, "source").unwrap_err()[0].code,
-            code
-        );
+        assert_eq!(common::flat_errors(source, "source")[0].code, code);
         let mut raw = request(base);
         if field == "binder" {
             common::flat_module(&mut raw)["functions"][0]["body"]["statements"][0]["name"] =

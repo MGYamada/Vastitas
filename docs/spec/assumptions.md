@@ -6,7 +6,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Rust frontend parsing](#assumption.rust-frontend) | 82 |
+| [Source parsing](#assumption.rust-frontend) | 82 |
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 19 |
@@ -14,11 +14,11 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 <a id="assumption.rust-frontend"></a>
 
-## Rust frontend parsing
+## Source parsing
 
 - Assumption: `rust-frontend`
 
-The Rust frontend parses each source into the wire request that the source denotes. The kernel checks every declaration that it receives again, but parser fidelity is tested only.
+Each frontend translates the original files into the wire request that the source denotes. Lean parses a single file and its `--lib` inputs. Rust parses manifest packages. The identifier `rust-frontend` predates the split. The kernel independently checks every declaration it receives. Parser fidelity for both input forms is tested and remains unproved.
 
 Cited by:
 

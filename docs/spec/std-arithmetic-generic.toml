@@ -225,8 +225,8 @@ statement = """
 The promotion theorems concern `VastitasKernel.IndexedPromotionFixture.checked`.
 That module is the Core module that the public checker
 `ResourceSource.Wire.check` returns for `tests/fixtures/promotion.json`.
-The Rust frontend produces that fixture, a request of the wire schema epoch,
-from the stdlib arithmetic sources.
+The Lean frontend produces that wire request from the three stdlib
+arithmetic files supplied with `--lib`.
 """
 specified_in = "[Nat/Int promotion](stage1a.md#promotion)"
 example = """

@@ -17,13 +17,13 @@ names. Each construct has its chapter:
 [Spectral observations](language/spectral-observations.md),
 [Resource programs](storage/resource-programs.md) and
 [Numerical maps](linalg/maps-and-gemm.md).
-[The driver](internals/driver.md) describes how the Rust side writes a
+[The driver](internals/driver.md) describes how the frontend writes a
 request and reads a response, and [Verification boundaries](verification.md)
 states what is proved about the result of the checker.
 
 ## Requests, decoders and checkers
 
-The Rust frontend sends one JSON object on stdin to `vastitas-kernel check`
+The frontend sends one JSON object on stdin to `vastitas-kernel check`
 or a target-specific LLVM action. The Lean backend writes one response on stdout;
 tool logs belong on stderr. Neither the frontend's annotations nor names are
 trusted. The backend allocates nominal identities while checking lexical
@@ -382,7 +382,7 @@ holds the packages of the manifest. A flat program, with or without `--lib`
 inputs and with or without
 [`show!` or `println!`](language/programs.md#showing-values-with-show), is one package with
 the reserved identity `vastitas:compat:flat`, `legacy_flat` and `1.0.0`
-(`packages::flat_request`). Its one module is the public root module, and
+(`cli/Flat/Wire.lean`). Its one module is the public root module, and
 every function, generic and abstract type of the program is public in it. The
 driver shows the kernel's names of these declarations without the package
 prefix `legacy_flat::`.

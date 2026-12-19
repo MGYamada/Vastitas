@@ -34,7 +34,7 @@ Claims:
   - Evidence:
     - [`VastitasOracle.FramePrimitives`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FramePrimitives.lean): `VastitasOracle.FramePrimitives.frameDecode_association`, `VastitasOracle.FramePrimitives.frameApply_association`, `VastitasOracle.FramePrimitives.frameCoapply_association`, `VastitasOracle.FramePrimitives.frameCompose_association`, `VastitasOracle.FramePrimitives.framePairing_association`, `VastitasOracle.FramePrimitives.frameEqual_association`
   - Premises: none
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Each theorem characterizes the operand types that the shape of a frame binding associates with a result: the frames of the operands must be equal where the statement requires it. The kernel's typing of a call reads that association, so the theorems concern checked bindings and the Rust frontend relates them to source declarations.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -62,7 +62,7 @@ Claims:
     - [`VastitasOracle.FramePrimitives`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FramePrimitives.lean): `VastitasOracle.FramePrimitives.frameDeclared_spec`, `VastitasOracle.FramePrimitives.frameDeclared_object`
   - Premises:
     - the embedded frame passes `frameDeclared`, which the kernel's contract of every frame binding requires
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `library_frames_check_but_need_llvm_lowering` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)
@@ -91,7 +91,7 @@ Claims:
   - Premises:
     - for `adequacy`: P(p)·Q(p) = Q(p)·P(p) = I at every point p, which `VastitasOracle.FrameDeclarations.frame_sound` proves for every frame declaration of a valid environment
     - for `c4_adequacy`: the declaration environment of the module is valid, the operand of the inner call evaluates to a value of its checked type, and `frame_encode(frame_decode(a))` encodes in the frame that it decodes from
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `adequacy` states the four identities of the frame runtime: decoding undoes encoding and encoding undoes decoding, for vectors and for covectors. A fiber without one point coordinate and one component per frame vector gives the failure value, and the failure value stays the failure value. `c4_adequacy` states the same of accepted Core: the type `Coords<b>` fixes the frame in which `frame_decode(frame_encode(v))` decodes, and the valid environment makes the embedded frame invertible.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -124,7 +124,7 @@ Claims:
   - Premises:
     - for `transition_laws`: the point has n coordinates, P_b(p)·Q_b(p) = Q_b(p)·P_b(p) = I and P_b′(p)·Q_b′(p) = Q_b′(p)·P_b′(p) = I at the point, and the vector has n components
     - for `c5_transitions`: the declaration environment of the module is valid, and the point operand evaluates to a value of its checked type
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `transition_laws` states that the transition from b to b is the identity, that the transition from b′ to b″ after the transition from b to b′ is the transition from b to b″, that the transitions from b to b′ and from b′ to b are inverse, and that a transition sends the array of a vector in b to its array in b′. `c5_transitions` states the first three laws of accepted Core, and that no transition between frames of two objects is accepted.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -155,7 +155,7 @@ Claims:
   - Premises:
     - for `frameMatrix_natural`: F is well typed from n to m coordinates, the point has n coordinates, the frames b and c are invertible at p and at F(p), and the inverses of b′ and c′ have n and m rows
     - for `c7_two_frame_pairs`: the declaration environment of the module is valid, and the map and point operands evaluate to values of their checked types
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Both theorems state the law for two pairs of frames, (b, c) and (b′, c′): the map array in (b′, c′) is the transition from c to c′ at F(p), after the map array in (b, c), after the transition from b′ to b at p. When c′ is c the first transition is the identity (`transition_laws`). The proofs read the rows of a map array as the Jacobian through `VastitasOracle.SmoothCalculus.backward_eq_cot`, a chain-rule theorem of the oracle.
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
@@ -164,7 +164,7 @@ Claims:
   - Premises:
     - for `frame_arrays_same_map`: F is well typed from n to m coordinates, the point has n coordinates, and the four frames are invertible at p or at F(p)
     - for `checked_frame_arrays_same_map`: the declaration environment of the module is valid, and the map and point operands evaluate to values of their checked types
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The two map arrays in (b, c) and (b′, c′) decode, with `Matrix.toLin` in their frames, to one linear map: the Fréchet derivative `fderiv ℝ` of the real map of F at p. The second array is the first between the transitions `Q_c′·P_c` and `Q_b·P_b′`. The proofs read the reverse pass through `reverse_covector_eq_comp_fderiv` and use no chain-rule theorem; `lean-bridge/Audit.lean` checks this.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -195,7 +195,7 @@ Claims:
   - Premises:
     - for `pairing_invariant`: P(p)·Q(p) = I at the point p of the covector, and the covector and the vector each have one point coordinate and one component per frame vector
     - for `c6_pairing`: the declaration environment of the module is valid, and the covector and vector operands evaluate to values of their checked types
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `c6_pairing` states that an accepted `frame_pairing` of two encodings pairs arrays in one frame, which the call fixes, and evaluates to the pairing of the covector and the vector, a value that names no frame. Over two different points the pairing reads (0, 0).
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:

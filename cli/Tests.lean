@@ -1,4 +1,5 @@
 import cli.Main
+import cli.Flat.Tests
 
 open Vastitas.CLI
 

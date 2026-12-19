@@ -25,7 +25,7 @@ fn rejection(source: &str, code: &str) -> String {
 #[test]
 fn block_comments_and_package_field_order_have_specific_diagnostics() {
     let source = "fn main() -> Int {\n    /* comment */\n    0\n}";
-    let errors = vastitas::frontend::parse(source, "comment.vast").unwrap_err();
+    let errors = common::flat_errors(source, "comment.vast");
     assert_eq!(&source[errors[0].span.start..errors[0].span.end], "/*");
     assert!(errors[0].message.contains("use // line comments"));
     for source in [
@@ -42,7 +42,7 @@ fn byte_order_marks_have_a_specific_diagnostic_and_exact_span() {
         "\u{feff}fn main() -> Int { 0 }",
         "fn main() -> Int { \u{feff}0 }",
     ] {
-        let errors = vastitas::frontend::parse(source, "bom.vast").unwrap_err();
+        let errors = common::flat_errors(source, "bom.vast");
         assert_eq!(errors[0].code, "E_LEX");
         assert!(errors[0].message.contains("UTF-8 without BOM"));
         assert_eq!(

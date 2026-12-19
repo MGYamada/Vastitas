@@ -44,7 +44,7 @@ structure Request where
   layout : Option Nat := none
   deriving BEq, Repr
 
-/-- Keep the native CLI on Init. This small private JSON record contains only
+/-- This small private JSON record contains only
     fixed ASCII action names and argv indices. No free-form user text enters it,
     even for target strings that the parser has already validated as UTF-8. -/
 private def Request.encode (r : Request) : String :=

@@ -21,10 +21,9 @@ impl Parser {
             ));
         }
         let (name, span) = self.name()?;
-        if self.packages
-            && (self.peek().is("::")
-                || name == "Object"
-                || !TYPES.contains(&name.as_str()) && self.peek().is("<"))
+        if self.peek().is("::")
+            || name == "Object"
+            || !TYPES.contains(&name.as_str()) && self.peek().is("<")
         {
             return self.indexed_type(name, span);
         }

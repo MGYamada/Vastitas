@@ -37,7 +37,7 @@ Claims:
     - [`VastitasOracle.IndexedPromotion`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedPromotion.lean): `VastitasOracle.IndexedPromotion.promotion_total`
   - Premises:
     - dispatch selects, for these argument types, the function of the fixture module with this source name and these parameter types; `VastitasPromotion.IndexedRegression` tests the selection, and no theorem cited here proves it
-  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -64,7 +64,7 @@ Claims:
     - [`VastitasOracle.IndexedPromotion`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedPromotion.lean): `VastitasOracle.IndexedPromotion.promotion_preserves_values`
   - Premises:
     - dispatch selects, for these argument types, the function of the fixture module with this source name and these parameter types; `VastitasPromotion.IndexedRegression` tests the selection, and no theorem cited here proves it
-  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -91,7 +91,7 @@ Claims:
     - [`VastitasOracle.IndexedPromotion`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedPromotion.lean): `VastitasOracle.IndexedPromotion.same_type_identity_nat`, `VastitasOracle.IndexedPromotion.same_type_identity_int`
   - Premises:
     - dispatch selects, for these argument types, the function of the fixture module with this source name and these parameter types; `VastitasPromotion.IndexedRegression` tests the selection, and no theorem cited here proves it
-  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorems concern `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -118,7 +118,7 @@ Claims:
     - [`VastitasOracle.IndexedPromotion`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedPromotion.lean): `VastitasOracle.IndexedPromotion.reversal`
   - Premises:
     - dispatch selects, for these argument types, the function of the fixture module with this source name and these parameter types; `VastitasPromotion.IndexedRegression` tests the selection, and no theorem cited here proves it
-  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorem concerns `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -145,7 +145,7 @@ Claims:
     - [`VastitasOracle.IndexedPromotion`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedPromotion.lean): `VastitasOracle.IndexedPromotion.idempotence`, `VastitasOracle.IndexedPromotion.promotion_total`
   - Premises:
     - dispatch selects, for these argument types, the function of the fixture module with this source name and these parameter types; `VastitasPromotion.IndexedRegression` tests the selection, and no theorem cited here proves it
-  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `idempotence` states the second promotion, and `promotion_total` identifies the first. Both concern `VastitasKernel.IndexedPromotionFixture.checked`.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -192,7 +192,7 @@ Claims:
     - [`VastitasOracle.IndexedPromotion`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedPromotion.lean): `VastitasOracle.IndexedPromotion.addition_correct`, `VastitasOracle.IndexedPromotion.maximum_correct`
   - Premises:
     - dispatch selects, for these argument types, the function of the fixture module with this source name and these parameter types; `VastitasPromotion.IndexedRegression` tests the selection, and no theorem cited here proves it
-  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Promotion fixture reflection](assumptions.md#assumption.promotion-reflection), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorems concern `VastitasKernel.IndexedPromotionFixture.checked`. They evaluate the bodies themselves: a mixed method promotes its inputs once and calls the homogeneous Int method, and a homogeneous method calls its kernel. They state the results, not this call structure.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -207,7 +207,7 @@ Claims:
 - Subject: `std::arithmetic::generic`
 - Rule: [Nat/Int promotion](../stage1a.md#promotion)
 
-The promotion theorems concern `VastitasKernel.IndexedPromotionFixture.checked`. That module is the Core module that the public checker `ResourceSource.Wire.check` returns for `tests/fixtures/promotion.json`. The Rust frontend produces that fixture, a request of the wire schema epoch, from the stdlib arithmetic sources.
+The promotion theorems concern `VastitasKernel.IndexedPromotionFixture.checked`. That module is the Core module that the public checker `ResourceSource.Wire.check` returns for `tests/fixtures/promotion.json`. The Lean frontend produces that wire request from the three stdlib arithmetic files supplied with `--lib`.
 
 - Example: The frontend's output for the three stdlib arithmetic files equals `tests/fixtures/promotion.json`.
 - Run by: `stdlib_ir_matches_proof_fixture` in [`tests/promotion.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/promotion.rs)

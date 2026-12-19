@@ -60,9 +60,7 @@ fn reserved_control_names_and_missing_unpack_are_explained() {
             format!("fn f({word}: Int) -> Int {{ 0 }}"),
             format!("fn f() -> Int {{ let {word} = 0; 0 }}"),
         ] {
-            let error = vastitas::frontend::parse(&source, "names.vast")
-                .unwrap_err()
-                .remove(0);
+            let error = common::flat_errors(&source, "names.vast").remove(0);
             assert_eq!(error.code, "E_RESERVED");
             assert!(error.message.contains("reserved"));
             assert_eq!(&source[error.span.start..error.span.end], word);

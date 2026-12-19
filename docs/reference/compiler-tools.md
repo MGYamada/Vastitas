@@ -374,7 +374,7 @@ or fingerprint implementation; it has no dependency on that attribution module.
 
 | Existing boundary | Required future connection (not implemented here) |
 | --- | --- |
-| `frontend::parse_sources` / `src/ir.rs::Diagnostic` | Retain the actual diagnostic vector and typed rejection cause before `Sources::parse` turns it into a String; do not rerun another parser or recover codes from rendered text |
+| `Vastitas.Flat.parse` / `frontend::FlatError::Diagnostics` | Retain the positioned diagnostics and typed rejection cause before `Sources::flat_wire` renders them for the terminal |
 | `src/packages.rs::load` and `src/sources.rs` loading/validation | Preserve language rejection versus file/manifest/environment failure while pinning the source/dependency snapshot; never classify every early return as a frontend rejection |
 | `driver::run`, before request serialization/invocation | Carry the same invocation/binding through the ordinary `check` path and record a frontend rejection without a fabricated backend version |
 | `process::capture` / `driver::invoke_kernel` | Carry spawn/wait/I/O/interruption/cleanup state and process exit status alongside the decoded response; retain version mismatch as machine data as well as the current human note |

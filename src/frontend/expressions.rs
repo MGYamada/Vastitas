@@ -143,7 +143,7 @@ impl Parser {
             let (value, depth) = self.expression_with_depth(0)?;
             self.expect("as")?;
             self.expect("{")?;
-            if self.packages && self.peek().is("witness") {
+            if self.peek().is("witness") {
                 self.indexed = true;
                 self.expect("witness")?;
                 self.expect(":")?;
@@ -469,7 +469,7 @@ impl Parser {
                 self.newmath_block(start)?
             }
             TokenKind::Name(ref name) if name == "pack" => {
-                if self.packages && !self.peek().is("{") {
+                if !self.peek().is("{") {
                     self.indexed_pack()?
                 } else {
                     self.pack()?
@@ -478,30 +478,17 @@ impl Parser {
             TokenKind::Name(ref name) if name == "fn" => self.lambda()?,
             TokenKind::Name(mut name)
                 if !KEYWORDS.contains(&name.as_str())
-                    || (self.packages && name == "generic" && self.peek().is("::")) =>
+                    || (name == "generic" && self.peek().is("::")) =>
             {
-                if !self.packages
-                    && name == "self"
-                    && self.peek().is("::")
-                    && self
-                        .peek_second()
-                        .is_some_and(|token| EXACT_OPERATORS.iter().any(|op| token.is(op)))
-                {
+                while self.peek().is("::") {
+                    let callee_span = start.through(self.previous().span);
                     self.advance();
-                    name.push_str("::");
-                    name.push_str(&self.path_component()?.0);
-                }
-                if self.packages || name == "std" {
-                    while self.peek().is("::") {
-                        let callee_span = start.through(self.previous().span);
-                        self.advance();
-                        if self.consume("<") {
-                            return self.finite_call(&name, callee_span);
-                        }
-                        let (component, _) = self.path_component()?;
-                        name.push_str("::");
-                        name.push_str(&component);
+                    if self.consume("<") {
+                        return self.finite_call(&name, callee_span);
                     }
+                    let (component, _) = self.path_component()?;
+                    name.push_str("::");
+                    name.push_str(&component);
                 }
                 // Output forms are handled only by `statement`.
                 if self.peek().is("!") && self.second_is("(") {
@@ -569,9 +556,6 @@ impl Parser {
     // Contextual in packages only. A path, call or plain variable named
     // newmath still parses as before.
     fn newmath_header(&self) -> bool {
-        if !self.packages {
-            return false;
-        }
         let negative = self.peek().is("-");
         let key = self.position + usize::from(negative);
         if !self

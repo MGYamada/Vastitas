@@ -471,7 +471,7 @@ fn the_kernel_refuses_tampered_observations() {
 
 #[test]
 fn observations_name_the_position_of_their_statement_among_all_statements() {
-    let module = vastitas::frontend::parse(
+    let mut wire = common::request(
         "fn main() -> Int {
     let a = 1;
     unpack a as { scheme: X, point: p };
@@ -482,16 +482,13 @@ fn observations_name_the_position_of_their_statement_among_all_statements() {
     0
 }",
         FILE,
-    )
-    .unwrap();
-    let observations: Vec<(usize, &str)> = module.functions[0]
-        .observations
-        .iter()
-        .map(|observation| (observation.statement, observation.label.as_deref().unwrap()))
-        .collect();
-    assert_eq!(observations, [(2, "a + 1"), (4, "c")]);
+    );
+    let request = common::flat_module(&mut wire);
+    assert_eq!(
+        request["functions"][0]["observations"],
+        serde_json::json!([{"statement":2, "label":"a + 1"}, {"statement":4, "label":"c"}])
+    );
     // The request sends the statements without `show!`.
-    let request = serde_json::to_value(&module).unwrap();
     let statements = &request["functions"][0]["body"]["statements"];
     assert_eq!(statements[2]["value"]["kind"], "binary");
     assert_eq!(statements[4]["value"]["kind"], "variable");
@@ -499,7 +496,7 @@ fn observations_name_the_position_of_their_statement_among_all_statements() {
 
 /// #533 (#762): a package source that begins with `vastitas:compat:` is
 /// reserved. The kernel accepts one only in the request of a flat unit that
-/// `packages::flat_request` writes: its one package `legacy_flat`, which is the
+/// `cli/Flat/Wire.lean` writes: its one package `legacy_flat`, which is the
 /// root, without dependencies or `geometry_compat`, with one public root
 /// module. Every other use, in that request or in a package request, is
 /// `E_PROTOCOL`.

@@ -5,10 +5,6 @@
 #include <signal.h>
 #include <sys/stat.h>
 
-lean_obj_res vhost_lossy(b_lean_obj_arg b) {
-    return lean_mk_string_from_bytes((const char *)lean_sarray_cptr(b), lean_sarray_size(b));
-}
-
 static lean_obj_res file_info(const struct stat *s) {
     return vhost_info((uint64_t)s->st_dev, s->st_ino, (uint64_t)s->st_size,
                       s->st_mode, s->st_uid, s->st_nlink);

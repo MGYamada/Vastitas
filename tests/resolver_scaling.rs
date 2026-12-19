@@ -25,9 +25,13 @@ fn flat_scope_resolution_is_linear_in_local_bindings() {
     });
     let time = |source: &str| {
         let start = std::time::Instant::now();
-        let module = vastitas::frontend::parse(source, "lets.vast").unwrap();
+        let wire =
+            vastitas::frontend::encode_flat([(std::ffi::OsStr::new("lets.vast"), source)]).unwrap();
         let elapsed = start.elapsed();
-        assert_eq!(module.functions[0].body.statements.len(), count);
+        // Count the binding records outside the timed region, without
+        // decoding tens of megabytes into another tree.
+        let json = std::str::from_utf8(wire.bytes()).unwrap();
+        assert_eq!(json.matches(r#""kind":"let""#).count(), count);
         elapsed
     };
     // Alternate the measurements and keep the fastest of each.

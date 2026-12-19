@@ -31,7 +31,7 @@ Claims:
     - [`VastitasOracle.SmoothMetricForms`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SmoothMetricForms.lean): `VastitasOracle.SmoothMetricForms.flat_uses_declared_gram`, `VastitasOracle.SmoothMetricForms.sharp_requires_nondegenerate`, `VastitasOracle.SmoothMetricForms.flat_sharp_erasure`
   - Premises:
     - for `flat_uses_declared_gram` and `sharp_requires_nondegenerate`: the `flat` and `sharp` bindings are valid in their checked declaration environment
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: A valid `flat` with g applies the Gram matrix of g, and a valid `sharp` with g and e applies the inverse that e certifies. The `bridge` claim shows that those two runtime maps undo each other.
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
@@ -40,7 +40,7 @@ Claims:
   - Premises:
     - for `sharp_flat`: the Gram matrix and the inverse pass `checkNondegenerate`, and the fiber has n components or is ⊥
     - for `checked_flat_sharp`: the checked declaration environment is valid and contains the nondegenerate evidence declaration; the theorem derives the Gram matrix, the dimension n and the certified inverse, and states the law for fibers with n components and for ⊥
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `smooth_example_checks_but_needs_llvm_lowering` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
@@ -69,7 +69,7 @@ Claims:
     - [`VastitasOracle.SmoothMetricForms`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SmoothMetricForms.lean): `VastitasOracle.SmoothMetricForms.flat_uses_declared_gram`, `VastitasOracle.SmoothMetricForms.sharp_requires_nondegenerate`, `VastitasOracle.SmoothMetricForms.flat_sharp_erasure`
   - Premises:
     - for `flat_uses_declared_gram` and `sharp_requires_nondegenerate`: the `flat` and `sharp` bindings are valid in their checked declaration environment
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: A valid `flat` with g applies the Gram matrix of g, and a valid `sharp` with g and e applies the inverse that e certifies. The `bridge` claim shows that those two runtime maps undo each other.
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
@@ -78,7 +78,7 @@ Claims:
   - Premises:
     - for `flat_sharp`: the Gram matrix and the inverse pass `checkNondegenerate`, and the fiber has n components or is ⊥
     - for `checked_flat_sharp`: the checked declaration environment is valid and contains the nondegenerate evidence declaration; the theorem derives the Gram matrix, the dimension n and the certified inverse, and states the law for fibers with n components and for ⊥
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `library_profile_checks_but_needs_llvm_lowering` in [`tests/stdlib_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_differential.rs)

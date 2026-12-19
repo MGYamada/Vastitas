@@ -1,0 +1,2 @@
+// 引数 "n" を 1 増やす
+fn compute(n: Int) -> Int { twice(n + 1) }

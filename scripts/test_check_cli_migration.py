@@ -30,7 +30,9 @@ class MigrationTests(unittest.TestCase):
                          b"vastitas 0.1.1\nBuild from source: lake build")
         self.assertEqual(migration.normalize(text, "0.1.0", "0.1.2"),
                          b"vastitas 0.1.2\nBuild from source: lake build")
-        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.3"), b"vastitas 0.1.3\n" + help_line)
+        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.3"),
+                         b"vastitas 0.1.3\nBuild from source: lake build")
+        self.assertEqual(migration.normalize(text, "0.1.0", "0.1.4"), b"vastitas 0.1.4\n" + help_line)
         diagnostic = b"path: vastitas 0.1.0\nvastitas 0.1.0 (wire protocol 9)\n"
         self.assertEqual(migration.normalize(diagnostic, "0.1.0", "0.1.1"), diagnostic)
 
@@ -45,7 +47,9 @@ class MigrationTests(unittest.TestCase):
                          changed.replace(b"0.1.0", b"0.1.1"))
         self.assertEqual(migration.normalize(before, "0.1.0", "0.1.2"),
                          after.replace(b"vastitas 0.1.1", b"vastitas 0.1.2"))
-        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.3").endswith(migration.SYNOPSIS_0_1_0))
+        self.assertEqual(migration.normalize(before, "0.1.0", "0.1.3"),
+                         after.replace(b"vastitas 0.1.1", b"vastitas 0.1.3"))
+        self.assertTrue(migration.normalize(before, "0.1.0", "0.1.4").endswith(migration.SYNOPSIS_0_1_0))
         self.assertTrue(migration.normalize(before, "0.1.1", "0.1.2").endswith(migration.SYNOPSIS_0_1_0))
         other = b"path: vastitas 0.1.1" + migration.SYNOPSIS_0_1_0
         self.assertEqual(migration.normalize(other, "0.1.0", "0.1.1"), other)

@@ -849,66 +849,6 @@ fn legacy_geometry(packages: &[Package]) -> bool {
 /// its functions `legacy_flat::name`, and the driver shows them as the flat
 /// unit's names.
 pub(crate) const FLAT_PACKAGE: &str = "legacy_flat";
-const FLAT_SOURCE: &str = "vastitas:compat:flat";
-
-/// The request of a flat compilation unit, with or without `--lib` inputs and
-/// output statements (#533, #836). Every request is a package request, so the unit
-/// becomes the root module of one package, with every declaration public. The
-/// request carries `legacy_geometry`, so the kernel also appends the
-/// compatibility profile of the legacy geometry (`Scheme`, `Point`, …).
-pub(crate) fn flat_request(module: crate::ir::Module, root_source: RootSource) -> Program {
-    use crate::namespace::Public;
-    fn public<T>(declarations: Vec<T>) -> Vec<Public<T>> {
-        declarations
-            .into_iter()
-            .map(|declaration| Public {
-                declaration,
-                public: true,
-            })
-            .collect()
-    }
-    Program {
-        version: PROTOCOL,
-        file: module.file,
-        root: FLAT_SOURCE.into(),
-        root_source,
-        packages: vec![Package {
-            source: FLAT_SOURCE.into(),
-            name: FLAT_PACKAGE.into(),
-            version: "1.0.0".into(),
-            edition: EDITION.into(),
-            dependencies: Vec::new(),
-            modules: vec![Module {
-                path: Vec::new(),
-                public: true,
-                imports: Vec::new(),
-                functions: public(module.functions),
-                resource_functions: Vec::new(),
-                generics: public(module.generics),
-                methods: module.methods,
-                indexed_declarations: Vec::new(),
-                uses_indexed: false,
-                abstract_types: public(module.abstract_types),
-                subtypes: module.subtypes,
-                abstract_methods: module.abstract_methods,
-                grants: Vec::new(),
-                delegations: Vec::new(),
-                transfers: Vec::new(),
-                contributions: Vec::new(),
-                assembly: None,
-                span: Span {
-                    start: 0,
-                    end: 0,
-                    line: 1,
-                    column: 1,
-                },
-            }],
-            geometry_compat: None,
-        }],
-        legacy_geometry: true,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,7 +2,7 @@ import Lake
 open Lake DSL
 
 package vastitas where
-  version := v!"0.1.2"
+  version := v!"0.1.3"
 
 -- Both build systems maintain their own input traces, including native
 -- sources. Check both on every invocation, even after a nested clean.
@@ -19,5 +19,5 @@ target vastitas pkg : Unit := buildCompiler pkg.dir
 
 lean_lib cli where
   -- Generate runs only inside build.rs with a private Cargo output path.
-  roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Host,
+  roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Flat, `cli.Host,
              `cli.Audit, `cli.Main, `cli.Tests]

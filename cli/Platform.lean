@@ -18,7 +18,7 @@ def parent (path : Path) : Path := Id.run do
 
 /-- Match the diagnostic spelling of source paths, including default-ignorable
 characters. Only the display copy undergoes UTF-8 replacement. -/
-private def hidden (n : Nat) : Bool :=
+def hidden (n : Nat) : Bool :=
   n < 32 || (127 ≤ n && n ≤ 160) ||
   [0xad, 0x034f, 0x061c, 0x1680, 0x205f, 0x3000, 0x3164, 0xfeff, 0xffa0].contains n ||
   [(0x115f,0x1160), (0x17b4,0x17b5), (0x180b,0x180f), (0x2000,0x200f),
@@ -26,14 +26,38 @@ private def hidden (n : Nat) : Bool :=
    (0x1bca0,0x1bca3), (0x1d173,0x1d17a), (0xe0000,0xe0fff)].any
      fun (a,b) => a ≤ n && n ≤ b
 
-@[extern "vhost_lossy"] opaque lossy (b : @& ByteArray) : String
+def codePoint (c : Char) : String :=
+  let hex := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
+  "U+" ++ String.ofList (List.replicate (4 - hex.length) '0') ++ hex
+
+-- After a failed decode, consume one maximal subpart of ill-formed
+-- UTF-8. A truncated valid prefix gets one replacement. An overlong
+-- encoding, surrogate or out-of-range scalar cannot share that prefix.
+private def invalidWidth (b : ByteArray) (i : Nat) : Nat := Id.run do
+  let lead := b[i]!
+  if lead < 0xe0 || lead > 0xf4 then return 1
+  let some second := b[i+1]? | return 1
+  if second < 0x80 || second > 0xbf ||
+      (lead == 0xe0 && second < 0xa0) || (lead == 0xed && second ≥ 0xa0) ||
+      (lead == 0xf0 && second < 0x90) || (lead == 0xf4 && second ≥ 0x90) then return 1
+  if lead ≥ 0xf0 && b[i+2]?.any (fun c => 0x80 ≤ c && c ≤ 0xbf) then return 3
+  return 2
+
+def lossy (b : ByteArray) : String := Id.run do
+  if let some text := String.fromUTF8? b then return text
+  let mut i := 0
+  let mut out := ""
+  while i < b.size do
+    match b.utf8DecodeChar? i with
+    | some c => out := out.push c; i := i + c.utf8Size
+    | none => out := out.push '�'; i := i + invalidWidth b i
+  return out
 
 def shown (path : Path) : String := Id.run do
   let mut out := ""
-  for c in (lossy path).toList do
+  for c in lossy path do
     if hidden c.toNat then
-      let hex := (String.ofList (Nat.toDigits 16 c.toNat)).toUpper
-      out := out ++ "<U+" ++ String.ofList (List.replicate (4 - hex.length) '0') ++ hex ++ ">"
+      out := out ++ "<" ++ codePoint c ++ ">"
     else out := out.push c
   return out
 

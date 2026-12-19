@@ -68,9 +68,10 @@ The generated site is in `target/book/`. `scripts/check_book.py` checks that:
   `include` directive, and a chapter includes every file under `examples/book/`
   and `examples/reject/`;
 - every Syntax block lies in the Vastitas Reference, holds productions only,
-  and uses only tokens that the parser in `src/frontend*.rs` knows. The token
+  and uses tokens from the package parser in `src/frontend*.rs`. The token
   check skips productions whose name is in UPPER_CASE, which define lexical
-  forms;
+  forms. A separate Rust test compares the strict keywords and builtins
+  of both parsers and checks the strict keywords against the kernel;
 - every nonterminal of a Syntax block has one production in the Reference, or
   a name in `PENDING_NONTERMINALS`. The Syntax block of
   [Notation](../language/notation.md) is an illustration and defines nothing;

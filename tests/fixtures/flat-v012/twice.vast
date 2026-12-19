@@ -1,0 +1,2 @@
+fn twice(x: Int) -> Int { x + x }
+fn twice(b: Bool) -> Int { if b { 2 } else { 0 } }

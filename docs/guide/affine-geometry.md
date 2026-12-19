@@ -16,7 +16,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdl
 target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-affine/Vastitas.toml -o target/stdlib-affine
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The first command generates the standard library's package root; see

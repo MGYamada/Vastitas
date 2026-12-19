@@ -70,6 +70,8 @@ example_test = "tests/protocol_epoch.rs::flat_and_library_inputs_share_the_synth
 [property."compiler-ir.edition".claim.admission]
 status = "tested"
 evidence = [
+  "tests/flat_frontend.rs::check_and_build_send_one_identical_flat_request_for_independent_replay",
+  "tests/flat_frontend.rs::the_previous_function_revision_replays_through_both_commands",
   "tests/packages.rs::edition_is_explicit_and_exact_in_root_and_dependency_manifests",
   "tests/packages.rs::package_modules_report_the_edition_2026_migration_for_retired_functions",
   "tests/protocol_epoch.rs::the_frontend_the_kernel_and_version_share_one_epoch",
@@ -1950,7 +1952,7 @@ statement = """
 Typed CS_fin, MS_fin and CF_fin statements range over one pinned accepted
 U, P, E, Q, C and evidence interface. CS_fin relates the public accepted
 source AST, environment and returned Core with their applicable checks.
-Rust parsing remains an explicit assumption where no parser theorem exists.
+The fidelity of both source parsers remains an explicit assumption.
 MS_fin relates checked storage and its initialized values, loans, aliases,
 cleanup and failures through the modeled lowering. CF_fin connects an
 admitted contravariant construction to an independent mathematical denotation,
@@ -2627,7 +2629,7 @@ The edition-2026 manifest and finite grammar use schema epoch 10 for packages
 and normalized single-file inputs. The Lean checker independently accepts the
 actual input, including the selected finite function or method, package and
 assembly revisions, and retains the exact Core and its checks. Both modes use
-that same result. The Rust frontend and any serialized IR supply candidates.
+that same result. Both frontends and any serialized IR supply candidates.
 The source, module and evidence stay tied to the same dependency and Charter
 environment. The finite source, category, tensor and exact RR/CC cases enter
 the release matrix with their actual acceptance and rejection evidence.

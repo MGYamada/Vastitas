@@ -24,7 +24,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/storage/sto
 target/lake/release/vastitas build --manifest-path examples/packages/storage/storage/app/Vastitas.toml -o target/storage-example
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the resource calls in this example.
 
 The resource entry point checks that `increment(answer(40))` is 42.

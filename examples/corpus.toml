@@ -35,84 +35,126 @@ id = "book.dispatch.capabilities"
 kind = "source"
 path = "book/dispatch/capabilities.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "below_ten(n) = true\nbelow_ten(-7) = true\nbelow_ten(true) = false\n"
 
 [[case]]
 id = "book.dispatch.methods"
 kind = "source"
 path = "book/dispatch/methods.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "double(n) = 20\ndouble(11) = 22\n"
 
 [[case]]
 id = "book.dispatch.selectors"
 kind = "source"
 path = "book/dispatch/selectors.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "rank(true) + rank(n) + rank(n) + rank(7) + rank(-7) = 42\n"
 
 [[case]]
 id = "book.expressions.natural-subtraction"
 kind = "source"
 path = "book/expressions/natural-subtraction.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "int(floor) + below * -21 = 42\n"
 
 [[case]]
 id = "book.expressions.operators"
 kind = "source"
 path = "book/expressions/operators.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "n - 5 = 0\nint(n) - 5 = -2\n2 + 3 * -below = 8\n-7 / n = -3\n"
 
 [[case]]
 id = "book.expressions.saturating-subtraction"
 kind = "source"
 path = "book/expressions/saturating-subtraction.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "n - 5 = 0\n"
 
 [[case]]
 id = "book.expressions.sign"
 kind = "source"
 path = "book/expressions/sign.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "sign(-5) = -1\nsign(0) = 0\nsign(7) = 1\n"
 
 [[case]]
 id = "book.expressions.unbounded-integers"
 kind = "source"
 path = "book/expressions/unbounded-integers.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "value * value + 1 = 15241578753238836750495351562536198787501905199875019052101\n"
 
 [[case]]
 id = "book.function-values.explicit-parameter"
 kind = "source"
 path = "book/function-values/explicit-parameter.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "shift(40, offset) = 42\n"
 
 [[case]]
 id = "book.function-values.signatures"
 kind = "source"
 path = "book/function-values/signatures.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "adder()(constant()(), 2) = 42\n"
 
 [[case]]
 id = "book.function-values.static-targets"
 kind = "source"
 path = "book/function-values/static-targets.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "pick(true, increment, increment)(41) = 42\n"
 
 [[case]]
 id = "book.function-values.wrapper"
 kind = "source"
 path = "book/function-values/wrapper.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "fold(add_ints, 40, 2) = 42\n"
 
 [[case]]
 id = "book.functions.calls"
 kind = "source"
 path = "book/functions/calls.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "add_twice(2, 20) = 42\n"
 
 [[case]]
 id = "book.functions.function-values"
 kind = "source"
 path = "book/functions/function-values.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "invoke(alias, 41) = 42\n"
 
 [[case]]
 id = "book.functions.functions"
@@ -167,6 +209,9 @@ id = "book.lexical-structure.comment"
 kind = "source"
 path = "book/lexical-structure/comment.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "twice(21) = 42\n"
 
 [[case]]
 id = "book.programs.flat-library"
@@ -174,6 +219,9 @@ kind = "source"
 path = "book/programs/flat-library.vast"
 expect = "accept"
 libraries = ["stdlib/src/arithmetic/int.vast"]
+exit_code = 0
+stdout = ""
+stderr = "int_abs(int_sub(8, 50)) = 42\n"
 
 [[case]]
 id = "book.programs.hello"
@@ -188,6 +236,9 @@ id = "book.statements.bindings"
 kind = "source"
 path = "book/statements/bindings.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "first + second - base = 42\n"
 
 [[case]]
 id = "book.stdlib.arithmetic"
@@ -212,6 +263,9 @@ id = "book.types.pair-result"
 kind = "source"
 path = "book/types/pair-result.vast"
 expect = "accept"
+exit_code = 0
+stdout = ""
+stderr = "ordered(50, 8) = (8, 50)\npair_second(bounds) - pair_first(bounds) = 42\n"
 
 [[case]]
 id = "book.values.arithmetic"

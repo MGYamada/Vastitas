@@ -40,7 +40,7 @@ Claims:
     - [`VastitasOracle.SpectralPrimitives`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SpectralPrimitives.lean): `VastitasOracle.SpectralPrimitives.annihilates_association`, `VastitasOracle.SpectralPrimitives.actionEntry_association`, `VastitasOracle.SpectralPrimitives.onBranch_association`, `VastitasOracle.SpectralPrimitives.branchDifferential_association`, `VastitasOracle.SpectralPrimitives.branchProjector_association`
   - Premises:
     - for `c1_fields_and_modules`, `spectrum_sound` and `branch_sound`: the declaration environment is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `c1_fields_and_modules` states that a declared field acts on a free module of its own object, `spectrum_sound` that a declared spectrum is the spectrum of a field of its own object, and `branch_sound` that a declared branch is a chart of a spectrum of its own object. Each `_association` theorem characterizes the operand types that the shape of a spectral binding associates with a result: the point is a smooth map from a point of dimension 0 to the object of the embedded spectrum or branch, and the eigenvalue of a branch observation is a smooth map from that point to the declared line. The kernel's typing of a call reads that association, so the `_association` theorems concern checked bindings, and the Rust frontend relates them to source declarations.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -81,7 +81,7 @@ Claims:
   - Premises:
     - for the readings of `SpectralValid`: the certificate is valid, which `checkCertificate_sound` proves from the kernel's check and `spectrum_sound` for every spectrum of a valid environment; for `characteristic_eq_det` and `adjugate_eq`, the point x has one coordinate for each coordinate of the object
     - for `spectrum_sound` and `c2_spectral_pair`: the declaration environment is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkCertificate_sound` states that a certificate that the kernel's check accepts satisfies the seven identities as exact polynomial identities, the adjugate identity on both sides among them, and the readings state them at every point of every commutative ring that receives the rationals: χ(x, t) = det(tI − H(x)) by the cofactor recursion, (tI − H)·adj = χ·I, tr adj = χ′, χ(H) = 0 by Horner's rule, adj² − χ′·adj = Q·χ entrywise, and ∂ᵢχ + tr(adj·∂ᵢH) = 0. That the Faddeev–LeVerrier producer gives a certificate that passes the checks for every field is tested, not proved; soundness does not depend on it.
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
@@ -122,7 +122,7 @@ Claims:
   - Premises:
     - for `annihilates_char`: the certificate is valid, which `VastitasOracle.SpectralDeclarations.spectrum_sound` proves for every spectrum of a valid environment
     - for `core_spectral_annihilates` and `core_spectral_action_entry`: the declaration environment of the module is valid, and the operands of the call evaluate to values of their checked types
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `annihilates_iff` reads `annihilates` as f(H(p)) = 0, and `annihilates_char` states that χ annihilates H(p) at every point (Cayley–Hamilton). `scalar_jordan_regression`, decided by the kernel, states that 2I and the Jordan block, and 0 and N, have valid certificates with one characteristic polynomial and equal trace powers for every power, and that t − 2, or t, annihilates one of them and not the other, with the entries 0 and 1. The Core theorems state that an accepted call evaluates to the runtime operation on the declared rows of the spectrum's field. f(H(p)) is Horner's rule over the evaluated list matrix; no theorem identifies it with Σₖ fₖ(p)·H(p)ᵏ in Mathlib (#813).
 - `native`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The spectral runtime is Lean code that the checker and the generated programs share. No claim states that the compiled native code refines it.
@@ -161,7 +161,7 @@ Claims:
     - for `c4_invariants`, `c4_stage5_invariants` and `s4_trace_square_gradient`: the declaration environment is valid, and for the last two the field has the rows of the example
     - for `core_spectral_invariant` and `c5_roadmap_gradient`: the declaration environment of the module is valid, and the operands of the call evaluate to values of their checked types
     - for `compiled_invariant_step` and `c6_reverse_core_invariant`: the step belongs to a site of compiled reverse Core of a checked module
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `invariant_sound` states that an accepted image is tr(Hᵏ) with 1 ≤ k ≤ 8, or the coefficient of tⁱ in χ with i ≤ n, of the declared field, and the readings state it at every point of every ring. The Core theorems state that an accepted invariant is a declared smooth map with that one image, whose derivative rule is `morphism` with that map, so a compiled reverse step along it is the `cotangentJacobian` of that map. `s4_trace_square_gradient` states that the differential of `trace_power(H, 2)` of the example is the covector (4p₀, 4p₁) at every rational point p, which `sharp` with the identity matrix as its Gram inverse maps to the vector (4p₀, 4p₁), and `c5_roadmap_gradient` that an accepted `differential` node of it computes that covector at a point with the coordinates (p₀, p₁). No theorem reads the declared metric of the acceptance program or its accepted `sharp` node, so the gradient vector of the example is tested (#813).
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
@@ -172,7 +172,7 @@ Claims:
     - for `realProgram_tracePower` and `tracePower_fderiv_dk`: the declaration environment is valid and so is the binding of the invariant; `tracePower_fderiv_dk` also needs the real field to be symmetric
     - for `checked_trace_power_dk`: the declaration environment of the module is valid, the invariant's binding is valid, its endomorphism is declared `symmetric`, and the operands of the `differential` node evaluate to values of their checked types
     - for `compiled_trace_power_dk`, `public_resource_entries_trace_power_dk` and `public_pure_entry_trace_power_dk`: `TracePowerDK` concerns a site of one declared step along a trace-power invariant whose endomorphism is declared `symmetric`, and keeps the premises of the compiled reverse entries: the arguments evaluate, the start point has one coordinate for each coordinate of the object, the seed lies over the image with one component, and for a saved site the residual relation holds
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `toMv_tracePower` states that an accepted trace power is the trace of the k-th power of the field over `MvPolynomial (Fin m) ℚ`, and `realProgram_tracePower` that its real map is y ↦ tr(H(y)ᵏ). For a symmetric field `tracePower_fderiv_dk` states that its derivative read with the covector 1 is the Daleckii–Krein cotangent `dkCotangent (· ^ k) (hermAt M hM y) (trPairing 1)` composed with `hermDeriv M hM y`. `checked_trace_power_dk` states that an accepted `differential` node of the invariant computes that covector, and `compiled_trace_power_dk`, `public_resource_entries_trace_power_dk` and `public_pure_entry_trace_power_dk` that every compiled reverse site of one declared step along it, in every compiled module and on the public paths, computes the seed's component times it. `stage5_dk_gradient` states that for the field of the example, as a Mathlib matrix, the cotangent is (4y₀, 4y₁) at every real point; no theorem composes it with `checked_trace_power_dk` (#813). `lean-bridge/Audit.lean` checks that the theorems about accepted Core reach no chain-rule theorem.
 
 <a id="spectral.branch-chart"></a>
@@ -205,7 +205,7 @@ Claims:
     - for `SpectralValid.unit_at` and `SpectralValid.derivative_ne_zero`: the certificate and the gap witness are valid, which `branch_sound` proves for every branch of a valid environment, and χ vanishes at the point, where g has an inverse, or is not zero for the rational form
     - for `WitnessValid.gap_at`: χ has the arity of the object and the fiber coordinate
     - for `branch_sound` and `c8_gap_certificate`: the declaration environment is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkWitness_sound` states that an accepted chart has a nonzero localization without the fiber coordinate, a reduced witness, an exponent of at most 8 and W·χ′ − gᵉ = Q·χ, and `gap_at` that the identity holds at every point of every ring. `unit_at` states that where χ vanishes and g has an inverse u, χ′ has the inverse W·uᵉ, so over ℚ χ′ ≠ 0 at a branch point; no theorem instantiates `unit_at` at the complex eigenvalues of a real point (#813). `unit_gap_no_witness` states that the localization 1 has no witness, exponent and quotient at all for the field of the example: at (0, 0, ε) in the dual numbers χ = ε² = 0 and g = 1, so χ′ = 2ε would be a unit. `origin_off_chart` states that every localization that the gap check accepts for that χ vanishes at the origin. The rejections of the Jordan block and of the perturbed witness are decided for those inputs in `c8_gap_certificate`. These statements are about the literal χ and g of the example, not about a declared branch (#813).
 
 <a id="spectral.branch-observations"></a>
@@ -239,7 +239,7 @@ Claims:
   - Premises:
     - for the laws of the eigenprojector and the differential: the certificate and the gap witness of the branch are valid, which `VastitasOracle.SpectralDeclarations.branch_sound` proves for every branch of a valid environment, and the point has one coordinate for each coordinate of the object, and the value one
     - for the Core theorems, `c10_branch_derivative` and `c11_eigenprojector`: the declaration environment of the module is valid, and the operands of the call evaluate to values of their checked types
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `branch_some_iff` and `off_chart_bottom` state that the differential and the eigenprojector are defined exactly where g(p) ≠ 0 and χ(p, t) = 0, and that off the chart the differential is ⊥ and every entry `(0, 0)`. On the branch P·P = P, tr P = 1 and H(p)·P = P·H(p) = t·P, which `c11_eigenprojector` states for an accepted call, a column with Pⱼⱼ ≠ 0 is an eigenvector of H(p) for t, the components of the differential satisfy cᵢ·χ′(p, t) = −∂ᵢχ(p, t), and cᵢ = tr(P·∂ᵢH(p)). The components are built from the evaluated partial derivatives of χ, never from a reverse pass. `c9_branch_points` decides the branch points of the example. That P is symmetric for a symmetric field is tested, not stated: it would follow from identifying the certificate's adjugate with `Matrix.adjugate`. That the two eigenprojectors of the example sum to the identity is decided at (3, 4) only (#813).
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
@@ -250,7 +250,7 @@ Claims:
     - for `checked_branch_differential_implicit`: the declaration environment of the module is valid, the operands evaluate to values of their checked types, and the real function λ is differentiable at p, has λ(p) = t and keeps χ(x, λ(x)) = 0 near p; the existence of such a λ is not claimed
     - for `implicit_branch_fderiv_eval`: the same hypotheses on λ, and ∂ₜχ(p, λ(p)) ≠ 0
     - for `branch_mem_spectrum` and `unit_witness_localization`: the certificate, and for the second the gap witness, are valid
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checked_branch_differential_implicit` states that on the branch an accepted `branch_differential(p, t, branch = B)` is the covector of `fderiv ℝ λ p` for every real λ that is differentiable at p, passes through (p, t) and keeps χ(x, λ(x)) = 0 near p. That such a λ exists, by the implicit function theorem, is not claimed. `branch_mem_spectrum` states that a real zero of χ is an eigenvalue of H(x), and `unit_witness_localization` that ∂ₜχ is a unit in the localization away from g of ℚ[x, t]/(χ).
 - `native`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The spectral runtime is Lean code that the checker and the generated programs share. No claim states that the compiled native code refines it.
@@ -276,7 +276,7 @@ Claims:
     - [`VastitasOracle.SpectralDeclarations`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SpectralDeclarations.lean): `VastitasOracle.SpectralDeclarations.checkModule_sound`, `VastitasOracle.SpectralDeclarations.invariant_sound`, `VastitasOracle.SpectralDeclarations.checkWitness_sound`
   - Premises:
     - for `c1_fields_and_modules`: the declaration environment is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorems state the soundness half of the profile: an accepted free module has 1 to 4 distinct basis names, an accepted field has a rank of at most 4, an accepted trace power and an accepted exponent are at most 8, and `c12_degenerate` decides that a field of rank 4 is accepted and one of rank 5 is not. That a declaration beyond a limit is rejected with `E_LIMIT` before any identity is compared, and within seconds, is tested. The budgets hold for each declaration, and no budget bounds a whole program (#769). The polynomial of a trace-power invariant is computed once in each pass over the program, not at each call of it (#812).
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -311,7 +311,7 @@ Claims:
     - the environment with the added declarations has unique ids
     - for `spectral_weakening_binding`: the binding names none of the added declarations
     - for `spectral_bindings_frame_free`: the binding names no frame
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The declaration statements hold for every table of class ranks. That the kernel computes the same table of class ranks with and without the added declarations is not proved, so the statements are not stated for the validity of a whole program. The families of the module are not among the added declarations (#813). The covered declarations are those that `NamesNoSpectral` holds for: models, datasets and comparisons read fields, branches and averages, so they are left out. Transition averages are spectral declarations: the cited theorems cover them with their statements unchanged, and `average_weakening` states that averages inserted at any position of an environment with unique ids change neither the validity nor the value of a binding that names none of them, only `average_at` naming one, and the validity of no entry that names no spectral declaration.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -351,7 +351,7 @@ Claims:
     - for `averageAt_off_chart`: g(p) = 0 at the point
     - for `transitionAverage_sound`: the declaration environment is valid
     - for `accepted_average_at`: the declaration environment is valid, the call is typed in accepted Core, and its point evaluates to a value of its operand type
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkAverage_sound` states that an accepted average has a symmetric field and satisfies `AverageValid`, the structure of its checked identities: the rank and exponent limits, basis indices below the rank, canonical polynomials, a nonzero denominator, the reduction of the integrand by χ, N·g²ᵉ = D·T for the checked trace form T and D·Q = gᵐ with m at most the total degree of D. `AverageValid.value_at` states that at a rational point with g(p) ≠ 0, D(p) ≠ 0 and N(p)/D(p) = T(p)/g(p)²ᵉ, and `AverageValid.averageAt_on_chart` that `average_at` is that rational there and never the failure pair; `averageAt_off_chart` states that it is (0, 0) where g(p) = 0, whatever the closed form. `transitionAverage_sound` states these facts for every average of a valid environment, of a branch of a spectrum of a symmetric endomorphism on its object. `accepted_average_at` states that an accepted call names a declared average: its declaration records the basis pair and the certificate, its field is declared `symmetric`, its spectral and gap certificates are valid, and the call evaluates to N(p)/D(p) = T(p)/g(p)²ᵉ for that pair on the chart. `Examples.example_value` decides the average of the Stage 5 field at (3, 4): N/D = T/g² = 8/25.
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:

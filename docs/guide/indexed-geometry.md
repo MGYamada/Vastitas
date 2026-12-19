@@ -46,7 +46,7 @@ target/lake/release/vastitas check examples/book/geometric-types/objects.vast
 target/lake/release/vastitas build examples/book/geometric-types/objects.vast -o target/objects
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The expression in `main` tests whether the object has dimension 42.
@@ -122,7 +122,7 @@ target/lake/release/vastitas check examples/book/geometry/smooth.vast
 target/lake/release/vastitas build examples/book/geometry/smooth.vast -o target/smooth
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The object has dimension 2.
@@ -182,7 +182,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdl
 target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-geometry/Vastitas.toml -o target/stdlib-geometry
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The two dimensions add up to 42. The rules of identity
@@ -214,7 +214,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/ge
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/geometry-compat/Vastitas.toml -o target/geometry-compat
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The dimension of `Y` is 42.

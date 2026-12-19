@@ -6,11 +6,7 @@ use std::collections::BTreeMap;
 
 const MAX_RECEIPT: usize = 16 * 1024 * 1024;
 
-pub(super) fn attach(
-    request: &mut Vec<u8>,
-    path: &Path,
-    sources: &mut Sources,
-) -> Result<(), String> {
+pub(super) fn attach(wire: Wire, path: &Path, sources: &mut Sources) -> Result<Vec<u8>, String> {
     let canonical = path.canonicalize().map_err(|err| {
         format!(
             "E_INPUT: cannot resolve function revision {}: {err}",
@@ -18,7 +14,7 @@ pub(super) fn attach(
         )
     })?;
     const KEY: &[u8] = br#","expected_function_revision":"#;
-    let space = crate::limits::MAX_REQUEST_BYTES.saturating_sub(request.len() + KEY.len());
+    let space = crate::limits::MAX_REQUEST_BYTES.saturating_sub(wire.bytes().len() + KEY.len());
     let read = host::revision(
         path.as_os_str().as_bytes(),
         canonical.as_os_str().as_bytes(),
@@ -32,13 +28,27 @@ pub(super) fn attach(
         return Err("E_FUNCTION_REVISION: expected one JSON object".into());
     }
     sources.protect_input(canonical, (read.first, read.second), "function revision");
+    // Validate the receipt before copying the Lean buffer. Reserve the full
+    // final size once, even when adding just one field to a large request.
+    let extra = KEY.len() + raw.get().len();
+    let mut request = match wire {
+        Wire::Flat(flat) => {
+            let mut bytes = Vec::with_capacity(flat.bytes().len() + extra);
+            bytes.extend_from_slice(flat.bytes());
+            bytes
+        }
+        Wire::Owned(mut bytes) => {
+            bytes.reserve_exact(extra);
+            bytes
+        }
+    };
     if request.pop() != Some(b'}') {
         return Err("E_PROTOCOL: invalid package envelope".into());
     }
     request.extend_from_slice(KEY);
     request.extend_from_slice(raw.get().as_bytes());
     request.push(b'}');
-    Ok(())
+    Ok(request)
 }
 
 // Response objects must be unambiguous before Lean checks the envelope.

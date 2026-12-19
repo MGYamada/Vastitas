@@ -819,7 +819,7 @@ with its reverse passes compiled into Core, and audits that module again.
 
 A flat program's functions, methods, abstract declarations and contracts keep
 their bodies and spans in the one module of a package whose identity is
-independent of display filenames (`packages::flat_request`). Package requests
+independent of display filenames (`cli/Flat/Wire.lean`). Package requests
 keep their package IDs, module owners, imports, visibility, grants,
 contributions, delegations, transfers and assemblies.
 
@@ -997,7 +997,7 @@ not an alternative semantic acceptance rule.
 
 | Concern / location | Current disposition and independent boundary |
 | --- | --- |
-| Legacy keywords, reserved names, ring positions and type syntax: `src/frontend.rs`, `src/frontend/types.rs`, `src/frontend/resolver.rs`, `src/ir.rs`, kernel `Surface.lean` | Adapter: retains Scheme/CInfScheme/Point/Morphism/Pointed syntax and QQ/CInfReal marker syntax. A marker is not a runtime object. Qualified indexed syntax is parsed separately. Rust diagnostics cannot certify types. |
+| Legacy keywords, reserved names, ring positions and type syntax: `cli/Flat/Parser.lean`, `cli/Flat/Resolve.lean`, `src/frontend.rs`, `src/frontend/types.rs`, `src/ir.rs`, kernel `Surface.lean` | Adapter: retains Scheme/CInfScheme/Point/Morphism/Pointed syntax and QQ/CInfReal marker syntax. A marker is not a runtime object. Qualified indexed syntax is parsed separately. The kernel checks types independently of both parsers. |
 | Indexed parsing and strict wire schema: `src/indexed.rs`, `src/namespace.rs`, `src/packages.rs`, kernel `IndexedProtocol.lean`, `IndexedBodyProtocol.lean`, `ResourceProtocol.lean` | General mechanism: unresolved paths, enclosing owners, family kinds/arity, explicit bindings and complete source bodies; no frontend-supplied authority or checked flag. A request of another version is rejected by its version alone. |
 | Compatibility profile: kernel `CompatibilityProfile.lean`, `ResourceProtocol.lean`, `ResourceSource.lean` | Adapter: a request with the field `legacy_geometry` (`ResourceSource.Program.legacyGeometry`) keeps its bodies, namespaces and edit metadata. The kernel validates the request's namespace before adding an ordinary closed unresolved profile (`CompatibilityProfile.profilePackage`) and rejects a request package that claims a reserved identity. That profile passes the same declaration and role checks as a source library. |
 | Namespace reservations and lookup: kernel `NamespaceResolve.lean`, `NamespaceValidate.lean`, `NamespaceLower.lean`, `IndexedSourceChecker.lean` | General mechanism with compatibility reservations: canonical package/module/declaration IDs, actual visibility/re-exports and shared-name collision checks. Indexed declarations may use geometry spellings; an ordinary function alias cannot acquire those reserved declaration roles. Modules may take the seven geometric operation names; a bare call of an operation falls back to it when the name is unbound or names a child module (`legacyFallback_uncallable`). |

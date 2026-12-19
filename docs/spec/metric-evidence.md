@@ -34,7 +34,7 @@ Claims:
     - [`VastitasOracle.SmoothMetricForms`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SmoothMetricForms.lean): `VastitasOracle.SmoothMetricForms.nondegenerate_evidence_sound`, `VastitasOracle.SmoothMetricForms.riemannian_evidence_sound`
   - Premises:
     - the checked declaration environment is valid and contains the evidence declaration
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
@@ -65,14 +65,14 @@ Claims:
     - for `certifyNondegenerate_sound`: the kernel's certification returned the inverse
     - for `zero_row_not_nondegenerate`: row i of the Gram matrix, with i &lt; n, is zero
     - for `nondegenerate_evidence_sound`: the checked declaration environment is valid and contains the evidence declaration
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `certifyNondegenerate_sound` holds whatever search produced the inverse: the kernel checks GB = BG = I itself.
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
     - [`VastitasBridge.Differential.Metric`](https://github.com/MGYamada/Vastitas/blob/main/lean-bridge/VastitasBridge/Differential/Metric.lean): `VastitasBridge.Differential.isUnit_gram_of_nondegenerate`, `VastitasBridge.Differential.inverse_eq_of_nondegenerate`, `VastitasBridge.Differential.not_isUnit_diag_one_zero`, `VastitasBridge.Differential.checkNondegenerate_diag_one_zero`
   - Premises:
     - for `isUnit_gram_of_nondegenerate` and `inverse_eq_of_nondegenerate`: the Gram matrix and the inverse pass `checkNondegenerate`
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
@@ -103,7 +103,7 @@ Claims:
     - for `certifyRiemannian_sound`: the kernel's certification returned the factorization
     - for `checkRiemannian_spec`: the factorization passes `checkRiemannian`
     - for `riemannian_evidence_sound`: the checked declaration environment is valid and contains the evidence declaration
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
   - Evidence:
     - [`VastitasBridge.Differential.Metric`](https://github.com/MGYamada/Vastitas/blob/main/lean-bridge/VastitasBridge/Differential/Metric.lean): `VastitasBridge.Differential.posDef_of_riemannian`, `VastitasBridge.Differential.not_posDef_lorentz`, `VastitasBridge.Differential.checkRiemannian_lorentz`, `VastitasBridge.Differential.checkNondegenerate_lorentz`
@@ -111,7 +111,7 @@ Claims:
   - Premises:
     - for `posDef_of_riemannian`: the factorization passes `checkRiemannian`
     - for `checked_riemannian_posDef`: the checked declaration environment is valid and contains the Riemannian evidence declaration
-  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkNondegenerate_lorentz` shows that diag(1, −1) with itself as the inverse passes the nondegenerate check. That the kernel's search finds this inverse is tested.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:

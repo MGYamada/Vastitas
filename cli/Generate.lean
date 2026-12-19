@@ -3,7 +3,7 @@ import cli.Host
 
 /-! Build-only generator for the transitional driver ABI. Use the elaborated
 Lean declarations and export names. Unknown types, in particular arbitrary
-pointers or polymorphic entries, are build errors. The CLI links only Init. -/
+pointers or polymorphic entries, are build errors. The CLI links Init and Std. -/
 open Lean Vastitas.Host
 
 private def preamble := r#"// Generated from cli/Host.lean. Slices cross the ABI only during a call.
@@ -174,7 +174,7 @@ run_cmd do
   let env ← getEnv
   let mut c := ""
   let mut rust := preamble
-  for decl in [``ABI.emit, ``ABI.createTemp, ``ABI.source, ``ABI.probe, ``ABI.inspect, ``ABI.protect,
+  for decl in [``ABI.emit, ``ABI.createTemp, ``ABI.source, ``ABI.flat, ``ABI.probe, ``ABI.inspect, ``ABI.protect,
       ``ABI.revision, ``ABI.linkInput, ``ABI.install, ``ABI.lock, ``ABI.poll, ``ABI.signal, ``ABI.received, ``ABI.tool,
       ``ABI.root, ``ABI.locate, ``ABI.invoke, ``ABI.validate] do
     match binding env decl with

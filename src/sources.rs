@@ -5,7 +5,7 @@
 //! backend can therefore return its usual spans without knowing filesystem paths.
 use crate::frontend::{self, SourceInput};
 use crate::host;
-use crate::ir::{Module, Span};
+use crate::ir::Span;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
@@ -284,44 +284,25 @@ impl Sources {
         Ok(())
     }
 
-    pub(crate) fn parse(&self) -> Result<Module, String> {
-        let inputs: Vec<_> = self
+    pub(crate) fn flat_wire(&self) -> Result<frontend::FlatWire, String> {
+        let files = self
             .files
             .iter()
-            .map(|source| SourceInput {
-                source: &source.text,
-                file: &source.name,
-                offset: source.offset,
-            })
-            .collect();
-        let module = frontend::parse_sources(&inputs).map_err(|diagnostics| {
-            diagnostics
+            .map(|file| (file.label.as_os_str(), file.text.as_str()));
+        frontend::encode_flat(files).map_err(|err| match err {
+            frontend::FlatError::Host(message) => message,
+            frontend::FlatError::Diagnostics(errors) => errors
                 .iter()
-                .map(|diagnostic| {
-                    self.diagnostic(&diagnostic.code, &diagnostic.message, diagnostic.span)
-                })
+                .map(|d| self.diagnostic(&d.code, &d.message, d.span))
                 .collect::<Vec<_>>()
-                .join("\n")
-        })?;
-        if let Some(function) = module
-            .functions
-            .iter()
-            .find(|function| function.name == "main" && self.file_index(function.span.start) != 0)
-        {
-            return Err(self.diagnostic(
-                "E_LIBRARY",
-                "a --lib file cannot provide main; define the entrypoint in the input file",
-                function.span,
-            ));
-        }
-        Ok(module)
+                .join("\n"),
+        })
     }
 
     fn file_index(&self, offset: usize) -> usize {
         self.files
-            .iter()
-            .rposition(|file| file.offset <= offset)
-            .unwrap_or(0)
+            .partition_point(|file| file.offset <= offset)
+            .saturating_sub(1)
     }
 
     /// The lexer's original UTF-8 file and its position in this compilation.

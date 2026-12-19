@@ -3,7 +3,7 @@ use super::diagnostics::{assert_source_names, expect_code};
 use super::process::{Scratch, root};
 use serde_json::Value;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -92,6 +92,13 @@ fn capture_wire(mut command: impl std::borrow::BorrowMut<Command>, version: u64)
     capture
 }
 
+/// Preserve field order, number spelling and the exact escaping of strings.
+#[track_caller]
+pub fn captured_bytes(command: impl std::borrow::BorrowMut<Command>) -> Vec<u8> {
+    let capture = capture_wire(command, CURRENT_PROTOCOL);
+    fs::read(capture.0.join("wire.json")).unwrap()
+}
+
 /// Runs `command` against a capture backend and returns the exact wire request
 /// the frontend sent. The stub answers with a protocol-`version` failure and
 /// has no acceptance authority; callers mutate the captured wire and submit it
@@ -104,9 +111,19 @@ pub fn captured_wire(command: impl std::borrow::BorrowMut<Command>, version: u64
     assert_eq!(wire["version"], version, "captured protocol version");
     wire
 }
+/// Positioned errors before the CLI selects a display path or starts the kernel.
+#[track_caller]
+pub fn flat_errors(source: &str, filename: &str) -> Vec<vastitas::ir::Diagnostic> {
+    use vastitas::frontend::{FlatError, encode_flat};
+    match encode_flat([(std::ffi::OsStr::new(filename), source)]) {
+        Err(FlatError::Diagnostics(errors)) => errors,
+        Err(FlatError::Host(error)) => panic!("{error}"),
+        Ok(_) => panic!("unexpected frontend acceptance of {source:?}"),
+    }
+}
+
 /// The request that `vastitas check` writes for the single file `source`,
-/// named `filename`: a flat unit as the one package of
-/// `packages::flat_request`, with `legacy_geometry`. Its declarations are in
+/// named `filename`: a single package with `legacy_geometry`. Its declarations are in
 /// [`flat_module`].
 #[track_caller]
 pub fn request(source: &str, filename: &str) -> Value {
@@ -116,8 +133,9 @@ pub fn request(source: &str, filename: &str) -> Value {
     command.args(["check", filename]);
     captured_wire(command, CURRENT_PROTOCOL)
 }
-/// Replay the frontend's unchanged wire file under the kernel watchdog. Large
-/// scale fixtures do not need a mutable JSON tree in the test process.
+/// Compare the standalone frontend with the CLI, then replay the unchanged
+/// file under the kernel watchdog. Stream the comparison so large graphs
+/// need neither a second in-memory copy nor a JSON tree in the test process.
 #[track_caller]
 pub fn check_wire_file(source: &str, filename: &str) -> Output {
     let scratch = Scratch::empty("scale check");
@@ -125,7 +143,27 @@ pub fn check_wire_file(source: &str, filename: &str) -> Output {
     let mut command = scratch.cli();
     command.args(["check", filename]);
     let capture = capture_wire(command, CURRENT_PROTOCOL);
-    let file = fs::File::open(capture.0.join("wire.json")).unwrap();
+    let mut file = fs::File::open(capture.0.join("wire.json")).unwrap();
+    {
+        let start = Instant::now();
+        let wire = vastitas::frontend::encode_flat([(std::ffi::OsStr::new(filename), source)])
+            .expect("standalone frontend");
+        eprintln!(
+            "frontend: {} bytes in {:?}",
+            wire.bytes().len(),
+            start.elapsed()
+        );
+        assert_eq!(file.metadata().unwrap().len(), wire.bytes().len() as u64);
+        let mut buffer = [0; 16 * 1024];
+        for (i, chunk) in wire.bytes().chunks(buffer.len()).enumerate() {
+            file.read_exact(&mut buffer[..chunk.len()]).unwrap();
+            assert!(
+                chunk == &buffer[..chunk.len()],
+                "different request in chunk {i}"
+            );
+        }
+    }
+    file.rewind().unwrap();
     kernel_with_stdin(&["check"], Stdio::from(file), None)
 }
 /// The root module of the request of a flat unit ([`request`]): its

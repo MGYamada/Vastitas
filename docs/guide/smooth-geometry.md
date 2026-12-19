@@ -16,7 +16,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdl
 target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-differential/Vastitas.toml -o target/stdlib-differential
 ```
 
-> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The first command generates the standard library's package root; see
@@ -39,7 +39,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/fi
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/first-derivative/Vastitas.toml -o target/first-derivative
 ```
 
-> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 Three names compute the result:
@@ -68,7 +68,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/co
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/composed-derivative/Vastitas.toml -o target/composed-derivative
 ```
 
-> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 `compose_smooth(square(), shift())` applies `shift` first and `square`
@@ -266,7 +266,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/se
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/seed-point/Vastitas.toml -o target/seed-point
 ```
 
-> `check` succeeds. In v0.1.1, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 The good seed lies over the image and gives component `(6, 1)`.

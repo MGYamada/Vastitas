@@ -180,7 +180,7 @@ id = "book.programs.hello"
 kind = "source"
 path = "book/programs/hello.vast"
 expect = "accept"
-stdout = ""
+stdout = "42\n"
 stderr = "40 + 2 = 42\n"
 
 [[case]]
@@ -296,6 +296,8 @@ id = "package.core.hello"
 kind = "package"
 path = "packages/core/hello/Vastitas.toml"
 expect = "accept"
+stdout = "42\n"
+stderr = ""
 
 [[case]]
 id = "package.core.inline-module"

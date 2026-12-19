@@ -1,4 +1,5 @@
 fn main() -> Int {
     let answer = show!(40 + 2);
+    println!(answer);
     0
 }

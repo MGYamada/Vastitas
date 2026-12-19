@@ -8,8 +8,10 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 COMMAND = "target/lake/release/vastitas build "
 SHELL = re.compile(r"^```sh\n(.*?)^```[ \t]*$", re.M | re.S)
 TEXT = re.compile(r"```text\n(.*?)\n```", re.S)
@@ -42,11 +44,12 @@ def expectation(shell, output, after):
     paragraph = " ".join(after.split("\n\n", 1)[0].split())
     run = output if output.startswith("/") else "./" + output
     if "`build` reports `E_UNSUPPORTED`" in paragraph:
-        if "v0.1.1" not in paragraph or run in shell or "echo $?" in shell:
+        if f"In v{VERSION}, `build` reports `E_UNSUPPORTED`" not in paragraph or run in shell or "echo $?" in shell:
             raise ValueError("expected a versioned refusal without an invocation")
         return None
     if run not in shell.splitlines():
         raise ValueError(f"missing invocation {run}")
+    stdout = []
     if after.startswith("```text\n"):
         transcript = TEXT.match(after)
         if not transcript:
@@ -54,7 +57,7 @@ def expectation(shell, output, after):
         lines = transcript[1].splitlines()
         lines = lines[lines.index("built " + output) + 1:]
         if "echo $?" in shell:
-            return int(lines.pop()), lines
+            return int(lines.pop()), stdout, lines
         paragraph = " ".join(after[transcript.end():].strip().split("\n\n", 1)[0].split())
     elif "writes these lines" in paragraph:
         transcript = TEXT.match(after.partition("\n\n")[2].lstrip())
@@ -64,13 +67,21 @@ def expectation(shell, output, after):
     elif "writes no line" in paragraph or "executable returns" in paragraph:
         lines = []
     else:
-        lines = re.findall(r"`([^`]+ = [^`]+)`", paragraph.split("exits with status")[0])
-        if not lines:
+        description = paragraph.split("exits with status")[0]
+        # The guide names both streams explicitly for println! examples.
+        # Older show!-only prose and transcripts describe standard error.
+        tagged = re.findall(r"`([^`]+)` to standard (output|error)\b", description)
+        if tagged:
+            stdout = [line for line, stream in tagged if stream == "output"]
+            lines = [line for line, stream in tagged if stream == "error"]
+        else:
+            lines = re.findall(r"`([^`]+ = [^`]+)`", description)
+        if not stdout and not lines:
             raise ValueError("missing documented output")
     status = re.search(r"(?:exits with status|executable returns) (\d+)\b", paragraph)
     if not status:
         raise ValueError("missing documented exit status")
-    return int(status[1]), lines
+    return int(status[1]), stdout, lines
 
 
 def examples(page):
@@ -114,10 +125,11 @@ def verify(cli, args, prefix, expected):
         if built.returncode or built.stderr:
             raise ValueError(f"unexpected build result {built}")
         result = invoke([exe])
-        status, lines = expected
-        stderr = "".join(line + "\n" for line in lines).encode()
-        if (result.returncode, result.stdout, result.stderr) != (status, b"", stderr):
-            raise ValueError(f"expected exit {status}, stderr {stderr!r} and empty stdout, got {result}")
+        status, printed, shown = expected
+        stdout = "".join(line + "\n" for line in printed).encode()
+        stderr = "".join(line + "\n" for line in shown).encode()
+        if (result.returncode, result.stdout, result.stderr) != (status, stdout, stderr):
+            raise ValueError(f"expected exit {status}, stdout {stdout!r}, stderr {stderr!r}, got {result}")
 
 
 def main():
@@ -128,6 +140,9 @@ def main():
     opts = parser.parse_args()
     if opts.only_openblas and not opts.openblas_prefix:
         parser.error("--only-openblas requires --openblas-prefix")
+    version = invoke([opts.cli.resolve(), "--version"])
+    if version.returncode or version.stdout.split()[:2] != [b"vastitas", VERSION.encode()]:
+        parser.error(f"expected vastitas {VERSION}, got {version.stdout!r}")
     count = refused = skipped = 0
     for page in [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]:
         try:

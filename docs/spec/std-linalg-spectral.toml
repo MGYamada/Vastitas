@@ -7,7 +7,7 @@ id = "spectral"
 title = "std::linalg::spectral"
 subject = "std::linalg::spectral"
 description = """
-In v0.1.1 the public checker accepts the examples in this chapter, but LLVM
+The public checker accepts the examples in this chapter, but LLVM
 cannot yet build them. The observations describe the reference behavior.
 The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
 
@@ -713,7 +713,7 @@ note = """
 The rejected package `two-level-wrong-average` gives the `E_SPECTRAL` of the
 example. The forged wire changes the numerator of the closed form, which the
 kernel rejects with `E_SPECTRAL`. `AverageRegression` checks the identities
-and the observation on and off the chart. The v0.1.1 CLI tests check these
+and the observation on and off the chart. The CLI tests check these
 programs and require LLVM to reject the unsupported observations. They do
 not establish a native result for these programs.
 """

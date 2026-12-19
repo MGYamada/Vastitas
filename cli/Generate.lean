@@ -124,6 +124,11 @@ private def argument (x : String) (ty : Expr) : Except String Arg := do
     return {param := "", ffi := "Emitter", actual := "emit_object",
             ctype := "VEmitter", leanArg := s!"vhost_emitter((size_t)&{x})"}
   if ty.isAppOfArity `Array 1 then
+    if ty.appArg!.isConstOf `String then
+      return {
+        param := "&[&str]", ffi := "View<'_, View<'_, u8>>"
+        setup := s!"    let {x}: Vec<_> = {x}.iter().map(|s| View::from(s.as_bytes())).collect();\n"
+        actual := x ++ ".as_slice().into()", ctype := "VArray", leanArg := s!"v_strings({x})" }
     if ty.appArg!.isConstOf `ByteArray then
       return {
         param := "&[&[u8]]", ffi := "View<'_, View<'_, u8>>"

@@ -113,11 +113,27 @@ private def literal (file : Source) (start : Position) : Except Diagnostic (Toke
     escaped := !escaped && c == '\\'
   return (⟨.text, "", start.span file p.byte⟩, p)
 
+/-- ASCII space and tab advance one column. In comments the same holds
+for printable ASCII. Stop before all line breaks and non-ASCII scalars
+so the ordinary scanner still validates separators and invisible text. -/
+private def skipAscii (s : String) (i : Nat) (comment : Bool) : Nat :=
+  if h : i < s.utf8ByteSize then
+    let b := s.getUTF8Byte ⟨i⟩ h
+    if b == 9 || b == 32 || (comment && b ≥ 32 && b < 127) then
+      skipAscii s (i+1) comment
+    else i
+  else i
+termination_by s.utf8ByteSize - i
+
 def lex (file : Source) (start : Position) : Except Diagnostic (Token × Position) := do
   let s := file.text
   let mut p := start
   let mut comment := false
   while p.byte < s.utf8ByteSize do
+    let endByte := skipAscii s p.byte comment
+    if endByte != p.byte then
+      p := { p with byte := endByte, column := p.column + (endByte - p.byte) }
+      if endByte == s.utf8ByteSize then break
     let c := charAt s p.byte
     checkBreak file p c
     if comment then

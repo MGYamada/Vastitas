@@ -51,6 +51,18 @@ static lean_obj_res v_array(VArray a) {
     return items;
 }
 
+// Only generated &[&str] arguments use this path. Copy each validated
+// UTF-8 slice once, preserving embedded NULs and the original byte count.
+static lean_obj_res v_strings(VArray a) {
+    lean_object *items = lean_mk_empty_array_with_capacity(lean_box(a.len));
+    for (size_t i = 0; i < a.len; i++) {
+        VView s = a.ptr[i];
+        const char *text = s.len ? (const char *)s.ptr : "";
+        items = lean_array_push(items, lean_mk_string_from_bytes_unchecked(text, s.len));
+    }
+    return items;
+}
+
 static lean_obj_res v_inputs(VInputs a) {
     lean_object *items = lean_mk_empty_array_with_capacity(lean_box(a.len));
     for (size_t i = 0; i < a.len; i++) {

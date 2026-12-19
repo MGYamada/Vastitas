@@ -181,6 +181,23 @@ fn a_call_chain_can_span_the_full_file_budget() {
 }
 
 #[test]
+fn source_text_keeps_embedded_nuls_and_non_ascii_scalars_across_the_host_call() {
+    use std::ffi::OsStr;
+
+    let text = format!(
+        "// {}\0λ🪐\\\"\t\r\n\t fn main() -> Int {{ 42 }}",
+        "a".repeat(65_536)
+    );
+    let wire = encode_flat([(OsStr::new("main.vast"), text.as_str())]).unwrap();
+    let request: Value = serde_json::from_slice(wire.bytes()).unwrap();
+    assert_eq!(request["root_source"]["text"], text);
+    let span = &request["packages"][0]["modules"][0]["functions"][0]["span"];
+    assert_eq!(span["start"], text.find("fn main").unwrap());
+    assert_eq!(span["line"], 2);
+    assert_eq!(span["column"], 3);
+}
+
+#[test]
 fn flat_wire_preserves_unix_path_bytes_even_on_utf8_filesystems() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;

@@ -45,17 +45,24 @@ private def escape (b : UInt8) : String :=
     let hex := "0123456789abcdef".toUTF8
     String.fromUTF8! (("\\u00".toUTF8.push hex[b.toNat / 16]!).push hex[b.toNat % 16]!)
 
+-- Find a contiguous run before entering the output monad.
+private def plainEnd (bytes : ByteArray) (i : Nat) : Nat :=
+  if h : i < bytes.size then
+    let b := bytes[i]
+    if b < 32 || b == 34 || b == 92 then i else plainEnd bytes (i+1)
+  else i
+termination_by bytes.size - i
+
 private def string (s : String) : Write := do
   raw "\""
   let bytes := s.toUTF8
   let mut start := 0
-  for i in [:bytes.size] do
-    let b := bytes[i]!
-    if b < 32 || b == 34 || b == 92 then
-      if i > start then slice bytes start (i-start)
-      raw (escape b)
-      start := i+1
-  if start < bytes.size then slice bytes start (bytes.size-start)
+  while start < bytes.size do
+    let i := plainEnd bytes start
+    if i > start then slice bytes start (i-start)
+    if i == bytes.size then break
+    raw (escape bytes[i]!)
+    start := i+1
   raw "\""
 
 private def nat (n : Nat) : Write := raw (toString n)

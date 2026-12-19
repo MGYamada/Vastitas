@@ -8,7 +8,7 @@ private def limits : Limits := ⟨64, 128, 1073741824⟩
 
 private def unit (texts : Array String) : Except (Array Diagnostic) Module := do
   let paths := (Array.range texts.size).map fun i => s!"{i}.vast".toUTF8
-  let files ← (sources paths (texts.map String.toUTF8)).mapError fun e => #[e]
+  let files ← (sources paths texts).mapError fun e => #[e]
   parse limits files
 
 private def rejects (texts : Array String) (code : String) : Bool :=
@@ -24,6 +24,12 @@ private def rejects (texts : Array String) (code : String) : Bool :=
 #guard rejects #["fn f(x:Int) -> Int { fn() -> Int { x }() }"] "E_CAPTURE"
 #guard rejects #["fn main() -> Int { let a = { let t = 1; t }; t }"] "E_NAME"
 #guard rejects #["not_a_declaration //\u202e"] "E_LEX"
+#guard rejects #["\t  // ASCII text\t\u2066\nfn main() -> Int { 0 }"] "E_LEX"
+#guard rejects #["// ASCII text\rfn main() -> Int { 0 }"] "E_LEX"
+
+#guard match unit #["// first\r\n \t   fn f() -> Int { missing }"] with
+  | .error #[d] => d.code == "E_NAME" && d.span.line == 2 && d.span.column == 22
+  | _ => false
 
 #guard match Parser.parseFile limits ⟨.empty, "x", UInt64.size-1⟩ {} with
   | .error d => d.code == "E_LIMIT"
@@ -50,8 +56,8 @@ private def closeAssignment : Bool := Id.run do
 
 private def bounded : Bool := Id.run do
   let paths := #["entry.vast".toUTF8, "helper.vast".toUTF8]
-  let texts := #["fn main() -> Int { let x = show!(f()); x }".toUTF8,
-    "// \"quoted\"\\\tπ\nfn f() -> Int { 42 }".toUTF8]
+  let texts := #["fn main() -> Int { let x = show!(f()); x }",
+    "// \"quoted\"\\\tπ\nfn f() -> Int { 42 }"]
   let encode := fun n => compile 10 { limits with bytes := n } paths texts
   let .ok (request, true) := encode limits.bytes | return false
   let .ok (exact, true) := encode request.size | return false

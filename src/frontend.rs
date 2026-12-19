@@ -815,7 +815,7 @@ pub fn encode_flat<'a>(
     use std::os::unix::ffi::OsStrExt;
     let (paths, texts): (Vec<_>, Vec<_>) = files
         .into_iter()
-        .map(|(path, text)| (path.as_bytes(), text.as_bytes()))
+        .map(|(path, text)| (path.as_bytes(), text))
         .unzip();
     let reply = crate::host::flat(
         &paths,

@@ -137,9 +137,13 @@ source text.
 
 In flat mode, `Sources::flat_wire` passes the paths and original UTF-8
 texts to `Vastitas.Flat.compile` in `cli/Flat.lean` through the generated
-interface. All tokens, syntax trees and resolution state stay in Lean.
+interface. Paths retain their Unix bytes. Each validated UTF-8 slice
+becomes a Lean string in one length-delimited copy, including any embedded
+NUL bytes. All tokens, syntax trees and resolution state stay in Lean.
 
-1. `Lexer.lean` scans one file on demand. If the parser stops early it
+1. `Lexer.lean` scans one file on demand. It skips runs of ASCII spaces,
+   tabs and printable comment text, stopping before a line break or a
+   non-ASCII character. If the parser stops early it
    checks the rest of that file for lexical errors, which take precedence.
 2. `Parser.lean`, `Expressions.lean` and `Declarations.lean` parse that
    file independently. A construct must end in the file where it began.

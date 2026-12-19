@@ -57,7 +57,8 @@ structure Emitter where
   return { data := bytes, first := id.device, second := id.inode }
 
 /-- Only source bytes enter. Return the final request or structured diagnostics. -/
-@[export vcli_flat] def flat (paths texts : Array ByteArray) (protocol nesting depth bound : UInt64) :
+@[export vcli_flat] def flat (paths : Array ByteArray) (texts : Array String)
+    (protocol nesting depth bound : UInt64) :
     IO Reply := do
   checkInterrupt
   let limits : Flat.Limits := ⟨nesting.toNat, depth.toNat, bound.toNat⟩

@@ -649,9 +649,13 @@ decodes the function rows of a package in chunks of at most 48 KiB of row
 text, then decodes each module around the decoded functions. It compares the
 printed LLVM lines of consecutive functions in chunks of at most 16 KiB.
 Lemmas of `VastitasOracle.CertificatePackages` and
-`VastitasOracle.BoxedCertificate` join the chunks. The certificate's wire
-names the package rows of the decoder instead of spelling them again. A
-single function is one piece, so the size of one function still has a bound.
+`VastitasOracle.BoxedCertificate` join the chunks. For a module split across
+chunks without output statements, the proof checks the absence of observations
+in each chunk. One lemma proves that encoding a list of JSON rows preserves
+every row in order. Replay can then check the module's array directly.
+The certificate's wire names the package rows of the decoder instead of
+spelling them again. A single function is one piece, so the size of one
+function still has a bound.
 The checker of each mode replays the whole sealed export in one process, so
 its time grows with the program. On macOS the Fast replay sets
 `MallocLargeCache=0` for that process. This asks the

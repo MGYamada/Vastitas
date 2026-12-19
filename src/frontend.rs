@@ -815,11 +815,18 @@ pub fn encode_flat<'a>(
     use std::os::unix::ffi::OsStrExt;
     let (paths, texts): (Vec<_>, Vec<_>) = files
         .into_iter()
-        .map(|(path, text)| (path.as_bytes(), text))
+        .map(|(path, text)| (path.as_bytes(), crate::host::Text::new(text)))
         .unzip();
+    encode_texts(&paths, &texts)
+}
+
+pub(crate) fn encode_texts(
+    paths: &[&[u8]],
+    texts: &[crate::host::Text],
+) -> Result<FlatWire, FlatError> {
     let reply = crate::host::flat(
-        &paths,
-        &texts,
+        paths,
+        texts,
         crate::ir::PROTOCOL.into(),
         MAX_PARSE_NESTING as u64,
         MAX_AST_DEPTH as u64,

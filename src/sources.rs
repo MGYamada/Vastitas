@@ -51,7 +51,8 @@ struct SourceFile {
     label: OsString,
     name: String,
     geometry: crate::indexed::GeometryPositions,
-    text: Rc<String>,
+    // Only manifest modules need the text in Rust after the read.
+    package_text: Option<Rc<String>>,
     offset: usize,
 }
 
@@ -92,6 +93,10 @@ struct ProtectedInput {
 }
 
 impl SourceFile {
+    fn package_text(&self) -> &Rc<String> {
+        self.package_text.as_ref().expect("loaded a package module")
+    }
+
     fn protected(&self) -> host::Input<'_> {
         host::Input::new(
             self.canonical.as_os_str().as_bytes(),
@@ -140,7 +145,7 @@ impl Sources {
         let canonical = path
             .canonicalize()
             .map_err(|error| format!("E_INPUT: cannot read {}: {error}", shown(path)))?;
-        self.push_file(path, canonical)?;
+        self.push_file(path, canonical, None)?;
         if let Some(label) = label {
             self.relabel_last(label);
         }
@@ -149,7 +154,7 @@ impl Sources {
             output.protect(&[file.protected()])?;
         }
         Ok(SourceInput {
-            source: &file.text,
+            source: file.package_text(),
             file: &file.name,
             offset: file.offset,
         })
@@ -172,7 +177,7 @@ impl Sources {
     pub(crate) fn geometry_span(&self, source: &str, key: &str) -> Option<Span> {
         let file = self.files.iter().find(|file| file.name == source)?;
         let range = file.geometry.get(key)?;
-        let before = file.text.get(..range.start)?;
+        let before = file.package_text.as_ref()?.get(..range.start)?;
         Some(Span {
             start: file.offset + range.start,
             end: file.offset + range.end,
@@ -181,29 +186,37 @@ impl Sources {
         })
     }
 
-    fn push_file(&mut self, path: &Path, canonical: PathBuf) -> Result<(), String> {
+    fn push_file(
+        &mut self,
+        path: &Path,
+        canonical: PathBuf,
+        flat: Option<&mut Vec<host::Text>>,
+    ) -> Result<(), String> {
         let read = host::source(
             path.as_os_str().as_bytes(),
             canonical.as_os_str().as_bytes(),
             self.files.len() as u64,
             self.bytes as u64,
         )?;
-        let text = String::from_utf8(read.data().to_vec())
+        let text = std::str::from_utf8(read.data())
             .map_err(|error| format!("E_INPUT: cannot read {}: {error}", shown(path)))?;
         let identity = (read.first, read.second);
-        drop(read);
+        // Each earlier file owns one extra byte separating its spans.
         let offset = self
-            .files
-            .last()
-            .map_or(Some(0), |file| {
-                file.offset.checked_add(file.text.len())?.checked_add(1)
-            })
+            .bytes
+            .checked_add(self.files.len())
             .ok_or("E_INPUT: compilation unit is too large")?;
         offset
             .checked_add(text.len())
             .and_then(|end| end.checked_add(1))
             .ok_or("E_INPUT: compilation unit is too large")?;
         self.bytes += text.len();
+        let package_text = if let Some(texts) = flat {
+            texts.push(host::Text::new(text));
+            None
+        } else {
+            Some(Rc::new(text.to_owned()))
+        };
         self.files.push(SourceFile {
             path: path.to_path_buf(),
             canonical,
@@ -211,15 +224,20 @@ impl Sources {
             label: path.as_os_str().to_owned(),
             name: path.to_string_lossy().into_owned(),
             geometry: Default::default(),
-            text: Rc::new(text),
+            package_text,
             offset,
         });
         Ok(())
     }
 
-    pub(crate) fn load(input: &Path, libraries: &[PathBuf]) -> Result<Self, String> {
+    pub(crate) fn load(
+        input: &Path,
+        libraries: &[PathBuf],
+        output: Option<&Path>,
+    ) -> Result<(Self, frontend::FlatWire), String> {
         let mut seen = HashSet::new();
         let mut sources = Self::empty();
+        let mut texts = Vec::new();
         for path in std::iter::once(input).chain(libraries.iter().map(PathBuf::as_path)) {
             if path.extension().is_none_or(|extension| extension != "vast") {
                 return Err(format!(
@@ -236,9 +254,13 @@ impl Sources {
                     shown(path)
                 ));
             }
-            sources.push_file(path, canonical)?;
+            sources.push_file(path, canonical, Some(&mut texts))?;
         }
-        Ok(sources)
+        if let Some(output) = output {
+            sources.protect_output(output)?;
+        }
+        let wire = sources.flat_wire(&texts)?;
+        Ok((sources, wire))
     }
 
     pub(crate) fn protect_input(
@@ -284,12 +306,13 @@ impl Sources {
         Ok(())
     }
 
-    pub(crate) fn flat_wire(&self) -> Result<frontend::FlatWire, String> {
-        let files = self
+    fn flat_wire(&self, texts: &[host::Text]) -> Result<frontend::FlatWire, String> {
+        let paths: Vec<_> = self
             .files
             .iter()
-            .map(|file| (file.label.as_os_str(), file.text.as_str()));
-        frontend::encode_flat(files).map_err(|err| match err {
+            .map(|file| file.label.as_bytes())
+            .collect();
+        frontend::encode_texts(&paths, texts).map_err(|err| match err {
             frontend::FlatError::Host(message) => message,
             frontend::FlatError::Diagnostics(errors) => errors
                 .iter()
@@ -322,13 +345,13 @@ impl Sources {
                         None => InputPath::UnixBytes(input.label.as_bytes().to_vec()),
                     },
                     offset: input.offset,
-                    text: (input.offset != file.offset).then(|| Rc::clone(&input.text)),
+                    text: (input.offset != file.offset).then(|| Rc::clone(input.package_text())),
                 })
                 .collect()
         };
         RootSource {
             offset: file.offset,
-            text: Rc::clone(&file.text),
+            text: Rc::clone(file.package_text()),
             files,
         }
     }

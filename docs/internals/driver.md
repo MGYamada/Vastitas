@@ -67,7 +67,8 @@ Tests:
 `src/sources.rs` holds the table `Sources`. Every file that the driver reads
 has one entry: a manifest, an entry file, a library and a module file. An
 entry holds the path that diagnostics show, the canonical path, the device
-and inode numbers, the text and a byte offset.
+and inode numbers and a byte offset. Manifest mode keeps the text with
+the entry. Flat mode keeps it in Lean until it writes the request.
 
 `Sources::push_file` calls `Files.readBounded` in `cli/Files.lean` to read
 one file.
@@ -135,11 +136,15 @@ source text.
   binary operators, which the parser reads in a loop.
 - The parser stops at its first error.
 
-In flat mode, `Sources::flat_wire` passes the paths and original UTF-8
-texts to `Vastitas.Flat.compile` in `cli/Flat.lean` through the generated
-interface. Paths retain their Unix bytes. Each validated UTF-8 slice
-becomes a Lean string in one length-delimited copy, including any embedded
-NUL bytes. All tokens, syntax trees and resolution state stay in Lean.
+In flat mode, `Sources::push_file` validates each UTF-8 slice and copies it
+once into a Lean string, including any embedded NUL bytes. The generated
+`Text` type owns this reference. The driver releases the read buffer
+before opening the next file. After checking output protection,
+`Sources::flat_wire` passes the paths and strings to `Vastitas.Flat.compile`
+in `cli/Flat.lean`. Paths retain their Unix bytes. The array shares the
+strings during the call. When it returns, the request owns its bytes and
+the driver can release all the strings. All tokens, syntax trees and
+resolution state stay in Lean.
 
 1. `Lexer.lean` scans one file on demand. It skips runs of ASCII spaces,
    tabs and printable comment text, stopping before a line break or a

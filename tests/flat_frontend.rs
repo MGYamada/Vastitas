@@ -198,6 +198,35 @@ fn source_text_keeps_embedded_nuls_and_non_ascii_scalars_across_the_host_call() 
 }
 
 #[test]
+fn a_library_scalar_can_cross_a_read_boundary_but_must_be_complete() {
+    let s = unit();
+    s.write("program", "preserved");
+    let file = s.0.join("twice.vast");
+    let mut bytes = b"//".to_vec();
+    bytes.resize(65_535, b'a');
+    bytes.extend_from_slice("🪐\n".as_bytes());
+    bytes.extend_from_slice(TWICE.as_bytes());
+    fs::write(&file, &bytes).unwrap();
+    success(&command(&s, "check").output().unwrap());
+
+    // The first byte of the four-byte scalar is in the first 64 KiB block.
+    bytes.truncate(65_537);
+    fs::write(&file, bytes).unwrap();
+    for action in ["check", "build"] {
+        let out = command(&s, action)
+            .env("VASTITAS_KERNEL", s.0.join("absent"))
+            .output()
+            .unwrap();
+        let message = expect_code(&out, "E_INPUT");
+        assert!(
+            message.contains("twice.vast") && message.contains("65535"),
+            "{message}"
+        );
+    }
+    assert_eq!(fs::read(s.0.join("program")).unwrap(), b"preserved");
+}
+
+#[test]
 fn flat_wire_preserves_unix_path_bytes_even_on_utf8_filesystems() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;

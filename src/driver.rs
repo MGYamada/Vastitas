@@ -109,11 +109,8 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
             },
         )
     } else {
-        let sources = Sources::load(input.as_ref().unwrap(), &libraries)?;
-        if let Some(output) = &output {
-            sources.protect_output(output)?;
-        }
-        let flat = sources.flat_wire()?;
+        let (sources, flat) =
+            Sources::load(input.as_ref().unwrap(), &libraries, output.as_deref())?;
         let observed = flat.observes();
         (
             sources,

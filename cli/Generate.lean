@@ -44,6 +44,26 @@ struct Bytes {
     len: usize,
 }
 
+unsafe extern "C" { fn v_release(owner: *mut c_void); }
+
+// Own one immutable Lean string. Keep it on the constructing thread.
+#[repr(transparent)]
+pub(crate) struct Text(*mut c_void);
+
+impl Text {
+    pub(crate) fn new(s: &str) -> Self {
+        unsafe extern "C" { fn v_text(s: View<'_, u8>) -> *mut c_void; }
+        // The bridge copies this validated slice during the call.
+        Self(unsafe { v_text(s.as_bytes().into()) })
+    }
+}
+
+impl Drop for Text {
+    fn drop(&mut self) {
+        unsafe { v_release(self.0) }
+    }
+}
+
 #[repr(C)]
 pub(crate) struct Reply {
     owner: *mut c_void,
@@ -71,7 +91,6 @@ impl Reply {
 
 impl Drop for Reply {
     fn drop(&mut self) {
-        unsafe extern "C" { fn v_release(owner: *mut c_void); }
         // Each return of v_finish transfers exactly one reference.
         unsafe { v_release(self.owner) }
     }
@@ -125,10 +144,7 @@ private def argument (x : String) (ty : Expr) : Except String Arg := do
             ctype := "VEmitter", leanArg := s!"vhost_emitter((size_t)&{x})"}
   if ty.isAppOfArity `Array 1 then
     if ty.appArg!.isConstOf `String then
-      return {
-        param := "&[&str]", ffi := "View<'_, View<'_, u8>>"
-        setup := s!"    let {x}: Vec<_> = {x}.iter().map(|s| View::from(s.as_bytes())).collect();\n"
-        actual := x ++ ".as_slice().into()", ctype := "VArray", leanArg := s!"v_strings({x})" }
+      return view "&[Text]" "View<'_, Text>" "VStrings" s!"v_strings({x})"
     if ty.appArg!.isConstOf `ByteArray then
       return {
         param := "&[&[u8]]", ffi := "View<'_, View<'_, u8>>"

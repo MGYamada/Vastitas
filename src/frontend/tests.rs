@@ -44,6 +44,30 @@ fn parse(source: &str, file: &str) -> Result<CapturedModule, Vec<Diagnostic>> {
 }
 
 #[test]
+fn flat_texts_survive_errors_and_the_request_owns_its_bytes() {
+    let mut input = String::from("// π\0\nfn main() -> Int { value() }");
+    let texts = [
+        crate::host::Text::new(&input),
+        crate::host::Text::new("fn value() -> Int { 42 }"),
+    ];
+    input.replace_range(..2, "  ");
+    drop(input);
+    let paths: [&[u8]; 2] = [b"main.vast", b"lib.vast"];
+    let Err(FlatError::Diagnostics(errors)) = encode_texts(&paths[..1], &texts) else {
+        panic!("expected a source count error");
+    };
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].code, "E_INPUT");
+    let wire = encode_texts(&paths, &texts).unwrap();
+    drop(texts);
+    let request: serde_json::Value = serde_json::from_slice(wire.bytes()).unwrap();
+    assert_eq!(
+        request["root_source"]["text"],
+        "// π\0\nfn main() -> Int { value() }"
+    );
+}
+
+#[test]
 fn module_budget_counts_roots_inline_and_external_declarations_once() {
     use crate::namespace::MAX_LOADED_MODULES;
     let input = |source| SourceInput {

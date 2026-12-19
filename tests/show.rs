@@ -74,6 +74,111 @@ fn a_resource_entry_returns_its_exit_status() {
 }
 
 #[test]
+fn unit_and_static_function_slots_build_with_or_without_unrelated_output() {
+    for template in [
+        "fn inc(x: Int) -> Int { x + 1 }
+fn main() -> Int { let f = inc; @ let x = f(1); if x == 2 { 42 } else { 1 } }",
+        "fn invoke(f: Fn<Int, Int>, x: Int) -> Int { f(x) }
+fn keep(f: Fn<Int, Int>) -> Fn<Int, Int> { f }
+fn main() -> Int {
+    let increment: Fn<Int, Int> = fn(x: Int) -> Int { x + 1 };
+    let result = invoke(keep(increment), 41);
+    @
+    result
+}",
+        "fn pick(x: Unit) -> Int { 42 }
+fn main() -> Int { let u: Unit = (); @ pick(u) }",
+    ] {
+        for (statement, stdout, stderr) in [
+            ("", "", ""),
+            ("println!(7);", "7\n", ""),
+            ("let seven = show!(7);", "", "7 = 7\n"),
+        ] {
+            let source = template.replace('@', statement);
+            let expected = || Run {
+                status: 42,
+                stdout: stdout.into(),
+                stderr: stderr.into(),
+            };
+            run(&source, expected());
+            let scratch = Scratch::empty("output and erased values");
+            scratch.write_package("app", &source, "");
+            assert_eq!(scratch.check_build_and_run("app/Vastitas.toml"), expected());
+        }
+    }
+}
+
+#[test]
+fn retained_finite_values_report_the_first_output_statement() {
+    let scratch = Scratch::empty("finite output");
+    let manifest = "app/Vastitas.toml";
+    let refused = |source: &str, name: &str, line: usize| {
+        scratch.write_package("app", source, "");
+        success(&scratch.check_manifest(manifest));
+        let message = common::refused_build(
+            &mut scratch.command("build", manifest),
+            &scratch.0.join("program"),
+            "E_UNSUPPORTED",
+        );
+        let expected = format!(
+            "app/main.vast:{line}:5: E_UNSUPPORTED: `{name}` cannot be built with finite values"
+        );
+        assert!(message.contains(&expected), "{message}");
+        assert!(message.contains("without output statements"), "{message}");
+    };
+    let (category, _) = include_str!("fixtures/finite-chain.vast")
+        .split_once("fn main")
+        .unwrap();
+    let source = |statement: &str| {
+        format!(
+            "{category}fn main() -> Int {{
+    let product = finite::lookup::<C::composition>(C::rightId, C::up);
+    {statement}
+    if product == C::up {{ 0 }} else {{ 1 }}
+}}"
+        )
+    };
+    scratch.write_package("app", &source(""), "");
+    assert_eq!(scratch.check_build_and_run(manifest), exits(0));
+    for (statement, name) in [
+        ("println!(7);", "println!"),
+        ("let seven = show!(7);", "show!"),
+        ("println!(product == C::up);", "println!"),
+        ("let first = show!(7);\n    println!(first);", "show!"),
+    ] {
+        refused(&source(statement), name, category.lines().count() + 3);
+    }
+    // The first function can use a finite type without an ordinal literal.
+    for (helper, result) in [
+        ("fn keep(x: Bit<>) -> Bit<> { x }", "0"),
+        (
+            "fn equal(x: Bit<>, y: Bit<>) -> Bool { x == y }",
+            "if equal(Bit::yes, Bit::yes) { 0 } else { 1 }",
+        ),
+    ] {
+        let text = format!(
+            "indexed finite Bit {{ yes; no; }}\n{helper}\nfn main() -> Int {{\n    @\n    {result}\n}}"
+        );
+        scratch.write_package("app", &text.replace('@', ""), "");
+        assert_eq!(scratch.check_build_and_run(manifest), exits(0));
+        refused(&text.replace('@', "println!(7);"), "println!", 4);
+    }
+    // A category declaration alone does not require a finite operation.
+    scratch.write_package(
+        "app",
+        &format!("{category}fn main() -> Int {{ println!(7); 0 }}"),
+        "",
+    );
+    assert_eq!(
+        scratch.check_build_and_run(manifest),
+        Run {
+            stdout: "7\n".into(),
+            ..exits(0)
+        }
+    );
+}
+
+#[test]
 fn shown_values_print_once_in_order_and_are_used_later() {
     run(
         "fn twice(x: Int) -> Int { x + x }

@@ -34,7 +34,10 @@ fn rejected(wire: &Value) {
 fn edits_bind_the_selected_fallback_and_unapplied_method_bodies() {
     let s = Scratch::empty("method body source");
     s.write_package("app", SCALAR, "");
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(83)
+    );
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     for (before, after) in [
         ("0017", "0018"),
@@ -241,7 +244,10 @@ fn main() -> Int { choose(38) + convert(true) }
 "#;
     let s = Scratch::empty("family files");
     s.write_package("app", source, "");
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     let mut reordered = wire.clone();
     reordered["packages"][0]["modules"][0]["methods"]

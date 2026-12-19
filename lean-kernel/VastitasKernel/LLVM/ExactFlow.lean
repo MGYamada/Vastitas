@@ -81,7 +81,7 @@ def Block.slotKinds (b : Block) (fs : Array Func) : Option (Array Kind) := do
 def maxSlots := 4096
 def maxLabelBytes := 4194304
 
-private def validFn (withOutput : Bool) (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
+private def validFn (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
   unless 0 < f.blocks.size && f.blocks.size ≤ maxSlots do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut work := 0
@@ -94,9 +94,9 @@ private def validFn (withOutput : Bool) (fs : Array Func) (idx : Nat) (f : Func)
       if let .invoke target _ := op then unless target < idx do return false
       let some k := op.result fs | return false
       slots := slots.push k
-    -- Unit also represents erased function values. Keep the original fragment
-    -- for programs without output while allowing the display of ().
-    unless withOutput || !slots.contains .unit do return false
+    -- Unit and erased function values share an i32 representation. Calls
+    -- still name their checked static target. Only source observations
+    -- distinguish displayable Unit from a function value.
     match b.exit with
     | .ret r => unless slots[r]? == some f.result do return false
     | .branch cond yes no =>
@@ -121,7 +121,7 @@ def Code.valid (c : Code) : Bool := Id.run do
     bytes := bytes + (label.getD "").utf8ByteSize
     unless prior < i && !b.params.isEmpty && bytes ≤ maxLabelBytes do return false
     prior := i
-  return c.functions.toList.zipIdx.all fun (f,i) => validFn (!c.outputs.isEmpty) c.functions i f
+  return c.functions.toList.zipIdx.all fun (f,i) => validFn c.functions i f
 
 /-- References read by a block or needed unchanged on one of its outgoing edges. -/
 private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do

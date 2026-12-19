@@ -13,11 +13,7 @@ fn closed_integer_expression_typing_is_symmetric_without_conversion_or_folding()
         let program = format!(
             "fn left(n: Nat, c: Bool) -> Nat {{ let v = if c {{ 1 + 2 }} else {{ n }}; v }} fn right(n: Nat, c: Bool) -> Nat {{ let v = if c {{ n }} else {{ 1 + 2 }}; v }} fn main() -> Int {{ let n: Nat = 7; if (1 + 2) < n && n > (1 + 2) && (1 + 2) * n == n * (1 + 2) && left(n, true) == 3 && left(n, false) == n && right(n, true) == n && right(n, false) == 3 {{ 42 }} else {{ -1 }} }} {extra}"
         );
-        if extra.is_empty() {
-            native(&program, &[], exits(42), "constants.vast");
-        } else {
-            common::unsupported_flat(&program, &[], "constants.vast");
-        }
+        native(&program, &[], exits(42), "constants.vast");
     }
     reject(
         "fn f(n: Nat) -> Nat { (-1 + 2) * n }",

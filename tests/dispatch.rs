@@ -195,10 +195,10 @@ fn rank(value) domain((Int), (Nat), (Bool), (Unit));";
     if selection && capabilities { 42 } else { -1 }
 }";
     for ordered in [methods.to_vec(), methods.into_iter().rev().collect()] {
-        common::unsupported_flat(
+        native(
             &format!("{families}\n{}\n{main}", ordered.join("\n")),
             &[],
-            FILE,
+            exits(42),
         );
     }
 }

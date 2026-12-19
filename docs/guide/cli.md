@@ -404,6 +404,12 @@ the exit status of its
 The first writes a value to standard output. The second writes the expression
 and its value to standard error. Neither changes the exit status.
 
+If the program needs finite operations such as `finite::lookup`, `check`
+can accept both forms while `build` reports `E_UNSUPPORTED` at the first
+output statement. Remove the output statements to use the finite backend.
+The [output rules](../language/programs.md#showing-values-with-show)
+also cover finite category composition and Kleisli calls.
+
 Each output statement adds one control-flow block. The
 [LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
 4096 blocks per function and 4096 bits per executed integer. A program

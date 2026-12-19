@@ -429,18 +429,25 @@ private theorem functionRows_eq (j : Lean.Json) :
 private theorem residual_eq (j : Lean.Json) :
     Wire.moduleWith (fun _ => .ok []) j = (do let (j, obs) ← Wire.observedModule j; residual j obs) := by rfl
 
+/-- JSON rows encode themselves. Prove this once for any list instead of
+    reducing `Array.map` over the entire module during export replay (#1069). -/
+private theorem jsonRows (rows : List Lean.Json) :
+    Lean.toJson rows = .arr rows.toArray := by
+  change Lean.Json.arr (rows.toArray.map id) = _
+  rw [Array.map_id]
+
 /-- In the common case check the absence of observations inside each chunk,
     so neither the residual nor the row lookup must rescan a whole module. -/
 theorem module_unobserved {j : Lean.Json} {rows : List Lean.Json}
     {values : List Indexed.FunctionSource.Function} {m : Module}
     (raw : JsonDecode.array j "functions" = .ok rows) (plain : Unobserved rows)
-    (same : j.setObjVal! "functions" (Lean.toJson rows) = j)
+    (same : j.setObjVal! "functions" (.arr rows.toArray) = j)
     (found : rowsOf j = .ok rows) (decoded : rows.mapM Indexed.Wire.function = .ok values)
     (rest : residual j = .ok m) :
     Wire.module j = .ok (fillFunctions m values) := by
   have pass : Wire.observedModule j = .ok (j, []) := by
     unfold Unobserved at plain
-    simp [Wire.observedModule, raw, plain, same, bind, Except.bind, pure, Except.pure, Function.comp_def]
+    simp [Wire.observedModule, raw, plain, jsonRows, same, bind, Except.bind, pure, Except.pure, Function.comp_def]
   apply module_of_rows (rows := rows) _ decoded
   · rw [residual_eq, pass]; exact rest
   · rw [functionRows_eq, pass]; exact found

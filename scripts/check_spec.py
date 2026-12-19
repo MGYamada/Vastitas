@@ -401,6 +401,9 @@ class Repository:
         # a [[test]] target names the file.
         targets = manifest.get("test", [])
         workspace = manifest.get("workspace", {})
+        features = manifest.get("features", {})
+        self.has_llvm = isinstance(features, dict) and "llvm-native" in features
+        self.no_defaults = isinstance(features, dict) and not features.get("default")
         # `cargo test` at the root runs tests/*.rs only for a root package that is a default member and
         # that no .cargo config, which may set a runner, wraps.
         self.root_tests = package is not None and not (isinstance(workspace, dict) and "default-members" in workspace) \
@@ -497,10 +500,10 @@ class Repository:
                 errors.append(f"{where}: the test file {path} does not exist")
             elif name not in tests:
                 errors.append(f"{where}: {path} has no #[test] function `{name}`")
-            elif tests[name][1]:
+            elif tests[name].conditional:
                 errors.append(f"{where}: `{item}` is compiled only under a #[cfg(...)] condition, "
                               "so it does not count as run")
-            elif tests[name][2]:
+            elif tests[name].unread:
                 errors.append(f"{where}: `{item}`, an enclosing module or its file carries an attribute that "
                               "the check does not read, so it does not count as run")
             elif not self.root_tests:
@@ -509,11 +512,18 @@ class Repository:
             elif not self.autotests or os.path.normpath(path) in self.listed:
                 errors.append(f"{where}: Cargo.toml sets `autotests = false` or lists {path} under [[test]], "
                               f"so `{item}` does not count as run")
-            elif not any(run.runs(PurePosixPath(path).stem, name, tests[name][0]) for run in self.cargo):
-                if tests[name][0]:
+            else:
+                test = tests[name]
+                runs = [run for run in self.cargo if run.runs(PurePosixPath(path).stem, name, test.ignored)]
+                if not runs and test.ignored:
                     errors.append(f"{where}: `{item}` is #[ignore]d, and no CI step passes --ignored for it")
-                else:
+                elif not runs:
                     errors.append(f"{where}: no CI step runs `{item}`")
+                elif test.native and not (self.has_llvm and any(run.llvm_native for run in runs)):
+                    errors.append(f"{where}: no CI step runs `{item}` with the llvm-native feature")
+                elif test.plain and not any(run.no_explicit_features and
+                                            (self.no_defaults or run.no_default_features) for run in runs):
+                    errors.append(f"{where}: no CI step runs `{item}` without features")
         elif match := PYTHON_TEST.fullmatch(item):
             path, test_class, method = match.groups()
             tests = self.python(path)

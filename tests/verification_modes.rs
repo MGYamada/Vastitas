@@ -753,8 +753,9 @@ fn storage_modules_beyond_the_kernel_bound_fail_before_any_proof() {
 /// resources row, owned F64 and complex payloads and a nested literal branch
 /// with a shared join, and two of the tensor row, the complex binary32
 /// matrix-column contraction and the real rank-three packing and contraction
-/// of the book's example. The kernel checks the step graph and prints every
-/// byte of each storage module.
+/// of the book's example. The numerical example selects the diagonal
+/// adjoint without the pairing. The kernel checks the step graph and prints
+/// every byte of each storage module.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn storage_programs_prove_their_modules_in_both_modes() {
@@ -780,11 +781,35 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     );
     s.copy_sources(&packing.join("profiles"), "packing/profiles", &[]);
     s.copy_sources(&packing.join("real"), "packing/real", &[]);
+    let diagonal = root.join("examples/packages/numerical/diagonal-metrics/src");
+    s.write_package(
+        "adjoint",
+        "mod profiles; mod real;\nresource fn main() -> Int {\n    call real::exercise() -> ();\n    value { 0 }\n}\n",
+        "",
+    );
+    s.copy_sources(&diagonal.join("profiles"), "adjoint/profiles", &[]);
+    s.write(
+        "adjoint/real/mod.vast",
+        &common::adjoint_only(&common::read(&diagonal.join("real/mod.vast"))),
+    );
+    let publication = s
+        .command("check", "adjoint/Vastitas.toml")
+        .arg("--llvm-proof-input")
+        .args(TARGET)
+        .output()
+        .unwrap();
+    common::success(&publication);
+    let proof: serde_json::Value = serde_json::from_slice(&publication.stdout).unwrap();
+    assert_eq!(proof["llvm"]["kind"], "storage-program");
+    let ir = proof["llvm"]["ir"].as_str().unwrap();
+    assert!(ir.contains("call i32 @vq_storage_diagonal_adjoint("));
+    let digest = format!("{:x}", sha2::Sha256::digest(ir));
     for (package, value) in [
         ("payloads", "0"),
         ("branch", "42"),
         ("column", "0"),
         ("packing", "0"),
+        ("adjoint", "0"),
     ] {
         let manifest = format!("{package}/Vastitas.toml");
         let receipt = |mode| {
@@ -809,6 +834,9 @@ fn storage_programs_prove_their_modules_in_both_modes() {
             );
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);
+            if package == "adjoint" {
+                assert_eq!(receipt["llvm_sha256"], digest);
+            }
             print_workers(&format!("{package} {mode}"), seconds, &receipt);
             receipt
         };

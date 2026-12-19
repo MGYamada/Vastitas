@@ -30,6 +30,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --all-targets --features llvm-native -- -D warnings
 python3 scripts/build_stdlib_package.py
 cargo test --locked --all-targets
+python3 scripts/check_conformance_corpus.py --run
 python3 scripts/check_decimal_scaling.py
 python3 scripts/check_book_builds.py
 python3 scripts/check_resource_cleanup.py
@@ -57,10 +58,11 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `check_midir_coverage.py` | The exact constructor and payload-schema inventory for the Core and storage families, plus the runtime manifest closure. A source addition, removal or signature change requires a reviewed inventory update. Pending rows do not authorize lowering; `--require-complete`, which CI runs, rejects them. Each row is pending, admitted, registry, carried, rejected, held, unreachable, erased or excluded. An admitted row names its registered opcode, lowering theorem and fixtures; a registry row cites the theorem that closes its MidIR declaration; a carried row names the row whose payload holds it and the compiled theorem that this carrier's lowering accepts it; a rejected row names refused programs whose census contains it and cites the negative tests that refuse it; a held row names the MidIR place that holds its declaration verbatim and that place's theorem; an unreachable row's declaration lies outside the type closure of the checked input and of MidIR; an erased row's declaration lies inside the first, outside the second, and no definition of the lowering, private helpers included, names it; an excluded row keeps its compiled opcode and theorem and cites the theorem that no checked public input reaches it. The same check reads the closed MidIR registry in `config/midir-registry.json`: one versioned entry for each opcode, terminator, storage call and nominal storage operation, with its checked theorems, and the closure theorem of each MidIR declaration. The C runtime must define every registered symbol. `--check-lowerings` also compares the admitted and excluded mappings, the carried rows, the held, unreachable and erased rows, the exclusions and the registry with the compiled Lean registry and its type closures. `tests/midir_coverage.rs` dumps the fixtures of the admitted rows and checks that they use every opcode of each row. A storage constructor admitted with `storage.statement.v1` must also occur in the constructor census of one of its fixtures |
 | `check_primitive_table.py` | The generated primitive table, as described below |
 | `unittest discover -s scripts` | The tests of the checkers and of the [reference models](../appendix/reference-models.md), among them `test_fixture_is_current` of `test_frame_reference.py`, which compares `tests/fixtures/frames.json` with the frame model |
-| `lake build cli.Tests` | The Lean CLI accepts the intended combinations and constructs the correct requests for the host |
+| `lake build cli.Tests` | CLI argument combinations, host requests and the flat frontend's file boundaries, scopes, spans and wire size limit |
+| `check_conformance_corpus.py --run` | Checks every example in `examples/corpus.toml`. For explicit inputs it compares the exact exit status and both streams of 27 executables, verifies four deferred geometry builds fail without output and matches the first diagnostic on 24 rejected inputs |
 | `package_source.py` | Creates an archive from named build inputs and Git-listed sources. CI unpacks it into a fresh directory with a space in its name and builds the CLI, kernel and integration tests |
 | `measure_cli_profiles.py` | On the Linux and macOS Lake source jobs, compare `dev` and `release` hosts built with LLVM from one source archive. Both must report the same parse error on inputs of 250 kB, 1 MB and 4 MB. `cli-profiles.json` records three elapsed times per profile after a warmup. CI then changes the help text in the temporary copy, rebuilds with `CARGO_TARGET_DIR` set, and checks the rebuilt compiler before and after `cargo test` |
-| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It checks the Lake version against `Cargo.toml`. Keep the comparison for future upgrades. Only v0.1.0 to v0.1.1 allows the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
+| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It checks the Lake version against `Cargo.toml`. Keep the comparison for future upgrades. Only the comparisons from v0.1.0 to v0.1.1, v0.1.2 and v0.1.3 allow the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
 
 `build_stdlib_package.py` generates the standard-library package under the
 ignored directory `stdlib/target/package/`. With `--check` it compares that
@@ -462,7 +464,7 @@ workflow has no name, so the table gives its identifier.
 | CI, `ci.yml` | Rust formatting and lint | Linux | `check_docs.py`, `check_primitive_table.py`, `check_spec.py`, `cargo fmt`, `cargo clippy`, `lake build cli.Tests`, the Python tests under `scripts/`, `check_boundaries.py`, the [experiment harnesses](#experiment-harnesses), and the generation and `--check` of the standard-library package |
 | CI, `ci.yml` | Lake source distribution (host) | Linux and macOS | Build the unpacked sources with Lake, compile the integration tests and compare the CLI and generated programs with v0.1.0 |
 | CI, `ci.yml` | Native compiler (ubuntu-latest, no mathlib) | Linux | The root Lake build, `check_boundaries.py` with the directory `lean/` absent, the four isolated 20,000-function watchdog cases, the boxed LLVM integer libraries and hosted executables against Lean-generated controls, the three regression scripts, `cargo test --locked --all-targets`, `audit-lean`, `check_resource_cleanup.py` and the diagnostics model against the built compiler |
-| CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases and the Rust filesystem, build identity and child-process tests. Both native jobs retain the 1,000-operation reduction measurements. |
+| CI, `ci.yml` | Native compiler (macos-latest, no mathlib) | macOS | The root Lake build, the dependency boundary with `lean/` absent, the same four watchdog cases, flat request replay and scope scaling, and the Rust filesystem, build identity and child-process tests. Both native jobs retain the 1,000-operation reduction measurements. |
 | CI, `ci.yml` | Optional GEMM adapter (host, OpenBLAS 0.3.34) | Linux and macOS | Both hosts run the full public Rust numerical suite, the adapters, checked schedules and native cleanup. Linux also runs the standalone C baselines and numerical experiment harness on every pull request. macOS runs those two steps on main pushes and manual runs. [Numerical adapters](#numerical-adapters) |
 | CI, `ci.yml` | Compiler proofs (Linux, suite) | Linux | Five suites prove in Official and Fast mode on every pull request. `assembly` runs the selected and default Boolean methods, the signed literal and the code-size capacity test. `inputs` runs the boxed-program substitutions, one boxed program through the public CLI, manifest tracing, packages at two locations, trigger scans, a std-dependent package and the scan budget. `finite` runs the S3 and closure Monad programs and forged finite subjects. `storage` runs the storage programs and forged storage subjects. `numerical` runs the four identity realizations with the standard library and a request that fills the scan budget. Pushes to main and manual runs add the full assembly suite, the LLVM corpus, library and manifest revisions, and the 16 MiB and 64 MiB input limits. |
 | CI, `ci.yml` | Public compiler proof qualification (ubuntu-latest) | Linux | Combines the logs of the Linux proof suites and fails unless every suite passed |
@@ -473,11 +475,20 @@ workflow has no name, so the table gives its identifier.
 | Mathematical bridge, `lean-bridge.yml` | Daleckii–Krein proof and axiom audit | Linux | The commands of [Mathematical bridge](#mathematical-bridge) |
 | Documentation book, `documentation.yml` | `book` | Linux | `mdbook build` with the pinned release and `scripts/check_book.py` |
 
+On both hosts, `cargo test --locked --test flat_frontend --test resolver_scaling`
+compares `check` and `build` with a recorded v0.1.2 request and function revision,
+replays the bytes through the kernel and tests invalid edits. The scaling test
+times the frontend alone on 90,000 plain bindings and 90,000 bindings that
+open nested scopes. It includes encoding the request in each measurement.
+
 The ordinary Rust suite checks four call-graph shapes at 128 functions. The native CI job runs
 the same four shapes once at 20,000 functions on each host, under the 60-second kernel watchdog.
 To run the full-size cases alone, use
 `cargo test --locked --test compiler kernel_checks_twenty_thousand_functions_within_the_watchdog -- --ignored --exact --test-threads=1`.
-The scale harness passes the frontend's wire file directly to the kernel.
+The scale harness compares the standalone frontend's bytes with the
+captured CLI request in 16 KiB chunks, then passes the unchanged file to
+the kernel. The tests also exercise a chain across 8,192 input files and
+locate a missing call in the last library.
 
 Select the `distribution` input on the manual LLVM native qualification
 workflow to build native installation archives. It uses the pinned LLVM

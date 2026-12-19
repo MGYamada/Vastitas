@@ -1,88 +1,9 @@
-//! Flat and namespace declarations: functions, parameters, generics, methods,
+//! Namespace declarations: functions, parameters, generics, methods,
 //! abstract types, subtypes and their dispatch domains.
 use super::families::Declarations;
 use super::*;
 
 impl Parser {
-    pub(super) fn flat_declarations(
-        &mut self,
-        module: &mut Module,
-        families: &mut Declarations,
-    ) -> Result<(), Diagnostic> {
-        while self.peek().kind != TokenKind::Eof {
-            if self.peek().is("fn") {
-                families.push(false, self.function_declaration()?);
-            } else if self.retired_function_start() {
-                return Err(self.retired_function_error());
-            } else if self.peek().is("abstract") {
-                module.abstract_types.push(self.abstract_type()?);
-            } else if self.peek().is("subtype") {
-                module.subtypes.push(self.subtype()?);
-            } else {
-                return Err(self.flat_declaration_error());
-            }
-        }
-        Ok(())
-    }
-
-    // Name package-only syntax precisely; anything else is an unexpected token.
-    fn flat_declaration_error(&self) -> Diagnostic {
-        let token = self.peek();
-        if token.is("assembly") {
-            return self.retired_assembly();
-        }
-        let package_only = if token.is("resource") && self.second_is("fn") {
-            Some("`resource fn` declarations require")
-        } else if token.is("mod") {
-            Some("`mod` declarations require")
-        } else if token.is("use") {
-            Some("`use` imports require")
-        } else if token.is("pub") {
-            Some("`pub` visibility requires")
-        } else if token.is("indexed") {
-            Some("`indexed` declarations require")
-        } else if [
-            "grant",
-            "delegation",
-            "transfer",
-            "contribution",
-            "assemble",
-        ]
-        .iter()
-        .any(|keyword| token.is(keyword))
-        {
-            Some("edit-authority declarations require")
-        } else {
-            None
-        };
-        if let Some(subject) = package_only {
-            return diagnostic(
-                "E_UNSUPPORTED",
-                format!(
-                    "{subject} manifest mode; put the source in a package and run `vastitas check --manifest-path Vastitas.toml`"
-                ),
-                token.span,
-            );
-        }
-        const FLAT: [&str; 3] = ["fn", "abstract", "subtype"];
-        let hint = match &token.kind {
-            TokenKind::Name(name) => FLAT
-                .iter()
-                .find(|keyword| edit_distance(name, keyword) <= 1 + keyword.len() / 4)
-                .map(|keyword| format!("; help: did you mean `{keyword}`?"))
-                .unwrap_or_default(),
-            _ => String::new(),
-        };
-        diagnostic(
-            "E_PARSE",
-            format!(
-                "expected a top-level `fn`, `abstract type` or `subtype` declaration, found {}{hint}",
-                token.description()
-            ),
-            token.span,
-        )
-    }
-
     pub(super) fn reference_path(&mut self) -> Result<(String, Span), Diagnostic> {
         let (mut path, start) = self.path_component()?;
         while self.consume("::") {
@@ -95,7 +16,7 @@ impl Parser {
 
     // The reserved spelling `generic` can still name a module path component.
     pub(super) fn path_component(&mut self) -> Result<(String, Span), Diagnostic> {
-        if self.packages && self.peek().is("generic") {
+        if self.peek().is("generic") {
             let token = self.advance();
             Ok(("generic".into(), token.span))
         } else {
@@ -317,13 +238,6 @@ impl Parser {
 
     pub(super) fn type_path(&mut self) -> Result<TypePath, Diagnostic> {
         let (name, span) = self.reference_path()?;
-        if !self.packages && name.contains("::") {
-            return Err(diagnostic(
-                "E_NAME",
-                "qualified type paths require package input",
-                span,
-            ));
-        }
         Ok(TypePath {
             path: name.split("::").map(str::to_owned).collect(),
             span,

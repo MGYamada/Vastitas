@@ -33,7 +33,7 @@ Claims:
     - [`VastitasOracle.NatureDimension`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureDimension.lean): `VastitasOracle.NatureDimension.physicalMetric_sound`, `VastitasOracle.NatureDimension.valid_physicalMetric`
   - Premises:
     - for `valid_physicalMetric`: the checked declaration environment is valid and declares the physical metric
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `physicalMetric_sound` reads the kernel's check `checkPhysicalMetric`: an accepted interpretation `Interprets` its metric, which states the evaluation to the Gram matrix and the one dimension of the nonzero terms.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -61,7 +61,7 @@ Claims:
     - [`VastitasOracle.NatureDimension`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureDimension.lean): `VastitasOracle.NatureDimension.euclidean_sound`, `VastitasOracle.NatureDimension.euclidean_rejected`
   - Premises:
     - for `euclidean_rejected`: the reading reads the two coordinates as quantities of the dimensions L and T, and L ≠ T
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `euclid_under_length_and_time_is_rejected_naming_l2_and_t2` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
@@ -87,7 +87,7 @@ Claims:
     - [`VastitasOracle.NatureDimension`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureDimension.lean): `VastitasOracle.NatureDimension.normalized_rejected_of_kind`
   - Premises:
     - the scale named for coordinate i is of a quantity kind other than the kind that the reading gives coordinate i
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `normalized_needs_the_kind_of_each_coordinate` in [`tests/nature_dimension.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/nature_dimension.rs)
@@ -113,7 +113,7 @@ Claims:
     - [`VastitasOracle.NatureWeakening`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureWeakening.lean): `VastitasOracle.NatureWeakening.metric_nature_free`, `VastitasOracle.NatureWeakening.flat_sharp_nature_free`
   - Premises:
     - the declaration ids of the environment with the nature declarations are unique, as in every valid environment
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorems state validity and evaluation. That the generated code is byte identical is tested, not proved.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:

@@ -1186,7 +1186,7 @@ positions and operand identities to the public source renderer. These equations
 do not verify the reconstructed source spans or prose; actual-source diagnostic
 regressions assert positions and names across calls, branches and nominal errors.
 
-These results do not verify Rust lexing, parsing, source-library composition, JSON
+These results do not verify lexing or parsing in either frontend, source-library composition, JSON
 serialization or decoding, diagnostic spans, or the accuracy of diagnostic
 prose. The core correspondence relation records elaboration into checked
 syntax; it is not a separate operational-equivalence theorem for source text.
@@ -2905,7 +2905,7 @@ coordinates.
   chain rule. The oracle's import closure contains `SmoothCalculus`, so the
   check is on constants, not on imports.
 
-Native refinement of generated code, the Rust parser and the Lean-to-C
+Native refinement of generated code, both source parsers and the Lean-to-C
 toolchain are outside these claims, as for the rest of the compiler.
 
 <a id="frames-and-physical-dimensions"></a>

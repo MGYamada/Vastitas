@@ -11,8 +11,10 @@ language are in the Vastitas Reference.
 ## Components
 
 The [frontend](../appendix/glossary.md#frontend) is the native program `vastitas`.
-Lean parses the command line, reads bounded inputs, starts the kernel and installs the output. The Rust parser and resolver in `src/` turn source text into the declarations
-of a request of the [wire protocol](../appendix/glossary.md#wire-protocol).
+Lean parses the command line, reads bounded inputs, starts the kernel and
+installs the output. In flat mode, Lean also parses source files, checks
+lexical scopes and writes the [wire request](../appendix/glossary.md#wire-protocol).
+In manifest mode Rust loads packages, parses modules and writes the request.
 The **driver** is the rest of the frontend. It reads the command line and the
 input files, starts the kernel, shows the diagnostics, runs the native build
 and writes the output file. The [kernel](../appendix/glossary.md#kernel) is a
@@ -25,7 +27,8 @@ checked entry needs one, and closes it at its end.
 
 | Component | Directory | Receives | Produces |
 | --- | --- | --- | --- |
-| Parser and resolver of the frontend | `src/frontend.rs`, `src/frontend/`, `src/ir.rs`, `src/namespace.rs`, `src/indexed.rs`, `src/storage.rs` | The text of each source file | The declarations of a request, with unresolved names and source positions |
+| Flat parser and resolver | `cli/Flat.lean`, `cli/Flat/` | Entry file and ordered libraries | One wire 10 request or positioned diagnostics |
+| Package parser | `src/frontend.rs`, `src/frontend/`, `src/ir.rs`, `src/namespace.rs`, `src/indexed.rs`, `src/storage.rs` | The text of each source file | The declarations of a request, with unresolved names and source positions |
 | Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `cli/Files.lean`, `cli/Kernel.lean`, `cli/Process.lean`, `src/driver.rs`, `src/sources.rs`, `src/packages.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
 | Kernel | `lean-kernel/Main.lean`, `lean-kernel/VastitasKernel/` | One request on standard input and a check or LLVM action | One response on standard output: acceptance or one diagnostic |
 | LLVM generator | `lean-kernel/VastitasKernel/LLVM/Emission.lean` | The checked program and target header | Checked LLVM assembly or an explicit rejection |

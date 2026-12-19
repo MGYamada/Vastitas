@@ -28,7 +28,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/nature/two-
 target/lake/release/vastitas build --manifest-path examples/packages/nature/two-level/Vastitas.toml -o target/two-level
 ```
 
-> `check` succeeds. In v0.1.2, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 ## The package

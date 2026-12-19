@@ -3,7 +3,7 @@ import cli.Host
 
 /-! Build-only generator for the transitional driver ABI. Use the elaborated
 Lean declarations and export names. Unknown types, in particular arbitrary
-pointers or polymorphic entries, are build errors. The CLI links only Init. -/
+pointers or polymorphic entries, are build errors. The CLI links Init and Std. -/
 open Lean Vastitas.Host
 
 private def preamble := r#"// Generated from cli/Host.lean. Slices cross the ABI only during a call.
@@ -44,6 +44,26 @@ struct Bytes {
     len: usize,
 }
 
+unsafe extern "C" { fn v_release(owner: *mut c_void); }
+
+// Own one immutable Lean string. Keep it on the constructing thread.
+#[repr(transparent)]
+pub(crate) struct Text(*mut c_void);
+
+impl Text {
+    pub(crate) fn new(s: &str) -> Self {
+        unsafe extern "C" { fn v_text(s: View<'_, u8>) -> *mut c_void; }
+        // The bridge copies this validated slice during the call.
+        Self(unsafe { v_text(s.as_bytes().into()) })
+    }
+}
+
+impl Drop for Text {
+    fn drop(&mut self) {
+        unsafe { v_release(self.0) }
+    }
+}
+
 #[repr(C)]
 pub(crate) struct Reply {
     owner: *mut c_void,
@@ -71,7 +91,6 @@ impl Reply {
 
 impl Drop for Reply {
     fn drop(&mut self) {
-        unsafe extern "C" { fn v_release(owner: *mut c_void); }
         // Each return of v_finish transfers exactly one reference.
         unsafe { v_release(self.owner) }
     }
@@ -124,6 +143,8 @@ private def argument (x : String) (ty : Expr) : Except String Arg := do
     return {param := "", ffi := "Emitter", actual := "emit_object",
             ctype := "VEmitter", leanArg := s!"vhost_emitter((size_t)&{x})"}
   if ty.isAppOfArity `Array 1 then
+    if ty.appArg!.isConstOf `String then
+      return view "&[Text]" "View<'_, Text>" "VStrings" s!"v_strings({x})"
     if ty.appArg!.isConstOf `ByteArray then
       return {
         param := "&[&[u8]]", ffi := "View<'_, View<'_, u8>>"
@@ -174,7 +195,7 @@ run_cmd do
   let env ← getEnv
   let mut c := ""
   let mut rust := preamble
-  for decl in [``ABI.emit, ``ABI.createTemp, ``ABI.source, ``ABI.probe, ``ABI.inspect, ``ABI.protect,
+  for decl in [``ABI.emit, ``ABI.createTemp, ``ABI.source, ``ABI.flat, ``ABI.probe, ``ABI.inspect, ``ABI.protect,
       ``ABI.revision, ``ABI.linkInput, ``ABI.install, ``ABI.lock, ``ABI.poll, ``ABI.signal, ``ABI.received, ``ABI.tool,
       ``ABI.root, ``ABI.locate, ``ABI.invoke, ``ABI.validate] do
     match binding env decl with

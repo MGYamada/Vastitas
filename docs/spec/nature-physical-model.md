@@ -43,7 +43,7 @@ Claims:
     - [`VastitasOracle.NatureModel`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureModel.lean): `VastitasOracle.NatureModel.checkModel_sound`, `VastitasOracle.NatureModel.predictsAverage_sound`, `VastitasOracle.NatureModel.model_sound`
   - Premises:
     - for `model_sound`: the declaration environment is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkModel_sound` states what a model that the kernel's check accepts names: a `model` family applied to a declared smooth object X, an endomorphism on X whose free module has the prepared and the observed vector among its basis indices, a reading of X, a convention declaration and a transition average on X from the prepared to the observed vector of a branch of a spectrum of the endomorphism. `predictsAverage_sound` characterizes the predicted average, and `model_sound` states the same for every model of a valid environment, with the symmetric rows of the field and an average whose closed form satisfies the identities of its check.
 
 <a id="physical-model.chart"></a>
@@ -70,7 +70,7 @@ Claims:
   - Evidence:
     - [`VastitasOracle.NatureErrorbar`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureErrorbar.lean): `VastitasOracle.NatureErrorbar.checkDataset_sound`, `VastitasOracle.NatureErrorbar.checkCalibration_sound`
   - Premises: none
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkDataset_sound` states that a dataset that the kernel's check accepts has a positive coverage factor, between 1 and `datasetPoints` points, a model and a calibration of its object, and every point with a positive uncertainty and, with the calibrated values, a full point on the chart D(g) of the prediction of its model, g(p) ≠ 0. `checkCalibration_sound` states that an accepted calibration calibrates at least one coordinate, at distinct coordinates of its object, with positive uncertainties.
 
 <a id="physical-model.verdict"></a>
@@ -100,7 +100,7 @@ Claims:
   - Premises:
     - for `gradient_exact`: N and D of the arity m of the object, a point of m coordinates, a coordinate below m, and D(p) ≠ 0
     - for `comparison_sound`: the declaration environment is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `verdict?_sound` states that when the kernel computes a verdict, every point is a full point of the chart where the denominator does not vanish, and the verdict is `consistent` exactly when every point satisfies the inequality of the statement. `gradient_exact` states that the derivative that the kernel computes is the derivative of N/D in the coordinate, as a quotient of dual numbers. `checkComparison_sound` states what an accepted comparison names, with the recorded verdict the recomputed one, and `checkComparison_verdict_unique` that two accepted comparisons of one dataset under one calibration record one verdict, so a wrong verdict is rejected. `comparison_sound` composes these for every comparison of a valid environment: the model of its dataset predicts an average whose declaration records the certificate with the checked trace form T, of a branch with the localization g and the exponent e, and A(p) = N(p)/D(p) = T(p)/g(p)²ᵉ at each point for that certificate and that exponent.
 - `propagation`: [Not claimed](../specifications.md#not-claimed)
   - Reason: The inequality propagates the uncertainty of the calibration to first order and treats the uncertainties as uncorrelated. Both are assumptions of a comparison, which it states; no claim states that they hold for physical data, and an uncertainty never bounds the error of a numerical method.
@@ -132,7 +132,7 @@ Claims:
   - Evidence:
     - [`VastitasOracle.NatureErrorbar`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureErrorbar.lean): `VastitasOracle.NatureErrorbar.comparison_fingerprint`, `VastitasOracle.NatureErrorbar.checkComparison_stale`, `VastitasOracle.NatureErrorbar.checkComparison_sound`
   - Premises: none
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `comparison_fingerprint` states that the recorded fingerprint of an accepted comparison is the fingerprint of the canonical content of its calibration, and `checkComparison_stale` that a comparison that records another fingerprint is rejected, whatever its verdict. FNV-1a can collide, so no theorem states that a changed calibration always changes its fingerprint: what is proved is that an accepted comparison has the current fingerprint and that one recording a different fingerprint is rejected. That the rejection has the code `E_STALE`, with the message that names the current fingerprint, is tested.
 
 <a id="physical-model.limits"></a>
@@ -183,7 +183,7 @@ Claims:
   - Premises:
     - for `model_errorbar_free` and `average_model_free`: the environment with the added declarations has unique ids
     - for `model_errorbar_free_of_valid`: the environment with the added declarations is valid
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `model_errorbar_free` states that conventions, models, calibrations, datasets, comparisons and their families, at any position of an environment with unique ids, change the validity of no entry that the nature checks do not check, transition averages included, for every class ranking, the validity of no binding, `average_at` included, and the value of no binding. `model_errorbar_weakening` states it for declarations appended at the end with no hypothesis on ids, and `average_model_free` that a transition average and `average_at` are as valid, with the same values, with and without them: a changed calibration, a stale comparison or a removed model leaves the derivation as it was. The theorems state the validity of each entry for every fixed table of class ranks; that the kernel computes the same table with and without the added declarations is not proved, so they are not stated for the validity of a whole program. That a whole program without the declarations is accepted, and that its generated code is byte identical, is tested, not proved.
 
 <a id="physical-model.regime"></a>
@@ -207,5 +207,5 @@ Claims:
   - Evidence:
     - [`VastitasOracle.NatureModel`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NatureModel.lean): `VastitasOracle.NatureModel.checkModel_regime_free`
   - Premises: none
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: `checkModel_regime_free` states that the check of a model does not read its regime: models that differ only in their regime are accepted together or rejected together.

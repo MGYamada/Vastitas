@@ -3926,7 +3926,7 @@ mod tests {
             WORDS.join(", ")
         );
         for flat in [named, bound] {
-            crate::frontend::parse(&flat, "names.vast")
+            crate::frontend::encode_flat([(std::ffi::OsStr::new("names.vast"), flat.as_str())])
                 .unwrap_or_else(|errors| panic!("{errors:?}\n{flat}"));
         }
         // In a package, the words also name indexed declarations, scales and
@@ -4415,7 +4415,7 @@ fn scale(physical: Int) -> Int { let interpret = physical; interpret }
             STAGE5_WORDS.join(", ")
         );
         for flat in [named, bound] {
-            crate::frontend::parse(&flat, "names.vast")
+            crate::frontend::encode_flat([(std::ffi::OsStr::new("names.vast"), flat.as_str())])
                 .unwrap_or_else(|errors| panic!("{errors:?}\n{flat}"));
         }
         let package = "indexed free_module rows: FreeModule<Plane> = basis(basis, symmetric);
@@ -4949,7 +4949,7 @@ fn exponent(witness: Int) -> Int { let localize = witness; localize }
             STAGE6_WORDS.join(" + ")
         );
         for flat in [named, bound] {
-            crate::frontend::parse(&flat, "names.vast")
+            crate::frontend::encode_flat([(std::ffi::OsStr::new("names.vast"), flat.as_str())])
                 .unwrap_or_else(|errors| panic!("{errors:?}\n{flat}"));
         }
     }

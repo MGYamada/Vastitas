@@ -8,7 +8,9 @@
 *A Language for Math 2.0 and Physics 2.0.*
 
 Vastitas compiles mathematical programs written in `.vast` to native
-executables. Lean handles the command line and file access. Rust parses the source. An independent Lean kernel
+executables. Lean handles the command line, reads files and parses a single
+source with its `--lib` inputs. Rust parses packages selected with
+`--manifest-path`. An independent Lean kernel
 then checks the whole program before any code is generated. This book
 teaches the language, states its rules and says what backs each statement
 about the compiler.

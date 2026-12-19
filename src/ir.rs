@@ -38,23 +38,6 @@ pub struct Diagnostic {
     pub span: Span,
 }
 
-/// A flat compilation unit: one file, with its `--lib` inputs. The driver
-/// sends it as the one package of `packages::flat_request`; the wire has no
-/// flat envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Module {
-    pub file: String,
-    pub functions: Vec<Function>,
-    pub generics: Vec<Generic>,
-    pub methods: Vec<Method>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub abstract_types: Vec<AbstractType>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub subtypes: Vec<Subtype>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub abstract_methods: Vec<AbstractMethod>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TypePath {
     pub path: Vec<String>,

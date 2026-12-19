@@ -101,26 +101,6 @@ impl Declarations {
         }
     }
 
-    pub fn lower_flat(self) -> Result<Grouped, Diagnostic> {
-        // The entry file and its --lib inputs share a single entrypoint.
-        // Diagnose the second body at its source before inferring a family.
-        let mut entry_bodies = self
-            .items
-            .iter()
-            .filter_map(|item| match &item.declaration {
-                Declaration::Body(f, ..) if f.name == "main" => Some(f.span),
-                _ => None,
-            });
-        if let Some(second) = entry_bodies.nth(1) {
-            return Err(diagnostic(
-                "E_DUPLICATE",
-                "function `main` is defined more than once",
-                second,
-            ));
-        }
-        self.lower()
-    }
-
     pub fn lower(self) -> Result<Grouped, Diagnostic> {
         let mut headers = HashMap::new();
         let mut counts = HashMap::new();
@@ -395,11 +375,11 @@ impl Parser {
     pub(super) fn function_declaration(&mut self) -> Result<Declaration, Diagnostic> {
         let start = self.expect("fn")?.span;
         let mut segments = Vec::new();
-        while self.packages && self.second_is("::") {
+        while self.second_is("::") {
             segments.push(self.path_component()?.0);
             self.expect("::")?;
         }
-        if self.packages && self.peek().is("compose") && self.second_is("<") {
+        if self.peek().is("compose") && self.second_is("<") {
             segments.push(self.name()?.0);
         } else {
             segments.push(self.binding_name()?.0);

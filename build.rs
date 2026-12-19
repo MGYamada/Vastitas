@@ -226,7 +226,7 @@ fn build_cli(out: &Path) {
     assert!(prefix.status.success());
     let lib = Path::new(std::str::from_utf8(&prefix.stdout).unwrap().trim()).join("lib");
     let include = lib.parent().unwrap().join("include");
-    fs::create_dir_all(out.join("cli")).expect("create CLI module directory");
+    fs::create_dir_all(out.join("cli/Flat")).expect("create CLI module directory");
     // Compile each POSIX shim in the same translation unit as the Lean
     // declaration. The system compiler can also see the platform SDK.
     let mut native = native_build();
@@ -249,11 +249,20 @@ fn build_cli(out: &Path) {
         ("Process", "process_io.c"),
         ("Files", "files_io.c"),
         ("Kernel", ""),
+        ("Flat/Syntax", ""),
+        ("Flat/Lexer", ""),
+        ("Flat/Parser", ""),
+        ("Flat/Expressions", ""),
+        ("Flat/Declarations", ""),
+        ("Flat/Families", ""),
+        ("Flat/Resolve", ""),
+        ("Flat/Wire", ""),
+        ("Flat", ""),
         ("Host", "bridge.c"),
         ("Audit", ""),
         ("Main", ""),
     ] {
-        let source = out.join(format!("Vcli{module}.c"));
+        let source = out.join(format!("Vcli{}.c", module.replace('/', "_")));
         run(Command::new("lean")
             .env("LEAN_PATH", out)
             .arg("-DwarningAsError=true")
@@ -309,6 +318,7 @@ fn build_cli(out: &Path) {
     link(out.join("libvastitas_host.a").to_str().unwrap());
     for name in [
         "lean/libleancpp.a",
+        "lean/libStd.a",
         "lean/libInit.a",
         "lean/libleanrt.a",
         "libgmp.a",

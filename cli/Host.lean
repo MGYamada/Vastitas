@@ -1,5 +1,6 @@
 import cli.Files
 import cli.Kernel
+import cli.Flat
 
 /-! The temporary interface to the parser and LLVM driver. Generate.lean
 checks these types and exports at build time and derives both sides of the
@@ -54,6 +55,18 @@ structure Emitter where
 @[export vcli_source] def source (path canonical : Path) (count used : UInt64) : IO Reply := do
   let (bytes,id) ← Files.readBounded path canonical (.source count.toNat used.toNat)
   return { data := bytes, first := id.device, second := id.inode }
+
+/-- Only source bytes enter. Return the final request or structured diagnostics. -/
+@[export vcli_flat] def flat (paths : Array ByteArray) (texts : Array String)
+    (protocol nesting depth bound : UInt64) :
+    IO Reply := do
+  checkInterrupt
+  let limits : Flat.Limits := ⟨nesting.toNat, depth.toNat, bound.toNat⟩
+  let reply : Reply := match Flat.compile protocol.toNat limits paths texts with
+    | .ok (data, observed) => { data, first := if observed then 1 else 0 }
+    | .error errors => { extra := Flat.Wire.diagnostics errors }
+  checkInterrupt
+  return reply
 
 @[export vcli_revision] def revision (path canonical : Path) (space : UInt64) : IO Reply := do
   let (bytes,id) ← Files.readBounded path canonical (.revision space.toNat)

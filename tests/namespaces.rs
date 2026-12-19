@@ -8,14 +8,8 @@ fn span() -> Value {
 }
 
 fn module(source: &str) -> Value {
-    let mut flat =
-        serde_json::to_value(vastitas::frontend::parse(source, "raw.vast").unwrap()).unwrap();
-    for f in flat["functions"].as_array_mut().unwrap() {
-        f["public"] = json!(true);
-    }
-    for g in flat["generics"].as_array_mut().unwrap() {
-        g["public"] = json!(true);
-    }
+    let mut request = common::request(source, "raw.vast");
+    let flat = common::flat_module(&mut request);
     json!({"path":[],"public":true,"span":span(),"imports":[],
         "functions":flat["functions"],"generics":flat["generics"],"methods":flat["methods"]})
 }

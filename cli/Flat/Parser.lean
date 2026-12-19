@@ -1,0 +1,221 @@
+import cli.Flat.Lexer
+
+/-! Token operations, names, and the type grammar shared by declarations and
+expressions. The cursor never advances into a different physical file. -/
+namespace Vastitas.Flat
+
+def builtins : List String :=
+  ["Affine", "Base", "origin", "id", "compose", "apply", "dim", "int", "pair", "pair_first", "pair_second"]
+
+def keywords : List String :=
+  ["fn", "let", "unpack", "as", "pack", "if", "else", "true", "false", "return", "while",
+   "for", "loop", "mut", "generic", "method", "domain", "requires", "abstract", "type", "subtype"]
+
+def exactOperators : List String := ["add", "sub", "neg", "mul", "div"]
+
+def scalar (name : String) : Bool := ["Nat", "Int", "Bool", "Unit"].contains name
+def setting (name : String) : Bool := name == "Scheme" || name == "CInfScheme"
+def ring (name : String) : Bool := name == "QQ" || name == "CInfReal"
+def abstractSelector (name : String) : Bool := name == "Any" || name == "Number"
+def concreteType (name : String) : Bool :=
+  scalar name || setting name || ["Point", "Morphism", "Pointed", "Fn", "Pair"].contains name
+
+def reserved (name : String) : Bool :=
+  name.startsWith "__vastitas_" || builtins.contains name || keywords.contains name ||
+  concreteType name || abstractSelector name || ring name
+
+def privateName (span : Span) : Diagnostic :=
+  ⟨"E_RESERVED", "the `__vastitas_` prefix is reserved for compiler-generated names", span⟩
+
+def unsupportedKeyword (name : String) : Option String :=
+  match name with
+  | "return" => some "`return` is not supported; the final expression of a block is its result"
+  | "while" | "for" | "loop" => some "loops are not supported"
+  | "mut" => some "mutable bindings are not supported"
+  | _ => none
+
+structure Cursor where
+  limits : Limits
+  file : Source
+  token : Token
+  next : Position
+  previous : Span := {}
+  nesting : Nat := 0
+  elseIf : Nat := 0
+  observations : Array Observation := #[]
+  deriving Inhabited
+
+abbrev Parser := EStateM Diagnostic Cursor
+
+namespace Parser
+
+@[inline] def peek : Parser Token := return (← get).token
+@[inline] def atToken (s : String) : Parser Bool := return (← peek).value == s
+@[inline] def previous : Parser Span := return (← get).previous
+@[inline] def through (s : Span) : Parser Span := return s.through (← previous)
+
+def lookahead (n : Nat := 1) : Parser Token := do
+  let cursor ← get
+  let mut p := cursor.next
+  let mut token := cursor.token
+  for _ in [:n] do
+    let (t, next) ← ofExcept (lex cursor.file p)
+    token := t
+    p := next
+  return token
+
+def secondIs (s : String) : Parser Bool := return (← lookahead).value == s
+
+def advance : Parser Token := do
+  let c ← get
+  let t := c.token
+  unless t.kind == .eof do
+    let (token, next) ← ofExcept (lex c.file c.next)
+    set { c with token, next, previous := t.span }
+  return t
+
+def consume (s : String) : Parser Bool := do
+  unless ← atToken s do return false
+  discard advance
+  return true
+
+def expect (s : String) : Parser Span := do
+  let t ← peek
+  unless t.value == s do
+    throw ⟨"E_PARSE", s!"expected `{s}`, found {t.description}", t.span⟩
+  return (← advance).span
+
+/-- Only a type closer can split the longest-match token `>=`. -/
+def closeType : Parser Span := do
+  let t ← peek
+  if t.value != ">=" then return ← expect ">"
+  let s := t.span
+  let closer := { s with stop := s.start + 1 }
+  let eq := { s with start := s.start + 1, column := s.column + 1 }
+  modify fun c => { c with token := ⟨.symbol, "=", eq⟩, previous := closer }
+  return closer
+
+def commaList (close : String) (item : Parser α) : Parser (Array α) := do
+  let mut items := #[]
+  while !(← consume close) do
+    items := items.push (← item)
+    if ← consume close then break
+    discard (expect ",")
+  return items
+
+def parens (item : Parser α) : Parser (Array α) := do
+  discard (expect "(")
+  commaList ")" item
+
+def identifier : Parser Token := do
+  let t ← advance
+  let name := t.value
+  if ["while", "for", "loop", "mut"].contains name then
+    throw ⟨"E_RESERVED", s!"`{name}` is reserved and cannot be used as a name", t.span⟩
+  if name == "return" then
+    throw ⟨"E_UNSUPPORTED", (unsupportedKeyword name).getD "", t.span⟩
+  if t.kind != .name || keywords.contains name then
+    throw ⟨"E_PARSE", "expected an identifier", t.span⟩
+  return t
+
+def bindingName : Parser Token := do
+  let t ← identifier
+  let name := t.value
+  if builtins.contains name then
+    let reason := match name with
+      | "int" => "Nat-to-Int conversion"
+      | "pair" | "pair_first" | "pair_second" => "Pair construction or projection"
+      | _ => "geometry operations"
+    throw ⟨"E_RESERVED", s!"`{name}` is reserved for builtin {reason}; choose another declaration or binding name", t.span⟩
+  if reserved name || ["mod", "use", "pub", "self", "super"].contains name then
+    throw ⟨"E_RESERVED", s!"`{name}` is reserved and cannot be used as a declaration or binding name", t.span⟩
+  return t
+
+def typePath : Parser Path := do
+  let t ← identifier
+  if ← consume "::" then
+    discard identifier
+    while ← consume "::" do discard identifier
+    throw ⟨"E_NAME", "qualified type paths require package input", ← through t.span⟩
+  return ⟨#[t.value], t.span⟩
+
+def nested (action : Parser α) : Parser α := do
+  let n := (← get).limits.nesting
+  if (← get).nesting ≥ n then
+    let message := if 2 * (← get).elseIf > n then
+        s!"`else if` chain exceeds the supported nesting limit; a standalone chain supports at most {n-2} conditions, and enclosing expressions also consume nesting budget"
+      else s!"combined type/expression nesting exceeds the supported limit of {n}"
+    throw ⟨"E_LIMIT", message, (← peek).span⟩
+  modify fun c => { c with nesting := c.nesting + 1 }
+  let result ← action
+  modify fun c => { c with nesting := c.nesting - 1 }
+  return result
+
+private def index : Parser Index := do
+  let t ← identifier
+  if t.value == "Base" then
+    discard (expect "(")
+    let r ← identifier
+    unless ring r.value do throw ⟨"E_TYPE", "Base expects QQ or CInfReal", r.span⟩
+    discard (expect ")")
+    return .base r.value
+  if t.value.startsWith "__vastitas_" then throw (privateName t.span)
+  if reserved t.value then
+    throw ⟨"E_TYPE", "an endpoint index must name an object or use Base(QQ)/Base(CInfReal)", t.span⟩
+  return .name t.value
+
+private def callable : Ty → Bool
+  | .named name => scalar name
+  | .function .. => true
+  | _ => false
+
+partial def ty : Parser Ty := nested do
+  if ← atToken "fn" then
+    throw ⟨"E_PARSE", "function types use Fn<Input, Output>; fn(...) -> ... introduces a function expression",
+      (← advance).span⟩
+  let t ← identifier
+  let name := t.value
+  if scalar name || setting name then return .named name
+  match name with
+  | "Pair" =>
+    discard (expect "<")
+    let el ← identifier
+    if el.value != "Nat" && el.value != "Int" then
+      throw ⟨"E_TYPE", "Pair elements must be Nat or Int", el.span⟩
+    discard closeType
+    return .pair el.value
+  | "Fn" =>
+    discard (expect "<")
+    let params ← if ← consume "(" then commaList ")" ty else pure #[← ty]
+    discard (expect ",")
+    let result ← ty
+    let stop ← closeType
+    unless params.all callable && callable result do
+      throw ⟨"E_TYPE", "Fn signatures support scalars, finite Hom and recursive Fn types", t.span.through stop⟩
+    return .function params result
+  | "Point" | "Morphism" =>
+    discard (expect "<")
+    let a ← index
+    discard (expect ",")
+    let b ← index
+    discard closeType
+    return if name == "Point" then .point a b else .morphism a b
+  | "Pointed" =>
+    discard (expect "<")
+    let a ← identifier
+    discard (expect ",")
+    let b ← identifier
+    discard closeType
+    unless setting a.value && ring b.value do
+      throw ⟨"E_TYPE", "Pointed expects a geometric setting and base, such as Pointed<Scheme, QQ>", t.span⟩
+    return .pointed a.value b.value
+  | _ => throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported", t.span⟩
+
+def lambdaParam : Parser Param := do
+  let t ← bindingName
+  discard (expect ":")
+  let ty ← ty
+  return ⟨t.value, ty, ← through t.span⟩
+
+end Parser
+end Vastitas.Flat

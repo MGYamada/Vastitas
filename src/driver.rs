@@ -96,35 +96,25 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
     // Verification rereads the same physical inputs to bind them to the proof.
     let (manifest_path, flat_input, flat_libraries) =
         (manifest.clone(), input.clone(), libraries.clone());
-    let (mut sources, mut request, shape) = if let Some(manifest) = manifest {
+    let (mut sources, mut wire, shape) = if let Some(manifest) = manifest {
         let (sources, module) = crate::packages::load(&manifest, output.as_deref())?;
-        let request = kernel_request(&module, &sources, "packages")?;
+        let request = kernel_request(&module, &sources)?;
         let observed = module.observes();
         (
             sources,
-            request,
+            Wire::Owned(request),
             Request {
                 flat_package: false,
                 observed,
             },
         )
     } else {
-        let sources = Sources::load(input.as_ref().unwrap(), &libraries)?;
-        if let Some(output) = &output {
-            sources.protect_output(output)?;
-        }
-        let module = sources.parse()?;
-        let observed = module
-            .functions
-            .iter()
-            .any(|function| !function.observations.is_empty());
-        // Every flat unit is sent as one package with the legacy geometry,
-        // with or without `--lib` and output statements (#533).
-        let program = crate::packages::flat_request(module, sources.root_source_at(0));
-        let request = kernel_request(&program, &sources, "module")?;
+        let (sources, flat) =
+            Sources::load(input.as_ref().unwrap(), &libraries, output.as_deref())?;
+        let observed = flat.observes();
         (
             sources,
-            request,
+            Wire::Flat(flat),
             Request {
                 flat_package: true,
                 observed,
@@ -132,11 +122,12 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         )
     };
     if let Some(path) = &expected_revision {
-        revision::attach(&mut request, path, &mut sources)?;
+        wire = Wire::Owned(revision::attach(wire, path, &mut sources)?);
         if let Some(path) = &output {
             sources.protect_output(path)?;
         }
     }
+    let request = wire.bytes();
     let location = host::locate(KERNEL_DIR)?;
     let executable = Path::new(OsStr::from_bytes(location.data()));
     let root =
@@ -150,7 +141,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         executable,
         mode,
         llvm_target.as_ref(),
-        &request,
+        request,
         &sources,
         root,
         shape,
@@ -181,7 +172,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
                     layout: &target.layout,
                     kernel: &kernel,
                 },
-                |out| revision::write_proof_input(out, &request, llvm, revision),
+                |out| revision::write_proof_input(out, request, llvm, revision),
             )
         };
         if mode == "llvm-proof-input" {
@@ -189,7 +180,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
                 return verify(selected, &response["llvm"], printed_revision.as_deref());
             }
             return revision::print_proof_input(
-                &request,
+                request,
                 &response["llvm"],
                 printed_revision.as_deref(),
             );
@@ -203,7 +194,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
                     executable,
                     "llvm-proof-input",
                     Some(&target),
-                    &request,
+                    request,
                     &sources,
                     root,
                     shape,
@@ -267,17 +258,29 @@ mod expected_kernel {
 /// `lean-kernel/VastitasKernel/Protocol.lean`; `ir::PROTOCOL` must equal it.
 pub(crate) const KERNEL_PROTOCOL: u32 = expected_kernel::PROTOCOL;
 
-/// The request of a program, or the limit on the size of a request. The
+/// Keep the Lean buffer alive for ordinary flat requests. When attaching a
+/// revision, consume it so the kernel and proof worker never retain two copies.
+enum Wire {
+    Flat(crate::frontend::FlatWire),
+    Owned(Vec<u8>),
+}
+
+impl Wire {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Flat(flat) => flat.bytes(),
+            Self::Owned(bytes) => bytes,
+        }
+    }
+}
+
+/// The request of a manifest program, or the limit on its size. The
 /// kernel refuses a request beyond `requestBytes` of the compiler limits
 /// before it parses it; a program within the limits on its inputs can make
 /// one (#740). The frontend reports the limit of the program instead, at the
 /// start of the first input like the other limits of a whole program.
-fn kernel_request(
-    value: &impl serde::Serialize,
-    sources: &Sources,
-    what: &str,
-) -> Result<Vec<u8>, String> {
-    kernel_request_within(value, sources, what, crate::limits::MAX_REQUEST_BYTES)
+fn kernel_request(value: &impl serde::Serialize, sources: &Sources) -> Result<Vec<u8>, String> {
+    kernel_request_within(value, sources, crate::limits::MAX_REQUEST_BYTES)
 }
 
 /// [`kernel_request`] with the bound `bound`, so that a test can reach the
@@ -285,7 +288,6 @@ fn kernel_request(
 fn kernel_request_within(
     value: &impl serde::Serialize,
     sources: &Sources,
-    what: &str,
     bound: usize,
 ) -> Result<Vec<u8>, String> {
     match bounded_json(value, bound) {
@@ -302,7 +304,7 @@ fn kernel_request_within(
                 column: 1,
             },
         )),
-        Err(error) => Err(format!("E_PROTOCOL: cannot encode {what}: {error}")),
+        Err(error) => Err(format!("E_PROTOCOL: cannot encode packages: {error}")),
     }
 }
 
@@ -650,11 +652,11 @@ mod tests {
         let value = json!({"version": crate::ir::PROTOCOL, "names": ["a", "b", "c"]});
         let text = serde_json::to_vec(&value).unwrap();
         assert_eq!(
-            kernel_request_within(&value, &sources, "packages", text.len()),
+            kernel_request_within(&value, &sources, text.len()),
             Ok(text.clone())
         );
         let bound = text.len() - 1;
-        let error = kernel_request_within(&value, &sources, "packages", bound).unwrap_err();
+        let error = kernel_request_within(&value, &sources, bound).unwrap_err();
         assert!(
             error.ends_with(&format!(
                 "/Vastitas.toml:1:1: E_LIMIT: the request of the program exceeds {bound} bytes, the largest request that the kernel reads"

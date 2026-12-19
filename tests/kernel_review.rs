@@ -423,7 +423,7 @@ fn source_check_bounds_precede_llvm_support() {
     assert!(diagnostic.contains("4096 SSA slots per block"));
 }
 
-/// Add deeper branches than the Rust parser permits around a frontend-parsed
+/// Add deeper branches than the flat parser permits around a frontend-parsed
 /// let chain. Keep each physical byte and span so the kernel can independently
 /// check and emit this boundary case. All tokens occupy one ASCII line.
 fn nested_ir(depth: usize, lets: usize) -> Value {

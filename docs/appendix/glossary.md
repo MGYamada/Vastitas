@@ -857,9 +857,9 @@ most four. An [endomorphism field](#endomorphism-field) acts on it. See
 
 ## Frontend
 
-The command `vastitas`. Lean parses the command line. Rust code in `src/`
-parses source, resolves lexical scopes and sends a wire request to the kernel. The
-kernel trusts none of its names or annotations. See
+The command `vastitas`. Lean parses the command line and handles single files
+and `--lib` inputs. Rust parses packages in manifest mode. Both paths send a
+wire request to the independent kernel, which checks every name and annotation. See
 [Compiler architecture](../development/architecture.md).
 
 ## Function

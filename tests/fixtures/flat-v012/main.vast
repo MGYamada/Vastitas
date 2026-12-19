@@ -1,0 +1,6 @@
+fn main() -> Int {
+    let answer = show!(compute(
+        20));
+    println!(answer);
+    answer
+}

@@ -85,6 +85,8 @@ Claims:
 
 - `admission`: [Tested](../specifications.md#tested)
   - Evidence:
+    - `check_and_build_send_one_identical_flat_request_for_independent_replay` in [`tests/flat_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.rs)
+    - `the_previous_function_revision_replays_through_both_commands` in [`tests/flat_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.rs)
     - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
     - `package_modules_report_the_edition_2026_migration_for_retired_functions` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
     - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)
@@ -132,7 +134,7 @@ Claims:
     - [`VastitasOracle.BoxedCertificate`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BoxedCertificate.lean): `VastitasOracle.BoxedCertificate.published_manifest_metadata`, `VastitasOracle.BoxedCertificate.published_manifest_bindings`
   - Premises:
     - the independent protocol-10 checker accepted a file-backed program
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Each accepted package has a manifest record at its own path among the physical inputs. Reading package.name and package.version from its text yields the nominal owner recorded in the wire. Reading package.edition yields the current edition. The same manifest declares each admitted dependency alias exactly once. Its optional geometry_compat export agrees with the wire on presence and on all 21 role paths, including the separate scheme and smooth settings. This covers root and unused dependency manifests. For a boxed program, the publication witness and valid stage certificate identify the same manifest in the certificate's physical files. The loader supplies the file contents and checks the rest of the TOML manifest schema. Flat inputs carry their edition in the protected package envelope.
 - `finite-tables`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -165,7 +167,7 @@ Claims:
     - [`VastitasOracle.BoxedCertificate`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BoxedCertificate.lean): `VastitasOracle.BoxedCertificate.published_indexed_primitive`, `VastitasOracle.BoxedCertificate.published_indexed_package`, `VastitasOracle.BoxedCertificate.published_indexed_definition`
   - Premises:
     - the public protocol-10 request passed the independent checker
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The physical files and global offsets are supplied by the loader. Every indexed item, including an unused declaration in an external module, has its source keyword, name, visibility, owner and byte extent checked. Marker and base-dimension declarations end at the semicolon immediately following their name. Each global selects the implementation written at its original path span. Every implementation replays its marker, representation and capabilities. Each classification replays its ordered parents and domain. Each indexed family replays parameter kinds and paths, its representation and all written constraint slots. Resolving these fields in the declaring namespace yields the corresponding entries of the exact Core environment used by emission. For boxed programs, the publication witness preserves each resolved entry in optimization and execution MidIR under the certificate’s revision, physical file layout and complete LLVM bytes. A written primitive replays its operation, path spans, object types, coordinates, polynomial trees, pullback mode and indices. Its owner resolves to the same fully elaborated binding in the declaration checker and the returned Core, including after reverse compilation. The boxed publication binds both lookups to the source layout, revision and complete bytes. The module scanner rejects tokens between items, stray semicolons and dangling visibility modifiers before emitting LLVM. Every finite carrier, table, schema, instance and finite-indexed function in the decoded program has a matching declaration in its physical package and lexical module. Lean checks the declaration extent, visibility, ordered paths, tag occurrences, table row spans and written operands. For indexed functions it also checks each binder, schema reference, parameter, result type and body. The physical and decoded inventories have the same counts at every declaration start, including unused definitions. Resolving all written carriers, tables, schemas and instances with their nominal projections yields exactly the ordered finite entries of the returned Core. This includes unused definitions, row order and all structure fields.
 - `indexed-value-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -204,14 +206,14 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_affine_declaration`, `VastitasOracle.ResourceSource.physical_morphism`
   - Premises:
     - the public protocol-10 checker accepted the request
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: For each presented affine object, fiber product, principal localization and smooth affine space, Lean checks the declaration in its physical package and module. It checks visibility, declaration extent, implementation and base paths, ordered coordinates, relations and substitutions. Polynomial comparison preserves the decoded expression tree before normalization, including the order of summands and factors. For each typed morphism the source inventory identifies the file and first token where its family, endpoints and defining operation replay. Each affine isomorphism and Cartesian witness replays every ordered operand and its path span in the same declaration inventory. The loader supplies the physical files.
 - `resource-cell-source`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_resource_cells`, `VastitasOracle.ResourceSource.literal_component_value`
   - Premises:
     - the public protocol-10 checker accepted the resource program
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Every static fill, store or expect and every runtime fill or expect in a resource statement list replays at its physical span with its package, module, function, branch path and statement index. The physical and decoded inventories have the same counts. Each literal has the declared precision and carrier. The checker compares raw components as unsigned integers and exact decimal or hexadecimal spellings with the dyadic value of each component. For every binary32 and binary64 bit pattern, the finite classification and signed dyadic fields used in that comparison have the independent binary-float Oracle’s rational denotation. The loader supplies the source files. Contraction plans admit borrow and release as nested storage actions; the resource source inventory replays these in plan order.
 - `resource-cell-replay`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -224,7 +226,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_resource_values`, `VastitasOracle.ResourceSource.physical_resource_branch_lengths`
   - Premises:
     - the public protocol-10 checker accepted the resource program
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The physical inventory includes every resource signature with its ordered parameters, port types, source spans and results. Each conditional guard replays at its branch position. Both arms have their independently scanned statement counts, even when empty or nested. The inventory checks tensor rank, axis grouping, packing and cached contraction. Named graph occurrences and edges, ordered boundary ports and every explicit plan step replay inside the enclosing function. The same inventory binds static and runtime numerical spaces, bases, nominal vector and map views, signed Gram entries, transformed endpoints, and the operands of adjoint and diagonal evaluation calls to their physical source. It includes each function's final value block at its last statement position and each typed value binding and resource call. The body parser checks the original tokens and expression spans. Calls retain the written callee components, ordered arguments, result names and the enclosing statement span.
 - `resource-value-replay`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -246,7 +248,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_resource_ownership`
   - Premises:
     - the public protocol-10 checker accepted the resource program
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The physical inventory covers allocation, borrow, move, release, drop, transpose and copy, including borrowing an owned map. For runtime allocation, each extent is checked as its literal or named slot. Each operand, access mode, representation and layout replays in the declaring file at the original function, branch, index and span. The storage checker supplies the ownership judgments.
 - `resource-ownership-replay`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -259,7 +261,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_resource_products`
   - Premises:
     - the public protocol-10 checker accepted the resource program
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: For static and runtime GEMM, dual evaluation and Hermitian evaluation, the physical and decoded inventories agree. Each operation replays in its owning file, function and branch, at its statement index and span. Replay matches ordered operands, metric, write mode, NativeFast policy and the complete set of named coefficients. Each coefficient preserves the written literal payload or the loan name used by the storage checker.
 - `resource-product-replay`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -285,7 +287,7 @@ Claims:
     - the public protocol-10 request passed the independent checker
     - the physical root and LLVM byte correspondence concern manifest-backed packages
     - the LLVM byte correspondence requires a valid control-flow certificate and its publication witness
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Each file-backed package has one public root at the first token of its assigned source file, including the end-of-file token for a file containing only trivia. For a published control-flow module the same source layout belongs to the checked function revision and complete LLVM bytes. Flat inputs, including explicit libraries, share one protected package and a public root with a zero-width span at byte zero, line one, column one. Each declared module and each import replays in its declaring file. Inline modules retain the mod keyword span and external modules the full declaration span. Import resolution uses the written path, alias and visibility, including when two dependency aliases resolve to the same already-assembled family. The loader supplies the physical inputs and manifest dependency mapping.
 - `correspondence`: [Planned](../specifications.md#planned)
   - Issue: [#533](https://github.com/MGYamada/Vastitas/issues/533)
@@ -368,7 +370,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_singleton_function`
   - Premises:
     - the public protocol-10 request passed the independent checker
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Every ordinary singleton in the accepted program has a defining package, lexical module and physical declaration site. Lean replays its name, visibility, parameters, return type, body and spans there. The observation indices select the top-level initializers wrapped in show! and the standalone println! statements. In a flat program main belongs to the entry file, including when its libraries share the protected package identity. The loader supplies the physical files and their global offsets.
 - `revision-replay`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -383,7 +385,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.physical_selector_hierarchy`
   - Premises:
     - the public protocol-10 request passed the independent checker
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Every user-declared abstract selector and scalar membership belongs to a physical declaration in the same package and lexical module. Lean checks the ordered parent paths, scalar and membership target, visibility and source spans against the files and offsets supplied by the loader. The same checked request determines which method the assembly selects.
 - `revision-selection`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -392,7 +394,7 @@ Claims:
   - Premises:
     - the public protocol-10 request is accepted with the expected function revision present
     - For LLVM dispatch, the certificate and public emission describe the same boxed module and the invoked local target maps to a dispatch definition.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Lean recovers the structured commands from the entry text and byte offset supplied by the loader. Their expansion equals the accepted authority trace, including grouped applies, implicit returns and single-byte closing-brace spans. The scan consumes the declared edit permissions, explicit domains, bodyless contracts and defining method signatures. An inferred family header uses the span and parameters of its first declaration. Each contributed method and each defining family method has a checked replay of its full body in the physical file, bound to its package, module, family path, contribution and declaration span. At a pinned revision the selected method has the recorded callable key and emitted Core symbol. In a published boxed graph each retained dispatch callee at its remapped address has the selected method definition, Core owner and specialization key in both MidIR phases and lowers to that exact printed function. Each direct LLVM call to a dispatch definition recovers a call record for its Core caller, the resolved source path and the selected definition at the printed target. File acquisition, non-edit source grammar and the native handoff remain separate premises.
 - `assembly`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -414,7 +416,7 @@ Claims:
     - [`VastitasOracle.IndexedFunctions`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/IndexedFunctions.lean): `VastitasOracle.IndexedFunctions.static_target_data_abi`, `VastitasOracle.IndexedFunctions.finite_forward_method`, `VastitasOracle.IndexedFunctions.finite_forward_call_sequence`, `VastitasOracle.IndexedFunctions.finite_forward_producer`
   - Premises:
     - A checked executable package yields a link artifact. The static use belongs to the executable pass and its caller is a retained specialization.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The target has the expected Fn signature. Its data ABI preserves each finite Hom category and endpoints. Linkage retains every emitted sibling with its defining owner. For a typed family selection, the parameter key selects the checked method from that family. An executable forwarding site binds the arguments, calls its selected producers in order and passes their bound results to its represented specialization.
 
 <a id="compiler-ir.operators"></a>
@@ -726,7 +728,7 @@ Claims:
     - [`VastitasOracle.StorageProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/StorageProgram.lean): `VastitasOracle.StorageProgram.correspondence`, `VastitasOracle.StorageProgram.folded_operator_revision`, `VastitasOracle.StorageProgram.project_sourceFlow`, `VastitasOracle.StorageProgram.lower_branch_schedule`, `VastitasOracle.StorageProgram.block_transfers`
   - Premises:
     - The public checker accepted this wire and resource entry. Its static plan and terminal Core fragment yielded an artifact with a literal integer or a checked fold of a closed integer expression. The complete bytes parse to that artifact's model.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The optimization block retains the original statements and nested arms. Physical lowering checks their ownership join, numbers the allocations of the second arm from the counter that the first arm leaves and emits both arms. No theorem states that the identities of the two arms are disjoint. Every successor receives the current operation’s output token. The selected graph path agrees with an independent traversal of the checked physical instructions. The revision, ordered operands, target header, complete bytes and terminal Core result belong to the same artifact. Each folded operator has the protected method selected by the resource value pass.
 - `static-cleanup`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -889,7 +891,7 @@ Claims:
     - [`VastitasOracle.NumericalRealization`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NumericalRealization.lean): `VastitasOracle.NumericalRealization.dimension_from_subject`, `VastitasOracle.NumericalRealization.foreign_chart_impossible`, `VastitasOracle.NumericalRealization.complex_on_smooth_real_impossible`, `VastitasOracle.NumericalRealization.identity_presentation`
   - Premises:
     - an accepted smooth real affine subject with its standard chart; for the computation an explicit source identity and the checked map with the same nominal endpoints
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: These proof-only descriptors support both real widths. The executable identity supports both real widths on the selected smooth affine.
 - `source`: [Planned](../specifications.md#planned)
   - Issue: [#686](https://github.com/MGYamada/Vastitas/issues/686)
@@ -926,7 +928,7 @@ Claims:
     - [`VastitasOracle.NumericalRealization`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/NumericalRealization.lean): `VastitasOracle.NumericalRealization.checked_site`, `VastitasOracle.NumericalRealization.profile_equations`, `VastitasOracle.NumericalRealization.executed_source_identity`, `VastitasOracle.NumericalRealization.executed_complex_model`, `VastitasOracle.NumericalRealization.executed_copy`, `VastitasOracle.NumericalRealization.point_scalar`
   - Premises:
     - The public wire checker accepted the request. For the execution conclusions the request selects an entry and the run receipt belongs to its checked execution.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Every executed receipt identifies the lexical run, its declared identity morphism and the exact checked Core identity on the same nominal subject. The chart recovers the ordered coordinates from that subject. Every executed complex copy recovers its named meadow, paired carrier, real meadow, Cauchy carrier and declared identity graph. The storage transition checks live represented points and emits the copy between their physical loans at this execution site.
 
 <a id="compiler-ir.native-fast"></a>
@@ -952,7 +954,7 @@ Claims:
     - `real32_identity_preserves_payloads_and_replays_its_precision` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
     - `complex_charts_copy_both_components_and_bind_the_full_model_chain` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
     - `reborrowed_point_restores_its_parent_only_after_release` in [`tests/numerical_realization.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_realization.rs)
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: Public check/build/run tests execute smooth real and exact complex identities at both widths through the LLVM executable. The receipt reports NativeFast and Unavailable flags. The source and wire tests reject a conflicting policy, precision or revision. The static LLVM resource claim covers the same four identities. Public numerical arithmetic remains pending.
 
 <a id="compiler-ir.numeric-order"></a>
@@ -1098,7 +1100,7 @@ Claims:
     - [`VastitasOracle.FiniteLookupLayout`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteLookupLayout.lean): `VastitasOracle.FiniteLookup.dense_refines`, `VastitasOracle.FiniteLookup.address_rejects`
   - Premises:
     - the declaration is a member of the resolved environment of CheckedDeclarations; lookup uses the table's declared carriers and a key in its domain
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The derived Hom composition on the selected accepted graph is total, returns the declared row, and preserves the nominal instance and both endpoints. Separate Lean tests exercise S3 and the two-object chain. Their outcome is test evidence. The finite-binder claims cover category-indexed functions.
 - `functor-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1107,7 +1109,7 @@ Claims:
     - [`VastitasOracle.FiniteLookup`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteLookup.lean): `VastitasOracle.FiniteLookup.functor_row`, `VastitasOracle.FiniteLookup.eval_functor`
   - Premises:
     - The named finiteFunctor declaration is a member of the resolved declaration environment of the accepted protocol 10 input. The compiler compares an expected revision when the request supplies one.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Both endpoints, each identity and each composable pair give equal, defined table results in the selected categories. The public theorem uses the declaration environment of the returned program. For a named functor's Core lookup on a Hom value, the returned tag is the arrow-map image and both ends are the object-map images in the nominal target category. The Rust parse, native execution and Monad laws have separate obligations.
 - `functor-source`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1133,7 +1135,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.public_finite_nat_trans`, `VastitasOracle.ResourceSource.public_finite_monad`
   - Premises:
     - The named declaration belongs to the resolved environment of the accepted input. Source tables and transformations are selected by nominal declaration identity.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Component endpoints and naturality hold for every object and arrow of the selected functors. The selected Monad has an identity source for its unit, the squared action for its multiplication, and equal defined results on both sides of the unit and associativity diagrams.
 - `opposite-source`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1148,7 +1150,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.public_opposite_functor`
   - Premises:
     - The public protocol accepted the named functor. Its source is the selected opposite of a declared finite base category. A Core plan lookup uses that nominal view and returns a tag.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Identity and associativity transport from the checked base Hom operations. The Core lookup reads the reversed base row. For every in-domain pair the emitted switch has a case returning the ordinal of the mathematical opposite composite. The covariant functor law in the returned public declaration environment gives the reversed composition diagram for each composable pair in the base graph.
 - `isomorphism-source`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1162,7 +1164,7 @@ Claims:
     - [`VastitasOracle.ResourceSource`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ResourceSource.lean): `VastitasOracle.ResourceSource.public_finite_iso`
   - Premises:
     - A named isomorphism is a member of the independent checker's returned module environment. Its four nullary tables select elements of the named category's carriers.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Both arrows belong to the selected category and have the declared endpoints. Their two ordered composites equal the identities selected by that category's table under the accepted input revision.
 - `laws`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1171,7 +1173,7 @@ Claims:
     - [`VastitasOracle.FiniteKleisli`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteKleisli.lean): `VastitasOracle.FiniteKleisli.public_kleisli`
   - Premises:
     - The named declaration belongs to the resolved environment of the accepted public protocol input. The public revision predicate compares the expected revision when the request supplies one.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Every named category or chain of opposite views yields a graph at its nominal index. The identity, endpoint, unit and associativity equations hold on all its composable rows. The other named structures have the functor, inverse, naturality, Monad and derived Kleisli equations for that same checked input. Per-compilation Official replay of a whole package has a separate release obligation.
 - `kleisli-equations`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1186,7 +1188,7 @@ Claims:
     - [`VastitasOracle.FiniteKleisliRoutes`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteKleisliRoutes.lean): `VastitasOracle.FiniteMonadBind.routes_of_instantiation`
   - Premises:
     - The selected Monad declaration belongs to the resolved environment of the accepted protocol 10 input. For the row equation the arguments are Hom arrows in the indicated fibers of its category.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The public theorem derives the two Kleisli unit equations and associativity from the selected category, endofunctor, unit and multiplication. The derived extension triple recovers the selected arrow map and multiplication, and both data round trips preserve the structures. The bind result uses their arrow map, multiplication component and two category compositions. The generic laws give lift's preservation of composition. Both public view kinds recover the exact named Monad, its laws and its table rows in the same revision. For all five canonical templates, successful specialization yields Core with the mathematical result at the selected indices. Bind and compose recover their arrow map, multiplication and both compositions from the same successful specialization.
 - `execution`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1209,7 +1211,7 @@ Claims:
     - `finite_callable_methods_are_audited_before_selection` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `kleisli_forwarding_requires_declared_positions_and_exact_producer_fibers` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
     - `nested_callbacks_with_an_empty_hom_result_are_audited_without_a_sample_arrow` in [`tests/finite_monads.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_monads.rs)
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: The closure example selects unit, bind, compose and lift through its two named views. The checked LLVM executable also distinguishes both orders of two S3 arrows for bind and compose. On a one-object group two structures with the same endofunctor produce distinct extensions and specialized symbols. Changing the view while keeping its underlying Monad preserves the specialization key and invalidates the saved source revision. The native callback fixtures execute both possible results of the same producer. Passing it to bind and calling it explicitly both give exit 42 or 7 under the selected Monad. Both forms reject a stale revision after the producer changes.
 
 <a id="compiler-ir.finite-binders"></a>
@@ -1372,7 +1374,7 @@ Claims:
     - [`VastitasOracle.BoxedCertificate`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BoxedCertificate.lean): `VastitasOracle.BoxedCertificate.published_indexed_definition`, `VastitasOracle.BoxedCertificate.corresponds`
   - Premises:
     - A valid boxed-program stage certificate and its dependent public emission witness belong to the same subject.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: Every selected implementation, classification or indexed family in the submitted packages replays in the certified physical layout. Its resolved entry belongs to the Core environment and both linked MidIR environments. Both phases belong to the certified revision, and the returned text has exactly the certified bytes.
 - `model-calls`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1399,7 +1401,7 @@ Claims:
 - Subject: `CS_fin, MS_fin and CF_fin`
 - Rule: [Compiler IR v1](../spec/compiler-ir.md#compiler-ir.constitution)
 
-Typed CS_fin, MS_fin and CF_fin statements range over one pinned accepted U, P, E, Q, C and evidence interface. CS_fin relates the public accepted source AST, environment and returned Core with their applicable checks. Rust parsing remains an explicit assumption where no parser theorem exists. MS_fin relates checked storage and its initialized values, loans, aliases, cleanup and failures through the modeled lowering. CF_fin connects an admitted contravariant construction to an independent mathematical denotation, including a same-endpoint noncommuting example and reversed composition. Stage refinement alone does not establish that mathematical correspondence. Official Lean proofs and axiom closure are required before finite release acceptance; broader constitutional, Spec and CInfSpec claims remain outside this statement. These are not machine-code or foreign-runtime safety proofs.
+Typed CS_fin, MS_fin and CF_fin statements range over one pinned accepted U, P, E, Q, C and evidence interface. CS_fin relates the public accepted source AST, environment and returned Core with their applicable checks. The fidelity of both source parsers remains an explicit assumption. MS_fin relates checked storage and its initialized values, loans, aliases, cleanup and failures through the modeled lowering. CF_fin connects an admitted contravariant construction to an independent mathematical denotation, including a same-endpoint noncommuting example and reversed composition. Stage refinement alone does not establish that mathematical correspondence. Official Lean proofs and axiom closure are required before finite release acceptance; broader constitutional, Spec and CInfSpec claims remain outside this statement. These are not machine-code or foreign-runtime safety proofs.
 
 - Example: S3 arrows with different composition orders distinguish the admitted opposite interpretation from a mistaken covariant implementation.
 - Run by: `inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3` in [`tests/finite_opposite.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/finite_opposite.rs)
@@ -1414,7 +1416,7 @@ Claims:
   - Premises:
     - the independent protocol-10 checker accepted the wire request
     - foreign calls of a published storage module return arbitrary responses that the module does not model
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical implementation, classification or indexed family resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published storage module gives the exit value and the call trace that the storage checker's physical lowering assigns to the plan, for any foreign responses. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders.
 
 <a id="compiler-ir.llvm-model"></a>
@@ -1475,14 +1477,14 @@ Claims:
     - [`VastitasOracle.UnaryFunction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/UnaryFunction.lean): `VastitasOracle.UnaryFunction.correspondence`, `VastitasOracle.UnaryFunction.foreign_miss`
   - Premises:
     - A protocol 10 library is accepted and the unary-function compiler returns an artifact for its one public root function, the selected target and its canonical lookup body. The complete byte string parses to its modeled switch module.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: For every in-domain i32 input, the checked Core body, both MidIR functions and the LLVM switch return the same logical tag under the recorded ordinal encodings. An out-of-domain i32 yields UINT32_MAX. The separate macOS arm64 qualification tested the returned bytes with LLVM 23.1.4. Native execution is outside the theorem. General modules, native compiler correctness and proof-checking modes remain separate.
 - `binary-function`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.BinaryFunction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BinaryFunction.lean): `VastitasOracle.BinaryFunction.correspondence`, `VastitasOracle.BinaryFunction.word_result`, `VastitasOracle.BinaryFunction.foreign_miss`, `VastitasOracle.BinaryFunction.cell_address`
   - Premises:
     - A complete accepted library has one public binary lookup with distinct input parameters. Its artifact binds the source owner, frozen operands, both MidIR bodies, the validated dense table and the target header. The supplied bytes parse to this module.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: All in-domain pairs yield the selected named result under both nominal ordinal encodings. The two axis checks reject foreign coordinates before unsigned i32 address arithmetic. Reversing the operands in Core changes their order in SSA and the foreign signature. The x86-64 Linux and arm64 macOS data layouts use a private constant array. On the load edge, the unsigned index equals the row-major offset and the four-byte cell fits within the array. The parser rechecks the guards, stride, alignment, array length and every cell. Other layout strings use the pointer-free switch.
 - `binary-source`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1496,7 +1498,7 @@ Claims:
     - [`VastitasOracle.FiniteModule`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FiniteModule.lean): `VastitasOracle.FiniteModule.lookup_case`, `VastitasOracle.FiniteModule.binary_control`, `VastitasOracle.FiniteModule.guarded_index_exact`
   - Premises:
     - The accepted wire program yields a closed finite executable artifact with bounded Core and MidIR entry observations. The supplied complete bytes parse to its modeled module.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The original Core entry has the same integer at all sufficient fuel. Both MidIR phases agree on that integer at the certified bound. The actual lowered LLVM entry evaluates to its exit byte. The physical finite declarations resolve to the same entries in Core and both MidIR environments under the revision of these complete bytes. Linkage records the original symbol of each retained function and the disposition of each excluded dependency. Each execution slot contributes its table helpers followed by its function body. The public main follows the last slot. For every retained function, each parsed LLVM block preserves the execution SSA's ordered direct and lookup calls, their result registers, parameter widths and operands, and its terminator. Both MidIR phases give the same function parameters in the emitted ABI. Every other block parameter gives one leading phi of its width. In source block and successor order each incoming edge supplies its predecessor label and the register at that parameter's position. There are no other phis in the body. A retained dispatch target has the selected method and family key in both MidIR phases at the LLVM body slot recorded for its revision. Both phases identify every lookup by its block, SSA destination, nominal site and ordered operands. The helper at that ordinal and its caller occur in the parsed module. Each direct lookup uses the rows of its physical table. For a projection the physical owner is its selected isomorphism, Monad, category or Opposite. Every in-domain row selects a switch arm and return block in the corresponding helper. For two to six axes, executing the emitted guard and address instructions reaches the switch with the mathematical row-major index exactly when all coordinates are in range. The external LLVM implementation and native linker are tested separately.
 - `finite-package-source`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1515,21 +1517,21 @@ Claims:
     - [`VastitasOracle.CallFunction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/CallFunction.lean): `VastitasOracle.CallFunction.correspondence`, `VastitasOracle.CallFunction.foreign_miss`
   - Premises:
     - A checked protocol 10 library yields the artifact for two public exports in the required order, a unary table lookup and its direct forwarding caller. The bounded parser accepts the entire supplied byte list for the artifact's target and table.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: For every in-domain i32 argument, the checked caller's Core evaluation, both linked MidIR invocations and the modeled LLVM forwarder select the same result. An out-of-domain ordinal returns UINT32_MAX. The following execution checks are separate test evidence. The [macOS arm64 qualification](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/static-call.json) parsed and ran the 709-byte module with LLVM 23.1.4 and checked both exports against their expected answers. The [LLVM corpus](https://github.com/MGYamada/Vastitas/tree/main/llvm) replays these lookup and static-call bytes from their sources and checks a closed parser equation for each retained fixture. The pinned Lean EmitLLVM source uses emitFullApp and buildCall2. Its binary lacks LLVM support, so executing the upstream emitter remains a comparison gap.
 - `entry-status`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ExitFunction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ExitFunction.lean): `VastitasOracle.ExitFunction.correspondence`
   - Premises:
     - The checked wire application yields the entry artifact for one root main with no parameters and an Int literal body, including the canonical negated-literal form. The bounded parser accepts the complete supplied byte list for its target and exit status.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The returned Core entry and both linked MidIR phases evaluate to the same unbounded integer. The modeled hosted main returns its Euclidean residue modulo 256. The proof identifies the complete LLVM bytes, including the target and its layout. This profile needs no foreign integer runtime because it computes only the exit status of the literal entry.
 - `assembled-bool`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.DispatchFunction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/DispatchFunction.lean): `VastitasOracle.DispatchFunction.correspondence`, `VastitasOracle.DispatchFunction.method_correspondence`
   - Premises:
     - A checked program yields the dispatch artifact for one Bool family, an applied contribution, all executable sibling specializations and a root caller that branches to two integer results. The supplied complete bytes parse to its modeled module for the chosen header.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The selected row, contribution and call target belong to the same checked revision. The actual Core and both MidIR invocations agree on the integer result. The LLVM module calls the selected body, branches on its i1 and joins the two exit values with an i32 phi. Every remaining specialized body has its own internal definition.
 - `entry-regression`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1541,21 +1543,21 @@ Claims:
     - [`VastitasOracle.ExitFunction`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ExitFunction.lean): `VastitasOracle.ExitFunction.fold_correspondence`
   - Premises:
     - The checked module supplies a closed exact entry artifact. The complete byte string parses to its target and modeled exit module.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The checked Core evaluates with sufficient fuel to the full integer retained by both MidIR stages. The ordered operator sites match the revision pass and each has one protected method for its argument key. The emitted main returns the Euclidean residue modulo 256. Variables must come from local closed bindings and intermediate results must meet the folding budget.
 - `boxed-library`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ExactLibrary`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ExactLibrary.lean): `VastitasOracle.ExactLibrary.bytes_correspondence`, `VastitasOracle.ExactLibrary.parsed_ownership`
   - Premises:
     - The complete checked public module is a single straight-line export over boxed integers, homogeneous pairs and Boolean scalars. Its bytes parse to its emitted model. Literal allocation succeeds. The modeled foreign call has no result on malformed argument lists. On its declared operand kinds it implements the unbounded operation on borrowed inputs, returning an owned object or a canonical Boolean scalar.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The model reconstructs the checked execution SSA block including every typed parameter, literal, operand and return slot. Both checked MidIR phases and the parsed model have the same return observation for every argument list under the runtime contract. The proof also identifies the target header, result sort, current revision and complete bytes. The printer releases each owned temporary other than the returned object and excludes Boolean comparison results from reference counting. Machine code and runtime memory management have separate obligations; the stage-validation libraries claim relates the Core source to the SSA block.
 - `boxed-program`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
     - [`VastitasOracle.ExactProgram`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ExactProgram.lean): `VastitasOracle.ExactProgram.correspondence`
   - Premises:
     - The checker produces a linked, closed straight-line integer artifact and the complete bytes parse to its model.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The original Core, the optimization and execution MidIR and the reconstructed module agree on the entire Int at the entry. The byte equation binds the target, typed direct calls, ownership instructions and hosted status projection. Runtime initialization, allocation, reference counting, object code and the host linker require native qualification.
 - `boxed-control-flow`: [Proved (oracle)](../specifications.md#proved-oracle)
   - Evidence:
@@ -1564,7 +1566,7 @@ Claims:
   - Premises:
     - The checked, closed integer entry has a linked control-flow artifact and the complete module parses to its model.
     - The stage certificate and the dependent publication witness describe the same subject.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The parsed graph, both MidIR phases and Core yield the same full integer under the checked evaluation budgets. The published bytes have the certified function revision, target and physical source layout. Every emitted function slot has the checked Core owner, specialization and call signature from both MidIR phases, including retained uncalled methods. The two SSA phases and the LLVM instructions have the same ordered list of direct callees in each function. Relocating those symbols back to Core preserves each callee’s occurrence count. For dynamic Bool equality and inequality, the execution opcode and modeled LLVM computation agree with comparing canonical 32-bit words and zero-extending the one-bit answer. For each Nat and Int comparison, the boxed evaluator selects the same edge and ordered edge arguments as testing the predicate’s canonical 32-bit result against zero. A missing or ill-typed operand yields no edge. For arithmetic on Nat and Int the LLVM call borrows the two SSA operands in source order. Its model agrees with Core on arbitrary input values, including saturating Nat subtraction and both orders of mixed division by zero. Each taken edge transfers one reference per boxed argument occurrence and releases each owned local once in the model. The runtime ABI and object code are checked separately.
 - `boxed-regression`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1643,7 +1645,7 @@ Claims:
     - [`VastitasOracle.ForwardCertificate`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/ForwardCertificate.lean): `VastitasOracle.ForwardCertificate.corresponds`, `VastitasOracle.ForwardCertificate.published_packages`
   - Premises:
     - The public emitter returns the checked boxed integer, boxed control-flow, finite, storage, exit-status entry, assembled Bool, boxed library, unary or binary table lookup or static forwarding publication of this exact subject. The concrete execution-model certificate is valid.
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
   - Note: The wire decodes to the certified ordered physical paths, offsets, texts and entry. For each non-entry flat library with a UTF-8 path, a shared theorem checks the three wire fields at the incoming cursor. The file proof supplies the path check, exact UTF-8 length and cumulative size bound. For a packaged entry with a UTF-8 path, the checker bounds each root module span against the same entry extent, and its row checks its path, offset and distinct manifest ownership. For a non-entry row the physical decoder checks its path, next offset and manifest set transition independently of its text. The row proof restores the exact file contents and uses their checked UTF-8 extent for both size limits. A collision-free encoding of each UTF-8 path preserves membership in the manifest set through insertions and removals. The final scan requires the remaining manifest set to be empty. Reading each package row separately preserves the result of the public manifest-owner scan, including root span errors. For a package with one empty public root module, the decoder equation binds its original source span, package ID and ordered dependencies. Both boxed certificate forms replay the public declaration decoder on the current wire, including uncalled bodies, reserved package identities and operator names. Its candidate becomes the result of the public program decoder exactly when the physical source checks on that candidate succeed. For a flat entry and its ordered libraries, a closed certificate can also prove that the public wire program decoder succeeds. A text that contains neither scan trigger skips the exact-declaration scan, and each checked text join accounts for words crossing its boundary. For any other text, the kernel runs the scan of a request without exact declarations through a reader over chunk numerals of at most 1 KiB, after it checks that the slot leaves encode the text's characters. No step of that scan changes its request or reads the external modules found so far, so an untrusted trace proposes the state after each segment without them, the kernel checks each segment from the previous state with one evaluation, and the chained segments prove the scan within its fuel. When the program has exact declarations or realizations, the kernel decodes the request of `ExactModelSource.check` from the program once and scans every source text of the package walk with it. A step that meets no declaration or realization statement keeps the rest of the request, so a trace proposes each segment's state with the declarations and realization statements erased so far and the external modules found in it. The kernel checks each segment with one evaluation, and a replay of the package walk over the per-file scans, with its pending modules, proves the whole check with both tables empty. For each package, the cursor proof checks the initial byte position, each TOML reader transition and the completed metadata. The file index checks each physical path against its proposed row. Every decoded package must select its own manifest and match its name, version and edition. The scanner can skip a trigger in a manifest only when the decoded program names its physical path. Both certificate forms identify the root, compatibility flag, package IDs and ordered dependency edges of the publicly decoded program. For a multi-package request, each physical package ID and its ordered edges must agree with the corresponding decoded package. Every LLVM emission variant carries a revision whose input is the original request. Factoring out that input preserves the lookup of every other field, including absent fields. The certified full revision equals the artifact reconstructed from the independently checked program, including dispatch winners and operator sites. The certified Int agrees with the returned Core and both MidIR stages. For a finite program, the certified module passes the kernel-evaluated checker, and its entry returns the exit status of the certified Int. For a constant exit-status entry, the literal or folded publication gives the Core and MidIR value of the entry, and the module's status is the exit status of that Int. For an assembled Bool method, the publication gives the winning method, the Core value at every fuel and the MidIR invocation of the selected call in both phases, and the module evaluates to the exit status of the Int. The parser accepts all certified bytes as the published module. Closed stage proofs and the public emitter's dependent publication witness have distinct roles. The standalone driver checks the former per input.
 
 <a id="compiler-ir.proof-binding"></a>
@@ -1721,7 +1723,7 @@ Claims:
     - `sealed_library_revision_is_checked_on_the_complete_module` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
     - `closed_exact_operators_retain_method_keys_and_unbounded_values` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
     - `closed_constant_folding_limits_expansion_through_bindings` in [`tests/llvm_preview.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/llvm_preview.rs)
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: The public check --llvm-preview command accepts an explicit triple and data layout. Its whole-module output covers a literal or folded integer main, a branch on a contributed Boolean method, closed finite applications with zero to six ordered lookup inputs, and a forwarding library. The checker accounts for all source functions. A sealed forwarding library checks the assembly revision and call target even when another alias yields identical bytes. The protocol records modeled-llvm-bytes, compiled-lean-checker, official_kernel_checked=false and native_generated=false. Without `--mode` the preview proves nothing about the artifact; the opt-in modes belong to `compiler-ir.verification-modes`, and verification by default stays open (#991).
 
 <a id="compiler-ir.backend"></a>
@@ -1750,7 +1752,7 @@ Claims:
 - `build-record`: [Tested](../specifications.md#tested)
   - Evidence:
     - `physical_gemm_alpha_changes_the_computed_cells` in [`tests/numerical_source.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/numerical_source.rs)
-  - Assumes: [Rust frontend parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
+  - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend), [Lean-to-C toolchain and C compiler](assumptions.md#assumption.lean-to-c)
   - Note: In the LLVM host run of the GEMM coefficient regression, the installed program carries the checked LLVM text and identifies its storage library, OpenBLAS headers and archive. Each explicit OpenBLAS input digest matches an independent read. The LLVM record identifies the static SDK archives in llvm-config order. Each archive contributes its name length, name, file length and bytes to SHA-256. Lengths are unsigned little-endian 64-bit values. Host toolchains and implicitly selected system libraries remain premises.
 - `native`: [Tested](../specifications.md#tested)
   - Evidence:
@@ -1893,7 +1895,7 @@ Claims:
 - Subject: `Finite source admission`
 - Rule: [LLVM compiler path](../development/architecture.md#llvm-compiler-path)
 
-The edition-2026 manifest and finite grammar use schema epoch 10 for packages and normalized single-file inputs. The Lean checker independently accepts the actual input, including the selected finite function or method, package and assembly revisions, and retains the exact Core and its checks. Both modes use that same result. The Rust frontend and any serialized IR supply candidates. The source, module and evidence stay tied to the same dependency and Charter environment. The finite source, category, tensor and exact RR/CC cases enter the release matrix with their actual acceptance and rejection evidence.
+The edition-2026 manifest and finite grammar use schema epoch 10 for packages and normalized single-file inputs. The Lean checker independently accepts the actual input, including the selected finite function or method, package and assembly revisions, and retains the exact Core and its checks. Both modes use that same result. Both frontends and any serialized IR supply candidates. The source, module and evidence stay tied to the same dependency and Charter environment. The finite source, category, tensor and exact RR/CC cases enter the release matrix with their actual acceptance and rejection evidence.
 
 - Example: A flat file and a package each use the sole current wire schema. A forged method winner cannot grant acceptance.
 - Not executed: The finite edition-2026 source profile and its complete source-to-Core evidence are pending.

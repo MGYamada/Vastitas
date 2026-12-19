@@ -299,8 +299,7 @@ fn new_words_are_contextual_and_ordinary_return_stays_unsupported() {
         kernel(request(source, "contextual.vast"), "check")["ok"],
         true
     );
-    let errors =
-        vastitas::frontend::parse("fn main() -> Int { return 42; }", "return.vast").unwrap_err();
+    let errors = common::flat_errors("fn main() -> Int { return 42; }", "return.vast");
     assert_eq!(errors[0].code, "E_UNSUPPORTED");
 }
 

@@ -207,7 +207,7 @@ fn malformed_pair_types_and_dispatch_uses_are_rejected_independently() {
         "fn f(p: Pair<Bool>) -> Int { 0 }",
         "fn f(p: Pair<Pair<Int>>) -> Int { 0 }",
     ] {
-        assert!(vastitas::frontend::parse(source, "pair.vast").is_err());
+        assert!(!common::flat_errors(source, "pair.vast").is_empty());
     }
 }
 

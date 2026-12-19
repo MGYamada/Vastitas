@@ -1,8 +1,6 @@
-//! The lexer, the parser and the lexical name resolver of flat sources and
-//! package modules. This file holds the lexer, the token primitives of the
-//! parser and the entry points; the child modules parse declarations, edit
-//! authority, types, expressions, indexed and resource syntax, and resolve
-//! the names of a flat compilation unit.
+//! Package parser and transport to the Lean frontend for explicit inputs.
+//! Flat syntax and lexical resolution live in `cli/Flat/`. The parser below
+//! only runs for manifest modules.
 //!
 //! Identifiers are ASCII; offsets are UTF-8 byte offsets and diagnostic columns
 //! count Unicode scalar values. No source fragment is ever emitted as Lean code.
@@ -17,18 +15,16 @@ mod families;
 pub(crate) use families::{editable_singleton, singleton_family};
 mod indexed_parser;
 mod numerical_representation;
-mod resolver;
 mod resource_parser;
 mod types;
 use crate::storage::source::NumericalRepresentation;
-use resolver::Resolver;
 pub(crate) use resource_parser::{MAX_RESOURCE_VALUE_BLOCKS, value_blocks};
 
 pub use crate::ir::Diagnostic;
 use crate::ir::{
     AbstractMethod, AbstractType, Block, Expr, ExprKind, Function, Generic, GenericParam, Index,
-    Method, MetricSelection, Module, Param, Span, Statement, StatementKind, StaticBinder,
-    StaticIndices, Subtype, Type, TypePath,
+    Method, MetricSelection, Param, Span, Statement, StatementKind, StaticBinder, StaticIndices,
+    Subtype, Type, TypePath,
 };
 
 const BUILTINS: &[&str] = &[
@@ -70,19 +66,10 @@ const INDEXED_SPELLINGS: &[&str] = &[
     "apply",
     "dim",
 ];
-/// The note on a call of `dimension` that names nothing (#778), as the
-/// kernel's `Checker.Internal.retiredDimension` gives it.
-pub(crate) const RETIRED_DIMENSION_NOTE: &str = "; note: the dimension of a vector or affine space is `dim(…)`, and physical dimensions are `nature::dimension`";
 const KEYWORDS: &[&str] = &[
     "fn", "let", "unpack", "as", "pack", "if", "else", "true", "false", "return", "while", "for",
     "loop", "mut", "generic", "method", "domain", "requires", "abstract", "type", "subtype",
 ];
-const EXACT_OPERATORS: &[&str] = &["add", "sub", "neg", "mul", "div"];
-
-fn exact_operator_name(name: &str) -> bool {
-    EXACT_OPERATORS.contains(&name.strip_prefix("std::operator::").unwrap_or(name))
-}
-
 const TYPES: &[&str] = &[
     "Nat",
     "Int",
@@ -182,22 +169,6 @@ pub(crate) fn check_binding_name(name: &str, span: Span) -> Result<(), Diagnosti
     } else {
         Ok(())
     }
-}
-
-// Levenshtein distance over bytes; only used for short ASCII keyword hints.
-fn edit_distance(left: &str, right: &str) -> usize {
-    let right = right.as_bytes();
-    let mut row: Vec<usize> = (0..=right.len()).collect();
-    for (i, a) in left.bytes().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = i + 1;
-        for (j, &b) in right.iter().enumerate() {
-            let substitution = diagonal + usize::from(a != b);
-            diagonal = row[j + 1];
-            row[j + 1] = substitution.min(row[j] + 1).min(diagonal + 1);
-        }
-    }
-    row[right.len()]
 }
 
 fn unsupported_keyword(name: &str) -> Option<&'static str> {
@@ -593,7 +564,6 @@ struct Parser {
     position: usize,
     split_closer: Option<Token>,
     nesting: usize,
-    packages: bool,
     indexed: bool,
     // Byte position of the innermost active division policy, if any.
     division_policy: Option<usize>,
@@ -603,8 +573,7 @@ struct Parser {
     // `show!` (#836).
     text: String,
     text_offset: usize,
-    // The current module is the root module of its package: a flat unit, or
-    // the module path `[]`.
+    // The current module is the root module of its package (module path `[]`).
     entry_module: bool,
     // The next block is the body of `fn main` of a root module.
     observing: bool,
@@ -613,7 +582,7 @@ struct Parser {
 }
 
 impl Parser {
-    fn from_source(input: &SourceInput<'_>, packages: bool) -> Result<Self, Diagnostic> {
+    fn from_source(input: &SourceInput<'_>) -> Result<Self, Diagnostic> {
         if input.offset.checked_add(input.source.len()).is_none() {
             return Err(diagnostic(
                 "E_LIMIT",
@@ -642,7 +611,6 @@ impl Parser {
             position: 0,
             split_closer: None,
             nesting: 0,
-            packages,
             indexed: false,
             division_policy: None,
             else_if_links: 0,
@@ -820,56 +788,62 @@ pub struct SourceInput<'a> {
     pub offset: usize,
 }
 
-/// Parse files separately, then resolve all declarations in one compilation
-/// unit. This permits cross-file calls without allowing syntax to cross a file
-/// boundary. Semantic acceptance still belongs to Lean.
-pub fn parse_sources(sources: &[SourceInput<'_>]) -> Result<Module, Vec<Diagnostic>> {
-    let Some(first) = sources.first() else {
-        return Err(vec![diagnostic(
-            "E_INPUT",
-            "a compilation unit needs at least one source file",
-            Span {
-                start: 0,
-                end: 0,
-                line: 1,
-                column: 1,
-            },
-        )]);
-    };
-    let mut module = Module {
-        file: first.file.into(),
-        functions: Vec::new(),
-        generics: Vec::new(),
-        methods: Vec::new(),
-        abstract_types: Vec::new(),
-        subtypes: Vec::new(),
-        abstract_methods: Vec::new(),
-    };
-    let mut families = families::Declarations::default();
-    for input in sources {
-        Parser::from_source(input, false)
-            .and_then(|mut parser| parser.flat_declarations(&mut module, &mut families))
-            .map_err(|error| vec![error])?;
+/// The caller borrows the final request while this owner keeps Lean's
+/// immutable byte array alive. No Rust syntax tree is built for these inputs.
+pub struct FlatWire(crate::host::Reply);
+
+impl FlatWire {
+    pub fn bytes(&self) -> &[u8] {
+        self.0.data()
     }
-    let grouped = families.lower_flat().map_err(|error| vec![error])?;
-    module.functions = grouped
-        .functions
-        .into_iter()
-        .map(|item| item.declaration)
-        .collect();
-    module.generics = grouped
-        .generics
-        .into_iter()
-        .map(|item| item.declaration)
-        .collect();
-    module.methods = grouped.methods;
-    module.abstract_methods = grouped.contracts;
-    let errors = Resolver::module(&module);
-    if errors.is_empty() {
-        Ok(module)
-    } else {
-        Err(errors)
+
+    pub(crate) fn observes(&self) -> bool {
+        self.0.first != 0
     }
+}
+
+#[derive(Debug)]
+pub enum FlatError {
+    Diagnostics(Vec<Diagnostic>),
+    Host(String),
+}
+
+/// Encode one explicit unit. The independent kernel still checks every byte.
+pub fn encode_flat<'a>(
+    files: impl IntoIterator<Item = (&'a std::ffi::OsStr, &'a str)>,
+) -> Result<FlatWire, FlatError> {
+    use std::os::unix::ffi::OsStrExt;
+    let (paths, texts): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .map(|(path, text)| (path.as_bytes(), crate::host::Text::new(text)))
+        .unzip();
+    encode_texts(&paths, &texts)
+}
+
+pub(crate) fn encode_texts(
+    paths: &[&[u8]],
+    texts: &[crate::host::Text],
+) -> Result<FlatWire, FlatError> {
+    let reply = crate::host::flat(
+        paths,
+        texts,
+        crate::ir::PROTOCOL.into(),
+        MAX_PARSE_NESTING as u64,
+        MAX_AST_DEPTH as u64,
+        crate::limits::MAX_REQUEST_BYTES as u64,
+    )
+    .map_err(FlatError::Host)?;
+    if !reply.extra().is_empty() {
+        let errors = serde_json::from_slice(reply.extra())
+            .map_err(|_| FlatError::Host("E_PROTOCOL: invalid frontend diagnostics".into()))?;
+        return Err(FlatError::Diagnostics(errors));
+    }
+    if reply.data().is_empty() {
+        return Err(FlatError::Host(
+            "E_PROTOCOL: missing frontend request".into(),
+        ));
+    }
+    Ok(FlatWire(reply))
 }
 
 fn reserve_module(parsed: &mut crate::namespace::Parsed, span: Span) -> Result<(), Diagnostic> {
@@ -911,7 +885,7 @@ pub(crate) fn parse_module_file(
     declaration: Option<Span>,
     remaining_modules: usize,
 ) -> Result<crate::namespace::Parsed, Diagnostic> {
-    let mut parser = Parser::from_source(&input, true)?;
+    let mut parser = Parser::from_source(&input)?;
     let span = declaration.unwrap_or(parser.peek().span);
     let mut parsed = crate::namespace::Parsed {
         remaining_modules,
@@ -924,15 +898,6 @@ pub(crate) fn parse_module_file(
     }
     parser.namespace(path, public, span, false, &mut parsed)?;
     Ok(parsed)
-}
-
-/// Parse and resolve a single `.vast` source. Semantic acceptance belongs to Lean.
-pub fn parse(source: &str, file: &str) -> Result<Module, Vec<Diagnostic>> {
-    parse_sources(&[SourceInput {
-        source,
-        file,
-        offset: 0,
-    }])
 }
 
 #[cfg(test)]

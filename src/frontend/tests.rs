@@ -1,4 +1,71 @@
 use super::*;
+use serde::{Deserialize, Serialize};
+
+// Inspect only the final package request returned by Lean. The production
+// driver forwards these bytes directly to the independent kernel.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct CapturedModule {
+    functions: Vec<Function>,
+    generics: Vec<Generic>,
+    methods: Vec<Method>,
+    #[serde(default)]
+    abstract_methods: Vec<AbstractMethod>,
+}
+
+fn capture(files: &[(&str, &str)]) -> Result<CapturedModule, Vec<Diagnostic>> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        file: String,
+        packages: [Package; 1],
+    }
+    #[derive(Deserialize)]
+    struct Package {
+        modules: [CapturedModule; 1],
+    }
+    let wire = encode_flat(
+        files
+            .iter()
+            .map(|&(path, text)| (std::ffi::OsStr::new(path), text)),
+    )
+    .map_err(|err| match err {
+        FlatError::Diagnostics(errors) => errors,
+        FlatError::Host(message) => panic!("{message}"),
+    })?;
+    let Envelope {
+        file,
+        packages: [Package { modules: [module] }],
+    } = serde_json::from_slice(wire.bytes()).expect("the flat package envelope");
+    assert_eq!(file, files[0].0);
+    Ok(module)
+}
+
+fn parse(source: &str, file: &str) -> Result<CapturedModule, Vec<Diagnostic>> {
+    capture(&[(file, source)])
+}
+
+#[test]
+fn flat_texts_survive_errors_and_the_request_owns_its_bytes() {
+    let mut input = String::from("// π\0\nfn main() -> Int { value() }");
+    let texts = [
+        crate::host::Text::new(&input),
+        crate::host::Text::new("fn value() -> Int { 42 }"),
+    ];
+    input.replace_range(..2, "  ");
+    drop(input);
+    let paths: [&[u8]; 2] = [b"main.vast", b"lib.vast"];
+    let Err(FlatError::Diagnostics(errors)) = encode_texts(&paths[..1], &texts) else {
+        panic!("expected a source count error");
+    };
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].code, "E_INPUT");
+    let wire = encode_texts(&paths, &texts).unwrap();
+    drop(texts);
+    let request: serde_json::Value = serde_json::from_slice(wire.bytes()).unwrap();
+    assert_eq!(
+        request["root_source"]["text"],
+        "// π\0\nfn main() -> Int { value() }"
+    );
+}
 
 #[test]
 fn module_budget_counts_roots_inline_and_external_declarations_once() {
@@ -541,7 +608,7 @@ fn main() -> Int { choose(10) }";
     assert_eq!(encoded["generics"][0]["domain"][0][0]["name"], "Int");
     assert_eq!(encoded["methods"][0]["params"][0]["ty"]["name"], "Number");
     assert_eq!(encoded["methods"][1]["return_type"]["name"], "Int");
-    let decoded: Module = serde_json::from_value(encoded).unwrap();
+    let decoded: CapturedModule = serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded, module);
 }
 
@@ -551,49 +618,35 @@ fn separate_sources_preserve_all_dispatch_declarations_and_spans() {
     let family = "// family\nfn choose(value) domain((Int));";
     let implementation = "// implementation\nfn choose(x: Int) -> Int { helper(x) }";
     let helper = "fn helper(n: Int) -> Int { n + 1 }";
-    let module = parse_sources(&[
-        SourceInput {
-            source: application,
-            file: "main.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: family,
-            file: "interface.vast",
-            offset: 100,
-        },
-        SourceInput {
-            source: implementation,
-            file: "implementation.vast",
-            offset: 200,
-        },
-        SourceInput {
-            source: helper,
-            file: "helper.vast",
-            offset: 300,
-        },
+    let module = capture(&[
+        ("main.vast", application),
+        ("interface.vast", family),
+        ("implementation.vast", implementation),
+        ("helper.vast", helper),
     ])
     .unwrap();
+    let family_offset = application.len() + 1;
+    let body_offset = family_offset + family.len() + 1;
     assert_eq!(module.functions.len(), 2);
     assert_eq!(module.generics.len(), 1);
     assert_eq!(module.methods.len(), 1);
     assert_eq!(
         module.generics[0].span.start,
-        100 + family.find("fn").unwrap()
+        family_offset + family.find("fn").unwrap()
     );
     assert_eq!(module.generics[0].span.line, 2);
     assert_eq!(
         module.generics[0].params[0].span.start,
-        100 + family.find("value").unwrap()
+        family_offset + family.find("value").unwrap()
     );
     assert_eq!(
         module.methods[0].span.start,
-        200 + implementation.find("fn").unwrap()
+        body_offset + implementation.find("fn").unwrap()
     );
     assert_eq!(module.methods[0].span.line, 2);
     assert_eq!(
         module.methods[0].body.result.span.start,
-        200 + implementation.find("helper").unwrap()
+        body_offset + implementation.find("helper").unwrap()
     );
 }
 
@@ -667,24 +720,16 @@ fn generic_namespace_and_method_lexical_scope_are_checked() {
         assert_eq!(errors[0].code, code, "{source}");
     }
     let invalid_method = "\nfn f(x: Int) -> Int { unknown }";
-    let errors = parse_sources(&[
-        SourceInput {
-            source: "fn f(x) domain((Int));",
-            file: "family.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: invalid_method,
-            file: "method.vast",
-            offset: 100,
-        },
+    let errors = capture(&[
+        ("family.vast", "fn f(x) domain((Int));"),
+        ("method.vast", invalid_method),
     ])
     .unwrap_err();
     assert_eq!(errors[0].code, "E_NAME");
     assert_eq!(errors[0].span.line, 2);
     assert_eq!(
         errors[0].span.start,
-        100 + invalid_method.find("unknown").unwrap()
+        "fn f(x) domain((Int));".len() + 1 + invalid_method.find("unknown").unwrap()
     );
 }
 
@@ -742,21 +787,12 @@ fn rejects_duplicate_requires_and_compiler_private_names() {
 #[test]
 fn resolves_forward_calls_across_separately_parsed_files() {
     let sources = [
-        SourceInput {
-            source: "fn main() -> Int { helper(21) }",
-            file: "main.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: "fn helper(x: Int) -> Int { x + x }",
-            file: "library.vast",
-            offset: 100,
-        },
+        ("main.vast", "fn main() -> Int { helper(21) }"),
+        ("library.vast", "fn helper(x: Int) -> Int { x + x }"),
     ];
-    let module = parse_sources(&sources).unwrap();
-    assert_eq!(module.file, "main.vast");
+    let module = capture(&sources).unwrap();
     assert_eq!(module.functions.len(), 2);
-    assert_eq!(module.functions[1].span.start, 100);
+    assert_eq!(module.functions[1].span.start, sources[0].1.len() + 1);
     assert_eq!(module.functions[1].span.line, 1);
     serde_json::to_vec(&module).unwrap();
 }
@@ -764,19 +800,7 @@ fn resolves_forward_calls_across_separately_parsed_files() {
 #[test]
 fn syntax_cannot_continue_into_another_file() {
     let unfinished = "fn main() -> Int {";
-    let errors = parse_sources(&[
-        SourceInput {
-            source: unfinished,
-            file: "main.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: "1 }",
-            file: "library.vast",
-            offset: 100,
-        },
-    ])
-    .unwrap_err();
+    let errors = capture(&[("main.vast", unfinished), ("library.vast", "1 }")]).unwrap_err();
     assert_eq!(errors[0].span.start, unfinished.len());
     assert!(errors[0].message.contains("end of file"));
 }
@@ -784,64 +808,38 @@ fn syntax_cannot_continue_into_another_file() {
 #[test]
 fn multifile_diagnostics_keep_local_lines_and_global_byte_offsets() {
     let bad = "// 数学\nfn bad() -> Int { missing }";
-    let errors = parse_sources(&[
-        SourceInput {
-            source: "fn main() -> Int { 0 }",
-            file: "main.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: bad,
-            file: "library.vast",
-            offset: 100,
-        },
+    let errors = capture(&[
+        ("main.vast", "fn main() -> Int { 0 }"),
+        ("library.vast", bad),
     ])
     .unwrap_err();
     assert_eq!(errors[0].code, "E_NAME");
-    assert_eq!(errors[0].span.start, 100 + bad.find("missing").unwrap());
+    assert_eq!(
+        errors[0].span.start,
+        "fn main() -> Int { 0 }".len() + 1 + bad.find("missing").unwrap()
+    );
     assert_eq!(errors[0].span.line, 2);
     assert_eq!(errors[0].span.column, 19);
 
-    let errors = parse_sources(&[SourceInput {
-        source: "// 数学\n@",
-        file: "library.vast",
-        offset: 100,
-    }])
-    .unwrap_err();
-    assert_eq!(errors[0].span.start, 100 + "// 数学\n".len());
+    let errors = capture(&[("main.vast", "   "), ("library.vast", "// 数学\n@")]).unwrap_err();
+    assert_eq!(errors[0].span.start, 4 + "// 数学\n".len());
     assert_eq!(errors[0].span.line, 2);
     assert_eq!(errors[0].span.column, 1);
 }
 
 #[test]
 fn rejects_duplicate_and_recursive_definitions_across_files() {
-    let errors = parse_sources(&[
-        SourceInput {
-            source: "fn value() -> Int { 1 }",
-            file: "first.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: "fn value() -> Int { 2 }",
-            file: "second.vast",
-            offset: 100,
-        },
+    let errors = capture(&[
+        ("first.vast", "fn value() -> Int { 1 }"),
+        ("second.vast", "fn value() -> Int { 2 }"),
     ])
     .unwrap_err();
     assert_eq!(errors[0].code, "E_DUPLICATE");
-    assert_eq!(errors[0].span.start, 100);
+    assert_eq!(errors[0].span.start, "fn value() -> Int { 1 }".len() + 1);
 
-    let errors = parse_sources(&[
-        SourceInput {
-            source: "fn first() -> Int { second() }",
-            file: "first.vast",
-            offset: 0,
-        },
-        SourceInput {
-            source: "fn second() -> Int { first() }",
-            file: "second.vast",
-            offset: 100,
-        },
+    let errors = capture(&[
+        ("first.vast", "fn first() -> Int { second() }"),
+        ("second.vast", "fn second() -> Int { first() }"),
     ])
     .unwrap_err();
     assert_eq!(errors[0].code, "E_RECURSION");
@@ -849,14 +847,16 @@ fn rejects_duplicate_and_recursive_definitions_across_files() {
 
 #[test]
 fn rejects_empty_source_lists_and_overflowing_offsets() {
-    assert_eq!(parse_sources(&[]).unwrap_err()[0].code, "E_INPUT");
-    let errors = parse_sources(&[SourceInput {
+    assert_eq!(capture(&[]).unwrap_err()[0].code, "E_INPUT");
+    // The matching Lean offset check runs in cli.Tests.
+    let err = Parser::from_source(&SourceInput {
         source: "fn main() -> Int { 1 }",
         file: "main.vast",
         offset: usize::MAX,
-    }])
-    .unwrap_err();
-    assert_eq!(errors[0].code, "E_LIMIT");
+    })
+    .err()
+    .unwrap();
+    assert_eq!(err.code, "E_LIMIT");
 }
 
 fn assert_limit(expression: &str) {
@@ -923,7 +923,7 @@ fn precedence_and_arbitrary_precision_survive_serialization() {
     assert!(matches!(&right.kind, ExprKind::Binary { op, .. } if op == "*"));
     let json = serde_json::to_value(&module).unwrap();
     assert_eq!(json["functions"][0]["body"]["result"]["kind"], "binary");
-    let decoded: Module = serde_json::from_value(json).unwrap();
+    let decoded: CapturedModule = serde_json::from_value(json).unwrap();
     assert_eq!(module, decoded);
 }
 
@@ -1231,7 +1231,7 @@ fn type_closer_can_touch_assignment_without_changing_comparisons() {
         file: "type-close.vast",
         offset: 0,
     };
-    let mut parser = Parser::from_source(&input, false).unwrap();
+    let mut parser = Parser::from_source(&input).unwrap();
     let token_count = parser.tokens.len();
     let close = parser.type_close().unwrap();
     assert_eq!(parser.previous().span, close.span);
@@ -1441,22 +1441,28 @@ fn malformed_input_reports_location_without_panicking() {
     }
 }
 
-/// The strict keywords are one list on each side: `KEYWORDS` here and the
-/// kernel's `strictKeywords` (`lean-kernel/VastitasKernel/Keywords.lean`),
-/// with which its audit of a spectrum's fiber coordinate rejects a strict
-/// keyword as the source grammar does (#831). The two lists name the same
-/// words.
+/// The kernel also checks strict keywords when auditing a spectrum's
+/// fiber coordinate (#831). Both source grammars must agree with it.
 #[test]
-fn the_strict_keywords_are_the_kernels() {
+fn frontend_vocabularies_agree_on_keywords_and_builtins() {
+    fn words<'a>(module: &'a str, name: &str) -> Vec<&'a str> {
+        let (_, body) = module
+            .split_once(&format!("def {name} : List String :="))
+            .unwrap_or_else(|| panic!("missing Lean declaration {name}"));
+        let list = &body[..body.find(']').expect("a list literal")];
+        let mut words: Vec<_> = list.split('"').skip(1).step_by(2).collect();
+        words.sort_unstable();
+        words
+    }
+
     let kernel = include_str!("../../lean-kernel/VastitasKernel/Keywords.lean");
-    let (_, list) = kernel
-        .split_once("def strictKeywords : List String :=")
-        .expect("the kernel defines strictKeywords");
-    let list = &list[..list.find(']').expect("a list literal")];
-    let mut kernel: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
-    let mut frontend = KEYWORDS.to_vec();
-    kernel.sort_unstable();
-    frontend.sort_unstable();
-    assert_eq!(kernel, frontend);
-    assert_eq!(frontend.len(), 21);
+    let flat = include_str!("../../cli/Flat/Parser.lean");
+    let mut keywords = KEYWORDS.to_vec();
+    keywords.sort_unstable();
+    assert_eq!(keywords.len(), 21);
+    assert_eq!(words(kernel, "strictKeywords"), keywords);
+    assert_eq!(words(flat, "keywords"), keywords);
+    let mut builtins = BUILTINS.to_vec();
+    builtins.sort_unstable();
+    assert_eq!(words(flat, "builtins"), builtins);
 }

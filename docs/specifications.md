@@ -61,7 +61,8 @@ The rules for claims:
 - A Proved or Tested claim may list in `assumes` the entries of the assumption
   registry that relate its evidence to the property as the statement reads
   it. For example, a theorem about the kernel's checked declarations stands
-  for a rule about source declarations only through the Rust frontend.
+  for a rule about source declarations under the
+  [source parsing assumption](spec/assumptions.md#assumption.rust-frontend).
 - A Tested claim's tests must exist, and a CI step must run each of them. An
   ignored Rust test must be selected by a step that passes `--ignored` or
   `--include-ignored`. If the function or a block in its body carries

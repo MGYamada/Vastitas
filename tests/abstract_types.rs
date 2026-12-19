@@ -186,7 +186,7 @@ fn hierarchy_errors_point_to_source_declarations_and_flat_selectors_share_path_c
         "abstract type A <: lib::B;",
         "abstract type A; subtype Int <: lib::A;",
     ] {
-        let error = vastitas::frontend::parse(source, "flat.vast").unwrap_err();
+        let error = common::flat_errors(source, "flat.vast");
         assert_eq!(error[0].code, "E_NAME");
         assert!(
             error[0]

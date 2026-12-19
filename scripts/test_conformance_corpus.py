@@ -31,6 +31,13 @@ class ConformanceCorpusTests(unittest.TestCase):
         self.assertTrue(any(c["expect"] == "dependency" for c in cases))
         self.assertEqual(len({c["id"] for c in cases}), len(cases))
 
+    def test_flat_examples_always_compare_both_output_streams(self):
+        for case in corpus.load_cases():
+            if case["kind"] == "source" and case["expect"] == "accept":
+                with self.subTest(case=case["id"]):
+                    self.assertIn("stdout", case)
+                    self.assertIn("stderr", case)
+
     def test_unindexed_source_is_not_silently_ignored(self):
         examples, root = self.fixture()
         corpus.load_cases(examples, root)

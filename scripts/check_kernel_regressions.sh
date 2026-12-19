@@ -84,6 +84,7 @@ lake -d lean-kernel build \
   VastitasAlgebraTest.SmoothReferenceRegression \
   VastitasAlgebraTest.ReverseExampleRegression \
   VastitasAlgebraTest.FrameReferenceRegression \
+  VastitasAlgebraTest.MetricPseudoinverseRegression \
   VastitasAlgebraTest.SpectralReferenceRegression \
   VastitasAlgebraTest.ReverseMidIRRegression \
   VastitasAlgebraTest.MidIRDumpRegression \

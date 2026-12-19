@@ -1862,6 +1862,9 @@ def verify(args, work, report):
     else:
         policy = work / "nanoda.json"
         policy.write_text(json.dumps(fast.policy_for(sealed)))
+        if sys.platform == "darwin":
+            # Match the public Fast replay worker (#1069).
+            env["MallocLargeCache"] = "0"
         out = phase("nanoda", ["/bin/sh", "-c", 'ulimit -S -s 49152 || exit 2; exec "$@"', "nanoda-stack",
                                prefix / "bin/nanoda_bin", policy])
         count = reduction.checked_count(out, (work / "nanoda.stderr").read_text(), stats["declarations"])

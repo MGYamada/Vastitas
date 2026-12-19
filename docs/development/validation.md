@@ -505,9 +505,11 @@ the program, worker, elapsed time and margin ([#1073](https://github.com/MGYamad
 
 The `assembly` suite grows flat programs through 256 functions and a
 single function through 256 additions. Run the larger reference test with
-`cargo test --locked --test verification_modes flat_programs_prove_beyond_the_original_module_capacity -- --ignored --exact --nocapture`.
-It measures 520 and 780 functions. Every worker, including both whole-export
+`cargo test --locked --test verification_modes flat_programs_prove_beyond_the_original_module_capacity -- --ignored --exact --nocapture --test-threads=1`.
+It measures 520 and 780 one-line functions and 22 functions of 48 additions
+each, all with a separate `main`. Every worker, including both whole-export
 replays, must stay within 120 seconds and 6 GiB on the reference host.
+The test compares the certificate, LLVM and revision hashes between modes.
 These are measured cases. The source size alone cannot predict proof cost.
 
 - `ci.yml` and the documentation workflow run on pull requests, on pushes to

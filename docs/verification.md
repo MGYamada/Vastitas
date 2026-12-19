@@ -653,7 +653,12 @@ Lemmas of `VastitasOracle.CertificatePackages` and
 names the package rows of the decoder instead of spelling them again. A
 single function is one piece, so the size of one function still has a bound.
 The checker of each mode replays the whole sealed export in one process, so
-its time grows with the program.
+its time grows with the program. On macOS the Fast replay sets
+`MallocLargeCache=0` for that process. This asks the
+[system allocator](https://github.com/apple-oss-distributions/libmalloc/blob/main/src/malloc.c)
+to release large allocations between declarations. It leaves the checker,
+the export, the axiom policy and the required declaration count unchanged.
+The setting imposes no hard memory limit.
 [Verification modes](guide/cli.md#verification-modes) gives the measured sizes.
 
 The driver's verifier is a port of the qualification verifier under

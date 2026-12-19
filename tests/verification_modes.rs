@@ -1294,9 +1294,9 @@ fn one_line_functions(functions: usize) -> String {
     source
 }
 
-/// A flat program of one function with `bindings` `let` bindings of one
-/// addition each, whose `main` returns 0.
-fn let_bindings(bindings: usize) -> String {
+/// Each function has `bindings` consecutive additions. The entry calls
+/// the last one and subtracts its value. The proof checks all the bodies.
+fn let_bindings(functions: usize, bindings: usize) -> String {
     use std::fmt::Write as _;
     let mut body = String::new();
     let mut sum = 1;
@@ -1304,7 +1304,17 @@ fn let_bindings(bindings: usize) -> String {
         write!(body, "let a{} = a{i} + {}; ", i + 1, i % 10).unwrap();
         sum += i % 10;
     }
-    format!("fn f(a0: Int) -> Int {{ {body}a{bindings} }}\nfn main() -> Int {{ f(1) - {sum} }}\n")
+    let mut source = String::new();
+    for i in 0..functions {
+        writeln!(source, "fn f{i}(a0: Int) -> Int {{ {body}a{bindings} }}").unwrap();
+    }
+    writeln!(
+        source,
+        "fn main() -> Int {{ f{}(1) - {sum} }}",
+        functions - 1
+    )
+    .unwrap();
+    source
 }
 
 /// Needs the pinned Lean toolchain and the built proof oracle; the Linux
@@ -1327,7 +1337,7 @@ fn flat_programs_prove_within_the_worker_limits_as_code_grows() {
     for bindings in [32, 64, 128, 192, 256] {
         programs.push((
             format!("bindings{bindings}.vast"),
-            let_bindings(bindings),
+            let_bindings(1, bindings),
             2,
         ));
     }
@@ -1347,6 +1357,11 @@ fn flat_programs_prove_beyond_the_original_module_capacity() {
             functions + 1,
         ));
     }
+    // This shorter source took more memory than 780 one-line functions
+    // on the reference Mac before the Fast worker change (#1069).
+    let repeated = let_bindings(22, 48);
+    assert_eq!(repeated.len(), 20_352);
+    programs.push(("long22.vast".into(), repeated, 23));
     // The reference measurements target 120 s even for the replay that has
     // a longer CLI kill limit (#1073).
     check_flat_capacity(programs, 120.0);
@@ -1377,6 +1392,13 @@ fn check_flat_capacity(programs: Vec<(String, String, usize)>, official_seconds:
                 receipt["official_kernel_checked"],
                 mode == "--mode=official"
             );
+            if mode == "--mode=fast" {
+                assert!(receipt["exported_declarations"].as_u64().unwrap() > 0);
+                assert_eq!(
+                    receipt["checked_declarations"],
+                    receipt["exported_declarations"]
+                );
+            }
             print_workers(&format!("{name} {mode}"), seconds, &receipt);
             for phase in receipt["phases"].as_array().unwrap() {
                 let label = format!("{name} {mode} {}", phase["phase"]);

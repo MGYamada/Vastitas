@@ -323,12 +323,13 @@ Rules:
   order of the calls and releases against the entire function. Each mode
   still replays the whole sealed export in a single process
   ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
-- On a 24 GiB Apple silicon Mac, both modes proved 780 one-line functions
-  plus `main` (27,115 source bytes). They also proved one function with
-  256 `let` bindings of one addition each. On these inputs every worker
-  finished within 120 seconds and used at most 6 GiB. These
-  [capacity tests](../development/validation.md) measure particular program
-  shapes. A different mix of expressions and calls can reach a limit sooner
+- The [capacity tests](../development/validation.md) cover flat programs
+  with 520 and 780 one-line functions (18,015 and 27,115 source bytes),
+  22 functions with 48 consecutive additions each (20,352 bytes), and one
+  function with 256 additions. Each program also has a `main`. The reference
+  target on a 24 GiB Apple silicon Mac is 120 seconds and 6 GiB per worker
+  in both modes. These measurements depend on program shape. A different
+  mix of expressions and calls can reach a limit sooner
   ([#1068](https://github.com/MGYamada/Vastitas/issues/1068),
   [#1069](https://github.com/MGYamada/Vastitas/issues/1069)).
 - A failure in either mode is an error (`E_VERIFY`). The command never retries

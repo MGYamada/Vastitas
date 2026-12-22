@@ -473,10 +473,7 @@ fn every_registered_primitive_has_a_physical_program_accepted_by_the_public_chec
             }
         }
     }
-    let registry = vastitas::indexed::primitive_families()
-        .iter()
-        .map(|f| f.op.to_owned())
-        .collect();
+    let registry = common::primitive_operations().into_iter().collect();
     assert_eq!(observed, registry);
 }
 

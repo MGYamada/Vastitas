@@ -1,0 +1,60 @@
+import cli.Frontend.Packages
+import cli.Frontend.Resolve
+import cli.Frontend.Wire
+
+/-! The only entry points of the frontend. Both read the files of a program
+from the disk and write one kind of request. Physical files occupy disjoint
+byte ranges separated by one unused byte. Never concatenate their source text. -/
+namespace Vastitas.Frontend
+
+structure Compiled where
+  inputs : Inputs
+  request : ByteArray
+  /-- A function of the program has output statements. -/
+  observed : Bool
+
+private def compile (inputs : Inputs) (program : Wire.Program) : IO Compiled := do
+  Host.checkInterrupt
+  let request ← inputs.accept (Wire.request program)
+  let observed := program.packages.any fun p => p.modules.any fun m =>
+    m.functions.any (!·.observations.isEmpty)
+  return { inputs, request, observed }
+
+/-- The identity that the kernel reserves for a flat unit, which it reads as
+the package `legacy_flat`. -/
+def flatPackage := "vastitas:compat:flat"
+
+/-- A program without a manifest: the input file and the files of `--lib`. -/
+def compileFlat (paths : Array FilePath) (output : Option FilePath) :
+    IO Compiled := do
+  let output ← output.bindM Host.Files.inspect
+  let mut inputs : Inputs := {}
+  let mut seen : Std.HashSet FilePath := {}
+  for path in paths do
+    unless Inputs.named path do
+      Host.fail s!"E_INPUT: source filename must have the .vast extension: {Host.shown path}"
+    let canonical ← Inputs.canonical path
+    if seen.contains canonical then
+      Host.fail s!"E_INPUT: source file supplied more than once: {Host.shown path}"
+    seen := seen.insert canonical
+    inputs ← inputs.add output path canonical
+  let module ← match parse limits (inputs.files.map File.toSource) with
+    | .ok module => pure module
+    | .error errors => Host.fail ("\n".intercalate (errors.toList.map inputs.diagnostic))
+  let entry := inputs.files[0]!
+  let package := { source := flatPackage, name := "legacy_flat", version := "1.0.0", edition,
+                   modules := #[module] }
+  let file := Host.lossy entry.path
+  compile inputs ⟨file, entry, inputs.files, #[package], true⟩
+
+/-- The program of a manifest with all its path dependencies. -/
+def compilePackages (manifest : FilePath) (output : Option FilePath) :
+    IO Compiled := do
+  let (inputs, packages) ← Packages.load manifest (← output.bindM Host.Files.inspect)
+  let root := packages.back!
+  -- The span of a root module starts at the first token of its file, or at
+  -- the end of an empty one.
+  let entry := inputs.fileAt root.modules[0]!.span.start
+  compile inputs ⟨root.source, entry, inputs.files, packages, legacyGeometry packages⟩
+
+end Vastitas.Frontend

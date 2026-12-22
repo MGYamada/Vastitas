@@ -139,7 +139,7 @@ before `seal`. The tap preserves request/response bytes, mode and exit status.
 ### Existing connection and missing ledger
 
 The inspected base is main `e01fe1d51fa5faf089e52a7b5a07223031db1b7c`.
-`src/ir.rs::Diagnostic` still has code/message/span. The current Lean
+[The driver's `Diagnostic`](https://github.com/MGYamada/Vastitas/blob/e01fe1d51fa5faf089e52a7b5a07223031db1b7c/src/ir.rs) still has code/message/span. The current Lean
 `Protocol.diagnosticJson` also emits notes; the adapter preserves them.
 
 `from_kernel_response(response, expected_version)` accepts the actual failure
@@ -356,7 +356,7 @@ exact failed-obligation identities; it does not claim otherwise.
 
 ### Reuse and concrete driver attachment points
 
-Reuse `src/ir.rs::Diagnostic` and
+Reuse [the driver's `Diagnostic`](https://github.com/MGYamada/Vastitas/blob/e01fe1d51fa5faf089e52a7b5a07223031db1b7c/src/ir.rs) and
 `lean-kernel/VastitasKernel/Protocol.lean::diagnosticJson`: code, message, span,
 and Lean's existing notes. The historical sentinel omits span; the reference
 preserves that omission instead of inventing a location. No diagnostic ID,
@@ -374,8 +374,8 @@ or fingerprint implementation; it has no dependency on that attribution module.
 
 | Existing boundary | Required future connection (not implemented here) |
 | --- | --- |
-| `Vastitas.Flat.parse` / `frontend::FlatError::Diagnostics` | Retain the positioned diagnostics and typed rejection cause before `Sources::flat_wire` renders them for the terminal |
-| `src/packages.rs::load` and `src/sources.rs` loading/validation | Preserve language rejection versus file/manifest/environment failure while pinning the source/dependency snapshot; never classify every early return as a frontend rejection |
+| `cli/Frontend.lean` | Retain the positioned diagnostics and typed rejection cause before the frontend renders them for the terminal |
+| `cli/Frontend/Packages.lean` and `cli/Frontend/Inputs.lean` loading/validation | Preserve language rejection versus file/manifest/environment failure while pinning the source/dependency snapshot; never classify every early return as a frontend rejection |
 | `driver::run`, before request serialization/invocation | Carry the same invocation/binding through the ordinary `check` path and record a frontend rejection without a fabricated backend version |
 | `process::capture` / `driver::invoke_kernel` | Carry spawn/wait/I/O/interruption/cleanup state and process exit status alongside the decoded response; retain version mismatch as machine data as well as the current human note |
 | `Main.process` / `Protocol.failureJson` | Expose structured cause/coverage of failure where needed; `ok: false` also covers decode/internal/unsupported failures and is insufficient alone |
@@ -427,7 +427,7 @@ does not confer semantic authority. Operator aliases, Julia syntax, strings,
 comments, complete source formatting, and compiler-generated symbols are outside
 the codec's domain.
 
-Baseline: [`src/frontend.rs` at `7d6515a54e9a6b27b5a50dedffd7931c14e40726`](https://github.com/MGYamada/Vastitas/blob/7d6515a54e9a6b27b5a50dedffd7931c14e40726/src/frontend.rs).
+Baseline: [the parser at `7d6515a54e9a6b27b5a50dedffd7931c14e40726`](https://github.com/MGYamada/Vastitas/blob/7d6515a54e9a6b27b5a50dedffd7931c14e40726/src/frontend.rs).
 The lexer at lines 226–235 admits ASCII letters/underscore followed by ASCII
 letters/digits/underscore. `reserved` at lines 63–69 rejects `__vastitas_` and
 contextual reserved names; `binding_name` at lines 414–430 adds package keywords.

@@ -38,11 +38,11 @@ jobs:
       - uses: ./.github/actions/setup-python
       - name: Contributor guidance limits and equality
         run: python3 scripts/check_docs.py
-      # src/primitive_table.rs is generated from the kernel's primitive
-      # families; the check builds that module, regenerates the table and
-      # fails on any difference (#622).
+      # The frontend and the kernel do not import each other; the check
+      # builds both tables of indexed primitives and fails on any
+      # difference (#622).
       - uses: ./.github/actions/setup-elan
-      - name: Generated primitive table matches the kernel's families
+      - name: Frontend's primitive table matches the kernel's families
         run: python3 scripts/check_primitive_table.py
       # The claims of docs/spec/: format, statuses, tests and the CI steps that
       # run them, statement pin names and generated chapters (#647).
@@ -346,14 +346,14 @@ jobs:
         run: |
           test ! -d lean
           python3 scripts/check_boundaries.py
-      - name: Check the flat frontend, filesystem, build identity and child processes
+      - name: Check the frontend, filesystem, build identity and child processes
         env:
           VASTITAS_TEST_CLI: ${{ github.workspace }}/target/lake/release/vastitas
         run: |
           python3 scripts/build_stdlib_package.py
           cargo test --locked --target-dir target/host-tests --lib -- \
             process::tests verification::worker::tests verification::tests::fast_replay
-          cargo test --locked --target-dir target/host-tests --test flat_frontend --test resolver_scaling
+          cargo test --locked --target-dir target/host-tests --test flat_frontend --test package_frontend --test resolver_scaling
           cargo test --locked --target-dir target/host-tests --test internal_lean_audit
           cargo test --locked --target-dir target/host-tests --test driver_hardening --test native_build_identity --test native_build_concurrency
 

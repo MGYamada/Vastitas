@@ -67,26 +67,11 @@ fn main() {
     let limits: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(path).expect("read compiler limits"))
             .expect("parse compiler limits");
-    let mut source = String::new();
-    for (key, name) in [
-        ("parseNesting", "MAX_PARSE_NESTING"),
-        ("astDepth", "MAX_AST_DEPTH"),
-        ("moduleNesting", "MAX_MODULE_NESTING"),
-        ("packageNesting", "MAX_PACKAGE_NESTING"),
-        ("requestBytes", "MAX_REQUEST_BYTES"),
-        ("algebraNesting", "MAX_ALGEBRA_NESTING"),
-        ("algebraCoefficientDigits", "MAX_ALGEBRA_DIGITS"),
-        ("algebraGenerators", "MAX_ALGEBRA_GENERATORS"),
-        ("assemblyEvents", "MAX_ASSEMBLY_EVENTS"),
-        ("datasetPoints", "MAX_DATASET_POINTS"),
-        ("recordTextBytes", "MAX_RECORD_TEXT_BYTES"),
-    ] {
-        let value = limits[key]
-            .as_u64()
-            .expect("positive integer compiler limit");
-        assert!(value > 0 && usize::try_from(value).is_ok());
-        source.push_str(&format!("pub const {name}: usize = {value};\n"));
-    }
+    let request = limits["requestBytes"]
+        .as_u64()
+        .expect("positive integer compiler limit");
+    assert!(request > 0 && usize::try_from(request).is_ok());
+    let source = format!("pub const MAX_REQUEST_BYTES: usize = {request};\n");
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
     build_cli(&output);
     fs::write(output.join("compiler_limits.rs"), source).expect("write compiler limits");
@@ -183,26 +168,39 @@ fn kernel_identity() -> String {
 
 /// The wire schema epoch of the kernel: the value of the one definition
 /// `def currentProtocol : Nat := N` in `VastitasKernel/Protocol.lean` (#533).
-/// `ir::PROTOCOL` must equal it; a constant assertion in `src/ir.rs` fails the
-/// build otherwise.
+/// The frontend must write the same epoch, so that a change of one alone fails
+/// the build.
 fn kernel_protocol(root: &Path) -> u32 {
-    let path = root.join("VastitasKernel/Protocol.lean");
+    let kernel = protocol(
+        &root.join("VastitasKernel/Protocol.lean"),
+        "currentProtocol",
+    );
+    let frontend = protocol(Path::new("cli/Frontend/Wire.lean"), "protocol");
+    assert_eq!(
+        kernel, frontend,
+        "the kernel and the frontend differ in the wire protocol"
+    );
+    kernel
+}
+
+fn protocol(path: &Path, name: &str) -> u32 {
     println!("cargo:rerun-if-changed={}", path.display());
-    let source = fs::read_to_string(&path).expect("read the kernel protocol definition");
+    let source = fs::read_to_string(path).expect("read the protocol definition");
+    let definition = format!("def {name} : Nat := ");
     let values: Vec<u32> = source
         .lines()
-        .filter_map(|line| line.strip_prefix("def currentProtocol : Nat := "))
+        .filter_map(|line| line.strip_prefix(&definition))
         .map(|value| {
             value
                 .trim()
                 .parse()
-                .expect("currentProtocol is a decimal natural number")
+                .expect("the protocol is a decimal natural number")
         })
         .collect();
     match values.as_slice() {
         [value] => *value,
         _ => panic!(
-            "{} must define `def currentProtocol : Nat := N` exactly once",
+            "{} must define `{definition}N` exactly once",
             path.display()
         ),
     }
@@ -226,7 +224,7 @@ fn build_cli(out: &Path) {
     assert!(prefix.status.success());
     let lib = Path::new(std::str::from_utf8(&prefix.stdout).unwrap().trim()).join("lib");
     let include = lib.parent().unwrap().join("include");
-    fs::create_dir_all(out.join("cli/Flat")).expect("create CLI module directory");
+    fs::create_dir_all(out.join("cli/Frontend")).expect("create CLI module directory");
     // Compile each POSIX shim in the same translation unit as the Lean
     // declaration. The system compiler can also see the platform SDK.
     let mut native = native_build();
@@ -249,15 +247,25 @@ fn build_cli(out: &Path) {
         ("Process", "process_io.c"),
         ("Files", "files_io.c"),
         ("Kernel", ""),
-        ("Flat/Syntax", ""),
-        ("Flat/Lexer", ""),
-        ("Flat/Parser", ""),
-        ("Flat/Expressions", ""),
-        ("Flat/Declarations", ""),
-        ("Flat/Families", ""),
-        ("Flat/Resolve", ""),
-        ("Flat/Wire", ""),
-        ("Flat", ""),
+        ("Frontend/Syntax", ""),
+        ("Frontend/Lexer", ""),
+        ("Frontend/Parser", ""),
+        ("Frontend/Expressions", ""),
+        ("Frontend/Declarations", ""),
+        ("Frontend/Families", ""),
+        ("Frontend/Authority", ""),
+        ("Frontend/Polynomial", ""),
+        ("Frontend/Indexed", ""),
+        ("Frontend/ExactFloat", ""),
+        ("Frontend/Resource", ""),
+        ("Frontend/Modules", ""),
+        ("Frontend/Inputs", ""),
+        ("Frontend/Toml", ""),
+        ("Frontend/Manifest", ""),
+        ("Frontend/Packages", ""),
+        ("Frontend/Resolve", ""),
+        ("Frontend/Wire", ""),
+        ("Frontend", ""),
         ("Host", "bridge.c"),
         ("Audit", ""),
         ("Main", ""),

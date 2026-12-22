@@ -25,10 +25,19 @@ fn json(path: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(root().join(path)).unwrap()).unwrap()
 }
 
+/// The cases of the example corpus by their identity.
+fn corpus() -> BTreeMap<String, Value> {
+    let corpus = common::toml(&root().join("examples/corpus.toml"));
+    let cases = corpus["case"].as_array().unwrap().iter();
+    cases
+        .map(|case| (case["id"].as_str().unwrap().to_owned(), case.clone()))
+        .collect()
+}
+
 /// The checked request of a fixture: an LLVM preview source or a refused
 /// source as the root module of a package, or a corpus package by its case
 /// identity.
-fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> Value {
+fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, Value>) -> Value {
     if let Some(name) = fixture
         .strip_prefix("llvm/fixtures/")
         .or_else(|| fixture.strip_prefix("llvm/refused/"))
@@ -84,7 +93,7 @@ fn sorted_names(response: &Value, field: &str, fixture: &str) -> BTreeSet<String
 /// constructor census of its checked input.
 fn fixture_dump(
     fixture: &str,
-    corpus: &BTreeMap<String, toml::Table>,
+    corpus: &BTreeMap<String, Value>,
 ) -> (BTreeSet<String>, BTreeSet<String>) {
     let wire = fixture_wire(fixture, corpus);
     let response = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
@@ -95,7 +104,7 @@ fn fixture_dump(
     )
 }
 
-fn fixture_tags(fixture: &str, corpus: &BTreeMap<String, toml::Table>) -> BTreeSet<String> {
+fn fixture_tags(fixture: &str, corpus: &BTreeMap<String, Value>) -> BTreeSet<String> {
     fixture_dump(fixture, corpus).0
 }
 
@@ -109,18 +118,7 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
         .iter()
         .map(|entry| entry["tag"].as_str().unwrap())
         .collect();
-    let corpus: toml::Table =
-        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
-            .unwrap();
-    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|case| {
-            let case = case.as_table().unwrap().clone();
-            (case["id"].as_str().unwrap().to_owned(), case)
-        })
-        .collect();
+    let corpus = corpus();
     let admitted: Vec<&Value> = ledger["coverage"]
         .as_array()
         .unwrap()
@@ -209,18 +207,7 @@ const REFUSAL_TEST: &str =
 #[test]
 fn rejected_rows_occur_in_programs_the_preview_refuses() {
     let ledger = json("config/midir-coverage.json");
-    let corpus: toml::Table =
-        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
-            .unwrap();
-    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|case| {
-            let case = case.as_table().unwrap().clone();
-            (case["id"].as_str().unwrap().to_owned(), case)
-        })
-        .collect();
+    let corpus = corpus();
     let mut refused: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut rejected = 0;
     for row in ledger["coverage"].as_array().unwrap() {
@@ -281,18 +268,7 @@ fn rejected_rows_occur_in_programs_the_preview_refuses() {
 /// the native instructions and MidIR operations that only acceptance creates.
 #[test]
 fn the_checked_census_needs_no_preview_acceptance() {
-    let corpus: toml::Table =
-        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
-            .unwrap();
-    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|case| {
-            let case = case.as_table().unwrap().clone();
-            (case["id"].as_str().unwrap().to_owned(), case)
-        })
-        .collect();
+    let corpus = corpus();
     let wire = fixture_wire("package.storage.payloads", &corpus);
     let checked: BTreeSet<String> = kernel_with_args(&wire, &["census"])["census"]["origins"]
         .as_array()
@@ -363,18 +339,7 @@ fn the_dump_reports_the_tags_of_both_phases() {
 
 #[test]
 fn the_census_reports_the_constructors_of_the_checked_input() {
-    let corpus: toml::Table =
-        toml::from_str(&std::fs::read_to_string(root().join("examples/corpus.toml")).unwrap())
-            .unwrap();
-    let corpus: BTreeMap<String, toml::Table> = corpus["case"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|case| {
-            let case = case.as_table().unwrap().clone();
-            (case["id"].as_str().unwrap().to_owned(), case)
-        })
-        .collect();
+    let corpus = corpus();
     // A storage program reports its source actions, the checked actions and
     // statements of its entry and its value flow; a numerical one also its
     // coverage origins, which have no derived `Repr`.

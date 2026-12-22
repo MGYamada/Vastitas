@@ -11,22 +11,10 @@
 //! keeps the spelling of each existing entry and only replaces symbolic links.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Read};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
 
 use super::decode::{INLINE_PACKAGES, Json, json_object, json_term, lean_string};
 
-/// Physical input rows accepted from one wire.
-pub(crate) const MAX_PHYSICAL_INPUTS: usize = 8192;
-/// Bytes of one physical source file.
-const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
-/// Bytes of all physical source files together.
-const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) const GOAL: &str = "VastitasProof.obligation";
 pub(crate) const THEOREM: &str = "VastitasProof.checked";
 /// Export roots of the boxed certificate. A flow certificate replaces
@@ -847,159 +835,6 @@ pub(crate) fn chars_literal(value: &[char]) -> String {
     format!("[{}]", items.join(", "))
 }
 
-// --- Paths as pathlib spells them ------------------------------------------
-
-/// `PurePosixPath(base, part)`: an absolute part replaces the base; empty and
-/// `.` components and trailing separators drop; exactly two leading
-/// separators stay.
-fn py_join(base: &[u8], part: &[u8]) -> Vec<u8> {
-    let joined = if part.starts_with(b"/") || base.is_empty() {
-        part.to_vec()
-    } else {
-        [base, b"/", part].concat()
-    };
-    let root: &[u8] = if joined.starts_with(b"//") && !joined.starts_with(b"///") {
-        b"//"
-    } else if joined.starts_with(b"/") {
-        b"/"
-    } else {
-        b""
-    };
-    let parts: Vec<&[u8]> = joined
-        .split(|b| *b == b'/')
-        .filter(|p| !p.is_empty() && *p != b".")
-        .collect();
-    let mut out = root.to_vec();
-    out.extend_from_slice(&parts.join(&b'/'));
-    if out.is_empty() {
-        out.push(b'.');
-    }
-    out
-}
-
-fn bytes(path: &Path) -> &[u8] {
-    path.as_os_str().as_bytes()
-}
-
-fn path_of(bytes: Vec<u8>) -> PathBuf {
-    PathBuf::from(OsString::from_vec(bytes))
-}
-
-fn join(base: &Path, part: impl AsRef<[u8]>) -> PathBuf {
-    path_of(py_join(bytes(base), part.as_ref()))
-}
-
-/// `Path.absolute()`: the current directory before a relative path, with
-/// no symbolic link resolved and `..` kept.
-pub(crate) fn absolute(path: &Path) -> io::Result<PathBuf> {
-    if path.is_absolute() {
-        return Ok(join(Path::new(""), bytes(path)));
-    }
-    Ok(join(&std::env::current_dir()?, bytes(path)))
-}
-
-/// `Path.resolve(strict=True)` of Python 3.15: `os.path.realpath` replaces
-/// each symbolic link by its target and keeps every other entry as spelled,
-/// even on a case-insensitive file system. Missing entries, a non-directory
-/// before a separator and link loops fail.
-pub(crate) fn resolve_strict(path: &Path) -> io::Result<PathBuf> {
-    let filename = py_join(b"", bytes(path));
-    let trimmed = {
-        let mut end = filename.len();
-        while end > 0 && filename[end - 1] == b'/' {
-            end -= 1;
-        }
-        &filename[..end]
-    };
-    // None marks a resolved link whose path follows on the stack.
-    let mut rest: Vec<Option<Vec<u8>>> = trimmed
-        .split(|b| *b == b'/')
-        .rev()
-        .map(|p| Some(p.to_vec()))
-        .collect();
-    let mut part_count = rest.len();
-    let mut current: Vec<u8> = if filename.starts_with(b"/") {
-        b"/".to_vec()
-    } else {
-        std::env::current_dir()?.into_os_string().into_vec()
-    };
-    let trailing_sep = filename.ends_with(b"/");
-    let mut seen: HashMap<Vec<u8>, Option<Vec<u8>>> = HashMap::new();
-    while part_count > 0 {
-        let Some(name) = rest.pop() else { break };
-        let Some(name) = name else {
-            if let Some(Some(link)) = rest.pop() {
-                seen.insert(link, Some(current.clone()));
-            }
-            continue;
-        };
-        part_count -= 1;
-        if name.is_empty() || name == b"." {
-            continue;
-        }
-        if name == b".." {
-            let cut = current.iter().rposition(|b| *b == b'/').unwrap_or(0);
-            current.truncate(cut);
-            if current.is_empty() {
-                current.push(b'/');
-            }
-            continue;
-        }
-        let newpath = if current == b"/" {
-            [b"/", name.as_slice()].concat()
-        } else {
-            [current.as_slice(), b"/", name.as_slice()].concat()
-        };
-        let metadata = fs::symlink_metadata(OsStr::from_bytes(&newpath))?;
-        if !metadata.file_type().is_symlink() {
-            if (part_count > 0 || trailing_sep) && !metadata.is_dir() {
-                return Err(io::Error::from_raw_os_error(nix::libc::ENOTDIR));
-            }
-            current = newpath;
-            continue;
-        }
-        if let Some(resolved) = seen.get(&newpath) {
-            match resolved {
-                Some(resolved) => {
-                    current = resolved.clone();
-                    continue;
-                }
-                None => return Err(io::Error::from_raw_os_error(nix::libc::ELOOP)),
-            }
-        }
-        let target = fs::read_link(OsStr::from_bytes(&newpath))?
-            .into_os_string()
-            .into_vec();
-        if target.starts_with(b"/") {
-            current = b"/".to_vec();
-        }
-        seen.insert(newpath.clone(), None);
-        rest.push(Some(newpath));
-        rest.push(None);
-        let parts: Vec<&[u8]> = target.split(|b| *b == b'/').collect();
-        part_count += parts.len();
-        rest.extend(parts.into_iter().rev().map(|p| Some(p.to_vec())));
-    }
-    Ok(path_of(current))
-}
-
-/// `PurePath.suffix == ".vast"` of Python 3.15, which ignores leading dots.
-fn has_vast_suffix(path: &Path) -> bool {
-    path.file_name()
-        .map(|name| name.as_bytes())
-        .is_some_and(|name| {
-            let mut start = 0;
-            while start < name.len() && name[start] == b'.' {
-                start += 1;
-            }
-            name[start..].ends_with(b".vast")
-        })
-}
-
-fn io_error(what: &str, error: io::Error) -> String {
-    format!("{what}: {error}")
-}
-
 // --- Physical inputs -------------------------------------------------------
 
 /// One physical input: its wire path, byte offset and checked text.
@@ -1038,591 +873,79 @@ pub(crate) struct PhysicalInputs {
     pub(crate) graph: PackageGraph,
 }
 
-/// `[A-Za-z_][A-Za-z0-9_]*`.
-fn identifier(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    bytes
-        .first()
-        .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || *b == b'_')
-}
-
-/// The one exactly spelled file of an external module: `name.vast` or
-/// `name/mod.vast`, compared with each directory entry's actual spelling.
-fn resolve_module(
-    base: &Path,
-    logical: &[String],
-    names: &HashSet<String>,
-    listings: &mut HashMap<PathBuf, HashSet<String>>,
-) -> Result<PathBuf, String> {
-    let Some((last, init)) = logical.split_last() else {
-        return Err("external module requires one exactly spelled source file".into());
-    };
-    let mut candidates = Vec::new();
-    let file = format!("{last}.vast");
-    let mut nested: Vec<&str> = logical.iter().map(String::as_str).collect();
-    nested.push("mod.vast");
-    let mut flat: Vec<&str> = init.iter().map(String::as_str).collect();
-    flat.push(&file);
-    for parts in [flat, nested] {
-        let path = parts
-            .iter()
-            .fold(base.to_path_buf(), |path, part| join(&path, part));
-        match fs::metadata(&path) {
-            Ok(metadata) if metadata.is_dir() => continue,
-            Ok(_) => {}
-            Err(error)
-                if matches!(
-                    error.raw_os_error(),
-                    Some(nix::libc::ENOENT | nix::libc::ENOTDIR)
-                ) =>
-            {
-                continue;
-            }
-            Err(error) => return Err(io_error("cannot inspect module file", error)),
-        }
-        let mut parent = base.to_path_buf();
-        let mut spelled = true;
-        for part in &parts {
-            if !listings.contains_key(&parent) {
-                let mut found = HashSet::new();
-                for entry in fs::read_dir(&parent)
-                    .map_err(|e| io_error("cannot list module directory", e))?
-                {
-                    let entry = entry.map_err(|e| io_error("cannot list module directory", e))?;
-                    if let Some(name) = entry.file_name().to_str()
-                        && names.contains(name)
-                    {
-                        found.insert(name.to_owned());
-                    }
-                }
-                listings.insert(parent.clone(), found);
-            }
-            if !listings[&parent].contains(*part) {
-                spelled = false;
-                break;
-            }
-            parent = join(&parent, part);
-        }
-        if spelled {
-            candidates.push(path);
-        }
-    }
-    require(
-        candidates.len() == 1,
-        "external module requires one exactly spelled source file",
-    )?;
-    resolve_strict(&candidates[0]).map_err(|e| io_error("cannot resolve module file", e))
-}
-
-/// Reconstructs the loader's depth-first file order for one package and
-/// checks each module declaration against its declaring file. An inline
-/// declaration spans just `mod`; an external one extends through its
-/// semicolon. Each module file's row is named `prefix` and its path in the
-/// package directory, and its text equals the file on disk. Returns the row
-/// of the package root.
-fn check_module_files(
-    package: &Json,
-    root: &Path,
-    directory: &Path,
-    prefix: &str,
-    files: &[PhysicalFile],
-    offsets: &[u64],
-    claimed: &mut HashSet<usize>,
-) -> Result<usize, String> {
-    type Logical = Vec<String>;
-    let mut owners: HashMap<Logical, Logical> = HashMap::new();
-    let mut sites: HashMap<Logical, Vec<(i128, i128)>> = HashMap::new();
-    let mut external: HashMap<Logical, Vec<(i128, Logical)>> = HashMap::new();
-    let mut names: HashSet<String> = HashSet::from(["mod.vast".to_owned()]);
-    let span_of = |module: &Json| -> Result<(i128, i128), String> {
-        let span = module.field("span")?;
-        let start = span
-            .field("start")?
-            .as_i128()
-            .ok_or("invalid module span")?;
-        let end = span.field("end")?.as_i128().ok_or("invalid module span")?;
-        Ok((start, end))
-    };
-    let mut modules = Vec::new();
-    for module in package.array_field("modules")? {
-        let logical = module
-            .array_field("path")?
-            .iter()
-            .map(|part| part.as_str().map(str::to_owned))
-            .collect::<Option<Logical>>()
-            .ok_or("invalid declared module path")?;
-        modules.push((logical, module));
-    }
-    modules.sort_by_key(|(logical, _)| logical.len());
-    for (logical, module) in modules {
-        let span = span_of(module)?;
-        require(!owners.contains_key(&logical), "duplicate module path")?;
-        let Some((last, parent)) = logical.split_last() else {
-            owners.insert(Vec::new(), Vec::new());
-            sites.entry(Vec::new()).or_default().push(span);
-            continue;
-        };
-        require(
-            owners.contains_key(parent) && identifier(last),
-            "invalid declared module path",
-        )?;
-        names.insert(last.clone());
-        let host = owners[parent].clone();
-        sites.entry(host.clone()).or_default().push(span);
-        if span.1 - span.0 == 3 {
-            owners.insert(logical, host);
-        } else {
-            names.insert(format!("{last}.vast"));
-            external
-                .entry(host)
-                .or_default()
-                .push((span.0, logical.clone()));
-            owners.insert(logical.clone(), logical);
-        }
-    }
-    require(
-        owners.contains_key(&Vec::new()),
-        "missing package root module",
-    )?;
-    let root_start = sites[&Vec::new()][0].0;
-    let first = offsets.partition_point(|offset| i128::from(*offset) <= root_start) as isize - 1;
-    let mut index = first;
-    let mut listings = HashMap::new();
-    let mut pending: Vec<Logical> = vec![Vec::new()];
-    let base = root.parent().unwrap_or(root);
-    while let Some(logical) = pending.pop() {
-        let path = if logical.is_empty() {
-            root.to_path_buf()
-        } else {
-            resolve_module(base, &logical, &names, &mut listings)?
-        };
-        require(
-            path.starts_with(directory) && has_vast_suffix(&path),
-            "module file outside package or invalid extension",
-        )?;
-        let relative = path.strip_prefix(directory).expect("inside the package");
-        let label = [prefix.as_bytes(), bytes(relative)].concat();
-        let row = usize::try_from(index).ok().filter(|row| {
-            *row < files.len() && !claimed.contains(row) && files[*row].name == label
-        });
-        let Some(row) = row else {
-            return Err("module path differs from its physical source".into());
-        };
-        claimed.insert(row);
-        compare_file(&path, &files[row].text, 0)?;
-        let start = i128::from(offsets[row]);
-        let end = if row + 1 < files.len() {
-            i128::from(offsets[row + 1]) - 1
-        } else {
-            start + files[row].text.len() as i128
-        };
-        require(
-            sites.get(&logical).is_none_or(|spans| {
-                spans
-                    .iter()
-                    .all(|(s, e)| start <= *s && s <= e && *e <= end)
-            }),
-            "module declaration lies outside its declaring file",
-        )?;
-        let mut children = external.remove(&logical).unwrap_or_default();
-        children.sort();
-        pending.extend(children.into_iter().rev().map(|(_, child)| child));
-        index += 1;
-    }
-    usize::try_from(first).map_err(|_| "module path differs from its physical source".into())
-}
-
-fn toml_str<'a>(table: &'a toml::Table, key: &str) -> Result<&'a str, String> {
-    table
-        .get(key)
-        .and_then(toml::Value::as_str)
-        .ok_or_else(|| format!("expected a string manifest field {key:?}"))
-}
-
-/// Follows the paths declared by the physical TOML files from the user's
-/// root manifest, which the caller resolved with [`resolve_strict`]. The
-/// request names each manifest `name@version/Vastitas.toml` and each module
-/// file by that prefix and its path in the package (#1046). Each row's text
-/// equals the file that the manifests lead to on disk, and each label follows
-/// from the text of its manifest.
-pub(crate) fn check_manifest_inputs(
-    wire: &Json,
-    manifest: &Path,
-    files: &[PhysicalFile],
-    entry: usize,
-) -> Result<PackageGraph, String> {
-    let mut by_label: HashMap<&[u8], Vec<usize>> = HashMap::new();
-    for (i, file) in files.iter().enumerate() {
-        by_label.entry(&file.name).or_default().push(i);
-    }
-    let offsets: Vec<u64> = files.iter().map(|file| file.offset).collect();
-    let mut claimed = HashSet::new();
-    let wire_packages = wire.array_field("packages")?;
-    let mut packages: Vec<(&str, &Json)> = Vec::new();
-    let mut package_index: HashMap<&str, usize> = HashMap::new();
-    for package in wire_packages {
-        let source = package.str_field("source")?;
-        match package_index.get(source) {
-            Some(&i) => packages[i].1 = package,
-            None => {
-                package_index.insert(source, packages.len());
-                packages.push((source, package));
-            }
-        }
-    }
-    let root = wire
-        .field("root")?
-        .as_str()
-        .ok_or("package owners differ from the physical root")?;
-    require(
-        packages.len() == wire_packages.len(),
-        "package owners differ from the physical root",
-    )?;
-    let mut pending: Vec<(PathBuf, String, bool)> =
-        vec![(manifest.to_path_buf(), root.to_owned(), false)];
-    let mut owners: HashMap<PathBuf, PackageOwner> = HashMap::new();
-    let mut manifest_paths: HashMap<String, PathBuf> = HashMap::new();
-    let mut ordered: Vec<PackageOwner> = Vec::new();
-    let mut active: HashSet<PathBuf> = HashSet::new();
-    while let Some((path, label, finished)) = pending.pop() {
-        if finished {
-            ordered.push(owners[&path].clone());
-            active.remove(&path);
-            continue;
-        }
-        require(!active.contains(&path), "cyclic manifest dependency")?;
-        if let Some(owner) = owners.get(&path) {
-            require(owner.path == label, "manifest and wire dependencies differ")?;
-            continue;
-        }
-        active.insert(path.clone());
-        let rows = by_label
-            .get(label.as_bytes())
-            .map_or(&[][..], Vec::as_slice);
-        let package = package_index.get(label.as_str());
-        let located = manifest_paths
-            .entry(label.clone())
-            .or_insert_with(|| path.clone());
-        let (Some(&package), [row], true) = (package, rows, *located == path) else {
-            return Err("missing or duplicate physical package manifest".into());
-        };
-        claimed.insert(*row);
-        let package = packages[package].1;
-        // The frontend accepts one UTF-8 BOM at the start of a manifest.
-        // Keep the original text in the certificate's physical layout.
-        let text = &files[*row].text;
-        if let Err(error) = compare_file(&path, text, 0) {
-            // Name a wire label that the manifest at this path does not carry.
-            return Err(match disk_label(&path) {
-                Some(found) if found != label && path == manifest => {
-                    "manifest and wire package identities differ".into()
-                }
-                Some(found) if found != label => "manifest and wire dependencies differ".into(),
-                _ => error,
-            });
-        }
-        let doc: toml::Table = text
-            .strip_prefix('\u{feff}')
-            .unwrap_or(text)
-            .parse()
-            .map_err(|e: toml::de::Error| format!("invalid package manifest: {}", e.message()))?;
-        let metadata = doc
-            .get("package")
-            .and_then(toml::Value::as_table)
-            .ok_or("missing package table")?;
-        let edition = toml_str(metadata, "edition")?;
-        let mut same = edition == "2026";
-        for key in ["name", "version", "edition"] {
-            same &= package.field(key)?.as_str() == Some(toml_str(metadata, key)?);
-        }
-        let name = toml_str(metadata, "name")?;
-        let version = toml_str(metadata, "version")?;
-        let prefix = format!("{name}@{version}/");
-        require(
-            same && label == format!("{prefix}Vastitas.toml"),
-            "manifest and wire package identities differ",
-        )?;
-        let parent = path.parent().unwrap_or(&path).to_path_buf();
-        let module = resolve_strict(&join(&parent, toml_str(metadata, "root")?))
-            .map_err(|e| io_error("cannot resolve package root", e))?;
-        let first = check_module_files(
-            package,
-            &module,
-            &parent,
-            &prefix,
-            files,
-            &offsets,
-            &mut claimed,
-        )?;
-        if path == manifest {
-            require(first == entry, "manifest and physical entry differ")?;
-        }
-        let mut targets: BTreeMap<String, PathBuf> = BTreeMap::new();
-        if let Some(dependencies) = doc.get("dependencies") {
-            let dependencies = dependencies
-                .as_table()
-                .ok_or("invalid manifest dependencies")?;
-            for (alias, dep) in dependencies {
-                let dep_path = dep
-                    .as_table()
-                    .and_then(|dep| dep.get("path"))
-                    .and_then(toml::Value::as_str)
-                    .ok_or("invalid manifest dependency")?;
-                let target = resolve_strict(&join(&join(&parent, dep_path), "Vastitas.toml"))
-                    .map_err(|e| io_error("cannot resolve dependency manifest", e))?;
-                targets.insert(alias.clone(), target);
-            }
-        }
-        // Each edge names its target's label; the target's own manifest text
-        // confirms that label when it is visited.
-        let mut edges = Vec::new();
-        for edge in package.array_field("dependencies")? {
-            let (Some(alias), Some(target)) = (
-                edge.field("alias")?.as_str(),
-                edge.field("target")?.as_str(),
-            ) else {
-                return Err("manifest and wire dependencies differ".into());
-            };
-            edges.push((alias.to_owned(), target.to_owned()));
-        }
-        require(
-            edges.len() == targets.len()
-                && edges
-                    .iter()
-                    .zip(targets.keys())
-                    .all(|((alias, _), declared)| alias == declared),
-            "manifest and wire dependencies differ",
-        )?;
-        pending.push((path.clone(), label.clone(), true));
-        pending.extend(
-            edges
-                .iter()
-                .rev()
-                .map(|(alias, target)| (targets[alias].clone(), target.clone(), false)),
-        );
-        owners.insert(
-            path,
-            PackageOwner {
-                path: label,
-                name: name.to_owned(),
-                version: version.to_owned(),
-                dependencies: edges,
-            },
-        );
-    }
-    require(
-        packages.len() == ordered.len()
-            && packages
-                .iter()
-                .zip(&ordered)
-                .all(|((source, _), owner)| *source == owner.path),
-        "wire differs from manifest dependency order",
-    )?;
-    require(
-        claimed.len() == files.len(),
-        "physical input has no declaring manifest or module",
-    )?;
-    Ok(PackageGraph {
-        file: root.to_owned(),
-        root: root.to_owned(),
-        legacy_geometry: wire
-            .get("legacy_geometry")
-            .cloned()
-            .unwrap_or(Json::Bool(false)),
-        packages: ordered,
-    })
-}
-
-/// Compares every byte of an open regular file with the wire text.
-/// The label that the manifest at `path` gives its package, if it can be read.
-/// It only names the cause of a mismatch; `compare_file` decides acceptance.
-fn disk_label(path: &Path) -> Option<String> {
-    let stream = OpenOptions::new()
-        .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
-    let info = stream.metadata().ok()?;
-    if !info.is_file() || info.len() > MAX_FILE_BYTES {
-        return None;
-    }
-    let mut text = String::new();
-    stream.take(MAX_FILE_BYTES).read_to_string(&mut text).ok()?;
-    let doc: toml::Table = text
-        .strip_prefix('\u{feff}')
-        .unwrap_or(&text)
-        .parse()
-        .ok()?;
-    let metadata = doc.get("package")?.as_table()?;
-    let name = metadata.get("name")?.as_str()?;
-    let version = metadata.get("version")?.as_str()?;
-    Some(format!("{name}@{version}/Vastitas.toml"))
-}
-
-fn compare_file(path: &Path, text: &str, total: u64) -> Result<u64, String> {
-    let mut stream = OpenOptions::new()
-        .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|e| io_error("cannot open physical input", e))?;
-    let info = stream
-        .metadata()
-        .map_err(|e| io_error("cannot inspect physical input", e))?;
-    require(info.is_file(), "expected regular compilation input")?;
-    let limit = MAX_FILE_BYTES.min(MAX_TOTAL_BYTES - total);
-    require(info.len() <= limit, "physical source byte limit exceeded")?;
-    let expected = text.as_bytes();
-    require(
-        expected.len() as u64 <= info.len(),
-        "source bytes changed during certificate preparation",
-    )?;
-    let mut buffer = vec![0u8; 65536];
-    let mut seen = 0;
-    while seen < expected.len() {
-        let want = (expected.len() - seen).min(buffer.len());
-        let read = stream
-            .read(&mut buffer[..want])
-            .map_err(|e| io_error("cannot read physical input", e))?;
-        require(
-            read > 0 && buffer[..read] == expected[seen..seen + read],
-            "source bytes changed during certificate preparation",
-        )?;
-        seen += read;
-    }
-    let extra = stream
-        .read(&mut buffer[..1])
-        .map_err(|e| io_error("cannot read physical input", e))?;
-    require(
-        seen as u64 == info.len() && extra == 0,
-        "source size changed during certificate preparation",
-    )?;
-    Ok(seen as u64)
-}
-
-/// Builds the expected physical layout from disk, independently of the
-/// modeled graph. `source` is the root manifest, resolved with
-/// [`resolve_strict`], or the absolute flat entry. `flat_names` are the
-/// entry's file name and the `--lib` paths as given to the frontend, or
-/// `None` for a manifest.
-pub(crate) fn read_sources(
-    wire: &Json,
-    source: &Path,
-    flat_names: Option<&[Vec<u8>]>,
-) -> Result<PhysicalInputs, String> {
-    read_sources_in(wire, source, source.parent().unwrap_or(source), flat_names)
-}
-
-/// [`read_sources`] with the directory that every physical name is relative
-/// to. The public driver records flat names as the user gave them, relative
-/// to its working directory, instead of the entry's directory.
-pub(crate) fn read_sources_in(
-    wire: &Json,
-    source: &Path,
-    directory: &Path,
-    flat_names: Option<&[Vec<u8>]>,
-) -> Result<PhysicalInputs, String> {
+/// The files and packages that the request `wire` records. The caller has
+/// compared the request with the files as they are on the disk.
+pub(crate) fn physical_inputs(wire: &Json) -> Result<PhysicalInputs, String> {
+    let string = |value: &Json| value.as_str().map(str::to_owned).ok_or("expected a string");
     let root = wire.field("root_source")?;
+    // A single file with a UTF-8 name is the `file` of the request.
     let default_row = Json::Obj(BTreeMap::from([
         ("path".to_owned(), wire.field("file")?.clone()),
         ("offset".to_owned(), Json::Int("0".into())),
     ]));
-    let rows: &[Json] = match root.get("files") {
+    let rows = match root.get("files") {
         None => std::slice::from_ref(&default_row),
-        Some(Json::Arr(rows)) => rows,
-        Some(_) => return Err("invalid physical input count".into()),
+        Some(rows) => rows.as_array().ok_or("invalid physical inputs")?,
     };
-    require(
-        !rows.is_empty() && rows.len() <= MAX_PHYSICAL_INPUTS,
-        "invalid physical input count",
-    )?;
-    let mut names = Vec::with_capacity(rows.len());
-    for row in rows {
-        names.push(match row.field("path")? {
-            Json::Str(path) => path.as_bytes().to_vec(),
-            Json::Arr(items) => items
-                .iter()
-                .map(|item| item.as_i128().and_then(|b| u8::try_from(b).ok()))
-                .collect::<Option<Vec<u8>>>()
-                .ok_or("invalid physical input path")?,
-            _ => return Err("invalid physical input path".into()),
-        });
-    }
-    match flat_names {
-        Some(flat) => require(
-            names == flat,
-            "physical inputs differ from command arguments",
-        )?,
-        None => {
-            let root = wire.field("root")?.as_str().map(str::as_bytes);
-            require(
-                names.first().map(Vec::as_slice) == root && root.is_some(),
-                "expected the named root manifest",
-            )?;
-        }
-    }
-    let root_offset = root.field("offset")?;
+    let entry_offset = root.field("offset")?.as_u64();
     let mut files = Vec::with_capacity(rows.len());
-    let mut offset = 0u64;
-    let mut total = 0u64;
     let mut entry = None;
-    for (name, row) in names.into_iter().zip(rows) {
-        require(
-            row.field("offset")?.as_u64() == Some(offset),
-            "physical source offset differs from current files",
-        )?;
-        let text = if root_offset.as_u64() == Some(offset) {
+    for row in rows {
+        let name = match row.field("path")? {
+            Json::Str(path) => path.as_bytes().to_vec(),
+            path => path
+                .as_array()
+                .and_then(|items| {
+                    let byte = |item: &Json| u8::try_from(item.as_u64()?).ok();
+                    items.iter().map(byte).collect()
+                })
+                .ok_or("invalid physical input path")?,
+        };
+        let offset = row
+            .field("offset")?
+            .as_u64()
+            .ok_or("invalid physical source offset")?;
+        // The row of the entry has no text of its own.
+        let text = if entry_offset == Some(offset) {
             entry = Some(files.len());
             root.field("text")?
         } else {
             row.field("text")?
         };
-        let text = text.as_str().ok_or("expected UTF-8 source text")?;
-        // A flat name is a path. A manifest's labels name no location, so
-        // `check_manifest_inputs` compares each text with the file that the
-        // manifests lead to (#1046).
-        let seen = if flat_names.is_some() {
-            compare_file(&join(directory, &name), text, total)?
-        } else {
-            let seen = text.len() as u64;
-            require(
-                seen <= MAX_FILE_BYTES.min(MAX_TOTAL_BYTES - total),
-                "physical source byte limit exceeded",
-            )?;
-            seen
-        };
         files.push(PhysicalFile {
             name,
             offset,
-            text: text.to_owned(),
+            text: string(text)?,
         });
-        total += seen;
-        offset += seen + 1;
     }
-    let entry = entry.ok_or("missing physical entry")?;
-    let graph = match flat_names {
-        None => check_manifest_inputs(wire, source, &files, entry)?,
-        Some(flat) => {
-            require(entry == 0, "flat entry must be the first input")?;
-            PackageGraph {
-                file: String::from_utf8_lossy(&flat[0]).into_owned(),
-                root: FLAT_OWNER.into(),
-                legacy_geometry: Json::Bool(true),
-                packages: vec![PackageOwner {
-                    path: FLAT_OWNER.into(),
-                    name: "legacy_flat".into(),
-                    version: "1.0.0".into(),
-                    dependencies: Vec::new(),
-                }],
-            }
+    let mut packages = Vec::new();
+    for package in wire.array_field("packages")? {
+        let mut dependencies = Vec::new();
+        for edge in package.array_field("dependencies")? {
+            dependencies.push((
+                string(edge.field("alias")?)?,
+                string(edge.field("target")?)?,
+            ));
         }
-    };
+        packages.push(PackageOwner {
+            path: string(package.field("source")?)?,
+            name: string(package.field("name")?)?,
+            version: string(package.field("version")?)?,
+            dependencies,
+        });
+    }
     Ok(PhysicalInputs {
         files,
-        entry,
-        graph,
+        entry: entry.ok_or("missing physical entry")?,
+        graph: PackageGraph {
+            file: string(wire.field("file")?)?,
+            root: string(wire.field("root")?)?,
+            legacy_geometry: wire
+                .get("legacy_geometry")
+                .cloned()
+                .unwrap_or(Json::Bool(false)),
+            packages,
+        },
     })
 }
 
@@ -3682,6 +3005,8 @@ pub(super) mod tests {
     use super::super::decode::{declaration_modules, parse_json};
     use super::*;
     use sha2::Digest as _;
+    use std::fs;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const FLAT_FIXTURES: [&str; 5] = [
@@ -3717,7 +3042,7 @@ pub(super) mod tests {
             ));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
-            Self(resolve_strict(&dir).unwrap())
+            Self(dir.canonicalize().unwrap())
         }
     }
 
@@ -3747,7 +3072,7 @@ pub(super) mod tests {
         }
     }
 
-    /// The `read_sources` result that the reference recorded.
+    /// The physical inputs that the reference recorded.
     pub(crate) fn recorded_inputs(fixture: &Json) -> PhysicalInputs {
         let inputs = fixture.field("physical_inputs").unwrap();
         let graph = inputs.field("graph").unwrap();
@@ -3790,14 +3115,6 @@ pub(super) mod tests {
                     })
                     .collect(),
             },
-        }
-    }
-
-    pub(crate) fn write_files(fixture: &Json, dir: &Path) {
-        for file in fixture.array_field("files").unwrap() {
-            let path = dir.join(file.str_field("path").unwrap());
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, file.str_field("text").unwrap()).unwrap();
         }
     }
 
@@ -3984,30 +3301,18 @@ pub(super) mod tests {
         );
     }
 
-    pub(crate) fn flat_inputs(fixture: &Json, dir: &Path) -> Result<PhysicalInputs, String> {
+    /// The physical inputs of the fixture's own request.
+    pub(crate) fn wire_inputs(fixture: &Json) -> PhysicalInputs {
         let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
-        let wire = publication
-            .field("revision")
-            .unwrap()
-            .field("input")
-            .unwrap();
-        let names: Vec<Vec<u8>> = fixture
-            .array_field("flat_names")
-            .unwrap()
-            .iter()
-            .map(|name| name.as_str().unwrap().as_bytes().to_vec())
-            .collect();
-        let source = absolute(&dir.join(fixture.str_field("source").unwrap())).unwrap();
-        read_sources(wire, &source, Some(&names))
+        let revision = publication.field("revision").unwrap();
+        physical_inputs(revision.field("input").unwrap()).unwrap()
     }
 
     #[test]
     fn flat_fixtures_match_python() {
         for name in FLAT_FIXTURES {
             let fixture = fixture(name);
-            let scratch = Scratch::new(name);
-            write_files(&fixture, &scratch.0);
-            let inputs = flat_inputs(&fixture, &scratch.0).unwrap();
+            let inputs = wire_inputs(&fixture);
             assert_eq!(inputs, recorded_inputs(&fixture), "{name}: physical inputs");
             check_generation(name, &fixture, &inputs);
         }
@@ -4109,223 +3414,14 @@ pub(super) mod tests {
         );
     }
 
-    /// The fixture's publication and its root manifest, written under `dir`.
-    /// The request names packages by `name@version`, so it holds no trace of
-    /// the directory where the reference ran (#1046).
-    fn relocated(fixture: &Json, dir: &Path) -> (Json, PathBuf) {
-        let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
-        let manifest = resolve_strict(&dir.join(fixture.str_field("source").unwrap())).unwrap();
-        (publication, manifest)
-    }
-
-    pub(crate) fn package_inputs(fixture: &Json, dir: &Path) -> Result<PhysicalInputs, String> {
-        let (publication, manifest) = relocated(fixture, dir);
-        let wire = publication
-            .field("revision")
-            .unwrap()
-            .field("input")
-            .unwrap();
-        read_sources(wire, &manifest, None)
-    }
-
     #[test]
     fn package_fixtures_match_python() {
         for name in PACKAGE_FIXTURES {
             let fixture = fixture(name);
-            let recorded = recorded_inputs(&fixture);
-            // The reference ran under the fixture's root. A copy in another
-            // directory reads the same physical inputs (#1046).
-            let scratch = Scratch::new(name);
-            write_files(&fixture, &scratch.0);
-            let inputs = package_inputs(&fixture, &scratch.0).unwrap();
-            assert_eq!(inputs, recorded, "{name}: physical inputs");
-            check_generation(name, &fixture, &recorded);
+            let inputs = wire_inputs(&fixture);
+            assert_eq!(inputs, recorded_inputs(&fixture), "{name}: physical inputs");
+            check_generation(name, &fixture, &inputs);
         }
-    }
-
-    #[test]
-    fn physical_sources_must_match_the_wire() {
-        let fixture = fixture("boxed-program");
-        let scratch = Scratch::new("tampered");
-        write_files(&fixture, &scratch.0);
-        let entry = scratch.0.join("main.vast");
-        let original = fs::read(&entry).unwrap();
-        let mut changed = original.clone();
-        let last = changed.len() - 2;
-        changed[last] ^= 1;
-        fs::write(&entry, &changed).unwrap();
-        let error = flat_inputs(&fixture, &scratch.0).unwrap_err();
-        assert!(error.contains("source bytes changed"), "{error}");
-        fs::write(&entry, [original.as_slice(), b" "].concat()).unwrap();
-        let error = flat_inputs(&fixture, &scratch.0).unwrap_err();
-        assert!(error.contains("source size changed"), "{error}");
-        fs::write(&entry, &original[..original.len() - 1]).unwrap();
-        let error = flat_inputs(&fixture, &scratch.0).unwrap_err();
-        assert!(error.contains("source bytes changed"), "{error}");
-        fs::remove_file(&entry).unwrap();
-        fs::create_dir(&entry).unwrap();
-        let error = flat_inputs(&fixture, &scratch.0).unwrap_err();
-        assert!(
-            error.contains("expected regular compilation input"),
-            "{error}"
-        );
-        fs::remove_dir(&entry).unwrap();
-        assert!(flat_inputs(&fixture, &scratch.0).is_err());
-        fs::write(&entry, &original).unwrap();
-        assert!(flat_inputs(&fixture, &scratch.0).is_ok());
-
-        let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
-        let wire = publication
-            .field("revision")
-            .unwrap()
-            .field("input")
-            .unwrap();
-        let source = scratch.0.join("main.vast");
-        let error = read_sources(wire, &source, Some(&[b"other.vast".to_vec()])).unwrap_err();
-        assert!(error.contains("differ from command arguments"), "{error}");
-    }
-
-    fn with_root_source(wire: &Json, root_source: Json) -> Json {
-        let mut fields = wire.as_object().unwrap().clone();
-        fields.insert("root_source".into(), root_source);
-        Json::Obj(fields)
-    }
-
-    #[test]
-    fn physical_rows_are_bounded_and_ordered() {
-        let fixture = fixture("branch-flow");
-        let scratch = Scratch::new("rows");
-        write_files(&fixture, &scratch.0);
-        let publication = parse_json(fixture.str_field("publication").unwrap()).unwrap();
-        let wire = publication
-            .field("revision")
-            .unwrap()
-            .field("input")
-            .unwrap();
-        let root = wire.field("root_source").unwrap();
-        let source = scratch.0.join("main.vast");
-        let names = [b"main.vast".to_vec(), b"library.vast".to_vec()];
-        assert!(read_sources(wire, &source, Some(&names)).is_ok());
-
-        let mut shifted = root.as_object().unwrap().clone();
-        let Some(Json::Arr(rows)) = shifted.get_mut("files") else {
-            panic!("rows")
-        };
-        let Some(Json::Obj(row)) = rows.get_mut(1) else {
-            panic!("row")
-        };
-        row.insert("offset".into(), Json::Int("1".into()));
-        let error = read_sources(
-            &with_root_source(wire, Json::Obj(shifted)),
-            &source,
-            Some(&names),
-        )
-        .unwrap_err();
-        assert!(error.contains("offset differs"), "{error}");
-
-        let row = parse_json(r#"{"path": "main.vast", "offset": 0, "text": ""}"#).unwrap();
-        let mut many = root.as_object().unwrap().clone();
-        many.insert(
-            "files".into(),
-            Json::Arr(vec![row; MAX_PHYSICAL_INPUTS + 1]),
-        );
-        let error = read_sources(
-            &with_root_source(wire, Json::Obj(many)),
-            &source,
-            Some(&names),
-        )
-        .unwrap_err();
-        assert!(error.contains("invalid physical input count"), "{error}");
-    }
-
-    #[test]
-    fn package_files_stay_inside_their_package() {
-        let fixture = fixture("package-dependency");
-        let scratch = Scratch::new("escape");
-        let package = scratch.0.join("package");
-        write_files(&fixture, &package);
-        assert!(package_inputs(&fixture, &package).is_ok());
-        // Same bytes, but the module resolves outside the dependency's directory.
-        let unit = package.join("dep/units.vast");
-        let outside = scratch.0.join("outside.vast");
-        fs::rename(&unit, &outside).unwrap();
-        std::os::unix::fs::symlink(&outside, &unit).unwrap();
-        let error = package_inputs(&fixture, &package).unwrap_err();
-        assert!(error.contains("module file outside package"), "{error}");
-        fs::remove_file(&unit).unwrap();
-        fs::rename(&outside, &unit).unwrap();
-
-        // A wire root that is not the first physical row.
-        let (publication, manifest) = relocated(&fixture, &package);
-        let wire = publication
-            .field("revision")
-            .unwrap()
-            .field("input")
-            .unwrap();
-        let mut fields = wire.as_object().unwrap().clone();
-        fields.insert("root".into(), Json::Str("dep@0.1.0/Vastitas.toml".into()));
-        let error = read_sources(&Json::Obj(fields), &manifest, None).unwrap_err();
-        assert!(
-            error.contains("expected the named root manifest"),
-            "{error}"
-        );
-        // Another manifest on disk than the one whose text the root row holds.
-        let error = read_sources(wire, &package.join("dep/Vastitas.toml"), None).unwrap_err();
-        assert!(
-            error.contains("manifest and wire package identities differ"),
-            "{error}"
-        );
-        // The same package identity with other bytes on disk.
-        let dep = package.join("dep/Vastitas.toml");
-        let original = fs::read(&dep).unwrap();
-        fs::write(&dep, [&original[..], b"# edited\n"].concat()).unwrap();
-        let error = read_sources(wire, &manifest, None).unwrap_err();
-        assert!(
-            error.contains("changed during certificate preparation"),
-            "{error}"
-        );
-        fs::write(&dep, original).unwrap();
-        assert!(read_sources(wire, &manifest, None).is_ok());
-    }
-
-    /// A wire edge that names another package's label than the manifest at
-    /// the alias's path (#1046).
-    #[test]
-    fn dependency_targets_name_the_manifest_at_their_path() {
-        let fixture = fixture("source-width");
-        let scratch = Scratch::new("targets");
-        let package = scratch.0.join("package");
-        write_files(&fixture, &package);
-        let (publication, manifest) = relocated(&fixture, &package);
-        let mut wire = publication
-            .field("revision")
-            .unwrap()
-            .field("input")
-            .unwrap()
-            .clone();
-        assert!(read_sources(&wire, &manifest, None).is_ok());
-        let Json::Obj(fields) = &mut wire else {
-            panic!("wire object")
-        };
-        let Some(Json::Arr(packages)) = fields.get_mut("packages") else {
-            panic!("packages")
-        };
-        let Some(Json::Obj(app)) = packages.last_mut() else {
-            panic!("root package")
-        };
-        let Some(Json::Arr(edges)) = app.get_mut("dependencies") else {
-            panic!("dependencies")
-        };
-        let second = edges[1].field("target").unwrap().clone();
-        let Json::Obj(first) = &mut edges[0] else {
-            panic!("edge")
-        };
-        first.insert("target".into(), second);
-        let error = read_sources(&wire, &manifest, None).unwrap_err();
-        assert!(
-            error.contains("manifest and wire dependencies differ"),
-            "{error}"
-        );
     }
 
     #[test]
@@ -4655,45 +3751,5 @@ pub(super) mod tests {
             string_literal(&"0123456789".repeat(6)),
             "((\"012345678901234\" ++ \"567890123456789\") ++ (\"012345678901234\" ++ \"567890123456789\"))"
         );
-    }
-
-    #[test]
-    fn resolution_keeps_spelling_and_replaces_links() {
-        let scratch = Scratch::new("resolve");
-        let real = scratch.0.join("real");
-        fs::create_dir_all(real.join("sub")).unwrap();
-        fs::write(real.join("file.vast"), "").unwrap();
-        std::os::unix::fs::symlink(real.join("sub"), scratch.0.join("alias")).unwrap();
-        // The link resolves before `..` applies, as in os.path.realpath.
-        let through = scratch.0.join("alias/../file.vast");
-        assert_eq!(resolve_strict(&through).unwrap(), real.join("file.vast"));
-        assert_eq!(
-            resolve_strict(&scratch.0.join("alias//./")).unwrap(),
-            real.join("sub")
-        );
-        // pathlib drops a trailing separator before realpath sees the path.
-        assert_eq!(
-            resolve_strict(&real.join("file.vast/")).unwrap(),
-            real.join("file.vast")
-        );
-        assert!(resolve_strict(&real.join("file.vast/x")).is_err());
-        assert!(resolve_strict(&real.join("missing.vast")).is_err());
-        let upper = real.join("FILE.vast");
-        if fs::metadata(&upper).is_ok() {
-            // A case-insensitive volume: keep the spelling given.
-            assert_eq!(resolve_strict(&upper).unwrap(), upper);
-        }
-        std::os::unix::fs::symlink(scratch.0.join("b"), scratch.0.join("a")).unwrap();
-        std::os::unix::fs::symlink(scratch.0.join("a"), scratch.0.join("b")).unwrap();
-        let error = resolve_strict(&scratch.0.join("a")).unwrap_err();
-        assert_eq!(error.raw_os_error(), Some(nix::libc::ELOOP));
-        assert!(
-            has_vast_suffix(Path::new("/p/a.vast")) && has_vast_suffix(Path::new("/p/.x.vast"))
-        );
-        assert!(
-            !has_vast_suffix(Path::new("/p/..vast")) && !has_vast_suffix(Path::new("/p/.vast"))
-        );
-        assert_eq!(py_join(b"/a", b"b//c/./d/"), b"/a/b/c/d");
-        assert_eq!(py_join(b"/a", b"/x/"), b"/x");
     }
 }

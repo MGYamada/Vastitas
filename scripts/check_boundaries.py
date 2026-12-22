@@ -438,7 +438,7 @@ def check_library_manifests(root, errors):
     """Every path dependency of a library manifest stays inside its allowed directories.
 
     The check reads every `Vastitas.toml` under a library directory and
-    resolves each dependency as the compiler does (`src/packages.rs`): the
+    resolves each dependency as the compiler does (`cli/Frontend/Packages.lean`): the
     canonical location of `<path>/Vastitas.toml`, relative to the directory of
     the canonical manifest, so that no symbolic link hides an edge. It fails
     closed on a manifest or a dependency that it cannot read.

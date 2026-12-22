@@ -203,20 +203,13 @@ fn spectral_forms_decode_alone() {
 }
 
 /// The frontend sends the Stage 5 declarations of `MAIN` as their wire
-/// records, with the common fields of every indexed declaration, and each
-/// record reads back into the frontend's IR and serializes to itself.
+/// records, with the common fields of every indexed declaration.
 #[test]
 fn the_wire_carries_the_spectral_records() {
     let raw = request(MAIN, common::CURRENT_PROTOCOL);
     let record = |name: &str| {
         let mut value = declaration(&raw, name).clone();
         assert!(value["span"].is_object(), "{name}");
-        // The wire record, without `public`, is the frontend's declaration.
-        let mut body = value.clone();
-        body.as_object_mut().unwrap().remove("public").unwrap();
-        let read: vastitas::indexed::Declaration =
-            serde_json::from_value(body.clone()).unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert_eq!(serde_json::to_value(&read).unwrap(), body, "{name}");
         remove_spans(&mut value);
         value
     };

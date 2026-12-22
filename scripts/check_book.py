@@ -451,14 +451,14 @@ SYMBOL = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
 
 def parser_vocabulary(root):
     """The punctuation that the lexer produces and the names that the parser compares tokens with."""
-    sources = [root / "src/frontend.rs", *sorted((root / "src/frontend").glob("*.rs"))]
+    sources = [path for path in sorted((root / "cli/Frontend").glob("*.lean")) if path.name != "Tests.lean"]
     text = "\n".join(path.read_text(encoding="utf-8") for path in sources)
-    lexer = (root / "src/frontend.rs").read_text(encoding="utf-8")
-    operators = re.search(r'let Some\(op\)\s*=\s*\[([^\]]*)\]', lexer)
-    characters = re.search(r'else if "([^"]+)"\.contains\(ch\)', lexer)
+    lexer = (root / "cli/Frontend/Lexer.lean").read_text(encoding="utf-8")
+    operators = re.search(r"def operators\b[^\[]*\[([^\]]*)\]", lexer)
+    characters = re.search(r'def punctuation := "([^"]+)"', lexer)
     if not operators or not characters:
-        raise ValueError("src/frontend.rs: the lexer's operator and punctuation lists were not found")
-    symbols = set(re.findall(r'"([^"]+)"', operators[1])) | set(characters[1])
+        raise ValueError("cli/Frontend/Lexer.lean: the lists of the operators and the punctuation were not found")
+    symbols = {first + second for first, second in re.findall(r"\('(.)', '(.)'\)", operators[1])} | set(characters[1])
     component = r"[A-Za-z_][A-Za-z0-9_]*"
     paths = re.findall(rf'"({component}(?:::{component})*)"', text)
     names = {name for path in paths for name in path.split("::")}
@@ -493,7 +493,7 @@ def syntax_errors(chapters, source, root, pending=frozenset(PENDING_NONTERMINALS
                 for terminal in TERMINAL.findall(body):
                     known = terminal in names if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", terminal) else terminal in symbols
                     if not lexical and not known:
-                        errors.append(f"{where}: the parser in src/frontend*.rs has no token `{terminal}`")
+                        errors.append(f"{where}: the parser in cli/Frontend/*.lean has no token `{terminal}`")
                 if not illustration:
                     uses += [(symbol, where) for symbol in SYMBOL.findall(TERMINAL.sub(" ", body))]
     for symbol, where in uses:

@@ -10,10 +10,10 @@ import package_source
 
 class SourceDistributionTests(unittest.TestCase):
     def test_source_files_and_exclusions(self):
-        kept = package_source.REQUIRED | {"src/frontend.rs", "tests/examples.rs",
+        kept = package_source.REQUIRED | {"src/driver.rs", "tests/examples.rs",
                  "examples/hello/main.vast", "stdlib/src/lib.vast", "nature/lib.vast",
                  "monad/Vastitas.toml", "monad/src/kleisli/mod.vast"}
-        dropped = {".env", "src/.env", "src/.env.local", "src/frontend/.env.example",
+        dropped = {".env", "src/.env", "src/.env.local", "src/driver/.env.example",
                    "tests/.DS_Store", "examples/hello/.env", "lean-kernel/.DS_Store",
                    "lean-kernel/.lake/build/Check.olean", "stdlib/target/package/lib.vast",
                    "scripts/__pycache__/tool.pyc", "monad/src/kleisli/.DS_Store", "unrelated.txt"}

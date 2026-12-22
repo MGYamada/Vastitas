@@ -1,5 +1,4 @@
 //! Host driver. Semantic acceptance always comes from the Lean backend.
-use crate::ir::Span;
 use crate::sources::{Sources, shown};
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -25,7 +24,12 @@ mod llvm_backend;
 mod native_record;
 #[cfg(feature = "llvm-native")]
 mod openblas;
-mod revision;
+pub(crate) mod revision;
+use revision::Wire;
+
+mod limits {
+    include!(concat!(env!("OUT_DIR"), "/compiler_limits.rs"));
+}
 
 const KERNEL_DIR: &[u8] = concat!(env!("CARGO_MANIFEST_DIR"), "/lean-kernel").as_bytes();
 
@@ -93,36 +97,20 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         .or(input.as_ref())
         .ok_or_else(invalid)?
         .clone();
-    // Verification rereads the same physical inputs to bind them to the proof.
-    let (manifest_path, flat_input, flat_libraries) =
-        (manifest.clone(), input.clone(), libraries.clone());
-    let (mut sources, mut wire, shape) = if let Some(manifest) = manifest {
-        let (sources, module) = crate::packages::load(&manifest, output.as_deref())?;
-        let request = kernel_request(&module, &sources)?;
-        let observed = module.observes();
-        (
-            sources,
-            Wire::Owned(request),
-            Request {
-                flat_package: false,
-                observed,
-            },
-        )
-    } else {
-        let (sources, flat) =
-            Sources::load(input.as_ref().unwrap(), &libraries, output.as_deref())?;
-        let observed = flat.observes();
-        (
-            sources,
-            Wire::Flat(flat),
-            Request {
-                flat_package: true,
-                observed,
-            },
-        )
+    let compiled = compile(
+        manifest.as_deref(),
+        input.as_deref(),
+        &libraries,
+        output.as_deref(),
+    )?;
+    let mut sources = Sources::new(compiled.extra())?;
+    let shape = Request {
+        flat_package: manifest.is_none(),
+        observed: compiled.first != 0,
     };
+    let mut wire = Wire::Frontend(compiled);
     if let Some(path) = &expected_revision {
-        wire = Wire::Owned(revision::attach(wire, path, &mut sources)?);
+        wire = revision::attach(wire, path, &mut sources)?;
         if let Some(path) = &output {
             sources.protect_output(path)?;
         }
@@ -165,9 +153,10 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
             crate::verification::run(
                 &crate::verification::Invocation {
                     mode: selected,
-                    manifest: manifest_path.as_deref(),
-                    input: flat_input.as_deref(),
-                    libraries: &flat_libraries,
+                    manifest: manifest.as_deref(),
+                    input: input.as_deref(),
+                    libraries: &libraries,
+                    request,
                     triple: &target.triple,
                     layout: &target.layout,
                     kernel: &kernel,
@@ -254,94 +243,36 @@ mod expected_kernel {
     include!(concat!(env!("OUT_DIR"), "/kernel_identity.rs"));
 }
 
-/// The kernel's `currentProtocol`, which `build.rs` reads from
-/// `lean-kernel/VastitasKernel/Protocol.lean`; `ir::PROTOCOL` must equal it.
-pub(crate) const KERNEL_PROTOCOL: u32 = expected_kernel::PROTOCOL;
+/// The wire schema epoch (#533): the one protocol that the frontend writes and
+/// the kernel accepts, and the one that `--version` reports.
+pub const PROTOCOL: u32 = expected_kernel::PROTOCOL;
 
-/// Keep the Lean buffer alive for ordinary flat requests. When attaching a
-/// revision, consume it so the kernel and proof worker never retain two copies.
-enum Wire {
-    Flat(crate::frontend::FlatWire),
-    Owned(Vec<u8>),
+/// A place in the compilation unit, with its line and its column in the file.
+#[derive(Clone, Copy, serde::Deserialize)]
+pub(crate) struct Span {
+    pub(crate) start: usize,
+    pub(crate) line: usize,
+    pub(crate) column: usize,
 }
 
-impl Wire {
-    fn bytes(&self) -> &[u8] {
-        match self {
-            Self::Flat(flat) => flat.bytes(),
-            Self::Owned(bytes) => bytes,
-        }
+/// Read a program and write its request. No error of the Lean frontend
+/// selects another parser.
+pub(crate) fn compile(
+    manifest: Option<&Path>,
+    input: Option<&Path>,
+    libraries: &[PathBuf],
+    output: Option<&Path>,
+) -> Result<host::Reply, String> {
+    let output = output.map_or(&[][..], |path| path.as_os_str().as_bytes());
+    if let Some(manifest) = manifest {
+        return host::packages(manifest.as_os_str().as_bytes(), output);
     }
-}
-
-/// The request of a manifest program, or the limit on its size. The
-/// kernel refuses a request beyond `requestBytes` of the compiler limits
-/// before it parses it; a program within the limits on its inputs can make
-/// one (#740). The frontend reports the limit of the program instead, at the
-/// start of the first input like the other limits of a whole program.
-fn kernel_request(value: &impl serde::Serialize, sources: &Sources) -> Result<Vec<u8>, String> {
-    kernel_request_within(value, sources, crate::limits::MAX_REQUEST_BYTES)
-}
-
-/// [`kernel_request`] with the bound `bound`, so that a test can reach the
-/// limit with a small request.
-fn kernel_request_within(
-    value: &impl serde::Serialize,
-    sources: &Sources,
-    bound: usize,
-) -> Result<Vec<u8>, String> {
-    match bounded_json(value, bound) {
-        Ok(Some(request)) => Ok(request),
-        Ok(None) => Err(sources.diagnostic(
-            "E_LIMIT",
-            &format!(
-                "the request of the program exceeds {bound} bytes, the largest request that the kernel reads"
-            ),
-            Span {
-                start: 0,
-                end: 0,
-                line: 1,
-                column: 1,
-            },
-        )),
-        Err(error) => Err(format!("E_PROTOCOL: cannot encode packages: {error}")),
-    }
-}
-
-/// The JSON text of `value`, or `None` when it is longer than `bound` bytes.
-/// A first pass counts the bytes without keeping them and stops at the bound,
-/// so a text beyond it is never held. A second pass writes the text into a
-/// buffer of its exact size.
-fn bounded_json(
-    value: &impl serde::Serialize,
-    bound: usize,
-) -> Result<Option<Vec<u8>>, serde_json::Error> {
-    struct Counter {
-        bytes: usize,
-        bound: usize,
-    }
-    impl Write for Counter {
-        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-            self.bytes = self.bytes.saturating_add(buffer.len());
-            if self.bytes > self.bound {
-                return Err(std::io::Error::other("the text exceeds its bound"));
-            }
-            Ok(buffer.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut counter = Counter { bytes: 0, bound };
-    match serde_json::to_writer(&mut counter, value) {
-        Ok(()) => {}
-        Err(_) if counter.bytes > bound => return Ok(None),
-        Err(error) => return Err(error),
-    }
-    let mut text = Vec::with_capacity(counter.bytes);
-    serde_json::to_writer(&mut text, value)?;
-    debug_assert_eq!(text.len(), counter.bytes);
-    Ok(Some(text))
+    let paths: Vec<_> = input
+        .into_iter()
+        .chain(libraries.iter().map(PathBuf::as_path))
+        .map(|path| path.as_os_str().as_bytes())
+        .collect();
+    host::flat(&paths, output)
 }
 
 /// What the driver knows of a request that it renders the kernel's
@@ -375,7 +306,7 @@ fn invoke_kernel(
     // own adaptation of a flat unit shows them: without the package (#836).
     let shown_message = |message: &str| {
         if shape.flat_package {
-            message.replace(&format!("{}::", crate::packages::FLAT_PACKAGE), "")
+            message.replace("legacy_flat::", "")
         } else {
             message.to_owned()
         }
@@ -416,7 +347,7 @@ fn invoke_kernel(
         expected_kernel::SOURCES.as_bytes(),
         expected_kernel::LEAN.as_bytes(),
         identity.as_ref().map_or(&[], |a| a.as_slice()),
-        u64::from(KERNEL_PROTOCOL),
+        u64::from(PROTOCOL),
         response.get("version").and_then(Value::as_u64).unwrap_or(0),
         ok,
         output.first,
@@ -491,7 +422,6 @@ fn response_span(item: &Value) -> Span {
     };
     Span {
         start: field("start", 0),
-        end: field("end", 0),
         line: field("line", 1),
         column: field("column", 1),
     }
@@ -586,7 +516,6 @@ fn invocation_compiler(compiler: &OsStr) -> Result<OsString, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     // Resolve relative paths where `vastitas` runs. Bare names keep the PATH lookup.
     #[test]
@@ -605,78 +534,5 @@ mod tests {
                 here.join(relative).into_os_string()
             );
         }
-    }
-
-    // #740: the frontend bounds the request that it writes. A source program
-    // within the limits on its inputs needs about a gigabyte of request to
-    // reach the bound, so this test gives the counter a small bound; the
-    // ignored test `request_bound_is_a_limit_of_the_program` in
-    // `tests/input_safety.rs` checks the program of the issue.
-    #[test]
-    fn bounded_json_stops_at_its_bound() {
-        let value = json!({"version": crate::ir::PROTOCOL, "names": ["a", "b", "c"]});
-        let text = serde_json::to_vec(&value).unwrap();
-        // A text of exactly the bound is within it, and the second pass
-        // writes the same text as an unbounded encoding.
-        assert_eq!(
-            bounded_json(&value, text.len()).unwrap(),
-            Some(text.clone())
-        );
-        assert_eq!(
-            bounded_json(&value, usize::MAX).unwrap(),
-            Some(text.clone())
-        );
-        assert_eq!(bounded_json(&value, text.len() - 1).unwrap(), None);
-        assert_eq!(bounded_json(&value, 0).unwrap(), None);
-        // The real bound is the kernel's: `requestBytes` of the limits file.
-        let limits: Value =
-            serde_json::from_str(include_str!("../lean-kernel/compiler-limits.json")).unwrap();
-        assert_eq!(
-            limits["requestBytes"].as_u64(),
-            Some(crate::limits::MAX_REQUEST_BYTES as u64)
-        );
-    }
-
-    // The diagnostic of a request beyond the bound is `E_LIMIT` at the start
-    // of the first input, with the bound in its message. A request within the
-    // bound is the request text.
-    #[test]
-    fn a_request_beyond_the_bound_is_a_limit_at_the_first_input() {
-        let directory =
-            std::env::temp_dir().join(format!("vastitas-request-bound-{}", std::process::id()));
-        fs::create_dir_all(&directory).unwrap();
-        let manifest = directory.join("Vastitas.toml");
-        fs::write(&manifest, "[package]\n").unwrap();
-        let mut sources = Sources::empty();
-        sources.add(&manifest, None, None).unwrap();
-        let value = json!({"version": crate::ir::PROTOCOL, "names": ["a", "b", "c"]});
-        let text = serde_json::to_vec(&value).unwrap();
-        assert_eq!(
-            kernel_request_within(&value, &sources, text.len()),
-            Ok(text.clone())
-        );
-        let bound = text.len() - 1;
-        let error = kernel_request_within(&value, &sources, bound).unwrap_err();
-        assert!(
-            error.ends_with(&format!(
-                "/Vastitas.toml:1:1: E_LIMIT: the request of the program exceeds {bound} bytes, the largest request that the kernel reads"
-            )),
-            "{error}"
-        );
-        assert_eq!(error.lines().count(), 1, "{error}");
-        let _ = fs::remove_dir_all(&directory);
-    }
-
-    // An error of the encoding is no limit: it stays `E_PROTOCOL`.
-    #[test]
-    fn bounded_json_reports_an_encoding_error() {
-        struct Failing;
-        impl serde::Serialize for Failing {
-            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
-                Err(serde::ser::Error::custom("not encodable"))
-            }
-        }
-        let error = bounded_json(&Failing, usize::MAX).unwrap_err();
-        assert!(error.to_string().contains("not encodable"), "{error}");
     }
 }

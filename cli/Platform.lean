@@ -16,6 +16,12 @@ def parent (path : Path) : Path := Id.run do
   while i > 1 && path[i-1]? == some 47 do i := i - 1
   return path.extract 0 i
 
+/-- The bytes after the last separator, none for a path that ends in one. -/
+def leaf (path : Path) : Path := Id.run do
+  let mut i := path.size
+  while i > 0 && path[i-1]? != some 47 do i := i - 1
+  return path.extract i path.size
+
 /-- Match the diagnostic spelling of source paths, including default-ignorable
 characters. Only the display copy undergoes UTF-8 replacement. -/
 def hidden (n : Nat) : Bool :=
@@ -53,18 +59,33 @@ def lossy (b : ByteArray) : String := Id.run do
     | none => out := out.push '�'; i := i + invalidWidth b i
   return out
 
-def shown (path : Path) : String := Id.run do
+/-- The text of a file, or why it is not UTF-8. -/
+def decode (b : ByteArray) : Except String String := do
+  if let some text := String.fromUTF8? b then return text
+  let mut i := 0
+  while (b.utf8DecodeChar? i).isSome do i := i + (b.utf8DecodeChar? i).get!.utf8Size
+  let width := invalidWidth b i
+  let lead := b[i]!
+  let expected := if lead < 0xc2 || lead > 0xf4 then 1
+    else if lead < 0xe0 then 2 else if lead < 0xf0 then 3 else 4
+  if i + width == b.size && width < expected then
+    throw s!"incomplete utf-8 byte sequence from index {i}"
+  throw s!"invalid utf-8 sequence of {width} bytes from index {i}"
+
+def shownText (text : String) : String := Id.run do
   let mut out := ""
-  for c in lossy path do
+  for c in text do
     if hidden c.toNat then
       out := out ++ "<" ++ codePoint c ++ ">"
     else out := out.push c
   return out
 
+def shown (path : Path) : String := shownText (lossy path)
+
 structure FileId where
   device : UInt64
   inode : UInt64
-  deriving BEq, Repr
+  deriving BEq, Repr, Inhabited
 
 structure Info where
   id : FileId
@@ -86,6 +107,8 @@ def info (device inode size : UInt64) (mode uid : UInt32) (links : UInt64) : Inf
 
 @[extern "vhost_stat"] private opaque statImpl
     (path : @& ByteArray) (follow optional : Bool) : IO (Option Info)
+@[extern "vhost_find"] private opaque findImpl (path : @& ByteArray) : IO (Option Info)
+@[extern "vhost_entries"] private opaque entriesImpl (path : @& ByteArray) : IO (Array Path)
 @[extern "vhost_fstat"] opaque fstat (fd : UInt32) : IO Info
 @[extern "vhost_realpath"] private opaque realpathImpl (p : @& ByteArray) : IO Path
 @[extern "vhost_getenv"] opaque env (name : @& String) : BaseIO (Option Path)
@@ -96,6 +119,13 @@ def info (device inode size : UInt64) (mode uid : UInt32) (links : UInt64) : Inf
 @[extern "vhost_remove_tree"] private opaque removeTreeImpl (path : @& ByteArray) : IO Unit
 @[extern "vhost_signal"] opaque interrupted : BaseIO UInt32
 @[extern "vhost_install"] opaque installHandlers : IO Unit
+
+/-- What a path resolves to. A path through a regular file resolves to
+nothing. -/
+def find? (p : Path) : IO (Option Info) := findImpl (p.push 0)
+
+/-- The names in a directory as the disk spells them. -/
+def entries (p : Path) : IO (Array Path) := entriesImpl (p.push 0)
 
 def stat? (p : Path) (follow := true) : IO (Option Info) :=
   statImpl (p.push 0) follow true

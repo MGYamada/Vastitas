@@ -1,0 +1,25 @@
+// Both layouts of a module file, `π`, an inline module and two dependencies.
+mod tensor;
+mod local {
+  pub fn seed(x: Nat) -> Nat { x + 1 }
+}
+use lib::choose as select;
+use self::local::seed as start;
+
+assemble lib::choose {
+  borrow lib::integers as edit {
+    apply edits::sum;
+  }
+}
+
+fn converted(x) domain((Nat), (Int));
+fn converted(x: Number) -> Int { 0 }
+fn converted(x: Nat) -> Int { int(x) }
+
+// Audited, though the entry does not call it.
+fn total() -> Int { select(38, converted(start(3))) }
+
+resource fn main() -> Int {
+  call tensor::copy() -> ();
+  value { 7 }
+}

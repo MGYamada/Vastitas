@@ -26,7 +26,7 @@ fn rejection(source: &str, code: &str) -> String {
 fn block_comments_and_package_field_order_have_specific_diagnostics() {
     let source = "fn main() -> Int {\n    /* comment */\n    0\n}";
     let errors = common::flat_errors(source, "comment.vast");
-    assert_eq!(&source[errors[0].span.start..errors[0].span.end], "/*");
+    assert!(errors[0].rest.starts_with("/*"));
     assert!(errors[0].message.contains("use // line comments"));
     for source in [
         "fn f() -> Pointed<Scheme, QQ> { let X = Affine(QQ, 1); pack { point: origin(X), scheme: X } }",
@@ -45,10 +45,7 @@ fn byte_order_marks_have_a_specific_diagnostic_and_exact_span() {
         let errors = common::flat_errors(source, "bom.vast");
         assert_eq!(errors[0].code, "E_LEX");
         assert!(errors[0].message.contains("UTF-8 without BOM"));
-        assert_eq!(
-            &source[errors[0].span.start..errors[0].span.end],
-            "\u{feff}"
-        );
+        assert!(errors[0].rest.starts_with('\u{feff}'));
     }
 }
 
@@ -165,7 +162,7 @@ fn every_arithmetic_library_function_names_its_file_and_module() {
         assert!(names.len() > 5, "{names:?}");
         let list = format!("[\"{}\"].contains name then", names.join("\", \""));
         for lean in [
-            "cli/Flat/Resolve.lean",
+            "cli/Frontend/Resolve.lean",
             "lean-kernel/VastitasKernel/IndexedSourceBodies.lean",
         ] {
             let text = fs::read_to_string(root.join(lean)).unwrap();

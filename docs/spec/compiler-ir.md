@@ -87,6 +87,9 @@ Claims:
   - Evidence:
     - `check_and_build_send_one_identical_flat_request_for_independent_replay` in [`tests/flat_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.rs)
     - `the_previous_function_revision_replays_through_both_commands` in [`tests/flat_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/flat_frontend.rs)
+    - `check_and_build_send_one_identical_package_request_for_independent_replay` in [`tests/package_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.rs)
+    - `the_previous_package_revision_replays_and_covers_every_package` in [`tests/package_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.rs)
+    - `recorded_programs_keep_their_requests_and_diagnostics` in [`tests/package_frontend.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/package_frontend.rs)
     - `edition_is_explicit_and_exact_in_root_and_dependency_manifests` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
     - `package_modules_report_the_edition_2026_migration_for_retired_functions` in [`tests/packages.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/packages.rs)
     - `the_frontend_the_kernel_and_version_share_one_epoch` in [`tests/protocol_epoch.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/protocol_epoch.rs)

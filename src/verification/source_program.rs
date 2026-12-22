@@ -1995,8 +1995,8 @@ end VastitasProof
 mod tests {
     use super::super::generate::PhysicalInputs;
     use super::super::generate::tests::{
-        Scratch, assert_same, check_generation, file_name, fixture, flat_inputs, package_inputs,
-        pairs, recorded_inputs, text, write_files,
+        Scratch, assert_same, check_generation, file_name, fixture, pairs, recorded_inputs, text,
+        wire_inputs,
     };
     use super::*;
     use std::fs;
@@ -2132,15 +2132,7 @@ mod tests {
                 Some(&Json::Bool(true))
             );
             let recorded = recorded_inputs(&fixture);
-            // The physical layout read from disk is the reference's.
-            let copy = Scratch::new(name);
-            write_files(&fixture, &copy.0);
-            let read = if fixture.get("manifest") == Some(&Json::Bool(true)) {
-                package_inputs(&fixture, &copy.0).unwrap()
-            } else {
-                flat_inputs(&fixture, &copy.0).unwrap()
-            };
-            assert_eq!(read, recorded, "{name}: physical inputs");
+            assert_eq!(wire_inputs(&fixture), recorded, "{name}: physical inputs");
             check_generation(name, &fixture, &recorded);
             let traces = Scratch::new(&format!("{name}-traces"));
             let program = program(&fixture, &traces.0);

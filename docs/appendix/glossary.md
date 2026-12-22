@@ -857,8 +857,8 @@ most four. An [endomorphism field](#endomorphism-field) acts on it. See
 
 ## Frontend
 
-The command `vastitas`. Lean parses the command line and handles single files
-and `--lib` inputs. Rust parses packages in manifest mode. Both paths send a
+The command `vastitas`. It parses the command line and the source files of both
+[flat mode](#flat-mode) and [manifest mode](#manifest-mode), and sends a
 wire request to the independent kernel, which checks every name and annotation. See
 [Compiler architecture](../development/architecture.md).
 

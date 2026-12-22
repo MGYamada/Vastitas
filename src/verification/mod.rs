@@ -44,10 +44,30 @@ pub(crate) struct Invocation<'a> {
     pub(crate) manifest: Option<&'a Path>,
     pub(crate) input: Option<&'a Path>,
     pub(crate) libraries: &'a [PathBuf],
+    /// The request of the program that these files gave.
+    pub(crate) request: &'a [u8],
     pub(crate) triple: &'a str,
     pub(crate) layout: &'a str,
     /// The kernel root, whose built library the proofs import.
     pub(crate) kernel: &'a Path,
+}
+
+/// Reads and parses the program again: the request that the certificate binds
+/// is the one of the files as they are now.
+fn check_inputs(invocation: &Invocation) -> Result<(), Error> {
+    let program = crate::driver::compile(
+        invocation.manifest,
+        invocation.input,
+        invocation.libraries,
+        None,
+    )
+    .map_err(Error::Rejected)?;
+    if crate::driver::revision::holds(invocation.request, program.data()) {
+        return Ok(());
+    }
+    Err(Error::Rejected(
+        "source bytes changed during certificate preparation".into(),
+    ))
 }
 
 /// Wall seconds of each proof worker but the Official replay.
@@ -604,26 +624,8 @@ fn verify(
         )));
     }
 
-    // The physical inputs, read again from disk independently of the model.
-    let sources = match (invocation.manifest, invocation.input) {
-        (Some(manifest), _) => {
-            let manifest = generate::resolve_strict(manifest)
-                .map_err(io_error("cannot resolve the manifest"))?;
-            generate::read_sources(wire, &manifest, None)
-        }
-        (None, Some(input)) => {
-            let directory =
-                std::env::current_dir().map_err(io_error("cannot read the working directory"))?;
-            let entry = generate::absolute(input).map_err(io_error("cannot resolve the input"))?;
-            let names: Vec<Vec<u8>> = std::iter::once(input)
-                .chain(invocation.libraries.iter().map(PathBuf::as_path))
-                .map(|path| path.as_os_str().as_encoded_bytes().to_vec())
-                .collect();
-            generate::read_sources_in(wire, &entry, &directory, Some(&names))
-        }
-        (None, None) => return Err(Error::Rejected("missing compilation input".into())),
-    }
-    .map_err(rejected)?;
+    check_inputs(invocation)?;
+    let sources = generate::physical_inputs(wire).map_err(rejected)?;
     report.set("physical_inputs", sources.files.len())?;
     // The source-program proof covers every text outside the package
     // manifests. The kernel scans each text with a scan trigger, and texts

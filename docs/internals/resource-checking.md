@@ -12,7 +12,7 @@ resource IR that these checks produce.
 
 The public wire protocol must carry enough untrusted layout, region, transition and
 dependency information for Lean to reconstruct the resource schedule independently.
-Rust annotations, serialized proof flags, claimed alias facts and alleged
+Frontend annotations, serialized proof flags, claimed alias facts and alleged
 initialization are not evidence. The kernel must reject a field that the schema epoch does not define.
 
 The actual returned IR must be checked at acceptance and again before native generation.
@@ -435,7 +435,7 @@ dirty source snapshots and binaries; it is not attributed to a later commit.
 ## Delivery and regression obligations
 
 1. Finalize allocation/layout/region IR and explicit cost contracts before public
-   storage APIs. Implement the Rust and Lean changes of the wire in the same increment.
+   storage APIs. Implement the frontend and kernel changes of the wire in the same increment.
 2. Reject move-after-use, loan escape, stale generations, overlapping views,
    noninjective writes, uninitialized reads and incompatible branch resources.
 3. Check native bounds/alignment/narrowing, failure-before-write, partial-write

@@ -138,7 +138,7 @@ Dependent map interfaces, explicit dual/conjugate/metric evidence and finite net
 `StorageNumerical` connects the common indexed declaration environment to the
 actual resource-function compiler and its GEMM schedule. The wire protocol
 exposes local space/basis/map constructors and bilinear GEMM inside resource
-functions. Rust sends unresolved profile paths and local names; Lean independently
+functions. The frontend sends unresolved profile paths and local names; the kernel independently
 resolves them in the same namespace as the complete authority/Fn/dispatch checker.
 No checked declaration ID, allocation ID or numerical certificate is accepted.
 The [adapter responsibility map](#responsibilities-along-the-implemented-path)
@@ -231,7 +231,7 @@ each child against existing siblings.
 
 The wire parameter tags are `space` (`name`, unresolved `implementation`,
 `dimension`, `span`), `basis` (`name`, `space`, `span`) and `map` (`name`,
-`source`, `target`, `access`, `initializes`, `span`). Rust and Lean reject
+`source`, `target`, `access`, `initializes`, `span`). The kernel rejects
 unknown fields. Header profile references undergo the same lexical resolution
 and provenance audit as body constructors, including unused definitions.
 A kernel that does not know these parameter tags rejects them; there is no
@@ -422,7 +422,7 @@ Parameters use `kind:"owned_map_to"` with `name`, `source`, `dimension`, `span`.
 Results use `type:{kind:"owned_map_to",source,dimension}`. The source dependency
 must name an earlier basis parameter. `pack_map` has `name` and `owner`;
 `unpack_map` has `package`, `space`, `basis`, `owner`. All appear inside the usual
-numerical operation envelope. Rust and Lean independently decode these forms;
+numerical operation envelope. The kernel decodes these forms;
 unknown fields, supplied allocation IDs, success flags and old wire envelopes
 are rejected. The fields contain unresolved source names, not checked brands.
 
@@ -473,7 +473,7 @@ the internal API is distinct from the already implemented public source entry.
 
 | Layer | Responsibility | Boundary |
 | --- | --- | --- |
-| Public syntax and the wire protocol | The Rust frontend parses numerical statements; `ResourceProtocol` independently decodes unresolved paths, local names, modes and coefficients in Lean. | Frontend acceptance is not semantic acceptance. Public input cannot supply checked IDs, product receipts or raw resource GEMM actions. |
+| Public syntax and the wire protocol | The frontend parses numerical statements; `ResourceProtocol` independently decodes unresolved paths, local names, modes and coefficients in Lean. | Frontend acceptance is not semantic acceptance. Public input cannot supply checked IDs, product receipts or raw resource GEMM actions. |
 | Actual Lean checking | `ResourceSource` supplies the same declaration environment accepted by the full authority/Fn/dispatch checker. `StorageNumerical` checks nominal endpoints, bases and live map views; `StorageFunctions` checks every body and each actual call. `Storage.checkGemm` checks access, initialization, scalar/shape compatibility, coefficients and output separation. | Raw resource access or matching dimensions alone cannot authorize a mathematical map or metric. All-body probes remain separate from executable call checks. |
 | Checked native lowering | `ResourceCodegen` and `StorageCodegen` recheck the source components, exact resource schedule and native instructions, retaining actual allocation/layout, mode, coefficients and explicit transform flags. | Only a checked entry whose schedule contains GEMM requests the optional numerical runtime. |
 | Native execution | The C adapter reconstructs physical views from the live storage arena, checks layout/alias/ABI conditions before writes, and calls pinned OpenBLAS `dgemm` or `zgemm` for nondegenerate products. | It relies on the checked caller for logical initialization, permissions and nominal authority. Empty and zero-inner operations use the explicit conventions below. |
@@ -707,7 +707,7 @@ This increment does not establish **Fast like C**; use the
 
 `Storage.Action.gemm` names existing loans, explicit `native_fast` policy,
 `overwrite`/`accumulate` mode and explicit input conjugation flags. The strict
-Rust/Lean component decoders reject missing/unknown policy and mode fields.
+component decoder rejects missing/unknown policy and mode fields.
 This component is not a public wire envelope or a mathematical map constructor.
 Public resource source rejects the raw action and uses the independently checked
 numerical operation instead. Raw flags cannot provide transformed endpoint,
@@ -866,7 +866,7 @@ The example reuses one output allocation. Its scalar results use the adapter's
 [fused scalar loop](#numerical-adapter--scalar-outputs) rather
 than BLAS. Full runtime remains part of the [Fast like C gate](../storage-ownership.md#performance-evidence-and-acceptance).
 
-Rust and Lean share strict unresolved forms: `vector`,
+The wire has strict unresolved forms: `vector`,
 `conjugate_vector`, and `evaluate` with a nested `dual` or `hermitian` operation.
 Headers use `kind: "vector"`, a basis name, access and initialization requirement.
 Native flags, allocation IDs, checked tags and origin certificates are not
@@ -1038,7 +1038,7 @@ lifecycle costs and does not close the [Fast like C gate](../storage-ownership.m
 
 ### Checking, proofs and examples of diagonal metrics
 
-Rust and Lean strictly decode `adjoint_into` and `hermitian_diagonal` numerical
+The kernel strictly decodes `adjoint_into` and `hermitian_diagonal` numerical
 operations. Operands are unresolved names and explicit scratch layout, never
 supplied Gram bytes, allocation identities or acceptance receipts. Unknown
 fields are rejected. `StorageMetric` obtains
@@ -1084,7 +1084,7 @@ This section describes the checking and execution of the statements of
 
 ### Two-map networks: graph and independent acceptance
 
-Rust serializes an unresolved resource statement with `kind: "network"`, `graph`,
+The frontend serializes an unresolved resource statement with `kind: "network"`, `graph`,
 `output`, `policy: "native_fast"` and `span`. The graph has:
 
 | Field | Entries |
@@ -1226,8 +1226,8 @@ to source/scratch versions and rejects stale use in `contract3_cached`. Ordinary
 
 ### Contraction trees: independent graph and producer checks
 
-Rust serializes unresolved graph names, ports, ordered boundaries and the
-explicit plan. Lean independently resolves local bindings, actual bases and
+The frontend serializes unresolved graph names, ports, ordered boundaries and the
+explicit plan. The kernel independently resolves local bindings, actual bases and
 loans against the public declaration environment. The `tree` statement has `graph`, `output`, `policy`, `plan` and `span` fields.
 The graph has `occurrences` (`name`,`value`), `edges` (`name`,`dual`,`primal`)
 and `boundary`; a port has `occurrence` and `axis`.

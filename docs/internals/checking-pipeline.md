@@ -40,7 +40,7 @@ the resulting dependency graph has no cycle.
 Abstract types, `subtype` declarations and abstract methods are records of a
 module of the request
 ([Finite abstract declarations](../protocol.md#finite-abstract-declarations)).
-Rust retains unresolved paths and spans; Lean independently resolves names, audits edit
+The frontend retains unresolved paths and spans; the kernel independently resolves names, audits edit
 authority, constructs the hierarchy, and selects executable methods. The
 backend creates the indexes and hierarchy; the wire cannot supply trusted
 owners, capabilities, resolved targets or selected winners.
@@ -153,7 +153,7 @@ being absent from generated code.
 The oracle proves capture freedom, static signature consistency, and typing,
 dependency order and termination of the exact returned core through the actual
 public acceptance path. Full operational correspondence from surface lambda
-syntax through specialization, Rust/JSON correctness and native code equivalence
+syntax through specialization, parser and JSON correctness and native code equivalence
 remain outside these proofs. See [verification boundaries](../verification.md).
 
 ### Internal identities and resource limits
@@ -260,7 +260,7 @@ general current `IndexedProgramSafety` and `ResourceSource` acceptance theorems
 provide the separate indexed typing/order/termination chain.
 Idempotence does not replace the dependency-order proof.
 
-This does not prove Rust parsing, general JSON decoding, filesystem authenticity,
+This does not prove parsing, general JSON decoding, filesystem authenticity,
 full surface/namespace rewriting equivalence, or native-toolchain equivalence.
 Package source parity, namespace acceptance and flat/package native behavior
 are covered by regression checks; the numerical fixture uses flat input.

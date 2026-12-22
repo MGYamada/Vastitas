@@ -98,11 +98,9 @@ fn spectral_primitives_decode_and_check() {
         .filter(|d| d["kind"] == "primitive")
         .filter_map(|d| d["binding"]["op"].as_str())
         .collect();
+    let table = common::primitive_operations();
     for op in OBSERVATIONS {
-        assert!(
-            vastitas::indexed::primitive_family(op).is_some(),
-            "{op} is not in the table"
-        );
+        assert!(table.iter().any(|o| o == op), "{op} is not in the table");
         assert!(declared.contains(&op), "the program declares no {op}");
     }
     let response = kernel(&raw, "check");

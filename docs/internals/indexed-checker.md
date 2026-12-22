@@ -16,7 +16,7 @@ function values that this checker composes, and
 ## The public path
 
 The wire protocol carries indexed declarations and typed existential payloads
-in the modules of a package request. Rust serializes unresolved references; Lean composes declaration validation,
+in the modules of a package request. The frontend serializes unresolved references; the kernel composes declaration validation,
 actual edit-authority assembly, finite dispatch, independent Fn specialization
 and both Core audits on that same input. See [the foundation](#indexed-declaration-foundation)
 for the internal contracts and [protocol](../protocol.md) for the wire format.
@@ -256,8 +256,8 @@ standalone native fixture takes the resolved declaration environment through
 actual Core checking/code generation and returns `7`.
 
 This certificate accepts declarations only. It does not check function bodies,
-finite dispatch or edit assemblies, and it is not a public entry point. Rust
-parsing, the wire decoder and the full scalar/function/authority composition
+finite dispatch or edit assemblies, and it is not a public entry point.
+Parsing, the wire decoder and the full scalar/function/authority composition
 are connected by `ResourceSource.Wire.check`; the separate internal data-body
 adapter is described below. The internal regression
 constructs Core terms directly; it is not a `.vast` source migration test.
@@ -544,7 +544,7 @@ wrong kinds/arity, base mismatch, cyclic/incompatible inheritance, complete
 finite domains, distinct global/local identities, hidden token escapes and
 invalid substitutions. It runs in the common no-mathlib regression script.
 
-The public integration updates Rust and Lean together and retains
+The public integration updates the frontend and the kernel together and retains
 unresolved namespace provenance. The public route uses the common checker and
 native generator. Their exact returned Core is covered by `IndexedProgramSafety`;
 the migration acceptance map separates this from full source/native equivalence.
@@ -613,14 +613,13 @@ allocating binding.
 
 The wire form of a primitive comes from one table. `IndexedPrimitiveFamilies.lean`
 lists one [primitive family](../appendix/glossary.md#primitive-family) per wire
-`op`: its fields with their kinds, in wire order, whether it is one of the
-Stage 2 and later forms (`algebraic`), and how the resolved fields build the
-binding. The decoder of
+`op`: its fields with their kinds, in wire order, and how the resolved fields
+build the binding. The decoder of
 `IndexedDeclarationProtocol.lean` admits only those fields. The resolver
 `resolvePrimitive` of `IndexedSourceChecker.lean` resolves them and builds the
-binding through the family. The frontend reads `src/primitive_table.rs`, which
-`scripts/check_primitive_table.py` generates from the same table and checks
-for drift. A binding that the checker derives from a morphism, isomorphism or
+binding through the family. The frontend reads `primitives` of
+`cli/Frontend/Indexed.lean`, which `scripts/check_primitive_table.py` compares
+with the families. A binding that the checker derives from a morphism, isomorphism or
 Cartesian-square declaration has no family. Neither has a step binding of
 [compiled reverse Core](../appendix/glossary.md#compiled-reverse-core),
 `smoothApply` or `cotangentJacobian`. Only the kernel declares these
@@ -819,7 +818,7 @@ with its reverse passes compiled into Core, and audits that module again.
 
 A flat program's functions, methods, abstract declarations and contracts keep
 their bodies and spans in the one module of a package whose identity is
-independent of display filenames (`cli/Flat/Wire.lean`). Package requests
+independent of display filenames (`flatPackage` of `cli/Frontend.lean`). Package requests
 keep their package IDs, module owners, imports, visibility, grants,
 contributions, delegations, transfers and assemblies.
 
@@ -997,8 +996,8 @@ not an alternative semantic acceptance rule.
 
 | Concern / location | Current disposition and independent boundary |
 | --- | --- |
-| Legacy keywords, reserved names, ring positions and type syntax: `cli/Flat/Parser.lean`, `cli/Flat/Resolve.lean`, `src/frontend.rs`, `src/frontend/types.rs`, `src/ir.rs`, kernel `Surface.lean` | Adapter: retains Scheme/CInfScheme/Point/Morphism/Pointed syntax and QQ/CInfReal marker syntax. A marker is not a runtime object. Qualified indexed syntax is parsed separately. The kernel checks types independently of both parsers. |
-| Indexed parsing and strict wire schema: `src/indexed.rs`, `src/namespace.rs`, `src/packages.rs`, kernel `IndexedProtocol.lean`, `IndexedBodyProtocol.lean`, `ResourceProtocol.lean` | General mechanism: unresolved paths, enclosing owners, family kinds/arity, explicit bindings and complete source bodies; no frontend-supplied authority or checked flag. A request of another version is rejected by its version alone. |
+| Legacy keywords, reserved names, ring positions and type syntax: `cli/Frontend/Parser.lean`, `cli/Frontend/Resolve.lean`, kernel `Surface.lean` | Adapter: retains Scheme/CInfScheme/Point/Morphism/Pointed syntax and QQ/CInfReal marker syntax. A marker is not a runtime object. Qualified indexed syntax is parsed separately. The kernel checks types independently of the parser. |
+| Indexed parsing and strict wire schema: `cli/Frontend/Indexed.lean`, `cli/Frontend/Modules.lean`, `cli/Frontend/Packages.lean`, `cli/Frontend/Wire.lean`, kernel `IndexedProtocol.lean`, `IndexedBodyProtocol.lean`, `ResourceProtocol.lean` | General mechanism: unresolved paths, enclosing owners, family kinds/arity, explicit bindings and complete source bodies; no frontend-supplied authority or checked flag. A request of another version is rejected by its version alone. |
 | Compatibility profile: kernel `CompatibilityProfile.lean`, `ResourceProtocol.lean`, `ResourceSource.lean` | Adapter: a request with the field `legacy_geometry` (`ResourceSource.Program.legacyGeometry`) keeps its bodies, namespaces and edit metadata. The kernel validates the request's namespace before adding an ordinary closed unresolved profile (`CompatibilityProfile.profilePackage`) and rejects a request package that claims a reserved identity. That profile passes the same declaration and role checks as a source library. |
 | Namespace reservations and lookup: kernel `NamespaceResolve.lean`, `NamespaceValidate.lean`, `NamespaceLower.lean`, `IndexedSourceChecker.lean` | General mechanism with compatibility reservations: canonical package/module/declaration IDs, actual visibility/re-exports and shared-name collision checks. Indexed declarations may use geometry spellings; an ordinary function alias cannot acquire those reserved declaration roles. Modules may take the seven geometric operation names; a bare call of an operation falls back to it when the name is unbound or names a child module (`legacyFallback_uncallable`). |
 | Classification and representation: kernel `Indexed.lean`, `IndexedAudit.lean`; stdlib `geometry/{scheme,smooth}/mod.vast` | Library plus general mechanism: distinct finite classifications, coefficient markers and implementations. Classification membership does not identify individual objects or add origin/dimension capability. |
@@ -1008,7 +1007,7 @@ not an alternative semantic acceptance rule.
 | Calls named Affine/Base/origin/id/dim/compose/apply: kernel `IndexedSourceBodies.lean`, `IndexedFunctionBodies.lean` | Adapter chooses profile declaration IDs, then invokes the same primitive emitter as qualified calls. Fallback is permitted only for an unresolved legacy name (`E_NAME`); a resolved declaration or visibility error never falls back. Operands execute once, in source order. |
 | Capture and global-name handling: kernel `IndexedFunctionScope.lean`, `IndexedFunctionBodies.lean` | General mechanism plus adapter names: traverse type indices and package fields as well as expressions; distinguish global declarations from local bindings. Independent lambdas cannot capture outer bindings. Scalar/Fn signature limits remain unchanged. |
 | Object identity, substitution and escape: kernel `IndexedCore.lean`, `IndexedTyping.lean`, `IndexedTypeAudit.lean` | General mechanism: unique allocation serials, fixed globals, dependent substitution, generative ordinary object returns/branch merges/openings, and traversal of every free type index, including tokens. Equal descriptors are not identity evidence. |
-| Primitive behavior: kernel `IndexedPrimitiveBinding.lean`, `IndexedPrimitiveShapes.lean`, `IndexedPrimitiveValues.lean`, `IndexedPrimitiveDescriptors.lean`, `IndexedPrimitiveRegistry.lean`, `IndexedPrimitiveFamilies.lean`, `IndexedPrimitives.lean`, `IndexedContractAudit.lean`, `IndexedSemantics.lean`, `IndexedRuntime.lean`; generated `src/primitive_table.rs` | Closed explicit registry; see the table below. The wire form comes from the family table of `IndexedPrimitiveFamilies.lean`: the decoder, the resolver and the generated Rust table read it, and a family grants no authority. No arbitrary native registration, certificate string or mathematical axiom is admitted. |
+| Primitive behavior: kernel `IndexedPrimitiveBinding.lean`, `IndexedPrimitiveShapes.lean`, `IndexedPrimitiveValues.lean`, `IndexedPrimitiveDescriptors.lean`, `IndexedPrimitiveRegistry.lean`, `IndexedPrimitiveFamilies.lean`, `IndexedPrimitives.lean`, `IndexedContractAudit.lean`, `IndexedSemantics.lean`, `IndexedRuntime.lean`; `primitives` of `cli/Frontend/Indexed.lean` | Closed explicit registry; see the table below. The wire form comes from the family table of `IndexedPrimitiveFamilies.lean`: the decoder and the resolver read it, `scripts/check_primitive_table.py` compares the frontend's table with it, and a family grants no authority. No arbitrary native registration, certificate string or mathematical axiom is admitted. |
 | Diagnostic names/locations: kernel `IndexedSourceDiagnostics.lean`, `IndexedSourceBodies.lean` | Presentation only. “Affine” introduction notes do not choose implementation, merge identities or authorize an operation. |
 | Native lowering: kernel `IndexedCodegen.lean` | General Core lowering selected by validated binding/representation tags, not source spelling. Rechecks all declarations, types, scopes, freshness and actual dependencies before emitting reachable functions. Generated modules import only `IndexedRuntime`. Mutable storage is not yet represented. |
 | Retained legacy `Checker`, `Declaration`, `Elaboration`, `FunctionScope`, `Core`, `Semantics`, `Runtime`, `LegacyIndexed` and old codegen | Internal API/regression/proof boundary. Scalar/namespace header validation remains reusable; old geometric body acceptance is not called by public `check`/`build`. Their theorems do not substitute for proofs about public indexed Core. |
@@ -1091,7 +1090,7 @@ Clippy, the 129-job kernel, 26 regression targets, 22 native fixtures, the 734-j
 oracle and the 14,749-declaration axiom audit. The PR records the exact final head,
 hosted macOS/Linux checks, review and merge; issue closure follows that merge.
 
-The trust boundary includes Rust parsing/serialization, generated source and the
+The trust boundary includes parsing and serialization, generated source and the
 Lean/C/native toolchain. Tests exercise those boundaries; the formal guarantees
 start at decoded input and refer to the actual accepted Core. No theorem here
 claims complete source-specialization equivalence, general geometry, mutable

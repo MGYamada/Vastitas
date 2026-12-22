@@ -242,7 +242,7 @@ def main():
                 "lean-kernel/VastitasKernel/ResourceSource.lean",
                 "lean-kernel/VastitasKernel/ResourceProtocol.lean",
                 "lean-kernel/VastitasKernel/ResourceCodegen.lean",
-                "src/frontend/resource_parser.rs", "src/frontend/numerical_representation.rs", "src/storage.rs",
+                "cli/Frontend",
                 "lean-kernel/VastitasKernel/StorageCodegen.lean"]:
         path = ROOT / rel
         files = [path] if path.is_file() else path.rglob("*")

@@ -4,7 +4,7 @@ v0.1.1 から v0.1.9 までの9版で、Vastitas のコンパイラと自前の 
 **移行を終えた機能の旧実装は、その版で削除する。**
 v0.1.9 では自前の手書き Rust をゼロにし、Rust の直接依存を `llvm-sys` だけにする。
 
-v0.1.1 の Lake と LLVM 経路、v0.1.2 のホスト操作に続き、v0.1.3 の単一ファイルと `--lib` の処理を実装・検証中。v0.1.4 以降の状態は **Planned**。移行方針は確定している。版ごとの完了条件は各版で求める証拠を示す。
+v0.1.1 の Lake と LLVM 経路、v0.1.2 のホスト操作、v0.1.3 の単一ファイルと `--lib` の処理に続き、v0.1.4 のパッケージの処理を実装・検証中。v0.1.5 以降の状態は **Planned**。移行方針は確定している。版ごとの完了条件は各版で求める証拠を示す。
 [従来のロードマップ](../guide/historical-roadmap.md#release-gates-and-performance)で
 v0.4.0 に置いた [フロントエンドと CLI の Lean 化](https://github.com/MGYamada/Vastitas/issues/152)を前倒しする。
 この期間は `llvm-sys` を維持する。
@@ -111,9 +111,9 @@ Rust に残るソース解析とビルド処理には必要な入力と操作だ
 ### v0.1.3　単一ファイルと `--lib`
 
 **実装状況。** [単一ファイルの解析](../internals/driver.md#parsing)と
-[要求の生成](../internals/driver.md#writing-the-request)を `cli/Flat.lean` と `cli/Flat/` に移した。
+[要求の生成](../internals/driver.md#writing-the-request)を Lean に移した。v0.1.4 以降の実装は `cli/Frontend.lean` と `cli/Frontend/` にある。
 `check` と `build` は共通の入口を使う。ファイル名のバイト列と原文を渡し、位置付きの診断か、
-独立したカーネルに送る要求を受け取る。`--manifest-path` の解析は v0.1.4 の対象とする。
+独立したカーネルに送る要求を受け取る。
 
 `lake build cli.Tests` でファイル境界、スコープ、位置と要求サイズの上限を検査する。
 `tests/flat_frontend.rs` は [移行前の実装](https://github.com/MGYamada/Vastitas/tree/2371a5c2baae56fd467da80628d851cd2ba2c3de)
@@ -137,6 +137,42 @@ Lean が原文、ファイル順、位置情報を保持して一つの wire 10 
 フロントエンド単体でも [9 万個の束縛][resolver-test] と [2 万関数の呼び出しグラフ][graph-test] の回帰を引き継ぐ。
 
 ### v0.1.4　マニフェストと全パッケージ
+
+**実装状況。** `--manifest-path` の[読み込み](../internals/driver.md#loading-packages)、
+[解析](../internals/driver.md#parsing)、[要求の生成](../internals/driver.md#writing-the-request)を `cli/Frontend/` に移し、
+単一ファイルと共通の入力表、字句解析、構文解析を使う。Rust のソース解析、中間表現と `toml`、`semver` への依存は削除した。
+Rust には、入力表からの診断位置の検索、JSON の読み取り、証明の構築とリンクが残る。
+
+証明の直前には、同じ読み込みと解析をディスクからやり直し、カーネルに送った要求とのバイト単位の一致を求める。
+依存先のすり替え、モジュールの追加、原文やマニフェストの変更を同じ一つの比較で検出する。
+
+`tests/package_frontend.rs` は[移行前の実装](https://github.com/MGYamada/Vastitas/tree/38f89d9a)で採取した
+3 パッケージの要求と関数リビジョン、および 346 個の小さなプログラムの結果を `tests/fixtures/packages-v013/` に固定する。
+移行時には、テストが読み込んだ 2,668 個のパッケージと、乱数で生成したパッケージについて、
+公開コマンドの要求と診断が旧版と一致することを確認した。
+変異させたマニフェスト 15,000 件も旧版の `toml`、`semver` と比較した。次の 5 点だけを意図して変えた。
+
+- 日時の値を、内部表現の `map` ではなく `datetime` と表示する。
+- 浮動小数の値を、マニフェストの綴りのまま表示する。
+- 表が必要な場所の配列は、項目の順に読まず、型の誤りとして拒否する。
+- 64 ビットの範囲を超える浮動小数は、構文の誤りではなく、値の型の誤りとして拒否する。
+- 二重に定義した表の名前は、簡単な引用符で示す。
+
+カーネルを除いた処理時間を macOS arm64 で旧版と 7 回ずつ交互に測った中央値は次のとおり。
+Lean の解析は入力の量に比例し、単一ファイルの経路と同じ速さになる。
+
+| 入力 | 旧版 | v0.1.4 |
+| --- | --- | --- |
+| `nature` ライブラリ | 16 ms、12 MiB | 18 ms、12 MiB |
+| 2,000 モジュール、1 万関数 | 220 ms、99 MiB | 495 ms、72 MiB |
+| 1 モジュール、2 万関数 | 205 ms、206 MiB | 748 ms、135 MiB |
+
+単一ファイルでは、入力と出力が同じファイルかどうかを読み込みの直後に調べる。誤りが複数ある場合は、先に出る診断が変わりうる。
+パッケージの構文エラーにも、単一ファイルと同じ補足を表示する。
+構文解析の忠実性と TOML の読み取りは回帰テストの対象であり、証明の対象外とする。
+
+[例の一覧](https://github.com/MGYamada/Vastitas/blob/main/examples/corpus.toml)の LLVM 未対応 33 件は、引き続き `check` の成功と `build` の拒否を検査する。
+幾何型と原始演算を LLVM へ変換する処理は [#1018](https://github.com/MGYamada/Vastitas/issues/1018) で扱い、この実装には含まない。
 
 **実装。** マニフェストと依存関係を読み、`mod.vast` とディレクトリに沿って外部モジュールをたどる。
 次に通常の宣言、`indexed`、`resource`、数値式を同じパッケージグラフに結び付ける。

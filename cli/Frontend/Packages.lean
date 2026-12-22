@@ -1,0 +1,360 @@
+import Std.Data.HashMap.Basic
+import Std.Data.HashSet.Basic
+import cli.Frontend.Families
+import cli.Frontend.Inputs
+import cli.Frontend.Manifest
+import cli.Frontend.Modules
+
+/-! Load a package with its path dependencies. Names stay unresolved in the
+request: only the kernel accepts them and assigns identities to declarations. -/
+namespace Vastitas.Frontend
+namespace Packages
+
+open Host (shown fail context)
+
+private structure Loader where
+  inputs : Inputs := {}
+  packages : Array Package := #[]
+  /-- By label, the packages on the longest chain of dependencies from this
+  one on. A shared package counts on every chain that reaches it, and not only
+  on the one that loads it (#828). -/
+  heights : Std.HashMap String Nat := {}
+  /-- The label by manifest, since two aliases can reach one package. -/
+  labels : Std.HashMap FilePath String := {}
+  /-- The manifest by label. Two packages of one name and version are an
+  error, since the request could not tell them apart (#1046). -/
+  manifests : Std.HashMap String FilePath := {}
+  /-- The manifests whose dependencies are being loaded. -/
+  active : Array FilePath := #[]
+  remaining : Nat := limits.modules
+  listings : Std.HashMap FilePath (Std.HashSet FilePath) := {}
+
+/-- The output that no input may be, if it exists. -/
+private abbrev Load := ReaderT (Option Host.Files.Identity) (StateRefT Loader IO)
+
+private def read (location : FilePath) (label : FilePath := location) : Load File := do
+  let canonical ← Inputs.canonical location
+  let inputs ← (← get).inputs.add (← readThe _) location canonical label
+  modify fun l => { l with inputs }
+  return inputs.last
+
+private def accept (result : Except Diagnostic α) : Load α := do (← get).inputs.accept result
+
+private inductive Existence where
+  | missing
+  | exact
+  /-- The path resolves, but the disk spells a name in another case. -/
+  | mismatch
+  deriving BEq
+
+private def listing (directory : FilePath) : Load (Std.HashSet FilePath) := do
+  if let some names := (← get).listings[directory]? then return names
+  let names := Std.HashSet.ofArray (← Host.entries directory)
+  modify fun l => { l with listings := l.listings.insert directory names }
+  return names
+
+/-- Whether `base` holds a file with exactly these names on the way to it. A
+file system that ignores case would else resolve `mod Math;` to `math.vast`, or
+load one file for `mod a;` and `mod A;`. A directory `math.vast` is no source
+file and leaves `math/mod.vast` the only candidate, and a file `math` rules out
+only that one (#795, #830). -/
+private def existence (base : FilePath) (names : List String) : Load Existence := do
+  let some info ← Host.find? (names.foldl Host.join base) | return .missing
+  if info.directory then return .missing
+  let mut directory := base
+  for name in names do
+    unless (← listing directory).contains name.toUTF8 do return .mismatch
+    directory := Host.join directory name
+  return .exact
+
+/-- The file of `mod name;`: `name.vast` or `name/mod.vast` beside the root
+module of the package. -/
+private def moduleFile (base : FilePath) (e : External) : Load FilePath := do
+  let parents := e.path.pop.toList
+  let flat := parents ++ [e.path.back! ++ ".vast"]
+  let nested := e.path.toList ++ ["mod.vast"]
+  let place := fun names => List.foldl Host.join base names
+  let state := fun names => do
+    try some <$> existence base names catch _ => Host.checkInterrupt; return none
+  let input := fun message => return ← accept (.error ⟨"E_INPUT", message, e.span⟩)
+  match ← state flat, ← state nested with
+  | some .exact, some .exact =>
+    input s!"ambiguous module: both {shown (place flat)} and {shown (place nested)} exist"
+  | some .missing, some .missing =>
+    input s!"module requires {shown (place flat)} or {shown (place nested)}"
+  | some .exact, some _ => return place flat
+  | some _, some .exact => return place nested
+  | some f, some _ =>
+    input s!"module path {shown (place (if f == .mismatch then flat else nested))} matches a file only case-insensitively; module names are case-sensitive"
+  | _, _ => input "cannot inspect module candidates"
+
+/-- A root of a package: its directory and the prefix of its files' labels. -/
+private structure Place where
+  directory : FilePath
+  label : String
+
+private def Place.contains (p : Place) (file : FilePath) : Bool :=
+  let directory := if p.directory == "/".toUTF8 then p.directory else p.directory.push 47
+  file.extract 0 directory.size == directory
+
+private def Place.check (p : Place) (file : FilePath) : IO Unit := do
+  unless file == p.directory || p.contains file do
+    fail s!"E_INPUT: module file escapes package directory: {shown file}"
+  unless Inputs.named file do
+    fail s!"E_INPUT: module filename must have the .vast extension: {shown file}"
+
+/-- One physical file and the files of its `mod name;` items, depth first in
+the order of the source. `seen` holds the files on the way to this one. -/
+private partial def modules (p : Place) (base file : FilePath) (path : Array String)
+    (isPublic : Bool) (declaration : Option Span) (seen : Array Host.FileId)
+    (found : Array Module) : Load (Array Module) := do
+  if path.size > limits.moduleNesting then
+    fail s!"E_LIMIT: module nesting exceeds {limits.moduleNesting}"
+  let file ← Inputs.canonical file
+  p.check file
+  let info ← context (Host.stat file) fun _ => s!"E_INPUT: cannot inspect {shown file}"
+  if seen.contains info.id then fail s!"E_CYCLE: cyclic module loading: {shown file}"
+  let relative := file.extract (p.directory.size + (if p.directory == "/".toUTF8 then 0 else 1)) file.size
+  let source ← read file (p.label.toUTF8 ++ relative)
+  let parsed ← accept <|
+    parseModule limits source.toSource path isPublic declaration (← get).remaining
+  modify fun l => { l with remaining := parsed.remaining }
+  let mut found := found ++ parsed.modules
+  for e in parsed.external do
+    found ← modules p base (← moduleFile base e) e.path e.isPublic (some e.span)
+      (seen.push info.id) found
+  return found
+
+private def identifier (name : String) : Bool :=
+  name.all (fun c => c.isAlphanum || c == '_') && !name.isEmpty && !name.front.isDigit
+
+private def manifestName := "Vastitas.toml"
+
+/-- Resolve a path of a manifest against the directory of the manifest. -/
+private def relativeTo (directory : FilePath) (path : String) : FilePath :=
+  if path.startsWith "/" then path.toUTF8 else Host.join directory path
+
+/-- Load one package after its dependencies, and return its label. -/
+private partial def package (manifest : FilePath) : Load String := do
+  let manifest ← Inputs.canonical manifest
+  if (String.fromUTF8? manifest).isNone then fail "E_INPUT: manifest path must be UTF-8"
+  if (← get).active.contains manifest then
+    fail s!"E_CYCLE: cyclic package dependency at {shown manifest}"
+  let known := (← get).labels[manifest]?
+  let heights := (← get).heights
+  let height := (known.bind (heights[·]?)).getD 1
+  if (← get).active.size + height > limits.packageNesting then
+    fail s!"E_LIMIT: package dependency nesting exceeds {limits.packageNesting}"
+  if let some label := known then return label
+  modify fun l => { l with active := l.active.push manifest }
+  let file ← read manifest
+  let refuse := fun {α} message => (fail s!"{shown manifest}: {message}" : IO α)
+  let m ← match Manifest.parse file.text with
+    | .ok m => pure m
+    | .error e => refuse s!"E_MANIFEST: {e}"
+  let source := m.label ++ manifestName
+  if let some other := (← get).manifests[source]? then
+    refuse s!"E_DUPLICATE: package {m.name} {m.version} is also loaded from {shown other}"
+  modify fun l => { l with
+    manifests := l.manifests.insert source manifest
+    inputs := l.inputs.setLast fun f => { f with
+      path := source.toUTF8
+      roles := m.roles.map fun (key, range) => (key, Manifest.span f.text f.offset range) } }
+  let place : Place := ⟨Host.parent manifest, m.label⟩
+  let root := relativeTo place.directory m.root
+  let root ← try Inputs.canonical root catch e =>
+    -- The one generated root: `stdlib/Vastitas.toml` of a checkout.
+    if m.name == "vastitas_std" && m.root.startsWith "target/package/" then
+      fail s!"{e}; help: this module of the standard library is generated; run \
+        `python3 scripts/build_stdlib_package.py` in the checkout that holds {shown place.directory}"
+    throw e
+  place.check root
+  let mut dependencies := #[]
+  let mut height := 0
+  for (alias, path) in m.dependencies do
+    unless identifier alias do
+      refuse "E_MANIFEST: dependency alias must be an ASCII identifier"
+    if reserved alias || ["mod", "use", "pub", "self", "super", "package"].contains alias then
+      refuse s!"E_MANIFEST: dependency alias '{alias}' is reserved"
+    let target ← package (Host.join (relativeTo place.directory path) manifestName)
+    dependencies := dependencies.push (alias, target)
+    height := max height ((← get).heights.getD target 0)
+  let modules ← modules place (Host.parent root) root #[] true none #[] #[]
+  let package := { source, name := m.name, version := m.version, edition, dependencies, modules,
+                   geometry := m.geometry }
+  modify fun l => { l with
+    heights := l.heights.insert source (height + 1)
+    labels := l.labels.insert manifest source
+    packages := l.packages.push package
+    active := l.active.pop }
+  return source
+
+/-! ### References between modules -/
+
+private structure Scope where
+  package : Nat
+  path : Array String
+  deriving BEq, Hashable, Inhabited
+
+private structure Members where
+  /-- The path of each name that `use` binds, of the first one as in the kernel. -/
+  imports : Std.HashMap String (Array String) := {}
+  singletons : Std.HashSet String := {}
+
+private structure Graph where
+  packages : Array Package
+  indices : Std.HashMap String Nat
+  members : Std.HashMap Scope Members
+
+/-- A scalar function without a header. An `apply`, a grant or a method can
+edit it like a family. -/
+private def Function.singleton (f : Function) : Bool :=
+  f.name != "main" && f.binders.isEmpty && f.observations.isEmpty &&
+    (checkSignature f.params f.result f.span).isOk
+
+private def graph (packages : Array Package) : Graph := Id.run do
+  let mut indices := {}
+  let mut members := {}
+  for p in packages, i in [:packages.size] do
+    indices := indices.insert p.source i
+    for m in p.modules do
+      let mut own : Members := {}
+      for i in m.imports do own := { own with imports := own.imports.insertIfNew i.name i.path }
+      for f in m.functions do
+        if Function.singleton f then own := { own with singletons := own.singletons.insert f.name }
+      members := members.insert ⟨i, m.path⟩ own
+  return ⟨packages, indices, members⟩
+
+/-- Take the root prefix or the alias of a dependency off a path. -/
+private def Graph.base (g : Graph) (scope : Scope) (path : List String) :
+    Option (Scope × List String) := do
+  let first :: rest := path | none
+  if first == "package" && !rest.isEmpty then return (⟨scope.package, #[]⟩, rest)
+  if first == "self" then return (scope, rest)
+  if first == "super" then
+    let supers := (path.takeWhile (· == "super")).length
+    guard (supers ≤ scope.path.size)
+    return (⟨scope.package, scope.path.extract 0 (scope.path.size - supers)⟩, path.drop supers)
+  match g.packages[scope.package]!.dependencies.find? (·.1 == first) with
+  | some (_, target) => return (⟨← g.indices[target]?, #[]⟩, rest)
+  | none => return (scope, path)
+
+/-- An import of a scope, by the name that it binds. -/
+private abbrev Alias := Scope × String
+
+/-- The module or singleton that `path` names from `scope`. Each import is
+followed in the scope that declares it, and at most once for all paths: an
+import that is still open or that failed has no target. -/
+private partial def Graph.resolve (g : Graph) (scope : Scope) (path : Array String) :
+    OptionT (StateM (Std.HashMap Alias (Option Scope))) Scope := do
+  let mut (here, rest) ← liftOption (g.base scope path.toList)
+  let mut open_ : Array (Alias × List String) := #[]
+  repeat
+    match rest with
+    | [] =>
+      let some (name, after) := open_.back? | return here
+      modify (·.insert name (some here))
+      open_ := open_.pop
+      rest := after
+    | name :: after =>
+      let own := g.members[here]?
+      let inner := { here with path := here.path.push name }
+      if own.any (·.singletons.contains name) || g.members.contains inner then
+        here := inner
+        rest := after
+      else
+        let target ← liftOption (own.bind (·.imports[name]?))
+        match (← get)[((here, name) : Alias)]? with
+        | some known =>
+          here ← liftOption known
+          rest := after
+        | none =>
+          modify (·.insert (here, name) none)
+          open_ := open_.push ((here, name), after)
+          (here, rest) ← liftOption (g.base here target.toList)
+  failure
+
+/-- The families that the declarations of a module edit. -/
+private def targets (m : Module) : Array (Array String) :=
+  let named := fun name : String => (name.splitOn "::").toArray
+  (m.grants ++ m.delegations ++ m.transfers).map (·.target) ++ m.contributions.map (·.target) ++
+    m.methods.map (named ·.name) ++ m.contracts.map (named ·.name)
+
+/-- Check the names that need the whole graph, and present each singleton that
+another declaration edits as a family. The kernel resolves every reference
+again and alone decides over visibility and authority. -/
+private def prepare (packages : Array Package) : Except Diagnostic (Array Package) := do
+  let g := graph packages
+  let mut resolved := {}
+  let mut edited : Std.HashSet Alias := {}
+  for p in packages, i in [:packages.size] do
+    for m in p.modules do
+      for use in m.imports do
+        let some place := use.deferred | continue
+        let (target, next) := (g.resolve ⟨i, m.path⟩ use.path).run.run resolved
+        resolved := next
+        -- A module may not take the name of a compatibility spelling (#759).
+        if target.any g.members.contains then Parser.checkBinding use.name place
+      for path in targets m do
+        let (target, next) := (g.resolve ⟨i, m.path⟩ path).run.run resolved
+        resolved := next
+        let some target := target | continue
+        let some name := target.path.back? | continue
+        let scope := { target with path := target.path.pop }
+        if g.members[scope]?.any (·.singletons.contains name) then
+          edited := edited.insert (scope, name)
+  if edited.isEmpty then return packages
+  return packages.mapIdx fun i p => { p with modules := p.modules.map fun m =>
+    let isEdited := fun f : Function => edited.contains (⟨i, m.path⟩, f.name)
+    let families := m.functions.filter isEdited
+    { m with
+      functions := m.functions.filter (!isEdited ·)
+      generics := m.generics ++ families.map fun f => f.toSignature.header f.isPublic
+      methods := m.methods ++ families } }
+
+private def maxValueBlocks := 4096
+
+/-- The limits and rules of a whole program. -/
+private def check (packages : Array Package) (root : String) : Except Diagnostic Unit := do
+  -- Only the entry point observes values: `fn main` of the root module of the
+  -- root package. The parser accepts it in the root module of every package.
+  for p in packages do
+    if p.source != root then
+      for m in p.modules do
+        for f in m.functions do
+          if let some o := f.observations[0]? then
+            throw (Parser.macroError (if o.label.isSome then "show" else "println") o.span)
+  -- The kernel refuses more blocks too, but without a place in the source.
+  let mut blocks := 0
+  for p in packages do
+    for m in p.modules do
+      for r in m.resources do
+        blocks := blocks + r.values
+        if blocks > maxValueBlocks then
+          throw ⟨"E_RESOURCE_LIMIT", s!"the resource functions of the program exceed the limit of {maxValueBlocks} `value` blocks", r.span⟩
+
+/-- The packages of a program, its root last, and the files that they read. -/
+def load (manifest : FilePath) (output : Option Host.Files.Identity) : IO (Inputs × Array Package) := do
+  -- Only the user's path can have another name: each dependency adds its own.
+  let name := Host.leaf manifest
+  unless name == manifestName.toUTF8 do
+    fail s!"E_INPUT: package manifest must be named {manifestName}"
+  let (root, l) ← ((package manifest).run output).run {}
+  let packages ← l.inputs.accept do
+    let packages ← prepare l.packages
+    check packages root
+    return packages
+  return (l.inputs, packages)
+
+end Packages
+
+/-- Whether the kernel adds the compatibility profile of the legacy geometry
+(`Scheme`, `Point`, …) to the program. A program with an indexed declaration, a
+resource function, an output statement or an edit by name has the legacy
+geometry only from the export of a manifest. -/
+def legacyGeometry (packages : Array Package) : Bool :=
+  packages.all fun p => p.geometry.isNone && p.modules.all fun m =>
+    m.grants.isEmpty && m.delegations.isEmpty && m.transfers.isEmpty && m.resources.isEmpty &&
+      !m.usesIndexed && m.functions.all (·.observations.isEmpty)
+
+end Vastitas.Frontend

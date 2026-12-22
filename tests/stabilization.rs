@@ -63,7 +63,7 @@ fn reserved_control_names_and_missing_unpack_are_explained() {
             let error = common::flat_errors(&source, "names.vast").remove(0);
             assert_eq!(error.code, "E_RESERVED");
             assert!(error.message.contains("reserved"));
-            assert_eq!(&source[error.span.start..error.span.end], word);
+            assert!(error.rest.starts_with(word));
         }
     }
     let message = reject(

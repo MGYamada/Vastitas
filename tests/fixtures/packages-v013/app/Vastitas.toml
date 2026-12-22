@@ -1,0 +1,9 @@
+[package]
+name = "app"
+version = "0.1.0"
+root = "src/main.vast"
+edition = "2026"
+
+[dependencies]
+lib = { path = "../library" }
+edits = { path = "../edits" }

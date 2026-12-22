@@ -56,9 +56,9 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `check_spec.py` | The files of the [specifications](../specifications.md) and their generated chapters |
 | `check_release_admission.py` | The 23 issues and eight required profiles of the [v0.1.0 admission ledger](../v0.1.0-admission.md), including their separate source, Core, MidIR, LLVM, proof, native and performance states. `--require-complete`, which CI runs, also rejects outstanding work. It accepts an entry that is not complete only when the entry is deferred to v0.2.0 ([#1095](https://github.com/MGYamada/Vastitas/issues/1095)). A deferred dimension keeps all its mandatory claims and links a deferred issue. Each of its outstanding claims names an owning issue that is deferred and that the dimension links |
 | `check_midir_coverage.py` | The exact constructor and payload-schema inventory for the Core and storage families, plus the runtime manifest closure. A source addition, removal or signature change requires a reviewed inventory update. Pending rows do not authorize lowering; `--require-complete`, which CI runs, rejects them. Each row is pending, admitted, registry, carried, rejected, held, unreachable, erased or excluded. An admitted row names its registered opcode, lowering theorem and fixtures; a registry row cites the theorem that closes its MidIR declaration; a carried row names the row whose payload holds it and the compiled theorem that this carrier's lowering accepts it; a rejected row names refused programs whose census contains it and cites the negative tests that refuse it; a held row names the MidIR place that holds its declaration verbatim and that place's theorem; an unreachable row's declaration lies outside the type closure of the checked input and of MidIR; an erased row's declaration lies inside the first, outside the second, and no definition of the lowering, private helpers included, names it; an excluded row keeps its compiled opcode and theorem and cites the theorem that no checked public input reaches it. The same check reads the closed MidIR registry in `config/midir-registry.json`: one versioned entry for each opcode, terminator, storage call and nominal storage operation, with its checked theorems, and the closure theorem of each MidIR declaration. The C runtime must define every registered symbol. `--check-lowerings` also compares the admitted and excluded mappings, the carried rows, the held, unreachable and erased rows, the exclusions and the registry with the compiled Lean registry and its type closures. `tests/midir_coverage.rs` dumps the fixtures of the admitted rows and checks that they use every opcode of each row. A storage constructor admitted with `storage.statement.v1` must also occur in the constructor census of one of its fixtures |
-| `check_primitive_table.py` | The generated primitive table, as described below |
+| `check_primitive_table.py` | The primitive tables of the kernel and the frontend, as described below |
 | `unittest discover -s scripts` | The tests of the checkers and of the [reference models](../appendix/reference-models.md), among them `test_fixture_is_current` of `test_frame_reference.py`, which compares `tests/fixtures/frames.json` with the frame model |
-| `lake build cli.Tests` | CLI argument combinations, host requests and the flat frontend's file boundaries, scopes, spans and wire size limit |
+| `lake build cli.Tests` | CLI argument combinations, host requests and the frontend's file boundaries, scopes, spans, manifests, exact literals and wire size limit |
 | `check_conformance_corpus.py --run` | Checks every example in `examples/corpus.toml`. For explicit inputs it compares the exact exit status and both streams of 27 executables, verifies four deferred geometry builds fail without output and matches the first diagnostic on 24 rejected inputs |
 | `package_source.py` | Creates an archive from named build inputs and Git-listed sources. CI unpacks it into a fresh directory with a space in its name and builds the CLI, kernel and integration tests |
 | `measure_cli_profiles.py` | On the Linux and macOS Lake source jobs, compare `dev` and `release` hosts built with LLVM from one source archive. Both must report the same parse error on inputs of 250 kB, 1 MB and 4 MB. `cli-profiles.json` records three elapsed times per profile after a warmup. CI then changes the help text in the temporary copy, rebuilds with `CARGO_TARGET_DIR` set, and checks the rebuilt compiler before and after `cargo test` |
@@ -68,12 +68,11 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 ignored directory `stdlib/target/package/`. With `--check` it compares that
 directory with a fresh build instead of writing it.
 
-`src/primitive_table.rs` is generated from the kernel's primitive families
-(`lean-kernel/VastitasKernel/IndexedPrimitiveFamilies.lean`).
-`check_primitive_table.py` builds that module, renders the table and fails on
-any difference. After a change to the families, run
-`python3 scripts/check_primitive_table.py --write` and review the diff of the
-table.
+The kernel's primitive families
+(`lean-kernel/VastitasKernel/IndexedPrimitiveFamilies.lean`) and the frontend's
+list `primitives` (`cli/Frontend/Indexed.lean`) name the same operations and
+fields. `check_primitive_table.py` builds both modules and fails on
+any difference. After a change to the families, change the list to match.
 
 After the build of the compiler, CI also runs two checks against it:
 
@@ -475,9 +474,12 @@ workflow has no name, so the table gives its identifier.
 | Mathematical bridge, `lean-bridge.yml` | Daleckii–Krein proof and axiom audit | Linux | The commands of [Mathematical bridge](#mathematical-bridge) |
 | Documentation book, `documentation.yml` | `book` | Linux | `mdbook build` with the pinned release and `scripts/check_book.py` |
 
-On both hosts, `cargo test --locked --test flat_frontend --test resolver_scaling`
-compares `check` and `build` with a recorded v0.1.2 request and function revision,
-replays the bytes through the kernel and tests invalid edits. The scaling test
+On both hosts, `cargo test --locked --test flat_frontend --test package_frontend --test resolver_scaling`
+compares `check` and `build` with a recorded v0.1.2 request of a flat unit, a
+recorded v0.1.3 request of a package and their function revisions,
+replays the bytes through the kernel and tests invalid edits.
+`package_frontend` also compares the requests and diagnostics of 346 small
+packages with the recorded ones of v0.1.3. The scaling test
 times the frontend alone on 90,000 plain bindings and 90,000 bindings that
 open nested scopes. It includes encoding the request in each measurement.
 

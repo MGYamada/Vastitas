@@ -64,14 +64,13 @@ Tests:
 
 ## Reading inputs
 
-`src/sources.rs` holds the table `Sources`. Every file that the driver reads
-has one entry: a manifest, an entry file, a library and a module file. An
-entry holds the path that diagnostics show, the canonical path, the device
-and inode numbers and a byte offset. Manifest mode keeps the text with
-the entry. Flat mode keeps it in Lean until it writes the request.
+`Inputs` in `cli/Frontend/Inputs.lean` is the one table of the files that a
+compilation reads. Every manifest, entry file, library and module file has
+one entry. It holds the path that diagnostics show, the name of the file in
+the request, the canonical path, the device and inode numbers, the text and a
+byte offset.
 
-`Sources::push_file` calls `Files.readBounded` in `cli/Files.lean` to read
-one file.
+`Inputs.add` calls `Files.readBounded` in `cli/Files.lean` to read one file.
 
 - It opens the canonical path without blocking and inspects the open
   descriptor. A descriptor that is not a regular file is `E_INPUT`. The
@@ -83,14 +82,17 @@ one file.
   twice. An exceeded budget is `E_LIMIT`.
 - Each input must contain UTF-8 text (`E_INPUT`).
 - It checks for a signal before each block.
+- An input that is the output of the command, by its path or by its device
+  and inode numbers, is `E_OUTPUT` as soon as the file is read. The driver
+  compares both again before it replaces the output
+  ([Output files](#output-files)).
 
 The byte offset of an entry is the offset of the entry before it, plus the
 length of that entry's text, plus one. The files of one compilation therefore
 occupy disjoint ranges of byte offsets. A **span** is the position of one
 node of the request: a start and an end as such byte offsets, and a line and
 a column that are local to the file. A span holds no path. The kernel returns
-spans, and `Sources::file_index` finds the file of a span by its start
-offset.
+spans, and the start offset of a span gives its file.
 
 The entry label in `file` preserves the command's spelling in
 [flat mode](../appendix/glossary.md#flat-mode). With libraries, the
@@ -98,15 +100,18 @@ The entry label in `file` preserves the command's spelling in
 text, in input order. A single non-UTF-8 path also needs this table,
 which preserves its Unix bytes. The entry text occurs once, in
 `root_source.text`. In [manifest mode](../appendix/glossary.md#manifest-mode)
-the request uses package-relative labels such as `name@version/Vastitas.toml`.
-Each `SourceFile` keeps its `label` for the request and its `path` for
-diagnostics. The latter is the canonical path in manifest mode.
+the request uses package-relative labels such as `name@version/Vastitas.toml`,
+and diagnostics use the canonical path.
 
-In flat mode `Sources::load` reads the entry file and then the libraries, in
-the order of the command. It rejects a
+In flat mode `compileFlat` in `cli/Frontend.lean` reads the entry file and then
+the libraries, in the order of the command. It rejects a
 name that does not end in `.vast`, and a file that the command names twice,
 which it finds by the canonical path (`E_INPUT`).
 [Flat mode](../language/programs.md#flat-mode) gives both rules.
+
+When the request is complete, Lean gives the driver the table without the
+texts. `src/sources.rs` finds the place of a kernel diagnostic in it and
+protects the files from the output.
 
 Tests:
 
@@ -119,9 +124,7 @@ Tests:
 
 ## Parsing
 
-The flat parser is in `cli/Flat/`. The package parser is in
-`src/frontend.rs` and `src/frontend/`. Both implement the same lexical
-rules and limits.
+The parser is in `cli/Frontend/` and serves both input forms.
 [Lexical structure](../language/lexical-structure.md) gives the rules of
 source text.
 
@@ -130,21 +133,18 @@ source text.
   separator other than LF and CRLF, and a character in a comment that can
   hide text (`E_LEX`).
 - The parser bounds the nesting of types, expressions and blocks with
-  `MAX_PARSE_NESTING`, and the depth of an expression tree with
-  `MAX_AST_DEPTH`. `build.rs` generates both constants from
-  `lean-kernel/compiler-limits.json`. The second bound covers a chain of
+  `parseNesting`, and the depth of an expression tree with `astDepth`, both
+  from `lean-kernel/compiler-limits.json`. The second bound covers a chain of
   binary operators, which the parser reads in a loop.
 - The parser stops at its first error.
 
-In flat mode, `Sources::push_file` validates each UTF-8 slice and copies it
-once into a Lean string, including any embedded NUL bytes. The generated
-`Text` type owns this reference. The driver releases the read buffer
-before opening the next file. After checking output protection,
-`Sources::flat_wire` passes the paths and strings to `Vastitas.Flat.compile`
-in `cli/Flat.lean`. Paths retain their Unix bytes. The array shares the
-strings during the call. When it returns, the request owns its bytes and
-the driver can release all the strings. All tokens, syntax trees and
-resolution state stay in Lean.
+The host calls `vcli_flat` and `vcli_packages` of `cli/Host.lean` receive the
+paths of the command as Unix bytes, and return the request or the diagnostics.
+All texts, tokens, syntax trees and resolution state stay in Lean. No parser
+of another language runs, and a failed input is never parsed a second time by
+other rules.
+
+A flat unit goes through five steps:
 
 1. `Lexer.lean` scans one file on demand. It skips runs of ASCII spaces,
    tabs and printable comment text, stopping before a line break or a
@@ -160,48 +160,50 @@ resolution state stay in Lean.
    process stack. The kernel checks calls between specialized methods.
    The frontend reports all name errors it finds, then rejects a `main`
    supplied by a library (`E_LIBRARY`) if name resolution succeeded.
-5. `Wire.lean` writes the request. On failure the driver receives
-   positioned diagnostics and renders them against the original file
-   table. The package parser never retries a failed flat input.
+5. `Wire.lean` writes the request. On failure the frontend renders the
+   positioned diagnostics against the table of the inputs.
 
-`frontend::parse_module_file` serves manifest mode. It parses one module
-file with the package syntax: `mod`, `use`, `pub` and the declarations that
-only packages have. It runs no resolver. Every path of the source reaches the
-request unresolved, and the kernel resolves it. The result holds one record
-for the module and for each inline module, and the list of the `mod name;`
-declarations whose files the loader has to read.
+`parseModule` in `Modules.lean` parses one module file of a package with the
+same steps 1 and 2 and with the package syntax: `mod`, `use`, `pub` and the
+declarations that only packages have. It runs no resolver. Every path of the
+source reaches the request unresolved, and the kernel resolves it. The result
+holds one record for the module and for each inline module, and the list of the
+`mod name;` declarations whose files the loader has to read.
 
-Three files extend the parser for packages:
+These files hold the syntax that only packages have:
 
-- `src/frontend/indexed_parser.rs` parses indexed declarations, indexed type
-  annotations and typed `pack` expressions. It marks a module that uses one,
+- `Indexed.lean` and `Polynomial.lean` parse indexed declarations, indexed type
+  annotations and typed `pack` expressions. They mark a module that uses one,
   which decides the field `legacy_geometry` of the request.
-- `src/frontend/resource_parser.rs` parses resource functions and their
+- `Resource.lean` parses resource functions and their
   statements. It checks that the kernel's decoder can read the statements of
-  each function within its bound. `packages::load` adds up the `value`
+  each function within its bound. `Packages.load` adds up the `value`
   blocks of all resource functions and compares the sum with the bound of
   the kernel. A program beyond one of the two bounds is `E_RESOURCE_LIMIT`
   at the function.
-- `src/frontend/exact_float.rs` converts the literal of an `f64(…)` payload
+- `ExactFloat.lean` converts the literal of an `f64(…)` payload
   to its bits. It accepts a decimal literal only when an integer
   reconstruction of the bits equals the literal.
+- `Authority.lean` parses grants, delegations, transfers, contributions and
+  `assemble` blocks.
 
-The parser writes the records of `src/ir.rs`, `src/namespace.rs`,
-`src/indexed.rs` and `src/storage.rs`. Their `serde` forms are the wire
-forms of the request.
-`src/primitive_table.rs` gives the fields of each indexed primitive.
-`scripts/check_primitive_table.py` generates it from the families of the
-kernel, and CI fails when the file differs from them. No identifier of a
+`Syntax.lean` defines the records that the parser writes and `Wire.lean`
+encodes. The list `primitives` of `Indexed.lean` gives the fields of each
+indexed primitive and how the source spells them.
+`scripts/check_primitive_table.py` compares it with the families of the
+kernel, and CI fails when they differ. No identifier of a
 source file becomes Lean code: the kernel names every generated definition
 itself.
 
 Tests:
 
-- `cli/Flat/Tests.lean`, imported by `cli.Tests`, for lexical precedence,
-  byte offsets, cross-file declarations, scope, recursion and the size limit,
-  and `tests/resolver_scaling.rs` for 90,000 local bindings,
-- `tests/frontend_diagnostics.rs::source_cases_produce_the_recorded_frontend_diagnostics`
-  and the unit tests in `src/frontend/tests.rs`;
+- `cli/Frontend/Tests.lean`, imported by `cli.Tests`, for lexical precedence,
+  byte offsets, cross-file declarations, scope, recursion, exact literals,
+  manifests, the names of files and the size limit;
+- `tests/package_frontend.rs`, which compares the requests and diagnostics of
+  346 programs with those of the previous frontend;
+- `tests/resolver_scaling.rs` for 90,000 local bindings;
+- `tests/frontend_diagnostics.rs::source_cases_produce_the_recorded_frontend_diagnostics`;
 - `tests/compiler.rs::excessive_source_nesting_is_a_diagnostic_not_a_process_abort`
   and `tests/stabilization.rs::else_if_limit_names_the_chain_and_accepts_the_documented_boundary`;
 - `tests/promotion.rs::stdlib_ir_matches_proof_fixture`, which compares the
@@ -210,11 +212,11 @@ Tests:
 
 ## Loading packages
 
-`src/packages.rs` loads the packages of manifest mode.
+`cli/Frontend/Packages.lean` loads the packages of manifest mode.
 [Packages](../packages.md) and [Modules](../language/modules.md) give the
-rules. `packages::load` starts `Loader::package` at the root manifest.
+rules. `Packages.load` starts at the root manifest.
 
-`Loader::package` handles one manifest:
+It handles one manifest as follows:
 
 - It rejects a manifest whose file name is not `Vastitas.toml` (`E_INPUT`),
   as [Manifests](../packages.md#manifests) requires. After it reads the
@@ -223,17 +225,18 @@ rules. `packages::load` starts `Loader::package` at the root manifest.
   label is `E_DUPLICATE`.
 - A dependency that names a manifest on the current chain of dependencies
   is `E_CYCLE`. The loader loads a manifest once, by its canonical path, so
-  two dependency aliases of one location yield one package. `MAX_PACKAGE_NESTING` bounds the depth
+  two dependency aliases of one location yield one package. `packageNesting` bounds the depth
   of the dependencies. The loader keeps, for each loaded package, the number
   of packages on the longest chain that starts at it, so a package that a
   chain reaches after it was loaded counts with all its descendants.
-- The `toml` crate decodes the manifest into records that admit no unknown
+- `cli/Frontend/Toml.lean` reads TOML 1.0, and `cli/Frontend/Manifest.lean`
+  decodes the manifest into records that admit no unknown
   key. An error of the manifest is `E_MANIFEST`.
 - The loader loads the dependencies in the order of their aliases and then
   the modules of the package. The packages of the request are therefore in
   an order in which a package follows its dependencies.
 
-`Loader::module_file` handles one module file:
+It handles one module file as follows:
 
 - It compares the canonical path of the file with the directory of the
   manifest, so it rejects a symbolic link that leaves the package
@@ -247,13 +250,18 @@ rules. `packages::load` starts `Loader::package` at the root manifest.
   ends at a directory does not count. The loader rejects a declaration for
   which neither file or both files exist (`E_INPUT`).
 - The loader counts every module record, including inline modules and a file
-  that two `mod` declarations load, against `MAX_LOADED_MODULES`.
+  that two `mod` declarations load, against the limit of 4096 modules.
 
 [Module declarations](../language/modules.md#module-declarations) gives the
 rules on module files that these checks enforce.
 
-The loader resolves no path of the source and loads no package for one. The
-recipient of a grant stays the name that the source writes.
+The loader loads no package for a path of the source, and every path stays in
+the request as the source writes it, the recipient of a grant included. When
+all packages are loaded, `prepare` follows the imports for two purposes: it
+writes a function without a header that another declaration edits as a family
+with one method, and it rejects an import that binds a module to a reserved
+name. The kernel resolves every reference again and alone decides over
+visibility and edit authority.
 
 Tests:
 
@@ -268,20 +276,18 @@ Tests:
 
 ## Writing the request
 
-The driver writes one request of the wire protocol, the schema epoch
-`ir::PROTOCOL`. `src/ir.rs` holds the number once; `build.rs` reads the
-kernel's `currentProtocol` from `lean-kernel/VastitasKernel/Protocol.lean`,
-and a constant assertion in `src/ir.rs` fails the build of the driver when
-the two differ. Every request is a package request without the field
+The frontend writes one request of the wire protocol, the schema epoch
+`protocol` of `cli/Frontend/Wire.lean`. `build.rs` compares the number with
+`currentProtocol` in `lean-kernel/VastitasKernel/Protocol.lean` and fails the
+build of the compiler when the two differ. Every request is a package request without the field
 `input`.
 [Flat programs and the legacy geometry](../protocol.md#flat-programs-and-the-legacy-geometry)
 gives the requests that carry the field `legacy_geometry`.
 
-- In flat mode `Vastitas.Flat.Wire.request` writes the public root module
-  of `legacy_flat`. Every function, generic and abstract type is public.
+- In flat mode the request has the public root module of the package
+  `legacy_flat`. Every function, generic and abstract type is public.
   The request always carries `legacy_geometry`.
-- In manifest mode `packages::legacy_geometry`, at the end of
-  `packages::load`, sets `legacy_geometry` unless a module of the program
+- In manifest mode `Packages.legacyGeometry` sets `legacy_geometry` unless a module of the program
   has a record of that list, or a manifest has a `geometry_compat` export.
 
 The driver shows the diagnostics of the kernel for a flat unit without the
@@ -290,16 +296,16 @@ unit's declarations as its source does. A package that uses `show!` has no
 `legacy_geometry`; when the kernel rejects its legacy geometry, the driver
 adds a note that names `show!`.
 
-Lean encodes flat inputs. In manifest mode `kernel_request` uses
-`serde_json`. Both encoders first count the bytes and stop at `MAX_REQUEST_BYTES`, the limit `requestBytes`
+`Wire.request` first counts the bytes and stops at the limit `requestBytes`
 of `lean-kernel/compiler-limits.json`, which also bounds the requests that the
 kernel reads. A request beyond it is `E_LIMIT` at `FILE:1:1`, and the driver
 never holds it. A second pass writes a request within the limit into a buffer
-of its size. The driver borrows the flat buffer until the last consumer
+of its size. The driver borrows the buffer until the last consumer
 finishes. Only `--expect-function-revision` needs a writable copy to
 append the original receipt. The driver sends the same request for
 `check` and for `build`. It requires the version of a successful response to
-be `ir::PROTOCOL` (`E_PROTOCOL`). It shows the diagnostics of a failure
+be `driver::PROTOCOL` (`E_PROTOCOL`), which `build.rs` generates from the same
+number. It shows the diagnostics of a failure
 response of another version and adds a note. A kernel of another build
 answers a request of another version with the diagnostic of
 [Other versions](../protocol.md#other-versions).
@@ -310,12 +316,13 @@ Tests:
   `build` with the previous frontend's request, replays them through the
   independent kernel and checks rejection after changes to the source,
   offsets or expression. It also checks the previous function revision
-  against a native build and the executable's two output streams,
+  against a native build and the executable's two output streams;
+- `tests/package_frontend.rs`, which does the same with three
+  packages and for each kind of declaration;
 - `tests/protocol_epoch.rs`, for the one version of the driver, the kernel
   and `--version`, and the requests of every other version;
 - `tests/packages.rs::package_requests_do_not_fall_back_to_a_protocol_two_backend`;
-- the unit tests `bounded_json_stops_at_its_bound` and
-  `bounded_json_reports_an_encoding_error` of `src/driver.rs`, and the
+- `bounded` in `cli/Frontend/Tests.lean`, for the size limit, and the
   ignored `tests/input_safety.rs::request_bound_is_a_limit_of_the_program`;
 - `tests/driver_issues.rs::mismatched_failure_version_preserves_diagnostics_but_success_is_rejected`;
 - `tests/edit_authority.rs` and `tests/protocol_shape.rs`, which read the
@@ -403,15 +410,16 @@ Tests:
 ## Rendering diagnostics
 
 A diagnostic of the frontend and a diagnostic of the kernel take the same
-path. `Sources::diagnostic` finds the file of the span, and writes the path,
-the line, the column, the code and the message.
+form. `Inputs.diagnostic` and, for the kernel, `Sources::diagnostic` find the
+file of the span, and write the path, the line, the column, the code and the
+message.
 [Diagnostic lines](../language/diagnostics.md#diagnostic-lines) gives the
 form.
 
 - For a kernel diagnostic `invoke_kernel` reads `code`, `message` and `span`
   from the response. It renders each entry of `notes` as a line with the
   code `note` and the place of the note.
-- `sources::shown_text` writes every path, and the message of every
+- `shownText` in `cli/Platform.lean` writes every path, and the message of every
   diagnostic with a place and of its notes. It writes some characters as
   their code points.
   [Names and text in diagnostics](../language/diagnostics.md#names-and-text-in-diagnostics)
@@ -420,8 +428,8 @@ form.
   standard error of the kernel after an `E_PROTOCOL` for a response that is
   not JSON and after an `E_BACKEND` for a failed kernel, and the output of
   Lake after `E_BUILD`.
-- `packages::manifest_error` renders an error of the `toml` crate. It shows
-  the quoted line of the manifest through `shown_text` and moves the marks
+- `Manifest.parse` renders an error of a manifest. It shows
+  the quoted line of the manifest through `shownText` and moves the marks
   under the line by the width that the names add.
 - An error without a place is the code and the message alone. The errors of
   the command line, of the output path, of the kernel process and of the
@@ -429,7 +437,7 @@ form.
 
 Tests:
 
-- the unit tests of `src/sources.rs` and of `src/packages.rs`;
+- `cli/Tests.lean` and `cli/Frontend/Tests.lean`;
 - `tests/input_safety.rs`: the six tests whose names end in
   `no_terminal_controls`;
 - `tests/packages.rs::package_diagnostics_preserve_main_and_identify_the_declaring_manifest`

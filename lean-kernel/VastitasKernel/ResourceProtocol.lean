@@ -557,8 +557,8 @@ def package (j : Json) : Except String Package := do
   let metadata ← Indexed.Wire.packageMetadata j
   return ⟨metadata.id, metadata.dependencies, modules, metadata.geometryCompat⟩
 
-/-- Whether `packages`, with `root`, is the request that `packages::flat_request`
-writes for a flat unit: one package with the identity `flatPackageId`, which is
+/-- Whether `packages`, with `root`, is the request that the frontend writes
+for a flat unit: one package with the identity `flatPackageId`, which is
 the root, without dependencies or a `geometry_compat` export, whose one module
 is the public root module with the synthetic zero-width span at the origin. -/
 def flatRequest (root : String) (packages : List Package) : Bool :=

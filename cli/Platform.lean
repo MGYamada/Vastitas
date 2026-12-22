@@ -22,6 +22,15 @@ def leaf (path : Path) : Path := Id.run do
   while i > 0 && path[i-1]? != some 47 do i := i - 1
   return path.extract i path.size
 
+/-- The last name of a path. Separators and `.` after it name the same file. -/
+def fileName (path : Path) : Path := Id.run do
+  let mut stop := path.size
+  while path[stop-1]? == some 47 ||
+      (path[stop-1]? == some 46 && (stop == 1 || path[stop-2]? == some 47)) do
+    if stop == 0 then break
+    stop := stop - 1
+  return leaf (path.extract 0 stop)
+
 /-- Match the diagnostic spelling of source paths, including default-ignorable
 characters. Only the display copy undergoes UTF-8 replacement. -/
 def hidden (n : Nat) : Bool :=

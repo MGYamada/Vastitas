@@ -27,7 +27,8 @@ mutual
     | boolean (value : Bool)
     | datetime
     | array
-    | tables (items : Array Table)
+    /-- The last table of a list. A path that goes on from the list goes there. -/
+    | tables (last : Table)
     | table (value : Table)
 
   structure Table where
@@ -53,7 +54,7 @@ instance : Inhabited Table := ⟨⟨{}, false, false, false⟩⟩
 instance : Inhabited Value := ⟨.array⟩
 
 def Table.sorted (t : Table) : Array (String × Entry) :=
-  t.entries.toArray.qsort fun a b => a.2.order < b.2.order
+  (t.entries.toList.mergeSort fun a b => a.2.order ≤ b.2.order).toArray
 
 private def Value.kind : Value → String
   | .string _ => "string"
@@ -98,10 +99,9 @@ private partial def Table.update (t : Table) (path : List Key) (dotted : Bool) (
       if dotted && !child.implicit then throw s!"duplicate key `{key.name}`"
       let (result, child) ← child.update rest dotted next change above
       return (result, put (.table child))
-    | .tables items =>
-      let some last := items.back? | throw s!"duplicate key `{key.name}`"
+    | .tables last =>
       let (result, last) ← last.update rest dotted next change above
-      return (result, put (.tables (items.pop.push last)))
+      return (result, put (.tables last))
     | other => refuse other.kind
 
 private def bare (b : UInt8) : Bool :=
@@ -141,10 +141,9 @@ private def Builder.finish (b : Builder) : Except String Document := do
   let { current, place, listed, next, .. } := b
   let (_, root) ← b.root.update b.path.pop.toList false next fun t => do
     let entry := match t.entries[key.name]? with
-      | some ⟨order, key, .tables items, range⟩ =>
-        let start := (range.getD place).start
-        ⟨order, key, .tables (items.push current), some ⟨start, place.stop⟩⟩
-      | _ => ⟨next, key.range, if listed then .tables #[current] else .table current, some place⟩
+      | some ⟨order, key, .tables _, range⟩ =>
+        ⟨order, key, .tables current, some ⟨(range.getD place).start, place.stop⟩⟩
+      | _ => ⟨next, key.range, if listed then .tables current else .table current, some place⟩
     return ((), { t with entries := t.entries.insert key.name entry })
   return { b.toDocument with root }
 
@@ -163,7 +162,7 @@ private def Builder.header (b : Builder) (path : Array Key) (listed : Bool) (pla
     if listed then
       match t.entries[key.name]? with
       | none =>
-        let entry := ⟨next, key.range, .tables #[], none⟩
+        let entry := ⟨next, key.range, .tables default, none⟩
         return (default, { t with entries := t.entries.insert key.name entry })
       | some ⟨_, _, .tables _, _⟩ => return (default, t)
       | _ => throw (duplicate ())

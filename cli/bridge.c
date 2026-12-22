@@ -87,7 +87,7 @@ static VReply v_finish(lean_obj_arg r) {
 
 void v_release(lean_obj_arg owner) { lean_dec(owner); }
 
-// A synchronous pointer to the generated Rust adapter. Lean supplies the
+// A synchronous pointer to the Rust adapter. Lean supplies the
 // original input slice and both paths. No module or pointer outlives emit.
 typedef void *(*VEmitter)(VView, VView, VView);
 

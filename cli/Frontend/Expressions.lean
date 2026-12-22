@@ -39,10 +39,29 @@ private def field (name : String) : Parser Unit := do
 private def observe (i : Nat) (label : Option String) (span : Span) : Parser Unit :=
   modify fun c => { c with observations := c.observations.push ⟨i, label, span⟩ }
 
+/-- The starts of the `{` from `p` on whose block an `else` follows. -/
+private def elseBraces (file : Source) (p : Position) : Except Diagnostic (Std.HashSet Nat) := do
+  let mut found := {}
+  let mut p := p
+  let mut opened : Array Nat := #[]
+  let mut closed : Option Nat := none
+  repeat
+    let (t, next) ← lex file p
+    p := next
+    if let some start := closed then
+      if t.value == "else" then found := found.insert start
+    closed := none
+    if t.kind == .eof then break
+    if t.value == "{" then opened := opened.push t.span.start
+    if t.value == "}" then
+      closed := opened.back?
+      opened := opened.pop
+  return found
+
 /-- `newmath KEY {` is contextual in packages only. A path, a call or a plain
 variable of that name still parses as before. In `if x == newmath - 1 { … }
 else …` the brace belongs to the conditional, and only a signed header has
-this ambiguity. -/
+this ambiguity. One pass over the rest of the file serves all of them. -/
 private def newmathHeader : Parser Bool := do
   let c ← get
   unless c.package do return false
@@ -51,20 +70,14 @@ private def newmathHeader : Parser Bool := do
   let mut (key, p) := (c.token, c.next)
   if signed then (key, p) := ← scan p
   unless key.kind == .number || key.kind == .name do return false
-  let (brace, q) ← scan p
+  let (brace, _) ← scan p
   unless brace.value == "{" do return false
   unless signed do return true
-  let mut depth := 1
-  p := q
-  repeat
-    let (t, next) ← scan p
-    p := next
-    if t.kind == .eof then return true
-    if t.value == "{" then depth := depth + 1
-    if t.value == "}" then
-      depth := depth - 1
-      if depth == 0 then return (← scan p).1.value != "else"
-  return true
+  let elses ← match c.elses with
+    | some elses => pure elses
+    | none => ofExcept (elseBraces c.file p)
+  modify fun c => { c with elses }
+  return !elses.contains brace.span.start
 
 /-- `$` cannot occur in a source identifier. The kernel reconstructs the same
 binding from the position of the header. -/
@@ -254,7 +267,8 @@ private partial def reference (t : Token) : Parser Expr := do
           let first ← typePath
           let mut indices := #[first]
           let lookup := package && name == "finite::lookup"
-          if !lookup && (← consume ",") then indices := indices ++ (← commaList ">" typePath)
+          if lookup then discard (expect ">")
+          else if ← consume "," then indices := indices ++ (← commaList ">" typePath)
           else discard (expect ">")
           discard (expect "(")
           let args ← arguments false
@@ -354,7 +368,8 @@ private partial def reference (t : Token) : Parser Expr := do
       | _ =>
         if t.value == "match" && (← beginsSubject) then
           throw ⟨"E_UNSUPPORTED", "`match` is not supported; choose between values with `if … { … } else { … }`", start⟩
-        if t.value == "newmath" && (← newmathHeader) then return ← newmath start
+        if t.value == "newmath" then
+          if ← newmathHeader then return ← newmath start
         if !keywords.contains t.value ||
             (t.value == "generic" && (← get).package && (← atToken "::")) then
           return ← reference t

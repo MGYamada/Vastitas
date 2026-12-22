@@ -1,5 +1,5 @@
 //! The single wire schema epoch (#533, #521). The frontend writes only
-//! `ir::PROTOCOL`, the kernel accepts only its `currentProtocol`, and
+//! its `protocol`, the kernel accepts only its `currentProtocol`, and
 //! `--version` reports that one number. Every other version fails closed by
 //! its version alone with the matching-binaries `E_PROTOCOL`: the retired
 //! protocols 2 to 9 in the shape they had, and in the shape of the current

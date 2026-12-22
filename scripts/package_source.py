@@ -1,6 +1,7 @@
 """Create the Lake source distribution from a checkout, without build caches."""
 import argparse
 import gzip
+import re
 import subprocess
 import tarfile
 import tomllib
@@ -28,6 +29,7 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs",
             "scripts/test_package_source.py", "tests/fixtures/llvm-cli/main.vast",
             "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean",
             "tests/ReverseResults.lean"}
+CLI_IMPORT = re.compile(r"^import (cli(?:\.\w+)+)$", re.MULTILINE)
 EXCLUDED = {".env", ".DS_Store", ".git", ".lake", "target", "__pycache__"}
 
 
@@ -44,6 +46,11 @@ def package(root, destination):
     # commit. Never glob untracked files, even under a source directory.
     files = REQUIRED | {name for name in names if name and included(name) and (root / name).exists()}
     missing = {name for name in REQUIRED if not (root / name).is_file()}
+    # Lake would only find such a module missing after the distribution was unpacked.
+    for name in files - missing:
+        if name.startswith("cli/") and name.endswith(".lean"):
+            imports = CLI_IMPORT.findall((root / name).read_text(encoding="utf-8"))
+            missing |= {module.replace(".", "/") + ".lean" for module in imports} - files
     if missing:
         raise ValueError(f"missing source inputs: {sorted(missing)}")
     version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]

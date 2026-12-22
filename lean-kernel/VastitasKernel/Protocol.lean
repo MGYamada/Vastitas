@@ -5,9 +5,9 @@ namespace VastitasKernel
 open Lean
 
 /-- The wire schema epoch: the one protocol version that this kernel accepts
-and answers with (#533). The frontend's `ir::PROTOCOL` and its `--version`
-take the number from this definition (`build.rs` reads it), so a compiler and a
-kernel of the same build agree on it. -/
+and answers with (#533). The driver and `--version` take the number from this
+definition (`build.rs` reads it), and the build fails unless the frontend writes
+the same number, so a compiler and a kernel of the same build agree on it. -/
 def currentProtocol : Nat := 10
 
 /-- The sole admitted source edition. Every wire package, including the

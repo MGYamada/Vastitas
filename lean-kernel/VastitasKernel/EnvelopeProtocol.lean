@@ -17,8 +17,8 @@ synthesizes: the compatibility profile that the field `legacy_geometry` adds
 package can have such a source. -/
 def reservedSource (source : String) : Bool := source.startsWith "vastitas:compat:"
 
-/-- The identity of the package of a flat unit, which `packages::flat_request`
-writes for every flat program (#533). -/
+/-- The identity of the package of a flat unit, which the frontend writes for
+every flat program (#533). -/
 def flatPackageId : Namespace.PackageId := ⟨"vastitas:compat:flat", "legacy_flat", "1.0.0"⟩
 
 private def decodeIndex (j : Json) : Except String RawIndex := do

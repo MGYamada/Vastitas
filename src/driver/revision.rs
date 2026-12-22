@@ -26,15 +26,6 @@ impl Wire {
 /// The last field of a request that expects a revision.
 const KEY: &[u8] = br#","expected_function_revision":"#;
 
-/// Whether `request` is `program`, or `program` with an expected revision.
-pub(crate) fn holds(request: &[u8], program: &[u8]) -> bool {
-    request == program
-        || program
-            .strip_suffix(b"}")
-            .and_then(|fields| request.strip_prefix(fields))
-            .is_some_and(|rest| rest.starts_with(KEY))
-}
-
 pub(super) fn attach(wire: Wire, path: &Path, sources: &mut Sources) -> Result<Wire, String> {
     let canonical = path.canonicalize().map_err(|err| {
         format!(

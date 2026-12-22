@@ -475,7 +475,7 @@ the full declaration/Fn/dispatch/authority checks of the pure program. Each
 resource function carries `name`, `parameters`, ordered owned `results`,
 resource `body`, pure `value_type`/`value_body`, `public` and `span`. Calls
 carry unresolved paths and local names, not checked IDs. The schema is defined
-by `storage.rs::source` and `ResourceProtocol.lean`. The driver selects runtime inputs by the kind
+by `ResourceProtocol.lean`. The driver selects runtime inputs by the kind
 of the checked LLVM artifact. Entry checking never selects native packages.
 The [internal storage component schema](storage/checked-storage.md#storage-ir)
 is not an alternative public envelope: a top-level `resources` or

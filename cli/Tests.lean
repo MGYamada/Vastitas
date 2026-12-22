@@ -79,6 +79,10 @@ private def versionLine := "Lean (version 4.35.0, arm64-apple-darwin24.6.0, comm
 
 #guard ["/", "../", "a/..", "b/.", ""].all fun p => !Files.namesFile p.toUTF8
 #guard Files.namesFile "dir/dst".toUTF8 && leaf "dir/dst".toUTF8 == "dst".toUTF8 && parent "dir/dst".toUTF8 == "dir".toUTF8
+#guard ["Vastitas.toml", "a/Vastitas.toml", "a/Vastitas.toml/", "a/Vastitas.toml//.", "Vastitas.toml/./"].all fun p =>
+  fileName p.toUTF8 == "Vastitas.toml".toUTF8
+#guard ["", "/", ".", "//./"].all fun p => fileName p.toUTF8 == .empty
+#guard fileName "a/..".toUTF8 == "..".toUTF8 && fileName "Vastitas.toml.".toUTF8 == "Vastitas.toml.".toUTF8
 #guard Files.remaining (64 * 1024 * 1024 - 3) == 3
 #guard Files.remaining (64 * 1024 * 1024) == 0
 #guard Files.remaining 0 == 16 * 1024 * 1024

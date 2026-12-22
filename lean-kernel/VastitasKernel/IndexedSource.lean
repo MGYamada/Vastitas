@@ -122,7 +122,8 @@ def WireArgument.kind : WireArgument → WireKind
   | .pullbackMode _ => .pullbackMode
   | .natural _ => .natural
 
-/-- The table spelling of a kind, for the generated Rust table. -/
+/-- The spelling of a kind in the table that `scripts/check_primitive_table.py`
+compares with the frontend's. -/
 def WireKind.wire : WireKind → String
   | .path => "path"
   | .objectType => "object_type"

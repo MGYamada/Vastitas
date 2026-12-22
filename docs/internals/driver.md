@@ -27,7 +27,7 @@ tool handles its arguments.
 
 1. Lean answers `--help`, `-h` and `--version` on standard output. The version
    includes the compiler version and the kernel's schema epoch, for example
-   `vastitas 0.1.3 (wire protocol 10)`.
+   `vastitas 0.1.4 (wire protocol 10)`.
 2. Lean validates the entire command, including verification and LLVM modes.
    An invalid combination produces `E_USAGE` on standard error and status 1.
 3. Lean installs the [signal handlers](#subprocesses-and-signals). It sends
@@ -201,8 +201,9 @@ Tests:
   byte offsets, cross-file declarations, scope, recursion, exact literals,
   manifests, the names of files and the size limit;
 - `tests/package_frontend.rs`, which compares the requests and diagnostics of
-  346 programs with those of the previous frontend;
-- `tests/resolver_scaling.rs` for 90,000 local bindings;
+  497 programs with those of the previous frontend;
+- `tests/resolver_scaling.rs` for 90,000 local bindings, and
+  `tests/package_scaling.rs` for tables, dependencies, statements and nested blocks;
 - `tests/frontend_diagnostics.rs::source_cases_produce_the_recorded_frontend_diagnostics`;
 - `tests/compiler.rs::excessive_source_nesting_is_a_diagnostic_not_a_process_abort`
   and `tests/stabilization.rs::else_if_limit_names_the_chain_and_accepts_the_documented_boundary`;
@@ -317,8 +318,10 @@ Tests:
   independent kernel and checks rejection after changes to the source,
   offsets or expression. It also checks the previous function revision
   against a native build and the executable's two output streams;
-- `tests/package_frontend.rs`, which does the same with three
-  packages and for each kind of declaration;
+- `tests/package_frontend.rs`, which compares the same requests and the
+  previous function revision for three packages, checks that a changed body is
+  refused and the output kept, and compares the requests and diagnostics of
+  small programs that together use each kind of declaration;
 - `tests/protocol_epoch.rs`, for the one version of the driver, the kernel
   and `--version`, and the requests of every other version;
 - `tests/packages.rs::package_requests_do_not_fall_back_to_a_protocol_two_backend`;

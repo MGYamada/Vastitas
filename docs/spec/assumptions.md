@@ -18,7 +18,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 - Assumption: `rust-frontend`
 
-Each frontend translates the original files into the wire request that the source denotes. Lean parses a single file and its `--lib` inputs. Rust parses manifest packages. The identifier `rust-frontend` predates the split. The kernel independently checks every declaration it receives. Parser fidelity for both input forms is tested and remains unproved.
+The Lean frontend translates the original files into the wire request that the source denotes, for a manifest package and for a single file with its `--lib` inputs. The identifier `rust-frontend` predates that frontend. The kernel independently checks every declaration it receives. Parser fidelity for both input forms is tested and remains unproved.
 
 Cited by:
 

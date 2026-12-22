@@ -601,8 +601,8 @@ of both `measure` and `hide`:
 {{#include ../examples/packages/geometry/indexed-objects/main.vast:object-types}}
 ```
 
-The executable writes `int(measure(X)) = 42` and exits with status 0. The
-witness `Y` has the object type
+The program shows `int(measure(X))`, whose value is 42. LLVM cannot yet
+build this example. The witness `Y` has the object type
 `Object<shapes::Shape, shapes::QQ>`, so `measure(Y)` is an error. In the next
 program the annotation gives `Y` an object type that has the implementation
 `Plain`, which lacks the capability `dim`:
@@ -1134,7 +1134,8 @@ depends on the standard library, whose geometry package holds an export:
 ```
 
 `p`, `q` and `r` are points of one type, written in both spellings. The
-executable writes `int(scheme::dim(Y)) = 42` and exits with status 0.
+program shows `int(scheme::dim(Y))`, whose value is 42. LLVM cannot yet
+build this example.
 
 > **Implementation note.** The kernel resolves the paths of every export and
 > checks each entry against the declarations themselves. A call in the core
@@ -1169,9 +1170,9 @@ syntax to these declarations.
 {{#include ../examples/packages/stdlib/stdlib-geometry/main.vast}}
 ```
 
-The executable writes
-`std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y))) = 42`
-and exits with status 0.
+The program shows
+`std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y)))`,
+whose value is 42. LLVM cannot yet build this example.
 
 ## A complete program
 

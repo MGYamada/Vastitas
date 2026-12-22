@@ -47,7 +47,7 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `check_docs.py` | `AGENTS.md` and `CLAUDE.md` are identical and within their size limits |
 | `check_boundaries.py` | The dependency boundaries: the kernel and the oracle do not depend on Mathlib. The bridge depends on the pinned Mathlib and, one way, on the kernel and the oracle, as the [amendment of ADR 0001](../adr/0001-mathematics-first-stdlib.md#implementation-correspondence-in-the-bridge-amendment-2026-11-12) admits. The packages share one Lean toolchain and keep their lockfiles. No `std` manifest depends on `nature`, as [ADR 0002](../adr/0002-nature-dimension.md) requires |
 | `check_decimal_scaling.py` | Run the public checker on five files with two literals each, from 50,000 to 1,000,000 digits per literal, under a shared 30-second deadline. This measures elapsed time on the test host. It proves no complexity bound |
-| `check_book_builds.py` | Check every current `target/lake/release/vastitas build` example in the book and README against the documented diagnostic or the executable’s streams and exit status. Pass `--openblas-prefix "$PWD/target/openblas-0.3.34"` to include the OpenBLAS examples |
+| `check_book_builds.py` | Check every current `target/lake/release/vastitas build` example in the book and README against the documented diagnostic or the executable’s streams and exit status. Pass `--openblas-prefix "$PWD/target/openblas-0.3.34"` to include the OpenBLAS examples. It also rejects an exit status in the prose after an example that the corpus marks `E_UNSUPPORTED`, and a statement about LLVM coverage that names another release than the current one |
 | `check_kernel_regressions.sh` | The regression modules that the script lists. Among others they cover the type audit, dispatch, function values, namespaces, edit authority, the indexed, affine, smooth, frame and physical-dimension checkers, the wire, storage, the numerical statements, exact algebra and promotion |
 | `check_indexed_native.sh` | The code that the kernel generates from indexed Core: it compiles each generated module, runs it, and checks that it writes nothing and exits with the result of the fixture modulo 256. A result outside 0 to 255 is also checked whole, through a variant that shows it |
 | `check_storage_native.sh` | The native storage adapter and the cleanup after a failure, without BLAS |
@@ -498,7 +498,9 @@ It checks the Mach-O deployment target against the spawn imports on macOS.
 Each runner extracts its
 archive at a different path and disables network access for the installed
 compiler. It checks a source file, runs nanoda on a supplied export, and
-builds and runs a boxed integer program. It runs pure and numerical programs through LLVM, with and
+builds and runs a boxed integer program. A package outside the installation
+depends on its three libraries by path, and its executable must print the
+value of a standard-library call. The check runs pure and numerical programs through LLVM, with and
 without the compatibility flag `--llvm-preview`. It also tests a missing component and preservation of an
 earlier executable after a failed build. Successful runs retain the archive
 and its SHA-256 checksum for seven days.

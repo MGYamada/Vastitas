@@ -26,7 +26,7 @@ path that names a declaration of another kind.
 
 The examples quote the tested package
 [`examples/packages/nature/physical-dimensions/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/physical-dimensions),
-whose executable writes `failures = 0` and exits with status 0. It depends
+which `check` accepts and LLVM cannot yet build. It depends
 on the standard library and on the library
 [`nature::dimension`](#the-library-naturedimension). Each rejected program is
 a package on the same libraries. It appears with the diagnostic that the

@@ -100,7 +100,7 @@ is a preview of the geometry that later chapters teach:
 target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
-This example also lies outside LLVM coverage in v0.1.2. The program builds an
+LLVM cannot yet build this example. The program builds an
 affine space of dimension 3 with its origin and passes the two around as one
 value. `main` returns 0 when the object that comes back has dimension 3, and
 1 otherwise. The type `Point<X, Base(QQ)>` of a point names the object `X`

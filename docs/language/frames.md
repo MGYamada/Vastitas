@@ -23,7 +23,7 @@ declaration, concerns a path that names a declaration of another kind.
 
 The examples quote the tested package
 [`examples/packages/geometry/frames/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/frames),
-whose executable writes `failures = 0` and exits with status 0. Each
+which `check` accepts and LLVM cannot yet build. Each
 rejected program is a package on the profile of the standard library. It
 appears with the diagnostic that the compiler prints for it.
 

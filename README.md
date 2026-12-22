@@ -60,18 +60,19 @@ The compiler preserves any previous output.
 [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)
 
-From v0.1.1, Lake builds both the native CLI and the matching kernel.
-The [v0.1.2 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.2) uses Lean to protect inputs, run the kernel
-and install the executable. In the v0.1.3 sources, Lean also parses single files
-and `--lib` inputs. Rust handles manifest packages and linking. The build
-still uses Cargo internally. If you previously installed v0.1.0, unset
+Lake builds both the native CLI and the matching kernel. Lean protects the
+inputs, runs the kernel, installs the executable and parses single files with
+their `--lib` inputs. Rust handles manifest packages and linking. The build
+uses Cargo internally. If you previously installed v0.1.0, unset
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 
-The prebuilt Linux x86-64 archive targets Ubuntu 24.04 LTS with glibc 2.39.
-The published v0.1.2 macOS arm64 frontend imports a macOS 26 API.
-See [native archives](docs/guide/installation.md#use-a-native-qualification-archive)
-for the qualification hosts and the source build option on earlier macOS releases.
+Without a source build, use an archive of the
+[v0.1.3 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.3).
+It has a Linux x86-64 archive, tested on Ubuntu 24.04 with glibc 2.39, and a
+macOS arm64 archive, tested on macOS 15.
+[Install a release archive](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#install-a-release-archive)
+gives the commands.
 
 ## Install the last crates.io release
 

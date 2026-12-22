@@ -27,7 +27,7 @@ tool handles its arguments.
 
 1. Lean answers `--help`, `-h` and `--version` on standard output. The version
    includes the compiler version and the kernel's schema epoch, for example
-   `vastitas 0.1.3 (wire protocol 10)`.
+   `vastitas 0.1.4 (wire protocol 10)`.
 2. Lean validates the entire command, including verification and LLVM modes.
    An invalid combination produces `E_USAGE` on standard error and status 1.
 3. Lean installs the [signal handlers](#subprocesses-and-signals). It sends

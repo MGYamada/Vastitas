@@ -146,7 +146,8 @@ No loop meets the budget of 1.10 yet. Most of the time goes to the integer
 literals of a loop, which the runtime parses in every iteration, and #1202
 owns the gap.
 
-The LLVM workflow runs every program once and checks its result. It times the
+The LLVM workflow builds the C programs with the pinned Clang 23.1.4 of its LLVM
+SDK in every run, and runs every program once to check its result. It times the
 loops when the pull request body contains `[measure-loops]`.
 `loop-results/HOST.json` holds the records, and `test_loops.py` recomputes
 every ratio and verdict from their raw times.

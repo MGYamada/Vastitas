@@ -87,9 +87,9 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
       MEASURE_S3: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-s3]') }}
-      # Acceptance timing of the v0.1.0 performance workloads against C (#753).
       # Timing of the loops of v0.1.5 against C (#411). Every other run checks the programs once.
       MEASURE_LOOPS: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-loops]') }}
+      # Acceptance timing of the v0.1.0 performance workloads against C (#753).
       MEASURE_PERFORMANCE: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-performance]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -106,6 +106,7 @@ jobs:
       - uses: ./.github/actions/setup-llvm
         with:
           distribution: ${{ inputs.distribution || false }}
+          clang: ${{ !inputs.distribution }}
       - name: Qualify static LLVM, the Lean runtime and all four BLAS calls
         if: ${{ !inputs.distribution }}
         run: |
@@ -175,6 +176,7 @@ jobs:
       - name: Compare the loops of Vastitas programs with C
         if: ${{ !inputs.distribution }}
         run: |
+          # Both runs use the same compiler and programs. They differ in the timing only.
           mode=(--smoke)
           if [[ "$MEASURE_LOOPS" == true ]]; then mode=(); fi
           python3 experiments/compiler_validation/performance/loops.py ${mode[@]+"${mode[@]}"} \

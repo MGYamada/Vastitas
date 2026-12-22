@@ -33,7 +33,7 @@ theorem revision_input {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
       simp [ResourceSource.FunctionRevision.artifact, h] <;> rfl
   cases o with
   | storage a _ _ => exact field _ a.revisionFrom
-  | exactProgram a _ _ | exactFlow a _ _ | finite a _ _ =>
+  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
     exact field _ ((MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision)
   | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
   | executable a _ _ | folded a _ _ | dispatch a _ _ => exact field _ a.revision
@@ -44,6 +44,7 @@ def canonicalBytes {wire : Lean.Json} {header : TargetHeader} :
   | .storage a .. => a.model.print
   | .exactProgram a .. => a.model.print
   | .exactFlow a .. => a.model.print
+  | .exactLoop a .. => a.model.print
   | .exactLibrary a .. => a.model.print
   | .lookup a .. => TableSwitch.print a.image.toModule
   | .binary a .. => BinaryTable.print a.image.code
@@ -65,6 +66,7 @@ theorem publication_binding {wire : Lean.Json} {header : TargetHeader}
     | .storage _ _ parsed => exact StorageModule.parse_sound parsed
     | .exactProgram _ _ parsed => exact (ExactProgram.parse_sound parsed).2
     | .exactFlow _ _ parsed => exact (ExactFlow.parse_sound parsed).2
+    | .exactLoop _ _ parsed => exact (ExactFlow.parse_sound parsed).2
     | .exactLibrary _ _ parsed => exact (ExactLibrary.parse_sound parsed).2
     | .lookup _ _ parsed => exact (TableSwitch.parse_iff _ _).mp parsed
     | .binary _ _ parsed => exact (BinaryTable.parse_iff _ _).mp parsed

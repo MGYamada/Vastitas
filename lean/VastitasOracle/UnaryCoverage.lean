@@ -95,8 +95,15 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
       (unaryCode .optimization op) (unaryType op) v (by cases op <;> rfl)
     cases op <;> cases v <;> simpa [fn, guard, denote, unaryCode, unaryType, evalUnary, Evaluation.exactValue] using observed
   refine ⟨?_, ?_, ?_⟩
-  · rw [eval, found]
-    simp [eval, supplied, bindArguments, bindValue]
+  · have look (n : Nat) (vs : Values) (s : Nat) (r : Core.Result) :
+        eval (PackageLink.core req) (n+1) vs (.variable s r) = vs s := by rw [eval]
+    have opened (n : Nat) (vs : Values) (e : Core.Term) :
+        eval (PackageLink.core req) (n+1) vs (.scope e) = eval (PackageLink.core req) n vs e := by rw [eval]
+    have step (n : Nat) (vs : Values) (e : Core.Term) (r : Core.Result) :
+        eval (PackageLink.core req) (n+1) vs (.unary op e r) =
+          (do evalUnary op (← eval (PackageLink.core req) n vs e)) := by rw [eval]
+    rw [eval, found]
+    simp [look, opened, step, supplied, bindArguments, bindValue]
   · rwa [checked_invoke]
   · rwa [checked_invoke, execute_invoke _ _ a.executed]
 

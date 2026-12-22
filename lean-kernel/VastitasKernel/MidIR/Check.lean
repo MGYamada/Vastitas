@@ -9,17 +9,61 @@ private def Block.slotType (b : Block p) (slot : Nat) : Option Ty :=
   if slot < b.params.size then b.params[slot]?
   else (b.ops[slot - b.params.size]?).map (·.code.result)
 
-/-- The finite Core fragment has structured, acyclic control flow. Block
-order must be topological. Each incoming edge contributes its dominators;
-intersection prevents a definition on only one arm from reaching a join. -/
+/-- No block performs a storage call or takes the first-error exit. The
+backends for pure modules require this; a storage schedule has its own. -/
+def pureTerminators {p : Phase} (f : Function p) : Bool :=
+  f.blocks.all fun b => match b.term with
+    | .invoke .. | .fail _ => false
+    | .ret .. | .jump _ | .branch .. => true
+
+/-- The target of a jump that does not go forward. -/
+def Terminator.back? (t : Terminator) (i : Nat) : Option Nat :=
+  match t with
+  | .jump edge => if edge.dest ≤ i then some edge.dest else none
+  | _ => none
+
+def Block.back? (b : Block p) (i : Nat) : Option Nat := b.term.back? i
+
+def Function.looping (f : Function p) : Bool :=
+  f.blocks.toList.zipIdx.any fun (b,i) => (b.back? i).isSome
+
+/-- The latch of each loop header: the one block that jumps back to it. The
+entry is no header, the blocks from each header to its latch nest, and no
+operation of a function with a loop has a storage effect. -/
+def Function.latches (f : Function p) : Option (Array (Option Nat)) := do
+  let mut latches := Array.replicate f.blocks.size none
+  unless f.looping do return latches
+  guard (pureTerminators f && f.blocks.all fun b => b.ops.all fun op => !(op.code matches .storage ..))
+  for (b,i) in f.blocks.toList.zipIdx do
+    if let some header := b.back? i then
+      guard (0 < header && header < i && latches[header]? == some none)
+      latches := latches.set! header (some i)
+  let mut enclosing := []
+  for i in [:f.blocks.size] do
+    if let some latch := latches[i]?.join then
+      guard (enclosing.head?.all (latch < ·))
+      enclosing := latch :: enclosing
+    if enclosing.head? == some i then enclosing := enclosing.tail
+  return latches
+
+/-- Control flow is structured. Block order is topological except for the
+jump from the latch of a loop to its header. Each incoming forward edge
+contributes its dominators; intersection prevents a definition on only one arm
+from reaching a join. A header dominates every block up to its latch, so the
+jump back changes no dominator. -/
 def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run do
   let some entry := f.blocks[0]? | return false
   unless entry.params == f.params && f.result.valid env do return false
+  let some latches := f.latches | return false
+  let mut enclosing : List (Nat × Nat) := []
   let mut incoming : Array (Option (Std.HashSet Nat)) := Array.replicate f.blocks.size none
   incoming := incoming.set! 0 (some {})
   for h : i in [:f.blocks.size] do
     let block := f.blocks[i]
     let some dom := incoming[i]?.join | return false
+    enclosing := enclosing.dropWhile (·.2 < i)
+    unless enclosing.all (fun (header,_) => dom.contains header) do return false
+    if let some latch := latches[i]?.join then enclosing := (i,latch) :: enclosing
     unless block.params.all (·.valid env) do return false
     let lookup (limit : Nat) (r : Ref) : Option Ty := do
       if r.block == i then guard (r.slot < limit) else guard (dom.contains r.block)
@@ -46,20 +90,14 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run 
     let nextDom := dom.insert i
     for edge in edges do
       let some target := f.blocks[edge.dest]? | return false
-      unless i < edge.dest && edge.token.block == i &&
+      unless (i < edge.dest || latches[edge.dest]?.join == some i) && edge.token.block == i &&
           edge.args.mapM read == some target.params.toList do return false
+      if edge.dest ≤ i then continue
       let merged := match incoming[edge.dest]?.join with
         | none => nextDom
         | some earlier => earlier.inter nextDom
       incoming := incoming.set! edge.dest (some merged)
   return true
-
-/-- No block performs a storage call or takes the first-error exit. The
-backends for pure modules require this; a storage schedule has its own. -/
-def pureTerminators {p : Phase} (f : Function p) : Bool :=
-  f.blocks.all fun b => match b.term with
-    | .invoke .. | .fail _ => false
-    | .ret .. | .jump _ | .branch .. => true
 
 /-- The callee of a pullback runs no call: a pullback may name a later
 function without forming a cycle. -/

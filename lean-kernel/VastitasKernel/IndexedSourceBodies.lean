@@ -311,6 +311,9 @@ def generatedLets : Core.Term → Nat
   | .pack _ witness fields => generatedLets witness + (fields.map generatedLets).sum
   | .unpack _ fields value body => 2 + fields.length + generatedLets value + generatedLets body
   | .letE _ value body => 1 + generatedLets value + generatedLets body
-  | _ => 0
+  | .region _ parameters flow body => parameters.length + flow.binders.length +
+      (flow.terms.map generatedLets).sum + generatedLets body
+  | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => 0
+decreasing_by flow_decreasing
 
 end VastitasKernel.Indexed.Source.Bodies

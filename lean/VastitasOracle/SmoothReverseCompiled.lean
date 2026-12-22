@@ -228,12 +228,21 @@ def EntriesFormed (env : Declarations) (entries : List Entry) : Prop :=
 
 /-! ## The ledger of `generate` -/
 
+private theorem rewriteAll_formed (env : Declarations) {terms : List Term}
+    (each : ∀ term ∈ terms, ∀ (defs : Defs) (state : State), EntriesFormed env state.entries →
+      EntriesFormed env (rewrite env defs state term).2.entries) (defs : Defs) (state : State)
+    (formed : EntriesFormed env state.entries) : EntriesFormed env (rewriteAll env defs state terms).2.entries := by
+  induction terms generalizing state with
+  | nil => exact formed
+  | cons head rest ih =>
+    exact ih (fun term member => each term (List.mem_cons_of_mem _ member)) (rewrite env defs state head).2
+      (each head List.mem_cons_self defs state formed)
+
 /-- The rewriting appends only formed entries to the ledger. -/
 theorem rewrite_formed (env : Declarations) (term : Term) :
     ∀ (defs : Defs) (state : State), EntriesFormed env state.entries →
       EntriesFormed env (rewrite env defs state term).2.entries := by
-  induction term using Term.rec (motive_2 := fun terms => ∀ (defs : Defs) (state : State),
-      EntriesFormed env state.entries → EntriesFormed env (rewriteAll env defs state terms).2.entries) with
+  induction term using Term.each_rec with
   | finiteLookup | finiteTag => intro _ _ formed; exact formed
   | natural => intro _ _ formed; exact formed
   | integer => intro _ _ formed; exact formed
@@ -252,7 +261,7 @@ theorem rewrite_formed (env : Declarations) (term : Term) :
   | ascribe _ _ ih => intro defs state formed; exact ih defs state formed
   | primitive id arguments result ih =>
     intro defs state formed
-    have rewritten := ih defs state formed
+    have rewritten := rewriteAll_formed env ih defs state formed
     simp only [rewrite]
     split
     · rename_i compiled site
@@ -264,14 +273,14 @@ theorem rewrite_formed (env : Declarations) (term : Term) :
       · rw [List.mem_singleton.mp member]
         exact siteFormed
     · exact rewritten
-  | call _ arguments _ _ ih => intro defs state formed; exact ih defs state formed
+  | call _ arguments _ _ ih => intro defs state formed; exact rewriteAll_formed env ih defs state formed
   | branch condition yes _ _ ihCondition ihYes ihNo =>
     intro defs state formed
     exact ihNo defs (rewrite env defs (rewrite env defs state condition).2 yes).2
       (ihYes defs _ (ihCondition defs state formed))
   | pack _ witness _ ihWitness ihFields =>
     intro defs state formed
-    exact ihFields defs (rewrite env defs state witness).2 (ihWitness defs state formed)
+    exact rewriteAll_formed env ihFields defs (rewrite env defs state witness).2 (ihWitness defs state formed)
   | unpack _ _ package _ ihPackage ihBody =>
     intro defs state formed
     exact ihBody defs (rewrite env defs state package).2 (ihPackage defs state formed)
@@ -279,10 +288,7 @@ theorem rewrite_formed (env : Declarations) (term : Term) :
   | letE symbol value body ihValue ihBody =>
     intro defs state formed
     exact ihBody _ (rewrite env defs state value).2 (ihValue defs state formed)
-  | nil => assumption
-  | cons head _ ihHead ihRest =>
-    rename_i defs state formed
-    exact ihRest defs (rewrite env defs state head).2 (ihHead defs state formed)
+  | region _ _ _ _ _ ihBody => intro defs state formed; exact ihBody defs state formed
 
 theorem rewriteFunction_formed (env : Declarations) (base baseIds : Nat) {entries : List Entry}
     (function : Function) (formed : EntriesFormed env entries) :
@@ -703,7 +709,7 @@ theorem evaluates_strip {module : Module} {values : Values} : ∀ (term : Term) 
   | .finiteLookup .., _ | .finiteTag .., _ | .natural _, _ | .integer _, _ | .boolean _, _ | .unit, _ | .variable _ _, _ | .unary _ _ _, _
   | .binary _ _ _ _, _ | .pair _ _ _, _ | .project _ _ _, _ | .natToInt _, _ | .primitive _ _ _, _
   | .call _ _ _ _, _ | .branch _ _ _ _, _ | .pack _ _ _, _ | .unpack _ _ _ _, _ | .scope _, _
-  | .letE _ _ _, _ => Iff.rfl
+  | .letE _ _ _, _ | .region _ _ _ _, _ => Iff.rfl
 
 theorem stable_strip {module : Module} {values : Values} {bound : Nat} (term : Term) {value : Value} :
     Stable module values bound (strip term) value ↔ Stable module values bound term value :=

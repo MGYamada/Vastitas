@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.ExactFlowProgram
 import VastitasOracle.PackageLink
+import VastitasOracle.IndexedProgramSafety
 
 set_option autoImplicit false
 
@@ -27,6 +28,40 @@ theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInpu
   · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using a.opt
   · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using a.exe
   · simp [a.modeled, ExitMain.statusOf_exact]
+
+/-- A checked `main` returns one integer in Core, at every sufficient fuel.
+Every loop that it runs terminates (`Termination.no_repeat`). -/
+theorem core_entry_total {required : Bool} (checked : Indexed.Core.Typing.CheckedModule required)
+    (same : required = true) : ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
+      FiniteCost.coreEntry checked.module fuel = some (.integer value) := by
+  subst same
+  obtain ⟨id, function, value, main, found, bound, evaluated⟩ :=
+    IndexedProgramSafety.checked_main_total checked
+  have entry := checked.entry
+  simp only [Indexed.Core.Typing.MainValid, main, found] at entry
+  refine ⟨value, bound, fun fuel enough => ?_⟩
+  simp only [FiniteCost.coreEntry, main, found, entry.1, bind, Option.bind_some,
+    Indexed.Core.Semantics.bindArguments]
+  exact evaluated fuel enough
+
+/-- What holds for a program whose loop runs past the limits of one
+compilation. The published bytes are the print of one valid module, translated
+from the execution phase of the request's checked Core, and that Core returns an
+integer. No theorem states that the module computes the same integer: tests run
+the native programs (`tests/loops.rs`). -/
+theorem loop_correspondence {json main header} {req : ResourceSource.Wire.CheckedInput json main}
+    (a : LLVM.ExactFlow.LoopArtifact req header) (bytes : List UInt8)
+    (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
+    bytes = a.model.print ∧ a.model.valid = true ∧ a.model.header = header ∧
+    a.linked.exe.revision = ResourceSource.FunctionRevision.artifact
+      (ResourceSource.Wire.revisionInput json) req.checked ∧
+    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model ∧
+    ((main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
+      FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) fuel = some (.integer value)) := by
+  have checked := LLVM.ExactFlow.parse_sound parsed
+  exact ⟨checked.2, checked.1, a.target,
+    (VastitasKernel.MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision, a.lowered,
+    core_entry_total req.checked.pureProgram.compiled.core⟩
 
 /-- The boxed ABI represents a Boolean by zero-extending its one-bit result. -/
 def boolWord (b : Bool) : BitVec 32 := (BitVec.ofBool b).zeroExtend 32

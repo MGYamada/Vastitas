@@ -98,12 +98,19 @@ private theorem go_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Bl
           cases x <;> first | exact jp _ | exact Extends.none _
         | invoke _ _ _ | fail _ => exact Extends.none _
 
+/-- The step bound of a graph depends on its jumps only. -/
+theorem graphSteps_observed {p : Phase} (env : Environment) (bs : Array (MidIR.Block p)) (r s : Evaluation.Resolver) :
+    Evaluation.graphSteps (bs.map (Evaluation.observeBlock r env)) =
+      Evaluation.graphSteps (bs.map (Evaluation.observeBlock s env)) := by
+  simp only [Evaluation.graphSteps, Array.toList_map, List.zipIdx_map, List.any_map, Array.size_map,
+    Function.comp_def, Prod.map, Evaluation.observeBlock]
+
 /-- A function body keeps each result when its operations may resolve more. -/
 theorem runWith_extends {p : Phase} (env : Environment) (f : MidIR.Function p)
     {r s : MidIR.Resolver} (h : ResolverExtends r s) (args : List Value) :
     Extends (MidIR.runWith env f r args) (MidIR.runWith env f s args) := by
   rw [← MidIR.checked_runWith, ← MidIR.checked_runWith]
-  simp only [Evaluation.runWith, Evaluation.runGraph, Array.size_map]
+  simp only [Evaluation.runWith, Evaluation.runGraph, graphSteps_observed env f.blocks r s]
   exact go_extends env f.blocks h _ _ _ _
 
 /-- A successful invocation keeps its value at every larger call depth. -/

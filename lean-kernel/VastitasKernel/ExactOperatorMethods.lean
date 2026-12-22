@@ -50,35 +50,41 @@ private theorem node {env functions ctx t} {children : List Selection}
   obtain ⟨i, single⟩ := typed_operator_method typed h
   exact ⟨i, t.result.type, single⟩
 
-private theorem all_sites {env functions ctx} {t : Core.Term}
-    (typed : Core.Typing.HasType env functions ctx t) : Resolved (collect t) := by
-  induction t using Core.Term.rec (motive_2 := fun ts =>
-      ∀ {ctx}, Core.Typing.ArgsTyped env functions ctx ts → Resolved (ts.flatMap collect)) generalizing ctx
-  case nil => exact no_sites
-  case cons t ts head tail ctx typed =>
-    rw [Core.Typing.ArgsTyped.eq_def] at typed
-    exact joined (head typed.1) (tail typed.2)
-  all_goals rw [collect]; apply node typed; rw [Core.Typing.HasType.eq_def] at typed
+private def Sound (env : Core.Declarations) (functions : Core.Typing.Signatures) (t : Core.Term) : Prop :=
+  ∀ ctx, Core.Typing.HasType env functions ctx t → Resolved (collect t)
+
+private theorem list_sites {ts : List Core.Term} (each : ∀ t ∈ ts, Resolved (collect t)) :
+    Resolved (ts.flatMap collect) := fun s member =>
+  let ⟨t, inside, here⟩ := List.mem_flatMap.mp member
+  each t inside s here
+
+private theorem all_sites {env functions} (t : Core.Term) : Sound env functions t := by
+  induction t using Core.Term.each_rec <;> intro ctx typed <;> rw [collect] <;> apply node typed <;>
+    rw [Core.Typing.HasType.eq_def] at typed
   all_goals try exact no_sites
-  case unary _ _ _ ih => exact ih typed.2.1
-  case project _ _ _ ih => exact ih typed.2.1
-  case scope _ ih => exact ih typed.2.1
-  case ascribe _ _ ih => exact ih typed.2.1
-  case natToInt _ ih => exact ih typed.2.1
-  case binary _ _ _ _ l r => exact joined (l typed.2.1) (r typed.2.2.1)
-  case pair _ _ _ l r => exact joined (l typed.2.1) (r typed.2.2.1)
-  case letE _ _ _ v b => exact joined (v typed.2.1) (b typed.2.2.2)
-  case call _ _ _ _ ih => exact ih typed.2.1
-  case primitive _ _ _ ih => exact ih typed.2.1
-  case branch _ _ _ _ c y n => exact joined (joined (c typed.2.1) (y typed.2.2.2.1)) (n typed.2.2.2.2.1)
-  case pack _ _ _ w fs => exact joined (w typed.2.1) (fs typed.2.2.1)
-  case unpack _ _ p b hp hb =>
-    apply joined (hp typed.2.1)
+  case unary ih => exact ih ctx typed.2.1
+  case project ih => exact ih ctx typed.2.1
+  case scope ih => exact ih ctx typed.2.1
+  case ascribe ih => exact ih ctx typed.2.1
+  case natToInt ih => exact ih ctx typed.2.1
+  case binary l r => exact joined (l ctx typed.2.1) (r ctx typed.2.2.1)
+  case pair l r => exact joined (l ctx typed.2.1) (r ctx typed.2.2.1)
+  case letE v b => exact joined (v ctx typed.2.1) (b _ typed.2.2.2)
+  case call ih => exact list_sites fun t member => ih t member ctx (typed.2.1.each t member)
+  case primitive ih => exact list_sites fun t member => ih t member ctx (typed.2.1.each t member)
+  case branch c y n => exact joined (joined (c ctx typed.2.1) (y ctx typed.2.2.2.1)) (n ctx typed.2.2.2.2.1)
+  case pack w fs =>
+    exact joined (w ctx typed.2.1) (list_sites fun t member => fs t member ctx (typed.2.2.1.each t member))
+  case unpack hp hb =>
+    apply joined (hp ctx typed.2.1)
     have inner := typed.2.2.2.2.2
     split at inner <;> try contradiction
     split at inner <;> try contradiction
-    exact hb inner.2.1
-
+    exact hb _ inner.2.1
+  case region flow b =>
+    refine joined (list_sites fun t member => ?_) (b _ typed.2.2.2.2)
+    obtain ⟨inner, inside⟩ := typed.2.2.2.1.each t member
+    exact flow t member _ inside
 
 /-- Every operator reported by an accepted Core module resolves to exactly one
 protected method in its defining family. The key includes the operand order. -/
@@ -86,7 +92,7 @@ theorem module_method {m : Core.Module} (typed : Core.Typing.ModuleTyped m) (sit
     (member : site ∈ selections m) : ∃ ordinal result, candidates site.2 = [(ordinal, result)] := by
   obtain ⟨f, hf, mapped⟩ := List.mem_flatMap.mp member
   obtain ⟨s, hs, rfl⟩ := List.mem_map.mp mapped
-  exact all_sites (typed.functions f hf).2.1 s hs
+  exact all_sites f.body f.parameters (typed.functions f hf).2.1 s hs
 
 /-- The head is total because the checked module supplies a unique method.
 Its ordinal is relative to its own family's immutable method list. -/

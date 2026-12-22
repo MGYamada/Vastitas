@@ -122,6 +122,15 @@ def primitiveTypingWith (env : Declarations) (known : Option (PLift (PrimitivesV
     rw [← index.exactRefs]
     split <;> infer_instance
 
+/-- `Carried` decided with the symbol table of the context. -/
+def carriedWithIndex {ctx : Context} (index : ContextIndex ctx) (parameters : List Parameter) :
+    Decidable (Carried ctx parameters) := by
+  unfold Carried
+  simp only [← index.get?_eq]
+  haveI : Decidable (parameters.map Parameter.symbol).Nodup :=
+    decidable_of_iff (Finite.distinct (parameters.map Parameter.symbol) = true) (Finite.distinct_iff _)
+  infer_instance
+
 mutual
   def hasTypeWithIndex (env : Declarations) (functions : Signatures) (ctx : Context)
       (index : ContextIndex ctx) (known : Option (PLift (PrimitivesValid env))) (term : Term) :
@@ -203,6 +212,12 @@ mutual
             (index.prepend (openedContext shape witnessSymbol fieldSymbols)) known body
           infer_instance
       | _ => infer_instance
+    | region label parameters flow body =>
+      haveI := flowTypedWithIndex env functions ctx index known [(label, parameters.map Parameter.result)] flow
+      haveI := hasTypeWithIndex env functions _ (index.prepend parameters) known body
+      haveI := carriedWithIndex index parameters
+      unfold HasType
+      infer_instance
     termination_by sizeOf term
     decreasing_by all_goals simp_wf; all_goals omega
 
@@ -217,6 +232,43 @@ mutual
       unfold ArgsTyped
       infer_instance
     termination_by sizeOf arguments
+    decreasing_by all_goals simp_wf; all_goals omega
+
+  def flowTypedWithIndex (env : Declarations) (functions : Signatures) (ctx : Context)
+      (index : ContextIndex ctx) (known : Option (PLift (PrimitivesValid env))) (labels : Labels) (flow : Flow) :
+      Decidable (FlowTyped env functions ctx labels flow) := by
+    cases flow with
+    | jump label arguments =>
+      haveI := argsTypedWithIndex env functions ctx index known arguments
+      unfold FlowTyped
+      infer_instance
+    | branch condition yes no =>
+      haveI := hasTypeWithIndex env functions ctx index known condition
+      haveI := flowTypedWithIndex env functions ctx index known labels yes
+      haveI := flowTypedWithIndex env functions ctx index known labels no
+      unfold FlowTyped
+      infer_instance
+    | letE symbol value body =>
+      haveI := hasTypeWithIndex env functions ctx index known value
+      haveI := flowTypedWithIndex env functions _ (index.bind ⟨symbol, value.result⟩) known labels body
+      unfold FlowTyped
+      rw [← index.get?_eq]
+      infer_instance
+    | join label parameters body rest =>
+      haveI := carriedWithIndex index parameters
+      haveI := flowTypedWithIndex env functions _ (index.prepend parameters) known labels body
+      haveI := flowTypedWithIndex env functions ctx index known
+        ((label, parameters.map Parameter.result) :: labels) rest
+      unfold FlowTyped
+      infer_instance
+    | loop label parameters initial rank body =>
+      haveI := carriedWithIndex index parameters
+      haveI := argsTypedWithIndex env functions ctx index known initial
+      haveI := flowTypedWithIndex env functions _ (index.prepend parameters) known
+        ((label, parameters.map Parameter.result) :: labels) body
+      unfold FlowTyped
+      infer_instance
+    termination_by sizeOf flow
     decreasing_by all_goals simp_wf; all_goals omega
 end
 
@@ -265,28 +317,6 @@ instance (env : Declarations) (functions : Signatures) (function : Function) :
     Decidable (FunctionTyped env functions function) := by
   unfold FunctionTyped
   infer_instance
-
-def localSerial (ref : ObjectRef) : Option Nat := match ref with
-  | .local _ serial => some serial | .global _ => none
-
-def resultSerials (result : Result) : List Nat := result.reference.toList.filterMap localSerial
-
-/-- Audit all actual allocation nodes, even unused branches. Canonical globals
-and aliases do not allocate. Numeric freshness is independent of claimed types. -/
-def allocatedSerials (env : Declarations) : Term → List Nat
-  | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
-  | .primitive id arguments result => arguments.flatMap (allocatedSerials env) ++
-      (match env.primitive? id with
-        | some binding => if binding.allocates then resultSerials result else []
-        | none => [])
-  | .call _ arguments _ result => arguments.flatMap (allocatedSerials env) ++ (resultSerials result)
-  | .unary _ operand _ | .project _ _ operand | .natToInt operand | .scope operand | .ascribe _ operand => allocatedSerials env operand
-  | .binary _ left right _ | .pair _ left right => allocatedSerials env left ++ allocatedSerials env right
-  | .branch condition yes no result => allocatedSerials env condition ++ allocatedSerials env yes ++
-      allocatedSerials env no ++ (if yes.result.reference = no.result.reference then [] else (resultSerials result))
-  | .pack _ witness fields => allocatedSerials env witness ++ fields.flatMap (allocatedSerials env)
-  | .letE _ value body => allocatedSerials env value ++ allocatedSerials env body
-  | .unpack witnessSymbol _ value body => allocatedSerials env value ++ witnessSymbol :: allocatedSerials env body
 
 def freshSerials (module : Module) : List Nat := module.functions.flatMap fun function =>
   function.parameters.flatMap (fun parameter => (resultSerials parameter.result)) ++ allocatedSerials module.declarations function.body

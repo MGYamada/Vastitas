@@ -112,7 +112,8 @@ theorem run_block {p : Phase} (env : Environment) (call : Evaluation.Resolver) (
       if args.length = b.params.size then (straightWith env call b.ops.toList args).bind (·[r]?) else none := by
   rw [← MidIR.checked_runWith]
   simp only [Evaluation.runWith, hb, Array.map_singleton, Evaluation.runGraph]
-  rw [show (#[_] : Array Evaluation.SemanticBlock).size = 0 + 1 from rfl, Evaluation.runGraph.go]
+  rw [show Evaluation.graphSteps #[Evaluation.observeBlock call env b] = 0 + 1 by
+    simp [Evaluation.graphSteps, Evaluation.observeBlock, ht, Terminator.back?], Evaluation.runGraph.go]
   simp only [Evaluation.observeBlock, ht, Array.getElem?_singleton, ite_true, Option.pure_def,
     Option.bind_eq_bind, Option.bind_some, Array.toList_map, List.zipIdx_map, List.forIn_map]
   by_cases len : args.length = b.params.size

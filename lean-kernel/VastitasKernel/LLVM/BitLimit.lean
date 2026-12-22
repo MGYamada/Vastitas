@@ -39,16 +39,43 @@ private def within {α : Type} (function : Nat) (statement : Option Nat) : Excep
   | .error (.exceeded bits frames) => .error (.exceeded bits (frames ++ [⟨function, statement⟩]))
   | other => other
 
+/-- `Semantics.iterate` with a check of each computed integer. -/
+private def iterate (step : Values → Except Stop Exit) (label : Nat) (parameters : List Core.Parameter) (values : Values) :
+    Nat → List Value → Except Stop Exit
+  | 0, _ => .error .invalid
+  | fuel + 1, state => do
+    let exit ← step (← known (bindParameters values parameters state))
+    if exit.label = label then iterate step label parameters values fuel exit.values else return exit
+
+/-- `Semantics.execFlow` with a check of each computed integer. -/
+private def flow (run : Values → Core.Term → Except Stop Value) : Nat → Values → Core.Flow → Except Stop Exit
+  | 0, _, _ => .error .invalid
+  | fuel + 1, values, node => match node with
+    | .jump label arguments => return ⟨label, ← arguments.mapM (run values)⟩
+    | .branch condition yes no => do
+      let .boolean choice ← run values condition | throw .invalid
+      flow run fuel values (if choice then yes else no)
+    | .letE symbol value body => do flow run fuel (bindValue values symbol (← run values value)) body
+    | .join label parameters body rest => do
+      let exit ← flow run fuel values rest
+      if exit.label = label then flow run fuel (← known (bindParameters values parameters exit.values)) body
+      else return exit
+    | .loop label parameters initial _ body => do
+      iterate (fun values => flow run fuel values body) label parameters values fuel (← initial.mapM (run values))
+
 /-- `count` statements of a function body, and the term after them. -/
-private def body (run : Values → Core.Term → Except Stop Value) (function : Nat) :
+private def body (run : Values → Core.Term → Except Stop Value) (fuel function : Nat) :
     Nat → Nat → Values → Core.Term → Except Stop Value
   | count + 1, i, values, .letE symbol value rest => do
     let value ← within function (some i) (run values value)
-    body run function count (i+1) (bindValue values symbol value) rest
+    body run fuel function count (i+1) (bindValue values symbol value) rest
   | count + 1, i, values, .unpack witness fields package rest => do
     let .package object members ← within function (some i) (run values package) | throw .invalid
     let opened ← known (bindFields (bindValue values witness (.object object)) fields members)
-    body run function count (i+1) opened rest
+    body run fuel function count (i+1) opened rest
+  | count + 1, i, values, .region _ parameters control rest => do
+    let exit ← within function (some i) (flow run fuel values control)
+    body run fuel function count (i+1) (← known (bindParameters values parameters exit.values)) rest
   | _, _, values, rest => within function none (run values rest)
 
 /-- `Semantics.eval` with a check of each computed integer. A term outside
@@ -77,13 +104,16 @@ private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (s
       let arguments ← arguments.mapM (run m functions statements fuel values)
       let activation ← known (bindArguments f.parameters arguments)
       let inner := match f.body with | .scope inner => inner | term => term
-      body (run m functions statements fuel) id (statements.getD id 0) 0 activation inner
+      body (run m functions statements fuel) fuel id (statements.getD id 0) 0 activation inner
     | .branch condition yes no _ => do
       let .boolean choice ← run m functions statements fuel values condition | throw .invalid
       run m functions statements fuel values (if choice then yes else no)
     | .letE symbol value rest => do
       let value ← run m functions statements fuel values value
       run m functions statements fuel (bindValue values symbol value) rest
+    | .region _ parameters control rest => do
+      let exit ← flow (run m functions statements fuel) fuel values control
+      run m functions statements fuel (← known (bindParameters values parameters exit.values)) rest
     | term => known (eval m (fuel + 1) values term)
 
 /-- The source of a Core function: its statements and its result expression.

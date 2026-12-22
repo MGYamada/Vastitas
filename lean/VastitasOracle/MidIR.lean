@@ -252,7 +252,7 @@ theorem runWith_single_operand {p : Phase} (resolve : Resolver) (env : Environme
   unfold runWith
   rw [shape]
   cases h : denote env op [arg] resolve <;>
-    simp [runGraph, Evaluation.runGraph.go, observeBlock, observeOp, guard, h]
+    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, guard, h]
 
 /-- The single unary lookup block reads its argument and returns the result
 of the lookup. The statement also covers a missing logical result. -/
@@ -274,7 +274,7 @@ theorem runWith_binary {p : Phase} (resolve : Resolver) (env : Environment) (f :
   unfold runWith
   rw [shape]
   cases h : denote env op [row,col] resolve <;>
-    simp [runGraph, Evaluation.runGraph.go, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
+    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
 
 theorem run_binary {p : Phase} (env : Environment) (f : MidIR.Function p) (op : Opcode p)
     (a b : VastitasKernel.MidIR.Ty) (row col : Value)
@@ -290,7 +290,7 @@ theorem run_binary_swapped {p : Phase} (env : Environment) (f : MidIR.Function p
   unfold run
   rw [shape]
   cases h : denote env op [row,col] <;>
-    simp [runGraph, Evaluation.runGraph.go, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
+    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
 
 /-- A single unary call block invokes its exact target with the entry argument
 and returns that result, including a failed resolution. -/
@@ -301,22 +301,22 @@ theorem runWith_call {p : Phase} (env : Environment) (resolve : Resolver) (f : M
   unfold runWith
   rw [shape]
   cases found : resolve target [arg] <;>
-    simp [runGraph, Evaluation.runGraph.go, observeBlock, observeOp, denote, guard, found]
+    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, denote, guard, found]
 
 theorem runWith_intLiteral {p : Phase} (env : Environment) (resolve : Resolver)
     (f : MidIR.Function p) (lit : IntLiteral) (shape : f.blocks = #[lit.block p]) :
     runWith env f resolve [] = some (.integer lit.value) := by
-  simp [runWith, shape, runGraph, Evaluation.runGraph.go, IntLiteral.block, observeBlock, observeOp, denote, guard]
+  simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, IntLiteral.block, observeBlock, observeOp, denote, guard]
 
 theorem runWith_boolParam {p : Phase} (env : Environment) (resolve : Resolver) (f : MidIR.Function p)
     (arg : Bool) (shape : f.blocks = #[⟨#[.bool],#[],.ret ⟨0⟩ ⟨0,0⟩⟩]) :
     runWith env f resolve [.boolean arg] = some (.boolean arg) := by
-  simp [runWith, shape, runGraph, Evaluation.runGraph.go, observeBlock, guard]
+  simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, guard]
 
 theorem runWith_boolConst {p : Phase} (env : Environment) (resolve : Resolver) (f : MidIR.Function p)
     (arg b : Bool) (shape : f.blocks = #[⟨#[.bool],#[⟨.boolean b,[]⟩],.ret ⟨0⟩ ⟨0,1⟩⟩]) :
     runWith env f resolve [.boolean arg] = some (.boolean b) := by
-  simp [runWith, shape, runGraph, Evaluation.runGraph.go, observeBlock, observeOp, denote, guard]
+  simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, denote, guard]
 
 /-- Both actual predecessors feed the join argument. The condition must be
 the result returned by the linked resolver for this exact target and operand. -/
@@ -329,7 +329,7 @@ theorem runWith_callBranch {p : Phase} (env : Environment) (resolve : Resolver) 
       ⟨#[], #[⟨.integer no,[]⟩], .jump ⟨3,⟨2⟩,[⟨2,0⟩]⟩⟩,
       ⟨#[.int], #[], .ret ⟨3⟩ ⟨3,0⟩⟩]) :
     runWith env f resolve [] = some (.integer (if choice then yes else no)) := by
-  cases choice <;> simp [runWith, shape, runGraph, Evaluation.runGraph.go, observeBlock, observeOp,
+  cases choice <;> simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp,
     denote, guard, selected]
 
 /-- The two branch arguments occupy distinct entry slots. Their types agree,
@@ -343,7 +343,7 @@ theorem runWith_parameterBranch {p : Phase} (env : Environment) (resolve : Resol
       ⟨#[.int], #[], .ret ⟨3⟩ ⟨3,0⟩⟩]) :
     runWith env f resolve [.boolean choice,.integer y,.integer n] =
       some (.integer (if choice then y else n)) := by
-  cases choice <;> simp [runWith, shape, runGraph, Evaluation.runGraph.go, observeBlock, Std.HashMap.getElem?_insert, Std.HashMap.getElem_insert, Ref.mk.injEq, guard]
+  cases choice <;> simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, Std.HashMap.getElem?_insert, Std.HashMap.getElem_insert, Ref.mk.injEq, guard]
 
 /-- A successful, pointwise translation preserves the observations of the
 whole array. The same lemma applies to instruction sequences and to blocks. -/

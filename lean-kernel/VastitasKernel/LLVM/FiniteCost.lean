@@ -79,6 +79,14 @@ private def atom (nodes : Nat) (extra : Nat := 0) : Work := ⟨nodes, nodes + ex
 
 private instance : Add Work := ⟨fun a b => ⟨a.nodes + b.nodes, a.units + b.units⟩⟩
 
+/-- Execution fuel that a loop adds. The boxed evaluator runs first and accepts
+fewer iterations (`MidIR.Evaluation.loopSteps`). -/
+private def loopFuel := 32769
+
+private def flowNodes (flow : Indexed.Core.Flow) : Work :=
+  let units := 1 + flow.nodes
+  ⟨if flow.loops then units + loopFuel else units, units⟩
+
 private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .unit | .integer _ | .natural _ | .boolean _ | .variable .. => atom 1
   | .natToInt arg => if exact then atom 1 + localWork exact s arg else atom outside
@@ -101,7 +109,10 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .scope body | .ascribe _ body => atom 1 + localWork exact s body
   | .letE _ a b => atom 1 + localWork exact s a + localWork exact s b
   | .branch c a b _ => atom 1 + localWork exact s c + localWork exact s a + localWork exact s b
-  | _ => atom outside
+  | .region _ _ flow body => if flow.loops && !exact then atom outside else
+      flow.terms.foldl (fun w t => w + localWork exact s t) (flowNodes flow) + localWork exact s body
+  | .call .. | .pack .. | .unpack .. => atom outside
+decreasing_by flow_decreasing
 
 private structure FunctionCost where
   localCost : Work

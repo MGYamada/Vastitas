@@ -89,12 +89,24 @@ def termEq : Term → Term → Bool
     decide (w = w') && decide (fs = fs') && termEq p p' && termEq b b'
   | .scope b, .scope b' => termEq b b'
   | .letE s v b, .letE s' v' b' => decide (s = s') && termEq v v' && termEq b b'
+  | .region l ps f b, .region l' ps' f' b' =>
+    decide (l = l') && decide (ps = ps') && flowEq f f' && termEq b b'
   | _, _ => false
 
 /-- Structural equality of lists of Core terms. -/
 def termsEq : List Term → List Term → Bool
   | [], [] => true
   | a :: as, b :: bs => termEq a b && termsEq as bs
+  | _, _ => false
+
+/-- Structural equality of control flow. -/
+def flowEq : Flow → Flow → Bool
+  | .jump l xs, .jump l' xs' => decide (l = l') && termsEq xs xs'
+  | .branch c y n, .branch c' y' n' => termEq c c' && flowEq y y' && flowEq n n'
+  | .letE s v b, .letE s' v' b' => decide (s = s') && termEq v v' && flowEq b b'
+  | .join l ps b r, .join l' ps' b' r' => decide (l = l') && decide (ps = ps') && flowEq b b' && flowEq r r'
+  | .loop l ps xs k b, .loop l' ps' xs' k' b' =>
+    decide (l = l') && decide (ps = ps') && termsEq xs xs' && decide (k = k') && flowEq b b'
   | _, _ => false
 end
 
@@ -661,6 +673,11 @@ def rewrite (env : Declarations) (defs : Defs) (state : State) : Term → Term �
     let (value, state) := rewrite env defs state value
     let (body, state) := rewrite env (Def.record env defs symbol value :: defs) state body
     (.letE symbol value body, state)
+  -- A site inside a region keeps the reference pass: the rewrite binds the
+  -- generated calls outside the control flow only.
+  | .region label parameters flow body =>
+    let (body, state) := rewrite env defs state body
+    (.region label parameters flow body, state)
   | term => (term, state)
 
 /-- Rewrite every term of a list, in order. -/
@@ -685,12 +702,22 @@ def maxSymbol : Term → Nat
   | .unpack witness fields value body =>
     max (max witness (fields.foldl max 0)) (max (maxSymbol value) (maxSymbol body))
   | .letE symbol value body => max symbol (max (maxSymbol value) (maxSymbol body))
-  | _ => 0
+  | .region _ parameters flow body => max ((parameters.map Parameter.symbol).foldl max 0)
+      (max (flow.binders.foldl max 0) (max (maxFlowSymbol flow) (maxSymbol body)))
+  | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit => 0
 
 /-- The largest symbol a list of terms binds or reads. -/
 def maxSymbols : List Term → Nat
   | [] => 0
   | term :: rest => max (maxSymbol term) (maxSymbols rest)
+
+/-- The largest symbol that the terms of a control flow bind or read. -/
+def maxFlowSymbol : Flow → Nat
+  | .jump _ arguments => maxSymbols arguments
+  | .branch condition yes no => max (maxSymbol condition) (max (maxFlowSymbol yes) (maxFlowSymbol no))
+  | .letE _ value body => max (maxSymbol value) (maxFlowSymbol body)
+  | .join _ _ body rest => max (maxFlowSymbol rest) (maxFlowSymbol body)
+  | .loop _ _ initial _ body => max (maxSymbols initial) (maxFlowSymbol body)
 end
 
 /-- Rewrite one function. A function whose rewritten body would exceed the

@@ -26,7 +26,9 @@ private def mentions (leaf : Term → List α) (term : Term) : List α :=
   | .binary _ a b _ | .pair _ a b | .unpack _ _ a b | .letE _ a b => mentions leaf a ++ mentions leaf b
   | .branch c a b _ => mentions leaf c ++ mentions leaf a ++ mentions leaf b
   | .pack _ witness fields => mentions leaf witness ++ fields.flatMap (mentions leaf)
-  | _ => []
+  | .region _ _ flow b => flow.terms.flatMap (mentions leaf) ++ mentions leaf b
+  | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+decreasing_by flow_decreasing
 
 private def primitiveIds := mentions (fun term => match term with | .primitive id .. => [id] | _ => [])
 
@@ -179,6 +181,7 @@ private def renderTerm (env : Declarations) (ctx : RenderContext) (lookups : Loo
         String.join fields ++ s!"{← renderTerm env ctx lookups body})"
   | .letE symbol value body => do
       return s!"(let {variableName symbol} := {← renderTerm env ctx lookups value}; {← renderTerm env ctx lookups body})"
+  | .region .. => throw "a control-flow region has no generated Lean text"
 
 private def renderPackage (env : Declarations) (shape : PackageShape) (index : Nat) : Except String String := do
   let fields ← (shape.instantiate (.local shape.witnessType 0)).zipIdx.mapM fun (field, index) => do
@@ -309,6 +312,7 @@ def entryPoint (module : Module) (main : Nat) : List Observation → Except Stri
           String.join (fields.zipIdx.map fun (symbol, index) =>
             s!"  let {variableName symbol} := {name}.field_{index}\n")
       | .unpack .., some _ => throw "an observation names an unpack statement"
+      | .region .., _ => throw "a control-flow region has no generated Lean text"
     let result ← renderTerm env ctx lookups rest
     return "\nopen VastitasGenerated in\ndef main : IO UInt32 := do\n" ++ lines ++
       "  pure " ++ exitStatus ("(" ++ result ++ ")") ++ "\n"

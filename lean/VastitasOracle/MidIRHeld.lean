@@ -47,7 +47,7 @@ Core that the resource checker compiled for a storage program and the pure
 Core otherwise. -/
 def environment {json : Json} {header : TargetHeader} : Output json header → Indexed.Environment
   | .storage (req := req) .. => req.checked.values.compiled.core.module.declarations.indexed
-  | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLibrary (req := req) ..
+  | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLoop (req := req) .. | .exactLibrary (req := req) ..
   | .lookup (req := req) .. | .binary (req := req) .. | .forwarding (req := req) ..
   | .executable (req := req) .. | .folded (req := req) .. | .dispatch (req := req) ..
   | .finite (req := req) .. => req.checked.pureProgram.compiled.core.module.declarations.indexed
@@ -76,7 +76,7 @@ theorem environment_held {json : Json} {header : TargetHeader} (o : Output json 
   | exactProgram a =>
     have e := a.linked.environment
     exact ⟨e, (MidIR.execute_identity _ _ a.linked.executed).1.trans e⟩
-  | exactFlow a =>
+  | exactFlow a | exactLoop a =>
     have e := a.linked.environment
     exact ⟨e, (MidIR.execute_identity _ _ a.linked.executed).1.trans e⟩
   | finite a =>

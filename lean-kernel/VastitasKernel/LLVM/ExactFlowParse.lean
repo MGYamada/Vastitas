@@ -22,7 +22,7 @@ private def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiIn
     let [value,label] := part.splitOn ", %e" | none
     let [origin,target] := label.splitOn "_" | none
     let pred ← indexOf origin ""
-    guard (pred < i && (← indexOf target "") == i)
+    guard ((← indexOf target "") == i)
     let arg ← readSlot pred value
     inputs := inputs.insert (pred,i) ((inputs.getD (pred,i) #[]).push arg)
   return inputs

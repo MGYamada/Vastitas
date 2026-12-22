@@ -154,9 +154,8 @@ private def slot : Parser Node := do
   let t ← advance
   unless t.kind == .number do
     throw ⟨"E_PARSE", "constraint slot requires an unsigned integer", t.span⟩
-  let value := t.value.toNat!
-  unless value < UInt32.size do
-    throw ⟨"E_LIMIT", "constraint slot exceeds the supported range", t.span⟩
+  let some value := below UInt32.size t.value
+    | throw ⟨"E_LIMIT", "constraint slot exceeds the supported range", t.span⟩
   return .nat value
 
 private def constraint : Parser Node := do

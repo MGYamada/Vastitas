@@ -41,6 +41,15 @@ def enclosed (item : Parser α) : Parser α := do
   discard (expect ")")
   return value
 
+/-- The value of decimal digits below a bound of at most 64 bits. A longer
+number is refused by its length, since reading it takes quadratic time. -/
+def below (bound : Nat) (digits : String) : Option Nat := do
+  let digits := (digits.dropWhile '0').toString
+  guard (digits.utf8ByteSize ≤ 20)
+  let n := digits.toNat?.getD 0
+  guard (n < bound)
+  return n
+
 /-- Digits as written, at most as many as the kernel's decoder admits. -/
 def digits (code missing : String) (limit : Nat → String) : Parser String := do
   let t ← advance

@@ -201,7 +201,7 @@ Tests:
   byte offsets, cross-file declarations, scope, recursion, exact literals,
   manifests, the names of files and the size limit;
 - `tests/package_frontend.rs`, which compares the requests and diagnostics of
-  347 programs with those of the previous frontend;
+  346 programs with those of the previous frontend;
 - `tests/resolver_scaling.rs` for 90,000 local bindings;
 - `tests/frontend_diagnostics.rs::source_cases_produce_the_recorded_frontend_diagnostics`;
 - `tests/compiler.rs::excessive_source_nesting_is_a_diagnostic_not_a_process_abort`

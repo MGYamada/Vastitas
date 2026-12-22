@@ -478,7 +478,7 @@ On both hosts, `cargo test --locked --test flat_frontend --test package_frontend
 compares `check` and `build` with a recorded v0.1.2 request of a flat unit, a
 recorded v0.1.3 request of a package and their function revisions,
 replays the bytes through the kernel and tests invalid edits.
-`package_frontend` also compares the requests and diagnostics of 347 small
+`package_frontend` also compares the requests and diagnostics of 346 small
 packages with the recorded ones of v0.1.3. The scaling test
 times the frontend alone on 90,000 plain bindings and 90,000 bindings that
 open nested scopes. It includes encoding the request in each measurement.

@@ -17,17 +17,11 @@ structure Steps where
 
 namespace Parser
 
-private def natural (t : Token) : Option Nat :=
-  let digits := (t.value.dropWhile '0').toString
-  if digits.utf8ByteSize > 20 then none
-  else match digits.toNat?.getD 0 with
-    | n => if n < UInt64.size then some n else none
-
 private def number : Parser Nat := do
   let t ← advance
   unless t.kind == .number do
     throw ⟨"E_PARSE", "expected a nonnegative resource integer", t.span⟩
-  let some n := natural t | throw ⟨"E_RESOURCE_LIMIT", "resource integer exceeds 64 bits", t.span⟩
+  let some n := below UInt64.size t.value | throw ⟨"E_RESOURCE_LIMIT", "resource integer exceeds 64 bits", t.span⟩
   return n
 
 private def nat : Parser Node := return .nat (← number)

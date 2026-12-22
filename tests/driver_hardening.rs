@@ -261,6 +261,13 @@ fn module_files_must_match_module_names_exactly() {
         let error = stderr(&result);
         assert!(!result.status.success(), "accepted {root} with {files:?}");
         common::assert_first_code(&error, "E_INPUT");
+        // Only a file system that ignores case finds a file at all.
+        let reason = if s.0.join("APP").exists() {
+            "matches a file only case-insensitively"
+        } else {
+            "module requires "
+        };
+        assert!(error.contains(reason), "{error}");
     }
     // The exact spelling still loads.
     let s = Scratch::empty("driver_hardening modules");

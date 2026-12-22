@@ -3,7 +3,8 @@
 //! `app`, and `revision.json` is its `--print-function-revision` output.
 //! `programs.json` holds small programs that together have every form of
 //! request and every diagnostic that the test suite of that compiler had,
-//! each with the SHA-256 of its request or with its diagnostics.
+//! each with the SHA-256 of its request or with its diagnostics. A diagnostic
+//! that depends on the file system of the host is not among them.
 mod common;
 
 use common::{
@@ -180,4 +181,29 @@ fn recorded_programs_keep_their_requests_and_diagnostics() {
         results.flat_map(|part: Vec<String>| part).collect()
     });
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Reading a decimal number takes quadratic time in its length. A number with
+/// a bound is therefore refused by its length: these ran for minutes otherwise.
+#[test]
+fn long_numbers_are_refused_before_they_are_read() {
+    let digits = "9".repeat(4_000_000);
+    let started = std::time::Instant::now();
+    for slots in [format!("{digits}, 1"), format!("0, {digits}")] {
+        let s = Scratch::empty("long constraint slot");
+        s.write_package(
+            "app",
+            &format!("indexed family Same(object(Grid), object(Grid)) = token constraints(same_object({slots}));"),
+            "",
+        );
+        let output = manifest_command("check", s.0.join("app/Vastitas.toml"))
+            .output()
+            .unwrap();
+        let error = expect_code(&output, "E_LIMIT");
+        assert!(
+            error.contains("constraint slot exceeds the supported range"),
+            "{error}"
+        );
+    }
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 }

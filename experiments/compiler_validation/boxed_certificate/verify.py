@@ -1428,8 +1428,9 @@ end VastitasProof
                     f"{checks}")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
     elif flow:
+        # The last field lists the calls of indexed primitives. A certified module has none.
         code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
-                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}, #[{', '.join(outputs)}]⟩\n"
+                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}, #[{', '.join(outputs)}], #[]⟩\n"
                 f"def headerBytes : List UInt8 := {header_bytes}\n"
                 f"def lines : List String := [{lines}]")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'

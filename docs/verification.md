@@ -2737,7 +2737,7 @@ is a kernel theorem: it stands next to its definition in `lean-kernel/`, and
 | `evalAt` | `evalAtSafe`: a running sum | `evalAt_eq_evalAtSafe` | The same products, added from the leading term on |
 | `partialDerivative` | `partialDerivativeSafe`: `List.filterMap` | `partialDerivative_eq_partialDerivativeSafe` | The same terms |
 | `Poly.add` | `Poly.addSafe`: the merged terms last to first, reversed once | `Poly.add_eq_addSafe` | The same comparisons, and one more pass over the merged terms |
-| `Poly.pow` | `Poly.powSafe`: a running product | `Poly.pow_eq_powSafe` | The same multiplications in the same order. `Poly.mul` is not known to be associative on polynomials that are not canonical, so the replacement does not square |
+| `Poly.pow` | `Poly.powSafe`: a running product | `Poly.pow_eq_powSafe` | The same multiplications in the same order, up to the first product that is zero. `Poly.mul` is not known to be associative on polynomials that are not canonical, so the replacement does not square |
 
 The other recursions stay as defined. `dot` and `monomialValue` recurse once
 per coordinate, and an object has at most 16 coordinates.

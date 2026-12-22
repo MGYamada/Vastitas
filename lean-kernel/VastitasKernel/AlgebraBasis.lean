@@ -119,10 +119,22 @@ def power (arity : Nat) (p : Poly) : Nat → Work Poly
 
 /-- `product` multiplied on the right by `p`, `n` times. The work of each
 multiplication is charged before the next one, and every recursive call is a
-tail call. -/
+tail call. The loop ends at the zero polynomial. A product with zero has no
+steps and no charge, so the budget would not end the loop, and every later
+product is zero too. -/
 def powerOnto (p : Poly) : Nat → Poly → Work Poly
   | 0, product => pure product
-  | n + 1, product => do powerOnto p n (← mul product p)
+  | _ + 1, [] => pure []
+  | n + 1, t :: product => do powerOnto p n (← mul (t :: product) p)
+
+theorem powerOnto_zero (p : Poly) (n : Nat) : powerOnto p n [] = pure [] := by
+  cases n <;> rfl
+
+theorem powerOnto_succ (p product : Poly) (n : Nat) :
+    powerOnto p (n + 1) product = (do powerOnto p n (← mul product p)) := by
+  cases product with
+  | nil => simp [powerOnto, mul, powerOnto_zero]
+  | cons => rfl
 
 theorem powerOnto_power (arity : Nat) (p : Poly) (n done : Nat) :
     (do powerOnto p n (← power arity p done)) = power arity p (done + n) := by
@@ -130,7 +142,7 @@ theorem powerOnto_power (arity : Nat) (p : Poly) (n done : Nat) :
   | zero => simp [powerOnto]
   | succ n ih =>
     have next := ih (done + 1)
-    simpa [powerOnto, power, Nat.add_assoc, Nat.add_comm 1 n] using next
+    simpa [powerOnto_succ, power, Nat.add_assoc, Nat.add_comm 1 n] using next
 
 /-- The `power` of compiled code. `power` itself reaches its first
 multiplication only after `n` nested calls, so an exponent such as `2 ^ 64`,

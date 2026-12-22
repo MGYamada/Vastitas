@@ -124,4 +124,27 @@ large, so few multiplications spend the budget. -/
   | .error (.limit "work") => true
   | _ => false
 
+/- A product with the zero polynomial has no charge, so the budget cannot stop
+the powers of zero. Both loops end at the first product that is zero. -/
+#guard match (AlgebraBasis.power 1 [] (2 ^ 64)).run 0 with
+  | .ok ([], used) => used < 8
+  | _ => false
+#guard AlgebraRuntime.Poly.pow 1 [] (2 ^ 64) == []
+#guard AlgebraRuntime.Poly.pow 1 [] 0 == AlgebraRuntime.Poly.one 1
+
+/- The composite of 61 maps `x ↦ x²` at a point: the exponent is `2 ^ 61`. -/
+private def tower (point : Rat) : ExactFlow.Code :=
+  program #[.smoothMap ⟨1, [], [[⟨[2], 1⟩]]⟩, .smoothCompose,
+      .smoothMap ⟨0, [], [AlgebraRuntime.Poly.const 0 point]⟩, .smoothComposite, .smoothEqual]
+    ([.primitive 0 [] .indexed []] ++
+      (List.range 60).map (fun i => .primitive 1 [.indexed, .indexed] .indexed [0, i]) ++
+      [.primitive 3 [.indexed] .indexed [60], .primitive 2 [] .indexed [],
+       .primitive 1 [.indexed, .indexed] .indexed [61, 62],
+       .primitive 4 [.indexed, .indexed] .bool [63, 62], .exact (.int 7)])
+
+#guard (tower 0).valid && (tower 0).entryValue == some 7
+#guard (tower 1).valid && match (tower 1).evaluate with
+  | .error .work => true
+  | _ => false
+
 end VastitasAlgebraTest.PrimitiveCallRegression

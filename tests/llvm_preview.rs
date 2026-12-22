@@ -1016,6 +1016,29 @@ fn the_work_of_primitive_calls_is_bounded_before_the_build() {
     assert!(message.contains("the work of primitive calls"), "{message}");
 }
 
+/// The exponent of the composite map is 2^61. Its value at zero needs no
+/// steps, and the compiler and the program both have to see that: a product
+/// with the zero polynomial has no work that a budget could count.
+#[cfg(feature = "llvm-native")]
+#[test]
+fn a_huge_power_of_zero_ends_in_the_compiler_and_in_the_program() {
+    let steps: String = (0..60)
+        .map(|i| format!("let m{} = compose(sq(), m{i});\n", i + 1))
+        .collect();
+    let body =
+        |point| format!("let m0 = sq();\n{steps}println!(value(compose(m60, at({point})))); 0");
+    let zero = affine_program("huge power of zero", &body(0));
+    let run = zero.check_build_and_run("Vastitas.toml");
+    assert_eq!((run.status, run.stdout.as_str()), (0, "(0, 1)\n"));
+
+    let one = affine_program("huge power of one", &body(1));
+    common::refused_build(
+        &mut one.command("build", "Vastitas.toml"),
+        &one.0.join("program"),
+        "E_LIMIT",
+    );
+}
+
 #[cfg(feature = "llvm-native")]
 #[test]
 fn boxed_pair_results_select_both_native_methods() {

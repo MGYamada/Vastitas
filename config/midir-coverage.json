@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "d2fbd568abc6c679f50b85f2accf490c6ca57f17",
-    "schema_sha256": "68ead3016f0fd0231544aebd637a48569f22bb86ccc3d516f84ecdd8e614376f"
+    "base_commit": "07c067614f44eb3d9d5419d96e5d007e42804d90",
+    "schema_sha256": "4626602af601d0909305061a1c42daf5cb711528b9db3619a968389aefb259c6"
   },
   "schema": {
     "sources": [
@@ -4870,7 +4870,7 @@
           "package": "KERNEL",
           "source": "lean-kernel/VastitasKernel/AlgebraRuntime.lean",
           "imports": [],
-          "sha256": "e8a4244fc9859f4399eeef5f2a64c4d7e17047d650aef261f47168d7d8561653"
+          "sha256": "a58e85f4c372181815abf1cc23d71b1ccd77f72a11de0cb963e3fdbbe635d94d"
         },
         {
           "module": "VastitasKernel.FrameRuntime",

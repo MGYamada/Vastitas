@@ -78,7 +78,7 @@ VStorageStatus vstorage_expect_observed(VStorageArena *arena, uint32_t id, VStor
                                        uint64_t real, uint64_t imaginary, uint64_t observed[2]);
 /* Deterministic, host-independent ASCII diagnostic for a VS_EXPECT failure at a
  * view-relative cell. It names the cell and both payloads in source spelling
- * with their decimal bits. Every message fits this capacity, including the NUL.
+ * with their decimal value and bits. Every message fits this capacity, including the NUL.
  * Returns its length, or 0 if capacity is smaller and buffer must not be used. */
 enum { VSTORAGE_EXPECT_MESSAGE_BYTES = 512 };
 size_t vstorage_expect_message(char *buffer, size_t capacity, uint64_t row, uint64_t column,

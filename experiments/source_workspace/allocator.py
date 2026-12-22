@@ -29,9 +29,9 @@ def configurations(enabled, lifetimes=False):
 # Lean string header plus the NUL-terminated bytes. Records before #536 carry
 # the fixed 43-character message. Current mismatch messages name their cell and
 # payloads, so their length depends on the case but stays within the runtime's
-# 512-byte bound (at most 361 characters).
+# 512-byte bound (at most 469 characters).
 LEGACY_ERROR_STRING_BYTES = 44
-ERROR_STRING_BYTES = range(len('E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds ') + 1, 362 + 1)
+ERROR_STRING_BYTES = range(len('E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds ') + 1, 470 + 1)
 
 
 def mimalloc_small_block(size):

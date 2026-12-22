@@ -2,6 +2,7 @@
 #include <float.h>
 #include <limits.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -342,9 +343,39 @@ static void append_decimal(Text *text, uint64_t value) {
     do *--at = (char)('0' + value % 10); while (value /= 10);
     append(text, at);
 }
+static int finite_bits(uint8_t bytes, uint64_t bits) {
+    const uint64_t exponent = bytes == 4 ? UINT64_C(0x7f800000) : UINT64_C(0x7ff0000000000000);
+    return (bits & exponent) != exponent;
+}
+/* A finite value in decimal: an integer below 10^15 in full, else the least
+ * precision whose text reads back as the same value. The host's snprintf and
+ * strtod round correctly in the C locale, which the programs never leave. */
+static void append_value(Text *text, uint8_t bytes, uint64_t bits) {
+    float single;
+    double value;
+    if (bytes == 4) {
+        const uint32_t narrow = (uint32_t)bits;
+        memcpy(&single, &narrow, sizeof(single));
+        value = single;
+    } else {
+        memcpy(&value, &bits, sizeof(value));
+        single = 0;
+    }
+    char digits[32];
+    if (value > -1e15 && value < 1e15 && (double)(int64_t)value == value) {
+        snprintf(digits, sizeof(digits), "%.0f", value);
+    } else {
+        for (int precision = 1; precision <= 17; ++precision) {
+            snprintf(digits, sizeof(digits), "%.*g", precision, value);
+            if (bytes == 4 ? strtof(digits, NULL) == single : strtod(digits, NULL) == value) break;
+        }
+    }
+    append(text, digits);
+}
 /* The frontend's exact spelling: f64(<hex>) for finite nonzero values, with the
- * least normal binade for subnormals, else f64_bits(<bits>). Bits always follow,
- * so NaN payloads and signed zeros stay visible. Never uses host printf %a. */
+ * least normal binade for subnormals, else f64_bits(<bits>). The decimal value
+ * and the bits follow a hexadecimal spelling. NaN payloads and signed zeros stay
+ * visible. Never uses host printf %a, whose leading digit differs by host. */
 static void append_component(Text *text, uint64_t bits) {
     const uint64_t magnitude = bits & ~(UINT64_C(1) << 63), power = magnitude >> 52;
     if (magnitude == 0 || power == 2047) {
@@ -366,7 +397,9 @@ static void append_component(Text *text, uint64_t bits) {
     int64_t exponent = power ? (int64_t)power - 1023 : -1022;
     if (exponent < 0) append(text, "-");
     append_decimal(text, (uint64_t)(exponent < 0 ? -exponent : exponent));
-    append(text, ") [bits ");
+    append(text, ") = ");
+    append_value(text, 8, bits);
+    append(text, " [bits ");
     append_decimal(text, bits);
     append(text, "]");
 }
@@ -376,6 +409,15 @@ static void append_payload(Text *text, uint8_t scalar, const uint64_t value[2]) 
         append_decimal(text, value[0]);
         if (vstorage_is_complex(scalar)) { append(text, ", "); append_decimal(text, value[1]); }
         append(text, ")");
+        /* These spellings hold only bits, so every finite payload has its value. */
+        if (!finite_bits(4, value[0]) || (vstorage_is_complex(scalar) && !finite_bits(4, value[1]))) return;
+        append(text, vstorage_is_complex(scalar) ? " = (" : " = ");
+        append_value(text, 4, value[0]);
+        if (vstorage_is_complex(scalar)) {
+            append(text, ", ");
+            append_value(text, 4, value[1]);
+            append(text, ")");
+        }
         return;
     }
     if (!vstorage_is_complex(scalar)) { append_component(text, value[0]); return; }
@@ -388,9 +430,10 @@ static void append_payload(Text *text, uint8_t scalar, const uint64_t value[2]) 
 
 size_t vstorage_expect_message(char *buffer, size_t capacity, uint64_t row, uint64_t column,
                                uint8_t scalar, const uint64_t observed[2], const uint64_t expected[2]) {
-    /* Longest: 53 + 2*20 + 2 + 9 + 11 + 2*123 = 361 bytes before the NUL. A
-     * component is at most 56 bytes: a 24-byte negative subnormal spelling has
-     * 19-digit bits, and 20-digit bits imply a spelling of at most 23 bytes. */
+    /* Longest: 53 + 2*20 + 2 + 9 + 11 + 2*177 = 469 bytes before the NUL. A
+     * component is at most 83 bytes: a 24-byte negative subnormal spelling has
+     * 19-digit bits, 20-digit bits imply a spelling of at most 23 bytes, and
+     * the decimal value is at most 24 bytes after " = ". */
     if (!buffer || !capacity || !observed || !expected || !vstorage_element_bytes(scalar)) return 0;
     Text text = {buffer, capacity, 0, 0};
     append(&text, "E_NATIVE_EXPECT: stored bit pattern differs at cell (");

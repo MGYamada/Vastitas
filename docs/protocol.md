@@ -1249,7 +1249,11 @@ Packing is explicit and checked independently from nominal contraction authority
 The `tree` statement carries a bounded unresolved finite graph
 and an explicit plan. A step of the plan has the `kind` `action`, `view`,
 `regroup`, `rebind` or `join`, and an `action` step admits `borrow` and
-`release`. Lean reconstructs producer
+`release`. The optional object `places` holds the lists `occurrences`,
+`edges`, `boundary` and `plan`, with one span for each declaration, boundary
+port and plan step, in the order of the graph and the plan. Diagnostics alone
+read it: without `places`, a rejection points to the whole statement. A list of
+another length is an error (`E_PROTOCOL`). Lean reconstructs producer
 connectivity, nominal ports and actual resource transitions; see
 [contraction trees](linalg/networks-and-packing.md#contraction-trees). The raw internal `regroup3` action
 contains source/target loans, three physical dimensions and explicit input/output

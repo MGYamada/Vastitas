@@ -47,6 +47,42 @@ class BookBuilds(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "versioned refusal"):
                 book.expectation("", "target/a", refusal.replace(book.VERSION, wrong) + f" See v{book.VERSION}.")
 
+    def test_current_pages_state_no_stale_result(self):
+        states = book.corpus_states()
+        pages = list(book.current_pages())
+        self.assertGreater(len(pages), 40)
+        for name, source in pages:
+            self.assertEqual(book.stale_prose(source, states), [], name)
+
+    def test_exit_status_of_a_refused_example_is_stale(self):
+        states = {"packages/storage/app": True, "book/hello.vast": False}
+        text = "# A\n\nRun `examples/packages/storage/app/src/main.vast`.\n\nIt prints a line and exits\nwith status 0.\n"
+        [(line, reason)] = book.stale_prose(text, states)
+        self.assertEqual(line, 5)
+        self.assertIn("packages/storage/app", reason)
+        # The nearest example decides, and an unknown path names none.
+        built = text.replace("It prints", "See `examples/book/hello.vast`. It prints")
+        self.assertEqual(book.stale_prose(built, states), [])
+        unknown = text.replace("It prints", "See `examples/book/absent.vast`. It prints")
+        self.assertEqual(len(book.stale_prose(unknown, states)), 1)
+        # A section about another release describes that release.
+        self.assertEqual(book.stale_prose(text.replace("Run", "In v0.0.1, run"), states), [])
+        self.assertEqual(len(book.stale_prose("In v0.0.1.\n\n" + text, states)), 1)
+
+    def test_coverage_statements_name_the_current_release(self):
+        for text in ("This example lies outside\nLLVM coverage in v0.0.1.",
+                     "In v0.0.1, `build` reports `E_UNSUPPORTED`.",
+                     f"In v{book.VERSION}0, LLVM cannot build it."):
+            self.assertEqual(len(book.stale_prose("Text.\n\n" + text, {})), 1, text)
+            self.assertEqual(book.stale_prose("Text.\n\n" + text, {})[0][0], 3 + text[:text.find("0.0.1")].count("\n"))
+        for text in (f"This example lies outside LLVM coverage in v{book.VERSION}.",
+                     "From **v0.0.1**, builds of those examples report `E_UNSUPPORTED`.",
+                     "Since v0.0.1, LLVM cannot build it.",
+                     "The v0.0.1 archive needs macOS 26.\n\nLLVM cannot build it.",
+                     "| v0.0.1 | an archive |\n| b | `E_UNSUPPORTED` |",
+                     "OpenBLAS 0.3.34 links the examples that LLVM cannot fold."):
+            self.assertEqual(book.stale_prose(text, {}), [], text)
+
     def test_mixed_streams_are_checked_separately(self):
         expected = book.expectation("./target/a", "target/a",
                                     "It writes `x = 42` to standard error and `42` to standard output. "

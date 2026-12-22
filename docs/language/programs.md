@@ -184,7 +184,10 @@ Rules:
   in the generated code cannot use either form (`E_UNSUPPORTED`). This includes
   finite category composition and calls through `monad::kleisli` that use a
   finite table. The restriction also applies when the output is an unrelated
-  integer. Declaring a finite category alone does not impose it.
+  integer. Declaring a finite category alone does not impose it. A function of
+  the root package with a parameter, a result or a comparison of a finite type
+  imposes it, whether or not `main` calls the function, and a note of the
+  diagnostic names the first one.
 - A flat program that uses either macro may use the legacy geometry of flat mode,
   such as `Scheme`, `Point`, `pack` or `Affine`, as a flat program without
   it does. A value of such a type is not shown (`E_TYPE`). In manifest mode,

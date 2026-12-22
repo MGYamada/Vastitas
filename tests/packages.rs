@@ -1382,3 +1382,52 @@ fn reserved_module_words_in_flat_mode_point_to_the_name() {
         );
     }
 }
+
+/// The root of `vastitas_std` is generated, so a fresh checkout lacks it
+/// (#1160): the error names the script. Another package, or another root of a
+/// package with that name, gets the plain message.
+#[test]
+fn a_missing_generated_standard_root_names_its_script() {
+    const GENERATED: &str = "target/package/lib.vast";
+    let s = Scratch::empty("generated root");
+    s.write("app/main.vast", "fn main() -> Int { 0 }");
+    s.write(
+        "app/Vastitas.toml",
+        "[package]\nedition = \"2026\"\nname = 'app'\nversion = '0.1.0'\n\
+         root = 'main.vast'\n[dependencies]\nstd = { path = '../stdlib' }\n",
+    );
+    let stdlib = s.0.join("stdlib");
+    for (name, root, helped) in [
+        ("vastitas_std", GENERATED, true),
+        ("vastitas_std", "lib.vast", false),
+        ("other", GENERATED, false),
+    ] {
+        s.write(
+            "stdlib/Vastitas.toml",
+            &format!(
+                "[package]\nedition = \"2026\"\nname = '{name}'\nversion = '0.1.0'\n\
+                 root = '{root}'\n"
+            ),
+        );
+        let stderr = s.rejects("E_INPUT");
+        assert!(stderr.starts_with("E_INPUT: cannot read "), "{stderr}");
+        assert!(stderr.contains(&format!("/stdlib/{root}: ")), "{stderr}");
+        let help = format!(
+            "; help: this module of the standard library is generated; run \
+             `python3 scripts/build_stdlib_package.py` in the checkout that holds {}\n",
+            stdlib.canonicalize().unwrap().display()
+        );
+        assert_eq!(stderr.ends_with(&help), helped, "{stderr}");
+        assert_eq!(stderr.contains("help: "), helped, "{stderr}");
+    }
+    // A generated root that exists is an ordinary module.
+    s.write(
+        "stdlib/Vastitas.toml",
+        &format!(
+            "[package]\nedition = \"2026\"\nname = 'vastitas_std'\nversion = '0.1.0'\n\
+             root = '{GENERATED}'\n"
+        ),
+    );
+    s.write(&format!("stdlib/{GENERATED}"), "");
+    success(&s.check());
+}

@@ -147,7 +147,9 @@ private def answer (json : Json) : Option (String × String × Span) :=
       (toJson [rootModule ((functions true ++ [badSignature]).map (publish true))])])
   check s!"an invalid Fn signature of a flat unit: {repr (answer flagged)}"
     ((answer flagged).any fun (code, message, span) => code == "E_TYPE" &&
-      message == "Fn signatures support scalars, finite Hom and recursive Fn types" && span.start == 5)
+      message == "Fn signatures support scalars, finite Hom and recursive Fn types; parameter 1 is `Pair<Int>`; " ++
+        "help: a function with a pair in its signature can be called by name, but not passed as an `Fn` value" &&
+      span.start == 5)
   let importOf (path alias : String) : Json := Json.mkObj [("path", toJson [path]), ("alias", toJson alias),
     ("public", toJson false), ("span", span)]
   let invalidFunctions := (functions false ++ [badSignature]).map (publish false)

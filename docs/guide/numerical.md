@@ -387,17 +387,16 @@ maps and calls `multiply`:
 {{#include ../../examples/packages/storage/runtime-shapes/src/main.vast:maps}}
 ```
 
-`main` calls `run` at two sizes in one executable:
+`main` calls `run` at two sizes:
 
 ```vast
 {{#include ../../examples/packages/storage/runtime-shapes/src/main.vast:main}}
 ```
 
 The compiler checks the bases of `runtime_gemm` as it checks the bases of
-`gemm`. An extent never shows that two spaces or two bases are the same. The
-executable checks the sizes when the program runs. `runtime_gemm` is a
-product statement, so the build of this example takes `--openblas-prefix`.
-The program checks its own results, writes no line and exits with status 0.
+`gemm`. An extent never shows that two spaces or two bases are the same. An
+executable checks the sizes when the program runs. `check` accepts this
+example. LLVM cannot yet build it, with or without `--openblas-prefix`.
 [Runtime maps](../storage/resource-programs.md#runtime-maps) gives the
 statements and their rules.
 

@@ -12,6 +12,7 @@ import tempfile
 import tomllib
 
 import build_openblas
+import build_stdlib_package
 
 ROOT = Path(__file__).resolve().parents[1]
 OPENBLAS_LINK_INPUTS = ("include/cblas.h", "include/openblas_config.h", "lib/libopenblas.a")
@@ -70,6 +71,24 @@ def copy_rust_notices(destination):
             copy(notice, destination / f"{package['name']}-{package['version']}" / notice.name)
 
 
+def copy_libraries(data):
+    """The kernel and library sources, and the generated root of `vastitas_std`.
+
+    An archive holds no generator, so its library must be complete: a package
+    can name the bundled `stdlib`, `nature` or `monad` as a path dependency.
+    """
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "lean-kernel", "stdlib", "nature", "monad"],
+                                      cwd=ROOT)
+    for raw in tracked.split(b"\0"):
+        if raw:
+            relative = Path(os.fsdecode(raw))
+            copy(ROOT / relative, data / relative)
+    for name, contents in build_stdlib_package.package_sources().items():
+        path = data / "stdlib/target/package" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(contents)
+
+
 def assemble(args, stage, work):
     data = stage / "share/vastitas"
     notices = stage / "share/licenses"
@@ -92,12 +111,7 @@ def assemble(args, stage, work):
             raise ValueError("the macOS static LLVM build needs the zstd license")
         copy(args.zstd_license, notices / "zstd/LICENSE")
     copy_rust_notices(notices / "rust")
-    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "lean-kernel", "stdlib", "nature", "monad"],
-                                      cwd=ROOT)
-    for raw in tracked.split(b"\0"):
-        if raw:
-            relative = Path(os.fsdecode(raw))
-            copy(ROOT / relative, data / relative)
+    copy_libraries(data)
     copy(ROOT / "lean-kernel/.lake/build/bin/vastitas-kernel", data / "lean-kernel/.lake/build/bin/vastitas-kernel")
     blas = args.openblas_prefix.resolve(strict=True)
     bundled_blas = data / "openblas"

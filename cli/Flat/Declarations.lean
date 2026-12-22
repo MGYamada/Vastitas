@@ -120,6 +120,8 @@ private def functionDecl : Parser Decl := do
     params := params.push (Param.mk t.value ty (t.span.through span))
   let early ← consume "requires"
   let mut requires ← if early then requirements finite else pure #[]
+  if name == "main" && (← atToken "{") then
+    throw ⟨"E_PARSE", "expected `->`, found `{`; help: write `fn main() -> Int`; the result of `main` is the exit status of the program", (← peek).span⟩
   discard (expect "->")
   let first ← peek
   if abstractSelector first.value then throw ⟨"E_TYPE", resultError, first.span⟩

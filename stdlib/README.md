@@ -85,7 +85,8 @@ its manifest.
 
 ## Depend on the library
 
-First run the generator from the repository root:
+A release archive already holds the generated package. In a checkout, first run
+the generator from the repository root:
 
 ```sh
 python3 scripts/build_stdlib_package.py

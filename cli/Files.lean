@@ -196,11 +196,15 @@ def install (binary output : Path) (inputs : Array Protected) : IO Unit := do
     checkInterrupt
     fail s!"E_OUTPUT: cannot install {shown output}: {e}"
 
+/-- What the lock needs, for a home that is read-only or shared. There is no
+other location: a second one would allow two proof workers at a time. -/
+def slotAdvice := "proof workers need a private writable .vastitas directory in the account home; " ++
+  "HOME and TMPDIR do not move it"
+
 -- Keep this location in sync with scripts/proof_worker.py. Open relative
 -- to the checked directory descriptor, even if its name changes.
-private def slotFile (testHome : Path) : IO UInt32 := do
-  let home ← if testHome.isEmpty then accountHome else pure testHome
-  let dir ← openLockDir ((join home ".vastitas").push 0)
+private def slotFile (directory : Path) : IO UInt32 := do
+  let dir ← openLockDir (directory.push 0)
   try
     let info ← fstat dir
     unless info.directory && info.uid == (← uid) && info.mode &&& 0o777 == 0o700 do
@@ -211,7 +215,13 @@ private def slotFile (testHome : Path) : IO UInt32 := do
 /-- Hold the descriptor, never issue LOCK_UN. A proof worker inherits a
 duplicate so an interrupted parent cannot release a live worker's slot. -/
 def lock (testHome : Path) : IO UInt32 := do
-  let fd ← context (slotFile testHome) fun _ => "cannot open the compiler-proof worker lock"
+  let home ← if testHome.isEmpty then
+      context accountHome fun _ => "cannot find the account home of the compiler-proof worker lock"
+    else pure testHome
+  let directory := join home ".vastitas"
+  let fd ← try slotFile directory catch e =>
+    checkInterrupt
+    fail s!"cannot open the compiler-proof worker lock {shown (join directory "proof-slot.lock")}: {e}; {slotAdvice}"
   try
     let itemInfo ← context (fstat fd) fun _ => "cannot inspect the compiler-proof worker lock"
     unless itemInfo.regular && itemInfo.uid == (← uid) && itemInfo.links == 1 &&

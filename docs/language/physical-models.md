@@ -36,8 +36,8 @@ The examples quote the tested package
 a two-level system on the chart `P = Affine(2)[delta, omega]` of the
 detuning and the Rabi frequency, with the field
 H = (δ/2)σ_z + (Ω/2)σ_x on the basis `g`, `e` and the transition average
-Ω²/(2(δ² + Ω²)) from `g` to `e`. Its executable shows the prediction at five
-points and exits with status 0. Each rejected program is a package on the
+Ω²/(2(δ² + Ω²)) from `g` to `e`. It shows the prediction at five
+points. `check` accepts it and LLVM cannot yet build it. Each rejected program is a package on the
 profiles of the standard library and of `nature`. It appears with the
 diagnostic that the compiler prints for it.
 

@@ -345,7 +345,22 @@ impl Loader {
         });
         self.manifests.insert(source.clone(), manifest.clone());
         let directory = manifest.parent().unwrap();
-        let root = canonical(&directory.join(&parsed.package.root))?;
+        let root = directory.join(&parsed.package.root);
+        let root = canonical(&root).map_err(|error| {
+            // The one generated root: `stdlib/Vastitas.toml` of a checkout.
+            let generated = parsed.package.name == "vastitas_std"
+                && parsed.package.root.starts_with("target/package/")
+                && !root.exists();
+            if generated {
+                format!(
+                    "{error}; help: this module of the standard library is generated; run \
+                     `python3 scripts/build_stdlib_package.py` in the checkout that holds {}",
+                    shown(directory)
+                )
+            } else {
+                error
+            }
+        })?;
         self.inside(&root, directory)?;
         let mut dependencies = Vec::new();
         for (alias, dep) in parsed.dependencies {

@@ -29,7 +29,7 @@ private def select : Statement → Option (ValueSite × Span)
   | .call path args outs s => some (.call none path.path args outs, s)
   | .tensor op s => some (.tensor op, s)
   | .network g out .nativeFast s => some (.network g out, s)
-  | .tree g out .nativeFast plan s => some (.tree g out plan, s)
+  | .tree g out .nativeFast plan _ s => some (.tree g out plan, s)
   | stmt => (ResourceViewSource.select stmt).map fun (op, span) => (.view op, span)
 
 private def boundaries (fn : Function) : List (Nat × ValueSite × Span) :=

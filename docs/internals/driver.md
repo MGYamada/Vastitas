@@ -536,7 +536,8 @@ reports `E_INTERRUPTED`. An interrupt while the audit checker runs reports
   Linux may lack a mounted `/proc`. If the leader has exited and all pipes
   have closed, an unavailable listing alone leaves the status and output
   intact. The driver keeps the group number reserved and applies the same
-  grace periods and signals in case a silent descendant remains.
+  grace periods and signals in case a silent descendant remains. Without a
+  listing, every capture therefore ends about 1.25 seconds after its leader.
 
 A live compiler has no time limit. Only the steps after a signal and after
 the exit of the child have one.
@@ -559,6 +560,10 @@ a symlink. The compiler checks the file owner, permissions, type and
 link count, then polls an exclusive `flock`. The proof
 worker inherits the descriptor. Closing the parent handle leaves the
 slot occupied until all holders close their copies.
+
+There is no second location. When the lock cannot be opened, for example in
+a read-only home, both callers start no worker. The message names the path of
+the lock and the error of the operating system.
 
 ## The proof-audit command
 

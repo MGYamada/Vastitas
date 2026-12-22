@@ -55,6 +55,24 @@ def verify_openblas_inputs(data):
             raise ValueError(f"OpenBLAS component checksum mismatch: {name}")
 
 
+def check_bundled_libraries(data, caller, run):
+    """A package outside the archive depends on each library of the archive by path."""
+    package = caller / "library user"
+    package.mkdir()
+    paths = {alias: os.path.relpath(data / name, package)
+             for alias, name in (("std", "stdlib"), ("nature", "nature"), ("monad", "monad"))}
+    (package / "Vastitas.toml").write_text(
+        '[package]\nedition = "2026"\nname = "library_user"\nversion = "0.1.0"\nroot = "main.vast"\n\n'
+        "[dependencies]\n" + "".join(f"{alias} = {{ path = {json.dumps(path)} }}\n" for alias, path in paths.items()))
+    shutil.copyfile(ROOT / "examples/packages/stdlib/stdlib-arithmetic/main.vast", package / "main.vast")
+    manifest = "library user/Vastitas.toml"
+    run("vastitas", "check", "--manifest-path", manifest)
+    run("vastitas", "build", "--manifest-path", manifest, "-o", "library-program")
+    shown = run("./library-program").stderr
+    if shown != "int_abs(int_sub(8, 50)) = 42\n":
+        raise ValueError(f"unexpected output of the bundled standard library: {shown!r}")
+
+
 def qualify(bundle, work):
     data = bundle / "share/vastitas"
     if platform.system() == "Darwin":
@@ -87,6 +105,7 @@ def qualify(bundle, work):
     run("vastitas", "build", "boxed.vast", "-o", "boxed")
     run("./boxed", expected=84)
     run("vastitas", "check", "main.vast")
+    check_bundled_libraries(data, caller, run)
     with absent(data / "openblas"):
         for flags in ((), ("--llvm-preview",)):
             run("vastitas", "build", "main.vast", *flags, "-o", "pure")
@@ -116,7 +135,7 @@ def qualify(bundle, work):
     run("./pure", expected=42)
     with absent(data / "lean-kernel/.lake/build/bin/vastitas-kernel"):
         run("vastitas", "check", "main.vast", expected=1, diagnostic="missing executable")
-    print("Relocated check, nanoda audit, both pure and GEMM backends, and component rejection passed.")
+    print("Relocated check, nanoda audit, bundled libraries, both pure and GEMM backends, and component rejection passed.")
 
 
 def main():

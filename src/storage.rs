@@ -832,6 +832,17 @@ pub mod source {
         pub boundary: Vec<TreePort>,
     }
 
+    /// Where the source writes each declaration of a tree and each step of its
+    /// plan. The kernel reads these places for diagnostics only.
+    #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct TreePlaces {
+        pub occurrences: Vec<Span>,
+        pub edges: Vec<Span>,
+        pub boundary: Vec<Span>,
+        pub plan: Vec<Span>,
+    }
+
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
     pub enum TreeStep {
@@ -914,6 +925,8 @@ pub mod source {
             output: String,
             policy: NumericalPolicy,
             plan: Vec<TreeStep>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            places: Option<TreePlaces>,
             span: Span,
         },
         Tensor {

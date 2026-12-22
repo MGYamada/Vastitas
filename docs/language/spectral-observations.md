@@ -23,7 +23,7 @@ declaration, concerns a path that names a declaration of another kind.
 
 The examples quote the tested package
 [`examples/packages/geometry/spectral-observations/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/spectral-observations),
-whose executable writes `failures = 0` and exits with status 0. Each
+which `check` accepts and LLVM cannot yet build. Each
 rejected program is a package on the profile of the standard library. It
 appears with the diagnostic that the compiler prints for it.
 
@@ -776,7 +776,7 @@ Rules:
 
 Example, from the package
 [`examples/packages/nature/two-level/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/two-level),
-whose executable shows the average at five points and exits with status 0:
+which shows the average at five points and which LLVM cannot yet build:
 
 ```vast
 {{#include ../../examples/packages/nature/two-level/src/main.vast:field}}

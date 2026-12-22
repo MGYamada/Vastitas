@@ -182,6 +182,9 @@ that names the owner afterwards is an error:
 {{#include ../../examples/reject/packages/moved-owner.stderr}}
 ```
 
+The last note points to the statement that ended the owner. The diagnostic of
+a loan that ended has the same note.
+
 The opposite mistake is an error too. At the end of a function, every owner
 must have ended: the function dropped it, moved it, handed it to a call or
 returned it as an owned result. A program therefore frees each buffer once.

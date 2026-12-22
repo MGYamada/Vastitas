@@ -415,6 +415,28 @@ def constructSpace (env : Environment) (name : Symbol) (implementation : DeclId)
     | reject "linear representation has no geometric scalar base"
   return ⟨⟨implementation, marker⟩, name, base, coefficient, setting, dimension, .primal⟩
 
+private def scalarName : Scalar → String
+  | .f32 => "F32<RR>" | .f64 => "F64<RR>"
+  | .complexF32 => "F32<CC>" | .complexF64 => "F64<CC>"
+
+private def counted (count : Nat) (noun : String) : String :=
+  if count == 1 then s!"1 {noun}" else s!"{count} {noun}s"
+
+/-- Presentation of a view that its loan or allocation cannot hold: each
+property that differs, with both values. The decision is `Live` alone. -/
+private def misfit (view holder : String) (actual required : Scalar) (layout : Layout)
+    (rows : String × Nat) (columns : String × Nat) (others : List String := []) : String :=
+  let scalars := if actual == required then [] else
+    [s!"the coefficients need {scalarName required}, but the {holder} has {scalarName actual}"]
+  let extent (needed : String × Nat) (found : Nat) (noun : String) :=
+    if needed.2 == found then [] else [s!"{needed.1} {needed.2}, but the {holder} has {counted found noun}"]
+  let clauses := scalars ++ extent rows layout.logicalRows "row" ++ extent columns layout.logicalColumns "column" ++ others
+  if clauses.isEmpty then s!"{view} does not match its live {holder}"
+  else s!"{view} does not fit its {holder}: " ++ "; ".intercalate clauses
+
+private def suspension (resources : Storage.State) (loan : Symbol) : List String :=
+  if resources.suspended loan then ["the loan is suspended while a child loan is live"] else []
+
 def construct (env : Environment) (resources : Storage.State) (values : Values) : Operation → Except Error Values
   | .space name implementation dimension => do
     insert env values name (.space (← constructSpace env name implementation dimension))
@@ -442,7 +464,9 @@ def construct (env : Environment) (resources : Storage.State) (values : Values) 
     let some loan := resources.loan? loan | reject "vector requires a live resource loan"
     let some allocation := resources.allocation? loan.allocation | reject "loan has no live allocation"
     let view : VectorView := ⟨basis, loan, false, .direct, .ofScalar allocation.scalar⟩
-    unless view.Live resources do reject "vector requires a live column with the basis dimension and scalar"
+    unless view.Live resources do
+      reject (misfit "vector" "loan" allocation.scalar view.scalar loan.layout
+        ("the basis has dimension", basis.space.dimension) ("the number of columns of a vector is", 1) (suspension resources loan.name))
     insert env values name (.vector view)
   | .map name loan source target => do
     let some (.basis source) := value? values source | reject "map source requires an explicit basis"
@@ -450,14 +474,22 @@ def construct (env : Environment) (resources : Storage.State) (values : Values) 
     let some loan := resources.loan? loan | reject "map view requires a live resource loan"
     let some allocation := resources.allocation? loan.allocation | reject "loan has no live allocation"
     let view : MapView := ⟨source, target, loan, false, .direct, .ofScalar allocation.scalar⟩
-    unless view.Live resources do reject "map scalar, dimensions or loan state differs from its bases"
+    unless view.Live resources do
+      reject (misfit "map" "loan" allocation.scalar view.scalar loan.layout
+        ("the target basis has dimension", target.space.dimension) ("the source basis has dimension", source.space.dimension)
+        (suspension resources loan.name))
     insert env values name (.map view)
   | .ownedMap name owner layout source target => do
     let some (.basis source) := value? values source | reject "owned map source requires an explicit basis"
     let some (.basis target) := value? values target | reject "owned map target requires an explicit basis"
     let some allocation := resources.owner? owner | reject "owned map requires a live owner"
     let view : OwnedMap := ⟨source, target, owner, allocation.identity, layout, .ofScalar allocation.scalar⟩
-    unless view.Live resources do reject "owned map scalar, dimensions or layout differs from its allocation and bases"
+    unless view.Live resources do
+      let invalid := (layout.firstViolation allocation.scalar allocation.capacity).toList.map
+        fun violation => s!"the layout is invalid: {violation.message}"
+      reject (misfit "owned map" "layout" allocation.scalar view.scalar layout
+        ("the target basis has dimension", target.space.dimension) ("the source basis has dimension", source.space.dimension)
+        invalid)
     insert env values name (.ownedMap view)
   | .ownedView name loan owner => do
     let some (.ownedMap owned) := value? values owner | reject "owned view requires an owned map"

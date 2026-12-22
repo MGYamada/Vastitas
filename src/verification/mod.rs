@@ -119,14 +119,13 @@ pub(crate) fn run(
 /// The built proof oracle: `VASTITAS_ORACLE_ROOT`, or `lean/` next to this
 /// compiler's sources. The modes import its certificate modules.
 fn oracle_root() -> Result<PathBuf, Error> {
-    let root = std::env::var_os("VASTITAS_ORACLE_ROOT")
+    let selected = std::env::var_os("VASTITAS_ORACLE_ROOT")
         .filter(|root| !root.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"));
-    let root = root.canonicalize().map_err(io_error(format!(
-        "cannot locate the proof oracle {}",
-        root.display()
-    )))?;
+        .map(PathBuf::from);
+    let root = locate_oracle(
+        selected.as_deref(),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("lean"),
+    )?;
     let built = ORACLE_MODULES.iter().all(|module| {
         let path = module.replace('.', "/");
         root.join(format!(".lake/build/lib/lean/{path}.olean"))
@@ -141,6 +140,26 @@ fn oracle_root() -> Result<PathBuf, Error> {
         )));
     }
     Ok(root)
+}
+
+/// The directory of the selected oracle, or else of `default`. A release binary
+/// has no sources next to it: `default` then names a directory of the machine
+/// that built it, which says nothing to the user, so the message omits it.
+fn locate_oracle(selected: Option<&Path>, default: &Path) -> Result<PathBuf, Error> {
+    match selected {
+        Some(root) => root.canonicalize().map_err(io_error(format!(
+            "cannot locate the proof oracle {} of VASTITAS_ORACLE_ROOT",
+            root.display()
+        ))),
+        None => default.canonicalize().map_err(|_| {
+            Error::Rejected(
+                "the verification modes need the proof oracle, which this installation does not \
+                 contain; build it in a full checkout of the same version and set \
+                 VASTITAS_ORACLE_ROOT to its `lean` directory"
+                    .into(),
+            )
+        }),
+    }
 }
 
 /// The Oracle namespace of the certificate of a model kind.
@@ -1080,6 +1099,27 @@ mod tests {
             expected.insert("MallocLargeCache".into(), "0".into());
         }
         assert_eq!(workers.for_nanoda().env, expected);
+    }
+
+    #[test]
+    fn a_missing_oracle_names_the_variable_and_no_build_path() {
+        let directory = worker::testing::workspace();
+        let absent = directory.0.join("build machine/lean");
+        let error = locate_oracle(None, &absent).unwrap_err();
+        let text = error.to_string();
+        assert!(matches!(error, Error::Rejected(_)), "{text}");
+        assert!(text.contains("set VASTITAS_ORACLE_ROOT"), "{text}");
+        assert!(!text.contains("build machine"), "{text}");
+        let error = locate_oracle(Some(&absent), &directory.0).unwrap_err();
+        let text = error.to_string();
+        let start = format!(
+            "cannot locate the proof oracle {} of VASTITAS_ORACLE_ROOT: ",
+            absent.display()
+        );
+        assert!(text.starts_with(&start), "{text}");
+        let found = directory.0.canonicalize().unwrap();
+        assert_eq!(locate_oracle(None, &directory.0).unwrap(), found);
+        assert_eq!(locate_oracle(Some(&directory.0), &absent).unwrap(), found);
     }
 
     #[test]

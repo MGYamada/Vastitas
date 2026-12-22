@@ -125,6 +125,15 @@ inductive NumericalOperation where
 
 abbrev FloatRepresentation := Storage.Realization.Representation
 
+/-- Where the source writes each declaration of a contraction tree and each
+step of its plan. Diagnostics read these places; no check does. -/
+structure TreePlaces where
+  occurrences : List Span := []
+  edges : List Span := []
+  boundary : List Span := []
+  plan : List Span := []
+  deriving Repr, Inhabited
+
 inductive Statement where
   | affineRealization (callee : Indexed.Source.Path) (site : Indexed.AffineRealizationProfile.Site) (result : String)
   | realization (callee : Indexed.Source.Path) (representation : Option FloatRepresentation)
@@ -140,7 +149,7 @@ inductive Statement where
   | tensor (operation : Tensor.Operation String) (span : Span)
   | network (graph : TensorNetwork.Graph String) (output : String) (policy : NumericalPolicy) (span : Span)
   | tree (graph : TensorTree.Graph String) (output : String) (policy : NumericalPolicy)
-      (plan : List (TensorTree.PlanStep String Action)) (span : Span)
+      (plan : List (TensorTree.PlanStep String Action)) (places : TreePlaces) (span : Span)
   | call (callee : Indexed.Source.Path) (arguments results : List String) (span : Span)
   | branch (condition : Bool) (yes no : List Statement) (span : Span)
   deriving Repr, Inhabited
@@ -603,12 +612,13 @@ private def fragment (index : Namespace.Indexed) (owner : Indexed.DeclId) (posit
   return (id, scalarBindings.map (·.2.1))
 
 private def lowerTreePlan (index : Namespace.Indexed) (scope : Namespace.Scope)
-    (frame : Frame) (span : Span) (plan : List (TensorTree.PlanStep String Action)) :
+    (frame : Frame) (tree : Span) (places : TreePlaces) (plan : List (TensorTree.PlanStep String Action)) :
     M (List TensorTree.Event) := do
-  unless plan.length ≤ 1024 do throw {code := "E_TENSOR_TREE", message := "tree plan exceeds 1024 explicit steps", span}
+  unless plan.length ≤ 1024 do throw {code := "E_TENSOR_TREE", message := "tree plan exceeds 1024 explicit steps", span := tree}
   let mut localFrame := frame
   let mut lowered := []
-  for event in plan do
+  for (event, step) in plan.zipIdx do
+    let span := places.plan.getD step tree
     let state ← get
     if state.unused == 0 then throw {code := "E_LIMIT", message := "resource tree exceeds the global statement budget", span}
     set {state with unused := state.unused - 1}
@@ -763,11 +773,14 @@ private def lowerStatements (index : Namespace.Indexed) (owners : List Indexed.D
         | .pack source target => pure (frame, .pack (← name source) (← name target))
         | .contract3 left right output policy => pure (frame, .contract3 (← name left) (← name right) (← name output) policy)
       pure (frame, .tensor operation)
-    | .tree graph output policy plan span => do
+    | .tree graph output policy plan places span => do
       unless graph.Bounded do throw {code := "E_TENSOR_TREE", message := "unsupported bounded tree profile", span}
-      let graph ← graph.mapM (fun value => Prod.fst <$> lookup frame value span)
+      let occurrences ← graph.occurrences.zipIdx.mapM fun (node, index) => do
+        let (value, _) ← lookup frame node.value (places.occurrences.getD index span)
+        return TensorTree.Occurrence.mk node.name value
+      let graph : TensorTree.Graph := {graph with occurrences}
       let output ← Prod.fst <$> lookup frame output span
-      let plan ← lowerTreePlan index scope frame span plan
+      let plan ← lowerTreePlan index scope frame span places plan
       pure (frame, .tree graph output policy plan)
     | .network graph output policy span => do
       unless graph.Bounded do throw {code := "E_NETWORK", message := "unsupported two-map network profile", span}
@@ -963,22 +976,43 @@ private def sourceRemaining : Nat → Nat → List Statement → Option Nat
       | .branch _ yes no _ | .branchValue _ yes no _ => sourceRemaining depth (← sourceRemaining depth unused yes) no
       | .call _ arguments results _ | .callValue _ arguments results _ _ _ =>
         if arguments.length ≤ 64 && results.length ≤ 64 then some unused else none
-      | .tree _ _ _ plan _ =>
+      | .tree _ _ _ plan _ _ =>
         if plan.length ≤ unused then some (unused - plan.length) else none
       | _ => some unused
     sourceRemaining depth after rest
 
-/-- A Fn type of a signature with a data component other than a scalar. -/
-private def invalidType (type : Indexed.FunctionSource.FnType) : Bool :=
-  match type with
-  | .function _ => !type.Valid
-  | .data _ => false
+/-- The pair in the innermost Fn type of `signature` that has one, with its
+position: a pair is the one data type of a valid request that looks callable. -/
+private def pairComponent : Nat → Indexed.FunctionSource.SignatureSyntax → Option String
+  | 0, _ | _, .data _ => none
+  | fuel + 1, .function params result =>
+    let components := params.toList
+    (components.concat result).findSome? (pairComponent fuel) <|>
+      (components.concat result).zipIdx.findSome? fun
+        | (.data (.pure (.pair element)), position) =>
+          let place := if position == components.length then "the result" else s!"parameter {position + 1}"
+          some (s!"; {place} is `Pair<{element.label}>`; help: a function with a pair in its signature " ++
+            "can be called by name, but not passed as an `Fn` value")
+        | _ => none
 
-private def invalidParameter (parameter : Indexed.FunctionSource.Param) : Option Span :=
-  if invalidType parameter.type then some parameter.span else none
+/-- Presentation of a Fn type of a signature with a data component other than
+a scalar; none for every other type. -/
+private def invalidType (type : Indexed.FunctionSource.FnType) : Option String :=
+  match type with
+  | .function signature =>
+    if type.Valid then none else
+      some ("Fn signatures support scalars, finite Hom and recursive Fn types" ++
+        (pairComponent Limits.typeNesting signature).getD "")
+  | .data _ => none
+
+private def invalidAt (span : Span) (type : Indexed.FunctionSource.FnType) : Option (Span × String) :=
+  (invalidType type).map (span, ·)
+
+private def invalidParameter (parameter : Indexed.FunctionSource.Param) : Option (Span × String) :=
+  invalidAt parameter.span parameter.type
 
 mutual
-  private def invalidExpression : Nat → Indexed.FunctionSource.Expr → Option Span
+  private def invalidExpression : Nat → Indexed.FunctionSource.Expr → Option (Span × String)
     | 0, _ => none
     | fuel + 1, term => match term with
       | .call _ arguments _ | .finiteCall _ _ arguments _ | .finiteLookup _ arguments _ =>
@@ -986,7 +1020,7 @@ mutual
       | .invoke callee arguments _ =>
         invalidExpression fuel callee <|> arguments.findSome? (invalidExpression fuel)
       | .lambda parameters result body span =>
-        parameters.findSome? invalidParameter <|> (if invalidType result then some span else none) <|>
+        parameters.findSome? invalidParameter <|> invalidAt span result <|>
           invalidBlock fuel body
       | .unary _ operand _ => invalidExpression fuel operand
       | .binary _ left right _ => invalidExpression fuel left <|> invalidExpression fuel right
@@ -996,34 +1030,34 @@ mutual
       | .pack _ witness components _ =>
         invalidExpression fuel witness <|> components.findSome? (invalidExpression fuel)
       | _ => none
-  private def invalidStatement : Nat → Indexed.FunctionSource.Stmt → Option Span
+  private def invalidStatement : Nat → Indexed.FunctionSource.Stmt → Option (Span × String)
     | 0, _ => none
     | fuel + 1, .letE _ annotation value span =>
-      (if annotation.any invalidType then some span else none) <|> invalidExpression fuel value
+      annotation.bind (invalidAt span) <|> invalidExpression fuel value
     | fuel + 1, .unpack value _ _ _ => invalidExpression fuel value
-  private def invalidBlock : Nat → Indexed.FunctionSource.Block → Option Span
+  private def invalidBlock : Nat → Indexed.FunctionSource.Block → Option (Span × String)
     | 0, _ => none
     | fuel + 1, .mk statements result _ =>
       statements.findSome? (invalidStatement fuel) <|> invalidExpression fuel result
 end
 
-private def invalidFunction (function : Indexed.FunctionSource.Function) : Option Span :=
+private def invalidFunction (function : Indexed.FunctionSource.Function) : Option (Span × String) :=
   function.params.findSome? invalidParameter <|>
-    (if invalidType function.result then some function.span else none) <|>
+    invalidAt function.span function.result <|>
     invalidBlock Limits.sourceNesting function.body
 
-private def invalidResource : Nat → List Statement → Option Span
+private def invalidResource : Nat → List Statement → Option (Span × String)
   | 0, _ => none
   | fuel + 1, statements => statements.findSome? fun
     | .value _ _ body _ => invalidBlock Limits.sourceNesting body
     | .branchValue _ yes no _ | .branch _ yes no _ => invalidResource fuel yes <|> invalidResource fuel no
     | _ => none
 
-/-- The place of the first Fn signature of the program with a data component
+/-- The place and the problem of the first Fn signature of the program with a data component
 other than a scalar, in source order: by package and module, the functions
 (their parameters, result and body), the methods and the contributions, and
 then the pure blocks of the resource functions. -/
-def Program.invalidSignature? (program : Program) : Option Span :=
+def Program.invalidSignature? (program : Program) : Option (Span × String) :=
   program.packages.findSome? fun pkg => pkg.modules.findSome? fun m =>
     m.pureModule.functions.findSome? invalidFunction <|>
     m.pureModule.methods.findSome? (fun method => invalidBlock Limits.sourceNesting method.body) <|>
@@ -1046,9 +1080,9 @@ def envelope (program : Program) : Namespace.Result Unit := do
     unless function.valueType == .int do Namespace.problem function.span "E_MAIN" "resource main must return Int"
   -- Such a signature is rejected at its place, after the namespace of the
   -- request validates (#533).
-  if let some span := program.invalidSignature? then
+  if let some (span, message) := program.invalidSignature? then
     Namespace.validate program.requestNamespace
-    Namespace.problem span "E_TYPE" "Fn signatures support scalars, finite Hom and recursive Fn types"
+    Namespace.problem span "E_TYPE" message
 
 /-- The numerical compiler receives the exact environment accepted by the
 complete source/authority checker, never a separately supplied declaration table. -/
@@ -1273,7 +1307,7 @@ private def statementSpan : Statement → Span
   | .value _ _ _ span | .runtime _ span | .runtimeNumerical _ span | .action _ span
   | .numerical _ span | .tensor _ span | .realization _ _ _ _ _ span => span
   | .callValue _ _ _ _ _ span | .branchValue _ _ _ span | .call _ _ _ span
-  | .branch _ _ _ span | .network _ _ _ span | .tree _ _ _ _ span => span
+  | .branch _ _ _ span | .network _ _ _ span | .tree _ _ _ _ _ span => span
 
 private def statementAt : List Nat → List Statement → Option Statement
   | [], _ => none
@@ -1350,6 +1384,11 @@ private def statementBindings : Nat → List Statement → List Functions.Statem
       | .branch _ yes no _, .branch _ left right
       | .branchValue _ yes no _, .branch _ left right =>
         statementBindings fuel yes left ++ statementBindings fuel no right
+      | .tree _ _ _ plan places _, .tree _ _ _ events =>
+        ((plan.zip events).zip places.plan).filterMap fun
+          | ((.action (.borrow name ..), .action (.borrow symbol ..)), span)
+          | ((.view name .., .view symbol ..), span) => some (symbol, name, span, false)
+          | _ => none
       | _, _ => []
     here ++ children ++ statementBindings fuel sources rest
 
@@ -1359,11 +1398,116 @@ private def functionBindings (source : Function) (lowered : Functions.Function) 
       match original with | .vector .. => true | _ => false)) ++
     statementBindings 4096 source.body lowered.body
 
-private def siteSpan (source : Function) (place : ErrorPlace) : Span :=
+/-- The place of a part of a contraction tree. -/
+private def partSpan : Statement → ErrorPart → Option Span
+  | .tree _ _ _ _ places _, .occurrence index => places.occurrences[index]?
+  | .tree _ _ _ _ places _, .edge index => places.edges[index]?
+  | .tree _ _ _ _ places _, .boundary index => places.boundary[index]?
+  | .tree _ _ _ plan places _, .step remaining => places.plan[plan.length - 1 - remaining]?
+  | _, _ => none
+
+/-- A plan step that borrows, releases or views storage, as the statement of
+the same meaning. -/
+private def stepStatement : TensorTree.PlanStep String Action → Span → Option Statement
+  | .action action, span => some (.action action span)
+  | .view name loan axes grouping, span => some (.tensor (.view name loan axes grouping) span)
+  | _, _ => none
+
+private def planStatements (plan : List (TensorTree.PlanStep String Action)) (places : TreePlaces) : List Statement :=
+  (plan.zip places.plan).filterMap fun (step, span) => stepStatement step span
+
+private def siteSpan (source : Function) (place : ErrorPlace) (part : Option ErrorPart := none) : Span :=
   match place with
   | .header => source.span
   | .result => match source.valueBody with | .mk _ _ span => span
-  | .statement position => ((statementAt position source.body).map statementSpan).getD source.span
+  | .statement position => match statementAt position source.body with
+    | some statement => (part.bind (partSpan statement)).getD (statementSpan statement)
+    | none => source.span
+
+/-- A binding that denotes the loan or the allocation of another binding: its
+name, that binding and the kind of the view. -/
+private def viewOf : Statement → Option (String × String × String)
+  | .numerical (.map name loan ..) _ | .runtimeNumerical (.map name loan ..) _
+  | .numerical (.ownedView name loan _) _ => some (name, loan, "map")
+  | .numerical (.vector name loan _) _ => some (name, loan, "vector")
+  | .numerical (.conjugateVector name parent ..) _ => some (name, parent, "vector")
+  | .numerical (.ownedMap name owner ..) _ => some (name, owner, "owned map")
+  | .tensor (.view name loan ..) _ => some (name, loan, "tensor")
+  | _ => none
+
+/-- The bindings of a block that own an allocation. A call consumes them, and
+returns every loan that it receives. -/
+private def ownersOf : Statement → List String
+  | .action (.allocate name ..) _ | .action (.move _ name) _
+  | .runtime (.allocate name ..) _ | .runtime (.move _ name) _ | .numerical (.packMap name _) _ => [name]
+  | .numerical (.unpackMap _ _ _ owner) _ => [owner]
+  | .call _ _ results _ | .callValue _ _ results .. => results
+  | _ => []
+
+private def nested : Nat → List Statement → List Statement
+  | 0, _ => []
+  | fuel + 1, statements => statements.flatMap fun
+    | statement@(.branch _ yes no _) | statement@(.branchValue _ yes no _) =>
+      statement :: nested fuel yes ++ nested fuel no
+    | statement => [statement]
+
+/-- The statements that precede a position, the nearest first. -/
+private def preceding : List Nat → List Statement → List Statement
+  | [], _ => []
+  | [position], statements => (statements.take position).reverse
+  | position :: arm :: path, statements =>
+    let inner := match statements[position]? with
+      | some (.branch _ yes no _) | some (.branchValue _ yes no _) => preceding path (if arm == 0 then yes else no)
+      | _ => []
+    inner ++ (statements.take position).reverse
+
+/-- Presentation only: the statement before `position` that ended the loan or
+the ownership of `name`, and how. The search goes back to the statement that
+binds the storage, because an earlier branch can bind the same name. -/
+private def endedAt (source : Function) (position : List Nat) (part : Option ErrorPart) (name : String) :
+    Option DiagnosticNote :=
+  -- A step of a plan comes after the steps before it, then after the
+  -- statements before the tree.
+  let (steps, earlier) := match statementAt position source.body, part with
+    | some (.tree _ _ _ plan places _), some (.step remaining) =>
+      (planStatements plan places, (planStatements (plan.take (plan.length - 1 - remaining)) places).reverse)
+    | _, _ => ([], [])
+  let visible := earlier ++ preceding position source.body
+  -- A binding that the position sees comes last, and hides one of another arm.
+  let all := nested 4096 source.body ++ steps ++ visible.reverse
+  let views : Std.HashMap String (String × String) := all.foldl (init := {}) fun views statement =>
+    match viewOf statement with
+    | some (name, held, kind) => views.insert name (((views[held]?).map (·.1)).getD held, kind)
+    | none => views
+  let root (name : String) : String := ((views[name]?).map (·.1)).getD name
+  let owners := all.flatMap ownersOf ++ source.parameters.filterMap fun
+    | .owned name .. | .ownedMap name .. | .ownedMapTo name .. => some name
+    | _ => none
+  let storage := root name
+  let same (other : String) : Bool := root other == storage
+  let subject := if storage == name then s!"`{name}`" else s!"the storage of `{name}`"
+  -- The other spelling of the binding that a statement ends, if it has one.
+  let through (other : String) : String :=
+    if other == name then "" else match views[other]? with
+      | some (_, kind) => s!" through its {kind} `{other}`"
+      | none => s!" through `{other}`"
+  let rec ending : Nat → Statement → Option DiagnosticNote
+    | fuel + 1, .branch _ yes no _ | fuel + 1, .branchValue _ yes no _ =>
+      (yes.reverse ++ no.reverse).findSome? (ending fuel)
+    | _, .action (.release loan) span | _, .runtime (.release loan) span =>
+      if same loan then some ⟨s!"{subject} was released here{through loan}", span⟩ else none
+    | _, .action (.move owner target) span | _, .runtime (.move owner target) span =>
+      if same owner then some ⟨s!"{subject} was moved to `{target}` here", span⟩ else none
+    | _, .action (.drop owner) span | _, .runtime (.drop owner) span =>
+      if same owner then some ⟨s!"{subject} was dropped here{through owner}", span⟩ else none
+    | _, .numerical (.packMap package owner) span =>
+      if same owner then some ⟨s!"{subject} was moved into the package `{package}` here", span⟩ else none
+    | _, .numerical (.unpackMap package _ _ owner) span =>
+      if same package then some ⟨s!"{subject} was unpacked to `{owner}` here", span⟩ else none
+    | _, .call _ arguments _ span | _, .callValue _ arguments _ _ _ span =>
+      if owners.contains storage && arguments.any same then some ⟨s!"{subject} was moved into a call here", span⟩ else none
+    | _, _ => none
+  (visible.takeWhile fun statement => !(statementNames statement).contains storage).findSome? (ending 4096)
 
 /-- Presentation only: the parameter that `Functions.arguments` marked at the
 header of a callee, with its position. The mark exists only for an argument
@@ -1420,11 +1564,11 @@ private def resourceError (program : Program) (lowered : Lowered) (error : Stora
     |>.orElse (fun _ => sites.head?)
   if let some primary := primary then
     if let some (_, source) := owned[primary.function]? then
-      let span := siteSpan source primary.place
+      let span := siteSpan source primary.place primary.part
       let mut notes : List DiagnosticNote := []
       for site in sites do
         if let some (_, function) := owned[site.function]? then
-          let location := siteSpan function site.place
+          let location := siteSpan function site.place site.part
           if location ≠ span then
             let message := match site.place with
               | .header => s!"while checking resource function `{function.name}`"
@@ -1451,6 +1595,9 @@ private def resourceError (program : Program) (lowered : Lowered) (error : Stora
                 let message := s!"{role} is `{name}`, introduced here"
                 unless notes.any (fun note => note.message == message && decide (note.span = introduced)) do
                   notes := notes ++ [⟨message, introduced⟩]
+                if let .statement position := site.place then
+                  if let some ended := endedAt original position site.part name then
+                    unless notes.any (fun note => note.message == ended.message) do notes := notes ++ [ended]
       let message := (callBasisMessage program lowered sites primary).getD error.message
       return { code := error.code, message, span, notes := notes.take 32 }
   -- Header-only failures have no expanded statement. Never re-run every body

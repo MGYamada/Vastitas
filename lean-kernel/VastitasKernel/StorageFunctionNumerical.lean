@@ -371,7 +371,8 @@ def tensorOperation (site : NumericalSourceSite) (frame : Frame) (operation : Te
       set {after with tensorContractions := after.tensorContractions.push receipt}
       return frame
 
-private def resolveTreePlan (frame : Frame) (plan : List TensorTree.Event) : M (List TensorTree.Event) := do
+private def resolveTreePlan (frame : Frame) (plan : List TensorTree.Event) :
+    M (Frame × List TensorTree.Event) := do
   unless plan.length ≤ 1024 do throw {code := "E_TENSOR_TREE", message := "tree plan exceeds 1024 explicit steps"}
   let mut localFrame := frame
   let mut resolved := []
@@ -400,7 +401,7 @@ private def resolveTreePlan (frame : Frame) (plan : List TensorTree.Event) : M (
       | .join name edge left right output => pure (localFrame, .join name edge left right (← resolve localFrame output))
     localFrame := next
     resolved := resolved ++ [event]
-  return resolved
+  return (localFrame, resolved)
 
 def treeOperation (site : NumericalSourceSite) (frame : Frame) (graph : TensorTree.Graph) (output : Symbol)
     (policy : NumericalPolicy) (plan : List TensorTree.Event) : M Frame := do
@@ -408,11 +409,11 @@ def treeOperation (site : NumericalSourceSite) (frame : Frame) (graph : TensorTr
   let graph ← (graph.mapM (resolve frame) : Except Error TensorTree.Graph)
   let output ← resolve frame output
   let before ← get
-  let plan ← resolveTreePlan frame plan
+  let (planFrame, plan) ← resolveTreePlan frame plan
   match policy with
   | .nativeFast =>
     match accepted : TensorTree.check before.environment before.numerical before.resources before.tensors graph output plan with
-    | .error error => throw error
+    | .error error => throw {error with context := {error.context with locals := planFrame}}
     | .ok checked =>
       let ⟨after, transitioned, emitted⟩ ← emitChecked before.code.toList checked.finalState.code
         checked.finalState.resources

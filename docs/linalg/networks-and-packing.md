@@ -248,6 +248,8 @@ Rules:
   (`E_DUPLICATE`). It is not visible after the statement.
 - The plan must release every loan that it borrows, and no loan of the
   function (`E_TENSOR_TREE`).
+- The diagnostic of a graph or a plan points to the declaration or the step
+  that breaks a rule. It names the port, the component, the axis or the loan.
 - In `regroup(c, t)`, `t` must be a tensor with the bases of `c` in the same
   order (`E_TENSOR`). Its loan must permit writing (`E_RESOURCE_ACCESS`), and
   its view must not overlap the view of `c` (`E_RESOURCE_ALIAS`).

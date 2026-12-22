@@ -8,6 +8,11 @@ import stat
 import subprocess
 
 
+# Keep this text in sync with slotAdvice of cli/Files.lean.
+ADVICE = ("proof workers need a private writable .vastitas directory in the account home; "
+          "HOME and TMPDIR do not move it")
+
+
 def lock_directory():
     # Match cli/Files.lean, including worktrees with a different HOME or TMPDIR.
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
@@ -16,21 +21,31 @@ def lock_directory():
     return home / ".vastitas"
 
 
-@contextmanager
-def proof_slot():
+def open_slot(directory):
     # Keep one inode per user. Unlinking it after release would let another
     # process create a second lock while existing waiters still use the first.
-    directory = lock_directory()
     directory.mkdir(mode=0o700, exist_ok=True)
     parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(parent)
         if info.st_uid != os.getuid() or info.st_mode & 0o777 != 0o700:
             raise OSError("invalid compiler-proof worker directory")
-        fd = os.open("proof-slot.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK,
-                     0o600, dir_fd=parent)
+        return os.open("proof-slot.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK,
+                       0o600, dir_fd=parent)
     finally:
         os.close(parent)
+
+
+@contextmanager
+def proof_slot():
+    directory = lock_directory()
+    try:
+        fd = open_slot(directory)
+    except OSError as error:
+        # Never fall back to another directory or run without the lock.
+        message = (f"cannot open the compiler-proof worker lock {directory / 'proof-slot.lock'}: "
+                   f"{error.strerror or error}; {ADVICE}")
+        raise (OSError(error.errno, message) if error.errno else OSError(message)) from error
     try:
         info = os.fstat(fd)
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()

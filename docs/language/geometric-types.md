@@ -212,7 +212,7 @@ its object:
 {{#include ../../examples/book/geometric-types/pointed-origin.vast}}
 ```
 
-The executable writes no line and exits with status 0. Without its object
+`main` returns 0. LLVM cannot yet build this example. Without its object
 the point cannot leave the block that opened the existential package:
 
 ```vast

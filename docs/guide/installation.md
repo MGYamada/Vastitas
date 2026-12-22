@@ -10,6 +10,51 @@ program keeps the rules of the language, so this book also calls it the
 [*checker*](../appendix/glossary.md#checker). `vastitas` starts the kernel
 for every check and every build, and it accepts no program without it.
 
+## Install a release archive
+
+The [v0.1.3 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.3)
+has an archive for each of two hosts. Use the
+[source build](#build-from-a-checkout) on another host.
+
+| Host | Archive | Tested on |
+| --- | --- | --- |
+| Linux x86-64 | `vastitas-0.1.3-linux-x64.tar.gz` | [Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/) |
+| macOS arm64 | `vastitas-0.1.3-macos-arm64.tar.gz` | macOS 15 |
+
+Download the archive and the list of checksums, `SHA256SUMS`. Verify the
+archive before you extract it into a writable directory. On Linux:
+
+```sh
+base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.3
+curl -fLO "$base/vastitas-0.1.3-linux-x64.tar.gz" -O "$base/SHA256SUMS"
+grep -F vastitas-0.1.3-linux-x64.tar.gz SHA256SUMS | sha256sum -c -
+tar -xzf vastitas-0.1.3-linux-x64.tar.gz
+export PATH="$PWD/vastitas/bin:$PATH"
+vastitas --version
+```
+
+On macOS:
+
+```sh
+base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.3
+curl -fLO "$base/vastitas-0.1.3-macos-arm64.tar.gz" -O "$base/SHA256SUMS"
+grep -F vastitas-0.1.3-macos-arm64.tar.gz SHA256SUMS | shasum -a 256 -c -
+tar -xzf vastitas-0.1.3-macos-arm64.tar.gz
+export PATH="$PWD/vastitas/bin:$PATH"
+vastitas --version
+```
+
+The version line reads `vastitas 0.1.3 (wire protocol 10)`. Write `vastitas`
+where the book writes `target/lake/release/vastitas`. The book runs its
+commands from the root of a checkout, which holds the examples.
+[The contents of an archive](#the-contents-of-an-archive) lists what an
+archive holds. The macOS archive of the v0.1.2 release needs macOS 26,
+because it imports a function that macOS 15 lacks. The archive of v0.1.3
+does not have this limit.
+
+The [verification modes](cli.md#verification-modes) need the proof oracle of
+a full checkout, which an archive does not hold.
+
 ## What you need for a source build
 
 | Tool | Version | Where the version is pinned |
@@ -168,16 +213,9 @@ by the checked LLVM module.
 
 ## Use a native qualification archive
 
-The Linux x86-64 archive targets
-[Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/).
-This is the supported baseline for the prebuilt tools. A lower version
-on an individual imported symbol gives no guarantee for the full bundle.
-Use the [source build](#build-from-a-checkout) for other host environments.
-
-The macOS arm64 qualification host runs macOS 15. The published v0.1.2
-archive imports a macOS 26 function for changing a child's working
-directory. On macOS 15, build from the checkout on `main` or use a
-subsequent archive qualified on that host.
+To use a compiler, [install a release archive](#install-a-release-archive).
+This section concerns the archives that GitHub Actions builds from a commit
+to qualify it before a release.
 
 Open [LLVM native qualification](https://github.com/MGYamada/Vastitas/actions/workflows/llvm-linux.yml)
 in GitHub Actions. Select a successful manual run with `distribution` enabled.
@@ -186,10 +224,20 @@ GitHub retains these artifacts for seven days. If they have expired, a
 maintainer can run the workflow again with **Build and test relocated offline
 distributions** selected.
 
-Unzip the artifact to obtain the archive and its checksum. The archive holds the frontend, the kernel, the pinned Lean
-tools and sequential OpenBLAS. It includes component licenses. To use one,
-verify the checksum from the same run and extract the archive into a
-writable directory. Put its `vastitas/bin` directory on your `PATH`.
+Unzip the artifact to obtain the archive and its checksum. Verify the
+checksum from the same run and extract the archive into a writable directory.
+Put its `vastitas/bin` directory on your `PATH`.
+
+The Linux x86-64 archive targets Ubuntu 24.04 LTS with glibc 2.39, which is
+the supported baseline for the prebuilt tools. A lower version on an
+individual imported symbol gives no guarantee for the full bundle. The macOS
+arm64 qualification host runs macOS 15.
+
+## The contents of an archive
+
+A release archive and a qualification archive have the same contents: the
+frontend, the kernel, the pinned Lean tools, the libraries `stdlib`, `nature`
+and `monad`, and sequential OpenBLAS. They include component licenses.
 You can move the whole `vastitas` directory between invocations.
 The file `share/vastitas/components.json` records the OpenBLAS configuration
 and SHA-256 digests of the two headers and static archive tested by the packager.

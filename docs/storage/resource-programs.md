@@ -287,7 +287,7 @@ it:
 {{#include ../../examples/packages/storage/storage/app/src/main.vast}}
 ```
 
-The executable writes no line and exits with status 0.
+`check` accepts this example. LLVM cannot yet build it.
 
 ## Payloads
 
@@ -432,7 +432,7 @@ passes scalars through resource functions and branches on one:
 {{#include ../../examples/packages/storage/resource-values/src/main.vast}}
 ```
 
-The executable writes no line and exits with status 0.
+`check` accepts this example, whose `answer` is 42. LLVM cannot yet build it.
 
 ## Running a resource program
 
@@ -459,7 +459,7 @@ Rules:
 > have run. A call without `let` does not evaluate that block: the executable
 > runs the statements of the callee only. The text of a failed `expect`, from
 > the code `E_NATIVE_EXPECT` to the end of the line, is ASCII text of at most
-> 361 bytes, and the executable builds it only after the comparison of the
+> 469 bytes, and the executable builds it only after the comparison of the
 > bits has failed. The generated program frees its allocations in a cleanup
 > step that also runs after a failed statement. When that step fails too, the
 > executable reports the failure of the cleanup and not the failure of the

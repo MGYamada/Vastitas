@@ -222,7 +222,7 @@ For each finite-indexed function in an accepted protocol 10 input,
 `VastitasOracle.ResourceSource.physical_finite_function` gives its replay in the
 declaring package and lexical module. The kernel matches the schema and
 object binders, parameters, result and body against the source file even
-when no call selects the function. The Rust loader supplies the file bytes
+when no call selects the function. The package loader supplies the file bytes
 and their global offsets. [Protocol 10](protocol.md)
 
 For an ordinary function over a canonical smooth object, the kernel
@@ -417,7 +417,7 @@ that name. The certificate's
 `DeclarationsCorrespond` still replays `reconstruct` exactly as `prepare` runs it,
 so that conjunct is an executable consistency check, not independent evidence.
 These are decoded-input guarantees, not authentication of files/authors or a
-proof of Rust parsing/native refinement.
+proof of parsing/native refinement.
 
 The current pure Core typing and terminating-evaluation chain is
 `IndexedCore` → `IndexedEvaluationSafety` → `IndexedFunctionSafety` →
@@ -1378,7 +1378,7 @@ on the public route, with malformed raw protocol metadata and unused invalid
 bodies.
 These regressions and `PairRegression` run in no-mathlib CI.
 
-This does not prove Rust filesystem loading/authenticity, full source namespace
+This does not prove filesystem loading/authenticity, full source namespace
 syntax preservation, native toolchain equivalence, or general
 abstract values. Package metadata identifies entries in the supplied IR graph; it does
 not certify the bytes on disk. The general Stage 1 design remains incomplete.
@@ -1571,7 +1571,7 @@ covers source and wire paths, native execution, alias replay, transfer before
 or after borrowing, retained grants and Open obligations, repaired ambiguity,
 invalid bodies, final footprints and immutable membership/contract authority.
 The regression target runs without mathlib; the oracle and axiom audit remain
-separate. The trust boundary still excludes Rust parsing, JSON decoding, input
+separate. The trust boundary still excludes parsing, JSON decoding, input
 authenticity and native/backend equivalence. This is edit authority, not storage
 borrow safety or a claim to have implemented all eight domain checkers.
 
@@ -2060,12 +2060,11 @@ The following are Tested, not proved:
   `scripts/check_indexed_native.sh` compiles and runs.
 - The wire form of every primitive, beyond the field list of a decoded form:
   `scripts/check_primitive_table.py`
-  compares `src/primitive_table.rs` with the families of
-  `IndexedPrimitiveFamilies.lean`. The unit tests
-  `every_table_entry_parses_to_its_wire_fields`,
-  `an_op_outside_the_table_is_unknown` and
-  `the_table_keeps_the_former_allow_list` check the frontend against that
-  table. `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`
+  compares `primitives` of `cli/Frontend/Indexed.lean` with the families of
+  `IndexedPrimitiveFamilies.lean`.
+  `recorded_programs_keep_their_requests_and_diagnostics` in
+  `tests/package_frontend.rs` compares the requests of programs that use
+  every primitive with recorded ones. `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`
   in `tests/protocol_shape.rs` adds an unknown field to one record of each
   record shape in its example packages, primitive records included.
 - The resolution order of every family. `IndexedDescriptorRegression`

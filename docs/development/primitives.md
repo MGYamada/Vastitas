@@ -112,17 +112,13 @@ them misses an `op` of the table.
 | --- | --- | --- |
 | `primitive` and `familyPrimitive` | `lean-kernel/VastitasKernel/IndexedDeclarationProtocol.lean` | `op`, `fields`: the decoder admits only the family's fields and decodes each by its kind |
 | `resolvePrimitive` | `lean-kernel/VastitasKernel/IndexedSourceChecker.lean` | `fields`, `resolveFirst`, `build`: the resolver checks the field names and kinds, resolves the fields in resolution order and builds the binding |
-| `FAMILIES` | `src/primitive_table.rs` | `op`, `algebraic`, `fields`, generated from `families` |
-| `primitive_family`, `Primitive::new` and `DeclarationBody::is_algebraic` | `src/indexed.rs` | `FAMILIES`: the frontend record admits only the family's fields, in wire order, and serializes them in that order |
 
-`IndexedDescriptorRegression` derives from `families` the list of the `op`
-of every algebraic family, and checks that the list does not hold the `op`
-of [the demonstration](#the-demonstration). The decoder reads no such list.
-
-`scripts/check_primitive_table.py` builds `IndexedPrimitiveFamilies`, runs
-`scripts/primitive_table.lean` and renders `src/primitive_table.rs` from its
-output. Without `--write`, the script fails on any difference from the
-checked-in file, and CI runs it that way.
+The frontend does not import the kernel. Its list `primitives` in
+`cli/Frontend/Indexed.lean` names each `op` with its fields in wire order and
+says how the source spells each field. `scripts/check_primitive_table.py`
+builds both modules, prints both tables with `scripts/primitive_table.lean` and
+`scripts/frontend_primitives.lean`, and fails on any difference between the
+operations, the fields or the kinds. CI runs it.
 
 In the [status words](../index.md#what-exists-today) of the book, the derived
 tables, the lowering and the wire form are Implemented and Tested. The
@@ -351,24 +347,23 @@ morphism defined by `trace_power` or `char_coefficient` into
 `spectralInvariant`, with the polynomial that the kernel computes and the
 field or the spectrum that it reads.
 
-Regenerate the table of the frontend and review its diff:
+The frontend's table changes in step 4. Compare the two then:
 
 ```sh
-python3 scripts/check_primitive_table.py --write
+python3 scripts/check_primitive_table.py
 ```
 
 A field kind other than the six changes `Source.WireKind`,
 `Source.WireArgument`, the decoder's `wireArgument`, `ResolvedArgument` and
-`resolveArgument`. It also changes the Rust `WireKind` and `WireValue` and
-the kinds of `check_primitive_table.py`. Such a change is outside this
-procedure.
+`resolveArgument`. It also changes `PrimitiveArgument` of the frontend and
+`scripts/frontend_primitives.lean`. Such a change is outside this procedure.
 
 ### 4. Surface syntax and elaboration
 
-Every family has a surface form. Add its arm to `indexed_primitive` in
-`src/frontend/indexed_parser.rs`. The arm parses the operands into named wire
-values, and `Primitive::new` admits them only when they are the family's
-fields, in its order and with its kinds. The parser rejects an `op` that the
+Every family has a surface form. Add its row to `primitives` in
+`cli/Frontend/Indexed.lean`. The row lists the fields in the family's order,
+each as a positional argument or as a selection `keyword = value`, and the
+parser reads the operands and writes the record from it. The parser rejects an `op` that the
 table does not have before it reads an argument.
 
 A binding needs a case in a stage pass only when it carries data that the
@@ -499,12 +494,8 @@ premise excludes `descriptor`, the one allocating binding.
   `frame_lean_matches_the_emit_fixtures` checks. The spectral primitives are
   in the package `spectral-primitives` of `CASES`. Regenerate the fixtures as
   [Pinned generated code](validation.md#pinned-generated-code) describes.
-- The table tests of the frontend. `every_table_entry_parses_to_its_wire_fields`
-  in `src/frontend/indexed_parser.rs` parses one snippet of `SNIPPETS` per
-  family, in table order, and checks its fields and its serialization. Add
-  the snippet. `the_table_keeps_the_former_allow_list` in `src/indexed.rs`
-  names every algebraic operation and every other one. Add the `op` to its
-  list.
+- The table check. `scripts/check_primitive_table.py` compares the row of the
+  frontend with the family of the kernel.
 - The diagnostics of rejected calls. `tests/rejected_diagnostics.rs` runs
   `check` on each package under `tests/emit_corpus/rejected/` and compares
   the exit code and the output with the package's file under
@@ -520,19 +511,13 @@ premise excludes `descriptor`, the one allocating binding.
   module of another regression joins the imports and the fixture list of
   `check_indexed_codegen.lean`, the fixture list of the script with its
   expected result, and the `lake build` list of the script.
-- The other Rust tests. The unit test `every_smooth_form_is_algebraic` in
-  `src/indexed.rs` covers the `algebraic` flag of the smooth forms,
-  `tests/smooth_differential.rs` the source diagnostics and
-  `tests/stdlib_differential.rs` the wire records. For the frame primitives,
-  `every_frame_primitive_parses_to_its_wire_record` and
-  `malformed_frame_primitives_are_rejected_at_their_place` in
-  `src/frontend/indexed_parser.rs` cover the parser, and
-  `tests/frame_primitives.rs` the protocol, forged wire records and native
-  execution. For the spectral primitives,
-  `every_spectral_primitive_parses_to_its_wire_record` and
-  `malformed_spectral_primitives_are_rejected_at_their_place` cover the
-  parser, and `tests/spectral_primitives.rs` the protocol, forged wire
-  records and native execution.
+- The other Rust tests. `recorded_programs_keep_their_requests_and_diagnostics`
+  in `tests/package_frontend.rs` covers the wire record and the malformed
+  calls of every primitive up to v0.1.3. `tests/smooth_differential.rs` covers
+  the source diagnostics and `tests/stdlib_differential.rs` the wire records of
+  the smooth forms. `tests/frame_primitives.rs` and
+  `tests/spectral_primitives.rs` cover the protocol, forged wire
+  records and native execution of the frame and spectral primitives.
   `public_decoder_rejects_unknown_fields_in_every_captured_record_shape`
   in `tests/protocol_shape.rs` adds an unknown field to one record of each
   record shape in the example packages that it lists. A primitive that one of
@@ -630,9 +615,9 @@ decoder rejects the demo's op" and "the trusted resolver rejects the demo's
 op before resolving a name" of `IndexedDescriptorRegression` test it for
 `Wire.primitive` and `resolvePrimitive`. `PrimitiveFamily.build` returns a `PrimitiveBinding`,
 which has no constructor for the demonstration, so the demonstration's
-`build` reports the missing constructor. The generated Rust table and the
-parser hold no row for it. A primitive that follows the procedure gets these
-parts from its constructor, its family and its parser arm.
+`build` reports the missing constructor. The table of the
+frontend holds no row for it. A primitive that follows the procedure gets these
+parts from its constructor, its family and its row.
 
 The modules show that some parts need nothing beyond a registry entry, a
 family value and local proofs about the entry. These parts are the shape

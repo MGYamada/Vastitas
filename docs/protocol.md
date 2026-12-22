@@ -90,10 +90,9 @@ discards before the end of its check appears in no census. A census of more than
 
 The wire has one **schema epoch**, protocol 10: the one version that the
 driver writes and the kernel accepts. The kernel holds it in
-`currentProtocol` of `lean-kernel/VastitasKernel/Protocol.lean`. The driver's
-`PROTOCOL` in `src/ir.rs` holds the same number: `build.rs` reads the Lean
-definition, and a constant assertion fails the build of the driver when the
-two differ. `vastitas --version` prints that number, as in
+`currentProtocol` of `lean-kernel/VastitasKernel/Protocol.lean`. The frontend's
+`protocol` in `cli/Frontend/Wire.lean` holds the same number: `build.rs` reads
+both definitions and fails the build of the compiler when the two differ. `vastitas --version` prints that number, as in
 `vastitas 0.1.1 (wire protocol 10)`. The version is a schema epoch, not
 a feature level: an optional record of the envelope never selects a version.
 
@@ -382,7 +381,7 @@ holds the packages of the manifest. A flat program, with or without `--lib`
 inputs and with or without
 [`show!` or `println!`](language/programs.md#showing-values-with-show), is one package with
 the reserved identity `vastitas:compat:flat`, `legacy_flat` and `1.0.0`
-(`cli/Flat/Wire.lean`). Its one module is the public root module, and
+(`flatPackage` of `cli/Frontend.lean`). Its one module is the public root module, and
 every function, generic and abstract type of the program is public in it. The
 driver shows the kernel's names of these declarations without the package
 prefix `legacy_flat::`.
@@ -453,7 +452,7 @@ loader. Two aliases may resolve to one package.
 
 The function revision includes the ordered files. Even a comment-only change in a
 library or dependency manifest invalidates its replay. Filesystem discovery
-and the translation of source declarations into wire records use the Rust
+and the translation of source declarations into wire records use the
 frontend.
 
 Lean reads the edit commands from this text, including original path
@@ -1155,7 +1154,7 @@ value checking and resource checks before native generation.
 
 Numerical GEMM optionally carries `alpha`/`beta` operands, each either
 `{kind:"literal",value:<resource literal>}` or `{kind:"loan",loan:<local name>}`.
-Rust checks that each finite decimal or hexadecimal component denotes its
+The frontend checks that each finite decimal or hexadecimal component denotes its
 payload exactly. For `f32` and `complex32` the payload is 32 bits per component,
 and for `f64` and `complex` it is 64. The corresponding explicit-bit spellings
 produce the same wire literal. Lean checks the tag, width and use of those
@@ -1206,8 +1205,8 @@ and `transform`. Their operands remain unresolved local names; `transform`
 contains a strict operation naming derived bases or explicit metrics, never raw
 native flags. Exact Gram entries are decimal strings. Corresponding dependent
 parameter tags retain earlier space/basis/involution relationships and an explicit
-orthonormal requirement for direct adjunction. Rust serializes these forms and
-Lean decodes them, each with its own schema; unknown nested metadata fails
+orthonormal requirement for direct adjunction. The frontend serializes these forms and
+the kernel decodes them, each with its own schema; unknown nested metadata fails
 closed.
 
 [Vector evaluation](linalg/transforms-and-metrics.md#pairings) adds `vector` (`name`, `loan`, `basis`),
@@ -1274,7 +1273,7 @@ node's span. All arrays are ordered. With explicit `--lib` inputs of a flat
 program, the driver parses each file separately and merges the declarations
 into the one module of the program. Byte offsets occupy disjoint
 source ranges, while line and column remain local to the original file. The
-Rust driver retains the range-to-path map and formats backend diagnostics;
+driver retains the range-to-path map and formats backend diagnostics;
 `file` identifies the entry input. The backend does not read library files.
 
 Function: `{ "name": "f", "params": [...], "return_type": Type,
@@ -1582,7 +1581,7 @@ shadowing, capture, static-call and checking-limit codes remain in use.
 These checks validate the supplied namespace graph, not the authenticity of
 filesystem contents. Changing a graph into a different *valid* program is not
 an authentication failure: the wire protocol is not a signed artifact format.
-Rust is responsible for canonical file loading and retaining all input files
+The frontend is responsible for canonical file loading and retaining all input files
 for output collision protection. See [Packages](packages.md) and
 [Modules](language/modules.md) for source syntax, commands and file loading.
 
@@ -1793,8 +1792,7 @@ Parameter tags are `{kind:"domain"|"marker"|"natural"}` or
 `{kind:"object",domain:TypePath}`. Constraint tags are
 `{kind:"same_object"|"same_base",left:Nat,right:Nat}` or
 `{kind:"over",object:Nat,marker:Nat}`; positions are zero-based.
-The Rust source parser bounds constraint positions to `u32`; Lean additionally
-checks them against the actual finite parameter contract.
+The kernel checks them against the actual finite parameter contract.
 
 `BoundApplication` is `{family:TypePath,indices:[BoundIndex]}`.
 Bound-index tags are `{kind:"witness"}`, `{kind:"natural",value:String}` or
@@ -1824,13 +1822,11 @@ and the capability is `Capability.dimension`.
 
 The field set of every operation, here and in the optional forms, comes from
 one table: the families of `lean-kernel/VastitasKernel/IndexedPrimitiveFamilies.lean`.
-Each family names an `op`, its fields with their kinds in wire order, and
-whether it is one of the Stage 2 and later forms (`algebraic`). The decoder
-admits every family, and admits a binding only with its family's fields. The
-frontend reads `algebraic` to decide `legacy_geometry`
-([Flat programs and the legacy geometry](#flat-programs-and-the-legacy-geometry)). The frontend reads `src/primitive_table.rs`, which
-`scripts/check_primitive_table.py` generates from the same families, and
-writes the fields in that order.
+Each family names an `op` and its fields with their kinds in wire order. The
+decoder admits every family, and admits a binding only with its family's
+fields. The frontend writes the fields of `primitives` in
+`cli/Frontend/Indexed.lean`, which `scripts/check_primitive_table.py` compares
+with the families.
 
 Data annotations retain concrete scalar `named` and homogeneous `pair` types and add
 `{kind:"indexed_object",domain:TypePath,marker:TypePath}` and

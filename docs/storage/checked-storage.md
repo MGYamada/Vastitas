@@ -24,7 +24,7 @@ The [delivery record](../stage1-completion.md) distinguishes the implemented bou
 
 ### Input and acceptance
 
-`src/storage.rs` defines an untrusted component schema. The independent decoder
+The component schema is untrusted. The decoder
 in `VastitasKernel.StorageProtocol` rejects unknown fields, unsupported operations
 and integer narrowing: symbols fit unsigned 32 bits, sizes and literal payloads
 fit unsigned 64 bits. The checker derives allocation identities and state; callers
@@ -33,7 +33,7 @@ The shared `tests/fixtures/storage.json` exercises the ten buffer actions
 (`allocate`, `move`, `drop`, `borrow`, `release`, `transpose`, `fill`, `store`,
 `expect` and `copy`), both scalar
 representations, all access modes, nested borrowing and both branch arms through
-Rust serialization and Lean decoding/checking. `tests/fixtures/storage-gemm.json`
+decoding and checking. `tests/fixtures/storage-gemm.json`
 adds `gemm`. This is a component fixture, not
 an actual-source lowering fixture.
 
@@ -395,7 +395,7 @@ that enumeration, and the named cell is the first such cell in physical order.
 Public source tests cover caller-owned padded output initialization
 from individual stores, transposed reads and rejection of an incomplete untaken
 branch. `VastitasStorageTest.Regression`
-checks the Rust fixture and malformed component inputs. Its `NativeRegression`
+checks the shared fixture and malformed component inputs. Its `NativeRegression`
 sibling rejects forged native allocation IDs, sizes, scalars, layouts, payloads,
 copy aliases, operation sequences and branch structure before generation.
 
@@ -448,8 +448,7 @@ flow and a separate [guarded runtime-shape frame](resource-programs.md#runtime-e
 
 ### Contracts and calls
 
-`src/storage.rs::functions` and `StorageFunctionProtocol` share an untrusted
-component schema. A program has finite definitions and a closed entry. Function
+`StorageFunctionProtocol` decodes an untrusted component schema. A program has finite definitions and a closed entry. Function
 IDs and local symbols are 32-bit component identifiers; they confer no package
 visibility or edit authority. Unknown fields, unsupported parameter kinds and
 integer narrowing are independently rejected. The shared component schema
@@ -591,8 +590,8 @@ expansion and final closed-plan equations refer to the same input; generation
 requires that certificate. These facts do not prove arbitrary parametric function
 contracts, full source correspondence or native refinement.
 
-`tests/fixtures/storage-functions.json` crosses Rust serialization, independent
-Lean acceptance and native generation. It covers moved/returned owners,
+`tests/fixtures/storage-functions.json` crosses decoding, independent
+acceptance and native generation. It covers moved/returned owners,
 shifted/padded views, callee-local transpose, shared read aliases, repeated
 destination reuse, unused functions and both branch arms. Its success executable
 records three allocations/frees, zero live bytes, 128 peak bytes, 128 written bytes

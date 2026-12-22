@@ -1,9 +1,9 @@
 # Installation
 
 The compiler has two parts. The
-[*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`. Lean reads the command
-line and the files. It parses a single source with any `--lib` inputs.
-Rust parses packages selected with `--manifest-path`. The
+[*frontend*](../appendix/glossary.md#frontend) is the command `vastitas`. It reads the command
+line and parses a single source with any `--lib` inputs, or a package selected
+with `--manifest-path`. The
 [*kernel*](../appendix/glossary.md#kernel) is `vastitas-kernel`, a Lean program
 that checks every program and generates its code. It decides whether a
 program keeps the rules of the language, so this book also calls it the

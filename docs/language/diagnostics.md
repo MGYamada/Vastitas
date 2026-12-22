@@ -221,7 +221,7 @@ sending a control sequence to a terminal. The compiler writes the output of
 the build tools that follows `E_BUILD` as the tools give it.
 
 > **Implementation note.** The driver formats every path with one function. A
-> TOML error keeps the layout of the `toml` crate, and its carets stay under
+> TOML error quotes the line of the manifest, and its carets stay under
 > the place that they mark in the quoted line. The message of a TOML error
 > keeps its line breaks when the manifest holds no backslash and no
 > multi-line string. In any other manifest a line feed of the message may

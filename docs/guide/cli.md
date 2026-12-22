@@ -263,11 +263,11 @@ kernel prints every byte of the table module. The receipt names the endpoint
 model and complete LLVM bytes`. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
-reader. The command follows the dependency paths of the manifests from the
-root manifest and requires each file it reaches to match the text that the
-request gives under the file's [label](../appendix/glossary.md#package-label).
-A package therefore gives the same certificate in any directory. The modes
-differ only in the checker that replays the sealed export of the proof:
+reader. Before the proof the command loads and parses the program a second time
+from the files and requires the same request, byte for byte. The request names
+a file by its [label](../appendix/glossary.md#package-label) and not by its
+place on the disk, so a package gives the same certificate in any directory.
+The modes differ only in the checker that replays the sealed export of the proof:
 
 | Mode | Checker | `official_kernel_checked` |
 | --- | --- | --- |

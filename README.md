@@ -61,8 +61,8 @@ The compiler preserves any previous output.
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)
 
 Lake builds both the native CLI and the matching kernel. Lean protects the
-inputs, runs the kernel, installs the executable and parses single files with
-their `--lib` inputs. Rust handles manifest packages and linking. The build
+inputs, parses the source files and manifests, runs the kernel and installs the
+executable. Rust handles proof certificates and linking. The build
 uses Cargo internally. If you previously installed v0.1.0, unset
 `VASTITAS_KERNEL_ROOT` and `VASTITAS_KERNEL` and use the path above.
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
@@ -156,10 +156,9 @@ open. [Storage and performance contract](https://github.com/MGYamada/Vastitas/bl
 
 ## Architecture
 
-The CLI sends a wire 10 request to the independent Lean kernel. Lean writes
-the request for a single file and its libraries. Rust writes the request for
-`--manifest-path`. The kernel checks both through the same entry point and
-has no dependency on mathlib. Optional native storage and numerical runtimes link when the checked
+The CLI parses a single file with its libraries, or a package, and sends a
+wire 10 request to the independent Lean kernel. The kernel checks both forms
+through the same entry point and has no dependency on mathlib. Optional native storage and numerical runtimes link when the checked
 entry needs them. [Compiler architecture](https://github.com/MGYamada/Vastitas/blob/main/docs/development/architecture.md) ·
 [Wire protocol](https://github.com/MGYamada/Vastitas/blob/main/docs/protocol.md) · [Contributor guidance](https://github.com/MGYamada/Vastitas/blob/main/AGENTS.md)
 

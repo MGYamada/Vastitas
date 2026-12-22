@@ -314,8 +314,8 @@ numbers, and `f32_bits` or `complex32_bits` for unsigned 32-bit component
 patterns, including negative zero, infinity and NaNs. For example,
 `f32(0x1p-149)` and `f32_bits(1)` denote the smallest positive binary32 value.
 The integer `16777217` is exact in `f64` and raises `E_RESOURCE_LITERAL`
-in `f32`. Rust checks exactness before constructing the wire literal. For
-`fill`, `store`, `expect`, `runtime_fill` and `runtime_expect`, Lean reads each
+in `f32`. The frontend checks exactness before constructing the wire literal. For
+`fill`, `store`, `expect`, `runtime_fill` and `runtime_expect`, the kernel reads each
 component again from the declaring file. The integer in a bits constructor
 must equal the wire payload. A decimal or hexadecimal component must denote
 the exact finite value encoded by that payload. A mismatch has diagnostic

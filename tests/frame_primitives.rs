@@ -44,11 +44,8 @@ fn binding_pointer(raw: &Value, name: &str) -> String {
 #[test]
 fn frame_primitives_decode_and_the_kernel_accepts_them() {
     let raw = request(&package());
-    let frame_ops: Vec<&str> = vastitas::indexed::primitive_families()
-        .iter()
-        .map(|family| family.op)
-        .filter(|op| op.starts_with("frame_"))
-        .collect();
+    let mut frame_ops = common::primitive_operations();
+    frame_ops.retain(|op| op.starts_with("frame_"));
     let declared: Vec<&str> = raw["packages"][0]["modules"][0]["indexed_declarations"]
         .as_array()
         .unwrap()
@@ -57,7 +54,10 @@ fn frame_primitives_decode_and_the_kernel_accepts_them() {
         .filter_map(|d| d["binding"]["op"].as_str())
         .collect();
     for op in &frame_ops {
-        assert!(declared.contains(op), "the program declares no {op}");
+        assert!(
+            declared.contains(&op.as_str()),
+            "the program declares no {op}"
+        );
     }
     let response = kernel(&raw, "check");
     assert_eq!(response["ok"], true, "{response}");

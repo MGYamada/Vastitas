@@ -6,7 +6,6 @@ mod common;
 use common::{Scratch, assert_wire_rejected, captured_bytes, expect_code, kernel, success};
 use serde_json::{Value, json};
 use std::{fs, process::Command};
-use vastitas::frontend::{FlatError, encode_flat};
 
 const ENTRY: &str = include_str!("fixtures/flat-v012/main.vast");
 const COMPUTE: &str = include_str!("fixtures/flat-v012/compute.vast");
@@ -144,52 +143,47 @@ fn library_parse_and_resolution_errors_stay_local_and_never_reach_the_kernel() {
 
 #[test]
 fn a_call_chain_can_span_the_full_file_budget() {
-    use std::ffi::OsStr;
-
     const COUNT: usize = 8192;
-    let mut inputs = vec![(
-        "main.vast".to_owned(),
-        "fn main() -> Int { f1() }".to_owned(),
-    )];
+    let s = Scratch::empty("file budget");
+    s.write("0.vast", "fn main() -> Int { f1() }");
+    let mut offset = "fn main() -> Int { f1() }".len() + 1;
     for i in 1..COUNT - 1 {
-        inputs.push((
-            format!("{i}.vast"),
-            format!("fn f{i}() -> Int {{ f{}() }}", i + 1),
-        ));
+        let text = format!("fn f{i}() -> Int {{ f{}() }}", i + 1);
+        s.write(&format!("{i}.vast"), &text);
+        offset += text.len() + 1;
     }
-    let last = inputs.iter().map(|(_, text)| text.len() + 1).sum::<usize>();
-    inputs.push((
-        "last.vast".to_owned(),
-        "fn f8191() -> Int { 42 }".to_owned(),
-    ));
-    let encode = |input: &[(String, String)]| {
-        encode_flat(input.iter().map(|(p, text)| (OsStr::new(p), text.as_str())))
+    s.write("8191.vast", "fn f8191() -> Int { 42 }");
+    let command = || {
+        let mut command = s.cli();
+        command.args(["check", "0.vast"]);
+        for i in 1..COUNT {
+            command.arg("--lib").arg(format!("{i}.vast"));
+        }
+        command
     };
-    {
-        let wire = encode(&inputs).unwrap();
-        let json = std::str::from_utf8(wire.bytes()).unwrap();
-        assert_eq!(json.matches(r#""params":[]"#).count(), COUNT);
-        assert!(json.contains(&format!(r#""path":"last.vast","offset":{last},"#)));
-    }
-    inputs.last_mut().unwrap().1 = "fn f8191() -> Int { missing() }".to_owned();
-    let Err(FlatError::Diagnostics(errors)) = encode(&inputs) else {
-        panic!("expected a diagnostic in the last library");
-    };
-    assert_eq!(errors.len(), 1);
-    assert_eq!(errors[0].code, "E_NAME");
-    assert_eq!(errors[0].span.start, last + "fn f8191() -> Int { ".len());
+    let wire = captured_bytes(command());
+    let json = std::str::from_utf8(&wire).unwrap();
+    assert_eq!(json.matches(r#""params":[]"#).count(), COUNT);
+    assert!(json.contains(&format!(r#""path":"8191.vast","offset":{offset},"#)));
+    s.write("8191.vast", "fn f8191() -> Int { missing() }");
+    let message = expect_code(&command().output().unwrap(), "E_NAME");
+    assert!(message.starts_with("8191.vast:1:21: E_NAME:"), "{message}");
+    assert_eq!(message.lines().count(), 1, "{message}");
+    // One more file is beyond the limit.
+    s.write("8192.vast", "");
+    let mut beyond = command();
+    beyond.args(["--lib", "8192.vast"]);
+    let message = expect_code(&beyond.output().unwrap(), "E_LIMIT");
+    assert!(message.contains("8192 files"), "{message}");
 }
 
 #[test]
 fn source_text_keeps_embedded_nuls_and_non_ascii_scalars_across_the_host_call() {
-    use std::ffi::OsStr;
-
     let text = format!(
         "// {}\0λ🪐\\\"\t\r\n\t fn main() -> Int {{ 42 }}",
         "a".repeat(65_536)
     );
-    let wire = encode_flat([(OsStr::new("main.vast"), text.as_str())]).unwrap();
-    let request: Value = serde_json::from_slice(wire.bytes()).unwrap();
+    let request = common::request(&text, "main.vast");
     assert_eq!(request["root_source"]["text"], text);
     let span = &request["packages"][0]["modules"][0]["functions"][0]["span"];
     assert_eq!(span["start"], text.find("fn main").unwrap());
@@ -224,41 +218,4 @@ fn a_library_scalar_can_cross_a_read_boundary_but_must_be_complete() {
         );
     }
     assert_eq!(fs::read(s.0.join("program")).unwrap(), b"preserved");
-}
-
-#[test]
-fn flat_wire_preserves_unix_path_bytes_even_on_utf8_filesystems() {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
-
-    // Include truncated sequences, invalid continuations and a surrogate.
-    for name in [
-        b"file-\xff.vast".as_slice(),
-        b"file-\xe2\x82.vast",
-        b"file-\xc3(.vast",
-        b"file-\xed\xa0\x80.vast",
-        b"file-\xf0\x9f.vast",
-        b"file-\xf0\x9f\x8d.vast",
-        b"file-\xe0\x80\x80.vast",
-        b"file-\xf4\x90\x80\x80.vast",
-        b"file-\xe2\x82\xac\x80.vast",
-    ] {
-        let path = OsStr::from_bytes(name);
-        let entry = "fn main() -> Int { 0 }";
-        let encoded = encode_flat([(path, entry)]).unwrap();
-        let wire: Value = serde_json::from_slice(encoded.bytes()).unwrap();
-        assert_eq!(wire["file"], json!(path.to_string_lossy()));
-        assert_eq!(
-            wire["root_source"]["files"],
-            json!([{"path":name,"offset":0}])
-        );
-        let encoded = encode_flat([(OsStr::new("main.vast"), entry), (path, "// α\r\n")]).unwrap();
-        let wire: Value = serde_json::from_slice(encoded.bytes()).unwrap();
-        assert_eq!(
-            wire["root_source"]["files"][1],
-            json!({
-                "path":name, "offset":entry.len()+1, "text":"// α\r\n"
-            })
-        );
-    }
 }

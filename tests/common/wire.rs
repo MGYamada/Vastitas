@@ -3,7 +3,7 @@ use super::diagnostics::{assert_source_names, expect_code};
 use super::process::{Scratch, root};
 use serde_json::Value;
 use std::fs;
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -16,9 +16,8 @@ pub const LLVM_LAYOUT: &str =
 pub const LLVM_CHECK: [&str; 3] = ["llvm-check", LLVM_TRIPLE, LLVM_LAYOUT];
 
 /// The wire schema epoch (#533): the one protocol that the frontend writes and
-/// the kernel accepts, `ir::PROTOCOL`, which equals the kernel's
-/// `currentProtocol`.
-pub const CURRENT_PROTOCOL: u64 = vastitas::ir::PROTOCOL as u64;
+/// the kernel accepts.
+pub const CURRENT_PROTOCOL: u64 = vastitas::driver::PROTOCOL as u64;
 
 /// The kernel's one definition of the epoch, read from its source:
 /// `def currentProtocol : Nat := N` in `VastitasKernel/Protocol.lean`.
@@ -111,15 +110,66 @@ pub fn captured_wire(command: impl std::borrow::BorrowMut<Command>, version: u64
     assert_eq!(wire["version"], version, "captured protocol version");
     wire
 }
-/// Positioned errors before the CLI selects a display path or starts the kernel.
+/// An error of the frontend at its place in a flat unit.
+#[derive(Debug)]
+pub struct Located<'a> {
+    pub code: String,
+    pub message: String,
+    /// The source from the place on.
+    pub rest: &'a str,
+}
+
+/// The errors of the frontend for the single file `source`. The command has
+/// no kernel, so each of them is found before the kernel would run.
 #[track_caller]
-pub fn flat_errors(source: &str, filename: &str) -> Vec<vastitas::ir::Diagnostic> {
-    use vastitas::frontend::{FlatError, encode_flat};
-    match encode_flat([(std::ffi::OsStr::new(filename), source)]) {
-        Err(FlatError::Diagnostics(errors)) => errors,
-        Err(FlatError::Host(error)) => panic!("{error}"),
-        Ok(_) => panic!("unexpected frontend acceptance of {source:?}"),
-    }
+pub fn flat_errors<'a>(source: &'a str, filename: &str) -> Vec<Located<'a>> {
+    let scratch = Scratch::empty("flat errors");
+    scratch.write(filename, source);
+    let output = scratch
+        .cli()
+        .args(["check", filename])
+        .env("VASTITAS_KERNEL", scratch.0.join("absent"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "accepted {source:?}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    stderr
+        .lines()
+        .map(|line| {
+            let place = line.strip_prefix(&format!("{filename}:"));
+            let mut parts = place
+                .unwrap_or_else(|| panic!("no place in {stderr}"))
+                .splitn(4, ':');
+            let mut number = || parts.next().unwrap().parse::<usize>().unwrap();
+            let (row, column) = (number(), number());
+            let start: usize = source
+                .split_inclusive('\n')
+                .take(row - 1)
+                .map(str::len)
+                .sum();
+            let ahead = source[start..].chars().take(column - 1);
+            Located {
+                rest: &source[start + ahead.map(char::len_utf8).sum::<usize>()..],
+                code: parts.next().unwrap().trim().to_owned(),
+                message: parts.next().unwrap().trim().to_owned(),
+            }
+        })
+        .collect()
+}
+
+/// The operations of the frontend's table of indexed primitives, which
+/// `scripts/check_primitive_table.py` compares with the kernel's.
+pub fn primitive_operations() -> Vec<String> {
+    let source = fs::read_to_string(root().join("cli/Frontend/Indexed.lean")).unwrap();
+    let table = source.split("def primitives : ").nth(1).unwrap();
+    let table = table.split("\n\n").next().unwrap();
+    let operations: Vec<String> = table
+        .lines()
+        .filter_map(|line| line.strip_prefix("  [(\"").or(line.strip_prefix("   (\"")))
+        .map(|entry| entry.split('"').next().unwrap().to_owned())
+        .collect();
+    assert!(operations.len() > 40, "{operations:?}");
+    operations
 }
 
 /// The request that `vastitas check` writes for the single file `source`,
@@ -133,9 +183,9 @@ pub fn request(source: &str, filename: &str) -> Value {
     command.args(["check", filename]);
     captured_wire(command, CURRENT_PROTOCOL)
 }
-/// Compare the standalone frontend with the CLI, then replay the unchanged
-/// file under the kernel watchdog. Stream the comparison so large graphs
-/// need neither a second in-memory copy nor a JSON tree in the test process.
+/// Replays the request of the single file `source` under the kernel watchdog.
+/// It goes from file to file, so that a large graph needs no copy in the test
+/// process.
 #[track_caller]
 pub fn check_wire_file(source: &str, filename: &str) -> Output {
     let scratch = Scratch::empty("scale check");
@@ -143,27 +193,7 @@ pub fn check_wire_file(source: &str, filename: &str) -> Output {
     let mut command = scratch.cli();
     command.args(["check", filename]);
     let capture = capture_wire(command, CURRENT_PROTOCOL);
-    let mut file = fs::File::open(capture.0.join("wire.json")).unwrap();
-    {
-        let start = Instant::now();
-        let wire = vastitas::frontend::encode_flat([(std::ffi::OsStr::new(filename), source)])
-            .expect("standalone frontend");
-        eprintln!(
-            "frontend: {} bytes in {:?}",
-            wire.bytes().len(),
-            start.elapsed()
-        );
-        assert_eq!(file.metadata().unwrap().len(), wire.bytes().len() as u64);
-        let mut buffer = [0; 16 * 1024];
-        for (i, chunk) in wire.bytes().chunks(buffer.len()).enumerate() {
-            file.read_exact(&mut buffer[..chunk.len()]).unwrap();
-            assert!(
-                chunk == &buffer[..chunk.len()],
-                "different request in chunk {i}"
-            );
-        }
-    }
-    file.rewind().unwrap();
+    let file = fs::File::open(capture.0.join("wire.json")).unwrap();
     kernel_with_stdin(&["check"], Stdio::from(file), None)
 }
 /// The root module of the request of a flat unit ([`request`]): its

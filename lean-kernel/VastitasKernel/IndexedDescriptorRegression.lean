@@ -31,16 +31,14 @@ the messages of a near miss), `Wire.wireArgument`,
 `Source.resolveArgument`. The parts that look the op up in `families` do not
 take a family value, so they reject the demo's op, as they must for an op the
 registry does not hold: `primitiveFamily?`, `Wire.primitive` and
-`Source.resolvePrimitive`; the list `algebraicOperations` below, derived from
-`families`, does not hold it. The
+`Source.resolvePrimitive`. The
 field and kind comparison and the resolution loop of `resolvePrimitive` are
 inline in its body, after that lookup; the regression runs the same comparison
 and the same order on the demo's decoded form. `PrimitiveFamily.build` returns
 a `PrimitiveBinding`, a closed inductive with no constructor for the demo, so
 the demo family's `build` rejects every argument list; `buildDescriptor` is
-the same step with the descriptor as its result. The Rust table
-(`src/primitive_table.rs`) is generated from `families`, and the frontend
-builds its primitives through that table, so neither holds the demo's op.
+the same step with the descriptor as its result. The frontend's table has the
+ops of `families` only, so it does not hold the demo's op.
 For every family of the registry, the regression also checks that
 `resolveFirst` is duplicate-free and names only fields of the family.
 These are executable regressions, not proofs, except where a theorem is
@@ -442,18 +440,11 @@ family's fields, and decodes each by its kind. -/
   (some "indexed reference requires a nonempty path")
 
 /-! The entry points that look the op up in `families` do not know it: the
-registry holds no test primitive, and neither the trusted decoder nor the
-Rust table generated from `families` admits it. -/
-
-/-- The ops of the Stage 2 and later forms, derived from `families`: the op of
-each family with `algebraic` set. The decoder does not read this list. -/
-private def algebraicOperations : List String :=
-  (families.filter (·.algebraic)).map (·.op)
+registry holds no test primitive, and the trusted decoder admits none. -/
 
 #eval check "no family of the registry has the demo's op"
   ((primitiveFamily? directionalDerivativeFamily.op).isNone &&
-    families.all (·.op != directionalDerivativeFamily.op) &&
-    !algebraicOperations.contains directionalDerivativeFamily.op)
+    families.all (·.op != directionalDerivativeFamily.op))
 #eval checkEq "the trusted decoder rejects the demo's op"
   (failure? (Wire.primitive wireJson)) (some "unknown indexed primitive contract")
 

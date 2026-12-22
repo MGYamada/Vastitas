@@ -6,15 +6,43 @@ use std::collections::BTreeMap;
 
 const MAX_RECEIPT: usize = 16 * 1024 * 1024;
 
-pub(super) fn attach(wire: Wire, path: &Path, sources: &mut Sources) -> Result<Vec<u8>, String> {
+/// The Lean frontend's buffer, or a request with a revision. Attaching the
+/// revision consumes the buffer, so that no kernel or proof worker runs while
+/// the driver holds two copies.
+pub(super) enum Wire {
+    Frontend(host::Reply),
+    Owned(Vec<u8>),
+}
+
+impl Wire {
+    pub(super) fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Frontend(reply) => reply.data(),
+            Self::Owned(bytes) => bytes,
+        }
+    }
+}
+
+/// The last field of a request that expects a revision.
+const KEY: &[u8] = br#","expected_function_revision":"#;
+
+/// Whether `request` is `program`, or `program` with an expected revision.
+pub(crate) fn holds(request: &[u8], program: &[u8]) -> bool {
+    request == program
+        || program
+            .strip_suffix(b"}")
+            .and_then(|fields| request.strip_prefix(fields))
+            .is_some_and(|rest| rest.starts_with(KEY))
+}
+
+pub(super) fn attach(wire: Wire, path: &Path, sources: &mut Sources) -> Result<Wire, String> {
     let canonical = path.canonicalize().map_err(|err| {
         format!(
             "E_INPUT: cannot resolve function revision {}: {err}",
             shown(path)
         )
     })?;
-    const KEY: &[u8] = br#","expected_function_revision":"#;
-    let space = crate::limits::MAX_REQUEST_BYTES.saturating_sub(wire.bytes().len() + KEY.len());
+    let space = limits::MAX_REQUEST_BYTES.saturating_sub(wire.bytes().len() + KEY.len());
     let read = host::revision(
         path.as_os_str().as_bytes(),
         canonical.as_os_str().as_bytes(),
@@ -31,24 +59,16 @@ pub(super) fn attach(wire: Wire, path: &Path, sources: &mut Sources) -> Result<V
     // Validate the receipt before copying the Lean buffer. Reserve the full
     // final size once, even when adding just one field to a large request.
     let extra = KEY.len() + raw.get().len();
-    let mut request = match wire {
-        Wire::Flat(flat) => {
-            let mut bytes = Vec::with_capacity(flat.bytes().len() + extra);
-            bytes.extend_from_slice(flat.bytes());
-            bytes
-        }
-        Wire::Owned(mut bytes) => {
-            bytes.reserve_exact(extra);
-            bytes
-        }
-    };
+    let mut request = Vec::with_capacity(wire.bytes().len() + extra);
+    request.extend_from_slice(wire.bytes());
+    drop(wire);
     if request.pop() != Some(b'}') {
         return Err("E_PROTOCOL: invalid package envelope".into());
     }
     request.extend_from_slice(KEY);
     request.extend_from_slice(raw.get().as_bytes());
     request.push(b'}');
-    Ok(request)
+    Ok(Wire::Owned(request))
 }
 
 // Response objects must be unambiguous before Lean checks the envelope.

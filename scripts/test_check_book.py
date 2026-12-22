@@ -200,7 +200,7 @@ class StyleTests(unittest.TestCase):
             ## See also
 
             - [Another guide chapter](b.md), [the glossary](../appendix/glossary.md#item)
-              and [the source](https://github.com/MGYamada/Vastitas/blob/main/src/frontend.rs)
+              and [the source](https://github.com/MGYamada/Vastitas/blob/main/cli/Frontend.lean)
             """), ["guide/a.md: the See also section links no chapter of the Vastitas Reference"])
 
     def test_see_also_reads_reference_links_and_skips_code_and_comments(self):
@@ -431,14 +431,15 @@ class IncludeTests(Fixture):
 
 class SyntaxTests(Fixture):
     LEXER = '''
-        let x = if let Some(op) = ["->", "::"]
-        } else if "(){},;".contains(ch) {
-        token.is("fn") || token.is("pub")
+        private def operators : List (Char × Char) :=
+          [('-', '>'), (':', ':')]
+        private def punctuation := "(){},;"
+        token.is "fn" || token.is "pub"
         '''
 
     def setUp(self):
         super().setUp()
-        write(self.root, {"src/frontend.rs": self.LEXER, "src/frontend/items.rs": 'consume("mod")\n'})
+        write(self.root, {"cli/Frontend/Lexer.lean": self.LEXER, "cli/Frontend/Items.lean": 'consume "mod"\n'})
         self.source = self.root / "docs"
 
     def errors(self, chapters):
@@ -548,7 +549,7 @@ class GrammarTests(Fixture):
         super().setUp()
         import grammar_summary
         self.grammar = grammar_summary
-        write(self.root, {"src/frontend.rs": self.LEXER, "src/frontend/items.rs": 'consume("mod")\n'})
+        write(self.root, {"cli/Frontend/Lexer.lean": self.LEXER, "cli/Frontend/Items.lean": 'consume "mod"\n'})
         self.source = self.root / "docs"
         write(self.source, {"language/notation.md": self.NOTATION, "language/items.md": self.ITEMS,
                             "guide/a.md": "# A\n"})
@@ -810,7 +811,7 @@ class LinkTests(Fixture):
 
 
 class PathTests(Fixture):
-    FILES = ["scripts/check_book.py", "tests/examples.rs", "src/frontend.rs", "src/frontend/items.rs",
+    FILES = ["scripts/check_book.py", "tests/examples.rs", "src/driver.rs", "src/driver/revision.rs",
              "docs/guide/a.md", "lean-kernel/VastitasKernel/Core.lean"]
 
     def errors(self, text, untracked=None):
@@ -821,7 +822,7 @@ class PathTests(Fixture):
     def test_tracked_files_and_directories_pass(self):
         text = """
             Run `python3 scripts/check_book.py` and read `tests/examples.rs::book_programs`,
-            `src/frontend.rs:12`, `docs/guide/a.md#see-also`, `lean-kernel/` and `scripts`.
+            `src/driver.rs:12`, `docs/guide/a.md#see-also`, `lean-kernel/` and `scripts`.
             """
         self.assertEqual(self.errors(text), ([], 5))
 
@@ -852,8 +853,8 @@ class PathTests(Fixture):
         self.assertEqual(self.errors(text, {"lean-kernel/.lake": "the build directory"}), ([], 0))
         self.assertEqual(self.errors(text, {"lean-kernel/.lake": "the build directory", "stdlib/target": "generated"}),
                          (["UNTRACKED_PATHS: no chapter names stdlib/target; remove the entry"], 0))
-        self.assertEqual(self.errors(text, {"lean-kernel/.lake": "the build directory", "src/frontend": "tracked"}),
-                         (["UNTRACKED_PATHS: Git tracks src/frontend; remove the entry"], 0))
+        self.assertEqual(self.errors(text, {"lean-kernel/.lake": "the build directory", "src/driver": "tracked"}),
+                         (["UNTRACKED_PATHS: Git tracks src/driver; remove the entry"], 0))
 
 
 if __name__ == "__main__":

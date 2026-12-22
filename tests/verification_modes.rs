@@ -1749,3 +1749,49 @@ fn print_workers(mode: &str, seconds: f64, receipt: &serde_json::Value) {
         );
     }
 }
+
+/// The certificate binds the files as they are when the proof begins. A
+/// kernel that changes one after its check stands for any other writer.
+#[test]
+fn a_source_that_changes_after_the_check_gets_no_certificate() {
+    for package in [false, true] {
+        let s = Scratch::empty("verification source change");
+        let text = "fn main() -> Int { 2 + 3 }";
+        s.write("main.vast", text);
+        s.write(
+            "Vastitas.toml",
+            "[package]\nedition = \"2026\"\nname = 'app'\nversion = '0.1.0'\nroot = 'main.vast'\n",
+        );
+        let kernel = s.0.join("kernel");
+        common::executable(
+            &kernel,
+            &format!(
+                "#!/bin/sh\n\"{}\" \"$@\"\nstatus=$?\nprintf '%s' \"$NEXT\" > main.vast\nexit $status\n",
+                common::kernel_path().display()
+            ),
+        );
+        for (next, reason) in [
+            ("fn main() -> Int { 3 + 2 }", "source bytes changed"),
+            ("fn main() -> Int { 2 + 3 } ", "source bytes changed"),
+            ("fn main() -> Int {", "E_PARSE"),
+        ] {
+            s.write("main.vast", text);
+            let mut command = s.cli();
+            command.arg("check");
+            if package {
+                command.args(["--manifest-path", "Vastitas.toml"]);
+            } else {
+                command.arg("main.vast");
+            }
+            let output = command
+                .arg("--mode=fast")
+                .args(TARGET)
+                .env("VASTITAS_KERNEL", &kernel)
+                .env("NEXT", next)
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_VERIFY");
+            assert!(stderr.contains(reason), "{stderr}");
+        }
+    }
+}

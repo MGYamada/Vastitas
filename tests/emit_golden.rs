@@ -109,7 +109,7 @@ const FRAME_CASES: &[(&str, &str, u64)] = &[(
 /// `relative_view`, whose lowering is its operand. A global object is bound by
 /// `let` in the corpus, which separates it from the base-object argument that
 /// `origin` renders. The test checks that the list names each family of
-/// `vastitas::indexed::primitive_families()` once. The kernel compiles every
+/// `common::primitive_operations()` once. The kernel compiles every
 /// reverse pass that it can read into Core (#623), so `cotangent_pullback`
 /// and `differential` have a text of that Core: the Jacobian step along a
 /// declared map, and the forward image at which a differential's unit
@@ -380,14 +380,12 @@ fn generated_lean_matches_the_emit_fixtures() {
     common::prepare_stdlib_package();
     let mut declared = BTreeSet::new();
     let sources = emit_and_compare(CASES, &mut declared);
-    // `WIRE_OPERATIONS` names each family of the generated table once, so a
+    // `WIRE_OPERATIONS` names each family of the frontend's table once, so a
     // family added to the table without an entry here fails this assertion,
     // and the declaration assertion below then requires a fixture for it.
     let mut listed: Vec<&str> = WIRE_OPERATIONS.iter().map(|(op, _)| *op).collect();
-    let mut families: Vec<&str> = vastitas::indexed::primitive_families()
-        .iter()
-        .map(|family| family.op)
-        .collect();
+    let table = common::primitive_operations();
+    let mut families: Vec<&str> = table.iter().map(String::as_str).collect();
     listed.sort_unstable();
     families.sort_unstable();
     assert_eq!(
@@ -423,14 +421,11 @@ fn frame_lean_matches_the_emit_fixtures() {
     common::prepare_stdlib_package();
     let mut declared = BTreeSet::new();
     let sources = emit_and_compare(FRAME_CASES, &mut declared);
-    let frame_ops: Vec<&str> = vastitas::indexed::primitive_families()
-        .iter()
-        .map(|family| family.op)
-        .filter(|op| op.starts_with("frame_"))
-        .collect();
+    let mut frame_ops = common::primitive_operations();
+    frame_ops.retain(|op| op.starts_with("frame_"));
     assert_eq!(frame_ops.len(), 13);
     for op in frame_ops {
-        assert!(declared.contains(op), "no frame case declares {op}");
+        assert!(declared.contains(&op), "no frame case declares {op}");
     }
     assert_witnessed(&declared, &sources);
 }

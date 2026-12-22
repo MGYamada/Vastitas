@@ -2,7 +2,14 @@ mod common;
 use common::{Scratch, assert_rejected, kernel, success};
 use serde_json::{Value, json};
 use std::process::Command;
-use vastitas::storage::Scalar;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scalar {
+    F32,
+    F64,
+    ComplexF32,
+    ComplexF64,
+}
 
 const REAL: &str = include_str!("../examples/packages/numerical/tensor-packing/src/real/mod.vast");
 const COMPLEX: &str =

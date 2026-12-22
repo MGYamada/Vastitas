@@ -1,5 +1,6 @@
 // Primitive Unix operations missing from Init. Lean owns the policy.
 #include "platform.h"
+#include <dirent.h>
 #include <ftw.h>
 #include <limits.h>
 #include <signal.h>
@@ -18,6 +19,29 @@ lean_obj_res vhost_stat(b_lean_obj_arg path, uint8_t follow, uint8_t optional) {
         return v_errno(errno);
     }
     return v_ok(v_some(file_info(&s)));
+}
+
+// The final target, or none below a missing name or a regular file.
+lean_obj_res vhost_find(b_lean_obj_arg path) {
+    V_PATH(p, path);
+    struct stat s;
+    if (stat(p, &s) == 0) return v_ok(v_some(file_info(&s)));
+    return errno == ENOENT || errno == ENOTDIR ? v_ok(lean_box(0)) : v_errno(errno);
+}
+
+lean_obj_res vhost_entries(b_lean_obj_arg path) {
+    V_PATH(p, path);
+    DIR *directory = opendir(p);
+    if (!directory) return v_errno(errno);
+    lean_object *names = lean_mk_empty_array();
+    struct dirent *entry;
+    while (errno = 0, entry = readdir(directory))
+        names = lean_array_push(names, v_path(entry->d_name));
+    int error = errno;
+    closedir(directory);
+    if (!error) return v_ok(names);
+    lean_dec(names);
+    return v_errno(error);
 }
 
 lean_obj_res vhost_fstat(uint32_t fd) {

@@ -3,7 +3,7 @@
 
 The payload is the request that the frontend writes for a flat unit at the wire
 schema epoch (#533): one package `vastitas:compat:flat` with the legacy
-geometry, as `cli/Flat/Wire.lean` builds it. Times include process
+geometry, as `cli/Frontend/Wire.lean` builds it. Times include process
 startup, JSON decoding, both lowering passes and final core/static audits, but
 exclude payload construction and source parsing. Every sample must be accepted.
 A rejection or timeout is never a fast timing result.

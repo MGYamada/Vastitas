@@ -1,5 +1,6 @@
 //! Flat-mode name resolution stays linear in local bindings (#552). This is a
 //! separate test binary, so no concurrent test perturbs the timing.
+mod common;
 
 // Entering a block, branch or lambda once copied the whole enclosing scope, so
 // resolving n block-valued lets took quadratic time. Only the frontend runs;
@@ -24,13 +25,16 @@ fn flat_scope_resolution_is_linear_in_local_bindings() {
         _ => format!("let a{i} = fn(x: Int) -> Int {{ x }};\n"),
     });
     let time = |source: &str| {
+        let scratch = common::Scratch::empty("resolver scaling");
+        scratch.write("lets.vast", source);
+        let mut command = scratch.cli();
+        command.args(["check", "lets.vast"]);
         let start = std::time::Instant::now();
-        let wire =
-            vastitas::frontend::encode_flat([(std::ffi::OsStr::new("lets.vast"), source)]).unwrap();
+        let wire = common::captured_bytes(command);
         let elapsed = start.elapsed();
         // Count the binding records outside the timed region, without
         // decoding tens of megabytes into another tree.
-        let json = std::str::from_utf8(wire.bytes()).unwrap();
+        let json = std::str::from_utf8(&wire).unwrap();
         assert_eq!(json.matches(r#""kind":"let""#).count(), count);
         elapsed
     };

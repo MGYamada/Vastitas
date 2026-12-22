@@ -254,7 +254,7 @@ class RunTests(unittest.TestCase):
             compiler.write_text(textwrap.dedent(f"""\
                 #!{sys.executable}
                 import sys
-                sys.stderr.write("thread 'main' panicked at src/frontend.rs:1:1\\n")
+                sys.stderr.write("thread 'main' panicked at src/driver.rs:1:1\\n")
                 sys.exit(101)
                 """))
             compiler.chmod(compiler.stat().st_mode | stat.S_IXUSR)

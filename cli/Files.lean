@@ -129,16 +129,14 @@ def protect (output : Identity) (inputs : Array Protected) : IO Unit := do
 def checkOutput (output : Path) (inputs : Array Protected) : IO Unit := do
   if let some id ← inspect output then protect id inputs
 
-def fileName (path : Path) : Bool := Id.run do
-  let mut i := path.size
-  while i > 0 && path[i-1]? != some 47 do i := i - 1
-  let name := path.extract i path.size
-  return !name.isEmpty && name != ".".toUTF8 && name != "..".toUTF8
+def namesFile (path : Path) : Bool :=
+  let name := leaf path
+  !name.isEmpty && name != ".".toUTF8 && name != "..".toUTF8
 
 /-- A symlink must point at a regular file. Install beside its final target
 and replace that target, preserving the link. Do not normalize a trailing /. -/
 private def target (p : Path) : IO Path := do
-  unless fileName p do fail "E_OUTPUT: output must name a file"
+  unless namesFile p do fail "E_OUTPUT: output must name a file"
   let dir := parent p
   let itemInfo ← context (stat dir) fun _ => s!"E_OUTPUT: cannot inspect parent {shown dir}"
   unless itemInfo.directory do fail s!"E_OUTPUT: parent is not a directory: {shown dir}"

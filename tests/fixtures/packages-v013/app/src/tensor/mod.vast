@@ -1,0 +1,19 @@
+use lib::geometry::plane::RealSmooth;
+
+pub resource fn copy() -> Unit {
+  space u = linear(RealSmooth, 2);
+  basis bu = basis(u);
+  allocate a: F64<RR>[4];
+  borrow init = write(a, layout(0, 2, 2, 2, false));
+  store(init, 0, 0, f64(1.5));
+  store(init, 0, 1, f64_bits(9223372036854775808));
+  store(init, 1, 0, f64(2));
+  store(init, 1, 1, f64(0.25));
+  release(init);
+  borrow input = read(a, layout(0, 2, 2, 2, false));
+  map m = view(input, bu, bu);
+  expect(input, 0, 0, f64(1.5));
+  release(input);
+  drop(a);
+  value { () }
+}

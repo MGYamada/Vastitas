@@ -1,0 +1,8 @@
+pub mod geometry;
+
+pub fn choose(x, y) domain((Int, Int), (Bool, Bool));
+fn choose(x: Any, y: Any) -> Int { 0 }
+
+pub grant integers : choose to edits {
+  domain (Int, Int);
+}

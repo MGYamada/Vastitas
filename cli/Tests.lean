@@ -1,5 +1,5 @@
 import cli.Main
-import cli.Flat.Tests
+import cli.Frontend.Tests
 
 open Vastitas.CLI
 
@@ -77,8 +77,8 @@ private def versionLine := "Lean (version 4.35.0, arm64-apple-darwin24.6.0, comm
 #guard Audit.render "bad \x1b[2J name\u202e\nnext" == "bad \\u{1b}[2J name\\u{202e}\nnext"
 #guard (Audit.render (String.ofList (List.replicate 5000 'x'))).length == 2000
 
-#guard ["/", "../", "a/..", "b/.", ""].all fun p => !Files.fileName p.toUTF8
-#guard Files.fileName "dir/dst".toUTF8 && parent "dir/dst".toUTF8 == "dir".toUTF8
+#guard ["/", "../", "a/..", "b/.", ""].all fun p => !Files.namesFile p.toUTF8
+#guard Files.namesFile "dir/dst".toUTF8 && leaf "dir/dst".toUTF8 == "dst".toUTF8 && parent "dir/dst".toUTF8 == "dir".toUTF8
 #guard Files.remaining (64 * 1024 * 1024 - 3) == 3
 #guard Files.remaining (64 * 1024 * 1024) == 0
 #guard Files.remaining 0 == 16 * 1024 * 1024

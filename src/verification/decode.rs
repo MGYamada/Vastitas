@@ -83,14 +83,7 @@ impl Json {
         }
     }
 
-    /// An integer that fits in `i128`. Booleans and floats are not integers.
-    pub(crate) fn as_i128(&self) -> Option<i128> {
-        match self {
-            Json::Int(text) => text.parse().ok(),
-            _ => None,
-        }
-    }
-
+    /// Booleans and floats are not integers.
     pub(crate) fn as_u64(&self) -> Option<u64> {
         match self {
             Json::Int(text) => text.parse().ok(),

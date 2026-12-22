@@ -501,7 +501,7 @@ fn observations_name_the_position_of_their_statement_among_all_statements() {
 
 /// #533 (#762): a package source that begins with `vastitas:compat:` is
 /// reserved. The kernel accepts one only in the request of a flat unit that
-/// `cli/Flat/Wire.lean` writes: its one package `legacy_flat`, which is the
+/// `cli/Frontend/Wire.lean` writes: its one package `legacy_flat`, which is the
 /// root, without dependencies or `geometry_compat`, with one public root
 /// module. Every other use, in that request or in a package request, is
 /// `E_PROTOCOL`.

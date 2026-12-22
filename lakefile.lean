@@ -19,5 +19,5 @@ target vastitas pkg : Unit := buildCompiler pkg.dir
 
 lean_lib cli where
   -- Generate runs only inside build.rs with a private Cargo output path.
-  roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Flat, `cli.Host,
+  roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Frontend, `cli.Host,
              `cli.Audit, `cli.Main, `cli.Tests]

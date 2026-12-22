@@ -6,7 +6,6 @@
 
 typedef struct { const uint8_t *ptr; size_t len; } VView;
 typedef struct { const VView *ptr; size_t len; } VArray;
-typedef struct { lean_object *const *ptr; size_t len; } VStrings;
 typedef struct { VView canonical, path, kind; uint64_t dev, ino; } VInput;
 typedef struct { const VInput *ptr; size_t len; } VInputs;
 typedef struct {
@@ -49,22 +48,6 @@ static lean_obj_res v_copy(VView b) { return v_bytes(b.ptr, b.len); }
 static lean_obj_res v_array(VArray a) {
     lean_object *items = lean_mk_empty_array_with_capacity(lean_box(a.len));
     for (size_t i = 0; i < a.len; i++) items = lean_array_push(items, v_copy(a.ptr[i]));
-    return items;
-}
-
-// The generated Text constructor takes a validated Rust &str. Copy it
-// while the current file buffer is live, preserving embedded NULs.
-lean_obj_res v_text(VView s) {
-    v_enter();
-    return lean_mk_string_from_bytes_unchecked(s.len ? (const char *)s.ptr : "", s.len);
-}
-
-static lean_obj_res v_strings(VStrings a) {
-    lean_object *items = lean_mk_empty_array_with_capacity(lean_box(a.len));
-    for (size_t i = 0; i < a.len; i++) {
-        lean_inc(a.ptr[i]); // The caller still owns its reference.
-        items = lean_array_push(items, a.ptr[i]);
-    }
     return items;
 }
 

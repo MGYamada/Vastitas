@@ -559,16 +559,20 @@ fn kernel_build_identity_covers_the_compiler_limits() {
 }
 
 /// The entries of the array of tables `table` in a Lake configuration.
-fn lake_entries(configuration: &toml::Value, table: &str) -> Vec<toml::Value> {
+fn lake_entries(configuration: &serde_json::Value, table: &str) -> Vec<serde_json::Value> {
     configuration
         .get(table)
-        .and_then(toml::Value::as_array)
+        .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default()
 }
 
 /// The entry of `table` whose name is `name`.
-fn lake_entry(configuration: &toml::Value, table: &str, name: &str) -> Option<toml::Value> {
+fn lake_entry(
+    configuration: &serde_json::Value,
+    table: &str,
+    name: &str,
+) -> Option<serde_json::Value> {
     lake_entries(configuration, table)
         .into_iter()
         .find(|entry| entry["name"].as_str() == Some(name))
@@ -584,13 +588,12 @@ fn lake_entry(configuration: &toml::Value, table: &str, name: &str) -> Option<to
 fn kernel_executable_needs_every_file_of_its_identity() {
     use common::runtime_inputs::{ELABORATION_INPUTS, executable_inputs};
     let kernel = common::root().join("lean-kernel");
-    let configuration: toml::Value =
-        toml::from_str(&fs::read_to_string(kernel.join("lakefile.toml")).unwrap()).unwrap();
+    let configuration = common::toml(&kernel.join("lakefile.toml"));
     // The inputs that a target needs; none when it states no `needs`.
     let needs = |table: &str, name: &str| -> Vec<String> {
         let target = lake_entry(&configuration, table, name)
             .unwrap_or_else(|| panic!("no {table} named {name}"));
-        let needs = target.get("needs").and_then(toml::Value::as_array);
+        let needs = target.get("needs").and_then(serde_json::Value::as_array);
         needs
             .into_iter()
             .flatten()
@@ -611,7 +614,7 @@ fn kernel_executable_needs_every_file_of_its_identity() {
             .unwrap_or_else(|| panic!("{need} is not an input file or directory"));
         // Lake hashes a text input with normalized line endings.
         assert_ne!(
-            input.get("text").and_then(toml::Value::as_bool),
+            input.get("text").and_then(serde_json::Value::as_bool),
             Some(true),
             "{need} is not tracked by its bytes"
         );

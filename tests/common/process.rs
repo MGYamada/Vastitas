@@ -159,6 +159,18 @@ pub fn binary32_fixture(source: &str) -> String {
 pub fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
+/// The TOML file `path` as JSON, read by Python's `tomllib`.
+#[track_caller]
+pub fn toml(path: &Path) -> Value {
+    let read = "import json, sys, tomllib; json.dump(tomllib.load(sys.stdin.buffer), sys.stdout)";
+    let output = Command::new("python3")
+        .args(["-c", read])
+        .stdin(fs::File::open(path).unwrap())
+        .output()
+        .unwrap();
+    success(&output);
+    serde_json::from_slice(&output.stdout).unwrap()
+}
 pub fn prepare_stdlib_package() {
     static BUILD: std::sync::Once = std::sync::Once::new();
     BUILD.call_once(|| {

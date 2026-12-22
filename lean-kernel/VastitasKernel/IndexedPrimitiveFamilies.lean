@@ -6,14 +6,13 @@ set_option autoImplicit false
 /-! The wire forms of the indexed primitives (#622): one family per wire `op`.
 
 A `PrimitiveFamily` says what the indexed declaration decoder admits for one
-op (its exact field names and kinds, in wire order), whether the op is one of
-the Stage 2 and later forms, and how the resolved arguments make a
-`PrimitiveBinding`. The decoder (`IndexedDeclarationProtocol.primitive`), the
-resolver (`IndexedSourceChecker.resolvePrimitive`) and the generated Rust table
-`src/primitive_table.rs` read `families`; no other table lists the ops. After
-a change to `families`, regenerate the Rust table with
-`python3 scripts/check_primitive_table.py --write`; CI runs the script
-without `--write` and fails on any difference. The stage passes read the
+op (its exact field names and kinds, in wire order) and how the resolved
+arguments make a `PrimitiveBinding`. The decoder
+(`IndexedDeclarationProtocol.primitive`) and the resolver
+(`IndexedSourceChecker.resolvePrimitive`) read `families`. The frontend has a
+table of its own with the spelling of each field, `primitives` in
+`cli/Frontend/Indexed.lean`; `scripts/check_primitive_table.py` fails on any
+difference between the ops and fields of the two. The stage passes read the
 arguments they elaborate (a coordinate, a monomial) back from the source form
 through `relativeCoefficientArguments?` and `fiberComponentCoordinate?`, which
 use the same `WireName` definitions as the family entries.
@@ -59,10 +58,6 @@ inductive ResolvedArgument where
 structure PrimitiveFamily where
   /-- The wire `op`. -/
   op : String
-  /-- One of the Stage 2 and later forms (relative, smooth, frame, spectral and
-  average operations). The decoder admits every family; the frontend reads the
-  flag from the generated table to decide `legacy_geometry`. -/
-  algebraic : Bool
   /-- The exact fields, in wire order. -/
   fields : List WireField
   /-- Fields resolved before the others, in this order. -/
@@ -130,130 +125,130 @@ order of the former allow-list. There is no `gradient` operation: a gradient
 is an ordinary function that applies `sharp` to a differential. -/
 def families : List PrimitiveFamily := [
   /- Objects, points and morphisms. -/
-  { op := "descriptor", algebraic := false, fields := [path "implementation"],
+  { op := "descriptor", fields := [path "implementation"],
     build := fun
       | [.declaration implementation] => pure (.descriptor implementation)
       | _ => mismatch "descriptor" },
-  { op := "global", algebraic := false, fields := [path "declaration"],
+  { op := "global", fields := [path "declaration"],
     build := fun
       | [.declaration declaration] => pure (.global declaration)
       | _ => mismatch "global" },
-  { op := "origin", algebraic := false,
+  { op := "origin",
     fields := [objectType "domain", path "point_family", path "base_object"],
     build := fun
       | [.objectType domain, .declaration family, .declaration base] => pure (.origin domain family base)
       | _ => mismatch "origin" },
-  { op := "identity", algebraic := false, fields := [objectType "domain", path "map_family"],
+  { op := "identity", fields := [objectType "domain", path "map_family"],
     build := fun
       | [.objectType domain, .declaration family] => pure (.identity domain family)
       | _ => mismatch "identity" },
   -- The wire spells the op of `dim(…)` as `dim` (#778); it binds `.dimension`.
-  { op := "dim", algebraic := false, fields := [objectType "domain"],
+  { op := "dim", fields := [objectType "domain"],
     build := fun
       | [.objectType domain] => pure (.dimension domain)
       | _ => mismatch "dim" },
-  { op := "compose", algebraic := false, fields := [path "map_family"],
+  { op := "compose", fields := [path "map_family"],
     build := fun
       | [.declaration family] => pure (.compose family)
       | _ => mismatch "compose" },
-  { op := "apply", algebraic := false, fields := [path "map_family", path "point_family"],
+  { op := "apply", fields := [path "map_family", path "point_family"],
     build := fun
       | [.declaration maps, .declaration points] => pure (.apply maps points)
       | _ => mismatch "apply" },
   /- Relative morphisms over a base (Stage 2). -/
-  { op := "relative_compose", algebraic := true, fields := [path "family"],
+  { op := "relative_compose", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.relativeCompose family)
       | _ => mismatch "relative_compose" },
-  { op := "relative_equal", algebraic := true, fields := [path "family"],
+  { op := "relative_equal", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.relativeEqual family)
       | _ => mismatch "relative_equal" },
-  { op := "relative_view", algebraic := true, fields := [path "family", path "source", path "target"],
+  { op := "relative_view", fields := [path "family", path "source", path "target"],
     build := fun
       | [.declaration family, .declaration source, .declaration target] =>
           pure (.relativeView family source target)
       | _ => mismatch "relative_view" },
   -- The coordinate index and the monomial are elaborated once objects are known.
-  { op := WireName.relativeCoefficient, algebraic := true,
+  { op := WireName.relativeCoefficient,
     fields := [path "family", path "source", path "target", ⟨WireName.coordinate, .coordinate⟩,
       ⟨WireName.monomial, .polynomial⟩],
     build := fun
       | [.declaration family, .declaration source, .declaration target, .coordinate _, .polynomial _] =>
           pure (.relativeCoefficient family source target 0 [])
       | _ => mismatch WireName.relativeCoefficient },
-  { op := "relative_int_point", algebraic := true, fields := [path "family", path "object", path "base"],
+  { op := "relative_int_point", fields := [path "family", path "object", path "base"],
     build := fun
       | [.declaration family, .declaration object, .declaration base] =>
           pure (.relativeIntPoint family object base)
       | _ => mismatch "relative_int_point" },
-  { op := "relative_pair", algebraic := true, fields := [path "family", path "fiber"],
+  { op := "relative_pair", fields := [path "family", path "fiber"],
     build := fun
       | [.declaration family, .declaration fiber] => pure (.relativePair family fiber)
       | _ => mismatch "relative_pair" },
   /- Smooth maps, fibers, tapes and metrics (Stage 3). -/
-  { op := "smooth_compose", algebraic := true, fields := [path "family"],
+  { op := "smooth_compose", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.smoothCompose family)
       | _ => mismatch "smooth_compose" },
-  { op := "smooth_equal", algebraic := true, fields := [path "family"],
+  { op := "smooth_equal", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.smoothEqual family)
       | _ => mismatch "smooth_equal" },
-  { op := "smooth_composite", algebraic := true, fields := [path "family"],
+  { op := "smooth_composite", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.smoothComposite family)
       | _ => mismatch "smooth_composite" },
-  { op := "smooth_int_point", algebraic := true, fields := [path "family", path "object", path "point"],
+  { op := "smooth_int_point", fields := [path "family", path "object", path "point"],
     build := fun
       | [.declaration family, .declaration object, .declaration point] =>
           pure (.smoothIntPoint family object point)
       | _ => mismatch "smooth_int_point" },
-  { op := "fiber_vector", algebraic := true, fields := [path "family", path "map_family", path "object"],
+  { op := "fiber_vector", fields := [path "family", path "map_family", path "object"],
     build := fun
       | [.declaration family, .declaration smooth, .declaration object] =>
           pure (.fiberVector family smooth object)
       | _ => mismatch "fiber_vector" },
-  { op := "fiber_at", algebraic := true, fields := [path "family", path "map_family"],
+  { op := "fiber_at", fields := [path "family", path "map_family"],
     build := fun
       | [.declaration family, .declaration smooth] => pure (.fiberAt family smooth)
       | _ => mismatch "fiber_at" },
-  { op := "fiber_equal", algebraic := true, fields := [path "family"],
+  { op := "fiber_equal", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.fiberEqual family)
       | _ => mismatch "fiber_equal" },
   -- The coordinate index is elaborated once objects are known.
-  { op := WireName.fiberComponent, algebraic := true,
+  { op := WireName.fiberComponent,
     fields := [path "family", path "object", ⟨WireName.coordinate, .coordinate⟩],
     build := fun
       | [.declaration family, .declaration object, .coordinate _] => pure (.fiberComponent family object 0)
       | _ => mismatch WireName.fiberComponent },
-  { op := "fiber_pairing", algebraic := true, fields := [path "cotangent", path "tangent"],
+  { op := "fiber_pairing", fields := [path "cotangent", path "tangent"],
     build := fun
       | [.declaration cotangent, .declaration tangent] => pure (.fiberPairing cotangent tangent)
       | _ => mismatch "fiber_pairing" },
-  { op := "cotangent_pullback", algebraic := true,
+  { op := "cotangent_pullback",
     fields := [path "map_family", path "cotangent", ⟨"mode", .pullbackMode⟩],
     build := fun
       | [.declaration smooth, .declaration cotangent, .pullbackMode mode] =>
           pure (.cotangentPullback smooth cotangent mode)
       | _ => mismatch "cotangent_pullback" },
-  { op := "differential", algebraic := true, fields := [path "map_family", path "cotangent", path "line"],
+  { op := "differential", fields := [path "map_family", path "cotangent", path "line"],
     build := fun
       | [.declaration smooth, .declaration cotangent, .declaration line] =>
           pure (.differential smooth cotangent line)
       | _ => mismatch "differential" },
-  { op := "linearize", algebraic := true, fields := [path "map_family", path "tape"],
+  { op := "linearize", fields := [path "map_family", path "tape"],
     build := fun
       | [.declaration smooth, .declaration tape] => pure (.linearize smooth tape)
       | _ => mismatch "linearize" },
-  { op := "cotangent_backward", algebraic := true, fields := [path "tape", path "cotangent"],
+  { op := "cotangent_backward", fields := [path "tape", path "cotangent"],
     build := fun
       | [.declaration tape, .declaration cotangent] => pure (.cotangentBackward tape cotangent)
       | _ => mismatch "cotangent_backward" },
   -- `flat(tangent, cotangent, using = metric)`: the object and the Gram
   -- matrix are elaborated once the metric is.
-  { op := "flat", algebraic := true, fields := [path "tangent", path "cotangent", path "metric"],
+  { op := "flat", fields := [path "tangent", path "cotangent", path "metric"],
     resolveFirst := ["metric"],
     build := fun
       | [.declaration tangent, .declaration cotangent, .declaration metric] =>
@@ -261,7 +256,7 @@ def families : List PrimitiveFamily := [
       | _ => mismatch "flat" },
   -- `sharp(cotangent, tangent, using = metric, evidence = evidence)`: the
   -- object and both matrices are elaborated once the evidence is.
-  { op := "sharp", algebraic := true,
+  { op := "sharp",
     fields := [path "cotangent", path "tangent", path "metric", path "evidence"],
     resolveFirst := ["metric", "evidence"],
     build := fun
@@ -273,67 +268,67 @@ def families : List PrimitiveFamily := [
   `frame_decode` start with the variance `tangent` and `frame_vector` with the
   frame's own ID as its object: `elaborateFrames` fills them from the
   declarations once the frames are elaborated. -/
-  { op := "frame_encode", algebraic := true, fields := [path "fiber", path "coords", path "frame"],
+  { op := "frame_encode", fields := [path "fiber", path "coords", path "frame"],
     resolveFirst := ["frame"],
     build := fun
       | [.declaration fiber, .declaration coords, .declaration frame] =>
           pure (.frameEncode .tangent fiber coords (FrameRef.placeholder frame))
       | _ => mismatch "frame_encode" },
-  { op := "frame_decode", algebraic := true, fields := [path "coords", path "fiber", path "frame"],
+  { op := "frame_decode", fields := [path "coords", path "fiber", path "frame"],
     resolveFirst := ["frame"],
     build := fun
       | [.declaration coords, .declaration fiber, .declaration frame] =>
           pure (.frameDecode .tangent coords fiber (FrameRef.placeholder frame))
       | _ => mismatch "frame_decode" },
-  { op := "frame_vector", algebraic := true, fields := [path "coords", path "map_family", path "frame"],
+  { op := "frame_vector", fields := [path "coords", path "map_family", path "frame"],
     resolveFirst := ["frame"],
     build := fun
       | [.declaration coords, .declaration smooth, .declaration frame] =>
           pure (.frameVector coords smooth frame frame)
       | _ => mismatch "frame_vector" },
-  { op := "frame_matrix", algebraic := true,
+  { op := "frame_matrix",
     fields := [path "map_family", path "frame_map", path "source", path "target"],
     resolveFirst := ["source", "target"],
     build := fun
       | [.declaration smooth, .declaration map, .declaration source, .declaration target] =>
           pure (.frameMatrix smooth map (FrameRef.placeholder source) (FrameRef.placeholder target))
       | _ => mismatch "frame_matrix" },
-  { op := "frame_transition", algebraic := true,
+  { op := "frame_transition",
     fields := [path "map_family", path "frame_map", path "source", path "target"],
     resolveFirst := ["source", "target"],
     build := fun
       | [.declaration smooth, .declaration map, .declaration source, .declaration target] =>
           pure (.frameTransition smooth map (FrameRef.placeholder source) (FrameRef.placeholder target))
       | _ => mismatch "frame_transition" },
-  { op := "frame_apply", algebraic := true, fields := [path "frame_map", path "coords"],
+  { op := "frame_apply", fields := [path "frame_map", path "coords"],
     build := fun
       | [.declaration map, .declaration coords] => pure (.frameApply map coords)
       | _ => mismatch "frame_apply" },
-  { op := "frame_coapply", algebraic := true, fields := [path "frame_map", path "cocoords"],
+  { op := "frame_coapply", fields := [path "frame_map", path "cocoords"],
     build := fun
       | [.declaration map, .declaration cocoords] => pure (.frameCoapply map cocoords)
       | _ => mismatch "frame_coapply" },
-  { op := "frame_compose", algebraic := true, fields := [path "frame_map"],
+  { op := "frame_compose", fields := [path "frame_map"],
     build := fun
       | [.declaration map] => pure (.frameCompose map)
       | _ => mismatch "frame_compose" },
-  { op := "frame_pairing", algebraic := true, fields := [path "cocoords", path "coords"],
+  { op := "frame_pairing", fields := [path "cocoords", path "coords"],
     build := fun
       | [.declaration cocoords, .declaration coords] => pure (.framePairing cocoords coords)
       | _ => mismatch "frame_pairing" },
-  { op := "frame_component", algebraic := true, fields := [path "family", natural "index"],
+  { op := "frame_component", fields := [path "family", natural "index"],
     build := fun
       | [.declaration family, .natural index] => pure (.frameComponent family index)
       | _ => mismatch "frame_component" },
-  { op := "frame_entry", algebraic := true, fields := [path "frame_map", natural "row", natural "column"],
+  { op := "frame_entry", fields := [path "frame_map", natural "row", natural "column"],
     build := fun
       | [.declaration map, .natural row, .natural column] => pure (.frameEntry map row column)
       | _ => mismatch "frame_entry" },
-  { op := "frame_equal", algebraic := true, fields := [path "family"],
+  { op := "frame_equal", fields := [path "family"],
     build := fun
       | [.declaration family] => pure (.frameEqual family)
       | _ => mismatch "frame_equal" },
-  { op := "frame_at", algebraic := true, fields := [path "family", path "map_family"],
+  { op := "frame_at", fields := [path "family", path "map_family"],
     build := fun
       | [.declaration family, .declaration smooth] => pure (.frameAt family smooth)
       | _ => mismatch "frame_at" },
@@ -343,14 +338,14 @@ def families : List PrimitiveFamily := [
   as index `0`: `elaborateSpectral` fills them from the declarations once the
   spectral declarations are elaborated. The spectral invariants have no
   family: `trace_power` and `char_coefficient` define declared morphisms. -/
-  { op := WireName.annihilates, algebraic := true,
+  { op := WireName.annihilates,
     fields := [path "map_family", path "spectrum", ⟨WireName.element, .polynomial⟩],
     resolveFirst := ["spectrum"],
     build := fun
       | [.declaration smooth, .declaration spectrum, .polynomial _] =>
           pure (.annihilates smooth (SpectrumRef.placeholder spectrum) [])
       | _ => mismatch WireName.annihilates },
-  { op := WireName.actionEntry, algebraic := true,
+  { op := WireName.actionEntry,
     fields := [path "map_family", path "spectrum", ⟨WireName.element, .polynomial⟩,
       ⟨WireName.row, .coordinate⟩, ⟨WireName.column, .coordinate⟩],
     resolveFirst := ["spectrum"],
@@ -358,20 +353,20 @@ def families : List PrimitiveFamily := [
       | [.declaration smooth, .declaration spectrum, .polynomial _, .coordinate _, .coordinate _] =>
           pure (.actionEntry smooth (SpectrumRef.placeholder spectrum) [] 0 0)
       | _ => mismatch WireName.actionEntry },
-  { op := "on_branch", algebraic := true, fields := [path "map_family", path "line", path "branch"],
+  { op := "on_branch", fields := [path "map_family", path "line", path "branch"],
     resolveFirst := ["branch"],
     build := fun
       | [.declaration smooth, .declaration line, .declaration branch] =>
           pure (.onBranch smooth line (BranchRef.placeholder branch))
       | _ => mismatch "on_branch" },
-  { op := "branch_differential", algebraic := true,
+  { op := "branch_differential",
     fields := [path "map_family", path "cotangent", path "line", path "branch"],
     resolveFirst := ["branch"],
     build := fun
       | [.declaration smooth, .declaration cotangent, .declaration line, .declaration branch] =>
           pure (.branchDifferential smooth cotangent line (BranchRef.placeholder branch))
       | _ => mismatch "branch_differential" },
-  { op := WireName.branchProjector, algebraic := true,
+  { op := WireName.branchProjector,
     fields := [path "map_family", path "line", path "branch", ⟨WireName.row, .coordinate⟩,
       ⟨WireName.column, .coordinate⟩],
     resolveFirst := ["branch"],
@@ -382,7 +377,7 @@ def families : List PrimitiveFamily := [
   /- Transition averages (Stage 6, #841). The average that the
   binding names is embedded as a placeholder (`AverageRef.placeholder`):
   `elaborateAverages` is to fill it from the declarations. -/
-  { op := "average_at", algebraic := true, fields := [path "map_family", path "line", path "average"],
+  { op := "average_at", fields := [path "map_family", path "line", path "average"],
     resolveFirst := ["average"],
     build := fun
       | [.declaration smooth, .declaration line, .declaration average] =>

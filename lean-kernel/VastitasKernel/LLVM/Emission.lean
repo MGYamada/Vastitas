@@ -6,6 +6,7 @@ import VastitasKernel.LLVM.CallFunction
 import VastitasKernel.LLVM.BinaryFunction
 import VastitasKernel.LLVM.DispatchFunction
 import VastitasKernel.LLVM.FiniteProgram
+import VastitasKernel.LLVM.BitLimit
 
 set_option autoImplicit false
 
@@ -203,10 +204,17 @@ private def unsupported (detail : String) : Diagnostic :=
 private def limit (detail : String) : Diagnostic :=
   {code := "E_LIMIT", message := "LLVM build limit exceeded: " ++ detail}
 
+/-- A finite block parameter covers the parameters of a function and the
+operands of its comparisons. -/
+private def usesFinite (f : MidIR.Function .execution) : Bool :=
+  f.blocks.any fun b => b.params.any (· matches .finite _) || b.ops.any (fun op => op.code.result matches .finite _)
+
 /-- A retained finite value needs a backend that cannot emit output calls. Locate
 the first checked output statement using the same entry and statement index
-as `ResourceSource.checkObservations`. -/
-private def finiteOutput? {json} (req : Wire.CheckedInput json true) : Option Diagnostic := do
+as `ResourceSource.checkObservations`, and name the function that has the value:
+the build keeps the functions of the root package that no call reaches. -/
+private def finiteOutput? {json} (req : Wire.CheckedInput json true) (core : Indexed.Core.Module)
+    (user : MidIR.Function .execution) : Option Diagnostic := do
   let observation ← req.checked.observations.head?
   let source := req.input.pureProgram.source
   let i ← Indexed.FunctionSource.Compiler.entryDefinition source
@@ -216,7 +224,9 @@ private def finiteOutput? {json} (req : Wire.CheckedInput json true) : Option Di
   let name := if observation.label.isSome then "show!" else "println!"
   let message := s!"`{name}` cannot be built with finite values. " ++
     "The finite LLVM backend requires a program without output statements."
-  return { code := "E_UNSUPPORTED", span, message }
+  let f ← core.functions.find? (·.id == user.coreId)
+  let note := s!"`{f.definition.name}` has a finite value; the build includes every function of the root package, called or not"
+  return { code := "E_UNSUPPORTED", span, message, notes := [{ span := f.span, message := note }] }
 
 /-- Only diagnose after *all* candidate emitters have declined. A failed
 constant fold or finite translation can still have an exact translation.
@@ -238,7 +248,9 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
     if (FiniteCost.entryWith true core).isNone then return costLimit
     match model.evaluate with
     | .error .work => return limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments and instructions)"
-    | .error .bits => return limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component"
+    | .error .bits =>
+      return BitLimit.locate req.input.pureProgram.source core
+        (limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component")
     | .ok _ =>
       if model.print.length > ExactLibrary.maxBytes then return limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
     | .error .invalid => pure ()
@@ -249,10 +261,9 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
       if (FiniteCost.entry core).isNone then return costLimit
     else if m.functions.any (fun f => f.blocks.any (fun b => b.ops.any (fun op => op.code matches .lookupOrdinal _))) then
       if let some why := FiniteModule.sizeFailure? m then return limit why
-  else if m.functions.any (fun f => f.blocks.any (fun b =>
-      b.params.any (· matches .finite _) || b.ops.any (fun op => op.code.result matches .finite _))) then
+  else if let some user := m.functions.find? usesFinite then
     -- A function parameter or comparison can precede the first table lookup.
-    if let some diagnostic := finiteOutput? req then return diagnostic
+    if let some diagnostic := finiteOutput? req core user then return diagnostic
   for f in m.functions do
     for b in f.blocks do
       for op in b.ops do

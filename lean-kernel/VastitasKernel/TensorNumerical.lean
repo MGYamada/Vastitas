@@ -62,6 +62,33 @@ def View.Live (resources : State) (view : View) : Prop :=
 instance (resources : State) (view : View) : Decidable (view.Live resources) :=
   inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _))
 
+/-- Presentation only: the first condition of `View.Live` that a view breaks. -/
+def View.staleness (resources : State) (view : View) : String :=
+  match resources.loan? view.loan.name with
+  | none => "its loan was released"
+  | some loan =>
+    if resources.suspended view.loan.name then "its loan is suspended while a child loan is live"
+    else if loan != view.loan then "its loan changed after the view was made"
+    else if view.loan.layout.rows != view.rows || view.loan.layout.columns != view.columns then
+      s!"its grouping gives {view.rows} rows and {view.columns} columns, but its loan has " ++
+        s!"{view.loan.layout.rows} rows and {view.loan.layout.columns} columns"
+    else if view.loan.layout.transposed then "its loan has a transposed layout"
+    else "its loan has another scalar than its axes"
+
+/-- Presentation only: a grouping as the source writes it. -/
+def groupingText (grouping : Grouping) : String :=
+  s!"`axes({", ".intercalate (grouping.order.map toString)}), {grouping.split}`"
+
+/-- Presentation only: the first difference of two lists of axes, with the
+bases at that axis. -/
+def axesDifference (required actual : List Basis) : String × List ErrorSubject :=
+  if required.length != actual.length then
+    (s!"it needs {required.length} axes, but has {actual.length}", [])
+  else match (required.zip actual).zipIdx.find? fun ((left, right), _) => left != right with
+    | some ((left, right), axis) => (s!"axis {axis} has another basis",
+      [⟨s!"required basis of axis {axis}", left.brand, .basis⟩, ⟨s!"actual basis of axis {axis}", right.brand, .basis⟩])
+    | none => ("its axes differ", [])
+
 def View.Initialized (resources : State) (view : View) : Bool :=
   (resources.allocation? view.loan.allocation).any fun allocation =>
     allocation.initialization.covers allocation.scalar view.loan.layout
@@ -113,7 +140,7 @@ def checkView (environment : Indexed.Environment) (numerical : Numerical.Values)
           if valid : view.Valid numerical then
             if live : view.Live resources then
               return ⟨numericalValid, resourcesValid, view, axesFrom, rfl, loanFrom, valid, live⟩
-            else reject "tensor grouping differs from its actual rectangular loan"
+            else reject s!"tensor view does not fit its loan: {view.staleness resources}"
           else reject "invalid tensor axes, profile or grouping permutation"
         else reject "tensor loan lost its actual identity"
       else reject "tensor axis identities differ from the actual bases"

@@ -363,6 +363,18 @@ private def treeStep (j : Json) : Except String (Storage.TensorTree.PlanStep Str
     return .join (← str j "name") (← str j "edge") (← str j "left") (← str j "right") (← str j "output")
   | _ => throw "unknown explicit tree plan step"
 
+/-- The optional places of the parts of a tree: one span for each part. -/
+private def treePlaces (first : Json) (graph : Storage.TensorTree.Graph String) (steps : Nat) :
+    Except String (Json × TreePlaces) := do
+  let some raw := (first.getObjVal? "places").toOption | return (first, {})
+  fields raw ["occurrences", "edges", "boundary", "plan"]
+  let spans (key : String) (count : Nat) : Except String (List Span) := do
+    let values ← array raw key
+    unless values.length == count do throw s!"tree places have another number of {key} than the tree"
+    values.mapM fun value => decodeSpan (Json.mkObj [("span", value)])
+  return (← without first "places", ⟨← spans "occurrences" graph.occurrences.length,
+    ← spans "edges" graph.edges.length, ← spans "boundary" graph.boundary.length, ← spans "plan" steps⟩)
+
 private def realizationPaths (j : Json) (span : Span) :
     Except String (Indexed.Source.Path × List Indexed.Source.Path) := do
   let raw ← array j "arguments"
@@ -416,11 +428,13 @@ private def statements : Nat → List Json → Except String (List Statement)
         fields first ["kind", "action", "span"]
         pure (.action (← action (← field first "action")) span)
       | "tree" =>
-        fields first ["kind", "graph", "output", "policy", "plan", "span"]
         let plan ← array first "plan"
         unless plan.length ≤ 1024 do throw "tree plan exceeds 1024 explicit steps"
-        pure (.tree (← treeGraph (← field first "graph")) (← str first "output")
-          (← Storage.Wire.numericalPolicy (← str first "policy")) (← plan.mapM treeStep) span)
+        let graph ← treeGraph (← field first "graph")
+        let (first, places) ← treePlaces first graph plan.length
+        fields first ["kind", "graph", "output", "policy", "plan", "span"]
+        pure (.tree graph (← str first "output")
+          (← Storage.Wire.numericalPolicy (← str first "policy")) (← plan.mapM treeStep) places span)
       | "tensor" =>
         fields first ["kind", "operation", "span"]
         pure (.tensor (← tensorOperation (← field first "operation")) span)

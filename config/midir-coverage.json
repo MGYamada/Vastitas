@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "eaa9563347d181df8a87fca5487cbd7008c8591a",
-    "schema_sha256": "129bdfdb77ec616c4ec7da71eec60edfdc0ea8f9fca81b93418461be4f200200"
+    "base_commit": "3def7db9f1ef33d511dd80d2e31abe54f8535f76",
+    "schema_sha256": "fd95f6726a6c3206ced0f627a70bf7bf0299489bc2a99272d63dace0f4f3610c"
   },
   "schema": {
     "sources": [
@@ -2348,7 +2348,7 @@
           },
           {
             "id": "VastitasKernel.ResourceSource.Statement.tree",
-            "signature": "tree ( graph : TensorTree . Graph String ) ( output : String ) ( policy : NumericalPolicy ) ( plan : List ( TensorTree . PlanStep String Action ) ) ( span : Span )"
+            "signature": "tree ( graph : TensorTree . Graph String ) ( output : String ) ( policy : NumericalPolicy ) ( plan : List ( TensorTree . PlanStep String Action ) ) ( places : TreePlaces ) ( span : Span )"
           },
           {
             "id": "VastitasKernel.ResourceSource.Statement.call",
@@ -2359,6 +2359,13 @@
             "signature": "branch ( condition : Bool ) ( yes no : List Statement ) ( span : Span )"
           }
         ]
+      },
+      {
+        "id": "VastitasKernel.ResourceSource.TreePlaces",
+        "source": "lean-kernel/VastitasKernel/ResourceSource.lean",
+        "kind": "structure",
+        "header": "structure TreePlaces",
+        "fields": "occurrences : List Span : = [ ] edges : List Span : = [ ] boundary : List Span : = [ ] plan : List Span : = [ ]"
       },
       {
         "id": "VastitasKernel.ResultType",
@@ -2597,7 +2604,31 @@
         "source": "lean-kernel/VastitasKernel/Storage.lean",
         "kind": "structure",
         "header": "structure ErrorContext",
-        "fields": "sites : List ErrorSite : = [ ] subjects : List ErrorSubject : = [ ]"
+        "fields": "sites : List ErrorSite : = [ ] subjects : List ErrorSubject : = [ ] part : Option ErrorPart : = none locals : List ( Symbol × Symbol ) : = [ ]"
+      },
+      {
+        "id": "VastitasKernel.Storage.ErrorPart",
+        "source": "lean-kernel/VastitasKernel/Storage.lean",
+        "kind": "inductive",
+        "header": "inductive ErrorPart",
+        "constructors": [
+          {
+            "id": "VastitasKernel.Storage.ErrorPart.occurrence",
+            "signature": "occurrence ( index : Nat )"
+          },
+          {
+            "id": "VastitasKernel.Storage.ErrorPart.edge",
+            "signature": "edge ( index : Nat )"
+          },
+          {
+            "id": "VastitasKernel.Storage.ErrorPart.boundary",
+            "signature": "boundary ( index : Nat )"
+          },
+          {
+            "id": "VastitasKernel.Storage.ErrorPart.step",
+            "signature": "step ( remaining : Nat )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.Storage.ErrorPlace",
@@ -2624,7 +2655,7 @@
         "source": "lean-kernel/VastitasKernel/Storage.lean",
         "kind": "structure",
         "header": "structure ErrorSite",
-        "fields": "function : Nat place : ErrorPlace subjects : List ErrorSubject : = [ ]"
+        "fields": "function : Nat place : ErrorPlace subjects : List ErrorSubject : = [ ] part : Option ErrorPart : = none"
       },
       {
         "id": "VastitasKernel.Storage.ErrorSubject",
@@ -4938,11 +4969,11 @@
         },
         {
           "source": "lean-kernel/native/storage.c",
-          "sha256": "365b162b74e487dbcc788bcb3b90f201c249e76d53489ccce1cca58e5767eb2f"
+          "sha256": "0bdcd36efe3bd4ed172b90d9cf35fcef8c6e34e08cb210516388f7f3011d0cd1"
         },
         {
           "source": "lean-kernel/native/storage.h",
-          "sha256": "28fa77ee258fbbc7d9869f2b95e117e1345ac9ac0b4fc25b36c2567136e79db0"
+          "sha256": "454b91e919f3134fb7788486dde284b74533208741b1e6f43e10927b291520f6"
         },
         {
           "source": "lean-kernel/numerical/ffi.c",
@@ -9976,6 +10007,46 @@
         "package.numerical.gemm-coefficients"
       ],
       "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
+    },
+    {
+      "origin": "VastitasKernel.Storage.ErrorPart.boundary",
+      "disposition": "unreachable",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "Neither a checked public request nor a MidIR module of either phase can hold a value of its declaration: the checker uses it and discards it (diagnostics, binding kinds, realization metadata, profiles, a text layout) or it belongs to the retired Stage-0 Core."
+    },
+    {
+      "origin": "VastitasKernel.Storage.ErrorPart.edge",
+      "disposition": "unreachable",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "Neither a checked public request nor a MidIR module of either phase can hold a value of its declaration: the checker uses it and discards it (diagnostics, binding kinds, realization metadata, profiles, a text layout) or it belongs to the retired Stage-0 Core."
+    },
+    {
+      "origin": "VastitasKernel.Storage.ErrorPart.occurrence",
+      "disposition": "unreachable",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "Neither a checked public request nor a MidIR module of either phase can hold a value of its declaration: the checker uses it and discards it (diagnostics, binding kinds, realization metadata, profiles, a text layout) or it belongs to the retired Stage-0 Core."
+    },
+    {
+      "origin": "VastitasKernel.Storage.ErrorPart.step",
+      "disposition": "unreachable",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "Neither a checked public request nor a MidIR module of either phase can hold a value of its declaration: the checker uses it and discards it (diagnostics, binding kinds, realization metadata, profiles, a text layout) or it belongs to the retired Stage-0 Core."
     },
     {
       "origin": "VastitasKernel.Storage.ErrorPlace.header",

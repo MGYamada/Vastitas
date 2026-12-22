@@ -139,6 +139,11 @@ structure Runtime where
 def Runtime.component? (runtime : Runtime) (name : String) : Option Component :=
   runtime.components.find? (·.name == name)
 
+/-- Presentation only: why no active component has this name. -/
+def Runtime.absent (runtime : Runtime) (name : String) : String :=
+  if runtime.componentNames.contains name then s!"an earlier join already consumed component `{name}`"
+  else s!"there is no component `{name}`"
+
 def Runtime.frontier (runtime : Runtime) (graph : Graph) : List Port :=
   (graph.edges.filter (fun edge => !runtime.consumed.contains edge.name)).flatMap
     (fun edge => [edge.dual, edge.primal]) ++ graph.boundary
@@ -161,6 +166,102 @@ instance (runtime : Runtime) (graph : Graph) (original : Tensor.Values) :
   inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _))
 
 private def reject (message : String) : Except Error α := .error {code := "E_TENSOR_TREE", message := message}
+
+private def rejection (part : ErrorPart) (message : String) (subjects : List ErrorSubject := []) : Error :=
+  {code := "E_TENSOR_TREE", message, context := {part := some part, subjects}}
+
+/-- Presentation only: a port as the source writes it. -/
+def Port.text (port : Port) : String := s!"`{port.occurrence}[{port.axis}]`"
+
+/-- Presentation only: the first rule of `Graph.WellFormed` that a graph
+breaks, at the declaration that breaks it. `start` has already rejected the
+graph, and `Graph.WellFormed` alone decides that. -/
+def Graph.violation (graph : Graph) (values : Tensor.Values) : Error := Id.run do
+  let rank (value : Symbol) : Nat := ((Tensor.lookup values value).map (·.axes.length)).getD 0
+  let mut names : List String := []
+  let mut wide : Option String := none
+  for (node, index) in graph.occurrences.zipIdx do
+    if names.contains node.name then
+      return rejection (.occurrence index) s!"occurrence `{node.name}` is declared twice"
+    names := node.name :: names
+    if (Tensor.lookup values node.value).isNone then
+      return rejection (.occurrence index) s!"occurrence `{node.name}` names no tensor view"
+    if rank node.value == 3 then
+      if let some first := wide then
+        return rejection (.occurrence index)
+          s!"occurrences `{first}` and `{node.name}` both have three axes; a tree admits one such occurrence"
+      wide := some node.name
+  names := []
+  for (edge, index) in graph.edges.zipIdx do
+    if names.contains edge.name then
+      return rejection (.edge index) s!"edge `{edge.name}` is declared twice"
+    names := edge.name :: names
+  let uses : List (Port × ErrorPart × String) :=
+    (graph.edges.zipIdx.flatMap fun (edge, index) =>
+      [(edge.dual, .edge index, s!"edge `{edge.name}`"), (edge.primal, .edge index, s!"edge `{edge.name}`")]) ++
+    graph.boundary.zipIdx.map fun (port, index) => (port, .boundary index, "the boundary")
+  let mut seen : List (Port × String) := []
+  for (port, part, place) in uses do
+    match graph.occurrences.find? (·.name == port.occurrence) with
+    | none => return rejection part s!"port {port.text} names no occurrence of the tree"
+    | some node =>
+      unless port.axis < rank node.value do
+        let axes := if rank node.value == 1 then "one axis" else s!"{rank node.value} axes"
+        return rejection part s!"port {port.text} names no axis: `{port.occurrence}` has {axes}, numbered from 0"
+    if let some (_, earlier) := seen.find? (·.1 == port) then
+      let places := if earlier == place then s!"twice in {place}" else s!"in {earlier} and in {place}"
+      return rejection part s!"port {port.text} is used {places}; a tree uses each port once"
+    seen := (port, place) :: seen
+  for (edge, index) in graph.edges.zipIdx do
+    if edge.dual.occurrence == edge.primal.occurrence then
+      return rejection (.edge index)
+        s!"edge `{edge.name}` joins two axes of the occurrence `{edge.dual.occurrence}`; an edge joins two occurrences"
+    if let some dual := graph.portBasis values edge.dual then
+      if let some primal := graph.portBasis values edge.primal then
+        unless decide (DualPair dual primal) do
+          let subjects : List ErrorSubject := [⟨s!"basis of {edge.dual.text}", dual.brand, .basis⟩,
+            ⟨s!"basis of {edge.primal.text}", primal.brand, .basis⟩]
+          if DualPair primal dual then
+            return rejection (.edge index) (s!"edge `{edge.name}` has its ports in the wrong order: the port of the dual " ++
+              s!"basis comes first, as `({edge.primal.occurrence}[{edge.primal.axis}], {edge.dual.occurrence}[{edge.dual.axis}])`") subjects
+          return rejection (.edge index)
+            s!"edge `{edge.name}` joins {edge.dual.text} and {edge.primal.text}, but the first basis is not the dual of the second" subjects
+  for port in graph.ports values do
+    unless seen.any (·.1 == port) do
+      let index := (graph.occurrences.findIdx? (·.name == port.occurrence)).getD 0
+      return rejection (.occurrence index) s!"port {port.text} is in no edge and not in the boundary; a tree uses each port once"
+  return {code := "E_TENSOR_TREE", message := "the graph breaks the rules of a contraction tree"}
+
+/-- Presentation only: the first condition of `Component.Current` that a
+component breaks. -/
+private def Component.staleness (resources : State) (component : Component) : String :=
+  if component.view.Live resources then "its cells were written after the step that made it"
+  else component.view.staleness resources
+
+private def Component.stale (resources : State) (component : Component) : String :=
+  s!"component `{component.name}` is not usable: {component.staleness resources}; `rebind` it to a live view of the same cells"
+
+private def layoutText (layout : Layout) : String :=
+  s!"`layout({layout.offset}, {layout.rows}, {layout.columns}, {layout.leading}, {layout.transposed})`"
+
+/-- Presentation only: the first condition of a `rebind` that a view breaks. -/
+private def rebindRejection (resources : State) (component : Component) (view : Tensor.View) : Error :=
+  let old := component.view
+  let (axes, subjects) := Tensor.axesDifference old.axes view.axes
+  let axesDiffer := view.axes != old.axes
+  let reason :=
+    if axesDiffer then axes
+    else if view.grouping != old.grouping then
+      s!"the component has the grouping {Tensor.groupingText old.grouping}, but the view has {Tensor.groupingText view.grouping}; `regroup` changes a grouping"
+    else if view.loan.allocation != old.loan.allocation then "it borrows another allocation"
+    else if view.loan.layout != old.loan.layout then
+      s!"the component has {layoutText old.loan.layout}, but the view has {layoutText view.loan.layout}"
+    else if ¬view.Live resources then view.staleness resources
+    else if !view.loan.access.reads then "it has a write loan, and a component needs a read loan"
+    else if !view.Initialized resources then "its cells are not initialized"
+    else "its cells were written after the step that made the component"
+  {code := "E_TENSOR_TREE", message := s!"the view cannot replace the view of component `{component.name}`: {reason}",
+    context := {subjects := if axesDiffer then subjects else []}}
 
 private def version (resources : State) (view : Tensor.View) : Except Error Nat := do
   let some allocation := resources.allocation? view.loan.allocation
@@ -185,10 +286,13 @@ def start (environment : Indexed.Environment) (numerical : Numerical.Values)
   if valuesValid : Tensor.Valid environment numerical values then
     if resourcesValid : auditState resources then
       if graphValid : graph.WellFormed values then
-        let components ← graph.occurrences.mapM fun node => do
+        let components ← graph.occurrences.zipIdx.mapM fun (node, index) => do
           let some view := Tensor.lookup values node.value | reject s!"occurrence {node.name} has no actual tensor view"
           unless view.Live resources && view.loan.access.reads && view.Initialized resources do
-            reject s!"occurrence {node.name} requires a live initialized readable tensor"
+            let reason := if ¬view.Live resources then view.staleness resources
+              else if !view.loan.access.reads then "it has a write loan, and an occurrence needs a read loan"
+              else "its cells are not initialized"
+            .error (rejection (.occurrence index) s!"the tensor of occurrence `{node.name}` cannot be read: {reason}")
           return Component.mk node.name [node.name] ((List.range view.axes.length).map (Port.mk node.name))
             view (← version resources view) (.leaf node.name)
         let runtime : Runtime := ⟨resources, values, components, [], graph.occurrences.map (·.name),
@@ -198,7 +302,7 @@ def start (environment : Indexed.Environment) (numerical : Numerical.Values)
             return ⟨valuesValid, resourcesValid, graphValid, runtime, rfl, rfl, valid, current⟩
           else reject "tree initial component lost its actual allocation version"
         else reject "tree initial port partition is invalid"
-      else reject "tree ports require exact single use, corresponding dual/primal bases, unique identities and at most one rank-three occurrence"
+      else .error (graph.violation values)
     else reject "tree resource state is invalid"
   else reject "tree numerical values or declaration origins are invalid"
 
@@ -251,18 +355,18 @@ def executeEvent (environment : Indexed.Environment) (numerical : Numerical.Valu
     unless Tensor.Valid environment numerical values do reject "tree tensor constructor lost its provenance"
     return ⟨{runtime with values, bindingNames := name :: runtime.bindingNames}, .metadata⟩
   | .rebind name target => do
-    let some component := runtime.component? name | reject s!"absent active component {name}"
+    let some component := runtime.component? name | reject (runtime.absent name)
     let some view := Tensor.lookup runtime.values target | reject "rebind requires an actual tensor view"
     unless view.axes == component.view.axes && view.grouping == component.view.grouping &&
         view.loan.allocation == component.view.loan.allocation && view.loan.layout == component.view.loan.layout &&
         view.Live runtime.resources && view.Initialized runtime.resources && view.loan.access.reads &&
         (runtime.resources.allocation? view.loan.allocation).map (·.version) == some component.version do
-      reject "rebind requires the same producer allocation/version, ordered axes and exact layout with a live read loan"
+      .error (rebindRejection runtime.resources component view)
     return ⟨{runtime with components := runtime.components.map fun current =>
       if current.name == name then {component with view} else current}, .metadata⟩
   | .regroup name target => do
-    let some component := runtime.component? name | reject s!"absent active component {name}"
-    unless component.Current runtime.resources do reject "regrouping component was changed, released or suspended"
+    let some component := runtime.component? name | reject (runtime.absent name)
+    unless component.Current runtime.resources do reject (component.stale runtime.resources)
     let some output := Tensor.lookup runtime.values target | reject "regrouping requires an actual destination tensor"
     let checkedResult := Tensor.checkRegroup environment numerical runtime.resources component.view output
     match accepted : checkedResult with
@@ -275,18 +379,18 @@ def executeEvent (environment : Indexed.Environment) (numerical : Numerical.Valu
         code := runtime.code ++ [Tensor.regroupAction component.view output]},
         .regroup component.view output checked accepted⟩
   | .join name edgeName leftName rightName outputName => do
-    if runtime.componentNames.contains name then reject "contraction result component ID must be fresh"
-    if leftName == rightName then reject "contraction must join two distinct active components, never trace a component"
-    if runtime.consumed.contains edgeName then reject s!"edge {edgeName} was already consumed"
-    let some edge := graph.edges.find? (·.name == edgeName) | reject s!"unknown edge {edgeName}"
-    let some left := runtime.component? leftName | reject s!"absent active left component {leftName}"
-    let some right := runtime.component? rightName | reject s!"absent active right component {rightName}"
+    if runtime.componentNames.contains name then reject s!"component `{name}` already exists; the result of a join needs a new name"
+    if leftName == rightName then reject s!"the join takes component `{leftName}` twice; it needs two different components"
+    if runtime.consumed.contains edgeName then reject s!"an earlier step already joined edge `{edgeName}`"
+    let some edge := graph.edges.find? (·.name == edgeName) | reject s!"the tree declares no edge `{edgeName}`"
+    let some left := runtime.component? leftName | reject (runtime.absent leftName)
+    let some right := runtime.component? rightName | reject (runtime.absent rightName)
     unless left.Current runtime.resources && right.Current runtime.resources do
-      reject "contraction component lost its exact producer allocation/version or live loan"
+      reject (if left.Current runtime.resources then right.stale runtime.resources else left.stale runtime.resources)
     let ends : Port × Port ←
       if edge.dual ∈ left.ports ∧ edge.primal ∈ right.ports then pure (edge.dual, edge.primal)
       else if edge.primal ∈ left.ports ∧ edge.dual ∈ right.ports then pure (edge.primal, edge.dual)
-      else reject s!"edge {edgeName} does not connect the selected active component legs"
+      else reject s!"edge `{edgeName}` joins {edge.dual.text} and {edge.primal.text}, and does not connect the components `{leftName}` and `{rightName}`"
     let leftAxis := left.ports.idxOf ends.1
     let rightAxis := right.ports.idxOf ends.2
     let some output := Tensor.lookup runtime.values outputName | reject "contraction requires an actual destination tensor"
@@ -325,7 +429,7 @@ def replay (environment : Indexed.Environment) (numerical : Numerical.Values)
   | fuel + 1, runtime, event :: rest => do
     if beforeValid : runtime.Valid graph original then
       match accepted : executeEvent environment numerical graph runtime event with
-      | .error error => .error error
+      | .error error => .error (error.atPart (.step rest.length))
       | .ok result =>
         let after := result.runtime
         if operationAfter : result.operation.After after.resources then
@@ -366,6 +470,25 @@ structure Checked (environment : Indexed.Environment) (numerical : Numerical.Val
   restoredLoans : finalState.resources.loans = resources.loans
   resourceReplay : run 4096 resources (finalState.code.map Storage.Statement.action) = .ok finalState.resources
 
+/-- Presentation only: the first edge that a plan does not join. -/
+private def unjoined (graph : Graph) (runtime : Runtime) (otherwise : String) : Error :=
+  match graph.edges.zipIdx.find? fun (edge, _) => !runtime.consumed.contains edge.name with
+  | some (edge, index) => rejection (.edge index) s!"no step of the plan joins edge `{edge.name}`"
+  | none => {code := "E_TENSOR_TREE", message := otherwise}
+
+/-- Presentation only: the plan step of the first loan that a plan keeps, or
+the release of a loan of the caller. -/
+private def loansRejection (before after : State) (plan : List Event) : Error :=
+  let step (select : Event → Bool) : ErrorPart :=
+    .step (plan.length - 1 - (plan.findIdx? select).getD (plan.length - 1))
+  match after.loans.find? fun loan => !before.loans.contains loan with
+  | some loan => rejection (step fun | .action (.borrow name ..) => name == loan.name | _ => false)
+      "the plan does not release this loan" [⟨"unreleased loan", loan.name, .binding⟩]
+  | none => match before.loans.find? fun loan => !after.loans.contains loan with
+    | some loan => rejection (step fun | .action (.release name) => name == loan.name | _ => false)
+        "the plan releases a loan of its caller" [⟨"released loan", loan.name, .binding⟩]
+    | none => {code := "E_TENSOR_TREE", message := "the plan changes the loans of its caller"}
+
 def check (environment : Indexed.Environment) (numerical : Numerical.Values)
     (resources : State) (values : Tensor.Values) (graph : Graph) (outputName : Symbol) (plan : List Event) :
     Except Error (Checked environment numerical resources values graph outputName plan) := do
@@ -397,13 +520,17 @@ def check (environment : Indexed.Environment) (numerical : Numerical.Values)
                                 result, soleResult, complete, boundary, output, outputFrom, outputExact,
                                 outputCurrent, outputInitialized, restoredLoans, exactState ▸ resourceReplay⟩
                             else reject "tree schedule differs from exact storage replay"
-                        else reject "tree must release all plan-local loans and preserve the caller loans"
+                        else .error (loansRejection resources finalState.resources plan)
                       else reject "tree did not initialize its actual output"
-                    else reject "tree final producer was changed, released or suspended"
-                  else reject "tree final component differs from the exact caller output view"
-              else reject "tree result does not have the explicit ordered boundary; no output permutation is implicit"
-            else reject "tree did not consume every declared edge exactly once"
-          | _ => reject "tree must finish with one connected component covering all occurrences"
+                    else .error (rejection (.step 0) s!"after the plan, {result.stale finalState.resources}")
+                  else .error (rejection (.step 0) s!"the view of the final component `{result.name}` is not the output tensor of the tree"
+                    [⟨"output tensor", outputName, .binding⟩])
+              else
+                let ports (list : List Port) := ", ".intercalate (list.map Port.text)
+                .error (rejection (.boundary 0) (s!"the final component `{result.name}` has the ports {ports result.ports}, " ++
+                  s!"but the boundary is {ports graph.boundary}; the plan never permutes them implicitly"))
+            else .error (unjoined graph finalState "the plan does not join every edge exactly once")
+          | _ => .error (unjoined graph finalState "the plan does not end with one component of all occurrences")
         else reject "tree final occurrence/port invariant is invalid"
       else reject "tree receipts lost the exact explicit event order"
 

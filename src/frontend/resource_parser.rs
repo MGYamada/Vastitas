@@ -1492,7 +1492,7 @@ impl Parser {
 
     fn tree_statement(&mut self) -> Result<crate::storage::source::Statement, Diagnostic> {
         use crate::storage::source::{
-            Occurrence, Statement, Tensor, TreeEdge, TreeGraph, TreeStep,
+            Occurrence, Statement, Tensor, TreeEdge, TreeGraph, TreePlaces, TreeStep,
         };
         let start = self.expect("contract_tree")?.span;
         self.expect("(")?;
@@ -1506,6 +1506,7 @@ impl Parser {
             edges: vec![],
             boundary: vec![],
         };
+        let mut places = TreePlaces::default();
         let mut count = 0;
         while !self.peek().is("plan") {
             count += 1;
@@ -1516,6 +1517,7 @@ impl Parser {
                     self.peek().span,
                 ));
             }
+            let first = self.peek().span;
             if self.consume("occurrence") {
                 let name = self.binding_name()?.0;
                 self.expect("=")?;
@@ -1523,6 +1525,7 @@ impl Parser {
                     name,
                     value: self.name()?.0,
                 });
+                places.occurrences.push(first.through(self.previous().span));
             } else if self.consume("edge") {
                 let name = self.binding_name()?.0;
                 self.expect("=")?;
@@ -1532,10 +1535,16 @@ impl Parser {
                 let primal = self.tree_port()?;
                 self.expect(")")?;
                 graph.edges.push(TreeEdge { name, dual, primal });
+                places.edges.push(first.through(self.previous().span));
             } else if self.consume("boundary") {
-                graph
-                    .boundary
-                    .extend(self.delimited_list("(", ")", Self::tree_port)?);
+                for (port, span) in self.delimited_list("(", ")", |parser| {
+                    let first = parser.peek().span;
+                    let port = parser.tree_port()?;
+                    Ok((port, first.through(parser.previous().span)))
+                })? {
+                    graph.boundary.push(port);
+                    places.boundary.push(span);
+                }
             } else {
                 return Err(diagnostic(
                     "E_TENSOR_TREE",
@@ -1566,11 +1575,13 @@ impl Parser {
                     self.peek().span,
                 ));
             }
+            let first = self.peek().span;
             let step = if self.peek().is("borrow") {
                 let statement = self.resource_borrow()?;
                 match statement {
                     Statement::Action { action, .. } => {
                         plan.push(TreeStep::Action { action });
+                        places.plan.push(first.through(self.previous().span));
                         continue;
                     }
                     _ => {
@@ -1640,6 +1651,7 @@ impl Parser {
                     self.peek().span,
                 ));
             };
+            places.plan.push(first.through(self.previous().span));
             self.expect(";")?;
             plan.push(step);
         }
@@ -1649,6 +1661,7 @@ impl Parser {
             output,
             policy: NumericalPolicy::NativeFast,
             plan,
+            places: Some(places),
             span: start.through(self.previous().span),
         })
     }

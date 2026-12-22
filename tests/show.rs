@@ -112,7 +112,7 @@ fn main() -> Int { let u: Unit = (); @ pick(u) }",
 fn retained_finite_values_report_the_first_output_statement() {
     let scratch = Scratch::empty("finite output");
     let manifest = "app/Vastitas.toml";
-    let refused = |source: &str, name: &str, line: usize| {
+    let refused = |source: &str, name: &str, line: usize, (user, place): (&str, usize)| {
         scratch.write_package("app", source, "");
         success(&scratch.check_manifest(manifest));
         let message = common::refused_build(
@@ -125,6 +125,9 @@ fn retained_finite_values_report_the_first_output_statement() {
         );
         assert!(message.contains(&expected), "{message}");
         assert!(message.contains("without output statements"), "{message}");
+        // The function that needs the finite backend can be another one.
+        let note = format!("app/main.vast:{place}:1: note: `{user}` has a finite value");
+        assert!(message.contains(&note), "missing {note}\n{message}");
     };
     let (category, _) = include_str!("fixtures/finite-chain.vast")
         .split_once("fn main")
@@ -146,12 +149,14 @@ fn retained_finite_values_report_the_first_output_statement() {
         ("println!(product == C::up);", "println!"),
         ("let first = show!(7);\n    println!(first);", "show!"),
     ] {
-        refused(&source(statement), name, category.lines().count() + 3);
+        let main = category.lines().count() + 1;
+        refused(&source(statement), name, main + 2, ("main", main));
     }
     // The first function can use a finite type without an ordinal literal.
-    for (helper, result) in [
-        ("fn keep(x: Bit<>) -> Bit<> { x }", "0"),
+    for (user, helper, result) in [
+        ("keep", "fn keep(x: Bit<>) -> Bit<> { x }", "0"),
         (
+            "equal",
             "fn equal(x: Bit<>, y: Bit<>) -> Bool { x == y }",
             "if equal(Bit::yes, Bit::yes) { 0 } else { 1 }",
         ),
@@ -161,7 +166,7 @@ fn retained_finite_values_report_the_first_output_statement() {
         );
         scratch.write_package("app", &text.replace('@', ""), "");
         assert_eq!(scratch.check_build_and_run(manifest), exits(0));
-        refused(&text.replace('@', "println!(7);"), "println!", 4);
+        refused(&text.replace('@', "println!(7);"), "println!", 4, (user, 2));
     }
     // A category declaration alone does not require a finite operation.
     scratch.write_package(
@@ -747,7 +752,14 @@ fn decimal_pairs_fit_at_the_flow_bit_limit() {
         .args(["-o", "program"])
         .output()
         .unwrap();
-    assert!(expect_code(&failed, "E_LIMIT").contains("4096 bits"));
+    let message = expect_code(&failed, "E_LIMIT");
+    assert!(message.contains("4096 bits"), "{message}");
+    // The rejection names the statement and the length of its result (#1167).
+    assert!(message.contains(".vast:1:20: E_LIMIT"), "{message}");
+    assert!(
+        message.contains("this statement computes an integer of 4097 bits"),
+        "{message}"
+    );
     assert!(!scratch.0.join("program").exists());
 }
 

@@ -24,7 +24,7 @@ before this function runs, and it maps an error to an error. -/
 private def atParameter (callee : Nat) (parameter : Symbol) (error : Error) : Error :=
   if Numerical.BasisMismatch.reported error then
     {error with context := {error.context with
-      sites := error.context.sites ++ [⟨callee, .header, [⟨rejectedParameterRole, parameter, .binding⟩]⟩]}}
+      sites := error.context.sites ++ [{function := callee, place := .header, subjects := [⟨rejectedParameterRole, parameter, .binding⟩]}]}}
   else error
 
 /-- Owned arguments are real moves. A borrowed argument creates a child of the

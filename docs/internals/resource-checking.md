@@ -105,7 +105,7 @@ body as a malformed request (`E_PROTOCOL`) and such a table of fragments as
 invalid (`E_CAPTURE`). Resource checking audits both
 arms of a branch. The checker can accept schedules beyond the LLVM subset.
 For example, a caller-supplied runtime shape passes source checking but
-requires a lowering that v0.1.1 does not provide.
+requires a lowering that the LLVM backend does not provide.
 
 For supported static schedules, `llvm-build` returns the checked LLVM
 artifact. Its kind selects the runtime at link time.
@@ -122,12 +122,17 @@ and returns status 1. Earlier completed writes remain visible. See the
 
 A failing `expect` raises `E_NATIVE_EXPECT` with its view-relative cell and
 both payloads, for example
-`E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f64(0x1.4p1) [bits 4612811918334230528]; expected f64(0x1.cp1) [bits 4615063718147915776]`.
+`E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f64(0x1.4p1) = 2.5 [bits 4612811918334230528]; expected f64(0x1.cp1) = 3.5 [bits 4615063718147915776]`.
 Finite nonzero components use the exact `f64(hex)` spelling followed by their
-decimal bits; zeros, infinities and NaNs use `f64_bits(bits)`, so signed zeros
-and NaN payloads stay visible. A `F64<CC>` cell shows both components as
-`complex(real, imaginary)`. The ASCII message is formatted without host `printf`
-float conversion, so it is identical across hosts, and has at most 361 bytes.
+decimal value and their decimal bits; zeros, infinities and NaNs use
+`f64_bits(bits)`, so signed zeros and NaN payloads stay visible. A `F64<CC>` cell
+shows both components as `complex(real, imaginary)`. A binary32 cell shows
+`f32_bits(bits)` or `complex32_bits(real, imaginary)`, followed by the decimal value
+when it is finite. An integer below 10¹⁵ is written in full. Another value has
+the least number of digits for which the correctly rounded text reads back as
+the same value. The hexadecimal spelling uses no host float conversion. The
+decimal value uses `snprintf` and `strtod`, which round correctly on the
+supported hosts, so the ASCII message is identical there. It has at most 469 bytes.
 It is built only after the bit comparison fails. Handle, scalar, layout and bounds
 errors keep their precedence and fixed messages, and cleanup is unchanged.
 
@@ -170,14 +175,24 @@ owned result take this path. A rejection that establishes no such difference
 keeps its message, and so does a site where the source does not name both
 bases. The space of a `Basis` argument and the parent of a derived basis are
 not compared for this text.
+A map, a vector or an owned map that does not fit its loan or layout names
+every dimension and scalar that differs, with both values.
+An operand whose loan or owner has ended has one more note, at the nearest
+earlier statement that released, moved or dropped it. The search reads the
+source statements, and follows a map, a vector and a tensor to the loan that
+they share, because the resource state keeps no record of an ended loan.
+A contraction tree is one statement, but its diagnostic points to the
+declaration or plan step that broke a rule. The error carries that part, and
+the optional `places` of the [wire request](../protocol.md#resource-statements-and-numerical-forms)
+carry its span.
 Other operations include their local operands. Compiler-created temporary loans
 without a lexical binding are omitted rather than presented as source names.
 Notes are deduplicated and capped at 32, with call context before operand notes.
 The internal trace retains at most 32 innermost sites so unwinding a deep
 rejected call chain does not repeatedly copy an unbounded diagnostic stack.
 
-This context is internal error data: the public wire format and successful
-checked schedules are unchanged. Names and source mappings are recovered only
+This context is internal error data: it changes neither the format of a
+response nor a successful checked schedule. Names and source mappings are recovered only
 on rejection, without rerunning all body probes or retaining a resource-state
 snapshot for diagnostics. The location wrappers have exact successful-result
 equations; source positions and diagnostic prose are covered by regression

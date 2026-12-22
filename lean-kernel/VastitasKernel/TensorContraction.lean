@@ -37,6 +37,10 @@ structure CheckedRegroup (environment : Indexed.Environment) (numerical : Numeri
 
 private def reject (message : String) : Except Error α := .error {code := "E_TENSOR", message := message}
 
+private def rejectAxes (what : String) (required actual : List Basis) : Error :=
+  let (difference, subjects) := axesDifference required actual
+  {code := "E_TENSOR", message := s!"{what}: {difference}", context := {subjects}}
+
 def checkRegroup (environment : Indexed.Environment) (numerical : Numerical.Values)
     (resources : State) (input output : View) :
     Except Error (CheckedRegroup environment numerical resources input output) := do
@@ -58,10 +62,10 @@ def checkRegroup (environment : Indexed.Environment) (numerical : Numerical.Valu
                       else reject "regrouping failed to initialize its exact destination"
                     else reject "regrouping changed its input loan"
                   else reject "regrouping differs from its exact destination write and dependency invalidation"
-              else reject "regrouping cannot change ordered nominal axes"
+              else .error (rejectAxes "regrouping keeps the axes of the tensor and their order, but the destination differs" input.axes output.axes)
             else reject "regroup requires exactly two or three logical axes"
-          else reject "regrouping destination is stale or suspended"
-        else reject "regrouping input is stale or suspended"
+          else reject s!"the destination of the regrouping is not usable: {output.staleness resources}"
+        else reject s!"the tensor to regroup is not usable: {input.staleness resources}"
       else reject "regrouping destination has invalid axes or grouping"
     else reject "regrouping input has invalid axes or grouping"
   else reject "regrouping lost its accepted numerical declaration environment"
@@ -83,6 +87,19 @@ instance (left right : View) (leftAxis rightAxis : Nat) :
 
 def resultAxes (left right : View) (leftAxis rightAxis : Nat) : List Basis :=
   left.axes.eraseIdx leftAxis ++ right.axes.eraseIdx rightAxis
+
+/-- Presentation only: the first operand of a contraction whose grouping
+differs from the one that its contracted axis needs. -/
+private def groupingRejection (left right output : View) (leftAxis rightAxis : Nat) : String :=
+  let operands := [
+    ("left operand", left.grouping, leftGrouping left.axes.length leftAxis, s!" to contract its axis {leftAxis}"),
+    ("right operand", right.grouping, rightGrouping right.axes.length rightAxis, s!" to contract its axis {rightAxis}"),
+    ("destination", output.grouping, resultGrouping left.axes.length right.axes.length, "")]
+  match operands.find? fun (_, actual, required, _) => actual != required with
+  | some (name, actual, required, reason) =>
+    s!"the {name} of the contraction needs the grouping {groupingText required}{reason}, but has " ++
+      s!"{groupingText actual}; regrouping is always explicit"
+  | none => "the groupings of the contraction differ from the contracted axes"
 
 structure CheckedSingle (environment : Indexed.Environment) (numerical : Numerical.Values)
     (resources : State) (left right output : View) (leftAxis rightAxis : Nat) (policy : NumericalPolicy) where
@@ -128,11 +145,12 @@ def checkSingle (environment : Indexed.Environment) (numerical : Numerical.Value
                             return ⟨numericalValid, leftValid, rightValid, outputValid, selected, axes, grouping,
                               leftLive, rightLive, outputLive, storage, storageAccepted, after, accepted, initialized⟩
                           else reject "contraction failed to initialize its exact destination"
-                    else reject "contraction output is stale or suspended"
-                  else reject "contraction right input is stale or suspended"
-                else reject "contraction left input is stale or suspended"
-              else reject "contract_axis requires explicit free/contracted axis grouping; regrouping is never implicit"
-            else reject "contraction destination must preserve ordered free-left then free-right axes"
+                    else reject s!"the destination of the contraction is not usable: {output.staleness resources}"
+                  else reject s!"the right operand of the contraction is not usable: {right.staleness resources}"
+                else reject s!"the left operand of the contraction is not usable: {left.staleness resources}"
+              else reject (groupingRejection left right output leftAxis rightAxis)
+            else .error (rejectAxes "the destination of a contraction has the free axes of the left operand, then those of the right operand"
+              (resultAxes left right leftAxis rightAxis) output.axes)
           else reject "selected contraction legs require actual corresponding dual/primal bases"
         else reject "contraction output has invalid axes or grouping"
       else reject "contraction right input has invalid axes or grouping"

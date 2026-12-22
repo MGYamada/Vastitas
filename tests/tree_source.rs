@@ -781,8 +781,9 @@ fn trees_reject_wrong_ports_nominal_axes_and_forged_producers() {
         .unwrap();
     assert!(!rejected.status.success());
     assert!(
-        String::from_utf8_lossy(&rejected.stderr)
-            .contains("does not connect the selected active component legs"),
+        String::from_utf8_lossy(&rejected.stderr).contains(
+            "edge `bc` joins `c[1]` and `b[0]`, and does not connect the components `ab` and `a`"
+        ),
         "{rejected:?}"
     );
     for (from, to, code) in [
@@ -910,13 +911,275 @@ fn port_and_plan_axis_bounds_are_reported_at_the_port_and_the_view() {
         "E_TENSOR: grouping names axis 3; a tensor has at most three axes, numbered from 0",
     );
     // Axis 2 is the largest that the decoder admits: `t[2]` checks through the
-    // kernel, which reports axis 2 of a tensor with two axes at the statement.
+    // kernel, which reports axis 2 of a tensor with two axes at the edge.
     success(&command(&fixture(REAL, COMPLEX), "check").output().unwrap());
     located(
         &common::checked_replace(REAL, "(t[2], b[0])", "(t[2], b[2])"),
-        "contract_tree(c, NativeFast)",
-        "E_TENSOR_TREE: tree ports require exact single use",
+        "edge ew",
+        "E_TENSOR_TREE: port `b[2]` names no axis: `b` has 2 axes, numbered from 0",
     );
+}
+
+#[test]
+fn tree_rejections_name_the_failing_part_at_its_place() {
+    // Each change breaks one rule. The diagnostic points at the declaration or
+    // plan step, and names the port, component, axis, basis or loan (#1161).
+    let second_pack = "tensor second_pack = view3(repacked_write, bu, bwd, bad, axes(0,2,1), 2);";
+    for (from, to, marker, expected, note) in [
+        (
+            "edge ew = (t[2], b[0]);",
+            "edge ew = (b[0], t[2]);",
+            "edge ew",
+            "E_TENSOR_TREE: edge `ew` has its ports in the wrong order: the port of the dual basis comes first, as `(t[2], b[0])`",
+            Some(("basis bwd", "basis of `t[2]` is `bwd`, introduced here")),
+        ),
+        (
+            "edge ew = (t[2], b[0]);\n        boundary(t[0], a[1], b[1]);",
+            "edge ew = (t[2], b[1]);\n        boundary(t[0], a[1], b[0]);",
+            "edge ew",
+            "E_TENSOR_TREE: edge `ew` joins `t[2]` and `b[1]`, but the first basis is not the dual of the second",
+            Some(("basis bbd", "basis of `b[1]` is `bbd`, introduced here")),
+        ),
+        (
+            "edge ew = (t[2], b[0]);\n        boundary(t[0], a[1], b[1]);",
+            "edge ew = (t[2], t[0]);\n        boundary(a[1], b[0], b[1]);",
+            "edge ew",
+            "E_TENSOR_TREE: edge `ew` joins two axes of the occurrence `t`; an edge joins two occurrences",
+            None,
+        ),
+        (
+            "boundary(t[0], a[1], b[1])",
+            "boundary(t[0], a[1], b[0])",
+            "b[0]);\n        plan",
+            "E_TENSOR_TREE: port `b[0]` is used in edge `ew` and in the boundary; a tree uses each port once",
+            None,
+        ),
+        (
+            "boundary(t[0], a[1], b[1])",
+            "boundary(t[0], a[1])",
+            "occurrence b =",
+            "E_TENSOR_TREE: port `b[1]` is in no edge and not in the boundary; a tree uses each port once",
+            None,
+        ),
+        (
+            "occurrence b = right_b;",
+            "occurrence a = right_b;",
+            "occurrence a = right_b",
+            "E_TENSOR_TREE: occurrence `a` is declared twice",
+            None,
+        ),
+        (
+            "occurrence a = right_a;",
+            "occurrence a = t;",
+            "occurrence a = t",
+            "E_TENSOR_TREE: occurrences `t` and `a` both have three axes; a tree admits one such occurrence",
+            None,
+        ),
+        (
+            "boundary(t[0], a[1], b[1])",
+            "boundary(a[1], t[0], b[1])",
+            "a[1], t[0], b[1])",
+            "E_TENSOR_TREE: the final component `done` has the ports `t[0]`, `a[1]`, `b[1]`, but the boundary is `a[1]`, `t[0]`, `b[1]`",
+            None,
+        ),
+        // A `join` without the `regroup` of its left operand.
+        (
+            "            regroup(t, first_pack); release(packed_write);",
+            "            release(packed_write);",
+            "borrow packed_read",
+            "E_RESOURCE_INIT: ",
+            Some((
+                "allocate scratch",
+                "borrowed allocation is `scratch`, introduced here",
+            )),
+        ),
+        (
+            "axes(0,2,1), 2);\n            rebind(ta, second_read);",
+            "axes(0,1,2), 1);\n            rebind(ta, second_read);",
+            "tensor second_read",
+            "E_TENSOR: tensor view does not fit its loan: its grouping gives 2 rows and 20 columns, but its loan has 10 rows and 4 columns",
+            Some((
+                "borrow repacked_read",
+                "tensor loan is `repacked_read`, introduced here",
+            )),
+        ),
+        (
+            second_pack,
+            "tensor second_pack = view3(repacked_write, bu, bad, bwd, axes(0,1,2), 2);",
+            "regroup(ta",
+            "E_TENSOR: regrouping keeps the axes of the tensor and their order, but the destination differs: axis 1 has another basis",
+            Some((
+                "tensor second_pack",
+                "destination tensor is `second_pack`, introduced here",
+            )),
+        ),
+        (
+            "rebind(t, first_read);",
+            "",
+            "join ta",
+            "E_TENSOR_TREE: component `t` is not usable: its loan was released; `rebind` it to a live view of the same cells",
+            None,
+        ),
+        (
+            "rebind(t, first_read);",
+            "rebind(t, right_a);",
+            "rebind(t",
+            "E_TENSOR_TREE: the view cannot replace the view of component `t`: it needs 3 axes, but has 2",
+            Some((
+                "tensor right_a",
+                "tensor view is `right_a`, introduced here",
+            )),
+        ),
+        (
+            "rebind(t, first_read);",
+            "rebind(t, t);",
+            "rebind(t",
+            "E_TENSOR_TREE: the view cannot replace the view of component `t`: the component has the grouping `axes(0, 2, 1), 2`, but the view has `axes(0, 1, 2), 1`",
+            None,
+        ),
+        (
+            "regroup(t, first_pack); release(packed_write);",
+            "regroup(t, first_pack);",
+            "borrow packed_read",
+            "E_RESOURCE_ALIAS: ",
+            Some((
+                "borrow packed_write",
+                "conflicting loan is `packed_write`, introduced here",
+            )),
+        ),
+        (
+            "join ta = (ev, t, a, intermediate);",
+            "join ta = (ev, a, t, intermediate);",
+            "join ta",
+            "E_TENSOR: the destination of a contraction has the free axes of the left operand, then those of the right operand: axis 0 has another basis",
+            Some((
+                "basis bad",
+                "required basis of axis 0 is `bad`, introduced here",
+            )),
+        ),
+        (
+            "join done = (ew, ta, b, c);",
+            "join done = (ew, t, b, c);",
+            "join done",
+            "E_TENSOR_TREE: an earlier join already consumed component `t`",
+            None,
+        ),
+        (
+            "join done = (ew, ta, b, c);",
+            "",
+            "edge ew",
+            "E_TENSOR_TREE: no step of the plan joins edge `ew`",
+            None,
+        ),
+        (
+            "release(repacked_read);",
+            "",
+            "borrow repacked_read",
+            "E_TENSOR_TREE: the plan does not release this loan",
+            Some((
+                "borrow repacked_read",
+                "unreleased loan is `repacked_read`, introduced here",
+            )),
+        ),
+        (
+            "release(repacked_read);",
+            "release(repacked_read); release(repacked_read) ;",
+            "release(repacked_read) ;",
+            "E_RESOURCE_LOAN: loan is absent or already returned",
+            Some((
+                "release(repacked_read);",
+                "`repacked_read` was released here",
+            )),
+        ),
+        (
+            "occurrence a = right_a;",
+            "occurrence a = absent;",
+            "occurrence a = absent",
+            "E_RESOURCE_NAME: ",
+            None,
+        ),
+        (
+            "rebind(ta, second_read);",
+            "rebind(ta, absent);",
+            "rebind(ta, absent)",
+            "E_RESOURCE_NAME: ",
+            None,
+        ),
+    ] {
+        let source = common::checked_replace(REAL, from, to);
+        let output = command(&fixture(&source, COMPLEX), "check")
+            .output()
+            .unwrap();
+        let stderr = common::expect_code(&output, expected.split(':').next().unwrap());
+        let place = |marker: &str| {
+            let before = &source[..source.find(marker).expect(marker)];
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next().unwrap().chars().count() + 1;
+            format!("src/real/mod.vast:{line}:{column}: ")
+        };
+        let primary = place(marker) + expected;
+        assert!(
+            stderr.lines().next().unwrap().contains(&primary),
+            "missing {primary}\n{stderr}"
+        );
+        if let Some((declaration, text)) = note {
+            let note = format!("{}note: {text}", place(declaration));
+            assert!(stderr.contains(&note), "missing {note}\n{stderr}");
+        }
+    }
+    // A matrix product whose operand has the grouping of a stored tensor.
+    let ungrouped = REAL
+        .replace("regroup(t, first_pack);", "")
+        .replace("rebind(t, first_read);", "");
+    let start = ungrouped.find("            borrow packed_write").unwrap();
+    let end = ungrouped.find("            borrow middle_write").unwrap();
+    let ungrouped =
+        (ungrouped[..start].to_owned() + &ungrouped[end..]).replace(" release(packed_read);", "");
+    let output = command(&fixture(&ungrouped, COMPLEX), "check")
+        .output()
+        .unwrap();
+    let stderr = common::expect_code(&output, "E_TENSOR");
+    assert!(
+        stderr.contains(
+            "the left operand of the contraction needs the grouping `axes(0, 2, 1), 2` to contract its axis 1, but has `axes(0, 1, 2), 1`; regrouping is always explicit"
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn tree_places_are_optional_and_never_decide_acceptance() {
+    let original = captured(&fixture(REAL, COMPLEX));
+    let accepted = |raw: Value| {
+        let response = kernel(raw, "check-entry");
+        assert_eq!(response["ok"], true, "{response}");
+    };
+    accepted(original.clone());
+    let mut absent = original.clone();
+    tree(&mut absent).as_object_mut().unwrap().remove("places");
+    accepted(absent.clone());
+    // Without places, a rejection points at the whole statement.
+    tree(&mut absent)["graph"]["edges"][0]["dual"]["axis"] = json!(0);
+    let response = kernel(absent.clone(), "check-entry");
+    common::assert_wire_rejected(&response, "E_TENSOR_TREE");
+    assert_eq!(
+        response["diagnostics"][0]["span"],
+        tree(&mut absent)["span"]
+    );
+    for field in ["occurrences", "edges", "boundary", "plan"] {
+        let mut raw = original.clone();
+        tree(&mut raw)["places"][field]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+        wire_rejected(raw, "E_PROTOCOL");
+        let mut raw = original.clone();
+        tree(&mut raw)["places"][field][0]["line"] = json!(0);
+        wire_rejected(raw, "E_PROTOCOL");
+    }
+    let mut raw = original;
+    tree(&mut raw)["places"]["steps"] = json!([]);
+    wire_rejected(raw, "E_PROTOCOL");
 }
 
 #[test]
@@ -951,6 +1214,9 @@ fn raw_tree_protocol_rechecks_bounded_graph_and_plan_authority() {
             .as_array_mut()
             .unwrap()
             .insert(0, json!({"kind":"action","action":action}));
+        // The places describe the original plan, and their numbers must agree.
+        wire_rejected(raw.clone(), "E_PROTOCOL");
+        tree(&mut raw).as_object_mut().unwrap().remove("places");
         let response = kernel(raw, "check-entry");
         common::assert_wire_rejected(&response, "E_TENSOR_TREE");
     }
@@ -969,6 +1235,7 @@ fn raw_tree_protocol_rechecks_bounded_graph_and_plan_authority() {
     let step = tree(&mut raw)["plan"][0].clone();
     let mut large_tree = tree(&mut raw).clone();
     large_tree["plan"] = json!(vec![step; 1024]);
+    large_tree.as_object_mut().unwrap().remove("places");
     let body = raw["packages"][0]["modules"]
         .as_array_mut()
         .unwrap()

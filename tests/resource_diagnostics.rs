@@ -234,6 +234,155 @@ fn numerical_mismatches_name_distinct_objects_and_bases_of_equal_dimension() {
 }
 
 #[test]
+fn an_ended_loan_or_owner_names_the_statement_that_ended_it() {
+    // (change, primary place, code, place and text of the note) (#1170)
+    for (source, marker, code, ended, note) in [
+        (
+            STORAGE.replace("release(reader);", "release(reader); release(reader) ;"),
+            "release(reader) ;",
+            "E_RESOURCE_LOAN",
+            "release(reader);",
+            "`reader` was released here",
+        ),
+        (
+            STORAGE.replace("release(init);", "release(init); fill(init, f64(2));"),
+            "fill(init, f64(2))",
+            "E_RESOURCE_LOAN",
+            "release(init);",
+            "`init` was released here",
+        ),
+        (
+            STORAGE.replace(
+                "drop(data);",
+                "move data -> other; drop(data); drop(other);",
+            ),
+            "drop(data)",
+            "E_RESOURCE_MOVE",
+            "move data",
+            "`data` was moved to `other` here",
+        ),
+        (
+            STORAGE.replace("drop(data);", "drop(data); drop(data) ;"),
+            "drop(data) ;",
+            "E_RESOURCE_MOVE",
+            "drop(data);",
+            "`data` was dropped here",
+        ),
+        (
+            STORAGE.replace(
+                "release(reader);",
+                "if true { release(reader); } else { release(reader); } release(reader) ;",
+            ),
+            "release(reader) ;",
+            "E_RESOURCE_LOAN",
+            "release(reader); } else",
+            "`reader` was released here",
+        ),
+        // A map, a vector and their loan are one storage with several names.
+        (
+            NUMERICAL.replace("release(output);", "release(destination); release(output);"),
+            "release(output)",
+            "E_RESOURCE_LOAN",
+            "release(destination)",
+            "`output` was released here through its map `destination`",
+        ),
+        (
+            NUMERICAL.replace("release(output);", "release(output); release(destination);"),
+            "release(destination)",
+            "E_RESOURCE_LOAN",
+            "release(output)",
+            "the storage of `destination` was released here through `output`",
+        ),
+        (
+            NUMERICAL.replace("release(input);", "release(left); release(right);"),
+            "release(right)",
+            "E_RESOURCE_LOAN",
+            "release(left)",
+            "the storage of `right` was released here through its map `left`",
+        ),
+        (
+            NUMERICAL.replace("    gemm(", "    release(output) ;\n    gemm("),
+            "gemm(left",
+            "E_NUMERICAL_TYPE",
+            "release(output) ;",
+            "the storage of `destination` was released here through `output`",
+        ),
+    ] {
+        let message = rejection(&fixture(&source), "check");
+        assert_primary(&message, "main.vast", &source, marker, code);
+        assert_note(&message, "main.vast", &source, ended, note);
+    }
+    // A branch before the loan can end another loan of the same name.
+    let source = STORAGE.replace(
+        "    borrow reader = read(data, layout(0, 1, 1, 1, false));\n",
+        "    if true { borrow reader = read(data, layout(0, 1, 1, 1, false)); release(reader); } else { }
+    borrow reader = read(data, layout(0, 1, 1, 1, false));
+    fill(reader, f64(2));\n",
+    );
+    let message = rejection(&fixture(&source), "check");
+    assert_primary(
+        &message,
+        "main.vast",
+        &source,
+        "fill(reader",
+        "E_RESOURCE_ACCESS",
+    );
+    assert!(!message.contains("was released here"), "{message}");
+    // A release in the other arm of a branch did not end this loan.
+    let source = STORAGE.replace(
+        "release(reader);",
+        "if true { release(reader); } else { drop(data); }",
+    );
+    let message = rejection(&fixture(&source), "check");
+    assert_primary(
+        &message,
+        "main.vast",
+        &source,
+        "drop(data)",
+        "E_RESOURCE_LOAN",
+    );
+    assert!(!message.contains("was released here"), "{message}");
+}
+
+#[test]
+fn a_view_that_does_not_fit_its_loan_names_both_values() {
+    // (declaration of u, replaced view, primary message) (#1162)
+    for (dimension, from, to, expected) in [
+        (
+            3,
+            "map right = view(input, bv, bv);",
+            "map right = view(input, bu, bv);",
+            "map does not fit its loan: the source basis has dimension 3, but the loan has 2 columns",
+        ),
+        (
+            1,
+            "map right = view(input, bv, bv);",
+            "map right = view(input, bu, bu);",
+            "map does not fit its loan: the target basis has dimension 1, but the loan has 2 rows; the source basis has dimension 1, but the loan has 2 columns",
+        ),
+        (
+            2,
+            "map right = view(input, bv, bv);",
+            "vector right = view(input, bv);",
+            "vector does not fit its loan: the number of columns of a vector is 1, but the loan has 2 columns",
+        ),
+    ] {
+        let source = NUMERICAL
+            .replace(
+                "space u = linear(profiles::RealSmooth, 2);",
+                &format!("space u = linear(profiles::RealSmooth, {dimension});"),
+            )
+            .replace(from, to);
+        let message = rejection(&fixture(&source), "check");
+        assert_primary(&message, "main.vast", &source, to, "E_NUMERICAL_TYPE");
+        assert!(
+            message.lines().next().unwrap().ends_with(expected),
+            "{message}"
+        );
+    }
+}
+
+#[test]
 fn imported_callee_body_failure_keeps_the_call_trace_and_unused_body_location() {
     let source = "mod helper;\nresource fn main() -> Int {\n    call helper::broken() -> ();\n    value { 42 }\n}";
     let helper = "pub resource fn broken() -> Unit {\n    allocate hidden: F64<RR>[1];\n    borrow bad = read(hidden, layout(0, 1, 1, 1, false));\n    value { () }\n}";

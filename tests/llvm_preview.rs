@@ -719,7 +719,21 @@ fn boxed_program_preserves_call_targets_and_borrowed_returns() {
         source.push_str(&format!("let x{i} = sq({prev});"));
     }
     source.push_str("x12 }");
-    assert!(expect_code(&preview(&s, &source), "E_LIMIT").contains("4096 bits"));
+    // sq(256) has 17 bits, and each call doubles the exponent: the ninth call
+    // after it computes 2^8192. The rejection names the product and its call.
+    let message = expect_code(&preview(&s, &source), "E_LIMIT");
+    let column = |marker: &str| source.find(marker).unwrap() + 1;
+    for expected in [
+        "4096 bits".into(),
+        format!("main.vast:1:{}: E_LIMIT", column("x * x")),
+        "this expression computes an integer of ".into(),
+        format!(
+            "main.vast:1:{}: note: called from this statement",
+            column("let x8 ")
+        ),
+    ] {
+        assert!(message.contains(&expected), "missing {expected}\n{message}");
+    }
 }
 
 #[test]

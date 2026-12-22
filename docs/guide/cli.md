@@ -347,9 +347,14 @@ A mode needs three things that `check` alone does not:
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
   `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
-  The standalone source archive and the v0.1.0 crate omit the oracle;
+  The release archives, the standalone source archive and the v0.1.0 crate
+  omit the oracle. With one of them, set the variable to the directory of a
+  checkout of the same version;
 - the built [kernel root](#the-kernel-and-its-build-identity), whose library
   the proof imports.
+
+The user also needs a writable account home, which holds the
+[lock](#concurrent-builds) of the proof workers.
 
 The proof runs in a private [temporary directory](#temporary-files). Every
 step is a separate Lean process, and one user runs one such process at a time.
@@ -404,16 +409,22 @@ the exit status of its
 The first writes a value to standard output. The second writes the expression
 and its value to standard error. Neither changes the exit status.
 
-If the program needs finite operations such as `finite::lookup`, `check`
-can accept both forms while `build` reports `E_UNSUPPORTED` at the first
-output statement. Remove the output statements to use the finite backend.
+If the build needs the finite backend, `check` can accept both forms while
+`build` reports `E_UNSUPPORTED` at the first output statement. One function
+with a finite value, such as a call of `finite::lookup` or a parameter of a
+finite type, is enough. A build includes every function of the root package,
+called or not, and a note names the first such function. Remove the output
+statements to use the finite backend, or move the function to a library that
+the program does not call.
 The [output rules](../language/programs.md#showing-values-with-show)
 also cover finite category composition and Kleisli calls.
 
 Each output statement adds one control-flow block. The
 [LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
 4096 blocks per function and 4096 bits per executed integer. A program
-outside these limits can still pass source checking.
+outside these limits can still pass source checking. For an integer beyond
+the limit, the diagnostic points to the operation that computes it, gives its
+length in bits and lists the calls that led there.
 
 Rules:
 
@@ -598,7 +609,10 @@ Rules:
 > quarter of a second, it ends the descendant and reports an error. On Linux
 > without `/proc`, the compiler still signals the group. Once the program
 > exits and all pipes close, the missing listing alone leaves the status
-> and output intact.
+> and output intact. The compiler then waits out both grace periods, because
+> it cannot see whether a descendant remains. Each program that it starts
+> takes about 1.25 seconds longer, and one `build` starts several. Mount
+> `/proc` to avoid the delay.
 
 ## Concurrent builds
 
@@ -610,7 +624,11 @@ The [verification modes](#verification-modes) run one proof worker per user
 at a time. They share a [lock](../internals/driver.md#locks) with the proof
 scripts in `.vastitas/proof-slot.lock` under the account home directory.
 The compiler creates `.vastitas` with mode 0700. Changing `HOME` or `TMPDIR`
-does not move the lock.
+does not move the lock. The modes and the proof scripts therefore need an
+account home in which the user can create this private directory. With a
+read-only home, as in some CI sandboxes, they start no proof worker and
+report the path of the lock and the error of the file system. `check` and
+`build` without `--mode` do not use the lock.
 
 ## Output of the tools
 

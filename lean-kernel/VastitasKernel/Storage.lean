@@ -370,6 +370,12 @@ structure ErrorSubject where
   kind : ErrorSubjectKind := .binding
   deriving Repr, BEq, DecidableEq, Inhabited
 
+/-- Diagnostic-only: the declaration or plan step of a contraction tree that a
+rejection concerns. A step is counted from the end of its plan. -/
+inductive ErrorPart where
+  | occurrence (index : Nat) | edge (index : Nat) | boundary (index : Nat) | step (remaining : Nat)
+  deriving Repr, BEq, DecidableEq, Inhabited
+
 inductive ErrorPlace where
   | header | statement (position : List Nat) | result
   deriving Repr, BEq, DecidableEq, Inhabited
@@ -378,11 +384,16 @@ structure ErrorSite where
   function : Nat
   place : ErrorPlace
   subjects : List ErrorSubject := []
+  part : Option ErrorPart := none
   deriving Repr, BEq, DecidableEq, Inhabited
 
 structure ErrorContext where
   sites : List ErrorSite := []
   subjects : List ErrorSubject := []
+  part : Option ErrorPart := none
+  /-- Bindings that live only inside the rejected statement: the lexical symbol
+  and the activation symbol of each. -/
+  locals : List (Symbol × Symbol) := []
   deriving Repr, BEq, DecidableEq, Inhabited
 
 structure Error where
@@ -390,6 +401,10 @@ structure Error where
   message : String
   context : ErrorContext := {}
   deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- Locate a rejection that names no part of its statement yet. -/
+def Error.atPart (error : Error) (part : ErrorPart) : Error :=
+  {error with context := {error.context with part := error.context.part <|> some part}}
 
 private def reject (code message : String) : Except Error α := .error {code := code, message := message}
 

@@ -188,6 +188,20 @@ private def statementSubjects : Statement → List ErrorSubject
   | .network _ output _ | .tree _ output .. => [subject "output" output]
   | _ => []
 
+private def stepSubjects : TensorTree.Event → List ErrorSubject
+  | .action operation => actionSubjects operation
+  | .view _ loan axes _ => subject "tensor loan" loan :: axes.map (subject "tensor axis")
+  | .regroup _ target | .join _ _ _ _ target => [subject "destination tensor" target]
+  | .rebind _ view => [subject "tensor view" view]
+
+/-- The operands of the rejected part of a statement. -/
+private def partSubjects (statement : Statement) : Option ErrorPart → List ErrorSubject
+  | none => statementSubjects statement
+  | some (.step remaining) => match statement with
+    | .tree _ _ _ plan => ((plan[plan.length - 1 - remaining]?).map stepSubjects).getD []
+    | _ => []
+  | some _ => []
+
 /-- Only the error arm constructs locations or resolves diagnostic subjects.
 The successful state and result are returned unchanged; no diagnostic snapshot
 keeps the resource context shared during successful expansion. -/
@@ -199,17 +213,18 @@ def atStatement (stack path : List Nat) (position : Nat) (frame : Frame)
     | none => .error error
     | some function =>
       let names := error.context.subjects.filterMap fun entry =>
-        (frame.find? (fun binding => binding.2 == entry.name)).map fun binding =>
+        ((error.context.locals ++ frame).find? (fun binding => binding.2 == entry.name)).map fun binding =>
           {entry with name := binding.1}
+      let part := error.context.part
       let site : ErrorSite :=
-        ⟨function, .statement (path ++ [position]), names ++ statementSubjects statement⟩
+        ⟨function, .statement (path ++ [position]), names ++ partSubjects statement part, part⟩
       .error {error with context := {sites := (error.context.sites ++ [site]).take 32}}
 
 def atSite (function : Nat) (place : ErrorPlace) (work : Except Error α) : Except Error α :=
   match work with
   | .ok result => .ok result
   | .error error => .error {error with context := {error.context with
-      sites := (error.context.sites ++ [(⟨function, place, []⟩ : ErrorSite)]).take 32}}
+      sites := (error.context.sites ++ [({function, place} : ErrorSite)]).take 32}}
 
 theorem atSite_success (function : Nat) (place : ErrorPlace)
     (work : Except Error α) (result : α) :
@@ -228,7 +243,7 @@ def atResult (function : Nat) (frame : Frame) (work : M α) : M α := fun contex
     let names := error.context.subjects.filterMap fun entry =>
       (frame.find? (fun binding => binding.2 == entry.name)).map fun binding =>
         {entry with name := binding.1}
-    let site : ErrorSite := ⟨function, .result, names⟩
+    let site : ErrorSite := {function, place := .result, subjects := names}
     .error {error with context := {sites := (error.context.sites ++ [site]).take 32}}
 
 theorem atResult_success (function : Nat) (frame : Frame) (work : M α)

@@ -77,9 +77,9 @@ def current_version(root):
 def normalize(data, previous, current):
     banner = rb"^vastitas " + re.escape(previous.encode()) + rb"(?=(?: \(wire protocol 10\))?$)"
     data = re.sub(banner, b"vastitas " + current.encode(), data, flags=re.MULTILINE)
-    # The host and flat parser migrations retain the v0.1.1 synopsis.
+    # The host and parser migrations retain the v0.1.1 synopsis.
     # Only the listed versions share its reviewed changes from v0.1.0.
-    if previous != "0.1.0" or current not in ("0.1.1", "0.1.2", "0.1.3"):
+    if previous != "0.1.0" or current not in ("0.1.1", "0.1.2", "0.1.3", "0.1.4"):
         return data
     prefix = b"vastitas " + current.encode()
     data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + SYNOPSIS_0_1_1,

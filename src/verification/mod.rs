@@ -61,13 +61,17 @@ fn check_inputs(invocation: &Invocation) -> Result<(), Error> {
         invocation.libraries,
         None,
     )
-    .map_err(Error::Rejected)?;
-    if crate::driver::revision::holds(invocation.request, program.data()) {
-        return Ok(());
-    }
-    Err(Error::Rejected(
-        "source bytes changed during certificate preparation".into(),
-    ))
+    .map_err(|error| {
+        if crate::process::interrupted() {
+            Error::Interrupted
+        } else {
+            Error::Rejected(error)
+        }
+    })?;
+    require(
+        invocation.request == program.data(),
+        "source bytes changed during certificate preparation",
+    )
 }
 
 /// Wall seconds of each proof worker but the Official replay.

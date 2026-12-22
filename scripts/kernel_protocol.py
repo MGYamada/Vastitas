@@ -2,7 +2,7 @@
 
 The kernel holds the epoch in `currentProtocol` of
 `lean-kernel/VastitasKernel/Protocol.lean`. `build.rs` reads the same line for
-the driver's `ir::PROTOCOL`: exactly one line `def currentProtocol : Nat := N`
+the driver: exactly one line `def currentProtocol : Nat := N`
 with a decimal `N`. Scripts and experiment harnesses read the number here, so
 that a change of the epoch reaches them without a second literal.
 """

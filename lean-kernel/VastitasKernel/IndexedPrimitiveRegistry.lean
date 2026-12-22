@@ -18,7 +18,7 @@ hints, the role table, whether a call allocates, the two evaluators
 (`IndexedCodegen`) and the literals a generated module shares
 (`PrimitiveDescriptor.sharedLiterals`). A binding's wire form comes from its
 `PrimitiveFamily` in `IndexedPrimitiveFamilies`, which the decoder, the
-resolver and the generated Rust table read; a binding without a family is
+resolver and `scripts/check_primitive_table.py` read; a binding without a family is
 built by `resolveBody` or a stage pass.
 A proof that unfolds a derived table at one constructor needs no
 per-constructor lemma: besides the table's own definition and what evaluates

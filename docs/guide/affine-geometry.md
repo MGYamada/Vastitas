@@ -24,6 +24,9 @@ failures = 0
 
 The executable exits with status 0.
 
+> Use a [source build](installation.md#build-from-a-checkout) for this example.
+> The compiler of the v0.1.4 archives reports `E_UNSUPPORTED` for its `build`.
+
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).
 

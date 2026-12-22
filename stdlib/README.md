@@ -1,7 +1,7 @@
 # Vastitas standard library
 
 The standard library `std` consists of ordinary `.vast` source files. Its
-functions pass through the same Rust frontend and independent Lean checker
+functions pass through the same frontend and independent Lean checker
 as application code, and they do not require the proof oracle during
 compilation. It holds exact arithmetic on `Int` and `Nat`, the finite affine
 geometry of the two settings `Scheme` and `CInfScheme`, presented affine

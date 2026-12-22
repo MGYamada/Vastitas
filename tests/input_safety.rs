@@ -142,8 +142,8 @@ fn oversized_regular_input_is_rejected_before_parsing() {
 /// frontend reports the limit of the program before it starts the kernel,
 /// and it never holds the request. Ignored because the frontend still builds
 /// the whole program and counts its request: about 3 GB of memory and 30
-/// seconds in a debug build. The unit tests of `bounded_json` in
-/// `src/driver.rs` check the bound with a small one.
+/// seconds in a debug build. `cli/Frontend/Tests.lean` checks the
+/// bound with a small one.
 #[test]
 #[ignore = "builds a request of more than 1 GiB"]
 fn request_bound_is_a_limit_of_the_program() {

@@ -20,8 +20,8 @@ inductive PrimitiveArgument where
   | element (field what : String)
 
 /-- The kernel's `families` give the operations, the fields and their kinds.
-`cli/Frontend/Tests.lean` compares this table with them. The table adds only how
-the source spells each argument. -/
+`scripts/check_primitive_table.py` compares this table with them. The table adds
+only how the source spells each argument. -/
 def primitives : List (String × List PrimitiveArgument) :=
   let paths := List.map PrimitiveArgument.path
   let frames := [.select "source" "an explicit source frame", .select "target" "an explicit target frame"]

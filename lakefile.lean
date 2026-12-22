@@ -2,7 +2,7 @@ import Lake
 open Lake DSL
 
 package vastitas where
-  version := v!"0.1.3"
+  version := v!"0.1.4"
 
 -- Both build systems maintain their own input traces, including native
 -- sources. Check both on every invocation, even after a nested clean.

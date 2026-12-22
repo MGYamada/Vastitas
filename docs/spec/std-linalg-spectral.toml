@@ -76,7 +76,7 @@ binding associates with a result: the point is a smooth map from a point of
 dimension 0 to the object of the embedded spectrum or branch, and the
 eigenvalue of a branch observation is a smooth map from that point to the
 declared line. The kernel's typing of a call reads that association, so the
-`_association` theorems concern checked bindings, and the Rust frontend
+`_association` theorems concern checked bindings, and the frontend
 relates them to source declarations.
 """
 

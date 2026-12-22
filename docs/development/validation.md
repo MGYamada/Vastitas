@@ -62,7 +62,7 @@ python3 scripts/package_source.py target/vastitas-source.tar.gz
 | `check_conformance_corpus.py --run` | Checks every example in `examples/corpus.toml`. For explicit inputs it compares the exact exit status and both streams of 27 executables, verifies four deferred geometry builds fail without output and matches the first diagnostic on 24 rejected inputs |
 | `package_source.py` | Creates an archive from named build inputs and Git-listed sources. CI unpacks it into a fresh directory with a space in its name and builds the CLI, kernel and integration tests |
 | `measure_cli_profiles.py` | On the Linux and macOS Lake source jobs, compare `dev` and `release` hosts built with LLVM from one source archive. Both must report the same parse error on inputs of 250 kB, 1 MB and 4 MB. `cli-profiles.json` records three elapsed times per profile after a warmup. CI then changes the help text in the temporary copy, rebuilds with `CARGO_TARGET_DIR` set, and checks the rebuilt compiler before and after `cargo test` |
-| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It checks the Lake version against `Cargo.toml`. Keep the comparison for future upgrades. Only the comparisons from v0.1.0 to v0.1.1, v0.1.2 and v0.1.3 allow the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
+| `check_cli_migration.py` | Compares the published v0.1.0 tag with the checkout on both input forms, each with its own kernel. It checks the Lake version against `Cargo.toml`. Keep the comparison for future upgrades. Only the comparisons from v0.1.0 to v0.1.1, v0.1.2, v0.1.3 and v0.1.4 allow the documented help text changes. The CI artifacts record both commits and versions, elapsed time, maximum resident set size reported by `wait4`, sampled scratch bytes and executable sizes. A single sample cannot establish a performance bound |
 
 `build_stdlib_package.py` generates the standard-library package under the
 ignored directory `stdlib/target/package/`. With `--check` it compares that
@@ -474,14 +474,16 @@ workflow has no name, so the table gives its identifier.
 | Mathematical bridge, `lean-bridge.yml` | Daleckii–Krein proof and axiom audit | Linux | The commands of [Mathematical bridge](#mathematical-bridge) |
 | Documentation book, `documentation.yml` | `book` | Linux | `mdbook build` with the pinned release and `scripts/check_book.py` |
 
-On both hosts, `cargo test --locked --test flat_frontend --test package_frontend --test resolver_scaling`
+On both hosts, `cargo test --locked --test flat_frontend --test package_frontend --test resolver_scaling --test package_scaling`
 compares `check` and `build` with a recorded v0.1.2 request of a flat unit, a
 recorded v0.1.3 request of a package and their function revisions,
 replays the bytes through the kernel and tests invalid edits.
-`package_frontend` also compares the requests and diagnostics of 346 small
-packages with the recorded ones of v0.1.3. The scaling test
+`package_frontend` also compares the requests and diagnostics of 497 small
+packages with the recorded ones of v0.1.3. `resolver_scaling`
 times the frontend alone on 90,000 plain bindings and 90,000 bindings that
 open nested scopes. It includes encoding the request in each measurement.
+`package_scaling` reads manifests and modules of growing size, and fails when
+four times the input takes eight times as long.
 
 The ordinary Rust suite checks four call-graph shapes at 128 functions. The native CI job runs
 the same four shapes once at 20,000 functions on each host, under the 60-second kernel watchdog.

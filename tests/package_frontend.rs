@@ -3,8 +3,10 @@
 //! `app`, and `revision.json` is its `--print-function-revision` output.
 //! `programs.json` holds small programs that together have every form of
 //! request and every diagnostic that the test suite of that compiler had,
-//! each with the SHA-256 of its request or with its diagnostics. A diagnostic
-//! that depends on the file system of the host is not among them.
+//! each with the SHA-256 of its request or with its diagnostics. One of them
+//! declares every primitive, and others call each primitive with a missing, an
+//! additional or an unnamed argument. A diagnostic that depends on the file
+//! system of the host is not among them.
 mod common;
 
 use common::{
@@ -105,18 +107,28 @@ fn the_previous_package_revision_replays_and_covers_every_package() {
     assert_eq!(std::str::from_utf8(&printed.stdout).unwrap(), REVISION);
     let revision = s.0.join("revision.json");
     fs::write(&revision, REVISION).unwrap();
-    let pinned = || {
-        manifest_command("check", &manifest)
-            .arg("--expect-function-revision")
-            .arg(&revision)
-            .output()
-            .unwrap()
+    let program = s.0.join("program");
+    let pinned = |action| {
+        let mut command = manifest_command(action, &manifest);
+        command.arg("--expect-function-revision").arg(&revision);
+        if action == "build" {
+            command.arg("-o").arg(&program);
+        }
+        command.output().unwrap()
     };
-    success(&pinned());
+    success(&pinned("check"));
+    // The LLVM backend has no translation for the resource entry of `app`. It
+    // refuses the package after the revision has matched.
+    expect_code(&pinned("build"), "E_UNSUPPORTED");
+    assert!(!program.exists());
+    fs::write(&program, "installed").unwrap();
     let edits = s.0.join("edits/main.vast");
     let original = fs::read_to_string(&edits).unwrap();
     fs::write(&edits, original.replace("x + y", "x - y")).unwrap();
-    expect_code(&pinned(), "E_FUNCTION_REVISION");
+    for action in ["check", "build"] {
+        expect_code(&pinned(action), "E_FUNCTION_REVISION");
+    }
+    assert_eq!(fs::read(program).unwrap(), b"installed");
 }
 
 /// The frontend and the kernel do not import each other.
@@ -137,6 +149,55 @@ fn the_frontend_reserves_the_strict_keywords_of_the_kernel() {
 }
 
 /// Every program gives the request or the diagnostics of the Rust frontend.
+/// The words of `indexed` declarations have a meaning only at their own places
+/// and name modules, functions and parameters elsewhere.
+#[test]
+fn the_words_of_indexed_declarations_are_ordinary_names() {
+    const WORDS: [&str; 25] = [
+        "affine",
+        "basis",
+        "branch",
+        "calibration",
+        "comparison",
+        "cotangent",
+        "dataset",
+        "endomorphism",
+        "family",
+        "frame",
+        "frame_covector",
+        "frame_map",
+        "frame_vector",
+        "free_module",
+        "marker",
+        "metric_form",
+        "model",
+        "morphism",
+        "physical_metric",
+        "primitive",
+        "reading",
+        "smooth",
+        "spectrum",
+        "tangent",
+        "transition_average",
+    ];
+    let mut source = String::new();
+    let mut parameters = "mod parameters {\n".to_owned();
+    let mut sum = "0".to_owned();
+    for (i, word) in WORDS.iter().enumerate() {
+        source += &format!("mod {word} {{ pub fn {word}(x: Int) -> Int {{ x }} }}\n");
+        parameters += &format!("pub fn f{i}({word}: Int) -> Int {{ {word} }}\n");
+        sum += &format!(" + {word}::{word}(parameters::f{i}(1))");
+    }
+    source += &format!("{parameters}}}\nfn main() -> Int {{ {sum} }}\n");
+    let s = Scratch::empty("indexed words");
+    s.write(
+        "Vastitas.toml",
+        "[package]\nedition = \"2026\"\nname = \"app\"\nversion = \"0.1.0\"\nroot = \"main.vast\"\n",
+    );
+    s.write("main.vast", &source);
+    success(&s.check_manifest("Vastitas.toml"));
+}
+
 #[test]
 fn recorded_programs_keep_their_requests_and_diagnostics() {
     let programs: Vec<Value> = serde_json::from_str(PROGRAMS).unwrap();

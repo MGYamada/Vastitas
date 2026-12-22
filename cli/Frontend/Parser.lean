@@ -1,3 +1,4 @@
+import Std.Data.HashSet.Basic
 import cli.Frontend.Lexer
 
 /-! Token operations, names, and the type grammar shared by declarations and
@@ -48,6 +49,9 @@ structure Cursor where
   elseIf : Nat := 0
   /-- The start of the innermost `newmath` header whose policy divides. -/
   policy : Option Nat := none
+  /-- The starts of the `{` whose block an `else` follows, from the first signed
+  `newmath` header on. -/
+  elses : Option (Std.HashSet Nat) := none
   indexed : Bool := false
   observations : Array Observation := #[]
   deriving Inhabited

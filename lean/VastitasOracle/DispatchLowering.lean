@@ -7,7 +7,7 @@ equation and row equation, so their unique optimality is established by the
 independently specified dispatch selection relation. The structural audit of
 the old Core fixes the result of a Pair call to the selected signature.
 
-This does not prove the Rust parser, source correspondence, or Lean/C/native
+This does not prove the parser, source correspondence, or Lean/C/native
 code generation. The public composition is in `IndexedDispatch` and
 `IndexedAuthority`. -/
 namespace VastitasOracle.DispatchLowering

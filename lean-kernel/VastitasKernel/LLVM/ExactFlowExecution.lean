@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.ExactFlow
 import VastitasKernel.MidIR.Evaluation
+import VastitasKernel.PrimitiveCost
 
 set_option autoImplicit false
 
@@ -12,15 +13,24 @@ private def bounded : Value → Bool
   | .natural n => n.log2 < maxBits | .integer n => n.natAbs.log2 < maxBits
   | .pairNat a b => a.log2 < maxBits && b.log2 < maxBits
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
-  | .boolean _ | .unit => true | _ => false
+  | .boolean _ | .unit => true
+  -- The work of the call that made the value bounds its size.
+  | .object _ | .indexed _ => true
+  | _ => false
 
 def boolean2 (vs : Array Value) (a b : Nat) (op : Bool → Bool → Bool) : Option Value := do
   let .boolean x ← vs[a]? | none
   let .boolean y ← vs[b]? | none
   return .boolean (op x y)
 
+/-- The runtime values of the operands of a primitive call. -/
+def primitiveOperands (table : Array PrimitiveCall) (vs : Array Value) (index : Nat) (args : List Nat) :
+    Option (PrimitiveCall × List PrimitiveRuntimeValue) := do
+  return (← table[index]?, ← (← args.mapM (vs[·]?)).mapM erasePrimitiveValue)
+
 def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → List Value → m Value)
-    (vs : Array Value) : Op → m Value
+    (vs : Array Value) (op : Op) (table : Array PrimitiveCall := #[]) : m Value :=
+  match op with
   | .exact (.nat n) => pure (.natural n)
   | .exact (.int n) => pure (.integer n)
   | .exact (.apply op args) => liftM (do Evaluation.exactValue op (← args.mapM (vs[·]?)))
@@ -36,6 +46,9 @@ def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → L
   | .boolOr a b => liftM (boolean2 vs a b (· || ·))
   | .boolEq a b => liftM (boolean2 vs a b (· == ·))
   | .boolNe a b => liftM (boolean2 vs a b (· != ·))
+  | .primitive index _ _ args => liftM (do
+    let (call, operands) ← primitiveOperands table vs index args
+    return (← call.run operands).represent)
 
 /-- Resolve the branch from its Boolean SSA slot, preserving the chosen edge's arguments. -/
 def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge := do
@@ -54,8 +67,21 @@ local instance : MonadLift Option (Except EvalError) where
 
 def maxWork := 32768
 
+/-- Units of `Limits.algebraWork` that one unit of `maxWork` pays for. -/
+def primitiveUnit := 256
+
+/-- Pay for a primitive call before it runs. -/
+private def payPrimitive (table : Array PrimitiveCall) (values : Array Value) : Op → Eval Unit
+  | .primitive index _ _ args => do
+    let (call, operands) ← liftM (primitiveOperands table values index args)
+    let some work := PrimitiveCost.work? call operands | throw .work
+    let fuel ← get
+    unless work / primitiveUnit ≤ fuel do throw .work
+    set (fuel - work / primitiveUnit)
+  | _ => pure ()
+
 private def runBlocks (call : Nat → List Value → Eval Value)
-    (f : Func) : Nat → Nat → List Value → Eval Value
+    (table : Array PrimitiveCall) (f : Func) : Nat → Nat → List Value → Eval Value
   | 0, _, _ => throw .invalid
   | depth+1, i, args => do
     let b ← liftM (f.blocks[i]?)
@@ -66,20 +92,21 @@ private def runBlocks (call : Nat → List Value → Eval Value)
     set (fuel - cost)
     let mut values := args.toArray
     for op in b.ops do
-      let v ← evalOp call values op
+      payPrimitive table values op
+      let v ← evalOp call values op table
       unless bounded v do throw .bits
       values := values.push v
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
       | .jump e => pure e
       | .branch r yes no => liftM (branchEdge values r yes no)
-    runBlocks call f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
+    runBlocks call table f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 private def invoke (c : Code) : Nat → Nat → List Value → Eval Value
   | 0, _, _ => throw .invalid
   | depth+1, i, args => do
     let f ← liftM (c.functions[i]?)
-    runBlocks (invoke c depth) f f.blocks.size 0 args
+    runBlocks (invoke c depth) c.primitives f f.blocks.size 0 args
 
 def Code.evaluate (c : Code) : Except EvalError Int := do
   let .integer n ← (invoke c c.functions.size c.entry []).run' maxWork | throw .invalid

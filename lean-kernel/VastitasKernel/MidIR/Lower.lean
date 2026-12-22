@@ -412,6 +412,63 @@ theorem rejects_static_call (id : Nat) (terms : List Core.Term) (substitution : 
 
 def staticCallRegistryRow : Lean.Name × String := (``Core.Term.call, "static.call.v1")
 
+/-- A primitive checks that its result and operands have MidIR types and then
+threads the builder through each argument in source order, including any
+blocks they introduce. -/
+def LowersPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
+  ∀ resolve ctx, lowerTerm resolve ctx (.primitive declaration terms annotation) = (do
+    guard annotation.reference.isNone
+    let type ← liftM (Ty.ofCore annotation.type)
+    let operands ← liftM (terms.mapM fun argument => Ty.ofCore argument.result.type)
+    let refs ← terms.mapM (lowerTerm resolve ctx)
+    emit (.primitive declaration operands type) refs)
+
+theorem lowers_primitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) :
+    LowersPrimitive declaration terms annotation := by
+  intro resolve ctx
+  simp only [lowerTerm, lowerArguments_in_order]
+
+/-- After argument evaluation, the primitive appends one instruction with the
+declared identifier, the operand types and the ordered references to the
+current live block and returns its slot. -/
+def AppendsPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
+  ∀ resolve ctx type operands blocks refs (prior : Array Draft) (params : Array Ty)
+    (prefixOps : Array (Op .optimization)), annotation.reference.isNone = true →
+    Ty.ofCore annotation.type = some type →
+    terms.mapM (fun argument => Ty.ofCore argument.result.type) = some operands →
+    (terms.mapM (lowerTerm resolve ctx)).run blocks = some (refs, prior.push {params, ops := prefixOps}) →
+    (lowerTerm resolve ctx (.primitive declaration terms annotation)).run blocks =
+      some (⟨prior.size, params.size + prefixOps.size⟩,
+        prior.push {params, ops := prefixOps.push ⟨.primitive declaration operands type, refs⟩})
+
+theorem appends_primitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) :
+    AppendsPrimitive declaration terms annotation := by
+  intro resolve ctx type operands blocks refs prior params prefixOps unindexed result inputs args
+  rw [lowers_primitive declaration terms annotation resolve ctx]
+  simp only [unindexed, result, inputs, StateT.run, bind, StateT.bind, liftM, monadLift,
+    MonadLift.monadLift, StateT.lift, Option.bind_some, guard, pure, StateT.pure,
+    ↓reduceIte] at *
+  rw [args]
+  exact emit_live _ _ _ _ _
+
+/-- An indexed result and a type without a MidIR type, such as an object or an
+existential package, reject at the call site before lowering any argument. -/
+def RejectsPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
+  ∀ resolve ctx blocks, (annotation.reference.isNone = false ∨ Ty.ofCore annotation.type = none ∨
+    terms.mapM (fun argument => Ty.ofCore argument.result.type) = none) →
+    (lowerTerm resolve ctx (.primitive declaration terms annotation)).run blocks = none
+
+theorem rejects_primitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) :
+    RejectsPrimitive declaration terms annotation := by
+  intro resolve ctx blocks invalid
+  rw [lowers_primitive declaration terms annotation resolve ctx]
+  cases unindexed : annotation.reference.isNone <;> cases result : Ty.ofCore annotation.type <;>
+    cases inputs : terms.mapM (fun argument => Ty.ofCore argument.result.type) <;>
+    simp_all [StateT.run, bind, StateT.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift, guard, failure,
+      StateT.failure]
+
+def primitiveRegistryRow : Lean.Name × String := (``Core.Term.primitive, "indexed.primitive.v1")
+
 /-- Variables reuse the defining SSA reference in every builder state. An
 unbound symbol fails before changing any block. -/
 def ReadsVariable (symbol : Nat) (result : Core.Result) : Prop :=

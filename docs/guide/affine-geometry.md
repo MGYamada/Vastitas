@@ -8,16 +8,21 @@ The variable `failures` counts the observations that fail.
 
 The program is
 [`examples/packages/stdlib/stdlib-affine/main.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/packages/stdlib/stdlib-affine/main.vast).
-Check the example from the repository root.
+Build and run the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
 target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdlib-affine/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-affine/Vastitas.toml -o target/stdlib-affine
+./target/stdlib-affine
 ```
 
-> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+```text
+built target/stdlib-affine
+failures = 0
+```
+
+The executable exits with status 0.
 
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).

@@ -281,6 +281,22 @@ also reads `RenderContext.frameMaps`, the families of the module with the
 `FrameRuntime.matrixEqual` and arrays of any other with
 `SmoothRuntime.fiberEqual`.
 
+An executable built through LLVM calls the erased evaluator in compiled Lean
+code. `PrimitiveCall` in `PrimitiveRuntime.lean` names each erased operation
+with its data, such as a map or a matrix. To add an operation, change four places:
+
+- a constructor of `PrimitiveCall` with its case in `PrimitiveCall.run`;
+- its tag in the text form of a call, in the writer and in the reader. The
+  LLVM module holds this text as a constant. Two operations never share a tag;
+- its row in `PrimitiveBinding.erasedCall?` of `IndexedPrimitiveCalls.lean`.
+  The theorem `erasedCall_run` in the same file proves that the call and the
+  entry's erased evaluator agree on every operand list;
+- its work in `PrimitiveCost.lean`. The kernel charges each step before it
+  runs, so a call that is too large ends with `E_LIMIT` before the build.
+
+A binding without a row in `erasedCall?` passes `check`, and `build` rejects
+a program that calls it (`E_UNSUPPORTED`).
+
 The entry grants no authority. The all-body audits and the public acceptance
 path do not change.
 
@@ -482,6 +498,9 @@ premise excludes `descriptor`, the one allocating binding.
   through the source checker, the protocol decoder, the Core semantics and
   lowering. They also check that the decoder decodes its wire form. List
   the module in `scripts/check_kernel_regressions.sh`.
+- The runtime call. `PrimitiveCallRegression.lean` writes one call of each
+  operation, reads it back and compares both. It also checks the four natives
+  that the C adapter calls. Add the operation to its list of calls.
 - The pinned generated code. `tests/emit_golden.rs` lists every wire
   operation in `WIRE_OPERATIONS` with the text that its lowering writes. It
   asserts that the list names each family of the table once, that the

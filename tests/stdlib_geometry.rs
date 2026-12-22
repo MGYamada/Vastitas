@@ -633,7 +633,10 @@ fn main() -> Int {
     }
 }
 "#;
-    fixture(source, str::to_owned).unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        fixture(source, str::to_owned).check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     // The library's objects keep their identity: a copy of `Line` is not `Line`.
     reject(
         &source.replace(

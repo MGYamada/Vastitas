@@ -28,8 +28,8 @@ before the claims, so a program reports the first error in that order.
 The examples quote the tested package
 [`examples/packages/geometry/projective-line/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/projective-line),
 which glues the projective line over the rational numbers and the real
-projective line, each from two lines. `check` accepts it and LLVM cannot yet
-build it. Each rejected program is a package on the profile
+projective line, each from two lines. It builds, runs and shows
+`failures = 0`. Each rejected program is a package on the profile
 of the standard library. It appears with the diagnostic that the compiler
 prints for it.
 

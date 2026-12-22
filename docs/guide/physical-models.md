@@ -20,16 +20,25 @@ checks. Every number is a rational number.
 
 The program is the package
 [`examples/packages/nature/two-level/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/two-level).
-Check the example from the repository root.
+Build and run the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
 target/lake/release/vastitas check --manifest-path examples/packages/nature/two-level/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/nature/two-level/Vastitas.toml -o target/two-level
+./target/two-level
 ```
 
-> `check` succeeds. In v0.1.3, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+```text
+built target/two-level
+avg(at(0, 5)) = (1, 2)
+avg(at(2, 5)) = (25, 58)
+avg(at(4, 5)) = (25, 82)
+avg(at(-2, 5)) = (25, 58)
+avg(at(5, 5)) = (1, 4)
+```
+
+The executable exits with status 0.
 
 ## The package
 
@@ -196,16 +205,7 @@ coordinates and the map that halves both:
 {{#include ../../examples/packages/nature/two-level/src/main.vast:main}}
 ```
 
-The model predicts these exact fractions.
-
-```text
-avg(at(0, 5)) = (1, 2)
-avg(at(2, 5)) = (25, 58)
-avg(at(4, 5)) = (25, 82)
-avg(at(-2, 5)) = (25, 58)
-avg(at(5, 5)) = (1, 4)
-```
-
+The model predicts the five exact fractions that the run above shows.
 Each pair is a reduced fraction: 1/2 on resonance,
 25/58 at δ = ±1, 25/82 at δ = 2 and 1/4 at δ = 5/2. Off the region of the
 branch the observation gives `(0, 0)`.

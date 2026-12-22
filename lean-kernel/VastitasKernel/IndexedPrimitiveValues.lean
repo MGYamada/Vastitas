@@ -1,7 +1,6 @@
 import VastitasKernel.IndexedSmoothContracts
 import VastitasKernel.FiniteSort
-import VastitasKernel.IndexedRuntime
-import VastitasKernel.FrameRuntime
+import VastitasKernel.PrimitiveRuntime
 
 set_option autoImplicit false
 
@@ -99,24 +98,6 @@ def fiberVectorValue (env : Indexed.Environment) (family : DeclId) (point : Smoo
   let components ← values.mapM Value.integer?
   pure (.indexed (.fiber variance (SmoothRuntime.vector point components)))
 
-/-- The closed registry's erased operands/results use the actual runtime
-structures linked into generated programs. Other value shapes are not registry
-operands; this is not a dynamic fallback for unsupported indexed families. -/
-inductive PrimitiveRuntimeValue where
-  | natural (value : Nat)
-  | object (value : IndexedRuntime.Object)
-  | point (value : IndexedRuntime.Point)
-  | morphism (value : IndexedRuntime.Morphism)
-  | relative (value : AlgebraRuntime.Map)
-  | smooth (value : SmoothRuntime.Program)
-  | fiber (value : SmoothRuntime.FiberValue)
-  | tape (value : SmoothRuntime.Tape)
-  | frameMatrix (value : FrameRuntime.FrameMatrixValue)
-  | boolean (value : Bool)
-  | integer (value : Int)
-  | pairInt (first second : Int)
-  deriving Repr, DecidableEq
-
 def erasePrimitiveValue : Value → Option PrimitiveRuntimeValue
   | .natural value => some (.natural value)
   | .boolean value => some (.boolean value)
@@ -133,21 +114,24 @@ def erasePrimitiveValue : Value → Option PrimitiveRuntimeValue
   | .indexed (.frameMatrix value) => some (.frameMatrix value)
   | _ => none
 
-def PrimitiveRuntimeValue.integer? : PrimitiveRuntimeValue → Option Int
-  | .integer value => some value
-  | _ => none
+/-- A Core value with the given runtime value. It stands for every Core value
+that erases to it: the LLVM model keeps no implementation ID and no variance. -/
+def PrimitiveRuntimeValue.represent : PrimitiveRuntimeValue → Value
+  | .natural value => .natural value
+  | .boolean value => .boolean value
+  | .integer value => .integer value
+  | .pairInt first second => .pairInt first second
+  | .object value => .object ⟨default, value⟩
+  | .point ⟨target, source⟩ => .indexed (.point ⟨⟨default, target⟩, ⟨default, source⟩⟩)
+  | .morphism ⟨source, target⟩ => .indexed (.morphism ⟨⟨default, source⟩, ⟨default, target⟩⟩)
+  | .relative map => .indexed (.relative map)
+  | .smooth program => .indexed (.smooth program)
+  | .fiber value => .indexed (.fiber .tangent value)
+  | .tape saved => .indexed (.tape saved)
+  | .frameMatrix value => .indexed (.frameMatrix value)
 
-def intPointRuntime (values : List PrimitiveRuntimeValue) : Option PrimitiveRuntimeValue := do
-  let coordinates ← values.mapM PrimitiveRuntimeValue.integer?
-  pure (.relative (AlgebraRuntime.Map.intPoint coordinates))
-
-def smoothPointRuntime (values : List PrimitiveRuntimeValue) : Option PrimitiveRuntimeValue := do
-  let coordinates ← values.mapM PrimitiveRuntimeValue.integer?
-  pure (.smooth (SmoothRuntime.intPoint coordinates))
-
-def fiberVectorRuntime (point : SmoothRuntime.Program) (values : List PrimitiveRuntimeValue) :
-    Option PrimitiveRuntimeValue := do
-  let components ← values.mapM PrimitiveRuntimeValue.integer?
-  pure (.fiber (SmoothRuntime.vector point components))
+@[simp] theorem PrimitiveRuntimeValue.erase_represent (value : PrimitiveRuntimeValue) :
+    erasePrimitiveValue value.represent = some value := by
+  cases value <;> rfl
 
 end VastitasKernel.Indexed.Core.Semantics

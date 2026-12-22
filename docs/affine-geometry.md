@@ -16,7 +16,7 @@ markers and classifications, are in
 
 The examples quote the tested package
 [`examples/packages/geometry/affine-geometry/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/affine-geometry),
-which `check` accepts and LLVM cannot yet build. Each
+which builds, runs and shows `failures = 0`. Each
 rejected program is a package on the profile of the standard library. It
 appears with the diagnostic that the compiler prints for it.
 

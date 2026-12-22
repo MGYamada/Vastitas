@@ -144,6 +144,11 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
         ),
     );
     let budget = format!("scans at most {SCANNED_BYTES} bytes of texts");
+    // A primitive runs in the linked Lean runtime, which no certificate covers.
+    let primitives = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/packages/geometry/smooth-objects/Vastitas.toml"
+    );
     for mode in ["--mode=fast", "--mode=official"] {
         for (input, expected) in [
             (
@@ -151,6 +156,10 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
                 "outside the certified fragment",
             ),
             (&["library.vast", "--lib", "lib.vast"], budget.as_str()),
+            (
+                &["--manifest-path", primitives][..],
+                "no certificate covers the runtime calls of indexed primitives",
+            ),
         ] {
             let output = s
                 .cli()

@@ -161,7 +161,7 @@ theorem bytes_correspondence {json : Lean.Json} {req : ResourceSource.Wire.Check
       VastitasOracle.MidIR.run a.exe.env a.exeFn args = run rt a.model args ∧
       a.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
   have ⟨target,result,graph⟩ := reconstruct _ _ _ a.lowered
-  have checked := VastitasOracle.MidIR.checked_runWith a.exe.env a.exeFn (fun _ _ => none) args
+  have checked := VastitasOracle.MidIR.checked_runWith a.exe.env a.exeFn ⟨fun _ _ => none, fun _ _ => none⟩ args
   have fromExe : VastitasOracle.MidIR.run a.exe.env a.exeFn args = run rt a.model args :=
     checked.symm.trans (run_from_execution rt law _ _ _ _ _ a.lowered _)
   have stages := (VastitasOracle.MidIR.execute_module a.opt a.exe a.exeFrom).2.2.2

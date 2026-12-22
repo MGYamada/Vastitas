@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "3def7db9f1ef33d511dd80d2e31abe54f8535f76",
-    "schema_sha256": "fd95f6726a6c3206ced0f627a70bf7bf0299489bc2a99272d63dace0f4f3610c"
+    "base_commit": "d2fbd568abc6c679f50b85f2accf490c6ca57f17",
+    "schema_sha256": "68ead3016f0fd0231544aebd637a48569f22bb86ccc3d516f84ecdd8e614376f"
   },
   "schema": {
     "sources": [
@@ -4779,7 +4779,7 @@
     ],
     "runtime": {
       "manifest": "config/midir-runtime.toml",
-      "manifest_sha256": "80b92bfe90eb8034b0524de0834b8f145ed8a00e987efaa17472065aafa4f9e2",
+      "manifest_sha256": "681c1c64420ec8883d49c9ce0683a53d280b5d47eaf70090ed93faf0f18b8ccd",
       "packages": [
         {
           "id": "KERNEL",
@@ -4794,6 +4794,7 @@
             "lakefile.lean"
           ],
           "modules": [
+            "VastitasKernel.PrimitiveRuntime",
             "VastitasKernel.IndexedRuntime",
             "VastitasKernel.AlgebraRuntime",
             "VastitasKernel.SpectralRuntime",
@@ -4888,6 +4889,16 @@
           "sha256": "69a47414bce3077271a90a314e4fff002d7708ccffe96d3d6cbc467852d53929"
         },
         {
+          "module": "VastitasKernel.PrimitiveRuntime",
+          "package": "KERNEL",
+          "source": "lean-kernel/VastitasKernel/PrimitiveRuntime.lean",
+          "imports": [
+            "VastitasKernel.IndexedRuntime",
+            "VastitasKernel.SpectralRuntime"
+          ],
+          "sha256": "664425ad83ed8b5eba5670285cf2488d7701920e5be0cd7f4900ae93e097b039"
+        },
+        {
           "module": "VastitasKernel.SmoothRuntime",
           "package": "KERNEL",
           "source": "lean-kernel/VastitasKernel/SmoothRuntime.lean",
@@ -4933,7 +4944,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "d41d3dcf577321b017e45b3533480e9e746faf03c7ce871acf3ac32b8b1f9f6b"
+          "sha256": "8c42b3ae89f9e28031bb6ec92e7c3127308753e2d3a59bfe88e4b7f71a76dc13"
         },
         {
           "source": "lean-kernel/native/diagonal.c",
@@ -5524,7 +5535,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.package",
@@ -5538,7 +5549,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.pure",
@@ -5805,7 +5816,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pair",
@@ -5826,17 +5837,21 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.primitive",
-      "disposition": "rejected",
+      "disposition": "admitted",
       "owner": "#1018",
-      "opcode": null,
+      "opcode": "midir.indexed.primitive.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.primitive_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
-        "package.geometry.geometry-compat"
+        "package.geometry.affine-geometry",
+        "package.geometry.projective-line",
+        "package.geometry.smooth-objects",
+        "package.nature.two-level",
+        "package.stdlib.stdlib-affine"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
+      "reason": "The actual builder checks that the operands and the result have MidIR types, evaluates the operands in order and appends the one instruction that names the declaration. Both phases look its binding up in the checked declarations and agree with Core, including failures. The LLVM module calls the linked Lean runtime with the erased call of the same binding. An object, package or other type without a MidIR type rejects, and so does a binding without an erased call: the frame and spectral bindings, relativeIso, relativeCartesian and cotangentJacobian."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.project",
@@ -5916,7 +5931,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, object and package types have no MidIR type, and no LLVM emitter accepts the indexed primitive opcode yet."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.variable",

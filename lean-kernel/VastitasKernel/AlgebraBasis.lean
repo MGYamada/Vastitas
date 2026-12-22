@@ -117,6 +117,32 @@ def power (arity : Nat) (p : Poly) : Nat → Work Poly
   | 0 => pure (Poly.one arity)
   | n + 1 => do mul (← power arity p n) p
 
+/-- `product` multiplied on the right by `p`, `n` times. The work of each
+multiplication is charged before the next one, and every recursive call is a
+tail call. -/
+def powerOnto (p : Poly) : Nat → Poly → Work Poly
+  | 0, product => pure product
+  | n + 1, product => do powerOnto p n (← mul product p)
+
+theorem powerOnto_power (arity : Nat) (p : Poly) (n done : Nat) :
+    (do powerOnto p n (← power arity p done)) = power arity p (done + n) := by
+  induction n generalizing done with
+  | zero => simp [powerOnto]
+  | succ n ih =>
+    have next := ih (done + 1)
+    simpa [powerOnto, power, Nat.add_assoc, Nat.add_comm 1 n] using next
+
+/-- The `power` of compiled code. `power` itself reaches its first
+multiplication only after `n` nested calls, so an exponent such as `2 ^ 64`,
+which a short chain of compositions has, would exhaust the stack before the
+budget stops it (#1018). -/
+def powerSafe (arity : Nat) (p : Poly) (n : Nat) : Work Poly := powerOnto p n (Poly.one arity)
+
+@[csimp] theorem power_eq_powerSafe : @power = @powerSafe := by
+  funext arity p n
+  have equal := powerOnto_power arity p n 0
+  simpa [power, powerSafe] using equal.symm
+
 /-- Budgeted `Poly.evalMonomial`. -/
 def monomialImage (arity : Nat) (images : List Poly) (m : Monomial) : Work Poly :=
   (m.zip images).foldlM (fun product (exponent, image) => do mul product (← power arity image exponent))

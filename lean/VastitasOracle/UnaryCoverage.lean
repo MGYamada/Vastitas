@@ -91,7 +91,7 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
   have atLocal : a.opt.functions[fn.target.symbol]? = some fn := present
   have mid : invoke a.opt (depth+1) fn.target [v] = evalUnary op v := by
     rw [invoke, atLocal]
-    have observed := runWith_single_operand (invoke a.opt depth) a.opt.env fn
+    have observed := runWith_single_operand (resolver a.opt depth) a.opt.env fn
       (unaryCode .optimization op) (unaryType op) v (by cases op <;> rfl)
     cases op <;> cases v <;> simpa [fn, guard, denote, unaryCode, unaryType, evalUnary, Evaluation.exactValue] using observed
   refine ⟨?_, ?_, ?_⟩

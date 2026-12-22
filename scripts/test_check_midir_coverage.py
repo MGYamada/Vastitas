@@ -638,6 +638,20 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.CoverageError, "missing checked local lowering"):
             guard.validate({**ledger, "coverage": rows}, ledger["schema"])
 
+    def test_primitive_mapping_requires_the_exact_constructor_opcode_and_theorem(self):
+        ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
+        call = next(r for r in ledger["coverage"] if r["origin"] == guard.PRIMITIVE_ORIGIN)
+        self.assertEqual(call["disposition"], "admitted")
+        for changed in [{"opcode": "midir.static_call.v1"}, {"evidence": [guard.STATIC_CALL_THEOREM]}]:
+            rows = [{**r, **changed} if r is call else r for r in ledger["coverage"]]
+            with self.subTest(changed=changed), self.assertRaisesRegex(guard.CoverageError, "indexed primitive"):
+                guard.validate({**ledger, "coverage": rows}, ledger["schema"])
+        # The proof covers a call. It admits no package constructor.
+        rows = [{**call, "origin": r["origin"]} if r["origin"].endswith("Core.Term.pack") else r
+                for r in ledger["coverage"]]
+        with self.assertRaisesRegex(guard.CoverageError, "missing checked local lowering"):
+            guard.validate({**ledger, "coverage": rows}, ledger["schema"])
+
     def test_conversion_rejects_an_integer_negation_or_a_static_call_proof(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         entry = next(row for row in ledger["coverage"] if row["origin"] == guard.CONVERSION_ORIGIN)
@@ -711,7 +725,7 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue({"nat_add.v1", "int_nat_div.v1", "exact.ge.v1", "finite.tag.v1", "finite.ordinal.v1",
                          "storage.statement.v1", "indexed.primitive.v1", "reverse.pullback.v1",
                          "control.invoke.v1", "storage.gemm.v1", "nominal.tree.v1"} <= tags)
-        self.assertEqual(len(self.registry["runtime_symbols"]), 32)
+        self.assertEqual(len(self.registry["runtime_symbols"]), 36)
         self.assertEqual(len(self.registry["storage_symbols"]), 12)
 
     def test_storage_rows_need_the_registered_storage_correspondence(self):

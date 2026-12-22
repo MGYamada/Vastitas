@@ -130,7 +130,8 @@ roots = ["VastitasAlgebraTest.BasisRegression", "VastitasAlgebraTest.SmoothRefer
   "VastitasAlgebraTest.ReverseExampleRegression", "VastitasAlgebraTest.FrameReferenceRegression",
   "VastitasAlgebraTest.MetricPseudoinverseRegression",
   "VastitasAlgebraTest.SpectralReferenceRegression", "VastitasAlgebraTest.ReverseMidIRRegression",
-  "VastitasAlgebraTest.MidIRDumpRegression", "VastitasAlgebraTest.MidIRRegistryRegression"]
+  "VastitasAlgebraTest.MidIRDumpRegression", "VastitasAlgebraTest.MidIRRegistryRegression",
+  "VastitasAlgebraTest.PrimitiveCallRegression"]
 needs = ["compilerLimits", "algebraFixture", "smoothFixture", "reverseExampleFixture", "frameFixture",
   "spectralFixture", "reverseMidIRFixture"]
 

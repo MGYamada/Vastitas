@@ -5,7 +5,7 @@
 //! wire. The last section runs the Stage 3 acceptance
 //! program, `examples/packages/geometry/smooth-differential`.
 mod common;
-use common::{Scratch, assert_wire_rejected, cli, expect_code, kernel, remove_spans, success};
+use common::{Run, Scratch, assert_wire_rejected, cli, expect_code, kernel, remove_spans, success};
 use serde_json::{Value, json};
 
 const PROFILE: &str = include_str!("../examples/packages/geometry/smooth-objects/src/profile.vast");
@@ -48,6 +48,20 @@ fn unsupported(s: &Scratch) {
     s.unsupported_manifest("Vastitas.toml");
 }
 
+fn run(s: &Scratch) -> Run {
+    s.check_build_and_run("Vastitas.toml")
+}
+
+/// What a verdict program does when the codes of its failed checks add up to
+/// `failures`: it shows the sum, and returns 0 only when it is 0.
+fn failed(failures: u64) -> Run {
+    Run {
+        status: i32::from(failures != 0),
+        stdout: String::new(),
+        stderr: format!("failures = {failures}\n"),
+    }
+}
+
 fn request(s: &Scratch) -> Value {
     s.captured("Vastitas.toml", common::CURRENT_PROTOCOL)
 }
@@ -67,14 +81,12 @@ fn declaration_pointer(raw: &Value, name: &str) -> String {
 }
 
 #[test]
-fn objects_example_checks_but_needs_llvm_lowering() {
-    let s = fixture(MAIN);
-    success(&check(&s));
-    unsupported(&s);
+fn objects_example_checks_builds_and_executes() {
+    assert_eq!(run(&fixture(MAIN)), failed(0));
 }
 
 #[test]
-fn mutated_object_observations_check_but_need_llvm_lowering() {
+fn mutated_object_observations_change_the_native_result() {
     let main = common::checked_replace(
         MAIN,
         "verdict(same(compose(g(), f()), gf()), 1)",
@@ -106,7 +118,8 @@ fn mutated_object_observations_check_but_need_llvm_lowering() {
         "same(plane_at(1, 2), onePlusTwo())",
         "same(plane_at(2, 1), onePlusTwo())",
     );
-    unsupported(&fixture(&main));
+    // The codes of checks 1, 2, 6, 9, 11 and 12.
+    assert_eq!(run(&fixture(&main)), failed(41));
 }
 
 #[test]
@@ -790,14 +803,15 @@ fn a_composite_with_exponent_two_to_the_eighteen_runs_in_constant_native_stack()
 }
 
 #[test]
-fn nineteen_squarings_nested_on_the_left_denote_one_map_in_constant_native_stack() {
+fn eighteen_squarings_nested_on_the_left_denote_one_map_in_constant_native_stack() {
     // ((sq . sq) . sq) . ... substitutes t^2 into t^(2^k) at step k: the last
-    // step raises t^2 to the power 2^18. Nested on the right, every step
-    // squares instead.
-    let left = (1..19).fold("sq()".to_string(), |inner, _| {
+    // step raises t^2 to the power 2^17. Nested on the right, every step
+    // squares instead. The kernel evaluates every check before the build, and
+    // a nineteenth squaring exceeds its budget.
+    let left = (1..18).fold("sq()".to_string(), |inner, _| {
         format!("compose({inner}, sq())")
     });
-    let right = (1..19).fold("sq()".to_string(), |inner, _| {
+    let right = (1..18).fold("sq()".to_string(), |inner, _| {
         format!("compose(sq(), {inner})")
     });
     let main = format!(
@@ -810,7 +824,7 @@ fn nineteen_squarings_nested_on_the_left_denote_one_map_in_constant_native_stack
     );
     let s = stack_program("", &main);
     success(&check(&s));
-    unsupported(&s);
+    assert_eq!(run(&s), common::exits(42));
 }
 
 /// The sum of the monomials of degree at most `degree` in three coordinates.

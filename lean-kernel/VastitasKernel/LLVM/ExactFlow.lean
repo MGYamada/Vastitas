@@ -1,13 +1,16 @@
 import VastitasKernel.LLVM.ExactLibrary
 import VastitasKernel.MidIR.Check
+import VastitasKernel.IndexedPrimitiveCalls
 
 set_option autoImplicit false
 
 /-! Boxed integer control flow with local SSA slots. Non-entry block arguments
 are simultaneous phi results. A predecessor supplies both written block arguments
-and any dominating values the successor still needs. -/
+and any dominating values the successor still needs. A call of an indexed
+primitive (#1018) names an entry of the module's table of runtime calls. -/
 namespace VastitasKernel.LLVM.ExactFlow
 open MidIR ExactLibrary
+open Indexed.Core.Semantics (PrimitiveCall)
 
 inductive Op where
   | exact (step : Step)
@@ -19,6 +22,7 @@ inductive Op where
   | boolOr (a b : Nat)
   | boolEq (a b : Nat)
   | boolNe (a b : Nat)
+  | primitive (index : Nat) (inputs : List Kind) (result : Kind) (args : List Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -55,6 +59,8 @@ structure Code where
   /-- The first phi of each listed entry block is borrowed by its output call.
   A string is a stderr label. No label selects stdout. -/
   outputs : Array (Nat × Option String)
+  /-- The calls of the linked runtime that `Op.primitive` names. -/
+  primitives : Array PrimitiveCall := #[]
   deriving DecidableEq
 
 def Op.result (fs : Array Func) : Op → Option Kind
@@ -62,6 +68,7 @@ def Op.result (fs : Array Func) : Op → Option Kind
   | .exact (.nat _) => some .nat | .exact (.int _) => some .int
   | .exact (.apply op _) => Kind.ofTy op.result
   | .invoke idx _ => (fs[idx]?).map Func.result
+  | .primitive _ _ result _ => some result
   | _ => some .bool
 
 private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind) := do
@@ -74,6 +81,17 @@ private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind
   | .invoke i args => return (args, ← (← fs[i]?).params)
   | .boolNot a => return ([a],[.bool])
   | .boolAnd a b | .boolOr a b | .boolEq a b | .boolNe a b => return ([a,b],[.bool,.bool])
+  | .primitive _ inputs _ args => return (args,inputs)
+
+/-- The result kinds of a primitive, with the name of the runtime function. -/
+def primitiveResults : List (Kind × String) :=
+  [(.bool, "bool"), (.nat, "nat"), (.pair .int, "pair"), (.indexed, "indexed")]
+
+/-- A runtime call passes numbers and indexed values. -/
+private def Op.validPrimitive (count : Nat) : Op → Bool
+  | .primitive index inputs result _ =>
+    index < count && inputs.all (· ∈ [.nat, .int, .indexed]) && (primitiveResults.lookup result).isSome
+  | _ => true
 
 def Block.slotKinds (b : Block) (fs : Array Func) : Option (Array Kind) := do
   return (b.params ++ (← b.ops.mapM (·.result fs))).toArray
@@ -81,7 +99,7 @@ def Block.slotKinds (b : Block) (fs : Array Func) : Option (Array Kind) := do
 def maxSlots := 4096
 def maxLabelBytes := 4194304
 
-private def validFn (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
+private def validFn (fs : Array Func) (primitives idx : Nat) (f : Func) : Bool := Id.run do
   unless 0 < f.blocks.size && f.blocks.size ≤ maxSlots do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut work := 0
@@ -90,7 +108,7 @@ private def validFn (fs : Array Func) (idx : Nat) (f : Func) : Bool := Id.run do
     let mut slots := b.params.toArray
     for op in b.ops do
       let some (args,ps) := op.inputs fs | return false
-      unless args.mapM (slots[·]?) == some ps do return false
+      unless args.mapM (slots[·]?) == some ps && op.validPrimitive primitives do return false
       if let .invoke target _ := op then unless target < idx do return false
       let some k := op.result fs | return false
       slots := slots.push k
@@ -119,9 +137,13 @@ def Code.valid (c : Code) : Bool := Id.run do
   for (i,label) in c.outputs do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
-    unless prior < i && !b.params.isEmpty && bytes ≤ maxLabelBytes do return false
+    unless prior < i && !b.params.isEmpty && b.params.head? != some .indexed && bytes ≤ maxLabelBytes do
+      return false
     prior := i
-  return c.functions.toList.zipIdx.all fun (f,i) => validFn c.functions i f
+  -- The program reads its calls back from the module at run time.
+  unless c.primitives.size ≤ maxSlots && c.primitives.all fun call => PrimitiveCall.decode call.encode == some call do
+    return false
+  return c.functions.toList.zipIdx.all fun (f,i) => validFn c.functions c.primitives.size i f
 
 /-- References read by a block or needed unchanged on one of its outgoing edges. -/
 private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do
@@ -148,7 +170,15 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
     result := result.set! i needed.toList
   return result
 
-def translateOp (code : Opcode .execution) (refs : List Nat) : Option Op := do
+def flowKind : MidIR.Ty → Option Kind
+  | .unit => some .unit
+  | .indexed _ => some .indexed
+  | t => Kind.ofTy t
+
+/-- The positions of the declared primitives in the table of a module. -/
+abbrev Table := Std.HashMap Indexed.DeclId Nat
+
+def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {}) : Option Op := do
   match code, refs with
   | .unit, [] => return .unit
   | .natural n, [] => return .exact (.nat n)
@@ -163,19 +193,18 @@ def translateOp (code : Opcode .execution) (refs : List Nat) : Option Op := do
   | .boolAnd, [a,b] => return .boolAnd a b
   | .boolOr, [a,b] => return .boolOr a b
   | .call target, args => return .invoke target.symbol args
+  | .primitive declaration operands result, args =>
+    return .primitive (← table[declaration]?) (← operands.mapM flowKind) (← flowKind result) args
   | _, _ => none
-
-def flowKind : MidIR.Ty → Option Kind
-  | .unit => some .unit
-  | t => Kind.ofTy t
 
 def readKind : String → Option Kind
   | "Unit" => some .unit
+  | "Indexed" => some .indexed
   | t => Kind.read t
 
 /-- Translate one SSA block with the dominating values required by its successors. -/
 def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
-    (b : MidIR.Block .execution) (i : Nat) : Option Block := do
+    (b : MidIR.Block .execution) (i : Nat) (table : Table := {}) : Option Block := do
   let kind (r : Ref) := do
     let b ← f.blocks[r.block]?
     let t ← if r.slot < b.params.size then b.params[r.slot]?
@@ -189,7 +218,7 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
   let edge (e : MidIR.Edge) := do
     return Edge.mk e.dest (← (e.args ++ (← extra[e.dest]?)).mapM localSlot)
   let params := (← b.params.toList.mapM flowKind) ++ (← live.mapM kind)
-  let ops ← b.ops.toList.mapM fun op => do translateOp op.code (← op.args.mapM localSlot)
+  let ops ← b.ops.toList.mapM fun op => do translateOp op.code (← op.args.mapM localSlot) table
   let term : Option Exit := match b.term with
     | .ret _ r => Exit.ret <$> localSlot r
     | .jump e => Exit.jump <$> edge e
@@ -197,17 +226,34 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     | .invoke .. | .fail _ => none
   return ⟨params, ops, ← term⟩
 
-def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) : Option Func := do
+def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) (table : Table := {}) :
+    Option Func := do
   guard (validFunction env f && pureTerminators f)
   let extra ← captures f
   guard (extra[0]? == some [])
-  let blocks ← f.blocks.zipIdx.mapM fun (b,i) => translateBlock f extra b i
+  let blocks ← f.blocks.zipIdx.mapM fun (b,i) => translateBlock f extra b i table
   return ⟨← flowKind f.result, blocks⟩
+
+/-- The declared primitives that the functions of a module apply. -/
+def usedPrimitives (m : MidIR.Module .execution) : List Indexed.Core.NamedPrimitive :=
+  let used : Std.HashSet Indexed.DeclId := m.functions.foldl (init := {}) fun used f =>
+    f.blocks.foldl (init := used) fun used b => b.ops.foldl (init := used) fun used op =>
+      match op.code with
+      | .primitive declaration .. => used.insert declaration
+      | _ => used
+  m.primitives.filter fun named => used.contains named.id
+
+/-- As in the evaluation of Core, the first declaration of an identifier counts. -/
+def primitiveTable (used : List Indexed.Core.NamedPrimitive) : Table :=
+  used.zipIdx.foldl (fun table (named, i) => table.insertIfNew named.id i) {}
 
 def translate (m : MidIR.Module .execution) (header : TargetHeader)
     (outputs : Array (Nat × Option String) := #[]) : Option Code := do
   guard (m.functions.size ≤ maxSlots && validSymbols m)
-  let c := Code.mk header (← m.functions.mapM (translateFn m.env)) (← m.entry) outputs
+  let used := usedPrimitives m
+  let calls ← used.mapM (·.binding.erasedCall?)
+  let c := Code.mk header (← m.functions.mapM (translateFn m.env · (primitiveTable used))) (← m.entry) outputs
+    calls.toArray
   guard c.valid
   return c
 

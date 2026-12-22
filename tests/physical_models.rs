@@ -75,6 +75,15 @@ fn main() -> Int {
 }
 ";
 
+/// What `MAIN` shows.
+fn shown() -> common::Run {
+    common::shows(&[
+        "avg(plane_at(1, 2)) = (2, 5)",
+        "avg(plane_at(0, 5)) = (1, 2)",
+        "avg(plane_at(0, 0)) = (0, 0)",
+    ])
+}
+
 fn package(main: &str) -> Scratch {
     let s = Scratch::empty("physical models");
     s.write("Vastitas.toml", MANIFEST);
@@ -212,7 +221,10 @@ fn the_two_level_model_checks_builds_and_runs() {
     let fingerprint = fingerprint(NATURE);
     assert!(fingerprint.starts_with("fnv1a64:"), "{fingerprint}");
     assert_eq!(fingerprint.len(), "fnv1a64:".len() + 16, "{fingerprint}");
-    package(&accepted()).unsupported_manifest("Vastitas.toml");
+    assert_eq!(
+        package(&accepted()).check_build_and_run("Vastitas.toml"),
+        shown()
+    );
 }
 
 /// C9: a changed calibration makes the recorded comparison stale, and the
@@ -253,7 +265,10 @@ fn a_changed_calibration_makes_the_comparison_stale() {
         emitted(&format!("{STD}{without}{MAIN}")),
         emitted(&format!("{STD}{MAIN}"))
     );
-    package(&program(&changed, &current)).unsupported_manifest("Vastitas.toml");
+    assert_eq!(
+        package(&program(&changed, &current)).check_build_and_run("Vastitas.toml"),
+        shown()
+    );
 }
 
 /// The kernel recomputes the verdict: a consistent dataset recorded as
@@ -537,5 +552,5 @@ use nature::errorbar::Comparison;
         stderr.find("its current fingerprint is `").unwrap() + "its current fingerprint is `".len();
     let end = stderr[start..].find('`').unwrap() + start;
     s.write("app/main.vast", &source(&stderr[start..end]));
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), shown());
 }

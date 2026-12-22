@@ -93,12 +93,13 @@ theorem published_function {s : Subject} (v : Valid s) {requireMain : Bool}
       validOrigin p.req.checked.pureProgram orig key = true ∧ CallTarget.ofCore orig key = some target ∧
       p.artifact.linked.opt.functions[i]? = some opt ∧ opt.target = {target with symbol := i} ∧
       p.artifact.linked.exe.functions[i]? = some exe ∧ exe.target = opt.target ∧
-      LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe = some body ∧
+      LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
+        (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives p.artifact.linked.exe)) = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   have mapped := p.artifact.lowered
   simp only [LLVM.ExactFlow.translate, bind, Option.bind_eq_some_iff] at mapped
-  obtain ⟨_, _, funcs, hf, _, _, _, _, endFlow⟩ := mapped
+  obtain ⟨_, _, _, _, funcs, hf, _, _, _, _, endFlow⟩ := mapped
   rw [← p.graph, ← Option.some.inj endFlow] at emitted
   obtain ⟨exe, atExe, lowered⟩ := Option.bind_eq_some_iff.mp ((map_at hf i).trans emitted)
   obtain ⟨id, orig, key, target, opt, original, found, same, origin, valid, signature, atOpt, relocated, targetEq⟩ :=
@@ -155,7 +156,8 @@ theorem published_dispatch_method {s : Subject} (v : Valid s) {requireMain : Boo
       (VastitasKernel.MidIR.PackageLink.core p.req).functions.toArray[call.emittedId]? = some orig ∧
       p.artifact.linked.opt.functions[i]? = some opt ∧ p.artifact.linked.exe.functions[i]? = some exe ∧
       exe.target = opt.target ∧ exe.target.family = ⟨orig.definition⟩ ∧ exe.target.symbol = i ∧
-      exe.target.key = Key.mk call.definition [] ∧ LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe = some body ∧
+      exe.target.key = Key.mk call.definition [] ∧ LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
+        (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives p.artifact.linked.exe)) = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   let src := p.req.checked.pureProgram.executable
@@ -187,7 +189,7 @@ private theorem published_size {s : Subject} {requireMain : Bool} (p : Publicati
   obtain ⟨_, _, _, hfs, endExec⟩ := ex
   have tr := p.artifact.lowered
   simp only [LLVM.ExactFlow.translate, bind, Option.bind_eq_some_iff] at tr
-  obtain ⟨_, _, _, hllvm, _, _, _, _, endFlow⟩ := tr
+  obtain ⟨_, _, _, _, _, hllvm, _, _, _, _, endFlow⟩ := tr
   rw [← p.graph, ← Option.some.inj endFlow]
   exact (map_size hllvm).trans (by rw [← Option.some.inj endExec]; exact (map_size hfs).trans aligned.1.symm)
 
@@ -216,7 +218,8 @@ theorem published_dispatch_call {s : Subject} (v : Valid s) {requireMain : Bool}
       s.code.functions[slot]? = some callee ∧ p.artifact.linked.opt.functions[slot]? = some opt ∧
       p.artifact.linked.exe.functions[slot]? = some exe ∧ exe.target = opt.target ∧
       exe.target.key = Key.mk call.definition [] ∧ exe.target.symbol = slot ∧
-      LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe = some callee ∧
+      LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
+        (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives p.artifact.linked.exe)) = some callee ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   obtain ⟨callerId, caller, _, _, _, atCaller, found, _, _, _, _, mapped, perm, _, _⟩ :=

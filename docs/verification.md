@@ -247,6 +247,18 @@ bytes as part of the module. The execution model checks the integer result.
 Native tests cover decimal formatting, stream selection and write order.
 The proofs do not establish the behavior of the C formatter or OS writes.
 
+A call of an indexed primitive in such a module names an entry of the
+module's table of runtime calls. `VastitasOracle.ExactFlow.translated_primitive`
+shows that the entry is the runtime call of the binding that the checked
+program declares. `VastitasOracle.ExactFlow.primitive_call` shows that the
+modeled call returns the erased value of the Core call. It uses
+[runtime erasure](#primitive-and-package-semantics) of the primitive registry.
+Before the kernel accepts a build, it evaluates the entry in Core, both MidIR
+phases and the LLVM model and compares the integers. The compiled Lean
+definitions, their C adapter `llvm/runtime/primitive.c` and the linked Lean
+runtime are a [premise](spec/assumptions.md), and native tests cover them. The proof modes refuse
+these programs, because no certificate covers the runtime calls.
+
 `VastitasOracle.ResourceSource.physical_import` binds each import in the
 accepted input to its lexical owner, visibility, path, alias and terminating
 semicolon. `VastitasOracle.ResourceSource.physical_module` binds each named

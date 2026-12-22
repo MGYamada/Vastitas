@@ -84,11 +84,11 @@ theorem core_calls {m : Core.Module} {originals : Array Nat} {opt : MidIR.Module
     (∀ (i : Nat) (g : MidIR.Function .optimization), opt.functions[i]? = some g →
       ∀ (xs : List Value) (v : Value), MidIR.invoke opt d g.target xs = some v →
         ∃ id, originals[i]? = some id ∧ CoreCall m id xs v) ∧
-    CallsSound m (programResolver originals opt) (MidIR.invoke opt d) := by
+    CallsSound m (programResolver originals opt) (MidIR.resolver opt d) := by
   have calls_of : ∀ e, (∀ (i : Nat) (g : MidIR.Function .optimization), opt.functions[i]? = some g →
       ∀ (xs : List Value) (v : Value), MidIR.invoke opt e g.target xs = some v →
         ∃ id, originals[i]? = some id ∧ CoreCall m id xs v) →
-      CallsSound m (programResolver originals opt) (MidIR.invoke opt e) := by
+      CallsSound m (programResolver originals opt) (MidIR.resolver opt e) := by
     intro e first id t ht xs v hv
     obtain ⟨i, g, hid, hg, rfl⟩ := resolver_some ht
     obtain ⟨id', hid', call⟩ := first i g hg xs v hv

@@ -83,7 +83,7 @@ theorem linked_nat_to_int_method {json main} {req : PackageLink.Request json mai
   have mid : invoke a.opt (depth+1) fn.target [.natural n] = some (.integer (Int.ofNat n)) := by
     rw [invoke, atLocal]
     simpa [guard, denote, Evaluation.exactValue] using
-      runWith_single_operand (invoke a.opt depth) a.opt.env fn (.exactOp .natToInt) .nat (.natural n) rfl
+      runWith_single_operand (resolver a.opt depth) a.opt.env fn (.exactOp .natToInt) .nat (.natural n) rfl
   refine ⟨coreResult, ?_, ?_⟩
   · rwa [checked_invoke]
   · rwa [checked_invoke, execute_invoke _ _ a.executed]

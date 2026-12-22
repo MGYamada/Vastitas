@@ -64,10 +64,10 @@ theorem lookup_from_core (env : Environment) (site : FiniteLookup) (values : Val
   simp [read] at key
   simp [lookupValue, evalFiniteLookup, key]
 
-abbrev Resolver := CallTarget → List Value → Option Value
+abbrev Resolver := Evaluation.Resolver
 
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
-    (resolve : Resolver := fun _ _ => none) : Option Value :=
+    (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
   match op with
   | .unit => if args.isEmpty then some .unit else none
   | .boolean b => if args.isEmpty then some (.boolean b) else none
@@ -94,9 +94,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     let [a, b] := args | none
     Evaluation.compareValues k t a b
   | .storage .. => none
-  -- Primitive values, such as smooth maps and covectors, are outside this
-  -- denotation. A pullback calls the generated backward function of its site.
-  | .primitive .. => none
+  | .primitive declaration .. => resolve.primitive declaration args
+  -- A pullback calls the generated backward function of its site.
   | .pullback _ target => resolve target args
 
 /-- Resolving a tag to an ordinal in its checked nominal sort preserves its
@@ -182,20 +181,29 @@ private def observeBlock {p : Phase} (resolve : Resolver) (env : Environment) (b
   ⟨b.params, b.ops.map (observeOp resolve env), b.term⟩
 
 def run {p : Phase} (env : Environment) (f : MidIR.Function p) (args : List Value) : Option Value :=
-  runGraph (f.blocks.map (observeBlock (fun _ _ => none) env)) args
+  runGraph (f.blocks.map (observeBlock ⟨fun _ _ => none, fun _ _ => none⟩ env)) args
 
-/-- Interpret a direct call with the selected symbol in this exact module.
-The decreasing call depth also bounds interpretation of malformed modules. -/
 def runWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
     (args : List Value) : Option Value :=
   runGraph (f.blocks.map (observeBlock resolve env)) args
 
-def invoke {p : Phase} (m : Module p) : Nat → Resolver
+/-- The evaluator of Core for the binding that the module declares under this
+identifier. -/
+def primitiveValue {p : Phase} (m : Module p) (declaration : DeclId) (args : List Value) : Option Value := do
+  let named ← m.primitives.find? (·.id == declaration)
+  evalPrimitive m.env named.binding args
+
+/-- Interpret a direct call with the selected symbol in this exact module.
+The decreasing call depth also bounds interpretation of malformed modules. -/
+def invoke {p : Phase} (m : Module p) : Nat → CallTarget → List Value → Option Value
   | 0, _, _ => none
   | depth + 1, target, args => do
     let f ← m.functions[target.symbol]?
     guard (decide (f.target = target))
-    runWith m.env f (invoke m depth) args
+    runWith m.env f ⟨invoke m depth, primitiveValue m⟩ args
+
+/-- What the operations of a function body resolve at a call depth. -/
+abbrev resolver {p : Phase} (m : Module p) (depth : Nat) : Resolver := ⟨invoke m depth, primitiveValue m⟩
 
 private theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value) :
     Evaluation.lookupKey sorts values = lookupKey sorts values := by
@@ -233,6 +241,7 @@ theorem checked_invoke {p : Phase} (m : Module p) (depth : Nat) :
   | succ depth ih =>
     funext target args
     simp only [Evaluation.invoke, invoke, ih, checked_runWith]
+    rfl
 
 /-- A one-operand block reads the incoming SSA slot and returns the result of
 its instruction, including an invalid operand's missing result. -/
@@ -442,14 +451,15 @@ private theorem execute_link (resolve : Resolver) (env : Environment) (x : MidIR
   cases Option.some.inj ho
   simp [linked, result, MidIR.Function.target]
 
-private def applyLinked (symbols : Array (CallTarget × (List Value → Option Value))) : Resolver :=
+private def applyLinked (symbols : Array (CallTarget × (List Value → Option Value))) :
+    CallTarget → List Value → Option Value :=
   fun target args => do
     let (selected, apply) ← symbols[target.symbol]?
     guard (decide (selected = target))
     apply args
 
 private theorem invoke_succ {p : Phase} (m : Module p) (depth : Nat) :
-    invoke m (depth + 1) = applyLinked (m.functions.map (linked m.env (invoke m depth))) := by
+    invoke m (depth + 1) = applyLinked (m.functions.map (linked m.env ⟨invoke m depth, primitiveValue m⟩)) := by
   funext target args
   cases hs : m.functions[target.symbol]? <;> simp [invoke, applyLinked, Array.getElem?_map, hs, linked]
 

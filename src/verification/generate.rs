@@ -2290,7 +2290,9 @@ pub(crate) fn authority_modules(
                 sites.push(format!("({}, {label})", natural(block)?));
             }
         }
-        output_sites = format!(", #[{}]", sites.join(", "));
+        // The last field lists the calls of indexed primitives. The driver
+        // refuses a module with such calls, so a certified module has none.
+        output_sites = format!(", #[{}], #[]", sites.join(", "));
     }
     let wire = physical_wire(wire_input, &mut q, &captured_rows)?;
     let triple_term = q.quote(triple);

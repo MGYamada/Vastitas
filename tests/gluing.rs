@@ -160,7 +160,10 @@ fn the_stage7_forms_serialize_to_their_records() {
 /// The acceptance program of Stage 7 checks, builds and runs.
 #[test]
 fn the_projective_line_checks_builds_and_runs() {
-    package(&program("")).unsupported_manifest("Vastitas.toml");
+    assert_eq!(
+        package(&program("")).check_build_and_run("Vastitas.toml"),
+        common::shows(&["inverse = 1"])
+    );
 }
 
 /// Stage 7 declarations are evidence with no runtime value: the kernel

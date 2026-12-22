@@ -169,6 +169,7 @@ budget reports `E_LIMIT` and names the bound. Unsupported operations report
 | Boxed executable | 4096 functions, 4096 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
 | Boxed control flow | 1,000,000 units per function for live captures and separately for slots and outgoing arguments |
 | Boxed execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block |
+| Boxed execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |
 | Boxed execution | 4096 bits of magnitude per executed integer, including each component of a pair |
 | Boxed LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
 | Finite lowering | 32,768 work units including generated lookup helpers, 4096 table rows and up to 4096 tags per axis |

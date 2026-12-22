@@ -102,7 +102,7 @@ theorem linked_branch_method {json main} {req : PackageLink.Request json main}
   have mid : invoke a.opt (depth+1) fn.target [.boolean choice,.integer left,.integer right] =
       some (.integer (if choice then left else right)) := by
     rw [invoke, atLocal]
-    simpa [guard] using runWith_parameterBranch a.opt.env (invoke a.opt depth) fn choice left right rfl
+    simpa [guard] using runWith_parameterBranch a.opt.env (resolver a.opt depth) fn choice left right rfl
   refine ⟨?_, ?_, ?_⟩
   · exact core_parameter_branch _ id owner c y n span cy cn yn choice left right fuel values x l r
       guardValue leftValue rightValue found

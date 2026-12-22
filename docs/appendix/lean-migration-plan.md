@@ -171,7 +171,7 @@ Lean の解析は入力の量に比例し、単一ファイルの経路と同じ
 パッケージの構文エラーにも、単一ファイルと同じ補足を表示する。
 構文解析の忠実性と TOML の読み取りは回帰テストの対象であり、証明の対象外とする。
 
-[例の一覧](https://github.com/MGYamada/Vastitas/blob/main/examples/corpus.toml)の LLVM 未対応 33 件は、引き続き `check` の成功と `build` の拒否を検査する。
+[例の一覧](https://github.com/MGYamada/Vastitas/blob/main/examples/corpus.toml)のうち LLVM 未対応の例は、この実装の時点で 33 件あり、引き続き `check` の成功と `build` の拒否を検査する。
 幾何型と原始演算を LLVM へ変換する処理は [#1018](https://github.com/MGYamada/Vastitas/issues/1018) で扱い、この実装には含まない。
 
 **実装。** マニフェストと依存関係を読み、`mod.vast` とディレクトリに沿って外部モジュールをたどる。

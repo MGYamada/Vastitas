@@ -9,6 +9,7 @@ import VastitasOracle.UnaryCoverage
 import VastitasOracle.BranchCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.StaticCallCoverage
+import VastitasOracle.PrimitiveCall
 import VastitasOracle.StorageProgram
 import VastitasOracle.NumericalCoverage
 import VastitasOracle.IndexedEvaluation
@@ -84,8 +85,9 @@ def evidence : List (String × List Name) :=
       ``VastitasOracle.MidIR.static_call_wrong_target]),
    ("storage.statement.v1", [``VastitasOracle.StorageProgram.correspondence,
       ``VastitasOracle.StorageProgram.block_transfers, ``VastitasOracle.NumericalCoverage.coverage]),
-   ("indexed.primitive.v1", [``VastitasOracle.IndexedEvaluation.primitive,
-      ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.MidIR.execute_denote_with]),
+   ("indexed.primitive.v1", [``VastitasOracle.MidIR.primitive_constructor_coverage,
+      ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.ExactFlow.translated_primitive,
+      ``VastitasOracle.ExactFlow.primitive_call]),
    ("reverse.pullback.v1", [``VastitasOracle.SmoothReverseCompiled.EntryWellFormed.saved_pullback,
       ``VastitasOracle.MidIR.execute_denote_with]),
    ("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),

@@ -202,7 +202,7 @@ theorem ops_sim (x : MidIR.Module .execution) (fs : Array LLVM.ExactProgram.Func
       (∀ op ∈ ops, CallLinked x op) →
       ∀ {vals : Array Value} {s : Nat} {vals' : Array Value} {s' : Nat},
         (modelOps (evalFn fs d) inss vals).run s = some (vals', s') →
-        straightWith x.env (MidIR.invoke x d) ops vals.toList = some vals'.toList := by
+        straightWith x.env (MidIR.resolver x d) ops vals.toList = some vals'.toList := by
   intro ops inss tr
   induction tr with
   | nil =>
@@ -217,7 +217,7 @@ theorem ops_sim (x : MidIR.Module .execution) (fs : Array LLVM.ExactProgram.Func
     have tail := ih (fun o ho => linked o (List.mem_cons_of_mem _ ho)) rest
     simp only [Array.toList_push] at tail
     suffices hv : (op.args.mapM (readSlot vals.toList)).bind
-        (fun xs => Evaluation.denote x.env op.code xs (MidIR.invoke x d)) = some v by
+        (fun xs => Evaluation.denote x.env op.code xs (MidIR.resolver x d)) = some v by
       obtain ⟨xs, hxs, hd⟩ := Option.bind_eq_some_iff.mp hv
       simp only [straightWith, Option.bind_eq_bind, hxs, Option.bind_some, hd]
       exact tail

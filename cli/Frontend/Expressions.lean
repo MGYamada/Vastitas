@@ -109,7 +109,8 @@ private def assigns : Parser Bool := do
 private def beginsStatement (observing : Bool) : Parser Bool := do
   match (← peek).value with
   | "let" | "unpack" | "for" | "while" => return true
-  | "println" => if observing then macroInvocation else assigns
+  -- Without `!(` after it, `println` is a name.
+  | "println" => (observing && ·) <$> macroInvocation <||> assigns
   | "break" | "continue" =>
     if ← assigns then return true
     if (← get).inLoop then return true
@@ -204,8 +205,8 @@ mutual
   private partial def statement (position : Nat) (observing : Bool) : Parser Statement := do
     let t ← advance
     let start := t.span
-    if t.value == "println" then
-      discard (expect "!")
+    if t.value == "println" && (← atToken "!") then
+      discard advance
       discard (expect "(")
       let value ← expression 0
       let close ← expect ")"

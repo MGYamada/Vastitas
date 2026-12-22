@@ -249,6 +249,23 @@ fn main() -> Int {
     0
 }";
     native(source, &[], prints(&["3"]), "words.vast");
+    // `println` is a name wherever no `!` follows it, at every place of a statement.
+    let source = "fn double(println: Int) -> Int { let mut out = println; out = out * 2; out }
+fn count() -> Int {
+    let mut println = 1;
+    println = println + 1;
+    for i in 0..3 { println = double(println); if println > 9 { println = println - 1; } }
+    println
+}
+fn main() -> Int {
+    let mut println = 1;
+    println = count();
+    println!(println);
+    while println > 9 { println = println - 1; }
+    println!(println);
+    0
+}";
+    native(source, &[], prints(&["15", "9"]), "println.vast");
 }
 
 /// The work of the compiler does not follow the number of iterations, and a

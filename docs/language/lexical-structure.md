@@ -83,23 +83,22 @@ does not add a type to the admitted syntax.
 >     | `requires` | `return` | `subtype` | `true` | `type` | `unpack` | `while`
 > ```
 
-A **strict keyword** has a fixed meaning, and it is never an identifier. Four
-of them, `while`, `for`, `loop` and `mut`, name constructs that the language
-does not have. `return` is reserved; a loan ends at the closing brace of its
+A **strict keyword** has a fixed meaning, and it is never an identifier.
+`return` is reserved; a loan ends at the closing brace of its
 [block](edit-authority.md#assemblies). `generic` is also a segment of a
 [path](names-and-paths.md#resolution) in manifest mode. Other words act as
 keywords only at the places where a construct's syntax spells them, and they
 are identifiers elsewhere. Examples are `indexed`, `resource`, `scheme`,
-`point`, `witness` and `fields`.
+`point`, `witness`, `fields`, `in`, `break` and `continue`.
 
 Rules:
 
-- Where an expression begins, `return`, `while`, `for`, `loop` and `mut` are
-  each an error (`E_UNSUPPORTED`).
+- Where only an expression may begin, `return`, `while`, `for`, `loop` and
+  `mut` are each an error (`E_UNSUPPORTED`).
+  [`while` and `loop` statements](statements.md#while-and-loop-statements)
+  names the places where `loop` has a value.
 - Where the syntax expects a name, `return` is an error (`E_UNSUPPORTED`), and
-  `while`, `for`, `loop` and `mut` are each an error (`E_RESERVED`). `let mut`
-  before a name is the error of
-  [`let` statements](statements.md#let-statements) instead.
+  `while`, `for`, `loop` and `mut` are each an error (`E_RESERVED`).
 - In every other case, a strict keyword at a place where the syntax does not
   allow it is an error (`E_PARSE`). Examples are `return` at the top level of a
   file and `let fn = 1;`.
@@ -205,6 +204,8 @@ Rules:
   (`E_LEX`). Literals have no digit separators and no type suffixes. The
   letters `e` and `E` and the suffixes `f32` and `f64` are exceptions: they
   continue a [floating-point token](#other-literals).
+- The digits before `..` or `..=` are an integer literal, so `0..5` is a
+  range and not the number `0.` before `.5`.
 - `0x` or `0X` begins a hexadecimal floating-point literal. A hexadecimal
   literal without a binary exponent `p` is an error (`E_LEX`). Integer literals
   have no radix prefixes.
@@ -274,7 +275,7 @@ Rules:
 >     | `==` | `!=` | `<` | `<=` | `>` | `>=`
 >     | `->` | `=>` | `::` | `<:`
 >     | `(` | `)` | `{` | `}` | `[` | `]`
->     | `,` | `:` | `;` | `=` | `.` | `^`
+>     | `,` | `:` | `;` | `=` | `.` | `^` | `..` | `..=`
 > ```
 
 The tokens below are punctuation. The lexer reads the longest token that
@@ -291,6 +292,7 @@ matches, so `<=` is one token, not `<` followed by `=`.
 | `(` `)` `{` `}` `[` `]` | Delimiters |
 | `,` `:` `;` `=` | Separators |
 | `.` | Ports of a [tensor network](../linalg/networks-and-packing.md) |
+| `..` `..=` | Ranges of a [`for` statement](statements.md#for-statements) |
 | `^` | Exponents in [polynomials](smooth-declarations.md#polynomial-expressions) |
 
 Rules:

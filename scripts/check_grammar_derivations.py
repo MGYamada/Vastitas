@@ -421,6 +421,7 @@ def flat_expression_path(tree, mode, grammar):
     if mode == "flat":
         for node in tree.nodes():
             if node.name == "FiniteLookupExpression" or (
+                    node.name == "FiniteCallExpression" and node.children[1] == "::") or (
                     node.name == "PathExpression" and has_path(node) and next(iter(node.leaves())) != "std"
                     and tuple(node.leaves()) not in FLAT_LOCAL_OPERATORS):
                 yield node
@@ -518,6 +519,59 @@ def misplaced_output(tree, mode, grammar, form):
             yield [child for child in node.children if isinstance(child, Node) and child.name == "Expression"][-1]
 
 
+LOOPS = frozenset({"ForStatement", "WhileStatement", "LoopExpression"})
+EXITS = frozenset({"BreakStatement", "ContinueStatement"})
+
+
+def nodes_with(node, inside):
+    """Each node below `node`, with the constructs that contain it, innermost last."""
+    yield node, inside
+    for child in node.children:
+        if isinstance(child, Node):
+            yield from nodes_with(child, (*inside, node.name))
+
+
+def misplaced_exit(tree, mode, grammar):
+    """A `break` or `continue` that is no statement of a loop body."""
+    for node, inside in nodes_with(tree, ()):
+        if node.name in EXITS:
+            expression = max((i for i, name in enumerate(inside) if name == "Expression"), default=-1)
+            if not LOOPS & set(inside[expression + 1:]):
+                yield node
+
+
+def unreachable_statement(tree, mode, grammar):
+    """A statement after a `break`, a `continue`, an `if` or a `loop`, which may leave no path to it."""
+    for node in tree.nodes():
+        for before, after in zip(node.children, node.children[1:]):
+            if isinstance(before, Node) and before.name == "Statement" and isinstance(after, Node) \
+                    and before.children[0].name in EXITS | {"IfStatement", "LoopStatement"}:
+                yield after
+
+
+def confined_statement(tree, mode, grammar):
+    """An `unpack` in a loop body or in a block of an `if` statement."""
+    for node, inside in nodes_with(tree, ()):
+        if node.name == "UnpackStatement" and (LOOPS | {"IfStatement"}) & set(inside):
+            yield node
+
+
+def outer_assignment(tree, mode, grammar):
+    """An assignment inside an expression, whose variable may belong to a block outside it."""
+    for node, inside in nodes_with(tree, ()):
+        if node.name == "AssignmentStatement" and "Expression" in inside:
+            yield node
+
+
+def resource_loop(tree, mode, grammar):
+    """A mutable variable or a loop in a `value` block or in a function with finite binders."""
+    for node, inside in nodes_with(tree, ()):
+        if node.name in LOOPS or node.name == "LetStatement" and node.children[1] == "mut":
+            if tree.name == "ResourceStatement" or {"ValueStatement", "ResourceFunction"} & set(inside) \
+                    or any(isinstance(child, Node) and child.name == "FiniteBinders" for child in tree.nodes()):
+                yield node
+
+
 @dataclass(frozen=True)
 class Rule:
     """A rule of the Reference: applies(tree, mode, grammar) yields each node that breaks it, or
@@ -570,6 +624,19 @@ RULES = (
     Rule("println! outside the top level of main", "Programs, Showing values with show!: println! stands only "
          "as a statement at the top level of fn main", "E_UNSUPPORTED",
          lambda *args: misplaced_output(*args, "PrintlnStatement")),
+    # The kernel gives these codes, after its errors of names and types.
+    Rule("break or continue outside a loop", "Statements, break and continue: both must be statements of "
+         "the body of a loop", "E_UNSUPPORTED", misplaced_exit, optional=True),
+    Rule("statement that no path reaches", "Statements, break and continue: a statement that no path "
+         "reaches is an error", "E_UNSUPPORTED", unreachable_statement, optional=True),
+    Rule("unpack in a loop body or an if statement", "Statements, What a loop body contains: a body must "
+         "not contain unpack", "E_UNSUPPORTED", confined_statement, optional=True),
+    Rule("assignment to an outer variable in an expression", "Statements, Assignments: an assignment must "
+         "stand in the block that declares the variable, or in an if statement or a loop of that block",
+         "E_UNSUPPORTED", outer_assignment, optional=True),
+    Rule("loop in a resource function or with finite binders", "Statements, What a loop body contains: a "
+         "resource function and a function with finite binders contain no mutable variable and no loop",
+         "E_UNSUPPORTED", resource_loop, optional=True),
 )
 
 

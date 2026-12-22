@@ -168,7 +168,7 @@ names the chapter of this guide that teaches each construct.
 | --- | --- | --- |
 | `E_LEX`, `E_PARSE`, `E_UNSUPPORTED` | Text that forms no program, and syntax that the mode of the command does not have | [Values and functions](values-and-functions.md), [The commands](#the-commands) |
 | `E_NAME`, `E_DUPLICATE`, `E_SHADOW`, `E_RESERVED`, `E_VISIBILITY` | A name that nothing declares, that repeats, that the language reserves or that is not visible | [Values and functions](values-and-functions.md), [modules](modules-and-authority.md) |
-| `E_TYPE`, `E_ARITY`, `E_RECURSION`, `E_MAIN` | A value or a call that its types do not permit, a cycle of calls and an invalid entry point | [Values and functions](values-and-functions.md), [control flow and pairs](control-flow-and-pairs.md) |
+| `E_TYPE`, `E_ARITY`, `E_RECURSION`, `E_TERMINATION`, `E_MAIN` | A value or a call that its types do not permit, a cycle of calls, a loop that the compiler cannot show to end and an invalid entry point | [Values and functions](values-and-functions.md), [control flow and pairs](control-flow-and-pairs.md) |
 | `E_ENDPOINT` and the other codes of object identity | An object in the place of another object | [Indexed declarations](indexed-geometry.md) |
 | `E_CAPTURE`, `E_STATIC_CALL` | A lambda that uses a binding from outside, and a call of a function value without one target | [Function values](function-values.md) |
 | Codes that begin with `E_DISPATCH_` or `E_CONTRACT_`, `E_CAPABILITY`, `E_HIERARCHY` | A generic without one winner at a key, and an invalid abstract type or abstract method | [Dispatch](dispatch.md), [abstract types](abstract-types.md) |
@@ -285,8 +285,8 @@ these:
 - The compiler generates an executable only from a program that the checker
   accepts, and the checker checks the whole program first, including a
   function that no call reaches.
-- The evaluation of every function ends. The language has no loops, and a
-  cycle of calls is an error.
+- The evaluation of every function ends. The checker accepts only loops that
+  it can show to end, and a cycle of calls is an error.
 - `Nat` and `Int` are unbounded and their operations never overflow or
   round.
 - Nothing is implicit: no conversion between `Nat` and `Int`, no allocation

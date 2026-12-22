@@ -1348,6 +1348,9 @@ in dispatch keys/selectors or recursive Fn contracts.
   `left: Expr`, `right: Expr`.
 - `if`: `condition: Expr`, `then_branch: Block`, `else_branch: Block`.
 - `block`: `body: Block`.
+- `loop`: `body: Block`. The expression has the value of its `break`, and it
+  may occur only as the value of a `let` or `assign` statement or as the
+  result of a block (`E_UNSUPPORTED`).
 - `pack`: `scheme: Expr`, `point: Expr`.
 
 An ordinary function name may occur as `variable`; a generic family may not.
@@ -1359,8 +1362,23 @@ are rejected.
 
 Statements use a `kind` tag and always include `span`:
 
-- `let`: `name`, `annotation: Type | null`, `value: Expr`.
+- `let`: `name`, `annotation: Type | null`, `value: Expr`. A `let mut` also
+  has `mutable: true`. Every other `let` omits the field, and `false` is an
+  error (`E_PROTOCOL`).
 - `unpack`: `value: Expr`, `scheme` binding name, `point` binding name.
+- `assign`: `name`, `value: Expr`.
+- `if`: `condition: Expr`, `then_branch: Block`, `else_branch: Block | null`.
+- `for`: `name`, `first: Expr`, `last: Expr`, `inclusive: Boolean`,
+  `body: Block`. The name `_` binds nothing.
+- `while`: `condition: Expr`, `body: Block`.
+- `loop`: `body: Block`.
+- `break`: `value: Expr | null`.
+- `continue`: no payload.
+
+A `Block` of a statement has the result `unit` when its source text ends in
+a statement. The checker reads each statement again from the bytes of its
+file and reports a difference as `E_FUNCTION_SOURCE`. The request holds no
+counter and no bound of a loop. Lean finds them and checks them.
 
 Builtins are `Affine(K, n)`, `Base(K)`, `origin(X)`, `id(X)`,
 `compose(g, f)`, `apply(f, p)`, `dim(X)`, `int(n)` (Nat to Int),

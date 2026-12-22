@@ -119,13 +119,15 @@ Parentheses change only how operators group.
 > **Syntax**
 >
 > ```text
-> BlockExpression -> `{` Statement* Expression? `}`
+> BlockExpression -> `{` Statement* ( Expression | LoopExpression )? `}`
 > ```
 
 A block evaluates its statements in order and then its final expression, the
 **result** of the block. The value of the block is the value of its result. A
 block without a result has the value `()`, of type `Unit`. The language has
-no `return`, as [Keywords](lexical-structure.md#keywords) says. A block is a
+no `return`, as [Keywords](lexical-structure.md#keywords) says. A
+[`loop`](statements.md#while-and-loop-statements) as the result gives the
+value of its `break`. A block is a
 scope for the names that its statements bind, as
 [Scopes of bindings](statements.md#scopes-of-bindings) describes.
 
@@ -189,7 +191,8 @@ is an error (`E_PARSE`).
 Rules:
 
 - The condition must have type `Bool`. Another type is an error (`E_TYPE`).
-- `else` is required. An `if` without `else` is an error (`E_PARSE`).
+- `else` is required. An `if` without `else` is an error (`E_PARSE`), unless
+  it is an [`if` statement](statements.md#if-statements).
 - Both branches must have the same type, which is the type of the expression.
   Branches of different types are an error (`E_TYPE`).
 - A chain of `else if` branches must not have more conditions than the limit

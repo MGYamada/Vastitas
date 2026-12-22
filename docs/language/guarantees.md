@@ -116,8 +116,9 @@ commands.
 Rules:
 
 - The evaluation of every function of an accepted program ends, for every
-  argument. The language has no loops, and a cycle of calls is an error.
-  [Calls](functions.md#calls),
+  argument. A loop without evidence that it ends is an error, and so is a
+  cycle of calls. [Loops that end](statements.md#loops-that-end) gives the
+  rule for loops. [Calls](functions.md#calls),
   [Selection](../stage1a.md#selection) and
   [Specialization](../stage1b.md#specialization) give this rule for
   functions, for generics and for function values.
@@ -126,7 +127,7 @@ Rules:
   [Selection](../stage1a.md#selection) says. An executable selects no method.
 - A call of a function value has one target that the compiler knows, as
   [Static targets](../stage1b.md#static-targets) says.
-- A resource function has no loops. An executable runs its statements in
+- A resource function contains no loops. An executable runs its statements in
   order, each at most once for each call of the function. A cycle of calls
   of resource functions is an error, as
   [Resource functions](../storage/resource-programs.md#resource-functions)
@@ -135,12 +136,14 @@ Rules:
 
 The evidence: Implemented and Tested. Proved for pure functions: every
 function of the Core that the checker returns evaluates in finitely many
-steps to a value of its result type. In a program that `vastitas build`
+steps to a value of its result type. The theorem includes every loop. In a
+program that `vastitas build`
 accepts, a `main` that is not a resource function evaluates to an integer.
 [Indexed term, function and checked-program evaluation](../verification.md#indexed-term-function-and-checked-program-evaluation)
 and [Code generation entries](../verification.md#code-generation-entries)
 state the theorems. They are about the kernel's evaluator of
-[Core](../appendix/glossary.md#core), not about native code. No theorem
+[Core](../appendix/glossary.md#core), not about native code. That the native
+code of a loop computes the values of the evaluator is Tested, not Proved. No theorem
 states that the statements of a resource function end, and a native routine
 such as a matrix product is outside every theorem.
 

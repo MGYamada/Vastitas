@@ -60,7 +60,7 @@ PUNCTUATION -> `+` | `-` | `*` | `/` | `!` | `&&` | `||`
     | `==` | `!=` | `<` | `<=` | `>` | `>=`
     | `->` | `=>` | `::` | `<:`
     | `(` | `)` | `{` | `}` | `[` | `]`
-    | `,` | `:` | `;` | `=` | `.` | `^`
+    | `,` | `:` | `;` | `=` | `.` | `^` | `..` | `..=`
 ```
 
 ## Programs
@@ -114,13 +114,52 @@ FunctionParameter -> IDENTIFIER `:` Type
 Chapter: [Statements](../language/statements.md).
 
 ```text
-Statement -> LetStatement | UnpackStatement | ShowStatement | PrintlnStatement
+Statement -> LetStatement | AssignmentStatement | IfStatement
+    | ForStatement | WhileStatement | LoopStatement | BreakStatement | ContinueStatement
+    | UnpackStatement | ShowStatement | PrintlnStatement
 ```
 
 [`let` statements](../language/statements.md#let-statements):
 
 ```text
-LetStatement -> `let` IDENTIFIER ( `:` Type )? `=` Expression `;`
+LetStatement -> `let` `mut`? IDENTIFIER ( `:` Type )? `=` Initializer `;`
+Initializer -> Expression | LoopExpression
+```
+
+[Assignments](../language/statements.md#assignments):
+
+```text
+AssignmentStatement -> IDENTIFIER `=` Initializer `;`
+```
+
+[`if` statements](../language/statements.md#if-statements):
+
+```text
+IfStatement ->
+    `if` Expression StatementBlock
+    | `if` Expression BlockExpression `else` ( BlockExpression | IfStatement )
+StatementBlock -> `{` Statement* StatementBlock? `}`
+```
+
+[`for` statements](../language/statements.md#for-statements):
+
+```text
+ForStatement -> `for` IDENTIFIER `in` Expression ( `..` | `..=` ) Expression BlockExpression
+```
+
+[`while` and `loop` statements](../language/statements.md#while-and-loop-statements):
+
+```text
+WhileStatement -> `while` Expression BlockExpression
+LoopStatement -> LoopExpression
+LoopExpression -> `loop` BlockExpression
+```
+
+[`break` and `continue`](../language/statements.md#break-and-continue):
+
+```text
+BreakStatement -> `break` Expression? `;`
+ContinueStatement -> `continue` `;`
 ```
 
 [`unpack` statements](../language/statements.md#unpack-statements):
@@ -165,7 +204,7 @@ GroupedExpression -> `(` Expression `)`
 [Block expressions](../language/expressions.md#block-expressions):
 
 ```text
-BlockExpression -> `{` Statement* Expression? `}`
+BlockExpression -> `{` Statement* ( Expression | LoopExpression )? `}`
 ```
 
 [Scoped division with `newmath`](../language/expressions.md#scoped-division-with-newmath):

@@ -31,18 +31,6 @@ private def macroInvocation : Parser Bool := do
   unless ← secondIs "!" do return false
   return (← lookahead 2).value == "("
 
-private def label (src : Source) (span : Span) : String := Id.run do
-  let text := String.Pos.Raw.extract src.text ⟨span.start - src.offset⟩ ⟨span.stop - src.offset⟩
-  let mut out := ""
-  let mut space := false
-  for c in text do
-    if whitespace c then space := !out.isEmpty
-    else
-      if space then out := out.push ' '
-      out := out.push c
-      space := false
-  return out
-
 private def field (name : String) : Parser Unit := do
   unless ← consume name do
     throw ⟨"E_PARSE", "package fields must be written as `scheme`, then `point`", (← peek).span⟩
@@ -65,6 +53,12 @@ private structure Arguments where
 
 private def pathOf (name : String) (span : Span) : Path :=
   ⟨(name.splitOn "::").toArray, span⟩
+
+/-- `match` is an ordinary name. Only `as` can follow a name directly, so
+another word or a number begins the subject of a `match` expression. -/
+private def beginsSubject : Parser Bool := do
+  let t ← peek
+  return t.kind == .number || (t.kind == .name && t.value != "as")
 
 mutual
   partial def block (observing := false) : Parser Block := do
@@ -260,7 +254,10 @@ private partial def reference (t : Token) : Parser Expr := do
         let result ← ty
         let body ← block false
         return ← node (.lambda params result body) (← through start) body.depth
-      | _ => unless keywords.contains t.value do return ← reference t
+      | _ =>
+        if t.value == "match" && (← beginsSubject) then
+          throw ⟨"E_UNSUPPORTED", "`match` is not supported; choose between values with `if … { … } else { … }`", start⟩
+        unless keywords.contains t.value do return ← reference t
     | .symbol =>
       if t.value == "-" || t.value == "!" then
         let operand ← expression 13
@@ -268,8 +265,13 @@ private partial def reference (t : Token) : Parser Expr := do
       if t.value == "(" then
         if ← consume ")" then return ← node .unit (← through start)
         let inner ← expression 0
+        if ← atToken "," then
+          throw ⟨"E_UNSUPPORTED", "tuples are not supported; `pair(a, b)` holds two values that are both Nat or both Int", start.through (← peek).span⟩
         let stop ← expect ")"
         return { inner with span := start.through stop }
+      if t.value == "[" then
+        throw ⟨"E_UNSUPPORTED", "array literals are not supported", start⟩
+      if t.value == "||" then throw ⟨"E_UNSUPPORTED", closureError, start⟩
     | .eof => pure ()
     throw ⟨"E_PARSE", s!"expected an expression, found {t.description}", start⟩
 end

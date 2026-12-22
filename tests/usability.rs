@@ -147,3 +147,65 @@ fn unsupported_constructs_have_specific_diagnostics() {
         rejection(source, "E_UNSUPPORTED");
     }
 }
+
+/// #1169: a call of a function of `stdlib/src/arithmetic/` that the program
+/// does not include names the file for `--lib` and the module for a package.
+/// The flat frontend and the kernel each hold the names; both lists are the
+/// functions of the files.
+#[test]
+fn every_arithmetic_library_function_names_its_file_and_module() {
+    let root = common::root();
+    let mut calls = Vec::new();
+    for (file, module) in [("int.vast", "integers"), ("nat.vast", "naturals")] {
+        let source = fs::read_to_string(root.join("stdlib/src/arithmetic").join(file)).unwrap();
+        let names: Vec<&str> = source
+            .lines()
+            .filter_map(|line| line.strip_prefix("fn ")?.split('(').next())
+            .collect();
+        assert!(names.len() > 5, "{names:?}");
+        let list = format!("[\"{}\"].contains name then", names.join("\", \""));
+        for lean in [
+            "cli/Flat/Resolve.lean",
+            "lean-kernel/VastitasKernel/IndexedSourceBodies.lean",
+        ] {
+            let text = fs::read_to_string(root.join(lean)).unwrap();
+            assert!(text.contains(&list), "{lean} does not hold {list}");
+        }
+        calls.extend(names.iter().map(|name| (name.to_string(), file, module)));
+    }
+    let lets: String = calls
+        .iter()
+        .map(|(name, ..)| format!("    let of_{name} = {name}(1);\n"))
+        .collect();
+    let source = format!("fn main() -> Int {{\n{lets}    0\n}}\n");
+    let errors = common::flat_errors(&source, "main.vast");
+    assert_eq!(errors.len(), calls.len());
+    for (error, (name, file, module)) in errors.iter().zip(&calls) {
+        assert_eq!(error.code, "E_NAME");
+        let builtin = match name.as_str() {
+            "nat_to_int" => "; the builtin conversion is int(...)",
+            _ => "",
+        };
+        let help = format!(
+            "unknown function `{name}`; calls require a declared function family or supported \
+             builtin; help: {name} is defined by the arithmetic standard library (add `--lib \
+             stdlib/src/arithmetic/{file}`, or import `std::arithmetic::{module}::{name}` in a \
+             package){builtin}"
+        );
+        assert_eq!(error.message, help);
+    }
+    // The kernel reports the first unknown function of a package.
+    for (name, _, module) in [&calls[0], calls.last().unwrap()] {
+        let s = Scratch::new(&format!("fn main() -> Int {{ {name}(1) }}"));
+        s.write(
+            "Vastitas.toml",
+            "[package]\nedition = \"2026\"\nname = 'app'\nversion = '0.1.0'\nroot = 'main.vast'\n",
+        );
+        let stderr = common::expect_code(&s.check_manifest("Vastitas.toml"), "E_NAME");
+        let help = format!(
+            "help: {name} is defined by the arithmetic standard library; add the library as the \
+             dependency `std` and import `std::arithmetic::{module}::{name}`"
+        );
+        assert!(stderr.contains(&help), "{stderr}");
+    }
+}

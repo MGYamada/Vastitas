@@ -111,6 +111,23 @@ private def variableName (g : Globals) (name : String) (span : Span) (ringPositi
     if (← get).scope.enclosing name then report (capture name span)
     else report ⟨"E_NAME", s!"unknown value `{name}`", span⟩
 
+/-- The file of `stdlib/src/arithmetic/` and the module of `std::arithmetic`
+that define a function. `IndexedFunctionBodies.lean` has the same names for the
+packages; `tests/usability.rs` compares both with the files. -/
+def arithmeticLibrary (name : String) : Option (String × String) :=
+  if ["int_add", "int_sub", "int_mul", "int_neg", "int_abs", "int_min", "int_max"].contains name then
+    some ("int.vast", "integers")
+  else if ["nat_add", "nat_sub", "nat_mul", "nat_min", "nat_max", "nat_to_int"].contains name then
+    some ("nat.vast", "naturals")
+  else none
+
+private def arithmeticHelp (name : String) : String :=
+  match arithmeticLibrary name with
+  | none => ""
+  | some (file, module) =>
+    let builtin := if name == "nat_to_int" then "; the builtin conversion is int(...)" else ""
+    s!"; help: {name} is defined by the arithmetic standard library (add `--lib stdlib/src/arithmetic/{file}`, or import `std::arithmetic::{module}::{name}` in a package){builtin}"
+
 private def call (g : Globals) (name : String) (span : Span) (edges : Bool) : M Unit := do
   let declared := strip name "self::"
   if name.startsWith "__vastitas_" then report (privateName span)
@@ -120,9 +137,8 @@ private def call (g : Globals) (name : String) (span : Span) (edges : Bool) : M 
   else if (← get).scope.enclosing name then report (capture name span)
   else unless g.generics.contains declared || builtins.contains name || exactOp name do
     let hint := match name with
-      | "nat_to_int" => "; help: nat_to_int is defined by the arithmetic standard library (include it with --lib or a package import); the builtin conversion is int(...)"
       | "dimension" => "; note: the dimension of a vector or affine space is `dim(…)`, and physical dimensions are `nature::dimension`"
-      | _ => ""
+      | _ => arithmeticHelp name
     report ⟨"E_NAME", s!"unknown function `{name}`; calls require a declared function family or supported builtin{hint}", span⟩
 
 mutual

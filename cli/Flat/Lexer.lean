@@ -125,6 +125,8 @@ private def skipAscii (s : String) (i : Nat) (comment : Bool) : Nat :=
   else i
 termination_by s.utf8ByteSize - i
 
+def closureError := "closures `|x| …` are not supported; write a function value as `fn(x: Int) -> Int { … }`"
+
 def lex (file : Source) (start : Position) : Except Diagnostic (Token × Position) := do
   let s := file.text
   let mut p := start
@@ -170,6 +172,11 @@ def lex (file : Source) (start : Position) : Except Diagnostic (Token × Positio
     throw ⟨"E_UNSUPPORTED", "division assignment is not supported", p.span file (i+2)⟩
   else if c.toNat < 128 && pairSymbol c (charAt s j) then
     j := j+1
+  else if c == '|' then
+    throw ⟨"E_UNSUPPORTED", s!"{closureError}; logical or is `||`", p.span file j⟩
+  else if c == '?' then
+    throw ⟨"E_UNSUPPORTED", "the operator `?` is not supported; choose between values with `if … { … } else { … }`",
+      p.span file j⟩
   else unless "(){}[]<>,:;=+-*/!.^".contains c do
     let code := Host.codePoint c
     let description := if Host.hidden c.toNat then code else s!"`{c}` ({code})"

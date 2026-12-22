@@ -251,6 +251,28 @@ def retiredCall (path : Path) : Diagnostic → Diagnostic :=
   | [name] => Checker.Internal.retiredDimension name path.span
   | _ => id
 
+/-- Presentation only: the note on a call of a function of `stdlib/src/arithmetic/`
+that the module does not import. `cli/Flat/Resolve.lean` has the same names for
+a flat program; `tests/usability.rs` compares both with the files. -/
+def arithmeticNote (path : Path) (diagnostic : Diagnostic) : Diagnostic :=
+  match path.path with
+  | [name] =>
+    let module? :=
+      if ["int_add", "int_sub", "int_mul", "int_neg", "int_abs", "int_min", "int_max"].contains name then
+        some "integers"
+      else if ["nat_add", "nat_sub", "nat_mul", "nat_min", "nat_max", "nat_to_int"].contains name then
+        some "naturals"
+      else none
+    match module? with
+    | some module =>
+      if diagnostic.code != "E_NAME" then diagnostic else
+      let builtin := if name == "nat_to_int" then ", or use the builtin conversion int(...)" else ""
+      { diagnostic with notes := diagnostic.notes ++ [{ span := path.span, message :=
+        s!"help: {name} is defined by the arithmetic standard library; add the library as the dependency `std` " ++
+        s!"and import `std::arithmetic::{module}::{name}`{builtin}" }] }
+    | none => diagnostic
+  | _ => diagnostic
+
 def legacyMarker (name : String) (span : Span) : M BaseKind :=
   match name with
   | "QQ" => pure .qq | "CInfReal" => pure .cinfReal

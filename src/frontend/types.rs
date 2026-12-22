@@ -43,13 +43,18 @@ impl Parser {
             }
             "Fn" => {
                 self.expect("<")?;
+                let component = |parser: &mut Self| {
+                    let start = parser.peek().span;
+                    let ty = parser.ty()?;
+                    Ok((ty, start.through(parser.previous().span)))
+                };
                 let params = if self.consume("(") {
-                    self.delimited_tail(")", Self::ty)?
+                    self.delimited_tail(")", component)?
                 } else {
-                    vec![self.ty()?]
+                    vec![component(self)?]
                 };
                 self.expect(",")?;
-                let return_type = Box::new(self.ty()?);
+                let result = component(self)?;
                 let end = self.type_close()?.span;
                 // Nested Fn nodes passed this check when parsed. Hom names
                 // still resolve in the declaration scope in the kernel.
@@ -60,16 +65,33 @@ impl Parser {
                     Type::FiniteHom { .. } | Type::Function { .. } => true,
                     _ => false,
                 };
-                if !params.iter().all(callable) || !callable(&return_type) {
+                let components = params.iter().chain([&result]).enumerate();
+                for (index, (ty, component)) in components {
+                    if callable(ty) {
+                        continue;
+                    }
+                    let place = if index == params.len() {
+                        "the result".to_string()
+                    } else {
+                        format!("parameter {}", index + 1)
+                    };
+                    let help = if matches!(ty, Type::Pair { .. }) {
+                        "; help: a function with a pair in its signature can be called by name, but not passed as an `Fn` value"
+                    } else {
+                        ""
+                    };
                     return Err(diagnostic(
                         "E_TYPE",
-                        "Fn signatures support scalars, finite Hom and recursive Fn types",
+                        format!(
+                            "Fn signatures support scalars, finite Hom and recursive Fn types; {place} is `{}`{help}",
+                            self.label(*component)
+                        ),
                         span.through(end),
                     ));
                 }
                 Ok(Type::Function {
-                    params,
-                    return_type,
+                    params: params.into_iter().map(|(ty, _)| ty).collect(),
+                    return_type: Box::new(result.0),
                 })
             }
             "Nat" | "Int" | "Bool" | "Unit" | "Scheme" | "CInfScheme" => Ok(Type::Named { name }),

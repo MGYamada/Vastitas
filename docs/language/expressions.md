@@ -431,5 +431,5 @@ packs the object that it opened with another point of it:
 {{#include ../../examples/book/geometry/pointed.vast}}
 ```
 
-The executable writes no line and exits with status 0.
+`main` returns 0. LLVM cannot yet build this example.
 [Packing](../indexed-source.md#packing) shows the form with a type.

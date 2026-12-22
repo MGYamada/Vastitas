@@ -939,6 +939,126 @@
    "input": "flat",
    "source": "fn frame(quantity: Int) -> Int { let scale = quantity; scale }\nfn main() -> Int { frame(1) }\n",
    "code": null
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { let p = (40, 2); 0 }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 28,
+   "message": "tuples are not supported; `pair(a, b)` holds two values that are both Nat or both Int"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { match true { true => 1 } }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 20,
+   "message": "`match` is not supported; choose between values with `if \u2026 { \u2026 } else { \u2026 }`"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { let match = 41; if match == 41 { match + 1 } else { match } }\n",
+   "code": null
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn match(x: Int) -> Int { x }\nfn main() -> Int { match(42) }\n",
+   "code": null
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { let a = [1, 2, 3]; 0 }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 28,
+   "message": "array literals are not supported"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { let f = |x| x + 1; f(1) }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 28,
+   "message": "closures `|x| \u2026` are not supported; write a function value as `fn(x: Int) -> Int { \u2026 }`; logical or is `||`"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { let f = || 1; f() }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 28,
+   "message": "closures `|x| \u2026` are not supported"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { let c = true; c ? 1 : 0 }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 36,
+   "message": "the operator `?` is not supported; choose between values with `if \u2026 { \u2026 } else { \u2026 }`"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() -> Int { 1 & 2 }\n",
+   "code": "E_LEX",
+   "line": 1,
+   "column": 22,
+   "message": "unsupported character `&` (U+0026); use ASCII identifiers and integer literals"
+  },
+  {
+   "issue": 1163,
+   "input": "flat",
+   "source": "fn main() { println!(42); }\n",
+   "code": "E_PARSE",
+   "line": 1,
+   "column": 11,
+   "message": "expected `->`, found `{`; help: write `fn main() -> Int`"
+  },
+  {
+   "issue": 1168,
+   "input": "flat",
+   "source": "fn main() -> Int { 0 }\nfn f(g: Fn<(Int, Pair< Int >), Int>) -> Int { 0 }\n",
+   "code": "E_TYPE",
+   "line": 2,
+   "column": 9,
+   "message": "Fn signatures support scalars, finite Hom and recursive Fn types; parameter 2 is `Pair< Int >`; help: a function with a pair in its signature can be called by name, but not passed as an `Fn` value"
+  },
+  {
+   "issue": 1168,
+   "input": "flat",
+   "source": "fn main() -> Int { 0 }\nfn f(g: Fn<Int, Fn<(), Pair<Nat>>>) -> Int { 0 }\n",
+   "code": "E_TYPE",
+   "line": 2,
+   "column": 17,
+   "message": "; the result is `Pair<Nat>`; help: "
+  },
+  {
+   "issue": 1168,
+   "input": "package",
+   "source": "fn main() -> Int { 0 }\nfn f(g: Fn<(Int, Pair< Int >), Int>) -> Int { 0 }\n",
+   "code": "E_TYPE",
+   "line": 2,
+   "column": 9,
+   "message": "Fn signatures support scalars, finite Hom and recursive Fn types; parameter 2 is `Pair< Int >`; help: a function with a pair in its signature can be called by name, but not passed as an `Fn` value"
+  },
+  {
+   "issue": 1168,
+   "input": "package",
+   "source": "fn main() -> Int { 0 }\nfn f(g: Fn<Int, Fn<(), Pair<Nat>>>) -> Int { 0 }\n",
+   "code": "E_TYPE",
+   "line": 2,
+   "column": 17,
+   "message": "; the result is `Pair<Nat>`; help: "
   }
  ]
 }

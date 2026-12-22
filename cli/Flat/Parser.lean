@@ -151,6 +151,19 @@ def nested (action : Parser α) : Parser α := do
   modify fun c => { c with nesting := c.nesting - 1 }
   return result
 
+/-- The source text of `span` with one space for each run of whitespace. -/
+def label (src : Source) (span : Span) : String := Id.run do
+  let text := String.Pos.Raw.extract src.text ⟨span.start - src.offset⟩ ⟨span.stop - src.offset⟩
+  let mut out := ""
+  let mut space := false
+  for c in text do
+    if whitespace c then space := !out.isEmpty
+    else
+      if space then out := out.push ' '
+      out := out.push c
+      space := false
+  return out
+
 private def index : Parser Index := do
   let t ← identifier
   if t.value == "Base" then
@@ -186,13 +199,25 @@ partial def ty : Parser Ty := nested do
     return .pair el.value
   | "Fn" =>
     discard (expect "<")
-    let params ← if ← consume "(" then commaList ")" ty else pure #[← ty]
+    let component := do
+      let start := (← peek).span
+      let type ← ty
+      return (type, ← through start)
+    let params ← if ← consume "(" then commaList ")" component else pure #[← component]
     discard (expect ",")
-    let result ← ty
+    let result ← component
     let stop ← closeType
-    unless params.all callable && callable result do
-      throw ⟨"E_TYPE", "Fn signatures support scalars, finite Hom and recursive Fn types", t.span.through stop⟩
-    return .function params result
+    let mut position := 0
+    for (type, span) in params.push result do
+      position := position + 1
+      unless callable type do
+        let place := if position > params.size then "the result" else s!"parameter {position}"
+        let help := match type with
+          | .pair .. => "; help: a function with a pair in its signature can be called by name, but not passed as an `Fn` value"
+          | _ => ""
+        throw ⟨"E_TYPE", s!"Fn signatures support scalars, finite Hom and recursive Fn types; {place} is `{label (← get).file span}`{help}",
+          t.span.through stop⟩
+    return .function (params.map (·.1)) result.1
   | "Point" | "Morphism" =>
     discard (expect "<")
     let a ← index

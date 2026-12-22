@@ -1,0 +1,16 @@
+// ANCHOR: clamp
+fn clamp(x: Int, low: Int, high: Int) -> Int {
+    let mut result = x;
+    if result < low { result = low; }
+    if result > high { result = high; }
+    result
+}
+// ANCHOR_END: clamp
+
+fn main() -> Int {
+    let mut p = pair(clamp(-5, 0, 9), clamp(12, 0, 9));
+    println!(p);
+    p = pair(pair_second(p), pair_first(p));
+    println!(p);
+    0
+}

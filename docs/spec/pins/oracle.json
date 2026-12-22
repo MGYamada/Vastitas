@@ -259,6 +259,7 @@
     {"name": "VastitasOracle.ExactFlow.correspondence", "module": "VastitasOracle.ExactFlow", "kind": "theorem", "statement": "sha256:5c4e1c459d519c0ec9fef3d37aa5505eb3159c80683ddbdeb453bad6fb2fce48"},
     {"name": "VastitasOracle.ExactFlow.edge_ownership", "module": "VastitasOracle.ExactFlow", "kind": "theorem", "statement": "sha256:6e7b1b2e2bf26f00efff5344a90b286e3d4b0b34e8aa97d921a92a5f48f075ac"},
     {"name": "VastitasOracle.ExactFlow.integer_comparison_branch", "module": "VastitasOracle.ExactFlow", "kind": "theorem", "statement": "sha256:0fc37cba4267de41df501fa83fb4b88d1392ddac082e3d27355e1dbd4462c7ea"},
+    {"name": "VastitasOracle.ExactFlow.loop_correspondence", "module": "VastitasOracle.ExactFlow", "kind": "theorem", "statement": "sha256:e2f0cff2822b9ff663066a5ebe0a797f3e12cdcace0bba27d624d67904c44cb9"},
     {"name": "VastitasOracle.ExactFlow.primitive_call", "module": "VastitasOracle.PrimitiveCall", "kind": "theorem", "statement": "sha256:b91c786cc126c9694fbde36aa1ab4cfa07f06c88286ea3e16dd9a35aec352192"},
     {"name": "VastitasOracle.ExactFlow.represent_scalar", "module": "VastitasOracle.PrimitiveCall", "kind": "theorem", "statement": "sha256:27283d35a10ea6831dc4659d1bb37e780385e3d50f4dbf21686a38dc8afecc84"},
     {"name": "VastitasOracle.ExactFlow.translated_primitive", "module": "VastitasOracle.PrimitiveCall", "kind": "theorem", "statement": "sha256:ca25fdbb9104fa6b6db963617bc10ffb2541c5b2cb2b8395e7e5881bf442baad"},

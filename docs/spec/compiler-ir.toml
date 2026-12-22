@@ -565,7 +565,7 @@ evidence = [
   "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 650 constructors
+The ledger at config/midir-coverage.json gives every one of the 663 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry
@@ -612,7 +612,7 @@ This claim covers the reviewed constructor signatures, referenced record schemas
 and runtime manifest closure in config/midir-coverage.json. The guard rejects
 source drift, incomplete inventories and JSON-only promotion to admission.
 Four ground literals, finite tags, finite lookups, explicit Nat-to-Int conversion, homogeneous pairs and projections, unary Boolean and integer operations, binary operators, first-order static calls and indexed primitive calls have local lowering proofs.
-Variable references, scopes, typed ascriptions, let bindings and conditionals have structural
+Variable references, scopes, typed ascriptions, let bindings, conditionals, regions and the five forms of structured control flow have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
 The storage registry also covers allocation, release, cell operations, copy, GEMM and the diagonal adjoint and pairing calls.
@@ -630,7 +630,7 @@ The lone native diagonal-scale instruction is excluded: it keeps its compiled lo
 A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. The indexed primitive call is admitted: it lowers when its operands and its result have a MidIR type.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
 An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 69 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
-An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
+An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
 `Indexed.Core.DataType.indexed` is carried by ascriptions with the indexed type lowering.
 No row is pending. Whole-module acceptance remains a separate obligation
 for every row. The release coverage check enforces that distinction.
@@ -2159,6 +2159,27 @@ evidence = ["VastitasOracle.ExactFlow.correspondence", "VastitasOracle.ExactFlow
 premises = ["The checked, closed integer entry has a linked control-flow artifact and the complete module parses to its model.", "The stage certificate and the dependent publication witness describe the same subject."]
 assumes = ["rust-frontend"]
 note = "The parsed graph, both MidIR phases and Core yield the same full integer under the checked evaluation budgets. The published bytes have the certified function revision, target and physical source layout. Every emitted function slot has the checked Core owner, specialization and call signature from both MidIR phases, including retained uncalled methods. The two SSA phases and the LLVM instructions have the same ordered list of direct callees in each function. Relocating those symbols back to Core preserves each callee’s occurrence count. For dynamic Bool equality and inequality, the execution opcode and modeled LLVM computation agree with comparing canonical 32-bit words and zero-extending the one-bit answer. For each Nat and Int comparison, the boxed evaluator selects the same edge and ordered edge arguments as testing the predicate’s canonical 32-bit result against zero. A missing or ill-typed operand yields no edge. For arithmetic on Nat and Int the LLVM call borrows the two SSA operands in source order. Its model agrees with Core on arbitrary input values, including saturating Nat subtraction and both orders of mixed division by zero. Each taken edge transfers one reference per boxed argument occurrence and releases each owned local once in the model. The runtime ABI and object code are checked separately."
+
+[property."compiler-ir.llvm-bytes".claim.boxed-loop-structure]
+status = "proved-oracle"
+evidence = ["VastitasOracle.ExactFlow.loop_correspondence"]
+premises = ["The checked, closed integer entry has a loop, calls no indexed primitive and exceeds the execution limits of the LLVM model, and the complete module parses to its model."]
+assumes = ["rust-frontend"]
+note = "The module is the translation of the lowered checked Core. The control flow of both MidIR phases and of the LLVM model passes the check of loops, which accepts one backward edge for each header under dominance and nesting. The claim compares no value. No theorem states that Core and the module compute the same integer for a run past the limits (#1199)."
+
+[property."compiler-ir.llvm-bytes".claim.boxed-loops]
+status = "tested"
+evidence = [
+  "VastitasPublicTest.LoopRegression",
+  "tests/loops.rs::ranges_run_in_order_over_every_integer_and_evaluate_their_bounds_once",
+  "tests/loops.rs::while_and_loop_count_up_or_down_and_loop_gives_a_value",
+  "tests/loops.rs::continue_break_and_nested_loops_leave_the_named_iteration",
+  "tests/loops.rs::pairs_and_function_values_change_in_a_loop",
+  "tests/loops.rs::a_long_loop_builds_like_a_short_one_and_runs_on_a_small_stack",
+  "tests/loops.rs::a_changed_loop_in_the_request_does_not_match_its_source",
+  "tests/loops.rs::verification_modes_refuse_a_loop_before_any_proof",
+]
+note = "Programs with for, while and loop statements return their known values as native executables. A loop of three million iterations builds in the time of a short loop and runs on a stack of 256 KiB. The Lean regression changes ranks, jump targets, block arguments and phi nodes of a loop one at a time, and the checks reject each change. Both verification modes refuse a program with a loop (#1200)."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"

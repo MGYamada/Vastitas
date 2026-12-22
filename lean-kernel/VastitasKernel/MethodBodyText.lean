@@ -31,7 +31,10 @@ private def look : Parser (String × Token) := do
     | .symbol ch => do
       if ch.isDigit then
         let stop := f.input.skip Char.isDigit t.after.pos
-        if (f.input.peek stop).any (fun ch => ch.isAlpha || ch == '_' || ch == '.') then
+        let suffix := f.input.peek stop
+        -- `0..n` is a range. The first point does not belong to the number.
+        if suffix.any (fun ch => ch.isAlpha || ch == '_' || ch == '.') &&
+            !(suffix == some '.' && f.input.peek (f.input.next stop) == some '.') then
           throw "unexpected suffix on a method integer"
         let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
         let after := t.after.ascii (stop.byteIdx - t.after.pos.byteIdx)
@@ -248,6 +251,14 @@ private def slashView (policies : List (String × Bool)) (e : Expr) : Except Str
     return (e, none)
   | _ => return (e, none)
 
+/-- A conditional or `loop` with a value position at the end of a block is the
+result of the block, not its last statement. -/
+private def resultForm : Stmt → Bool
+  | .loopE .. => true
+  | .ifE _ _ (some (.mk [.ifE c yes no span] (.unit _) _)) _ => resultForm (.ifE c yes no span)
+  | .ifE _ _ no _ => no.isSome
+  | _ => false
+
 mutual
   private def expr : Nat → Nat → Expr → Parser Unit
     | 0, _, _ => throw "method expression nesting limit"
@@ -354,6 +365,9 @@ mutual
           separated fields (expr fuel 0) "]"
         discard <| optional ","
         takeText "}"
+      | .loopE body _ =>
+        takeText "loop"
+        block [] fuel body
       for _ in [:grouped] do takeText ")"
       sameSpan start e.span
 
@@ -371,6 +385,7 @@ mutual
       if (← peek) == "}" then
         let .unit s := result | throw "an empty method block returns Unit"
         unless s == (← here) do throw "invalid implicit Unit span"
+        if statements.getLast?.any resultForm then throw "the last form of a method block is its result"
       else expr fuel 0 result
       takeText "}"
       sameSpan start span
@@ -379,7 +394,8 @@ mutual
     | 0, _ => throw "method statement nesting limit"
     | fuel + 1, s => do
       let start ← here
-      let span ← match s with
+      if observed && !(s matches .letE ..) then throw "an observation requires a top-level let statement"
+      match s with
         | .letE name annotation value span => do
           if observed && printBinding name annotation span then
             spell ["println", "!", "("]
@@ -393,9 +409,53 @@ mutual
             if observed then spell ["show", "!", "("]
           expr fuel 0 value
           if observed then takeText ")"
-          pure span
-        | .unpack value witness fields span => do
-          if observed then throw "an observation requires a top-level let statement"
+          takeText ";"
+        | .mutE name annotation value _ => do
+          spell ["let", "mut"]
+          identifier name
+          if let some ty := annotation then
+            takeText ":"
+            fnType ty
+          takeText "="
+          expr fuel 0 value
+          takeText ";"
+        | .assign name value _ => do
+          identifier name
+          takeText "="
+          expr fuel 0 value
+          takeText ";"
+        | .ifE condition yes no _ => do
+          takeText "if"
+          expr fuel 0 condition
+          block [] fuel yes
+          if let some no := no then
+            takeText "else"
+            if (← peek) == "if" then
+              let .mk [link] (.unit unit) s := no | throw "expected an else-if statement"
+              unless (link matches .ifE ..) && link.span == s && unit == s do throw "invalid synthetic else-if span"
+              statement false fuel link
+            else block [] fuel no
+        | .forE name first last inclusive body _ => do
+          takeText "for"
+          identifier name
+          takeText "in"
+          expr fuel 0 first
+          operator (if inclusive then "..=" else "..")
+          expr fuel 0 last
+          block [] fuel body
+        | .whileE condition body _ => do
+          takeText "while"
+          expr fuel 0 condition
+          block [] fuel body
+        | .loopE body _ => do
+          takeText "loop"
+          block [] fuel body
+        | .breakE value _ => do
+          takeText "break"
+          if let some value := value then expr fuel 0 value
+          takeText ";"
+        | .continueE _ => spell ["continue", ";"]
+        | .unpack value witness fields _ => do
           takeText "unpack"
           expr fuel 0 value
           spell ["as", "{"]
@@ -413,9 +473,8 @@ mutual
             separated fields (fun n => identifier n) "]"
           discard <| optional ","
           takeText "}"
-          pure span
-      takeText ";"
-      sameSpan start span
+          takeText ";"
+      sameSpan start s.span
 end
 
 -- Evaluate concrete syntax with the unconditional equations of this mutual parser.

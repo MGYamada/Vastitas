@@ -4,6 +4,8 @@
    LP64 POSIX write ABI. Keep stdout and stderr ordered even when redirected. */
 extern ptrdiff_t write(int, const void *, size_t);
 extern LEAN_NORETURN void _Exit(int);
+extern void *malloc(size_t);
+extern void free(void *);
 
 static void write_bytes(int fd, const char *bytes, size_t length) {
     while (length) {
@@ -14,10 +16,23 @@ static void write_bytes(int fd, const char *bytes, size_t length) {
     }
 }
 
-/* Borrow the integer, consuming only the working magnitude. The flow
-   checker bounds each executed number to 4096 bits (1234 decimal digits).
-   Build backward in groups of nine digits. The common scalar path needs
-   neither a heap buffer nor a big-integer conversion. */
+/* An upper bound on the characters of the integer, its sign included. A
+   number below 2^(k+1) has at most k/3 + 1 decimal digits. */
+static size_t width(b_lean_obj_arg value, bool natural) {
+    if (lean_is_scalar(value)) return 21;
+    if (natural) lean_inc(value);
+    lean_object *n = natural ? value : lean_nat_abs(value);
+    lean_object *log = lean_nat_log2(n);
+    if (!lean_is_scalar(log)) _Exit(1);
+    size_t digits = lean_unbox(log) / 3 + 2;
+    lean_dec(n);
+    return digits;
+}
+
+/* Borrow the integer, consuming only the working magnitude. A loop can compute
+   a number of any size, so the caller reserves `width` characters. Build
+   backward in groups of nine digits. The common scalar path needs neither a
+   heap buffer nor a big-integer conversion. */
 static char *digits(char *end, char *begin, b_lean_obj_arg value, bool natural) {
     bool negative = !natural && lean_int_lt(value, lean_box(0));
     if (natural) lean_inc(value);
@@ -54,8 +69,14 @@ void vastitas_print_v1(const char *label, uint64_t length, uint32_t tag,
                        b_lean_obj_arg value, uint32_t scalar) {
     int fd = label ? 2 : 1;
     if (label) write_bytes(fd, label, length);
-    char buffer[2 * (1234 + 1) + 8]; /* signs, pair punctuation, " = ", LF */
-    char *end = buffer + sizeof buffer;
+    size_t needed = 8; /* pair punctuation, " = ", LF */
+    if (tag <= 1) needed += width(value, tag == 1);
+    if (tag == 4 || tag == 5)
+        needed += width(lean_ctor_get(value, 0), tag == 5) + width(lean_ctor_get(value, 1), tag == 5);
+    char small[2 * (1234 + 1) + 8];
+    char *buffer = needed <= sizeof small ? small : malloc(needed);
+    if (!buffer) _Exit(1);
+    char *end = buffer + (buffer == small ? sizeof small : needed);
     char *p = end;
     *--p = '\n';
     switch (tag) {
@@ -83,4 +104,5 @@ void vastitas_print_v1(const char *label, uint64_t length, uint32_t tag,
         *--p = ' ';
     }
     write_bytes(fd, p, (size_t)(end - p));
+    if (buffer != small) free(buffer);
 }

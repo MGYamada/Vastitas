@@ -647,6 +647,83 @@ theorem checks_both_arms (condition yes no : Core.Term) (result : Core.Result) :
     rw [lowerTerm]
     simp only [runBind, runLift, htype, Option.map_some, Option.bind_some, hc, active_push, runNew, hy, hn, Option.bind_none]
 
+/-- A region lowers its flow once. Every jump that is still open enters the
+block of the exit label, whose parameters are the values that the region
+defines. The body follows with these parameters in scope. -/
+def OpensRegion (label : Nat) (parameters : List Core.Parameter) (flow : Core.Flow) (body : Core.Term) : Prop :=
+  ∀ resolve ctx, lowerTerm resolve ctx (.region label parameters flow body) =
+    (do let types ← carriedTypes parameters
+        let (start, []) ← meet label types (← lowerFlow resolve ctx flow) | failure
+        lowerTerm resolve (bindBlock start parameters ctx) body)
+
+theorem opens_region (label : Nat) (parameters : List Core.Parameter) (flow : Core.Flow) (body : Core.Term) :
+    OpensRegion label parameters flow body := fun _ _ => rfl
+
+/-- A jump evaluates its values in order and stays open at the live block. -/
+def LeavesJump (label : Nat) (arguments : List Core.Term) : Prop :=
+  ∀ resolve ctx blocks, (lowerFlow resolve ctx (.jump label arguments)).run blocks =
+    (do let (refs, after) ← (lowerArguments resolve ctx arguments).run blocks
+        let (block, after) ← active.run after
+        return ([⟨block, label, refs⟩], after))
+
+theorem leaves_jump (label : Nat) (arguments : List Core.Term) : LeavesJump label arguments :=
+  fun _ _ _ => rfl
+
+/-- Both arms are lowered, each once, and the open jumps of both remain. -/
+def SplitsFlow (condition : Core.Term) (yes no : Core.Flow) : Prop :=
+  ∀ resolve ctx, lowerFlow resolve ctx (.branch condition yes no) =
+    (do let choice ← lowerTerm resolve ctx condition
+        let origin ← active
+        let yesStart ← newBlock #[]
+        let left ← lowerFlow resolve ctx yes
+        let noStart ← newBlock #[]
+        let right ← lowerFlow resolve ctx no
+        finishBlock origin (.branch choice ⟨yesStart, ⟨origin⟩, []⟩ ⟨noStart, ⟨origin⟩, []⟩)
+        return left ++ right)
+
+theorem splits_flow (condition : Core.Term) (yes no : Core.Flow) : SplitsFlow condition yes no :=
+  fun _ _ => rfl
+
+/-- The rest of a flow uses the reference of the initializer. -/
+def BindsFlow (symbol : Nat) (rhs : Core.Term) (body : Core.Flow) : Prop :=
+  ∀ resolve ctx blocks, (lowerFlow resolve ctx (.letE symbol rhs body)).run blocks =
+    (do let (ref, after) ← (lowerTerm resolve ctx rhs).run blocks
+        (lowerFlow resolve ((symbol, ref) :: ctx) body).run after)
+
+theorem binds_flow (symbol : Nat) (rhs : Core.Term) (body : Core.Flow) : BindsFlow symbol rhs body :=
+  fun _ _ _ => rfl
+
+/-- The open jumps to the label of a join enter one block. The other jumps stay
+open, and the continuation is lowered once. -/
+def MeetsJoin (label : Nat) (parameters : List Core.Parameter) (body rest : Core.Flow) : Prop :=
+  ∀ resolve ctx, lowerFlow resolve ctx (.join label parameters body rest) =
+    (do let types ← carriedTypes parameters
+        let (start, others) ← meet label types (← lowerFlow resolve ctx rest)
+        return others ++ (← lowerFlow resolve (bindBlock start parameters ctx) body))
+
+theorem meets_join (label : Nat) (parameters : List Core.Parameter) (body rest : Core.Flow) :
+    MeetsJoin label parameters body rest := fun _ _ => rfl
+
+/-- The initial values enter the header block, whose parameters are the
+variables of the loop. The body is lowered once. Its jumps to the label return
+to the header through one latch, and the others leave the loop. The rank is
+evidence for the type audit and does not reach the lowering. -/
+def RepeatsLoop (label : Nat) (parameters : List Core.Parameter) (initial : List Core.Term)
+    (rank : Option Core.Rank) (body : Core.Flow) : Prop :=
+  ∀ resolve ctx, lowerFlow resolve ctx (.loop label parameters initial rank body) =
+    (do let types ← carriedTypes parameters
+        let refs ← lowerArguments resolve ctx initial
+        let origin ← active
+        let header ← newBlock types
+        finishBlock origin (.jump ⟨header, ⟨origin⟩, refs⟩)
+        let (again, others) := (← lowerFlow resolve (bindBlock header parameters ctx) body).partition (·.label == label)
+        close header types again
+        return others)
+
+theorem repeats_loop (label : Nat) (parameters : List Core.Parameter) (initial : List Core.Term)
+    (rank : Option Core.Rank) (body : Core.Flow) : RepeatsLoop label parameters initial rank body :=
+  fun _ _ => rfl
+
 /-- Structural lowering of one exact body. Acceptance of a source module and
 its family identities belongs to the checked request adapter in MidIR.Checked. -/
 def lowerLinkedFunction (env : Environment) (origin : FunctionSource.Compiler.Key)

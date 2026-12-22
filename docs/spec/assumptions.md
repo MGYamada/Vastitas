@@ -6,7 +6,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Source parsing](#assumption.rust-frontend) | 82 |
+| [Source parsing](#assumption.rust-frontend) | 83 |
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 19 |
@@ -58,6 +58,7 @@ Cited by:
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-library`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-program`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-control-flow`)
+- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-loop-structure`)
 - [`compiler-ir.verification-modes`](compiler-ir.md#compiler-ir.verification-modes) (`boxed-stage`)
 - [`compiler-ir.check-build`](compiler-ir.md#compiler-ir.check-build) (`preview`)
 - [`compiler-ir.backend`](compiler-ir.md#compiler-ir.backend) (`build-record`)

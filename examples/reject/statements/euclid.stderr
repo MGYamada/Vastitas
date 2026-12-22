@@ -1,0 +1,1 @@
+examples/reject/statements/euclid.vast:8:5: E_TERMINATION: termination could not be established: the next iteration starts here without `b = b - 1;`; every path must move `b` by exactly one towards `0`

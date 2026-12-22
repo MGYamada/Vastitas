@@ -255,6 +255,7 @@ mutual
       field "then_branch" (block yes)
       field "else_branch" (block no)
     | .block body => tag "block"; field "body" (block body)
+    | .loop body => tag "loop"; field "body" (block body)
     | .pack scheme point =>
       tag "pack"
       field "scheme" (expr scheme)
@@ -269,22 +270,46 @@ mutual
     raw "}"
 
   private partial def statement (s : Statement) : Write := do
-    match s.binding with
-    | .localName name annotation =>
+    match s.kind with
+    | .bind (.localName name annotation isMutable) value =>
       tag "let"
       field "name" (string name)
       field "annotation" (optional annotation ty)
-      field "value" (expr s.value)
-    | .unpack scheme point =>
+      field "value" (expr value)
+      if isMutable then field "mutable" (raw "true")
+    | .bind (.unpack scheme point) value =>
       tag "unpack"
-      field "value" (expr s.value)
+      field "value" (expr value)
       field "scheme" (string scheme)
       field "point" (string point)
-    | .unpackFields witness fields =>
+    | .bind (.unpackFields witness fields) value =>
       tag "unpack_fields"
-      field "value" (expr s.value)
+      field "value" (expr value)
       field "witness" (string witness)
       field "fields" (array fields string)
+    | .assign name value =>
+      tag "assign"
+      field "name" (string name)
+      field "value" (expr value)
+    | .choose condition yes no =>
+      tag "if"
+      field "condition" (expr condition)
+      field "then_branch" (block yes)
+      field "else_branch" (optional no block)
+    | .range name start stop inclusive body =>
+      tag "for"
+      field "name" (string name)
+      field "first" (expr start)
+      field "last" (expr stop)
+      field "inclusive" (raw (toString inclusive))
+      field "body" (block body)
+    | .whileLoop condition body =>
+      tag "while"
+      field "condition" (expr condition)
+      field "body" (block body)
+    | .loop body => tag "loop"; field "body" (block body)
+    | .leave value => tag "break"; field "value" (optional value expr)
+    | .next => tag "continue"
     location s.span
     raw "}"
 end

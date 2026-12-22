@@ -18,10 +18,17 @@ mutual
     | .branch condition yes no _ => 1 + expression condition + block yes + block no
     | .block body _ => 1 + block body
     | .pack _ witness fields _ => 1 + expression witness + (fields.map expression).sum
-    | _ => 1
+    | .loopE body _ => 1 + block body
+    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 1
   def statement : Stmt → Nat
-    | .letE _ _ value _ => 1 + expression value
+    | .letE _ _ value _ | .mutE _ _ value _ | .assign _ value _ | .breakE (some value) _ => 1 + expression value
     | .unpack value _ fields _ => 2 + fields.length + expression value
+    | .ifE condition yes no _ => 1 + expression condition + block yes +
+        (match no with | some body => block body | none => 0)
+    | .forE _ first last _ body _ => 2 + expression first + expression last + block body
+    | .whileE condition body _ => 1 + expression condition + block body
+    | .loopE body _ => 1 + block body
+    | .breakE none _ | .continueE _ => 1
   def block : Block → Nat
     | .mk statements result _ => 1 + (statements.map statement).sum + expression result
 end

@@ -44,7 +44,8 @@ mutual
       | .branch condition yes no span => return .branch (← liftExpr fuel namedCount origin owner scope condition) (← liftBlock fuel namedCount origin owner scope yes) (← liftBlock fuel namedCount origin owner scope no) span
       | .block body span => return .block (← liftBlock fuel namedCount origin owner scope body) span
       | .pack type witness fields span => return .pack type (← liftExpr fuel namedCount origin owner scope witness) (← fields.mapM (liftExpr fuel namedCount origin owner scope)) span
-      | _ => return expr
+      | .loopE body span => return .loopE (← liftBlock fuel namedCount origin owner scope body) span
+      | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. => return expr
   def liftBlock : Nat → Nat → Nat → DeclId → Namespace.Scope → Block → LiftM Block
     | 0, _, _, _, _, .mk _ _ span => throw { code := "E_LIMIT", message := "lambda lifting exceeds the source nesting limit", span }
     | fuel + 1, namedCount, origin, owner, scope, .mk statements result span => do
@@ -52,6 +53,22 @@ mutual
         match statement with
         | .letE name type value span => return .letE name type (← liftExpr fuel namedCount origin owner scope value) span
         | .unpack value witness fields span => return .unpack (← liftExpr fuel namedCount origin owner scope value) witness fields span
+        | .mutE name type value span => return .mutE name type (← liftExpr fuel namedCount origin owner scope value) span
+        | .assign name value span => return .assign name (← liftExpr fuel namedCount origin owner scope value) span
+        | .ifE condition yes no span =>
+          let condition ← liftExpr fuel namedCount origin owner scope condition
+          let yes ← liftBlock fuel namedCount origin owner scope yes
+          return .ifE condition yes (← no.mapM (liftBlock fuel namedCount origin owner scope)) span
+        | .forE name first last inclusive body span =>
+          let first ← liftExpr fuel namedCount origin owner scope first
+          let last ← liftExpr fuel namedCount origin owner scope last
+          return .forE name first last inclusive (← liftBlock fuel namedCount origin owner scope body) span
+        | .whileE condition body span =>
+          let condition ← liftExpr fuel namedCount origin owner scope condition
+          return .whileE condition (← liftBlock fuel namedCount origin owner scope body) span
+        | .loopE body span => return .loopE (← liftBlock fuel namedCount origin owner scope body) span
+        | .breakE value span => return .breakE (← value.mapM (liftExpr fuel namedCount origin owner scope)) span
+        | .continueE span => return .continueE span
       return .mk statements (← liftExpr fuel namedCount origin owner scope result) span
 end
 

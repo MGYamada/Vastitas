@@ -119,9 +119,11 @@ EXACT_MAPPINGS = {
     },
 }
 STRUCTURAL_THEOREMS = {
-    "VastitasKernel.Indexed.Core.Term." + origin: "VastitasOracle.MidIR." + theorem + "_constructor_coverage"
-    for origin, theorem in [("variable", "variable"), ("scope", "scope"), ("ascribe", "ascription"), ("letE", "let"),
-                            ("branch", "branch")]
+    "VastitasKernel.Indexed.Core." + origin: "VastitasOracle.MidIR." + theorem + "_constructor_coverage"
+    for origin, theorem in [
+        ("Term.variable", "variable"), ("Term.scope", "scope"), ("Term.ascribe", "ascription"), ("Term.letE", "let"),
+        ("Term.branch", "branch"), ("Term.region", "region"), ("Flow.jump", "jump"), ("Flow.branch", "flow_branch"),
+        ("Flow.letE", "flow_let"), ("Flow.join", "join"), ("Flow.loop", "loop")]
 }
 
 

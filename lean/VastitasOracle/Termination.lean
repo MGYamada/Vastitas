@@ -100,6 +100,17 @@ theorem mark_sound (literal : Literal rank bound) (module : Module) (fuel : Nat)
       subst marking evaluated
       simp only [Literal, same] at literal
       exact literal.symm
+    case unary op operand result =>
+      cases op <;> cases operand <;> simp only [mark, reduceCtorEq] at marking
+      split at marking <;> simp only [reduceCtorEq, Option.some.injEq] at marking
+      rename_i same
+      cases fuel with
+      | zero => simp [eval] at evaluated
+      | succ fuel =>
+        simp only [eval, bind, Option.bind_some, evalUnary, Option.some.injEq] at evaluated
+        subst marking evaluated
+        simp only [Literal, same] at literal
+        exact literal.symm
     case ascribe => simp only [eval] at evaluated; exact ih marked evaluated marking
     case scope => simp only [eval] at evaluated; exact ih marked evaluated marking
     case binary op left right result =>

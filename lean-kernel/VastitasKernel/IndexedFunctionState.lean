@@ -44,15 +44,42 @@ structure Value where
   family : Option FamilyRef := none
   deriving Inhabited
 
+/-- What an assignment can do with a binding. The variables around an
+expression are `outer` in it: their new value could not leave the expression. -/
+inductive Access where
+  | fixed | mutable | outer
+  deriving Repr, Inhabited, DecidableEq
+
 structure Binding where
   source : Source.Binding
   target : Option Target := none
   family : Option FamilyRef := none
+  access : Access := .fixed
   deriving Inhabited
 
 abbrev Context := List Binding
 
 def Context.data (ctx : Context) : Source.TypeContext := ctx.map (·.source)
+
+/-- The context of an expression inside a statement. -/
+def Context.closed (ctx : Context) : Context :=
+  if ctx.any (·.access == .mutable) then
+    ctx.map fun binding => if binding.access == .mutable then { binding with access := .outer } else binding
+  else ctx
+
+/-- The variables with one of these names that a statement here can assign. -/
+def Context.variables (ctx : Context) (names : List String) : Context :=
+  let names := Std.HashSet.ofList names
+  ctx.filter fun binding => binding.access == .mutable && names.contains binding.source.name
+
+/-- Give variables their current values. Both lists have the order of the
+context. The names in one context are distinct. -/
+def Context.assign : Context → List (String × Core.Parameter) → Context
+  | binding :: ctx, (name, parameter) :: values =>
+    if binding.source.name == name then
+      { binding with source := { binding.source with parameter } } :: assign ctx values
+    else binding :: assign ctx ((name, parameter) :: values)
+  | ctx, _ => ctx
 
 abbrev FiniteInstanceKey := DeclId × List StaticIndex
 
@@ -115,6 +142,12 @@ structure Input where
   finiteInstances : Std.HashMap FiniteInstanceKey Nat := {}
   discovering : Bool := false
   forwardMethods : Std.HashMap (DeclId × List Bool) ForwardMethod := {}
+  /-- The expression ends a block, so its own blocks can assign the variables
+  of that block, and a `loop` can give its value. -/
+  tail : Bool := false
+
+def Input.operand (input : Input) : Input := if input.tail then { input with tail := false } else input
+def Input.last (input : Input) : Input := if input.tail then input else { input with tail := true }
 
 /-- Unapplied contribution instances (and their lambdas) are audit-only. -/
 def Input.executable (input : Input) (definition : Definition) : Bool :=
@@ -203,6 +236,11 @@ structure State where
   forwardUses : List ForwardUse := []
   discoveryIds : Std.HashMap FiniteInstanceKey Nat := {}
   audit : Bool := false
+  /-- The paths back to the header of the loop under elaboration: a label of
+  its own for each and its place in the source. -/
+  repeats : List (Nat × Span) := []
+  /-- The type that the first `break value;` of the loop fixes. -/
+  breakType : Option Core.DataType := none
   deriving Inhabited
 
 /-- Suspending on a callee keeps body fuel separate from dependency traversal.

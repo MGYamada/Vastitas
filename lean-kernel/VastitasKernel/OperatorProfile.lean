@@ -50,6 +50,7 @@ mutual
     | .invoke f args _ => values candidate bound f ++ args.flatMap (values candidate bound)
     | .pack _ v fs _ => values candidate bound v ++ fs.flatMap (values candidate bound)
     | .branch c a b _ => values candidate bound c ++ blockValues candidate bound a ++ blockValues candidate bound b
+    | .loopE body _ => blockValues candidate bound body
     | .unit _ | .integer .. | .boolean .. | .lifted .. => []
     termination_by expr => (sizeOf expr, 0)
   def blockValues (candidate : String → Bool) (bound : Bound) : Block → List Mention
@@ -61,6 +62,18 @@ mutual
         values candidate bound v ++ stmtValues candidate (bound.insert n) rest r
     | .unpack v w fs _ :: rest, r =>
         values candidate bound v ++ stmtValues candidate (fs.foldl (fun seen n => seen.insert n) (bound.insert w)) rest r
+    | .mutE n _ v _ :: rest, r =>
+        values candidate bound v ++ stmtValues candidate (bound.insert n) rest r
+    | .assign _ v _ :: rest, r | .breakE (some v) _ :: rest, r =>
+        values candidate bound v ++ stmtValues candidate bound rest r
+    | .ifE c yes no _ :: rest, r => values candidate bound c ++ blockValues candidate bound yes ++
+        (match no with | some b => blockValues candidate bound b | none => []) ++ stmtValues candidate bound rest r
+    | .forE n first last _ b _ :: rest, r => values candidate bound first ++ values candidate bound last ++
+        blockValues candidate (bound.insert n) b ++ stmtValues candidate bound rest r
+    | .whileE c b _ :: rest, r =>
+        values candidate bound c ++ blockValues candidate bound b ++ stmtValues candidate bound rest r
+    | .loopE b _ :: rest, r => blockValues candidate bound b ++ stmtValues candidate bound rest r
+    | .breakE none _ :: rest, r | .continueE _ :: rest, r => stmtValues candidate bound rest r
     termination_by stmts r => (sizeOf stmts + sizeOf r, 1)
 end
 

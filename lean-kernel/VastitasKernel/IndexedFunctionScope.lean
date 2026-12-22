@@ -54,7 +54,8 @@ mutual
     | bound, .branch condition yes no _ => freeExpr bound condition ++ freeBlock bound yes ++ freeBlock bound no
     | bound, .block body _ => freeBlock bound body
     | bound, .pack type witness fields _ => dataTypeUses bound type ++ freeExpr bound witness ++ fields.flatMap (freeExpr bound)
-    | _, _ => []
+    | bound, .loopE body _ => freeBlock bound body
+    | _, .integer .. | _, .boolean .. | _, .unit _ | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
   def freeBlock (bound : List String) : Block → List Source.Path
     | .mk statements result _ => freeStatements bound statements result
@@ -65,6 +66,21 @@ mutual
       annotation.toList.flatMap (typeUses bound) ++ freeExpr bound value ++ freeStatements (name :: bound) rest result
     | .unpack value witness fields _ :: rest, result =>
       freeExpr bound value ++ freeStatements (fields ++ witness :: bound) rest result
+    | .mutE name annotation value _ :: rest, result =>
+      annotation.toList.flatMap (typeUses bound) ++ freeExpr bound value ++ freeStatements (name :: bound) rest result
+    | .assign name value span :: rest, result =>
+      -- An assignment uses the variable too: it cannot reach out of a lambda.
+      unbound bound ⟨[name], span⟩ ++ freeExpr bound value ++ freeStatements bound rest result
+    | .ifE condition yes no _ :: rest, result =>
+      freeExpr bound condition ++ freeBlock bound yes ++
+        (match no with | some body => freeBlock bound body | none => []) ++ freeStatements bound rest result
+    | .forE name first last _ body _ :: rest, result =>
+      freeExpr bound first ++ freeExpr bound last ++ freeBlock (name :: bound) body ++ freeStatements bound rest result
+    | .whileE condition body _ :: rest, result =>
+      freeExpr bound condition ++ freeBlock bound body ++ freeStatements bound rest result
+    | .loopE body _ :: rest, result => freeBlock bound body ++ freeStatements bound rest result
+    | .breakE (some value) _ :: rest, result => freeExpr bound value ++ freeStatements bound rest result
+    | .breakE none _ :: rest, result | .continueE _ :: rest, result => freeStatements bound rest result
   termination_by statements result => (sizeOf statements + sizeOf result, 1)
 end
 
@@ -87,12 +103,22 @@ mutual
     | .branch condition yes no _ => exprBindings condition ++ blockBindings yes ++ blockBindings no
     | .block body _ => blockBindings body
     | .pack _ witness fields _ => exprBindings witness ++ fields.flatMap exprBindings
-    | _ => []
+    | .loopE body _ => blockBindings body
+    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockBindings : Block → List (String × Span)
     | .mk statements result _ => statements.flatMap stmtBindings ++ exprBindings result
   def stmtBindings : Stmt → List (String × Span)
-    | .letE name _ value span => (name, span) :: exprBindings value
+    | .letE name _ value span | .mutE name _ value span => (name, span) :: exprBindings value
     | .unpack value witness fields span => ((witness :: fields).map (·, span)) ++ exprBindings value
+    | .assign _ value _ | .breakE (some value) _ => exprBindings value
+    | .ifE condition yes no _ => exprBindings condition ++ blockBindings yes ++
+        (match no with | some body => blockBindings body | none => [])
+    -- `_` binds nothing.
+    | .forE name first last _ body span => (if name == "_" then [] else [(name, span)]) ++
+        exprBindings first ++ exprBindings last ++ blockBindings body
+    | .whileE condition body _ => exprBindings condition ++ blockBindings body
+    | .loopE body _ => blockBindings body
+    | .breakE none _ | .continueE _ => []
 end
 
 mutual
@@ -109,7 +135,8 @@ mutual
     | outer, .branch condition yes no _ => lambdaScopes outer condition ++ blockScopes outer yes ++ blockScopes outer no
     | outer, .block body _ => blockScopes outer body
     | outer, .pack _ witness fields _ => lambdaScopes outer witness ++ fields.flatMap (lambdaScopes outer)
-    | _, _ => []
+    | outer, .loopE body _ => blockScopes outer body
+    | _, .integer .. | _, .boolean .. | _, .unit _ | _, .variable .. | _, .functionValue .. | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
   def blockScopes (outer : List String) : Block → List LambdaScope
     | .mk statements result _ => statementScopes outer statements result
@@ -119,7 +146,39 @@ mutual
     | .letE name _ value _ :: rest, result => lambdaScopes outer value ++ statementScopes (name :: outer) rest result
     | .unpack value witness fields _ :: rest, result =>
       lambdaScopes outer value ++ statementScopes (fields ++ witness :: outer) rest result
+    | .mutE name _ value _ :: rest, result => lambdaScopes outer value ++ statementScopes (name :: outer) rest result
+    | .assign _ value _ :: rest, result | .breakE (some value) _ :: rest, result =>
+      lambdaScopes outer value ++ statementScopes outer rest result
+    | .ifE condition yes no _ :: rest, result => lambdaScopes outer condition ++ blockScopes outer yes ++
+        (match no with | some body => blockScopes outer body | none => []) ++ statementScopes outer rest result
+    | .forE name first last _ body _ :: rest, result => lambdaScopes outer first ++ lambdaScopes outer last ++
+        blockScopes (if name == "_" then outer else name :: outer) body ++ statementScopes outer rest result
+    | .whileE condition body _ :: rest, result =>
+      lambdaScopes outer condition ++ blockScopes outer body ++ statementScopes outer rest result
+    | .loopE body _ :: rest, result => blockScopes outer body ++ statementScopes outer rest result
+    | .breakE none _ :: rest, result | .continueE _ :: rest, result => statementScopes outer rest result
   termination_by statements result => (sizeOf statements + sizeOf result, 1)
+end
+
+/- The statements that only the functions without finite binders have: loops,
+assignments, `if` without a value and mutable bindings, in source order. -/
+mutual
+  def exprControl : Expr → List Span
+    | .loopE _ span => [span]
+    | .lambda _ _ body _ | .block body _ => blockControl body
+    | .call _ arguments _ | .finiteCall _ _ arguments _ | .finiteLookup _ arguments _ => arguments.flatMap exprControl
+    | .invoke callee arguments _ => exprControl callee ++ arguments.flatMap exprControl
+    | .unary _ value _ => exprControl value
+    | .binary _ left right _ => exprControl left ++ exprControl right
+    | .branch condition yes no _ => exprControl condition ++ blockControl yes ++ blockControl no
+    | .pack _ witness fields _ => exprControl witness ++ fields.flatMap exprControl
+    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
+  def blockControl : Block → List Span
+    | .mk statements result _ => statements.flatMap stmtControl ++ exprControl result
+  def stmtControl : Stmt → List Span
+    | .letE _ _ value _ | .unpack value _ _ _ => exprControl value
+    | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span | .forE _ _ _ _ _ span | .whileE _ _ span
+    | .loopE _ span | .breakE _ span | .continueE span => [span]
 end
 
 def Program.lambdaScopes (program : Program) : List (Namespace.Scope × LambdaScope) :=

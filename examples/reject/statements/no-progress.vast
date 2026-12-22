@@ -1,0 +1,10 @@
+fn sum_without_three(n: Nat) -> Nat {
+    let mut i: Nat = 0;
+    let mut sum: Nat = 0;
+    while i < n {
+        if i == 3 { continue; }
+        sum = sum + i;
+        i = i + 1;
+    }
+    sum
+}

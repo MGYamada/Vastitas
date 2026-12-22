@@ -38,10 +38,18 @@ def isZero : Bound → Bool
   | .natural n => n == 0
   | _ => false
 
+/-- A bound that the source writes as a number. -/
+def literal? : Term → Option Bound
+  | .natural n => some (.natural n)
+  | .integer n => some (.integer n)
+  | .unary .neg (.integer n) _ => some (.integer (-n))
+  | _ => none
+
 def mark (rank : Rank) (marks : Marks) : Term → Option Mark
   | .variable symbol _ => marks.get symbol
   | .natural n => if rank.bound = .natural n then some .bound else none
   | .integer n => if rank.bound = .integer n then some .bound else none
+  | .unary .neg (.integer n) _ => if rank.bound = .integer (-n) then some .bound else none
   | .ascribe _ value | .scope value => mark rank marks value
   | .binary .add left right _ =>
       if rank.increasing && ((mark rank marks left == some .current && isOne right) ||

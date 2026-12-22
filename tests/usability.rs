@@ -136,10 +136,10 @@ fn unsupported_constructs_have_specific_diagnostics() {
         "fn main() -> Int { 7 % 2 }",
         "fn main() -> Int { 1.5 }",
         "fn main() -> Int { return 1; }",
-        "fn main() -> Int { while true { 0 } }",
-        "fn main() -> Int { for x in 0 { 0 } }",
-        "fn main() -> Int { loop { 0 } }",
-        "fn main() -> Int { let mut x = 1; x }",
+        "fn main() -> Int { while let x = 1 { } 0 }",
+        "fn main() -> Int { for x in 0 { } 0 }",
+        "fn main() -> Int { 1 + loop { break 0; } }",
+        "fn main() -> Int { let mut x = 1; x += 1; x }",
     ] {
         rejection(source, "E_UNSUPPORTED");
     }

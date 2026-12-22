@@ -1,0 +1,1 @@
+examples/reject/statements/no-progress.vast:5:21: E_TERMINATION: termination could not be established: the next iteration starts here without `i = i + 1;`; every path must move `i` by exactly one towards `n`

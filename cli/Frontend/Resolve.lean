@@ -98,6 +98,15 @@ private def strip (name pre : String) : String :=
   | some rest => rest.toString
   | none => name
 
+/-- The variable of an assignment is a local binding. The kernel checks that
+it is mutable. -/
+private def assigned (g : Globals) (name : String) (span : Span) : M Unit := do
+  if (← get).scope.contains name then return
+  if (← get).scope.enclosing name then report (capture name span)
+  else if g.functions.contains name || g.generics.contains name then
+    report ⟨"E_TYPE", s!"cannot assign to the function `{name}`", span⟩
+  else report ⟨"E_NAME", s!"unknown variable `{name}`; declare it with `let mut {name} = …;`", span⟩
+
 private def exactOp (name : String) := exactOperators.contains (strip name "std::operator::")
 
 private def variableName (g : Globals) (name : String) (span : Span) (ringPosition : Bool) : M Unit := do
@@ -145,16 +154,37 @@ mutual
   private partial def block (g : Globals) (b : Block) (edges : Bool) : M Unit := do
     let mark ← markScope
     for stmt in b.statements do
-      match stmt.binding with
-      | .localName name annotation =>
+      match stmt.kind with
+      | .bind (.localName name annotation _) value =>
         if let some t := annotation then ty t stmt.span
-        expr g stmt.value edges false
+        expr g value edges false
         bindName g name stmt.span
-      | .unpack scheme point =>
-        expr g stmt.value edges false
+      | .bind (.unpack scheme point) value =>
+        expr g value edges false
         bindName g scheme stmt.span
         bindName g point stmt.span
-      | .unpackFields .. => pure () -- only in packages
+      | .bind (.unpackFields ..) _ => pure () -- only in packages
+      | .assign name value =>
+        assigned g name { stmt.span with stop := stmt.span.start + name.utf8ByteSize }
+        expr g value edges false
+      | .choose condition yes no =>
+        expr g condition edges false
+        block g yes edges
+        if let some no := no then block g no edges
+      | .range name first last _ body =>
+        expr g first edges false
+        expr g last edges false
+        let mark ← markScope
+        -- `_` binds nothing.
+        unless name == "_" do bindName g name stmt.span
+        block g body edges
+        modify fun s => { s with scope := s.scope.truncate mark }
+      | .whileLoop condition body =>
+        expr g condition edges false
+        block g body edges
+      | .loop body => block g body edges
+      | .leave value => if let some value := value then expr g value edges false
+      | .next => pure ()
     expr g b.result edges false
     modify fun s => { s with scope := s.scope.truncate mark }
 
@@ -185,7 +215,7 @@ mutual
       expr g condition edges false
       block g yes edges
       block g no edges
-    | .block body => block g body edges
+    | .block body | .loop body => block g body edges
 end
 
 /-- DFS on explicit frames. A call chain may be much deeper than an

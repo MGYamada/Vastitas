@@ -127,8 +127,7 @@ private def place (source : FunctionSource.Program) (functions : Std.HashMap Nat
   let f ← functions[frame.function]?
   match sourceBody source f, frame.statement with
   | some (_, result), none => return ("expression", result.span)
-  | some (statements, _), some i =>
-    match ← statements[i]? with | .letE _ _ _ span | .unpack _ _ _ span => return ("statement", span)
+  | some (statements, _), some i => return ("statement", (← statements[i]?).span)
   | none, _ => return ("function", f.span)
 
 /-- Callers shown after the innermost place; `main` always appears. -/

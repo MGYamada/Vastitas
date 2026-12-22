@@ -699,3 +699,26 @@ fn metric_free_programs_need_no_metric_module() {
     s.write("app/main.vast", MAIN);
     expect_code(&check(&s), "E_NAME");
 }
+
+/// The reverse pass numbers its generated bindings above every binding of the
+/// function, so a loop beside its call sites keeps its own variables. The type
+/// audit refuses a repeated number. No native run shows the values, because a
+/// generated reverse function has no lowering yet (#1175).
+#[test]
+fn a_loop_beside_a_pullback_keeps_its_variables() {
+    let source = common::checked_replace(
+        METRIC_FREE,
+        "    let x: Smooth<Pt, Line> = line_at(3);",
+        "    let mut n = 0;
+    for i in 0..4 { let square = i * i; if square > 1 { n = n + square; } }
+    let x: Smooth<Pt, Line> = line_at(3);",
+    );
+    let source = common::checked_replace(
+        &source,
+        "    if pair_first(dt(stepped)) == 12",
+        "    let mut m = 0;
+    while m < n { m = m + 1; if m == 11 { break; } }
+    if n == 13 && m == 11 && pair_first(dt(stepped)) == 12",
+    );
+    success(&check(&fixture(&source, &[])));
+}

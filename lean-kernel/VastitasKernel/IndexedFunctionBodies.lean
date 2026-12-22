@@ -1,4 +1,5 @@
 import VastitasKernel.FiniteFunctionCall
+import VastitasKernel.IndexedLoopRanks
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
 
@@ -59,10 +60,11 @@ private def blockLiteralLike (lookup : OperatorLookup) : Block → M Bool
         locals := locals.insert name (locals.getD n (some ⟨[n], span⟩))
       | .letE name none (.functionValue path _) _ =>
         locals := locals.insert name (some path)
-      | .letE name .. => locals := locals.insert name none
+      | .letE name .. | .mutE name .. => locals := locals.insert name none
       | .unpack _ witness fields _ =>
         locals := locals.insert witness none
         for field in fields do locals := locals.insert field none
+      | .assign .. | .ifE .. | .forE .. | .whileE .. | .loopE .. | .breakE .. | .continueE _ => pure ()
     literalLike (fun p => do
       if let [name] := p.path then
         if let some target := locals[name]? then
@@ -299,10 +301,122 @@ private def exactOperator (lookup : OperatorLookup) (op : String) (args : List E
     error span "E_OPERATOR" (Core.Typing.operandMessage operator l.result.type r.result.type)
   return ⟨.binary operator l r ⟨output, none⟩, none, none⟩
 
+/-- Where control goes from a sequence of statements inside a loop or an `if`. -/
+private structure Exits where
+  /-- After the last statement, whose place is the end of the sequence. -/
+  after : Span → Context → M Core.Flow
+  /-- `break`, with its value. -/
+  leave : Option (Option Expr → Span → Context → M Core.Flow) := none
+  /-- `continue` -/
+  next : Option (Span → Context → M Core.Flow) := none
+
+/-- What one statement adds in front of the rest of its block. -/
+private inductive Piece where
+  | binding (symbol : Nat) (value : Core.Term)
+  | region (label : Nat) (parameters : List Core.Parameter) (flow : Core.Flow)
+
+private def Piece.term : Piece → Core.Term → Core.Term
+  | .binding symbol value, rest => .letE symbol value rest
+  | .region label parameters flow, rest => .region label parameters flow rest
+
+private def Piece.flow : Piece → Core.Flow → Core.Flow
+  | .binding symbol value, rest => .letE symbol value rest
+  | .region label parameters flow, rest => .join label parameters rest flow
+
+/-- The current values of variables, in the order of the context. -/
+private def Context.current : Context → Context → List Core.Term
+  | binding :: ctx, changed :: rest =>
+    if binding.source.name == changed.source.name then
+      .variable binding.source.parameter.symbol binding.source.parameter.result :: current ctx rest
+    else current ctx (changed :: rest)
+  | _, _ => []
+
+/-- Every jump carries all its variables, so each one costs their number. -/
+private def jump (label : Nat) (values : List Core.Term) (span : Span) : M Core.Flow := do
+  let work ← result (WorkBudget.charge (← get).elaborationWork (1 + values.length) span)
+  modify fun state => { state with elaborationWork := work }
+  return .jump label values
+
+/-- New symbols for variables whose values meet or repeat. -/
+private def renewed (variables : Context) : M (List (String × Core.Parameter)) :=
+  variables.mapM fun binding => do
+    return (binding.source.name, ⟨← fresh, binding.source.parameter.result⟩)
+
+/-- Loops and `if` statements carry plain values only, and may run again. An
+object of the geometry has one identity for each place that creates it. -/
+private def confined (input : Input) (term : Core.Term) (span : Span) : M Core.Term := do
+  unless (Core.Typing.allocatedSerials input.body.declarations term).isEmpty do
+    error span "E_UNSUPPORTED" "a loop or an `if` statement cannot create geometric objects; create them before it"
+  return term
+
+private def mutableType (type : Core.DataType) : Bool :=
+  match type with
+  | .pure .unit => false
+  | .pure _ => true
+  | _ => false
+
+/-- A variable that a statement here can assign. -/
+private def assignable (ctx : Context) (name : String) (span : Span) : M Binding := do
+  let span := { span with «end» := span.start + name.utf8ByteSize }
+  let some binding := ctx.find? (·.source.name == name)
+    | error span "E_NAME" s!"unknown variable '{name}'; declare it with `let mut {name} = …;`"
+  match binding.access with
+  | .mutable => return binding
+  | .outer =>
+    error span "E_UNSUPPORTED"
+      s!"an assignment inside an expression cannot change '{name}'; write the assignment as a statement"
+  | .fixed =>
+    error span "E_TYPE"
+      s!"cannot assign to '{name}'; only a variable that `let mut` declares can change"
+
+private def misplaced (word : String) (span : Span) : M α :=
+  error span "E_UNSUPPORTED"
+    s!"`{word}` is allowed only among the statements of a loop body, not inside an expression or outside a loop"
+
+/-- The proposal for the rank of a loop, or the first repeat path without
+evidence. Nothing here is trusted: the type audit checks the finished loop. -/
+private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
+    (repeats : List (Nat × Span)) (body : Core.Flow) (span : Span) : M (Option Core.Rank) := do
+  if repeats.isEmpty then return none
+  let unknown := "termination could not be established: "
+  let proposals := (Loops.candidates parameters body).filter (Core.Termination.countable · parameters)
+  let work ← result (WorkBudget.charge (← get).elaborationWork
+    ((1 + proposals.length) * (1 + parameters.length) * body.nodes) span)
+  modify fun state => { state with elaborationWork := work }
+  let labels := Std.HashSet.ofList (repeats.map Prod.fst)
+  let failures := proposals.map fun rank => (rank, Loops.uncovered? rank labels parameters body)
+  if let some (rank, _) := failures.find? (·.2.isNone) then return some rank
+  -- A counter that every path compares is the one that the source means.
+  let some (rank, some path) := (failures.find? fun (_, path) => path.any (·.guarded)) <|> failures.head?
+    | error span "E_TERMINATION" (unknown ++ "this loop has no counter; a condition must compare a `let mut` variable, " ++
+        "which each iteration changes by one, with a number or with a variable that the loop does not assign")
+  let name (symbol : Nat) (bindings : Context) := match bindings.find? (·.source.parameter.symbol == symbol) with
+    | some binding => binding.source.name
+    | none => "the bound"
+  let counter := match (variables.zip parameters).find? (·.2.symbol == rank.counter) with
+    | some (binding, _) => binding.source.name
+    | none => "the counter"
+  let bound := match rank.bound with
+    | .symbol symbol => name symbol ctx
+    | .natural value => toString value
+    | .integer value => toString value
+  let op := if rank.increasing then (if rank.inclusive then "<=" else "<") else (if rank.inclusive then ">=" else ">")
+  let step := if rank.increasing then "+" else "-"
+  let place := ((repeats.find? (·.1 == path.label)).map Prod.snd).getD span
+  if path.guarded then
+    error place "E_TERMINATION" (unknown ++
+      s!"the next iteration starts here without `{counter} = {counter} {step} 1;`; every path must move `{counter}` by exactly one towards `{bound}`")
+  else
+    error place "E_TERMINATION" (unknown ++
+      s!"the next iteration starts here without the check `{counter} {op} {bound}`; every path must make it before it changes `{counter}`")
+
 mutual
   def expression : Nat → Input → Namespace.Scope → Context → Expr → Option Core.DataType → M Value
     | 0, _, _, _, expr, _ => checkingBudgetExceeded expr.span
-    | fuel + 1, input, scope, ctx, expr, expected => do
+    | fuel + 1, whole, scope, ctx, expr, expected => do
+      -- Only the arms and blocks of an expression at the end of a block are
+      -- still a part of that block.
+      let input := whole.operand
       let span := expr.span
       let value ← match expr with
       | .integer value _ => do
@@ -368,12 +482,12 @@ mutual
       | .branch condition yes no _ => do
           let condition ← data (← expression fuel input scope ctx condition (some (.pure .bool))) span
           let (yes, no) ← if ← inferFromElse (literalOperator input scope ctx) yes no expected then do
-            let no ← block fuel input scope ctx no none
-            let yes ← block fuel input scope ctx yes (if no.target.isSome || no.family.isSome then none else some no.term.result.type)
+            let no ← block fuel whole scope ctx no none
+            let yes ← block fuel whole scope ctx yes (if no.target.isSome || no.family.isSome then none else some no.term.result.type)
             pure (yes, no)
           else do
-            let yes ← block fuel input scope ctx yes expected
-            let no ← block fuel input scope ctx no (if yes.target.isSome || yes.family.isSome then none else expected.or (some yes.term.result.type))
+            let yes ← block fuel whole scope ctx yes expected
+            let no ← block fuel whole scope ctx no (if yes.target.isSome || yes.family.isSome then none else expected.or (some yes.term.result.type))
             pure (yes, no)
           let family ← match yes.family, no.family with
             | none, none => pure none
@@ -400,7 +514,14 @@ mutual
               else some <$> body (Source.Bodies.freshObject type span "if merge of distinct objects")
             | _ => pure none
           pure ⟨.branch condition yes no ⟨yes.result.type, reference⟩, selected, family⟩
-      | .block value _ => block fuel input scope ctx value expected
+      | .block value _ => block fuel whole scope ctx value expected
+      | .loopE body _ => do
+          unless whole.tail do
+            error span "E_UNSUPPORTED" "a `loop` with a value is allowed only as the whole value of a `let` or an assignment, or at the end of a block"
+          let label ← fresh
+          let (flow, type) ← valued fuel input scope ctx body span [] expected label
+          let parameter : Core.Parameter := ⟨← fresh, ⟨type, none⟩⟩
+          pure ⟨.region label [parameter] flow (.variable parameter.symbol parameter.result), none, none⟩
       | .pack annotation witness fields _ => do
           let (application, witness) ← match annotation with
             | .inferredPackage => do
@@ -556,13 +677,18 @@ mutual
   def block : Nat → Input → Namespace.Scope → Context → Block → Option Core.DataType → M Value
     | 0, _, _, _, .mk _ _ span, _ => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, .mk statements result span, expected => do
-        let value ← statementsThen fuel input scope ctx statements result expected span
+        let ctx := if input.tail then ctx else ctx.closed
+        let value ← statementsThen fuel input.last scope ctx statements result expected span
         body (Source.Bodies.checkEscape input.body ctx.data value.term.result.type span)
         return { value with term := .scope value.term }
 
   def statementsThen : Nat → Input → Namespace.Scope → Context → List Stmt → Expr → Option Core.DataType → Span → M Value
     | 0, _, _, _, _, _, _, span => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, [], result, expected, _ => expression fuel input scope ctx result expected
+    | fuel + 1, input, scope, ctx, .letE name type (.loopE body place) span :: rest, output, expected, blockSpan => do
+        let (piece, inner) ← statement fuel input.operand scope ctx none (.letE name type (.loopE body place) span)
+        let value ← statementsThen fuel input scope inner rest output expected blockSpan
+        return { value with term := piece.term value.term }
     | fuel + 1, input, scope, ctx, .letE name type value span :: rest, output, expected, blockSpan => do
         -- MethodBodyText independently replays the header and each slash.
         -- A print uses a synthetic binding that never enters the lexical context.
@@ -573,7 +699,7 @@ mutual
         else body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
         let hint := resolved.bind Signature.dataHint
-        let value ← expression fuel input scope ctx value hint
+        let value ← expression fuel input.operand scope ctx value hint
         let value ← match resolved with | some t => coerceAnnotation input t value span | none => pure value
         let term := match hint with | some type => Core.Term.ascribe type value.term | none => value.term
         let symbol ← fresh
@@ -583,11 +709,11 @@ mutual
         if let some ref := value.family then
           modify fun state => { state with functionLets := (symbol, s!"fn family {ref.target.owner.qualified}") :: state.functionLets }
         body (Source.Bodies.nameObject term.result.reference name)
-        let inner := if printing then ctx else ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family⟩]
+        let inner := if printing then ctx else ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, .fixed⟩]
         let value ← statementsThen fuel input scope inner rest output expected blockSpan
         return { value with term := .letE symbol term value.term }
     | fuel + 1, input, scope, ctx, .unpack value witness fields span :: rest, output, expected, blockSpan => do
-        let value ← data (← expression fuel input scope ctx value none) span
+        let value ← data (← expression fuel input.operand scope ctx value none) span
         let .package application := value.result.type | error span "E_TYPE" "unpack requires an existential package"
         let some shape := input.body.declarations.package? application | error span "E_TYPE" "unknown package case"
         unless fields.length == shape.fields.length do error span "E_ARITY" "unpack field count does not match its declaration"
@@ -595,16 +721,244 @@ mutual
         let symbol ← fresh
         let reference := ObjectRef.local shape.witnessType symbol
         body (Source.Bodies.rememberObject reference span "unpack" (some witness))
-        let mut inner : Context := ctx ++ [⟨⟨witness, ⟨symbol, ⟨.object shape.witnessType, some reference⟩⟩, span⟩, none, none⟩]
+        let mut inner : Context := ctx ++ [⟨⟨witness, ⟨symbol, ⟨.object shape.witnessType, some reference⟩⟩, span⟩, none, none, .fixed⟩]
         let mut symbols := []
         for (name, application) in fields.zip (shape.instantiate reference) do
           body (Source.Bodies.bindName input.body scope inner.data name span)
           let field ← fresh
           symbols := symbols ++ [field]
-          inner := inner ++ [⟨⟨name, ⟨field, ⟨.indexed application, none⟩⟩, span⟩, none, none⟩]
+          inner := inner ++ [⟨⟨name, ⟨field, ⟨.indexed application, none⟩⟩, span⟩, none, none, .fixed⟩]
         let valueBody ← statementsThen fuel input scope inner rest output expected blockSpan
         body (Source.Bodies.checkEscape input.body ctx.data valueBody.term.result.type span)
         return { valueBody with term := .unpack symbol symbols value valueBody.term }
+    | fuel + 1, input, scope, ctx, first :: rest, output, expected, blockSpan => do
+        let (piece, inner) ← statement fuel input.operand scope ctx none first
+        let value ← statementsThen fuel input scope inner rest output expected blockSpan
+        return { value with term := piece.term value.term }
+
+  /-- A statement after which control always continues: a binding, an
+  assignment, a loop, or an `if` whose two paths meet. `exits` is present
+  inside a loop or an `if` statement. -/
+  def statement : Nat → Input → Namespace.Scope → Context → Option Exits → Stmt → M (Piece × Context)
+    | 0, _, _, _, _, stmt => checkingBudgetExceeded stmt.span
+    | fuel + 1, input, scope, ctx, exits, stmt => do
+      let span := stmt.span
+      let declared (name : String) (type : Option FnType) : M (Option Signature) := do
+        body (Source.Bodies.bindName input.body scope ctx.data name span)
+        type.mapM fun type => body (resolveType input.body scope ctx.data type span)
+      let kept (term : Core.Term) : M Core.Term :=
+        if exits.isSome then confined input term span else pure term
+      -- The values of the changed variables meet after the statement.
+      let meeting (variables : Context) (flow : Nat → M Core.Flow) : M (Piece × Context) := do
+        let label ← fresh
+        let flow ← flow label
+        let state ← renewed variables
+        return (.region label (state.map Prod.snd) flow, ctx.assign state)
+      -- The value of a `loop` follows the variables that the loop changes.
+      let valuedLoop (inner : Block) (place : Span) (hint : Option Core.DataType) :
+          M (Piece × Context × Core.Parameter) := do
+        let variables := ctx.variables (Loops.assignedBlock inner)
+        let label ← fresh
+        let (flow, type) ← valued fuel input scope ctx inner place variables hint label
+        let state ← renewed variables
+        let result : Core.Parameter := ⟨← fresh, ⟨type, none⟩⟩
+        return (.region label (state.map Prod.snd ++ [result]) flow, ctx.assign state, result)
+      let changing (name : String) (type : Core.DataType) : M Unit := do
+        unless mutableType type do
+          let label ← body (Source.Bodies.typeLabel input.body type)
+          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
+      match stmt with
+      | .letE name type (.loopE inner place) _ | .mutE name type (.loopE inner place) _ => do
+          let hint ← match ← declared name type with
+            | some (.data type) => pure (some type)
+            | some _ => error span "E_TYPE" "a loop gives a Bool, Nat, Int, Unit or Pair value, not a function"
+            | none => pure none
+          let (piece, after, result) ← valuedLoop inner place hint
+          let access := if stmt matches .mutE .. then Access.mutable else .fixed
+          if access == .mutable then changing name result.result.type
+          return (piece, after ++ [⟨⟨name, result, span⟩, none, none, access⟩])
+      | .letE name type value _ => do
+          let resolved ← declared name type
+          let hint := resolved.bind Signature.dataHint
+          let value ← expression fuel input scope ctx value hint
+          let value ← match resolved with | some t => coerceAnnotation input t value span | none => pure value
+          let term ← kept (match hint with | some type => Core.Term.ascribe type value.term | none => value.term)
+          let symbol ← fresh
+          return (.binding symbol term, ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, .fixed⟩])
+      | .mutE name type value _ => do
+          let resolved ← declared name type
+          let hint := resolved.bind Signature.dataHint
+          let value ← data (← expression fuel input scope ctx value hint) value.span
+          if let some type := resolved then discard <| coerceAnnotation input type ⟨value, none, none⟩ span
+          changing name value.result.type
+          let symbol ← fresh
+          return (.binding symbol (← kept value), ctx ++ [⟨⟨name, ⟨symbol, value.result⟩, span⟩, none, none, .mutable⟩])
+      | .assign name (.loopE inner place) _ => do
+          let binding ← assignable ctx name span
+          let (piece, after, result) ← valuedLoop inner place (some binding.source.parameter.result.type)
+          return (piece, after.assign [(name, result)])
+      | .assign name value _ => do
+          let binding ← assignable ctx name span
+          let result := binding.source.parameter.result
+          let value ← data (← expression fuel input scope ctx value (some result.type)) value.span
+          unless value.result == result do error span "E_TYPE" s!"the new value of '{name}' has another type"
+          let symbol ← fresh
+          return (.binding symbol (← kept value), ctx.assign [(name, ⟨symbol, result⟩)])
+      | .ifE condition yes no _ => do
+          let no := no.getD (.mk [] (.unit span) span)
+          let variables := ctx.variables (Loops.assignedBlock yes ++ Loops.assignedBlock no)
+          meeting variables fun label => do
+            let condition ← confined input
+              (← data (← expression fuel input scope ctx condition (some (.pure .bool))) condition.span) condition.span
+            let arms : Exits := { exits.getD { after := fun _ _ => misplaced "if" span } with
+              after := fun place inner => jump label (inner.current variables) place }
+            return .branch condition (← flow fuel input scope ctx arms yes) (← flow fuel input scope ctx arms no)
+      | .forE .. | .whileE .. | .loopE .. => do
+          let variables := ctx.variables (Loops.assignedStatement stmt)
+          meeting variables fun label => looping fuel input scope ctx stmt variables variables false label
+      | .breakE _ _ => misplaced "break" span
+      | .continueE _ => misplaced "continue" span
+      | .unpack .. => error span "E_UNSUPPORTED" "`unpack` is not available inside a loop or an `if` statement; open the package before it"
+
+  /-- A block inside a loop or an `if` statement, up to its jumps. -/
+  def flow : Nat → Input → Namespace.Scope → Context → Exits → Block → M Core.Flow
+    | 0, _, _, _, _, .mk _ _ span => checkingBudgetExceeded span
+    | fuel + 1, input, scope, ctx, exits, .mk statements result _ =>
+        flowThen fuel input scope ctx exits statements result
+
+  def flowThen : Nat → Input → Namespace.Scope → Context → Exits → List Stmt → Expr → M Core.Flow
+    | 0, _, _, _, _, _, result => checkingBudgetExceeded result.span
+    | fuel + 1, input, scope, ctx, exits, [], result => match result with
+      | .unit place => exits.after place ctx
+      | .branch condition yes no place =>
+          flowThen fuel input scope ctx exits [.ifE condition yes (some no) place] (.unit place)
+      | .loopE inner place => flowThen fuel input scope ctx exits [.loopE inner place] (.unit place)
+      | .block inner _ => flow fuel input scope ctx exits inner
+      | _ => do
+          let value ← confined input (← data (← expression fuel input scope ctx result none) result.span) result.span
+          unless value.result.type == .pure .unit do
+            error result.span "E_TYPE" "a loop body and an `if` statement have no value; assign it to a `let mut` variable, or leave a `loop` with `break value;`"
+          return .letE (← fresh) value (← exits.after result.span ctx)
+    | fuel + 1, input, scope, ctx, exits, first :: rest, result => do
+      unless Loops.fallsStatement first || (rest.isEmpty && (result matches .unit _)) do
+        let place := match rest with | next :: _ => next.span | [] => result.span
+        error place "E_UNSUPPORTED" "control never reaches this statement: every path before it ends in `break` or `continue`"
+      match first with
+      | .breakE value span =>
+          let some leave := exits.leave | misplaced "break" span
+          leave value span ctx
+      | .continueE span =>
+          let some next := exits.next | misplaced "continue" span
+          next span ctx
+      | .ifE condition yes no span =>
+          let no := no.getD (.mk [] (.unit span) span)
+          if Loops.falls yes && Loops.falls no then do
+            let (piece, inner) ← statement fuel input scope ctx (some exits) first
+            return piece.flow (← flowThen fuel input scope inner exits rest result)
+          else do
+            -- One path at most continues here, with the rest of this block.
+            let condition ← confined input
+              (← data (← expression fuel input scope ctx condition (some (.pure .bool))) condition.span) condition.span
+            let depth := ctx.length
+            let arms : Exits := { exits with
+              after := fun _ inner => flowThen fuel input scope (inner.take depth) exits rest result }
+            return .branch condition (← flow fuel input scope ctx arms yes) (← flow fuel input scope ctx arms no)
+      | _ => do
+          let (piece, inner) ← statement fuel input scope ctx (some exits) first
+          return piece.flow (← flowThen fuel input scope inner exits rest result)
+
+  /-- One source loop. It ends by a jump to `label` with the values of `kept`.
+  Only a loop with a value adds the value of its `break`. -/
+  def looping : Nat → Input → Namespace.Scope → Context → Stmt → Context → Context → Bool → Nat → M Core.Flow
+    | 0, _, _, _, stmt, _, _, _, _ => checkingBudgetExceeded stmt.span
+    | fuel + 1, input, scope, ctx, stmt, variables, kept, value, label => do
+      let span := stmt.span
+      let state ← renewed variables
+      let inner := ctx.assign state
+      let parameters := state.map Prod.snd
+      let initial := ctx.current variables
+      let header ← fresh
+      let leave (given : Option Expr) (place : Span) (ctx : Context) : M Core.Flow := do
+        if !value then
+          if let some given := given then
+            error given.span "E_TYPE" "only a `loop` whose value is used takes `break value;`"
+          return ← jump label (ctx.current kept) place
+        let hint := (← get).breakType
+        let given ← match given with
+          | none => pure .unit
+          | some given => confined input (← data (← expression fuel input scope ctx given hint) given.span) given.span
+        let ⟨.pure type, none⟩ := given.result
+          | error place "E_TYPE" "a loop gives a Bool, Nat, Int, Unit or Pair value"
+        if hint.any (· != .pure type) then
+          error place "E_TYPE" "every `break` of a loop gives a value of the same type"
+        modify fun state => { state with breakType := some (.pure type) }
+        jump label (ctx.current kept ++ [given]) place
+      match stmt with
+      | .forE name first last inclusive body_ _ => do
+          let lookup := literalOperator input scope ctx
+          let (first, last) ← if ← inferFromRight lookup first last none then do
+              let last ← data (← expression fuel input scope ctx last none) last.span
+              pure (← data (← expression fuel input scope ctx first (some last.result.type)) first.span, last)
+            else do
+              let first ← data (← expression fuel input scope ctx first none) first.span
+              pure (first, ← data (← expression fuel input scope ctx last (some first.result.type)) last.span)
+          let first ← confined input first span
+          let last ← confined input last span
+          let type := first.result.type
+          unless Source.Bodies.integerType type && last.result.type == type do
+            error span "E_TYPE" "the bounds of a range must both be Nat or both be Int"
+          let plain : Core.Result := ⟨type, none⟩
+          let low ← fresh
+          let high ← fresh
+          let counter ← fresh
+          let index := Core.Term.variable counter plain
+          let one := if type == .pure .nat then Core.Term.natural 1 else .integer 1
+          let mut inner := inner
+          if name != "_" then
+            body (Source.Bodies.bindName input.body scope ctx.data name span)
+            inner := inner ++ [⟨⟨name, ⟨counter, plain⟩, span⟩, none, none, .fixed⟩]
+          let again (place : Span) (ctx : Context) : M Core.Flow :=
+            jump header (.binary .add index one plain :: ctx.current variables) place
+          let steps ← flow fuel input scope inner { after := again, next := some again, leave := some leave } body_
+          let guard := Core.Term.binary (if inclusive then .le else .lt) index (.variable high plain) ⟨.pure .bool, none⟩
+          return .letE low first (.letE high last (.loop header (⟨counter, plain⟩ :: parameters)
+            (.variable low plain :: initial) (some ⟨counter, true, inclusive, .symbol high⟩)
+            (.branch guard steps (← jump label (inner.current kept) span))))
+      | .whileE _ body_ _ | .loopE body_ _ => do
+          let outer := (← get).repeats
+          modify fun state => { state with repeats := [] }
+          let again (place : Span) (ctx : Context) : M Core.Flow := do
+            let path ← fresh
+            modify fun state => { state with repeats := (path, place) :: state.repeats }
+            jump path (ctx.current variables) place
+          let exits : Exits := { after := again, next := some again, leave := some leave }
+          let steps ← match stmt with
+            | .whileE condition _ _ => do
+                let condition ← confined input
+                  (← data (← expression fuel input scope inner condition (some (.pure .bool))) condition.span) condition.span
+                let steps ← flow fuel input scope inner exits body_
+                pure (.branch condition steps (← jump label (inner.current kept) span))
+            | _ => flow fuel input scope inner exits body_
+          let repeats := (← get).repeats.reverse
+          modify fun state => { state with repeats := outer }
+          let rank ← rankOf ctx variables parameters repeats steps span
+          return .loop header parameters initial rank
+            (Loops.relabel (Std.HashSet.ofList (repeats.map Prod.fst)) header steps)
+      | _ => error span "E_INTERNAL_FUNCTION" "expected a loop"
+
+  /-- A `loop` with a value, and the type that its `break`s agree on. -/
+  def valued : Nat → Input → Namespace.Scope → Context → Block → Span → Context → Option Core.DataType → Nat →
+      M (Core.Flow × Core.DataType)
+    | 0, _, _, _, _, span, _, _, _ => checkingBudgetExceeded span
+    | fuel + 1, input, scope, ctx, inner, span, kept, hint, label => do
+      let outer := (← get).breakType
+      modify fun state => { state with breakType := hint }
+      let variables := ctx.variables (Loops.assignedBlock inner)
+      let steps ← looping fuel input scope ctx (.loopE inner span) variables kept true label
+      let type := (← get).breakType
+      modify fun state => { state with breakType := outer }
+      let some type := type | error span "E_TERMINATION" "termination could not be established: this loop has no `break`"
+      return (steps, type)
 end
 
 end VastitasKernel.Indexed.FunctionSource.Compiler

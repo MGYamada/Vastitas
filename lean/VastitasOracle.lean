@@ -109,6 +109,7 @@ import VastitasOracle.FiniteOpcodeCoverage
 import VastitasOracle.StaticCallCoverage
 import VastitasOracle.BindingCoverage
 import VastitasOracle.BranchCoverage
+import VastitasOracle.LoopCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.PackageLink
 import VastitasOracle.FiniteLookupLayout

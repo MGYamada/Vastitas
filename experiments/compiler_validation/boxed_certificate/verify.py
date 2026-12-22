@@ -1140,7 +1140,7 @@ def printed_function(chunk, index, f, lines):
     yield f"LLVMLines{chunk}", (
         f"def llvmFn{chunk} : ExactProgram.Function := ⟨[{args}], {result}, {ops}, {slot}⟩\n"
         f"def llvmFns{chunk} : List ExactProgram.Function := [llvmFn{chunk}]\n"
-        f"def linesChunk{chunk} : List String := [{lines}]\n"
+        f"def linesChunk{chunk} : List String := boxed_lines% [{lines}]\n"
         f"theorem printedChunk{chunk} : ExactProgram.functionsLines llvmFns{chunk} {index} = linesChunk{chunk} :=\n  "
         f"VastitasOracle.BoxedLines.single (f := llvmFn{chunk}) {proof} kernel_rfl%")
 

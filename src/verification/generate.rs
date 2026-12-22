@@ -2724,7 +2724,7 @@ fn printed_function(
         format!(
             "def llvmFn{chunk} : ExactProgram.Function := ⟨[{}], {result}, {ops}, {slot}⟩\n\
              def llvmFns{chunk} : List ExactProgram.Function := [llvmFn{chunk}]\n\
-             def linesChunk{chunk} : List String := [{lines}]\n\
+             def linesChunk{chunk} : List String := boxed_lines% [{lines}]\n\
              theorem printedChunk{chunk} : ExactProgram.functionsLines llvmFns{chunk} {id} = linesChunk{chunk} :=\n  \
              VastitasOracle.BoxedLines.single (f := llvmFn{chunk}) {proof} kernel_rfl%",
             args.join(", ")
@@ -4045,7 +4045,7 @@ pub(super) mod tests {
         assert_eq!(name, "LLVMLines7");
         assert!(assembled.contains("ops7_0 ++ (ops7_1 ++ (ops7_2))"));
         assert_eq!(assembled.matches("BoxedLines.append").count(), 2);
-        assert!(assembled.contains(r#"linesChunk7 : List String := ["actual LLVM"]"#));
+        assert!(assembled.contains(r#"linesChunk7 : List String := boxed_lines% ["actual LLVM"]"#));
         assert!(assembled.contains("functionsLines llvmFns7 13 = linesChunk7"));
     }
 

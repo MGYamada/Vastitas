@@ -1795,3 +1795,111 @@ fn a_source_that_changes_after_the_check_gets_no_certificate() {
         }
     }
 }
+
+/// The same for the files that select the modules of a package.
+#[test]
+fn a_package_that_changes_after_the_check_gets_no_certificate() {
+    for (change, reason) in [
+        (
+            "echo '# comment' >> app/Vastitas.toml",
+            "source bytes changed",
+        ),
+        (
+            "sed 's#\\.\\./dep#../other#' app/Vastitas.toml > new && mv new app/Vastitas.toml",
+            "source bytes changed",
+        ),
+        ("mv other/main.vast dep/main.vast", "source bytes changed"),
+        (
+            "mkdir app/inner && cp app/inner.vast app/inner/mod.vast",
+            "ambiguous module",
+        ),
+        ("rm app/inner.vast", "E_INPUT"),
+    ] {
+        let s = Scratch::empty("verification package change");
+        s.write_package(
+            "app",
+            "mod inner;\nuse dep::two;\nfn main() -> Int { two() + 3 }",
+            "dep = { path = '../dep' }",
+        );
+        s.write("app/inner.vast", "pub fn unused() -> Int { 1 }");
+        s.write_package("dep", "pub fn two() -> Int { 2 }", "");
+        s.write_package("other", "pub fn two() -> Int { 1 + 1 }", "");
+        s.write(
+            "other/Vastitas.toml",
+            &std::fs::read_to_string(s.0.join("dep/Vastitas.toml")).unwrap(),
+        );
+        let kernel = s.0.join("kernel");
+        common::executable(
+            &kernel,
+            &format!(
+                "#!/bin/sh\n\"{}\" \"$@\"\nstatus=$?\n{{ {change}; }} >&2\nexit $status\n",
+                common::kernel_path().display()
+            ),
+        );
+        let output = s
+            .command("check", "app/Vastitas.toml")
+            .arg("--mode=fast")
+            .args(TARGET)
+            .env("VASTITAS_KERNEL", &kernel)
+            .output()
+            .unwrap();
+        let stderr = expect_code(&output, "E_VERIFY");
+        assert!(stderr.contains(reason), "{change}: {stderr}");
+    }
+}
+
+/// A signal while the files are read again is no failed verification.
+#[test]
+fn an_interrupted_second_read_is_no_rejection() {
+    use nix::sys::signal::{Signal, kill};
+    use std::time::{Duration, Instant};
+    let s = Scratch::empty("verification interrupt");
+    let main = "fn main() -> Int { 2 + 3 }";
+    s.write_package("small", main, "");
+    let request = common::captured_bytes(s.command("check", "small/Vastitas.toml"));
+    let mut proof_input = std::process::Command::new(common::kernel_path())
+        .args(["llvm-proof-input", TARGET[1], TARGET[3]])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut proof_input.stdin.take().unwrap(), &request).unwrap();
+    let response = proof_input.wait_with_output().unwrap().stdout;
+    std::fs::write(s.0.join("response"), response).unwrap();
+    // The answer for the small package makes the frontend's second run the
+    // longest stage. A signal in another stage has the same report.
+    let functions: String = (0..20_000)
+        .map(|i| format!("fn f{i}(x: Int) -> Int {{ let y = x + {i}; y * 2 + x }}\n"))
+        .collect();
+    s.write_package("app", &format!("{main}\n{functions}"), "");
+    let kernel = s.0.join("kernel");
+    common::executable(
+        &kernel,
+        "#!/bin/sh\ncat > /dev/null\ncat response\n: > answered\n",
+    );
+    let mut child = s
+        .command("check", "app/Vastitas.toml")
+        .arg("--mode=fast")
+        .args(TARGET)
+        .env("VASTITAS_KERNEL", &kernel)
+        .env("VASTITAS_ORACLE_ROOT", s.0.join("absent"))
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !s.0.join("answered").exists() {
+        assert!(Instant::now() < deadline, "the kernel did not start");
+        assert!(child.try_wait().unwrap().is_none());
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    kill(
+        nix::unistd::Pid::from_raw(child.id() as i32),
+        Signal::SIGINT,
+    )
+    .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(130));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(stderr, "E_INTERRUPTED: compilation interrupted\n");
+}

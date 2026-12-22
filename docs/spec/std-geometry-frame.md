@@ -35,7 +35,7 @@ Claims:
     - [`VastitasOracle.FramePrimitives`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FramePrimitives.lean): `VastitasOracle.FramePrimitives.frameDecode_association`, `VastitasOracle.FramePrimitives.frameApply_association`, `VastitasOracle.FramePrimitives.frameCoapply_association`, `VastitasOracle.FramePrimitives.frameCompose_association`, `VastitasOracle.FramePrimitives.framePairing_association`, `VastitasOracle.FramePrimitives.frameEqual_association`
   - Premises: none
   - Assumes: [Source parsing](assumptions.md#assumption.rust-frontend)
-  - Note: Each theorem characterizes the operand types that the shape of a frame binding associates with a result: the frames of the operands must be equal where the statement requires it. The kernel's typing of a call reads that association, so the theorems concern checked bindings and the Rust frontend relates them to source declarations.
+  - Note: Each theorem characterizes the operand types that the shape of a frame binding associates with a result: the frames of the operands must be equal where the statement requires it. The kernel's typing of a call reads that association, so the theorems concern checked bindings and the frontend relates them to source declarations.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `arrays_in_different_frames_of_one_object_are_rejected_statically` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)

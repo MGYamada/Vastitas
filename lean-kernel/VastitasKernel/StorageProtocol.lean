@@ -1,7 +1,7 @@
 import VastitasKernel.Storage
 import VastitasKernel.JsonDecode
 
-/-! Untrusted resource-plan component schema shared with Rust `storage.rs`.
+/-! Untrusted resource-plan component schema.
 This decoder is not an alternative public wire version. The public wire must
 compose it with actual package/function acceptance and checked native
 generation. -/

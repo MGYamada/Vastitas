@@ -429,6 +429,12 @@ class IncludeTests(Fixture):
             check_book.check_includes(self.source, chapters, self.root)
 
 
+def parsers(lexer):
+    """The parsing modules of a small frontend, which knows the words of `lexer` and `mod`."""
+    modules = {f"cli/Frontend/{name}.lean": "" for name in check_book.PARSERS}
+    return modules | {"cli/Frontend/Lexer.lean": lexer, "cli/Frontend/Modules.lean": 'consume "mod"\n'}
+
+
 class SyntaxTests(Fixture):
     LEXER = '''
         private def operators : List (Char × Char) :=
@@ -439,7 +445,7 @@ class SyntaxTests(Fixture):
 
     def setUp(self):
         super().setUp()
-        write(self.root, {"cli/Frontend/Lexer.lean": self.LEXER, "cli/Frontend/Items.lean": 'consume "mod"\n'})
+        write(self.root, parsers(self.LEXER))
         self.source = self.root / "docs"
 
     def errors(self, chapters):
@@ -498,6 +504,16 @@ class SyntaxTests(Fixture):
         self.assertTrue({"->", "=>", "::", "(", ";", "^"} <= symbols)
         self.assertTrue({"fn", "pub", "use", "indexed", "generic"} <= names)
 
+    def test_a_word_that_only_the_request_keeps_is_unknown(self):
+        frontend = check_book.ROOT / "cli/Frontend"
+        write(self.root, {f"cli/Frontend/{path.name}": path.read_text(encoding="utf-8").replace('"let"', '"bind"')
+                          if path.stem in check_book.PARSERS else path.read_text(encoding="utf-8")
+                          for path in frontend.glob("*.lean")})
+        self.assertIn('"let"', (self.root / "cli/Frontend/Wire.lean").read_text(encoding="utf-8"))
+        _, names = check_book.parser_vocabulary(self.root)
+        self.assertNotIn("let", names)
+        self.assertIn("bind", names)
+
 
 class GrammarTests(Fixture):
     LEXER = SyntaxTests.LEXER
@@ -549,7 +565,7 @@ class GrammarTests(Fixture):
         super().setUp()
         import grammar_summary
         self.grammar = grammar_summary
-        write(self.root, {"cli/Frontend/Lexer.lean": self.LEXER, "cli/Frontend/Items.lean": 'consume "mod"\n'})
+        write(self.root, parsers(self.LEXER))
         self.source = self.root / "docs"
         write(self.source, {"language/notation.md": self.NOTATION, "language/items.md": self.ITEMS,
                             "guide/a.md": "# A\n"})

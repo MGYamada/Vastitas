@@ -56,7 +56,7 @@ note = """
 Each theorem characterizes the operand types that the shape of a frame
 binding associates with a result: the frames of the operands must be equal
 where the statement requires it. The kernel's typing of a call reads that
-association, so the theorems concern checked bindings and the Rust frontend
+association, so the theorems concern checked bindings and the frontend
 relates them to source declarations.
 """
 

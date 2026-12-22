@@ -130,12 +130,13 @@ private def decode (document : Toml.Document) : Decode (Manifest × String) := d
       | _ =>
         let (node, roles) ← profile item "GeometryProfile" geometryFields
         return ({ m with geometry := some node, roles }, edition)
-  return ({ m with dependencies := m.dependencies.qsort (·.1 < ·.1) }, edition)
+  let ordered := m.dependencies.toList.mergeSort (·.1 ≤ ·.1)
+  return ({ m with dependencies := ordered.toArray }, edition)
 
-/-- The line and the column of an offset, both from 0. The column counts
-characters, and bytes ahead of a character that has several. -/
-private def place (bytes : ByteArray) (offset : Nat) : Nat × Nat := Id.run do
-  if bytes.isEmpty then return (0, offset)
+/-- The line and the column of an offset, both from 0, and the text of the line.
+The column counts characters, and bytes ahead of a character that has several. -/
+private def place (bytes : ByteArray) (offset : Nat) : Nat × Nat × String := Id.run do
+  if bytes.isEmpty then return (0, offset, "")
   let index := min offset (bytes.size - 1)
   let mut line := 0
   let mut start := 0
@@ -146,21 +147,21 @@ private def place (bytes : ByteArray) (offset : Nat) : Nat × Nat := Id.run do
   let column := match String.fromUTF8? (bytes.extract start (index + 1)) with
     | some text => text.length - 1
     | none => index - start
-  return (line, column + (offset - index))
+  let mut stop := index
+  while bytes[stop]?.any (· != 10) do stop := stop + 1
+  return (line, column + (offset - index), (String.fromUTF8? (bytes.extract start stop)).getD "")
 
 /-- A name such as `<U+001B>` in the quoted line is wider than its character.
 The marks move and widen with it. The message may quote the manifest, where a
 line feed can come only from an escape or from a string over several lines. In
 a manifest with one of these, no line feed breaks the line. -/
 private def rendered (source : String) (e : Toml.Error) : String :=
-  let (line, column) := place source.toUTF8 e.range.start
-  let content := ((source.splitOn "\n")[line]?).getD ""
+  let (line, column, content) := place source.toUTF8 e.range.start
   let marks := max 1 (min (e.range.stop - e.range.start) (content.utf8ByteSize - column))
   let content := if content.endsWith "\r" then (content.dropEnd 1).toString else content
-  let widening := fun text : List Char =>
-    (shownText (String.ofList text)).length - text.length
-  let ahead := content.toList.take column
-  let marked := (content.toList.drop column).take marks
+  let widening := fun text : String => (shownText text).length - text.length
+  let ahead := (content.take column).toString
+  let marked := ((content.drop column).take marks).toString
   let number := toString (line + 1)
   let margin := "".pushn ' ' (number.length + 1)
   let message := if source.contains '\\' || source.contains "\"\"\"" || source.contains "'''" then
@@ -244,11 +245,24 @@ def parse (source : String) : Except String Manifest := do
   (checkVersion m.version).mapError fun e => s!"invalid SemVer: {shownText e}"
   return m
 
-/-- The place in the compilation unit of a range of the manifest at `offset`. -/
-def span (source : String) (offset : Nat) (range : Range) : Span :=
-  let ahead := (String.fromUTF8? (source.toUTF8.extract 0 range.start)).getD ""
-  let lines := ahead.splitOn "\n"
-  ⟨offset + range.start, offset + range.stop, lines.length, (lines.getLastD "").length + 1⟩
+/-- The places of `roles` in the compilation unit, where the manifest starts at
+`offset`. One pass over the manifest finds all of them. -/
+def spans (source : String) (offset : Nat) (roles : Array (String × Range)) :
+    Array (String × Span) := Id.run do
+  let bytes := source.toUTF8
+  let mut found := #[]
+  let mut line := 1
+  let mut column := 1
+  let mut last := 0
+  for (key, range) in roles.toList.mergeSort (·.2.start ≤ ·.2.start) do
+    for i in [last:range.start] do
+      if bytes[i]! == 10 then
+        line := line + 1
+        column := 1
+      else if bytes[i]! &&& 0xc0 != 0x80 then column := column + 1
+    last := range.start
+    found := found.push (key, ⟨offset + range.start, offset + range.stop, line, column⟩)
+  return found
 
 end Manifest
 end Vastitas.Frontend

@@ -15,7 +15,7 @@ inference, the operand count and whether a call allocates from it,
 `IndexedSemantics` the two evaluators and `IndexedCodegen` the lowering of a
 call and the literals a generated module shares. A binding's wire form comes
 from its `PrimitiveFamily` in `IndexedPrimitiveFamilies`, which the decoder,
-the resolver and the generated Rust table read; a binding without a family is
+the resolver and `scripts/check_primitive_table.py` read; a binding without a family is
 built by `resolveBody` or a stage pass.
 
 The validity contract is a `Bool` that the checker runs together with the

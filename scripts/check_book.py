@@ -449,10 +449,15 @@ TERMINAL = re.compile(r"`([^`]+)`")
 SYMBOL = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
 
 
+# The modules that compare the tokens of a source file. The words of the other
+# modules, such as the fields of the request, are no part of the grammar.
+PARSERS = ("Authority", "Declarations", "ExactFloat", "Expressions", "Indexed", "Lexer", "Modules", "Parser",
+           "Polynomial", "Resource")
+
+
 def parser_vocabulary(root):
     """The punctuation that the lexer produces and the names that the parser compares tokens with."""
-    sources = [path for path in sorted((root / "cli/Frontend").glob("*.lean")) if path.name != "Tests.lean"]
-    text = "\n".join(path.read_text(encoding="utf-8") for path in sources)
+    text = "\n".join((root / f"cli/Frontend/{name}.lean").read_text(encoding="utf-8") for name in PARSERS)
     lexer = (root / "cli/Frontend/Lexer.lean").read_text(encoding="utf-8")
     operators = re.search(r"def operators\b[^\[]*\[([^\]]*)\]", lexer)
     characters = re.search(r'def punctuation := "([^"]+)"', lexer)

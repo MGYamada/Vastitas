@@ -47,6 +47,21 @@ class SourceDistributionTests(unittest.TestCase):
             self.assertFalse(header[3] & 8, "FNAME must be absent")
             self.assertEqual(int.from_bytes(header[4:8], "little"), 0)
 
+    def test_a_missing_imported_module_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for name in package_source.REQUIRED:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('[package]\nversion = "1.2.3"\n' if name == "Cargo.toml" else "")
+            (root / "cli/Frontend.lean").write_text("import Std.Data.HashMap.Basic\nimport cli.Frontend.Packages\n")
+            module = root / "cli/Frontend/Packages.lean"
+            module.write_text("import cli.Frontend.Toml\n")
+            for listing, name in ((b"cli/Frontend/Packages.lean\0", "Toml"), (b"", "Packages")):
+                with patch("package_source.subprocess.check_output", return_value=listing):
+                    with self.assertRaisesRegex(ValueError, f"missing source inputs: .*cli/Frontend/{name}.lean"):
+                        package_source.package(root, root / "unused.tar.gz")
+
     def test_incomplete_checkout_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp, patch(
                 "package_source.subprocess.check_output", return_value=b"Cargo.toml\0"):

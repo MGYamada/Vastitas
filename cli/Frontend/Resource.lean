@@ -744,10 +744,9 @@ mutual
     let mut steps : Steps := {}
     while !(← atToken "}") && !(← atToken "value") do
       let (item, inner) ← statement
-      steps := {
-        items := steps.items.push item
-        fuel := max steps.fuel (steps.items.size + 1 + inner.fuel)
-        values := steps.values + inner.values }
+      -- Read the size first: a second use of the array would copy it at each push.
+      let fuel := max steps.fuel (steps.items.size + 1 + inner.fuel)
+      steps := { items := steps.items.push item, fuel, values := steps.values + inner.values }
     return steps
 
   /-- An arm costs one level of the nesting that types and expressions share. -/

@@ -59,8 +59,7 @@ private def request (root : String) (packages : List Json) (flag : Option Json :
   ("root_source", (sample.getObjVal? "root_source").toOption.getD .null), ("packages", toJson packages)] ++
   match flag with | some value => [("legacy_geometry", value)] | none => [])
 
-/-- The request that `packages::flat_request` writes for the flat unit of
-`functions`. -/
+/-- The request that the frontend writes for the flat unit of `functions`. -/
 private def flatPackage (flag : Option Json := some (toJson true)) (version := RegressionRequest.currentProtocol) : Json :=
   request flatPackageId.source [sourcePackage flatPackageId.source flatPackageId.name true] flag version
 

@@ -474,14 +474,16 @@ workflow has no name, so the table gives its identifier.
 | Mathematical bridge, `lean-bridge.yml` | Daleckii–Krein proof and axiom audit | Linux | The commands of [Mathematical bridge](#mathematical-bridge) |
 | Documentation book, `documentation.yml` | `book` | Linux | `mdbook build` with the pinned release and `scripts/check_book.py` |
 
-On both hosts, `cargo test --locked --test flat_frontend --test package_frontend --test resolver_scaling`
+On both hosts, `cargo test --locked --test flat_frontend --test package_frontend --test resolver_scaling --test package_scaling`
 compares `check` and `build` with a recorded v0.1.2 request of a flat unit, a
 recorded v0.1.3 request of a package and their function revisions,
 replays the bytes through the kernel and tests invalid edits.
-`package_frontend` also compares the requests and diagnostics of 346 small
-packages with the recorded ones of v0.1.3. The scaling test
+`package_frontend` also compares the requests and diagnostics of 497 small
+packages with the recorded ones of v0.1.3. `resolver_scaling`
 times the frontend alone on 90,000 plain bindings and 90,000 bindings that
 open nested scopes. It includes encoding the request in each measurement.
+`package_scaling` reads manifests and modules of growing size, and fails when
+four times the input takes eight times as long.
 
 The ordinary Rust suite checks four call-graph shapes at 128 functions. The native CI job runs
 the same four shapes once at 20,000 functions on each host, under the 60-second kernel watchdog.

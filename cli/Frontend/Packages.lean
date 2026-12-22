@@ -159,7 +159,7 @@ private partial def package (manifest : FilePath) : Load String := do
     manifests := l.manifests.insert source manifest
     inputs := l.inputs.setLast fun f => { f with
       path := source.toUTF8
-      roles := m.roles.map fun (key, range) => (key, Manifest.span f.text f.offset range) } }
+      roles := Manifest.spans f.text f.offset m.roles } }
   let place : Place := ⟨Host.parent manifest, m.label⟩
   let root := relativeTo place.directory m.root
   let root ← try Inputs.canonical root catch e =>
@@ -218,11 +218,13 @@ private def graph (packages : Array Package) : Graph := Id.run do
   for p in packages, i in [:packages.size] do
     indices := indices.insert p.source i
     for m in p.modules do
-      let mut own : Members := {}
-      for i in m.imports do own := { own with imports := own.imports.insertIfNew i.name i.path }
-      for f in m.functions do
-        if Function.singleton f then own := { own with singletons := own.singletons.insert f.name }
-      members := members.insert ⟨i, m.path⟩ own
+      -- Two modules of one path are an error of the kernel. Here they are one scope.
+      members := members.alter ⟨i, m.path⟩ fun earlier => Id.run do
+        let mut own := earlier.getD {}
+        for i in m.imports do own := { own with imports := own.imports.insertIfNew i.name i.path }
+        for f in m.functions do
+          if Function.singleton f then own := { own with singletons := own.singletons.insert f.name }
+        return some own
   return ⟨packages, indices, members⟩
 
 /-- Take the root prefix or the alias of a dependency off a path. -/
@@ -336,8 +338,7 @@ private def check (packages : Array Package) (root : String) : Except Diagnostic
 /-- The packages of a program, its root last, and the files that they read. -/
 def load (manifest : FilePath) (output : Option Host.Files.Identity) : IO (Inputs × Array Package) := do
   -- Only the user's path can have another name: each dependency adds its own.
-  let name := Host.leaf manifest
-  unless name == manifestName.toUTF8 do
+  unless Host.fileName manifest == manifestName.toUTF8 do
     fail s!"E_INPUT: package manifest must be named {manifestName}"
   let (root, l) ← ((package manifest).run output).run {}
   let packages ← l.inputs.accept do

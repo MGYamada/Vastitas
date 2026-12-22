@@ -57,8 +57,10 @@ python3 scripts/build_stdlib_package.py
 ```
 
 Run the script once in a checkout or in an unpacked crate, and again after
-you change the sources of the library. Without the generated file, the
-compiler reports that it cannot read a file of the library.
+you change the sources of the library. A
+[release archive](installation.md#install-a-release-archive) already holds the
+generated package. Without the generated file, the diagnostic names the
+missing file and this command.
 
 The program calls two functions of the module `std::arithmetic::integers`:
 

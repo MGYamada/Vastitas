@@ -3,11 +3,34 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
+import build_stdlib_package
 from check_native_distribution import check_baseline, verify_openblas_inputs
 from check_llvm_host import check_spawn_imports
+from package_native import copy_libraries
+
+
+class BundledLibrariesTests(unittest.TestCase):
+    def test_every_bundled_manifest_has_its_root_module(self):
+        # Without the generated root of vastitas_std, `check` of a package that
+        # depends on the bundled stdlib fails with E_INPUT (#1159).
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            copy_libraries(data)
+            names = set()
+            for manifest in data.rglob("Vastitas.toml"):
+                package = tomllib.loads(manifest.read_text(encoding="utf-8"))
+                names.add(package["package"]["name"])
+                with self.subTest(manifest=manifest.relative_to(data).as_posix()):
+                    self.assertTrue((manifest.parent / package["package"]["root"]).is_file())
+                    for dependency in package.get("dependencies", {}).values():
+                        self.assertTrue((manifest.parent / dependency["path"] / "Vastitas.toml").is_file())
+            self.assertIn("vastitas_std", names)
+            for name, contents in build_stdlib_package.package_sources().items():
+                self.assertEqual((data / "stdlib/target/package" / name).read_bytes(), contents)
 
 
 class DistributionInputsTests(unittest.TestCase):

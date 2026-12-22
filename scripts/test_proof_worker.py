@@ -1,14 +1,16 @@
 """The local proof budget must work across processes, including parent exit."""
+import errno
 import fcntl
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from proof_worker import lock_directory, proof_slot
+from proof_worker import ADVICE, lock_directory, proof_slot, run_proof_worker
 
 
 class ProofWorkerTests(unittest.TestCase):
@@ -56,6 +58,30 @@ class ProofWorkerTests(unittest.TestCase):
             private.symlink_to("other")
             with self.assertRaises(OSError), proof_slot():
                 self.fail("redirected directory")
+
+    def test_unwritable_home_names_the_lock_and_starts_no_worker(self):
+        # A read-only home gives EROFS. A home without write permission takes the same path.
+        if os.getuid() == 0:
+            self.skipTest("root ignores directory permissions")
+        with tempfile.TemporaryDirectory() as home, patch("proof_worker.pwd.getpwuid") as lookup:
+            lookup.return_value.pw_dir = home
+            marker = Path(home) / "started"
+            Path(home).chmod(0o500)
+            try:
+                with patch.dict(os.environ, HOME="/other", TMPDIR="/other"), self.assertRaises(OSError) as caught:
+                    run_proof_worker(["/usr/bin/touch", str(marker)], check=True)
+            finally:
+                Path(home).chmod(0o700)
+            self.assertEqual(caught.exception.errno, errno.EACCES)
+            message = str(caught.exception)
+            self.assertIn(f"{home}/.vastitas/proof-slot.lock: Permission denied", message)
+            self.assertIn("HOME and TMPDIR do not move it", message)
+            self.assertFalse(marker.exists())
+
+    def test_both_callers_give_the_same_advice(self):
+        source = (Path(__file__).resolve().parents[1] / "cli/Files.lean").read_text(encoding="utf-8")
+        advice = source.partition("def slotAdvice := ")[2].partition("\n\n")[0]
+        self.assertEqual("".join(re.findall(r'"([^"]*)"', advice)), ADVICE)
 
 
 if __name__ == "__main__":

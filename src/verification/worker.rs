@@ -138,7 +138,8 @@ pub(super) fn proof_slot() -> Result<Slot, Error> {
         } else if err == "invalid compiler-proof worker lock" {
             Error::Rejected(err)
         } else {
-            Error::Io("compiler-proof worker lock".into(), io::Error::other(err))
+            // The Lean text names the lock, its path and what it needs.
+            Error::Io("cannot start a proof worker".into(), io::Error::other(err))
         }
     })?;
     // SAFETY: Files.lock transfers sole ownership of the open descriptor.
@@ -831,6 +832,41 @@ mod tests {
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(proof_slot().is_err());
         assert!(!slot.join("proof-slot.lock").exists());
+    }
+
+    /// A read-only account home, as in a container without a user directory
+    /// (#1153): the error names the lock once, says what it needs, and creates
+    /// no lock in another place.
+    #[test]
+    fn proof_slot_names_the_lock_of_an_unwritable_home() {
+        let directory = workspace();
+        // The superuser of a container writes to every directory: use a home
+        // that does not exist as well.
+        let absent = directory.0.join("absent");
+        let sealed = directory.0.join("sealed");
+        fs::create_dir(&sealed).unwrap();
+        fs::set_permissions(&sealed, fs::Permissions::from_mode(0o500)).unwrap();
+        let writable = fs::write(sealed.join("probe"), "").is_ok();
+        for home in [&absent, &sealed] {
+            if home == &sealed && writable {
+                continue;
+            }
+            super::testing::SLOT_HOME.with(|slot| *slot.borrow_mut() = Some(home.clone()));
+            let error = proof_slot().err().unwrap();
+            assert!(matches!(error, Error::Io(..)), "{error}");
+            let text = error.to_string();
+            let start = format!(
+                "cannot start a proof worker: cannot open the compiler-proof worker lock {}: ",
+                home.join(".vastitas/proof-slot.lock").display()
+            );
+            assert!(text.starts_with(&start), "{text}");
+            assert_eq!(text.matches("worker lock").count(), 1, "{text}");
+            let advice = "; proof workers need a private writable .vastitas directory in the \
+                          account home; HOME and TMPDIR do not move it";
+            assert!(text.ends_with(advice), "{text}");
+            assert!(!home.join(".vastitas").exists());
+        }
+        fs::set_permissions(&sealed, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]

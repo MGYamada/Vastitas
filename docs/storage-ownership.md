@@ -159,6 +159,13 @@ judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/expe
 - A row passes only when it passes on both the Linux x86-64 and the macOS
   arm64 CI hosts.
 
+The [loops](language/statements.md#for-statements) of v0.1.5 are measured
+against C with the same unbounded integers, by a
+[separate program](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/README.md#loops-of-v015).
+They do not meet the budget: a loop builds the value of each integer literal
+again in every iteration. The page of that program names the issue that owns
+the gap.
+
 > **Implementation note.** The acceptance of this section on a controlled
 > host is open. [Implementation status](internals/resource-checking.md#implementation-status)
 > records what is implemented and measured.

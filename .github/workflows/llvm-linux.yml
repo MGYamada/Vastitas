@@ -88,6 +88,8 @@ jobs:
       CARGO_INCREMENTAL: '0'
       MEASURE_S3: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-s3]') }}
       # Acceptance timing of the v0.1.0 performance workloads against C (#753).
+      # Timing of the loops of v0.1.5 against C (#411). Every other run checks the programs once.
+      MEASURE_LOOPS: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-loops]') }}
       MEASURE_PERFORMANCE: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-performance]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -170,6 +172,16 @@ jobs:
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
             --output "$RUNNER_TEMP/llvm-qualification/performance"
+      - name: Compare the loops of Vastitas programs with C
+        if: ${{ !inputs.distribution }}
+        run: |
+          mode=(--smoke)
+          if [[ "$MEASURE_LOOPS" == true ]]; then mode=(); fi
+          python3 experiments/compiler_validation/performance/loops.py ${mode[@]+"${mode[@]}"} \
+            --frontend "$RUNNER_TEMP/llvm-target/debug/vastitas" \
+            --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
+            --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
+            --output "$RUNNER_TEMP/llvm-qualification/loops.json"
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |
@@ -223,4 +235,5 @@ jobs:
             ${{ runner.temp }}/llvm-qualification/gemm-native.log
             ${{ runner.temp }}/llvm-qualification/s3-timing.json
             ${{ runner.temp }}/llvm-qualification/performance/*.json
+            ${{ runner.temp }}/llvm-qualification/loops.json
             ${{ runner.temp }}/sdk-linker.txt

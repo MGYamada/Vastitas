@@ -818,9 +818,10 @@
     {
       "effect": "value",
       "evidence": [
-        "VastitasOracle.IndexedEvaluation.primitive",
+        "VastitasOracle.MidIR.primitive_constructor_coverage",
         "VastitasOracle.IndexedCore.typed_primitive_contract",
-        "VastitasOracle.MidIR.execute_denote_with"
+        "VastitasOracle.ExactFlow.translated_primitive",
+        "VastitasOracle.ExactFlow.primitive_call"
       ],
       "family": "indexed",
       "lowering": {
@@ -1413,7 +1414,11 @@
     "vastitas_int_lt_v1",
     "vastitas_int_le_v1",
     "vastitas_int_gt_v1",
-    "vastitas_int_ge_v1"
+    "vastitas_int_ge_v1",
+    "vastitas_primitive_bool_v1",
+    "vastitas_primitive_nat_v1",
+    "vastitas_primitive_pair_v1",
+    "vastitas_primitive_indexed_v1"
   ],
   "storage_symbols": [
     "vq_storage_allocate",

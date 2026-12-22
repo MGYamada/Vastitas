@@ -66,6 +66,7 @@ v0.1.2 では [例の一覧](https://github.com/MGYamada/Vastitas/blob/main/exam
 これらは `check` の成功と `build` の `E_UNSUPPORTED`、出力ファイルが作られないことを検査する。
 v0.1.3 では単一ファイルの関数、v0.1.4 ではパッケージを検査し、v0.1.5〜6 では証明とリンクへの対応を進める。
 幾何型と原始演算の LLVM への変換は [#1018](https://github.com/MGYamada/Vastitas/issues/1018) で進める。
+v0.1.4 の後に、引数と結果がすでに MidIR の型である原始演算の呼び出しに対応し、未対応の例は 33 件から 28 件に減った。
 ストレージは v0.1.7、数値演算は v0.1.8 で検証する。各入力を移植した版で拒否テストを実行結果、
 標準出力、標準エラーの比較に切り替え、改変した要求の拒否も確認する。v0.1.9 で残件を監査する。
 
@@ -184,7 +185,7 @@ Lean の解析は入力の量に比例し、単一ファイルの経路と同じ
 単一ファイルでは、入力と出力が同じファイルかどうかを読み込みの直後に調べる。誤りが複数ある場合は、先に出る診断が変わりうる。
 構文解析の忠実性と TOML の読み取りは回帰テストの対象であり、証明の対象外とする。
 
-[例の一覧](https://github.com/MGYamada/Vastitas/blob/main/examples/corpus.toml)の LLVM 未対応 33 件は、引き続き `check` の成功と `build` の拒否を検査する。
+[例の一覧](https://github.com/MGYamada/Vastitas/blob/main/examples/corpus.toml)のうち LLVM 未対応の例は、この実装の時点で 33 件あり、引き続き `check` の成功と `build` の拒否を検査する。
 幾何型と原始演算を LLVM へ変換する処理は [#1018](https://github.com/MGYamada/Vastitas/issues/1018) で扱い、この実装には含まない。
 
 **実装。** マニフェストと依存関係を読み、`mod.vast` とディレクトリに沿って外部モジュールをたどる。

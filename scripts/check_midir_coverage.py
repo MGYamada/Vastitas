@@ -50,6 +50,8 @@ LITERAL_THEOREM = "VastitasOracle.MidIR.literal_constructor_coverage"
 FINITE_TAG_THEOREM = "VastitasOracle.MidIR.finite_tag_constructor_coverage"
 LOOKUP_THEOREM = "VastitasOracle.MidIR.finite_lookup_constructor_coverage"
 STATIC_CALL_THEOREM = "VastitasOracle.MidIR.static_call_constructor_coverage"
+PRIMITIVE_ORIGIN = "VastitasKernel.Indexed.Core.Term.primitive"
+PRIMITIVE_THEOREM = "VastitasOracle.MidIR.primitive_constructor_coverage"
 # A constructor of the checked storage path is admitted with the opcode of the
 # storage effects and the whole-program correspondence of every accepted storage
 # program, once the census of an accepted fixture shows it (tests/midir_coverage.rs).
@@ -95,6 +97,7 @@ EXACT_MAPPINGS = {
                             "midir.int_pair_first.v1", "midir.int_pair_second.v1"],
         "VastitasOracle.MidIR.projection_constructor_coverage"),
     STATIC_CALL_ORIGIN: ("static call", "midir.static.call.v1", STATIC_CALL_THEOREM),
+    PRIMITIVE_ORIGIN: ("indexed primitive", "midir.indexed.primitive.v1", PRIMITIVE_THEOREM),
     CONVERSION_ORIGIN: ("Nat-to-Int conversion", "midir.nat_to_int.v1", CONVERSION_THEOREM),
     **{
         "VastitasKernel.Storage.Native.Instruction." + constructor: (
@@ -168,7 +171,7 @@ REGISTRY_PHASES = ("optimization", "execution")
 REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")
 THEOREM = re.compile(r"Vastitas[A-Za-z]*(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
 SYMBOL = re.compile(r"[a-z][a-z0-9_]*\Z")
-RUNTIME_SOURCES = {"runtime_symbols": ("llvm/runtime/exact.c",),
+RUNTIME_SOURCES = {"runtime_symbols": ("llvm/runtime/exact.c", "llvm/runtime/primitive.c"),
                    "storage_symbols": ("llvm/runtime/storage.c", "llvm/runtime/gemm.c")}
 
 

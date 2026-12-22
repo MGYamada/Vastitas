@@ -125,10 +125,11 @@ fn an_affine_error_about_a_named_object_is_reported_at_its_path() {
 }
 
 #[test]
-fn affine_example_checks_but_needs_llvm_lowering() {
-    let s = fixture(MAIN);
-    success(&check(&s));
-    s.unsupported_manifest("Vastitas.toml");
+fn affine_example_checks_builds_and_executes() {
+    assert_eq!(
+        fixture(MAIN).check_build_and_run("Vastitas.toml"),
+        common::shows(&["failures = 0"])
+    );
 }
 
 #[test]
@@ -728,13 +729,22 @@ fn rejected_relative_primitives_name_the_disagreeing_objects() {
 }
 
 #[test]
-fn mutated_observations_check_but_need_llvm_lowering() {
+fn mutated_observations_change_the_native_result() {
     let s = fixture(
         &MAIN
             .replace("verdict(!same(p(), q()), 1)", "verdict(same(p(), q()), 1)")
             .replace("== 9, 7)", "== 3, 7)"),
     );
-    s.unsupported_manifest("Vastitas.toml");
+    // Checks 1 and 7 fail: the program shows the sum of their codes and
+    // returns 1.
+    assert_eq!(
+        s.check_build_and_run("Vastitas.toml"),
+        common::Run {
+            status: 1,
+            stdout: String::new(),
+            stderr: "failures = 8\n".into(),
+        }
+    );
 }
 
 #[test]
@@ -764,8 +774,7 @@ fn main() -> Int {{
 }}
 "
     ));
-    success(&check(&s));
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
 }
 
 #[test]

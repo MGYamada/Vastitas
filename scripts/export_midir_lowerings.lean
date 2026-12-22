@@ -192,6 +192,7 @@ def main : IO Unit := do
   let lookup := row lookupRegistryRow ``VastitasOracle.MidIR.finite_lookup_constructor_coverage
   let conversion := row natToIntRegistryRow ``VastitasOracle.MidIR.nat_to_int_constructor_coverage
   let call := row staticCallRegistryRow ``VastitasOracle.MidIR.static_call_constructor_coverage
+  let primitive := row primitiveRegistryRow ``VastitasOracle.MidIR.primitive_constructor_coverage
   let storageRows := StorageEffects.Callee.all.map storageRow
   let structural (origin proof : Name) := Json.mkObj [
     ("origin", toJson origin.toString), ("opcode", Json.null), ("theorem", toJson proof.toString)]
@@ -213,7 +214,7 @@ def main : IO Unit := do
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
     structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  let lowerings := literals ++ [finite, lookup, call, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows
+  let lowerings := literals ++ [finite, lookup, call, primitive, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows
   -- `evidence_tags` proves that the evidence list follows the registry order.
   let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),

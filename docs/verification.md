@@ -247,6 +247,18 @@ bytes as part of the module. The execution model checks the integer result.
 Native tests cover decimal formatting, stream selection and write order.
 The proofs do not establish the behavior of the C formatter or OS writes.
 
+A call of an indexed primitive in such a module names an entry of the
+module's table of runtime calls. `VastitasOracle.ExactFlow.translated_primitive`
+shows that the entry is the runtime call of the binding that the checked
+program declares. `VastitasOracle.ExactFlow.primitive_call` shows that the
+modeled call returns the erased value of the Core call. It uses
+[runtime erasure](#primitive-and-package-semantics) of the primitive registry.
+Before the kernel accepts a build, it evaluates the entry in Core, both MidIR
+phases and the LLVM model and compares the integers. The compiled Lean
+definitions, their C adapter `llvm/runtime/primitive.c` and the linked Lean
+runtime are a [premise](spec/assumptions.md), and native tests cover them. The proof modes refuse
+these programs, because no certificate covers the runtime calls.
+
 `VastitasOracle.ResourceSource.physical_import` binds each import in the
 accepted input to its lexical owner, visibility, path, alias and terminating
 semicolon. `VastitasOracle.ResourceSource.physical_module` binds each named
@@ -2725,7 +2737,7 @@ is a kernel theorem: it stands next to its definition in `lean-kernel/`, and
 | `evalAt` | `evalAtSafe`: a running sum | `evalAt_eq_evalAtSafe` | The same products, added from the leading term on |
 | `partialDerivative` | `partialDerivativeSafe`: `List.filterMap` | `partialDerivative_eq_partialDerivativeSafe` | The same terms |
 | `Poly.add` | `Poly.addSafe`: the merged terms last to first, reversed once | `Poly.add_eq_addSafe` | The same comparisons, and one more pass over the merged terms |
-| `Poly.pow` | `Poly.powSafe`: a running product | `Poly.pow_eq_powSafe` | The same multiplications in the same order. `Poly.mul` is not known to be associative on polynomials that are not canonical, so the replacement does not square |
+| `Poly.pow` | `Poly.powSafe`: a running product | `Poly.pow_eq_powSafe` | The same multiplications in the same order, up to the first product that is zero. `Poly.mul` is not known to be associative on polynomials that are not canonical, so the replacement does not square |
 
 The other recursions stay as defined. `dot` and `monomialValue` recurse once
 per coordinate, and an object has at most 16 coordinates.

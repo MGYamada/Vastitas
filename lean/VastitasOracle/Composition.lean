@@ -15,12 +15,11 @@ the function proofs to every target, depth and argument list of the module. -/
 namespace VastitasOracle.Composition
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.MidIR
 open VastitasKernel.Indexed.Core.Semantics
-open VastitasOracle.StageValidation (Extends Observer Refines mid midCall)
+open VastitasOracle.StageValidation (Extends Observer Refines ResolverExtends mid midCall)
 
 /-- A callee contract: each answer of the after resolver is an answer of the
-before resolver for the same target and arguments. -/
-def Contract (before after : MidIR.Resolver) : Prop :=
-  ∀ target args, Extends (after target args) (before target args)
+before resolver for the same target or primitive and the same arguments. -/
+abbrev Contract (before after : MidIR.Resolver) : Prop := ResolverExtends after before
 
 /-- A function validator with untrusted witnesses, sound for every witness
 relative to callee contracts. -/
@@ -30,12 +29,12 @@ structure FunctionValidator (p q : Phase) (W : Type) where
     check envx f envy g w = true → ∀ {r s : MidIR.Resolver}, Contract r s →
     ∀ args, Extends (MidIR.runWith envy g s args) (MidIR.runWith envx f r args)
 
-/-- The link check: the same environment and entry, the same number of
+/-- The link check: the same environment, primitives and entry, the same number of
 functions, and at each index the same selected identity and ABI. A call
 target carries the family, symbol, specialization, parameter types and
 result type. -/
 def linked {p q : Phase} (x : MidIR.Module p) (y : MidIR.Module q) : Bool :=
-  decide (y.env = x.env) && y.entry == x.entry && y.functions.size == x.functions.size &&
+  decide (y.env = x.env ∧ y.primitives = x.primitives) && y.entry == x.entry && y.functions.size == x.functions.size &&
     (x.functions.toList.zip y.functions.toList).all fun (f, g) => decide (g.target = f.target)
 
 /-- Validate a module: the link check, and each function against the function
@@ -77,11 +76,19 @@ validator pass, each answer of the after module is an answer of the before
 module, at every call depth, for every target and argument list. -/
 theorem compose {p q : Phase} {W : Type} (v : FunctionValidator p q W) {x : MidIR.Module p}
     {y : MidIR.Module q} {w : List W} (h : validate v x y w = true) :
-    ∀ depth, Contract (MidIR.invoke x depth) (MidIR.invoke y depth) := by
+    ∀ depth, Contract (MidIR.resolver x depth) (MidIR.resolver y depth) := by
+  have primitives : MidIR.primitiveValue y = MidIR.primitiveValue x := by
+    simp only [validate, linked, Bool.and_eq_true, decide_eq_true_eq] at h
+    funext declaration args
+    simp only [MidIR.primitiveValue, h.1.1.1.1.1.1, h.1.1.1.1.1.2]
+  have known (d : Indexed.DeclId) (a : List Value) :
+      Extends (MidIR.primitiveValue y d a) (MidIR.primitiveValue x d a) := by
+    rw [primitives]; exact Extends.refl _
   intro depth
   induction depth with
-  | zero => intro _ _; exact Extends.none _
+  | zero => exact ⟨fun _ _ => Extends.none _, known⟩
   | succ d ih =>
+    refine ⟨?_, known⟩
     intro t args val hv
     simp only [MidIR.invoke, bind, Option.bind_eq_some_iff] at hv ⊢
     obtain ⟨g, hg, u, hu, run⟩ := hv
@@ -94,7 +101,7 @@ theorem call_refines {p q : Phase} {W : Type} (v : FunctionValidator p q W) {x :
     {y : MidIR.Module q} {w : List W} (h : validate v x y w = true) (t : CallTarget) (args : List Value)
     {o : Value} (ho : (midCall q t args).Behaves y o) : (midCall p t args).Behaves x o :=
   let ⟨b, hb⟩ := ho
-  ⟨b, fun n hn => compose v h n t args o (hb n hn)⟩
+  ⟨b, fun n hn => (compose v h n).call t args o (hb n hn)⟩
 
 /-- Every observation of the after entry is one of the before entry. -/
 theorem entry_refines {p q : Phase} {W : Type} (v : FunctionValidator p q W) {x : MidIR.Module p}
@@ -109,7 +116,7 @@ theorem entry_refines {p q : Phase} {W : Type} (v : FunctionValidator p q W) {x 
   simp only [mid, PackageLink.entry, bind, Option.bind_eq_some_iff] at hy ⊢
   obtain ⟨id, hid, g, hg, run⟩ := hy
   obtain ⟨f, hf, same, -⟩ := at_index h hg
-  exact ⟨id, entry ▸ hid, f, hf, compose v h n _ _ _ (same ▸ run)⟩
+  exact ⟨id, entry ▸ hid, f, hf, (compose v h n).call _ _ _ (same ▸ run)⟩
 
 /-- Refinement of every call of a module that passes, once the after call
 has an observation. -/
@@ -172,7 +179,7 @@ theorem execute_validated (x : MidIR.Module .optimization) (y : MidIR.Module .ex
   obtain ⟨gs, mapped, rfl⟩ := mapped
   obtain ⟨len, each⟩ := mapM_at mapped
   have size : gs.toArray.size = x.functions.size := by simp [len]
-  simp only [validate, linked, decide_true, beq_self_eq_true, size, List.length_replicate,
+  simp only [validate, linked, and_self, decide_true, beq_self_eq_true, size, List.length_replicate,
     Bool.true_and, Bool.and_true, Bool.and_eq_true]
   refine ⟨all_of_at fun i f g hf hg => decide_eq_true (execute_target (each i f g hf hg)),
     all_of_at fun i f ⟨g, c⟩ hf hgc => ?_⟩

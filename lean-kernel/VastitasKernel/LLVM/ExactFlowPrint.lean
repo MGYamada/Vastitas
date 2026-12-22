@@ -15,6 +15,13 @@ private def typedArg (kinds : Array Kind) (b r : Nat) :=
 
 def cmpReg (block slot : Nat) := s!"%cmp{block}_{slot}"
 
+/-- The tag of a value that a call passes to the runtime with its kind. -/
+def kindTag : Kind → Nat
+  | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
+
+def primitiveSymbol (result : Kind) : String :=
+  symbol ("primitive_" ++ (primitiveResults.lookup result).getD "")
+
 /-- Instruction lines inserted in the containing block, before its terminator. -/
 def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List String :=
   let assign := "  " ++ reg b dst ++ " = "
@@ -33,6 +40,9 @@ def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : L
   | .boolOr a c => [assign ++ "or i32 " ++ reg b a ++ ", " ++ reg b c]
   | .boolEq a c => comparison "eq" a c
   | .boolNe a c => comparison "ne" a c
+  | .primitive index inputs result args =>
+    [assign ++ "call " ++ result.abi ++ " (ptr, i32, ...) " ++ primitiveSymbol result ++ s!"(ptr @p{index}, i32 {args.length}" ++
+      String.join ((inputs.zip args).map fun (k,a) => s!", i32 {kindTag k}, {k.abi} {reg b a}") ++ ")"]
 
 /-- A called function borrows its entry parameters. Later block parameters each
 own the reference passed on the taken edge. Every boxed instruction result owns one. -/
@@ -67,10 +77,8 @@ private def outputCall (i : Nat) (k : Kind) (label : Option String) : String :=
   let name := match label with
     | some s => s!"ptr @show{i}, i64 {s.utf8ByteSize}"
     | none => "ptr null, i64 0"
-  let tag := match k with
-    | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5
   let arg := if k.abi == "ptr" then s!"ptr {reg i 0}, i32 0" else s!"ptr null, i32 {reg i 0}"
-  s!"  call void @vastitas_print_v1({name}, i32 {tag}, {arg})"
+  s!"  call void @vastitas_print_v1({name}, i32 {kindTag k}, {arg})"
 
 private def blockLines (fs : Array Func) (fn i : Nat) (b : Block)
     (incoming : List (Nat × Array Nat)) (output : Option (Option String)) : List String := Id.run do
@@ -123,16 +131,28 @@ private def sameDeclaration : Step → Step → Bool
   | .compare k op .., .compare k' op' .. => decide (k = k' ∧ op = op')
   | _, _ => false
 
+private def primitiveLines (c : Code) : List String :=
+  let results := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
+    b.ops.filterMap fun op => match op with | .primitive _ _ result _ => some result | _ => none
+  c.primitives.toList.zipIdx.map (fun (call,i) =>
+    let text := call.encode
+    s!"@p{i} = private constant [{text.length+1} x i8] c\"{text}\\00\"") ++
+  results.eraseDups.map fun result => "declare " ++ result.abi ++ " " ++ primitiveSymbol result ++ "(ptr, i32, ...)"
+
+/-- A module that calls primitives also initializes their linked runtime. -/
+private def initializer (c : Code) : String :=
+  if c.primitives.isEmpty then "@vastitas_initialize_v1()" else "@vastitas_initialize_primitives_v1()"
+
 def Code.bodyLines (c : Code) : List String :=
   let ops := c.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
     b.ops.filterMap fun op => match op with | .exact s => some s | _ => none
   let declarations := if c.outputs.isEmpty then [] else
     ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] ++ c.outputs.toList.map outputGlobal
-  declarations ++ ["declare void @vastitas_initialize_v1()", "declare i32 @vastitas_exit_status_v1(ptr)",
+  declarations ++ ["declare void " ++ initializer c, "declare i32 @vastitas_exit_status_v1(ptr)",
    "declare void @vastitas_retain_v1(ptr)", "declare void @vastitas_release_v1(ptr)"] ++
-  (ops.eraseDupsBy sameDeclaration).map Step.declaration ++
+  (ops.eraseDupsBy sameDeclaration).map Step.declaration ++ primitiveLines c ++
   (c.functions.toList.zipIdx.flatMap fun (f,i) => functionLines c.functions i f (if i == c.entry then c.outputs else #[])) ++
-  ["define i32 @main() {", "entry:", "  call void @vastitas_initialize_v1()",
+  ["define i32 @main() {", "entry:", "  call void " ++ initializer c,
    "  %result = call ptr " ++ fnName c.entry ++ "()", "  %status = call i32 @vastitas_exit_status_v1(ptr %result)",
    "  ret i32 %status", "}"]
 

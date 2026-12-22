@@ -58,7 +58,7 @@ fn unsupported_builds_have_no_lean_fallback_and_preserve_output() {
         &["examples/book/geometry/pointed.vast"][..],
         &[
             "--manifest-path",
-            "examples/packages/geometry/affine-geometry/Vastitas.toml",
+            "examples/packages/geometry/indexed-objects/Vastitas.toml",
         ],
     ] {
         success(&cli().arg("check").args(inputs).output().unwrap());

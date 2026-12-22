@@ -74,6 +74,8 @@ fn main() {
     let source = format!("pub const MAX_REQUEST_BYTES: usize = {request};\n");
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
     build_cli(&output);
+    #[cfg(feature = "llvm-native")]
+    build_primitive_runtime(&output);
     fs::write(output.join("compiler_limits.rs"), source).expect("write compiler limits");
     fs::write(output.join("kernel_identity.rs"), kernel_identity()).expect("write kernel identity");
 }
@@ -206,6 +208,55 @@ fn protocol(path: &Path, name: &str) -> u32 {
     }
 }
 
+fn run(command: &mut std::process::Command) {
+    let status = command.status().expect("start CLI build tool");
+    assert!(status.success(), "{command:?} failed: {status}");
+}
+
+fn lean_prefix() -> PathBuf {
+    let prefix = std::process::Command::new("lean")
+        .arg("--print-prefix")
+        .output()
+        .expect("find Lean");
+    assert!(prefix.status.success());
+    PathBuf::from(std::str::from_utf8(&prefix.stdout).unwrap().trim())
+}
+
+/// Compile the kernel's runtime modules of the indexed primitives into one
+/// archive. `vastitas build` links it into a program that calls a primitive
+/// (#1018). The list has every import before the module that imports it.
+#[cfg(feature = "llvm-native")]
+fn build_primitive_runtime(out: &Path) {
+    let directory = out.join("primitive-runtime");
+    fs::create_dir_all(directory.join("VastitasKernel")).expect("create runtime directory");
+    let mut native = native_build();
+    native
+        .warnings(false)
+        .include(lean_prefix().join("include"));
+    for module in [
+        "IndexedRuntime",
+        "AlgebraRuntime",
+        "SmoothRuntime",
+        "FrameRuntime",
+        "SpectralRuntime",
+        "PrimitiveRuntime",
+    ] {
+        println!("cargo:rerun-if-changed=lean-kernel/VastitasKernel/{module}.lean");
+        let source = directory.join(format!("{module}.c"));
+        run(std::process::Command::new("lean")
+            .current_dir("lean-kernel")
+            .env("LEAN_PATH", &directory)
+            .arg("-DwarningAsError=true")
+            .arg("-o")
+            .arg(directory.join(format!("VastitasKernel/{module}.olean")))
+            .arg("-c")
+            .arg(&source)
+            .arg(format!("VastitasKernel/{module}.lean")));
+        native.file(source);
+    }
+    native.compile("vastitas_llvm_primitive");
+}
+
 /// Link only the CLI binary with Lean. An archive lets the Rust test harness
 /// supply its own main without pulling in the executable entry point.
 fn build_cli(out: &Path) {
@@ -213,17 +264,9 @@ fn build_cli(out: &Path) {
     for file in ["cli", "config/nanoda-internal-audit.json", "lean-toolchain"] {
         println!("cargo:rerun-if-changed={file}");
     }
-    let run = |command: &mut Command| {
-        let status = command.status().expect("start CLI build tool");
-        assert!(status.success(), "{command:?} failed: {status}");
-    };
-    let prefix = Command::new("lean")
-        .arg("--print-prefix")
-        .output()
-        .expect("find Lean");
-    assert!(prefix.status.success());
-    let lib = Path::new(std::str::from_utf8(&prefix.stdout).unwrap().trim()).join("lib");
-    let include = lib.parent().unwrap().join("include");
+    let prefix = lean_prefix();
+    let lib = prefix.join("lib");
+    let include = prefix.join("include");
     fs::create_dir_all(out.join("cli/Frontend")).expect("create CLI module directory");
     // Compile each POSIX shim in the same translation unit as the Lean
     // declaration. The system compiler can also see the platform SDK.

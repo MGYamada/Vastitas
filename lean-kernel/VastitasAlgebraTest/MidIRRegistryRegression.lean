@@ -1,6 +1,6 @@
 import VastitasKernel.MidIR.Registry
 import VastitasKernel.MidIR.Dump
-import VastitasKernel.LLVM.ExactLibrary
+import VastitasKernel.LLVM.ExactFlowPrint
 
 set_option autoImplicit false
 
@@ -49,6 +49,16 @@ theorem decimal_symbols (n : Nat) (i : Int) :
     LLVM.ExactLibrary.symbol (LLVM.ExactLibrary.Step.callee (.int i)) =
       "@" ++ (Registry.runtimeSymbol (.integer i)).getD "" := by
   constructor <;> simp [LLVM.ExactLibrary.symbol, LLVM.ExactLibrary.Step.callee, Registry.runtimeSymbol]
+
+/-- A runtime call of an indexed primitive names the registered symbol of its
+result, and the types without a symbol are those that the emitter refuses. -/
+theorem primitive_symbols (declaration : DeclId) (operands : List MidIR.Ty) (result : MidIR.Ty) :
+    ((LLVM.ExactFlow.flowKind result).bind fun kind => LLVM.ExactFlow.primitiveResults.lookup kind).map
+        (fun _ => LLVM.ExactFlow.primitiveSymbol ((LLVM.ExactFlow.flowKind result).getD .unit)) =
+      (Registry.runtimeSymbol (.primitive declaration operands result)).map ("@" ++ ·) := by
+  cases result with
+  | pair element => cases element <;> rfl
+  | _ => rfl
 
 /-- Every tag that the registry lists is found as itself, and a tag that no
 constructor carries, or one without its version, is not. -/

@@ -95,6 +95,9 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
     | .add | .sub | .mul | .div | .lt | .le | .gt | .ge =>
       if exact then atom 1 + localWork exact s a + localWork exact s b else atom outside
   | .call _ args [] _ => args.foldl (fun w t => w + localWork exact s t) (atom 1 s.symbols)
+  -- `ExactFlow.Code.evaluate` bounds the work inside a call before Core runs.
+  | .primitive _ args _ =>
+    if exact then args.foldl (fun w t => w + localWork exact s t) (atom 1 s.declarations) else atom outside
   | .scope body | .ascribe _ body => atom 1 + localWork exact s body
   | .letE _ a b => atom 1 + localWork exact s a + localWork exact s b
   | .branch c a b _ => atom 1 + localWork exact s c + localWork exact s a + localWork exact s b

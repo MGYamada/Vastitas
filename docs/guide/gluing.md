@@ -17,16 +17,24 @@ earlier chapters with the same images as the transition.
 
 The program is the package
 [`examples/packages/geometry/projective-line/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/projective-line).
-Check the example from the repository root.
+Build and run the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/projective-line/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/projective-line/Vastitas.toml -o target/projective-line
+./target/projective-line
 ```
 
-> `check` succeeds. In v0.1.4, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+```text
+built target/projective-line
+failures = 0
+```
+
+The executable exits with status 0.
+
+> Use a [source build](installation.md#build-from-a-checkout) for this example.
+> The compiler of the v0.1.4 archives reports `E_UNSUPPORTED` for its `build`.
 
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).

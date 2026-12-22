@@ -111,6 +111,21 @@ available for inspecting assembly. A program can pass `check` and still
 fail to build with `E_UNSUPPORTED`. This includes some geometry programs,
 even when the only value they print is an integer. No failure triggers another backend.
 
+A geometry program builds when every value of its functions is a number, a
+`Bool`, a pair of integers or a value of an indexed family, such as a morphism,
+a covector or a vector. Each call of an
+[indexed primitive](../development/primitives.md) is a call of the runtime
+library, which holds the compiled Lean definitions that the kernel evaluates.
+A function with an object or an existential package in its parameters, its
+result or its body does not build yet. Neither does a program that calls a
+primitive of a frame, a spectral branch, a relative isomorphism or a Cartesian
+square ([#1018](https://github.com/MGYamada/Vastitas/issues/1018)), or that
+computes a differential or a cotangent pullback
+([#1175](https://github.com/MGYamada/Vastitas/issues/1175)). The kernel runs
+the program once within a budget before it accepts the build, and the work of
+each primitive counts toward that budget. A program beyond it is an error
+(`E_LIMIT`).
+
 A native executable carries a JSON build record. On Linux x86-64,
 the LLVM SDK can extract the record into a file.
 
@@ -122,7 +137,9 @@ On macOS arm64, use `__TEXT,__vastitas` for the section name.
 The `llvm.ir` field holds every byte of the checked assembly. The record also
 gives the native target, code generation settings and the ordered linker
 arguments for the program. It identifies private inputs by SHA-256.
-Boxed integer programs include the Lean runtime archive, and numerical
+Boxed integer programs include the Lean runtime archive. Programs that call an
+indexed primitive also include the archive of the compiled primitives and the
+archive of Lean's core library. Numerical
 programs include the OpenBLAS headers and archive. The record describes
 the build under the host linker and system library assumptions.
 [Native generation](../spec/compiler-ir.md#compiler-ir.backend)
@@ -214,7 +231,9 @@ compiling the driver, set `LLVM_SYS_231_PREFIX` to the installation of LLVM
 checks the program, compares the complete assembly read back from its private
 directory with the checked output, and passes that buffer to libLLVM to
 produce an object. For a boxed integer program, the pinned `leanc` links the
-object with the embedded integer shim and the Lean runtime. Other supported
+object with the embedded integer shim and the Lean runtime. A program that
+calls an indexed primitive also links the embedded archive of the compiled
+primitives. Other supported
 entries link with the host `cc`. Both accept `--native-cc` and install the
 executable under the ordinary [output rules](#the-output-of-build).
 A fixed-layout NativeFast GEMM uses `--openblas-prefix PREFIX`. The driver
@@ -291,7 +310,9 @@ Rules:
   ([#1071](https://github.com/MGYamada/Vastitas/issues/1071)), and the
   proof covers no realization statement or exact declaration in its source
   yet. A longer finite, storage, assembled Bool or library module is an
-  error (`E_VERIFY`) before any proof starts. A program outside the LLVM
+  error (`E_VERIFY`) before any proof starts. So is a program that calls an
+  indexed primitive: no certificate covers those runtime calls yet
+  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)). A program outside the LLVM
   preview is an error (`E_UNSUPPORTED`) before any proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1

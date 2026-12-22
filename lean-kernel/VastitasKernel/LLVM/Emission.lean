@@ -239,6 +239,8 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
     if let some a := StorageProgram.compile req header then
       if a.model.render.isNone then return limit s!"at most {StorageModule.byteLimit} bytes of static storage LLVM"
     return unsupported "resource entry has no static storage translation"
+  unless req.checked.pureProgram.compiled.entries.isEmpty do
+    return unsupported "a generated reverse function has no lowering"
   let some linked := MidIR.PackageLink.compile req true
     | return unsupported "cannot lower the checked entry and its retained definitions to pure LLVM functions"
   let m := linked.exe
@@ -247,7 +249,7 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   if let some model := ExactFlow.translate m header linked.outputs then
     if (FiniteCost.entryWith true core).isNone then return costLimit
     match model.evaluate with
-    | .error .work => return limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments and instructions)"
+    | .error .work => return limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments, instructions and the work of primitive calls)"
     | .error .bits =>
       return BitLimit.locate req.input.pureProgram.source core
         (limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component")
@@ -264,10 +266,14 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   else if let some user := m.functions.find? usesFinite then
     -- A function parameter or comparison can precede the first table lookup.
     if let some diagnostic := finiteOutput? req core user then return diagnostic
+  let primitives := ExactFlow.usedPrimitives m
+  if primitives.any (·.binding.erasedCall?.isNone) then
+    return unsupported "an indexed primitive has no runtime call"
+  let table := ExactFlow.primitiveTable primitives
   for f in m.functions do
     for b in f.blocks do
       for op in b.ops do
-        if (ExactFlow.translateOp op.code (op.args.map (·.slot))).isNone then
+        if (ExactFlow.translateOp op.code (op.args.map (·.slot)) table).isNone then
           return unsupported s!"operation {op.code.tag} in function {f.coreId}"
   if let some why := ExactFlow.sizeFailure? m linked.outputs then return limit why
   return unsupported "the checked functions have no exact or finite translation"

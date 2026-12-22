@@ -281,6 +281,9 @@ private def flowOp : ExactFlow.Op → Json
   | .boolOr a b => Json.arr #[toJson "or",toJson a,toJson b]
   | .boolEq a b => Json.arr #[toJson "eq",toJson a,toJson b]
   | .boolNe a b => Json.arr #[toJson "ne",toJson a,toJson b]
+  -- No certificate covers these calls: the driver refuses the module first, and
+  -- the generator has no term for this row.
+  | .primitive .. => Json.arr #[toJson "primitive"]
 
 private def edge (e : ExactFlow.Edge) := Json.arr #[toJson e.dest,toJson e.args]
 

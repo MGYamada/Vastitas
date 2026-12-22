@@ -142,19 +142,31 @@ def pow (arity : Nat) (p : Poly) : Nat → Poly
   | n + 1 => mul (pow arity p n) p
 
 /-- `product` multiplied on the right by `p`, `n` times. Every recursive
-call is a tail call. -/
+call is a tail call. The loop ends at the zero polynomial, because every later
+product is zero too: a short chain of compositions has an exponent such as
+`2 ^ 60`, and its value at zero must not take that many steps (#1018). -/
 def powOnto (p : Poly) : Nat → Poly → Poly
   | 0, product => product
-  | n + 1, product => powOnto p n (mul product p)
+  | _ + 1, [] => []
+  | n + 1, t :: product => powOnto p n (mul (t :: product) p)
+
+theorem powOnto_zero (p : Poly) (n : Nat) : powOnto p n [] = [] := by
+  cases n <;> rfl
+
+theorem powOnto_succ (p product : Poly) (n : Nat) :
+    powOnto p (n + 1) product = powOnto p n (mul product p) := by
+  cases product with
+  | nil => exact (powOnto_zero p n).symm
+  | cons => rfl
 
 theorem powOnto_pow (arity : Nat) (p : Poly) (n done : Nat) :
     powOnto p n (pow arity p done) = pow arity p (done + n) := by
   induction n generalizing done with
   | zero => rfl
-  | succ n ih => rw [powOnto, ← pow, ih, Nat.succ_add_eq_add_succ]
+  | succ n ih => rw [powOnto_succ, ← pow, ih, Nat.succ_add_eq_add_succ]
 
 /-- The `pow` of compiled code. It makes the same multiplications as `pow`
-in the same order: `mul` is not known to be associative on polynomials that
+in the same order, up to the first product that is zero: `mul` is not known to be associative on polynomials that
 are not canonical, so it does not square. -/
 def powSafe (arity : Nat) (p : Poly) (n : Nat) : Poly := powOnto p n (one arity)
 

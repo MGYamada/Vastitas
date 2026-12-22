@@ -763,7 +763,7 @@ private theorem exact_progress (op : ExactOp) {xs : List Value} (typed : Typed o
 /-- A total opcode has a value of its result type on operands of its types. -/
 theorem total_progress (env : Environment) {code : Opcode .optimization}
     (total : StraightLine.total code = true) {xs : List Value} (typed : Typed code.operands xs) :
-    ∃ v, Evaluation.denote env code xs (fun _ _ => none) = some v ∧ HasTy code.result v := by
+    ∃ v, Evaluation.denote env code xs ⟨fun _ _ => none, fun _ _ => none⟩ = some v ∧ HasTy code.result v := by
   cases code
   case exactOp op => exact exact_progress op typed
   case compare k t =>
@@ -788,7 +788,7 @@ theorem total_progress (env : Environment) {code : Opcode .optimization}
 theorem typedFrom_progress (env : Environment) : ∀ (ops : List (Op .optimization))
     (tys : List VastitasKernel.MidIR.Ty) (vals : List Value),
     StraightLine.typedFrom tys ops = true → Typed tys vals →
-      ∃ vals', straightWith env (fun _ _ => none) ops vals = some vals'
+      ∃ vals', straightWith env ⟨fun _ _ => none, fun _ _ => none⟩ ops vals = some vals'
   | [], _, vals, _, _ => ⟨vals, rfl⟩
   | op :: rest, tys, vals, h, typed => by
     simp only [StraightLine.typedFrom, Bool.and_eq_true, beq_iff_eq] at h
@@ -826,7 +826,7 @@ theorem straight_validate_total (env : Environment) {f : Core.Function}
       sem values args vals' (by rw [len, ← params]) agree (by rw [← ops]; exact ran)
     refine ⟨v, ?_⟩
     have arity : args.length = b'.params.size := by rw [len, ← params]
-    change MidIR.runWith env g (fun _ _ => none) args = some v
+    change MidIR.runWith env g ⟨fun _ _ => none, fun _ _ => none⟩ args = some v
     rw [run_block env _ g b' tok result blocks term]
     simp only [arity, ↓reduceIte, ran, Option.bind_some, read]
   · unfold StraightLine.folded at h
@@ -834,7 +834,7 @@ theorem straight_validate_total (env : Environment) {f : Core.Function}
     obtain ⟨⟨_, params⟩, h⟩ := h
     split at h
     next n _ =>
-      change ∃ v, MidIR.runWith env g (fun _ _ => none) args = some v
+      change ∃ v, MidIR.runWith env g ⟨fun _ _ => none, fun _ _ => none⟩ args = some v
       rw [run_block env _ g _ ⟨0⟩ 0 (of_decide_eq_true h) rfl]
       have : args = [] := by
         rw [params] at typed
@@ -966,7 +966,7 @@ theorem libraryExecToModel_sound {before : Environment × MidIR.Function .execut
     (libraryModel rt args).Behaves after o ↔ (midFunction .execution args).Behaves before o := by
   simp only [libraryExecToModel, decide_eq_true_eq] at h
   have same : MidIR.run before.1 before.2 args = VastitasOracle.ExactLibrary.run rt after args :=
-    (VastitasOracle.MidIR.checked_runWith before.1 before.2 (fun _ _ => none) args).symm.trans
+    (VastitasOracle.MidIR.checked_runWith before.1 before.2 ⟨fun _ _ => none, fun _ _ => none⟩ args).symm.trans
       (VastitasOracle.ExactLibrary.run_from_execution rt law _ _ _ _ _ h args)
   rw [libraryModel, midFunction, total_behaves, total_behaves, same]
 

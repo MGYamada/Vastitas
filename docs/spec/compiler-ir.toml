@@ -587,6 +587,7 @@ evidence = [
   "scripts/test_check_midir_coverage.py::CoverageTests::test_new_runtime_root_and_import_change_fail",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_structural_rows_require_the_matching_proof_and_no_instruction",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_static_call_mapping_requires_the_exact_constructor_opcode_and_theorem",
+  "scripts/test_check_midir_coverage.py::RepositoryTests::test_primitive_mapping_requires_the_exact_constructor_opcode_and_theorem",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_conversion_rejects_an_integer_negation_or_a_static_call_proof",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_storage_symbols_require_their_own_operand_theorems",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_carried_rows_end_in_a_final_carrier_whose_payload_holds_them",
@@ -610,7 +611,7 @@ note = """
 This claim covers the reviewed constructor signatures, referenced record schemas
 and runtime manifest closure in config/midir-coverage.json. The guard rejects
 source drift, incomplete inventories and JSON-only promotion to admission.
-Four ground literals, finite tags, finite lookups, explicit Nat-to-Int conversion, homogeneous pairs and projections, unary Boolean and integer operations, binary operators, and first-order static calls have local lowering proofs.
+Four ground literals, finite tags, finite lookups, explicit Nat-to-Int conversion, homogeneous pairs and projections, unary Boolean and integer operations, binary operators, first-order static calls and indexed primitive calls have local lowering proofs.
 Variable references, scopes, typed ascriptions, let bindings and conditionals have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
@@ -626,7 +627,7 @@ A constructor of the 43 declarations of the checked storage path is admitted wit
 That theorem holds for every storage program that the LLVM preview accepts: the program's optimization-phase effects are the checked statements of its entry.
 The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 236 do. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
 The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted storage program holds none. No dump of an admitted fixture contains it or uses its opcode.
-A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack`, the indexed primitive call and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018.
+A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. The indexed primitive call is admitted: it lowers when its operands and its result have a MidIR type.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
 An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 69 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
 An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
@@ -716,6 +717,30 @@ and its corresponding single SSA block, evaluating the Core call and invoking bo
 the first integer minus the second for all unbounded Int operands. Other callee bodies and general
 argument-to-SSA value correspondence still need their own preservation proofs.
 """
+
+[property."compiler-ir.coverage".claim.primitive-lowering]
+status = "proved-oracle"
+evidence = ["VastitasOracle.MidIR.primitive_constructor_coverage", "VastitasOracle.ExactFlow.translated_primitive",
+            "VastitasOracle.ExactFlow.primitive_call", "VastitasOracle.ExactFlow.represent_scalar"]
+premises = ["the operands and the result of the call have MidIR types, so none of them is an object or a package",
+            "the two MidIR phases hold the declarations of the checked Core",
+            "the slots of the LLVM model hold values with the erasure of the logical operands"]
+note = """
+The production builder lowers the arguments in source order and appends one instruction that names the
+declared primitive. In both MidIR phases the instruction gives the value of the Core term, including
+every failure. The LLVM module holds a table of runtime calls. An instruction names an entry of the
+table, and the entry is the runtime call of the binding that the checked program declares. The modeled
+call returns the erased value of the Core call. A `Nat`, `Bool`, `Int` or fraction result is the Core
+value itself. The theorems do not cover the C adapter, the compiled Lean definitions or the linked Lean
+runtime.
+"""
+
+[property."compiler-ir.coverage".claim.primitive-calls]
+status = "tested"
+evidence = ["VastitasAlgebraTest.PrimitiveCallRegression", "tests/llvm_preview.rs::primitive_calls_link_their_runtime_and_return_the_exact_values",
+            "tests/llvm_preview.rs::the_work_of_primitive_calls_is_bounded_before_the_build",
+            "tests/verification_modes.rs::build_modes_install_nothing_outside_the_certified_fragment"]
+note = "The encoding of each runtime call reads back to the same call, and the reader refuses changed tables, kinds, operands and symbols. Native programs return the recorded values of affine, smooth, glued and physical examples, and a changed point or map changes the result. The build record names the adapter and the archives. A composition whose degree is beyond the work budget is `E_LIMIT` before any object exists. The proof modes refuse a program that calls a primitive."
 
 [property."compiler-ir.coverage".claim.binding-lowering]
 status = "proved-oracle"

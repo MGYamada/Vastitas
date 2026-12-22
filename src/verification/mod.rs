@@ -97,6 +97,10 @@ const REASON_CHARS: usize = 1200;
 /// The script that recovers the checked model from the public publication
 /// and proposes the cursor transitions of package manifests.
 const CAPTURE: &str = include_str!("Capture.lean");
+
+/// Only a module that calls indexed primitives has this declaration. The proof
+/// that a certificate states would evaluate the calls in the Lean kernel.
+const PRIMITIVE_CALLS: &str = "\ndeclare void @vastitas_initialize_primitives_v1(";
 /// The oracle modules that the generated proofs import, with their imports.
 const ORACLE_MODULES: [&str; 12] = [
     "VastitasOracle.BoxedCertificate",
@@ -581,7 +585,15 @@ fn verify(
             && flag("native_generated"),
         "expected the compiled checker's LLVM publication for this target",
     )?;
-    let data = llvm.str_field("ir").map_err(rejected)?.as_bytes();
+    let ir = llvm.str_field("ir").map_err(rejected)?;
+    if ir.contains(PRIMITIVE_CALLS) {
+        return Err(Error::Rejected(
+            "the program is outside the certified fragment: no certificate covers the runtime \
+             calls of indexed primitives"
+                .into(),
+        ));
+    }
+    let data = ir.as_bytes();
     if graph == "storage" && data.len() > generate::STORAGE_MODULE_BYTES {
         return Err(Error::Rejected(format!(
             "the program is outside the certified fragment: the kernel prints \

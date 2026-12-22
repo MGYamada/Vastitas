@@ -114,9 +114,13 @@ pub(super) fn build(
     };
     let ir = std::str::from_utf8(artifact.bytes).expect("checked ASCII LLVM");
     let mut command = if matches!(artifact.runtime, Runtime::Boxed) {
-        // ExactFlow emits this declaration only for programs with output.
-        let output = ir.contains("\ndeclare void @vastitas_print_v1(");
-        boxed_linker(&dir.0, cc, sources, &mut inputs, output)?
+        // ExactFlow emits each declaration only for programs that need it.
+        let declares = |symbol: &str| ir.contains(&format!("\ndeclare void @{symbol}("));
+        let parts = BoxedParts {
+            output: declares("vastitas_print_v1"),
+            primitives: declares("vastitas_initialize_primitives_v1"),
+        };
+        boxed_linker(&dir.0, cc, sources, &mut inputs, &parts)?
     } else {
         std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
     };
@@ -135,7 +139,13 @@ pub(super) fn build(
         .map_err(|e| format!("E_BUILD: cannot identify LLVM object: {e}"))?;
     command.arg(&object);
     if matches!(artifact.runtime, Runtime::Boxed) {
-        command.arg(dir.0.join("libleanrt.a"));
+        // Each archive comes before those that define its symbols.
+        for name in [PRIMITIVE_ARCHIVE, "libInit.a", "libleanrt.a"] {
+            let archive = dir.0.join(name);
+            if archive.exists() {
+                command.arg(archive);
+            }
+        }
     }
     if let Some(provider) = &provider {
         command
@@ -186,30 +196,49 @@ pub(super) fn build(
     sources.install(&program, output)
 }
 
+/// The parts of the boxed runtime that not every program links.
+#[cfg(feature = "llvm-native")]
+struct BoxedParts {
+    output: bool,
+    primitives: bool,
+}
+
+/// The compiled runtime modules of the indexed primitives (`build.rs`).
+#[cfg(feature = "llvm-native")]
+const PRIMITIVE_ARCHIVE: &str = "libvastitas_llvm_primitive.a";
+
 /// Link the checked object with the embedded integer shim and the selected Lean
 /// runtime. leanc only drives the C linker here. The program body is the LLVM object.
+/// A program that calls indexed primitives also links their runtime modules, which
+/// use Lean's `Init`.
 #[cfg(feature = "llvm-native")]
 fn boxed_linker(
     dir: &Path,
     cc: Option<&OsStr>,
     sources: &mut Sources,
     inputs: &mut super::native_record::Inputs,
-    output: bool,
+    parts: &BoxedParts,
 ) -> Result<std::process::Command, String> {
     let pin = super::expected_kernel::TOOLCHAIN;
     std::fs::write(dir.join("lean-toolchain"), pin)
         .map_err(|e| format!("E_BUILD: cannot select boxed runtime toolchain: {e}"))?;
     super::check_lean_version(dir, pin)?;
     let prefix = super::pinned_lean_prefix(dir)?;
-    let archive = "libleanrt.a";
-    let digest = super::link_input::snapshot(
-        &prefix.join("lib/lean").join(archive),
-        &dir.join(archive),
-        "Lean runtime archive",
-        sources,
-    )
-    .map_err(|e| format!("E_BUILD: cannot stage Lean runtime archive: {e}"))?;
-    inputs.sha256.insert(archive, digest);
+    let archives: &[&'static str] = if parts.primitives {
+        &["libleanrt.a", "libInit.a"]
+    } else {
+        &["libleanrt.a"]
+    };
+    for &archive in archives {
+        let digest = super::link_input::snapshot(
+            &prefix.join("lib/lean").join(archive),
+            &dir.join(archive),
+            "Lean runtime archive",
+            sources,
+        )
+        .map_err(|e| format!("E_BUILD: cannot stage Lean runtime archive: {e}"))?;
+        inputs.sha256.insert(archive, digest);
+    }
     inputs.lean_toolchain = Some(pin);
     let mut command = std::process::Command::new(prefix.join("bin/leanc"));
     command
@@ -230,8 +259,18 @@ fn boxed_linker(
         Ok(())
     };
     add_shim("exact.c", include_bytes!("../../llvm/runtime/exact.c"))?;
-    if output {
+    if parts.output {
         add_shim("output.c", include_bytes!("../../llvm/runtime/output.c"))?;
+    }
+    if parts.primitives {
+        add_shim(
+            "primitive.c",
+            include_bytes!("../../llvm/runtime/primitive.c"),
+        )?;
+        let contents = include_bytes!(concat!(env!("OUT_DIR"), "/libvastitas_llvm_primitive.a"));
+        inputs.bytes(PRIMITIVE_ARCHIVE, contents);
+        std::fs::write(dir.join(PRIMITIVE_ARCHIVE), contents)
+            .map_err(|e| format!("E_BUILD: cannot stage the primitive runtime: {e}"))?;
     }
     Ok(command)
 }

@@ -776,7 +776,7 @@ Rules:
 
 Example, from the package
 [`examples/packages/nature/two-level/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/two-level),
-which shows the average at five points and which LLVM cannot yet build:
+which shows the average at five points:
 
 ```vast
 {{#include ../../examples/packages/nature/two-level/src/main.vast:field}}

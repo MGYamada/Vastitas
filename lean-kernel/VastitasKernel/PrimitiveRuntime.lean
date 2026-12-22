@@ -1,0 +1,283 @@
+import VastitasKernel.IndexedRuntime
+import VastitasKernel.SpectralRuntime
+
+set_option autoImplicit false
+
+/-! Primitive calls of native programs (#1018). An executable that LLVM builds
+links this module, the runtime modules it imports and the Lean runtime as one
+foreign library. A `PrimitiveCall` is what remains of a checked
+`PrimitiveBinding` after erasure: the operation and its exact data, without
+declaration IDs. `PrimitiveBinding.erasedCall?` selects it, and its `run` is
+the `evalRuntime` of the registry entry.
+
+Like the other runtime modules, this one imports no compiler, oracle or
+mathlib module: a linked program initializes every module that it imports. -/
+namespace VastitasKernel.Indexed.Core.Semantics
+
+/-- The closed registry's erased operands/results use the actual runtime
+structures linked into generated programs. Other value shapes are not registry
+operands; this is not a dynamic fallback for unsupported indexed families. -/
+inductive PrimitiveRuntimeValue where
+  | natural (value : Nat)
+  | object (value : IndexedRuntime.Object)
+  | point (value : IndexedRuntime.Point)
+  | morphism (value : IndexedRuntime.Morphism)
+  | relative (value : AlgebraRuntime.Map)
+  | smooth (value : SmoothRuntime.Program)
+  | fiber (value : SmoothRuntime.FiberValue)
+  | tape (value : SmoothRuntime.Tape)
+  | frameMatrix (value : FrameRuntime.FrameMatrixValue)
+  | boolean (value : Bool)
+  | integer (value : Int)
+  | pairInt (first second : Int)
+  deriving Repr, DecidableEq
+
+def PrimitiveRuntimeValue.integer? : PrimitiveRuntimeValue → Option Int
+  | .integer value => some value
+  | _ => none
+
+def intPointRuntime (values : List PrimitiveRuntimeValue) : Option PrimitiveRuntimeValue := do
+  let coordinates ← values.mapM PrimitiveRuntimeValue.integer?
+  pure (.relative (AlgebraRuntime.Map.intPoint coordinates))
+
+def smoothPointRuntime (values : List PrimitiveRuntimeValue) : Option PrimitiveRuntimeValue := do
+  let coordinates ← values.mapM PrimitiveRuntimeValue.integer?
+  pure (.smooth (SmoothRuntime.intPoint coordinates))
+
+def fiberVectorRuntime (point : SmoothRuntime.Program) (values : List PrimitiveRuntimeValue) :
+    Option PrimitiveRuntimeValue := do
+  let components ← values.mapM PrimitiveRuntimeValue.integer?
+  pure (.fiber (SmoothRuntime.vector point components))
+
+/-- One erased primitive operation with its exact data. -/
+inductive PrimitiveCall where
+  | descriptor | baseObject | origin | identity | dimension | compose | apply
+  | relativeMap (map : AlgebraRuntime.Map)
+  | relativeCompose | relativeView | relativeEqual | relativePair | relativeIntPoint
+  | relativeCoefficient (coordinate : Nat) (monomial : AlgebraRuntime.Monomial)
+  | smoothMap (map : AlgebraRuntime.Map)
+  | smoothCompose | smoothEqual | smoothIntPoint | smoothComposite | smoothApply
+  | fiberVector | fiberAt | fiberEqual | fiberPairing
+  | fiberComponent (coordinate : Nat)
+  | pullback (mode : SmoothRuntime.PullbackMode)
+  | differential | linearize | backward
+  /-- `flat` with a Gram matrix, or `sharp` with its certified inverse. -/
+  | transform (matrix : SmoothRuntime.Matrix)
+  /-- The closed form of a transition average on the chart of its branch. -/
+  | averageAt (localize numerator denominator : AlgebraRuntime.Poly)
+  deriving Repr, DecidableEq
+
+/-- A rational result as its numerator and denominator. -/
+@[simp] def PrimitiveRuntimeValue.ofFraction (value : Int × Int) : PrimitiveRuntimeValue := .pairInt value.1 value.2
+
+/-- Apply the operation to erased operands. Other operand lists have no value. -/
+def PrimitiveCall.run : PrimitiveCall → List PrimitiveRuntimeValue → Option PrimitiveRuntimeValue
+  | .descriptor, [.natural size] => some (.object (IndexedRuntime.descriptor size))
+  | .baseObject, [] => some (.object IndexedRuntime.baseObject)
+  | .origin, [.object object] => some (.point (IndexedRuntime.origin object IndexedRuntime.baseObject))
+  | .identity, [.object object] => some (.morphism (IndexedRuntime.identity object))
+  | .dimension, [.object object] => some (.natural object.dimension)
+  | .compose, [.morphism after, .morphism before] => some (.morphism (IndexedRuntime.compose after before))
+  | .apply, [.morphism map, .point point] => some (.point (IndexedRuntime.apply map point))
+  | .relativeMap map, [] => some (.relative map)
+  | .relativeCompose, [.relative after, .relative before] =>
+    some (.relative (AlgebraRuntime.Map.compose after before))
+  | .relativeView, [.relative map] => some (.relative map)
+  | .relativeEqual, [.relative left, .relative right] => some (.boolean (AlgebraRuntime.Map.same left right))
+  | .relativePair, [.relative left, .relative right] => some (.relative (AlgebraRuntime.Map.pair left right))
+  | .relativeIntPoint, values => intPointRuntime values
+  | .relativeCoefficient coordinate monomial, [.relative map] => some (.ofFraction (map.coefficient coordinate monomial))
+  | .smoothMap map, [] => some (.smooth (.primitive map))
+  | .smoothCompose, [.smooth after, .smooth before] => some (.smooth (.compose after before))
+  | .smoothEqual, [.smooth left, .smooth right] => some (.boolean (SmoothRuntime.same left right))
+  | .smoothIntPoint, values => smoothPointRuntime values
+  | .smoothComposite, [.smooth program] => some (.smooth (SmoothRuntime.composite program))
+  | .smoothApply, [.smooth map, .smooth point] => some (.smooth (SmoothRuntime.applyPoint map point))
+  | .fiberVector, .smooth point :: components => fiberVectorRuntime point components
+  | .fiberAt, [.fiber value, .smooth point] => some (.boolean (SmoothRuntime.fiberAt value point))
+  | .fiberEqual, [.fiber left, .fiber right] => some (.boolean (SmoothRuntime.fiberEqual left right))
+  | .fiberPairing, [.fiber covector, .fiber vector] => some (.ofFraction (SmoothRuntime.pairing covector vector))
+  | .fiberComponent coordinate, [.fiber value] => some (.ofFraction (SmoothRuntime.component value coordinate))
+  | .pullback mode, [.smooth map, .smooth point, .fiber seed] =>
+    some (.fiber (SmoothRuntime.pullback mode map point seed))
+  | .differential, [.smooth function, .smooth point] => some (.fiber (SmoothRuntime.differential function point))
+  | .linearize, [.smooth map, .smooth point] => some (.tape (SmoothRuntime.linearize map point))
+  | .backward, [.tape record, .fiber seed] => some (.fiber (SmoothRuntime.backward record seed))
+  | .transform matrix, [.fiber value] => some (.fiber (SmoothRuntime.transform matrix value))
+  | .averageAt localize numerator denominator, [.smooth point] =>
+    some (.ofFraction (SpectralRuntime.averageAt localize numerator denominator point))
+  | _, _ => none
+
+/-! ### The constant of a call in a module
+
+The emitted module holds each call as one text of decimal integers: the tag of
+the operation, then its data. A list starts with its length, and a rational
+number is its numerator and its denominator. The compiler emits a text only
+after it has read the same call back from it (`LLVM.ExactFlow.Code.valid`). -/
+
+namespace PrimitiveCall
+
+private abbrev Writer (α : Type) := α → List Int
+private abbrev Reader := StateT (List Int) Option
+
+private def writeNat : Writer Nat := fun n => [Int.ofNat n]
+private def writeRat : Writer Rat := fun q => [q.num, Int.ofNat q.den]
+private def writeList {α : Type} (item : Writer α) : Writer (List α) :=
+  fun items => Int.ofNat items.length :: items.flatMap item
+
+private def readInt : Reader Int := do
+  let next :: rest ← get | none
+  set rest
+  return next
+
+private def readNat : Reader Nat := do
+  match ← readInt with
+  | .ofNat n => return n
+  | .negSucc _ => none
+
+private def readRat : Reader Rat := do
+  let numerator ← readInt
+  let denominator ← readNat
+  return mkRat numerator denominator
+
+/-- The length cannot exceed the integers that are left, so a corrupt length
+allocates nothing. Every item takes at least one integer. -/
+private def readList {α : Type} (item : Reader α) : Reader (List α) := do
+  let length ← readNat
+  guard (length ≤ (← get).length)
+  (List.replicate length ()).mapM fun _ => item
+
+private def writePoly : Writer AlgebraRuntime.Poly :=
+  writeList fun term => writeList writeNat term.monomial ++ writeRat term.coefficient
+private def readPoly : Reader AlgebraRuntime.Poly :=
+  readList do return ⟨← readList readNat, ← readRat⟩
+
+private def writeMap : Writer AlgebraRuntime.Map := fun map =>
+  writeNat map.arity ++ writeList writePoly map.basis ++ writeList writePoly map.images
+private def readMap : Reader AlgebraRuntime.Map :=
+  return ⟨← readNat, ← readList readPoly, ← readList readPoly⟩
+
+private def codes : PrimitiveCall → List Int
+  | .descriptor => [0]
+  | .baseObject => [1]
+  | .origin => [2]
+  | .identity => [3]
+  | .dimension => [4]
+  | .compose => [5]
+  | .apply => [6]
+  | .relativeMap map => 7 :: writeMap map
+  | .relativeCompose => [8]
+  | .relativeView => [9]
+  | .relativeEqual => [10]
+  | .relativePair => [11]
+  | .relativeIntPoint => [12]
+  | .relativeCoefficient coordinate monomial => 13 :: writeNat coordinate ++ writeList writeNat monomial
+  | .smoothMap map => 14 :: writeMap map
+  | .smoothCompose => [15]
+  | .smoothEqual => [16]
+  | .smoothIntPoint => [17]
+  | .smoothComposite => [18]
+  | .smoothApply => [19]
+  | .fiberVector => [20]
+  | .fiberAt => [21]
+  | .fiberEqual => [22]
+  | .fiberPairing => [23]
+  | .fiberComponent coordinate => 24 :: writeNat coordinate
+  | .pullback .saved => [25]
+  | .pullback .recomputed => [26]
+  | .differential => [27]
+  | .linearize => [28]
+  | .backward => [29]
+  | .transform matrix => 30 :: writeList (writeList writeRat) matrix
+  | .averageAt localize numerator denominator =>
+    31 :: writePoly localize ++ writePoly numerator ++ writePoly denominator
+
+private def readCall : Reader PrimitiveCall := do
+  match ← readNat with
+  | 0 => return .descriptor
+  | 1 => return .baseObject
+  | 2 => return .origin
+  | 3 => return .identity
+  | 4 => return .dimension
+  | 5 => return .compose
+  | 6 => return .apply
+  | 7 => return .relativeMap (← readMap)
+  | 8 => return .relativeCompose
+  | 9 => return .relativeView
+  | 10 => return .relativeEqual
+  | 11 => return .relativePair
+  | 12 => return .relativeIntPoint
+  | 13 => return .relativeCoefficient (← readNat) (← readList readNat)
+  | 14 => return .smoothMap (← readMap)
+  | 15 => return .smoothCompose
+  | 16 => return .smoothEqual
+  | 17 => return .smoothIntPoint
+  | 18 => return .smoothComposite
+  | 19 => return .smoothApply
+  | 20 => return .fiberVector
+  | 21 => return .fiberAt
+  | 22 => return .fiberEqual
+  | 23 => return .fiberPairing
+  | 24 => return .fiberComponent (← readNat)
+  | 25 => return .pullback .saved
+  | 26 => return .pullback .recomputed
+  | 27 => return .differential
+  | 28 => return .linearize
+  | 29 => return .backward
+  | 30 => return .transform (← readList (readList readRat))
+  | 31 => return .averageAt (← readPoly) (← readPoly) (← readPoly)
+  | _ => none
+
+/-- The text of a call. -/
+def encode (call : PrimitiveCall) : String := String.intercalate " " (call.codes.map toString)
+
+/-- Read the whole text as one call. -/
+def decode (text : String) : Option PrimitiveCall := do
+  let (call, []) ← readCall.run (← (text.splitOn " ").mapM String.toInt?) | none
+  return call
+
+end PrimitiveCall
+
+/-! ### The functions that `llvm/runtime/primitive.c` calls
+
+A failure is a value outside the result type, on which the C adapter stops the
+program. The checked model has a value for every call that it emits. -/
+
+@[export vastitas_primitive_operand_nat]
+def nativeNatural (value : Nat) : PrimitiveRuntimeValue := .natural value
+
+@[export vastitas_primitive_operand_int]
+def nativeInteger (value : Int) : PrimitiveRuntimeValue := .integer value
+
+@[export vastitas_primitive_operand_push]
+def nativePush (value : PrimitiveRuntimeValue) (rest : List PrimitiveRuntimeValue) :
+    List PrimitiveRuntimeValue := value :: rest
+
+/-- Decode the constant of the module and apply its call. The adapter pushes the
+operands from the first one on, so the last one is the head of `reversed`. -/
+@[export vastitas_primitive_run]
+def nativeRun (text : String) (reversed : List PrimitiveRuntimeValue) : Option PrimitiveRuntimeValue := do
+  (← PrimitiveCall.decode text).run reversed.reverse
+
+@[export vastitas_primitive_result_bool]
+def nativeBoolean : Option PrimitiveRuntimeValue → UInt32
+  | some (.boolean value) => if value then 1 else 0
+  | _ => 2
+
+@[export vastitas_primitive_result_nat]
+def nativeNaturalResult : Option PrimitiveRuntimeValue → Option Nat
+  | some (.natural value) => some value
+  | _ => none
+
+@[export vastitas_primitive_result_pair]
+def nativePairResult : Option PrimitiveRuntimeValue → Option (Int × Int)
+  | some (.pairInt first second) => some (first, second)
+  | _ => none
+
+/-- A result that stays boxed for later calls. -/
+@[export vastitas_primitive_result_indexed]
+def nativeIndexedResult : Option PrimitiveRuntimeValue → Option PrimitiveRuntimeValue
+  | some (.natural _) | some (.boolean _) | some (.integer _) | some (.pairInt _ _) => none
+  | value => value
+
+end VastitasKernel.Indexed.Core.Semantics

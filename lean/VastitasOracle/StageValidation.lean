@@ -47,18 +47,24 @@ private theorem forIn_extends {α β : Type} (l : List α) (init : β)
 
 /-! ## MidIR call depth -/
 
-/-- Only a call or pullback consults the resolver, and it returns the resolved value. -/
+/-- Every value that `r` resolves, `s` resolves too. -/
+structure ResolverExtends (r s : Evaluation.Resolver) : Prop where
+  call : ∀ t a, Extends (r t a) (s t a)
+  primitive : ∀ d a, Extends (r.primitive d a) (s.primitive d a)
+
+/-- Only a call, a pullback or a primitive consults the resolver, and it returns the resolved value. -/
 private theorem denote_extends {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
-    {r s : Evaluation.Resolver} (h : ∀ t a, Extends (r t a) (s t a)) :
+    {r s : Evaluation.Resolver} (h : ResolverExtends r s) :
     Extends (Evaluation.denote env op args r) (Evaluation.denote env op args s) := by
   intro v hv
   cases op with
-  | call t => exact h _ _ _ hv
-  | pullback _ t => exact h _ _ _ hv
+  | call t => exact h.call _ _ _ hv
+  | pullback _ t => exact h.call _ _ _ hv
+  | primitive d _ _ => exact h.primitive _ _ _ hv
   | _ => exact hv
 
 private theorem go_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Block p))
-    {r s : Evaluation.Resolver} (h : ∀ t a, Extends (r t a) (s t a)) (fuel pc : Nat)
+    {r s : Evaluation.Resolver} (h : ResolverExtends r s) (fuel pc : Nat)
     (frame : Std.HashMap Ref Value) (args : List Value) :
     Extends (Evaluation.runGraph.go (bs.map (Evaluation.observeBlock r env)) fuel pc frame args)
       (Evaluation.runGraph.go (bs.map (Evaluation.observeBlock s env)) fuel pc frame args) := by
@@ -92,9 +98,9 @@ private theorem go_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Bl
           cases x <;> first | exact jp _ | exact Extends.none _
         | invoke _ _ _ | fail _ => exact Extends.none _
 
-/-- A function body keeps each result when its calls may resolve more. -/
+/-- A function body keeps each result when its operations may resolve more. -/
 theorem runWith_extends {p : Phase} (env : Environment) (f : MidIR.Function p)
-    {r s : MidIR.Resolver} (h : ∀ t a, Extends (r t a) (s t a)) (args : List Value) :
+    {r s : MidIR.Resolver} (h : ResolverExtends r s) (args : List Value) :
     Extends (MidIR.runWith env f r args) (MidIR.runWith env f s args) := by
   rw [← MidIR.checked_runWith, ← MidIR.checked_runWith]
   simp only [Evaluation.runWith, Evaluation.runGraph, Array.size_map]
@@ -108,7 +114,7 @@ theorem invoke_extends {p : Phase} (m : MidIR.Module p) (depth : Nat) (target : 
   | succ depth ih =>
     simp only [MidIR.invoke]
     refine Extends.bind (Extends.refl _) fun f => Extends.bind (Extends.refl _) fun _ => ?_
-    exact runWith_extends m.env f (fun t a => ih t a) args
+    exact runWith_extends m.env f (r := ⟨MidIR.invoke m depth, MidIR.primitiveValue m⟩) (s := ⟨MidIR.invoke m (depth + 1), MidIR.primitiveValue m⟩) ⟨fun t a => ih t a, fun _ _ => Extends.refl _⟩ args
 
 /-! ## Observers, refinement and the generic validator -/
 

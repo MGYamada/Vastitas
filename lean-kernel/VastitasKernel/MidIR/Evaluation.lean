@@ -31,7 +31,13 @@ def lookupValue (env : Environment) (site : FiniteLookup) (args : List Value) : 
   let key ← lookupKey site.inputs args
   return .finiteTag site.output (← plan.atKey key)
 
-abbrev Resolver := CallTarget → List Value → Option Value
+/-- The values of the operations that refer to other declarations of a module:
+its functions and its indexed primitives. -/
+structure Resolver where
+  call : CallTarget → List Value → Option Value
+  primitive : DeclId → List Value → Option Value := fun _ _ => none
+
+instance : CoeFun Resolver (fun _ => CallTarget → List Value → Option Value) := ⟨Resolver.call⟩
 
 /-- Interpret only the operand list and kinds specified by the opcode. -/
 def exactValue : ExactOp → List Value → Option Value
@@ -48,7 +54,7 @@ def exactValue : ExactOp → List Value → Option Value
   | _, _ => none
 
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
-    (resolve : Resolver := fun _ _ => none) : Option Value :=
+    (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
   match op with
   | .unit => if args.isEmpty then some .unit else none
   | .boolean b => if args.isEmpty then some (.boolean b) else none
@@ -76,9 +82,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     compareValues k t a b
   -- Storage effects have no pure value; the storage model interprets them.
   | .storage .. => none
-  -- Primitive values, such as smooth maps and covectors, are outside the pure
-  -- evaluator. A pullback calls its generated backward function.
-  | .primitive .. => none
+  | .primitive declaration .. => resolve.primitive declaration args
+  -- A pullback calls its generated backward function.
   | .pullback _ target => resolve target args
 
 structure SemanticOp where
@@ -122,17 +127,23 @@ def observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) :
 def observeBlock {p : Phase} (resolve : Resolver) (env : Environment) (b : Block p) : SemanticBlock :=
   ⟨b.params, b.ops.map (observeOp resolve env), b.term⟩
 
-/-- Interpret a direct call with the selected symbol in this exact module.
-The decreasing call depth also bounds interpretation of malformed modules. -/
 def runWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
     (args : List Value) : Option Value :=
   runGraph (f.blocks.map (observeBlock resolve env)) args
 
-def invoke {p : Phase} (m : Module p) : Nat → Resolver
+/-- The evaluator that the registry entry of a declared primitive gives, as in
+the evaluation of Core. -/
+def primitiveValue {p : Phase} (m : Module p) (declaration : DeclId) (args : List Value) : Option Value := do
+  let named ← m.primitives.find? (·.id == declaration)
+  evalPrimitive m.env named.binding args
+
+/-- Interpret a direct call with the selected symbol in this exact module.
+The decreasing call depth also bounds interpretation of malformed modules. -/
+def invoke {p : Phase} (m : Module p) : Nat → CallTarget → List Value → Option Value
   | 0, _, _ => none
   | depth + 1, target, args => do
     let f ← m.functions[target.symbol]?
     guard (decide (f.target = target))
-    runWith m.env f (invoke m depth) args
+    runWith m.env f ⟨invoke m depth, primitiveValue m⟩ args
 
 end VastitasKernel.MidIR.Evaluation

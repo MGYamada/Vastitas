@@ -111,7 +111,7 @@ Cited by:
 
 - Assumption: `lean-to-c`
 
-The Lean and C compilers implement the Lean definitions of the CLI and checker faithfully. This assumption also applies to standalone Lean test fixtures. Vastitas programs use LLVM. Native refinement remains unproved.
+The Lean and C compilers implement the Lean definitions of the CLI and checker faithfully. This assumption also applies to standalone Lean test fixtures and to the runtime definitions of the indexed primitives, which an executable links as compiled Lean code. LLVM compiles everything else in a Vastitas program. Native refinement remains unproved.
 
 Cited by:
 

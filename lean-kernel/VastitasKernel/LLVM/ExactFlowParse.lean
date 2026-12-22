@@ -27,6 +27,22 @@ private def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiIn
     inputs := inputs.insert (pred,i) ((inputs.getD (pred,i) #[]).push arg)
   return inputs
 
+/-- Read the kind tag and the slot of each operand of a primitive call. -/
+private def readOperands (i : Nat) : List String → Option (List (Kind × Nat))
+  | [] => some []
+  | tag :: value :: rest => do
+    let tag ← indexOf tag "i32 "
+    let kind ← [Kind.nat, .int, .indexed].find? (kindTag · == tag)
+    return (kind, ← readArg i value) :: (← readOperands i rest)
+  | _ => none
+
+private def readPrimitive (i : Nat) (call : String) : Option Op := do
+  let [name,args] := call.splitOn "_v1(ptr @p" | none
+  let (result,_) ← primitiveResults.find? (·.2 == name)
+  let index :: _ :: operands := (← strip args "" ")").splitOn ", " | none
+  let operands ← readOperands i operands
+  return .primitive (← indexOf index "") (operands.map (·.1)) result (operands.map (·.2))
+
 private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
   if rhs.startsWith "or i32 0, " then
@@ -39,6 +55,8 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
     let a ← readSlot i a
     let b ← readSlot i b
     return if rhs.startsWith "and " then .boolAnd a b else .boolOr a b
+  if let [_,call] := rhs.splitOn " (ptr, i32, ...) @vastitas_primitive_" then
+    return ← readPrimitive i call
   if let [ty,tail] := rhs.splitOn " @vq_f" then
     guard (ty == "call ptr" || ty == "call i32")
     let [id,args] := tail.splitOn "(" | none
@@ -137,6 +155,16 @@ private def readOutputs (prelude : String) : Option (Array (Nat × Option String
     guard (outputs.size ≤ 4096)
   return outputs
 
+/-- Read the table of the runtime calls in its order. -/
+private def readPrimitives (prelude : String) : Option (Array Indexed.Core.Semantics.PrimitiveCall) := do
+  let mut calls := #[]
+  for line in prelude.splitOn "\n" do
+    if line.startsWith "@p" then
+      let [_,quoted] := line.splitOn " x i8] c\"" | none
+      guard (calls.size < 4096)
+      calls := calls.push (← Indexed.Core.Semantics.PrimitiveCall.decode (← strip quoted "" "\\00\""))
+  return calls
+
 private def decode (bytes : List UInt8) : Option Code := do
   guard (bytes.length ≤ ExactLibrary.maxBytes)
   let (header,rest) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
@@ -147,7 +175,7 @@ private def decode (bytes : List UInt8) : Option Code := do
   let funcs ← sections.zipIdx.mapM fun (s,i) => function s i
   let [_,tail] := main.splitOn "  %result = call ptr @vq_f" | none
   let [entry,_] := tail.splitOn "()\n" | none
-  return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude⟩
+  return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude,← readPrimitives prelude⟩
 
 def parse (bytes : List UInt8) : Option Code :=
   match decode bytes with

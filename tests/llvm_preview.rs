@@ -914,6 +914,131 @@ fn boxed_output_records_the_separate_output_shim() {
     assert!(run.stderr.is_empty());
 }
 
+/// The affine example with its `main` replaced by `body`.
+#[cfg(feature = "llvm-native")]
+fn affine_program(prefix: &str, body: &str) -> Scratch {
+    let source = include_str!("../examples/packages/geometry/affine-geometry/src/main.vast");
+    let (declarations, _) = source.split_once("fn main() -> Int {").unwrap();
+    common::example_package(
+        prefix,
+        "examples/packages/geometry/affine-geometry",
+        &[(
+            "src/main.vast",
+            &format!("{declarations}fn main() -> Int {{ {body} }}\n"),
+        )],
+    )
+}
+
+/// The runtime of the indexed primitives, in the order of the linker, joins the
+/// boxed runtime only for a program that calls one (#1018).
+#[cfg(feature = "llvm-native")]
+#[test]
+fn primitive_calls_link_their_runtime_and_return_the_exact_values() {
+    use sha2::{Digest, Sha256};
+    const PARTS: [&str; 3] = ["primitive.c", "libvastitas_llvm_primitive.a", "libInit.a"];
+    // t^2 at -7 is 49, and at the larger point it has more than 64 bits. The
+    // coefficient of t in (t + 1)^2 is 2, and t^2 + 1 is another map.
+    let s = affine_program(
+        "native primitive calls",
+        "println!(value(compose(sq(), at(-7))));
+         println!(value(compose(sq(), at(123456789012345678901234567890))));
+         println!(slope(compose(sq(), shift())));
+         println!(same(compose(sq(), shift()), compose(shift(), sq())));
+         println!(same(compose(toS(), toX()), dsToS()));
+         5",
+    );
+    assert_eq!(
+        s.check_build_and_run("Vastitas.toml"),
+        common::Run {
+            status: 5,
+            stdout: "(49, 1)\n(15241578753238836750495351562536198787501905199875019052100, 1)\n\
+                     (2, 1)\nfalse\ntrue\n"
+                .into(),
+            stderr: String::new(),
+        }
+    );
+    let record = common::native_build_record(&s.0.join("program"));
+    let inputs = &record["link_inputs"]["sha256"];
+    assert_eq!(
+        inputs["primitive.c"],
+        format!(
+            "{:x}",
+            Sha256::digest(include_bytes!("../llvm/runtime/primitive.c"))
+        )
+    );
+    let arguments: Vec<&str> = record["link_arguments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|argument| argument.as_str())
+        .collect();
+    let place = |name: &str| arguments.iter().position(|argument| *argument == name);
+    let archives = ["libvastitas_llvm_primitive.a", "libInit.a", "libleanrt.a"].map(|name| {
+        assert_eq!(inputs[name].as_str().unwrap().len(), 64, "{name}");
+        place(name).unwrap_or_else(|| panic!("{name} is not linked: {arguments:?}"))
+    });
+    assert!(archives.is_sorted(), "{arguments:?}");
+    let ir = record["llvm"]["ir"].as_str().unwrap();
+    assert!(ir.contains("call ptr (ptr, i32, ...) @vastitas_primitive_pair_v1("));
+
+    let plain = affine_program("native program without primitives", "println!(7 / 2); 0");
+    plain.build_and_run("Vastitas.toml");
+    let record = common::native_build_record(&plain.0.join("program"));
+    for name in PARTS {
+        assert!(
+            record["link_inputs"]["sha256"].get(name).is_none(),
+            "{name}"
+        );
+    }
+    let ir = record["llvm"]["ir"].as_str().unwrap();
+    assert!(!ir.contains("primitive"), "{ir}");
+}
+
+/// The kernel runs a program once before it emits it, so it stops a call whose
+/// polynomial is too large before it expands it. Each `twice` squares the
+/// degree of the map: the last one has degree 2^4096.
+#[cfg(feature = "llvm-native")]
+#[test]
+fn the_work_of_primitive_calls_is_bounded_before_the_build() {
+    let steps: String = (0..12)
+        .map(|i| format!("let m{} = compose(m{i}, m{i});\n", i + 1))
+        .collect();
+    let s = affine_program(
+        "bounded primitive work",
+        &format!("let m0 = sq();\n{steps}if same(m12, m12) {{ 1 }} else {{ 0 }}"),
+    );
+    success(&s.check_manifest("Vastitas.toml"));
+    let message = common::refused_build(
+        &mut s.command("build", "Vastitas.toml"),
+        &s.0.join("program"),
+        "E_LIMIT",
+    );
+    assert!(message.contains("the work of primitive calls"), "{message}");
+}
+
+/// The exponent of the composite map is 2^61. Its value at zero needs no
+/// steps, and the compiler and the program both have to see that: a product
+/// with the zero polynomial has no work that a budget could count.
+#[cfg(feature = "llvm-native")]
+#[test]
+fn a_huge_power_of_zero_ends_in_the_compiler_and_in_the_program() {
+    let steps: String = (0..60)
+        .map(|i| format!("let m{} = compose(sq(), m{i});\n", i + 1))
+        .collect();
+    let body =
+        |point| format!("let m0 = sq();\n{steps}println!(value(compose(m60, at({point})))); 0");
+    let zero = affine_program("huge power of zero", &body(0));
+    let run = zero.check_build_and_run("Vastitas.toml");
+    assert_eq!((run.status, run.stdout.as_str()), (0, "(0, 1)\n"));
+
+    let one = affine_program("huge power of one", &body(1));
+    common::refused_build(
+        &mut one.command("build", "Vastitas.toml"),
+        &one.0.join("program"),
+        "E_LIMIT",
+    );
+}
+
 #[cfg(feature = "llvm-native")]
 #[test]
 fn boxed_pair_results_select_both_native_methods() {

@@ -303,7 +303,8 @@ def all : List Entry := opcodes ++ terminators ++ callees ++ meanings
 theorem tags_unique : (all.map Entry.tag).Nodup := by decide
 
 /-! The external symbols at the LLVM boundary. Exact Nat/Int constants,
-arithmetic, pairs and Nat/Int comparisons call the boxed runtime; storage
+arithmetic, pairs and Nat/Int comparisons call the boxed runtime; an indexed
+primitive calls the adapter of the compiled Lean runtime for its result; storage
 calls call the storage runtime. Other execution opcodes have no external
 symbol: LLVM instructions, tables, phi nodes and direct calls realize them
 where an emitter admits them, and the emitters reject the rest. -/
@@ -311,12 +312,21 @@ where an emitter admits them, and the emitters reject the rest. -/
 def Comparison.short : Comparison → String
   | .eq => "eq" | .ne => "ne" | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
 
+/-- The results that a runtime call of an indexed primitive can have. An Int
+result does not occur, and other types have no runtime representation. -/
+def primitiveResult : Ty → Option String
+  | .bool => some "bool" | .nat => some "nat" | .pair .int => some "pair" | .indexed _ => some "indexed"
+  | _ => none
+
+def primitiveSymbol (result : String) : String := "vastitas_primitive_" ++ result ++ "_v1"
+
 def runtimeSymbol : Opcode .execution → Option String
   | .natural _ => some "vastitas_nat_decimal_v1"
   | .integer _ => some "vastitas_int_decimal_v1"
   | .exactOp op => some ("vastitas_" ++ op.name ++ "_v1")
   | .compare k .nat => some ("vastitas_nat_" ++ Comparison.short k ++ "_v1")
   | .compare k .int => some ("vastitas_int_" ++ Comparison.short k ++ "_v1")
+  | .primitive _ _ result => (primitiveResult result).map primitiveSymbol
   | _ => none
 
 /-- Every boxed runtime symbol of the registry, in order. -/
@@ -324,7 +334,8 @@ def runtimeSymbols : List String :=
   ["vastitas_nat_decimal_v1", "vastitas_int_decimal_v1"] ++
   exactOps.map (fun op => "vastitas_" ++ op.name ++ "_v1") ++
   comparisons.map (fun k => "vastitas_nat_" ++ Comparison.short k ++ "_v1") ++
-  comparisons.map (fun k => "vastitas_int_" ++ Comparison.short k ++ "_v1")
+  comparisons.map (fun k => "vastitas_int_" ++ Comparison.short k ++ "_v1") ++
+  ["bool", "nat", "pair", "indexed"].map primitiveSymbol
 
 theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runtimeSymbol op = some s) :
     s ∈ runtimeSymbols := by
@@ -333,12 +344,18 @@ theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runt
   | exactOp op =>
     cases h
     simp only [runtimeSymbols, List.mem_append, List.mem_map]
-    exact Or.inl (Or.inl (Or.inr ⟨op, exactOps_complete op, rfl⟩))
+    exact Or.inl (Or.inl (Or.inl (Or.inr ⟨op, exactOps_complete op, rfl⟩)))
   | compare k t =>
     cases t <;> simp only [runtimeSymbol, reduceCtorEq, Option.some.injEq] at h <;> subst s <;>
       simp only [runtimeSymbols, List.mem_append, List.mem_map]
+    · exact Or.inl (Or.inl (Or.inr ⟨k, comparisons_complete k, rfl⟩))
     · exact Or.inl (Or.inr ⟨k, comparisons_complete k, rfl⟩)
-    · exact Or.inr ⟨k, comparisons_complete k, rfl⟩
+  | primitive d operands result =>
+    simp only [runtimeSymbol, Option.map_eq_some_iff] at h
+    obtain ⟨kind, selected, rfl⟩ := h
+    refine List.mem_append_right _ (List.mem_map_of_mem ?_)
+    unfold primitiveResult at selected
+    split at selected <;> cases selected <;> decide
   | _ => simp [runtimeSymbol] at h
 
 theorem runtimeSymbols_unique : runtimeSymbols.Nodup := by decide

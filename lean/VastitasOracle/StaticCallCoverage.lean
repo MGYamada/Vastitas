@@ -99,7 +99,7 @@ theorem static_call_constructor_coverage (source : Core.Module) (id : Nat) (term
     (orig : Core.Function) (found : source.functions.find? (fun f => f.id == id) = some orig)
     (callee : MidIR.Function .optimization) (linked : opt.functions[callee.coreId]? = some callee)
     (resultType : Ty.ofCore annotation.type = some callee.result) (unindexed : annotation.reference = none)
-    (body : ∀ args, runWith opt.env callee (invoke opt depth) args =
+    (body : ∀ args, runWith opt.env callee (resolver opt depth) args =
       (bindArguments orig.parameters args >>= fun activation => eval source fuel activation orig.body)) :
     let target := callee.target
     let code := Opcode.call (p := .optimization) target
@@ -112,9 +112,9 @@ theorem static_call_constructor_coverage (source : Core.Module) (id : Nat) (term
     (``Core.Term.call, code.tag) = staticCallRegistryRow ∧ code.execute opt.env = some exec ∧
     code.operands = target.params ∧ exec.operands = code.operands ∧
     code.result = target.result ∧ exec.result = code.result ∧
-    (arguments >>= fun args => denote opt.env code args (Evaluation.invoke opt (depth+1))) =
+    (arguments >>= fun args => denote opt.env code args ⟨Evaluation.invoke opt (depth+1), Evaluation.primitiveValue opt⟩) =
       eval source (fuel+1) values call ∧
-    (arguments >>= fun args => denote exe.env exec args (Evaluation.invoke exe (depth+1))) =
+    (arguments >>= fun args => denote exe.env exec args ⟨Evaluation.invoke exe (depth+1), Evaluation.primitiveValue exe⟩) =
       eval source (fuel+1) values call := by
   dsimp only
   have callSite : (terms.mapM (eval source fuel values) >>= fun args => invoke opt (depth+1) callee.target args) =
@@ -148,7 +148,7 @@ theorem static_call_int_subtraction (source : Core.Module) (id : Nat) (orig : Co
     Evaluation.invoke opt (depth+1) f.target args = expected ∧
     Evaluation.invoke exe (depth+1) f.target args = expected := by
   dsimp only
-  have applied := runWith_binary (invoke opt depth) opt.env f (.exactOp (.int .sub)) .int .int
+  have applied := runWith_binary (resolver opt depth) opt.env f (.exactOp (.int .sub)) .int .int
     (.integer a) (.integer b) blocks
   have mid : invoke opt (depth+1) f.target [.integer a, .integer b] = some (.integer (a-b)) := by
     simpa [invoke, Function.target, linked, guard, denote, Evaluation.exactValue] using applied

@@ -36,14 +36,14 @@ open VastitasKernel.MidIR Indexed.Core.Semantics in
 and the i32 result of the printed icmp/zext agree, including aliased SSA slots. -/
 theorem bool_comparison (different x y : Bool) (vs : Array Value) (a b fuel : Nat)
     (atA : vs[a]? = some (.boolean x)) (atB : vs[b]? = some (.boolean y))
-    (call : Nat → List Value → StateT Nat Option Value) :
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall) :
     let k : Comparison := if different then .ne else .eq
     let op : LLVM.ExactFlow.Op := if different then .boolNe a b else .boolEq a b
     let bit := if different then boolWord x != boolWord y else boolWord x == boolWord y
     ∃ result : Bool,
       LLVM.ExactFlow.translateOp (.compare k .bool) [a,b] = some op ∧
       Evaluation.compareValues k .bool (.boolean x) (.boolean y) = some (.boolean result) ∧
-      (LLVM.ExactFlow.evalOp call vs op).run fuel = some (.boolean result, fuel) ∧
+      (LLVM.ExactFlow.evalOp call vs op table).run fuel = some (.boolean result, fuel) ∧
       (BitVec.ofBool bit).zeroExtend 32 = boolWord result := by
   refine ⟨if different then x != y else x == y, ?_, ?_, ?_, ?_⟩
   · cases different <;> rfl
@@ -56,11 +56,11 @@ open VastitasKernel.MidIR Indexed.Core.Semantics in
 the MidIR predicate's i32 nonzero test. Invalid slots or operands yield no edge. -/
 theorem integer_comparison_branch (sort : PairElem) (k : Comparison) (vs : Array Value)
     (a b fuel : Nat) (yes no : LLVM.ExactFlow.Edge)
-    (call : Nat → List Value → StateT Nat Option Value) :
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall) :
     let op := LLVM.ExactFlow.Op.exact (.compare sort k a b)
     LLVM.ExactFlow.translateOp (.compare k (pairScalar sort)) [a,b] = some op ∧
     (do
-      let (value, left) ← (LLVM.ExactFlow.evalOp call vs op).run fuel
+      let (value, left) ← (LLVM.ExactFlow.evalOp call vs op table).run fuel
       let edge ← LLVM.ExactFlow.branchEdge (vs.push value) vs.size yes no
       return (edge, left)) =
     (do
@@ -91,7 +91,7 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     (values : Array Value) (a b fuel : Nat)
     (atA : values[a]? = some (VastitasOracle.ExactFold.scalarValue x))
     (atB : values[b]? = some (VastitasOracle.ExactFold.scalarValue y))
-    (call : Nat → List Value → StateT Nat Option Value)
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
     (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.exact (.apply selected [a,b])
     binaryCode (phase := .execution) op x.type y.type = some (.exactOp selected) ∧
@@ -99,7 +99,7 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     LLVM.ExactFlow.opLines fs kinds fn block dst instr =
       ["  " ++ LLVM.ExactFlow.reg block dst ++ " = call ptr " ++ ExactLibrary.symbol selected.name ++
         "(ptr " ++ LLVM.ExactFlow.reg block a ++ ", ptr " ++ LLVM.ExactFlow.reg block b ++ ")"] ∧
-    (LLVM.ExactFlow.evalOp call values instr).run fuel =
+    (LLVM.ExactFlow.evalOp call values instr table).run fuel =
       (evalBinary op (VastitasOracle.ExactFold.scalarValue x) (VastitasOracle.ExactFold.scalarValue y)).map
         (fun v => (v, fuel)) := by
   refine ⟨?_, rfl, ?_, ?_⟩
@@ -159,15 +159,19 @@ def callIds (f : LLVM.ExactFlow.Func) : List Nat :=
   f.blocks.toList.flatMap fun b => b.ops.filterMap callee?
 
 open VastitasKernel.MidIR in
-private theorem translate_op_calls (op : Op .execution) {slots y}
-    (h : LLVM.ExactFlow.translateOp op.code slots = some y) :
+private theorem translate_op_calls (op : Op .execution) {slots table y}
+    (h : LLVM.ExactFlow.translateOp op.code slots table = some y) :
     VastitasKernel.MidIR.PackageLink.callSymbol? op = callee? y := by
   unfold LLVM.ExactFlow.translateOp at h
-  split at h <;> simp_all [VastitasKernel.MidIR.PackageLink.callSymbol?, callee?, Option.pure_def] <;> subst y <;> rfl
+  split at h <;> simp_all [VastitasKernel.MidIR.PackageLink.callSymbol?, callee?, Option.pure_def,
+    Option.bind_eq_some_iff]
+  all_goals first
+    | subst y; rfl
+    | obtain ⟨_, _, _, _, _, _, rfl⟩ := h; rfl
 
 open VastitasKernel.MidIR in
-private theorem translate_block_calls {f extra b i result}
-    (h : LLVM.ExactFlow.translateBlock f extra b i = some result) :
+private theorem translate_block_calls {f extra b i table result}
+    (h : LLVM.ExactFlow.translateBlock f extra b i table = some result) :
     b.ops.toList.filterMap VastitasKernel.MidIR.PackageLink.callSymbol? = result.ops.filterMap callee? := by
   simp only [LLVM.ExactFlow.translateBlock, bind, Option.bind_eq_some_iff] at h
   obtain ⟨_, _, _, _, _, _, ops, mapped, _, _, final⟩ := h
@@ -178,7 +182,7 @@ private theorem translate_block_calls {f extra b i result}
   exact translate_op_calls op lowered
 
 open VastitasKernel.MidIR in
-theorem translate_calls {env f g} (h : LLVM.ExactFlow.translateFn env f = some g) :
+theorem translate_calls {env f table g} (h : LLVM.ExactFlow.translateFn env f table = some g) :
     VastitasKernel.MidIR.PackageLink.callIds f = callIds g := by
   simp only [LLVM.ExactFlow.translateFn, bind, Option.bind_eq_some_iff] at h
   obtain ⟨_, _, extra, _, _, _, blocks, mapped, _, _, final⟩ := h

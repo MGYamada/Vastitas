@@ -1,5 +1,7 @@
 //! Runs the workers and the audit of `cli/Verification` with substitute
-//! tools. `cli/Verification/Tests.lean` covers the parts without effects.
+//! tools, and writes the proof modules of recorded programs.
+//! `cli/Verification/Tests.lean` and `cli/Tests/Generator.lean` cover the parts
+//! without effects.
 use crate::driver::PrivateDirectory;
 use crate::host;
 use nix::errno::Errno;
@@ -696,7 +698,7 @@ impl Toolchain {
             b"Module",
             &[b"Goal"],
             b"Goal",
-            super::generate::THEOREM.as_bytes(),
+            b"VastitasProof.checked",
         )
         .map(|reply| serde_json::from_slice(reply.data()).unwrap())
     }
@@ -1024,4 +1026,142 @@ fn the_fast_checker_runs_with_its_own_limits() {
         error,
         format!("nanoda failed: cache={expected} stack=49152")
     );
+}
+
+/// A recorded program of `tests/fixtures/verification` in a private directory.
+fn recorded(name: &str) -> (Workspace, Value) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/verification")
+        .join(name)
+        .with_extension("json");
+    let fixture: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let workspace = Workspace::new();
+    let publication = fixture["publication"].as_str().unwrap();
+    fs::write(workspace.path().join("proof-input.json"), publication).unwrap();
+    (workspace, fixture)
+}
+
+fn proof_inputs(work: &Path, kind: &str, package: bool) -> Result<Value, String> {
+    let work = work.as_os_str().as_bytes();
+    let reply = host::proof_inputs(work, kind.as_bytes(), u64::from(package))?;
+    Ok(serde_json::from_slice(reply.data()).unwrap())
+}
+
+/// The capture worker reads copies of the traced files, and the generator reads
+/// its traces. `cli/Tests/Generator.lean` compares every generated module.
+#[test]
+fn the_proof_modules_are_files_of_the_private_directory() {
+    for (name, copies) in [
+        ("source-dependency", &["manifest1", "manifest2"][..]),
+        ("source-scanned-single", &["scan1"]),
+    ] {
+        let (workspace, fixture) = recorded(name);
+        let work = workspace.path();
+        let package = fixture["manifest"].as_bool().unwrap();
+        let files = fixture["physical_inputs"]["files"].as_array().unwrap();
+        let mut traced = Vec::new();
+        for (file, stem) in files.iter().zip(copies) {
+            let bytes = file["text"].as_str().unwrap().len();
+            let trace = format!("{stem}.jsonl");
+            let arguments = if package {
+                json!([format!("{stem}.toml"), trace])
+            } else {
+                json!([
+                    "scan",
+                    format!("{stem}.txt"),
+                    file["offset"].to_string(),
+                    trace
+                ])
+            };
+            traced.push(json!([traced.len() + 1, bytes, arguments]));
+        }
+        assert_eq!(
+            proof_inputs(work, "boxed", package).unwrap(),
+            json!({"physical_inputs": files.len(), "request": false, "traced": traced})
+        );
+        let (extension, traces) = if package {
+            ("toml", &fixture["manifest_traces"])
+        } else {
+            ("txt", &fixture["scan_traces"])
+        };
+        for ((file, stem), trace) in files.iter().zip(copies).zip(traces.as_array().unwrap()) {
+            let copy = fs::read_to_string(work.join(stem).with_extension(extension)).unwrap();
+            assert_eq!(copy, file["text"].as_str().unwrap());
+            assert_eq!(trace[0], file["name"]);
+            let text = trace[1].as_str().unwrap();
+            fs::write(work.join(stem).with_extension("jsonl"), text).unwrap();
+        }
+
+        let word = |key: &str| fixture[key].as_str().unwrap().as_bytes();
+        let generate = || {
+            host::proof_modules(
+                work.as_os_str().as_bytes(),
+                word("model"),
+                word("target_triple"),
+                word("data_layout"),
+                u64::from(package),
+            )
+        };
+        let proof: Value = serde_json::from_slice(generate().unwrap().data()).unwrap();
+        let modules: Vec<(&str, &str)> = ["modules", "helper_modules", "program_modules"]
+            .iter()
+            .flat_map(|key| fixture[key].as_array().unwrap())
+            .map(|row| {
+                let row = row.as_array().unwrap();
+                let text = |i: usize| row[row.len() - i].as_str().unwrap();
+                (text(2), text(1))
+            })
+            .collect();
+        let batches: Vec<&str> = modules.chunks(4).map(|b| b.last().unwrap().0).collect();
+        assert_eq!(proof["batches"], json!(batches));
+        assert_eq!(proof["module"], "SourceProgram");
+        assert_eq!(proof["goal"], "VastitasProof.sourceObligation");
+        assert_eq!(proof["theorem"], "VastitasProof.checked");
+        assert_eq!(
+            proof["roots"].as_array().unwrap().last(),
+            Some(&proof["goal"])
+        );
+        for (batch, modules) in batches.iter().zip(modules.chunks(4)) {
+            let text = fs::read_to_string(work.join(batch).with_extension("lean")).unwrap();
+            let bodies: String = modules
+                .iter()
+                .map(|(_, text)| {
+                    let body = text.lines().filter(|line| !line.starts_with("import "));
+                    let body: String = body.map(|line| format!("{line}\n")).collect();
+                    format!("section\n{body}end\n")
+                })
+                .collect();
+            assert!(text.ends_with(&bodies), "{name}: {batch}");
+        }
+        let certificate = fs::read_to_string(work.join("Certificate.lean")).unwrap();
+        assert_eq!(
+            certificate,
+            fixture["certificate"]["text"].as_str().unwrap()
+        );
+        // No file of the directory is replaced.
+        assert!(generate().is_err_and(|error| error.starts_with("cannot write ")));
+        assert!(
+            proof_inputs(work, "boxed", package)
+                .is_err_and(|error| error.starts_with("cannot write "))
+        );
+    }
+}
+
+#[test]
+fn a_program_outside_the_certified_fragment_has_no_proof_inputs() {
+    let (workspace, fixture) = recorded("source-dependency");
+    let work = workspace.path();
+    let mut publication: Value =
+        serde_json::from_str(fixture["publication"].as_str().unwrap()).unwrap();
+    publication["llvm"]["ir"] = json!("x".repeat(8193));
+    fs::write(work.join("proof-input.json"), publication.to_string()).unwrap();
+    let error = proof_inputs(work, "finite", true).unwrap_err();
+    assert!(
+        error.ends_with("modules of at most 8192 bytes, and this one has 8193"),
+        "{error}"
+    );
+    assert_eq!(fs::read_dir(work).unwrap().count(), 1);
+    fs::remove_file(work.join("proof-input.json")).unwrap();
+    let error = proof_inputs(work, "boxed", true).unwrap_err();
+    assert!(error.starts_with("cannot read the proof input"), "{error}");
 }

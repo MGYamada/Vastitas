@@ -100,11 +100,26 @@ stands for none. -/
   return {}
 
 /-- The receipt entry of the coverage ledger for a kind of publication and
-its certificate. -/
-@[export vcli_coverage] def coverage (kind certificate : ByteArray) : IO Reply := do
+the certificate of a kind of model. -/
+@[export vcli_coverage] def coverage (publication model : ByteArray) : IO Reply := do
+  let certificate := s!"VastitasOracle.{(Verification.Kind.named (lossy model)).namespace}"
   let entry ← IO.ofExcept
-    (Verification.Coverage.entry Verification.Coverage.ledger (lossy kind) (lossy certificate))
+    (Verification.Coverage.entry Verification.Coverage.ledger (lossy publication) certificate)
   return { data := entry.render.toUTF8 }
+
+/-- Check the limits of the certified fragment and write the copies that the
+capture worker traces. -/
+@[export vcli_proof_inputs] def proofInputs (work : Path) (kind : ByteArray) (package : UInt64) :
+    IO Reply := do
+  let record ← Verification.proofInputs work (Verification.Kind.named (lossy kind)) (package != 0)
+  return { data := record.render.toUTF8 }
+
+/-- Write the modules of the certificate for the captured model. -/
+@[export vcli_proof_modules] def proofModules (work : Path) (model triple layout : ByteArray)
+    (package : UInt64) : IO Reply := do
+  let model ← IO.ofExcept (Json.parseRange model 0 model.size)
+  let record ← Verification.proofModules work model (lossy triple) (lossy layout) (package != 0)
+  return { data := record.render.toUTF8 }
 
 /-- The directory of the pinned toolchain with the checker of `mode`. -/
 @[export vcli_pinned] def pinned (mode : ByteArray) : IO Reply := do

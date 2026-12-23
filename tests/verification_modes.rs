@@ -13,7 +13,8 @@ const TARGET: [&str; 4] = [
     "e-m:o-i64:64-n32:64-S128",
 ];
 /// The scan budget shared by the texts with a decoder trigger, and the bytes
-/// of one scan segment (`src/verification/generate.rs`).
+/// of one scan segment (`scannedBytes` and `scanSegmentBytes` in
+/// `cli/Verification`).
 const SCANNED_BYTES: usize = 24576;
 const SCAN_SEGMENT_BYTES: usize = 8192;
 

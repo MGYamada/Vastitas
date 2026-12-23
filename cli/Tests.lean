@@ -1,5 +1,6 @@
 import cli.Main
 import cli.Frontend.Tests
+import cli.Tests.Generator
 import cli.Verification.Tests
 
 open Vastitas.CLI

@@ -178,8 +178,8 @@ run_cmd do
   let mut rust := preamble
   for decl in [``ABI.emit, ``ABI.createTemp, ``ABI.flat, ``ABI.packages, ``ABI.display, ``ABI.probe, ``ABI.inspect, ``ABI.protect,
       ``ABI.revision, ``ABI.linkInput, ``ABI.install, ``ABI.poll, ``ABI.signal, ``ABI.received, ``ABI.tool,
-      ``ABI.root, ``ABI.locate, ``ABI.invoke, ``ABI.validate, ``ABI.coverage, ``ABI.pinned,
-      ``ABI.worker, ``ABI.audit] do
+      ``ABI.root, ``ABI.locate, ``ABI.invoke, ``ABI.validate, ``ABI.coverage, ``ABI.proofInputs,
+      ``ABI.proofModules, ``ABI.pinned, ``ABI.worker, ``ABI.audit] do
     match binding env decl with
     | .error msg => throwError "{decl}: {msg}"
     | .ok (cc,rs) => c := c ++ cc; rust := rust ++ rs

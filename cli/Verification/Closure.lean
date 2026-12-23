@@ -342,12 +342,9 @@ structure Stream where
   data : ByteArray := .empty
   start : Nat := 0
 
-private partial def lineFeed (b : ByteArray) (i : Nat) : Nat :=
-  if h : i < b.size then (if b[i] == 10 then i else lineFeed b (i + 1)) else i
-
 private partial def records (subject : Subject) (data : ByteArray) (start scanned : Nat) :
     Audit Nat := do
-  let stop := lineFeed data scanned
+  let stop := Json.lineFeed data scanned
   if stop ≥ data.size then return start
   match Json.parseRange data start stop with
   | .ok node => inspect subject node

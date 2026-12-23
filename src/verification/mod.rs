@@ -7,18 +7,16 @@
 //! `nanoda_bin`; Official replays it with the pinned `leanchecker`. Programs
 //! outside the certified fragment fail closed. This is a port of the
 //! qualification under `experiments/compiler_validation`, which stays as the
-//! differential reference. The workers, the coverage ledger and the stages
-//! from the exports to the replay are in `cli/Verification`.
+//! differential reference. The workers, the coverage ledger, the generated
+//! modules and the stages from the exports to the replay are in
+//! `cli/Verification`.
 mod decode;
-mod generate;
 #[cfg(all(test, vastitas_test_probes))]
 mod host_tests;
-mod source_program;
 
 use decode::{Json, parse_json};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::fs::{self, File};
@@ -120,8 +118,6 @@ const TIMEOUT_MS: u64 = 120_000;
 /// Linux qualification jobs run the reference verifier with the same limit;
 /// a source package module exceeds 1536 MiB there.
 const MEMORY_MIB: u32 = 6144;
-/// Consecutive generated modules that one Lean process elaborates.
-const MODULES_PER_WORKER: usize = 4;
 /// The package manifests and scanned source texts that one Lean process
 /// traces, and their bytes in all. A larger one has a process of its own. The
 /// command names each input relative to the proof directory, so its length
@@ -150,9 +146,6 @@ const ORACLE_MODULES: [&str; 12] = [
     "VastitasOracle.CertificatePublicSource",
     "VastitasOracle.ManifestCursor",
 ];
-/// The goal of a certificate that includes the public source-program proof.
-const SOURCE_GOAL: &str = "VastitasProof.sourceObligation";
-
 /// Verifies the publication that `publication` writes and prints the receipt
 /// on standard output. Every failure is an `E_VERIFY` error; no mode falls
 /// back to the other.
@@ -223,20 +216,24 @@ fn locate_oracle(selected: Option<&Path>, default: &Path) -> Result<PathBuf, Err
     }
 }
 
-/// The Oracle namespace of the certificate of a model kind.
-fn certificate_namespace(graph: &str) -> &'static str {
-    match graph {
-        "flow" => "FlowCertificate",
-        "finite" => "FiniteCertificate",
-        "storage" => "StorageCertificate",
-        "entry" => "EntryCertificate",
-        "dispatch" => "DispatchCertificate",
-        "library" => "LibraryCertificate",
-        "forward" => "ForwardCertificate",
-        "lookup" => "LookupCertificate",
-        "binary" => "BinaryCertificate",
-        _ => "BoxedCertificate",
-    }
+/// What the capture worker traces. Each file has its number from 1, its size
+/// and its arguments of `Capture.lean`.
+#[derive(serde::Deserialize)]
+struct Inputs {
+    physical_inputs: usize,
+    request: bool,
+    traced: Vec<(usize, usize, Vec<String>)>,
+}
+
+/// The generated proof in the private directory. The last of its batches holds
+/// `module`, and `Certificate.lean` has the theorem.
+#[derive(serde::Deserialize)]
+struct Proof {
+    batches: Vec<String>,
+    module: String,
+    roots: Vec<String>,
+    goal: String,
+    theorem: String,
 }
 
 /// The receipt, filled as the stages pass.
@@ -356,60 +353,33 @@ impl Workers<'_> {
             .map_err(|_| rejected(format!("{name} output is not UTF-8")))
     }
 
-    /// Export, seal, audit and replay the proof of `goal` in `module`.
-    fn audit(
-        &self,
-        report: &mut Report,
-        mode: Mode,
-        module: &str,
-        roots: &[String],
-        goal: &str,
-    ) -> Result<(), Error> {
-        let roots: Vec<&[u8]> = roots.iter().map(|root| root.as_bytes()).collect();
+    /// Export, seal, audit and replay the proof.
+    fn audit(&self, report: &mut Report, mode: Mode, proof: &Proof) -> Result<(), Error> {
+        let roots: Vec<&[u8]> = proof.roots.iter().map(|root| root.as_bytes()).collect();
         let reply = crate::host::audit(
             mode.name().as_bytes(),
             self.work.as_os_str().as_bytes(),
             self.prefix.as_os_str().as_bytes(),
             &self.modules(),
-            module.as_bytes(),
+            proof.module.as_bytes(),
             &roots,
-            goal.as_bytes(),
-            generate::THEOREM.as_bytes(),
+            proof.goal.as_bytes(),
+            proof.theorem.as_bytes(),
         )
         .map_err(host_error)?;
         report.merge(reply.data())
     }
 
     /// Elaborate `work/<module>.lean` into its `.olean`.
-    fn compile(
-        &self,
-        report: &mut Report,
-        phase: &str,
-        module: &str,
-        text: &str,
-    ) -> Result<String, Error> {
-        let source = format!("{module}.lean");
-        fs::write(self.work.join(&source), text)
-            .map_err(io_error(format!("cannot write {source}")))?;
+    fn elaborate(&self, report: &mut Report, phase: &str, module: &str) -> Result<String, Error> {
         let mut command = self.lean.clone();
         command.extend([
             "-DwarningAsError=true".into(),
             "-o".into(),
             format!("{module}.olean").into(),
-            source.into(),
+            format!("{module}.lean").into(),
         ]);
         self.phase(report, phase, &command)
-    }
-
-    /// Elaborate a batch module (`Batches`) in a phase named after it.
-    fn elaborate<'r>(
-        &'r self,
-        report: &'r mut Report,
-    ) -> impl FnMut(&str, &str) -> Result<(), Error> + 'r {
-        move |name, text| {
-            self.compile(report, &name.to_lowercase(), name, text)
-                .map(drop)
-        }
     }
 }
 
@@ -437,96 +407,6 @@ fn trace_groups(sizes: impl IntoIterator<Item = usize>) -> Vec<Vec<usize>> {
     groups
 }
 
-/// Elaborates generated modules in batches of up to `MODULES_PER_WORKER`
-/// consecutive modules, one Lean process per batch. Each generator bounds the
-/// size of its modules, so a batch stays bounded; a process imports the oracle
-/// once for the whole batch. A batch is named after its last module, and
-/// `elaborate(name, text)` elaborates it.
-#[derive(Default)]
-struct Batches {
-    pending: Vec<(String, String)>,
-    /// Each elaborated module, mapped to the batch module that holds it.
-    merged: HashMap<String, String>,
-}
-
-/// The function that elaborates one batch module from its name and text.
-type Elaborate<'e> = dyn FnMut(&str, &str) -> Result<(), Error> + 'e;
-
-impl Batches {
-    fn push(
-        &mut self,
-        module: String,
-        text: String,
-        elaborate: &mut Elaborate,
-    ) -> Result<(), Error> {
-        self.pending.push((module, text));
-        if self.pending.len() == MODULES_PER_WORKER {
-            self.flush(elaborate)?;
-        }
-        Ok(())
-    }
-
-    fn flush(&mut self, elaborate: &mut Elaborate) -> Result<(), Error> {
-        let Some((name, _)) = self.pending.last() else {
-            return Ok(());
-        };
-        let name = name.clone();
-        elaborate(&name, &batch_source(&self.pending, &self.merged))?;
-        for (module, _) in self.pending.drain(..) {
-            self.merged.insert(module, name.clone());
-        }
-        Ok(())
-    }
-
-    /// Elaborate the last batch; `last` must be the module that ends it.
-    fn finish(mut self, last: &str, elaborate: &mut Elaborate) -> Result<(), Error> {
-        self.flush(elaborate)?;
-        require(
-            self.merged.get(last).map(String::as_str) == Some(last),
-            "the generated modules must end with the exported module",
-        )
-    }
-}
-
-/// The text of one Lean module that elaborates `modules` in order. Its header
-/// holds their imports outside the batch once each, with a module of an
-/// earlier batch replaced by that batch (`merged`). Each module's text follows
-/// in its own section, so that its options, `open`s and local attributes end
-/// with it, as they ended with its own file.
-fn batch_source(modules: &[(String, String)], merged: &HashMap<String, String>) -> String {
-    let members: HashSet<&str> = modules.iter().map(|(module, _)| module.as_str()).collect();
-    let mut imports: Vec<&str> = Vec::new();
-    let mut bodies = String::new();
-    for (_, text) in modules {
-        let mut rest = text.as_str();
-        while let Some(line) = rest.strip_prefix("import ") {
-            let (target, tail) = line.split_once('\n').unwrap_or((line, ""));
-            let target = target.trim();
-            if !members.contains(target) {
-                let target = merged.get(target).map_or(target, String::as_str);
-                if !imports.contains(&target) {
-                    imports.push(target);
-                }
-            }
-            rest = tail;
-        }
-        bodies.push_str("section\n");
-        bodies.push_str(rest);
-        if !rest.is_empty() && !rest.ends_with('\n') {
-            bodies.push('\n');
-        }
-        bodies.push_str("end\n");
-    }
-    let mut out = String::with_capacity(bodies.len() + 64 * imports.len());
-    for target in imports {
-        out.push_str("import ");
-        out.push_str(target);
-        out.push('\n');
-    }
-    out.push_str(&bodies);
-    out
-}
-
 fn rejected(error: String) -> Error {
     Error::Rejected(error)
 }
@@ -538,7 +418,6 @@ impl From<String> for Error {
 }
 
 /// The stages of `verify()` in `verify.py`, without its candidate options.
-/// The generated modules are the reference's, elaborated in `Batches`.
 fn verify(
     invocation: &Invocation,
     work: &Path,
@@ -584,9 +463,7 @@ fn verify(
     };
     // The versioned Fast coverage ledger must cover this publication kind with
     // this certificate (#282); both modes record the ledger they used.
-    let certificate = format!("VastitasOracle.{}", certificate_namespace(graph));
-    let coverage =
-        crate::host::coverage(kind.as_bytes(), certificate.as_bytes()).map_err(host_error)?;
+    let coverage = crate::host::coverage(kind.as_bytes(), graph.as_bytes()).map_err(host_error)?;
     report.set("fast_coverage", record_of::<Value>(coverage.data())?)?;
     if graph == "finite" {
         report.set("endpoint", "finite execution model and complete LLVM bytes")?;
@@ -629,14 +506,6 @@ fn verify(
         ));
     }
     let data = ir.as_bytes();
-    if graph == "storage" && data.len() > generate::STORAGE_MODULE_BYTES {
-        return Err(Error::Rejected(format!(
-            "the program is outside the certified fragment: the kernel prints \
-             storage LLVM modules of at most {} bytes, and this one has {}",
-            generate::STORAGE_MODULE_BYTES,
-            data.len()
-        )));
-    }
     if matches!(graph, "forward" | "lookup" | "binary") {
         let endpoint = if graph == "binary" {
             "binary table lookup model and complete LLVM bytes"
@@ -649,57 +518,15 @@ fn verify(
             "i32 carrier tags with the 0xFFFFFFFF sentinel",
         )?;
     }
-    let no_main = matches!(graph, "library" | "forward" | "lookup" | "binary");
-    if no_main && data.len() > generate::LIBRARY_MODULE_BYTES {
-        return Err(Error::Rejected(format!(
-            "the program is outside the certified fragment: the kernel prints \
-             library LLVM modules of at most {} bytes, and this one has {}",
-            generate::LIBRARY_MODULE_BYTES,
-            data.len()
-        )));
-    }
-    if graph == "dispatch" && data.len() > generate::DISPATCH_MODULE_BYTES {
-        return Err(Error::Rejected(format!(
-            "the program is outside the certified fragment: the kernel prints \
-             Bool dispatch modules of at most {} bytes, and this one has {}",
-            generate::DISPATCH_MODULE_BYTES,
-            data.len()
-        )));
-    }
-    if graph == "finite" && data.len() > generate::FINITE_MODULE_BYTES {
-        return Err(Error::Rejected(format!(
-            "the program is outside the certified fragment: the kernel evaluates \
-             finite LLVM modules of at most {} bytes, and this one has {}",
-            generate::FINITE_MODULE_BYTES,
-            data.len()
-        )));
-    }
-
+    // The proof covers every source file and package manifest. The certified
+    // fragment bounds the LLVM module and the texts that the kernel scans.
+    let package = u64::from(invocation.manifest.is_some());
+    let directory = work.as_os_str().as_bytes();
+    let inputs =
+        crate::host::proof_inputs(directory, graph.as_bytes(), package).map_err(host_error)?;
+    let inputs: Inputs = record_of(inputs.data())?;
+    report.set("physical_inputs", inputs.physical_inputs)?;
     check_inputs(invocation)?;
-    let sources = generate::physical_inputs(wire).map_err(rejected)?;
-    report.set("physical_inputs", sources.files.len())?;
-    // The source-program proof covers every text outside the package
-    // manifests. The kernel scans each text with a scan trigger, and texts
-    // with more than `SCANNED_BYTES` in all are outside the certified fragment.
-    let manifest = invocation.manifest.is_some();
-    // With exact declarations or realizations, the package walk scans every
-    // text with the program's request, so the capture traces the whole walk.
-    let request = generate::has_request(wire);
-    let texts = generate::source_texts(&sources, manifest, request).map_err(|error| {
-        Error::Rejected(format!(
-            "the program is outside the certified source fragment: {error}"
-        ))
-    })?;
-    let package_paths: Vec<Vec<u8>> = if manifest {
-        sources
-            .graph
-            .packages
-            .iter()
-            .map(|package| package.path.as_bytes().to_vec())
-            .collect()
-    } else {
-        Vec::new()
-    };
 
     let oracle = oracle_root()?;
     let prefix = crate::host::pinned(invocation.mode.name().as_bytes()).map_err(host_error)?;
@@ -722,46 +549,11 @@ fn verify(
         lean,
     };
 
-    // The public wire program decoder accepts the physical files and
-    // manifests. Each manifest's cursor proposals, and the segment proposals
-    // of each other text with a scan trigger, are checked in Lean.
-    let manifests: HashSet<&[u8]> = package_paths.iter().map(Vec::as_slice).collect();
-    let (mut traces, mut scan_traces) = (BTreeMap::new(), BTreeMap::new());
-    // The 1-based file index, size and Capture.lean arguments of each trace.
-    let mut traced: Vec<(usize, usize, Vec<String>)> = Vec::new();
-    for (index, file) in sources.files.iter().enumerate() {
-        let file_index = index + 1;
-        let arguments = if manifests.contains(file.name.as_slice()) {
-            let physical = work.join(format!("manifest{file_index}.toml"));
-            fs::write(&physical, &file.text).map_err(io_error("cannot write a manifest copy"))?;
-            traces.insert(
-                file.name.clone(),
-                work.join(format!("manifest{file_index}.jsonl")),
-            );
-            vec![
-                format!("manifest{file_index}.toml"),
-                format!("manifest{file_index}.jsonl"),
-            ]
-        } else if !request && !generate::quiet(&file.text) {
-            let physical = work.join(format!("scan{file_index}.txt"));
-            fs::write(&physical, &file.text).map_err(io_error("cannot write a source copy"))?;
-            scan_traces.insert(
-                file.name.clone(),
-                work.join(format!("scan{file_index}.jsonl")),
-            );
-            vec![
-                "scan".into(),
-                format!("scan{file_index}.txt"),
-                file.offset.to_string(),
-                format!("scan{file_index}.jsonl"),
-            ]
-        } else {
-            continue;
-        };
-        traced.push((file_index, file.text.len(), arguments));
-    }
+    // `Capture.lean` proposes the cursor of each manifest and the segments of
+    // each text with a scan trigger. With exact declarations or realizations
+    // it traces the whole package walk instead. Lean checks the proposals.
+    let traced = &inputs.traced;
     let groups = trace_groups(traced.iter().map(|(_, size, _)| *size));
-    let request_trace = request.then(|| work.join("requests.jsonl"));
     let script = work.join("Capture.lean");
     fs::write(&script, CAPTURE).map_err(io_error("cannot write the capture script"))?;
     let command = |mode: &str, group: &[usize]| {
@@ -774,7 +566,7 @@ fn verify(
                 invocation.layout.into(),
                 graph.into(),
             ]);
-            if request_trace.is_some() {
+            if inputs.request {
                 command.extend(["requests".into(), "requests.jsonl".into()]);
             }
         }
@@ -789,7 +581,6 @@ fn verify(
     // The same process traces the first group of manifests and texts.
     let captured = workers.phase(report, "capture", &command("capture", &groups[0]))?;
     let model = parse_json(&captured).map_err(rejected)?;
-    drop(captured);
     require(
         model.get("kind").and_then(Json::as_str) == Some(graph)
             && model.get("ir").and_then(Json::as_str).map(str::as_bytes) == Some(data),
@@ -806,140 +597,29 @@ fn verify(
         "functions",
         model.array_field("functions").map_err(rejected)?.len(),
     )?;
-    // A library has no integer result.
-    match model.field("value").map_err(rejected)? {
-        Json::Null if no_main => report.set("integer_result", serde_json::Value::Null)?,
-        value => report.set(
-            "integer_result",
-            generate::integer(value).map_err(rejected)?,
-        )?,
-    }
+    // A library has no integer result. The generator checks the numeral.
+    let value = model.field("value").map_err(rejected)?;
+    report.set("integer_result", value.as_str())?;
 
-    // The declaration and authority modules, then the flow helpers and the
-    // source-program modules, elaborated in batches of consecutive modules.
-    let mut batches = Batches::default();
-    let mut modules = decode::declaration_modules(wire).map_err(rejected)?;
-    modules.extend(
-        generate::authority_modules(
-            revision,
-            &model,
-            invocation.triple,
-            invocation.layout,
-            data,
-            &sources,
-            &texts,
-        )
-        .map_err(rejected)?,
-    );
-    for (module, text) in modules {
-        batches.push(module, text, &mut workers.elaborate(report))?;
+    // The declarations, the authority and the public source program, in
+    // batches that one Lean process each elaborates.
+    let proof = crate::host::proof_modules(
+        directory,
+        captured.as_bytes(),
+        invocation.triple.as_bytes(),
+        invocation.layout.as_bytes(),
+        package,
+    )
+    .map_err(host_error)?;
+    let proof: Proof = record_of(proof.data())?;
+    for batch in &proof.batches {
+        workers.elaborate(report, &batch.to_lowercase(), batch)?;
     }
-    let namespace = certificate_namespace(graph);
-    let mut roots: Vec<String> = generate::ROOTS
-        .iter()
-        .map(|root| root.replace("BoxedCertificate", namespace))
-        // The finite, entry, dispatch and forwarding printers need no line lemma.
-        .filter(|root| {
-            !matches!(
-                graph,
-                "finite" | "entry" | "dispatch" | "forward" | "lookup" | "binary"
-            ) || !root.ends_with(".printedLines")
-        })
-        .collect();
-    for (_, module, text) in generate::helper_modules(&model).map_err(rejected)? {
-        batches.push(module.to_owned(), text, &mut workers.elaborate(report))?;
-    }
-    let (module, proof) = match graph {
-        "flow" => {
-            roots.extend([
-                "VastitasProof.evaluated".into(),
-                "VastitasProof.printed".into(),
-            ]);
-            ("FlowPrinting", generate::FLOW_PROOF)
-        }
-        "finite" => {
-            roots.extend([
-                "VastitasProof.typed".into(),
-                "VastitasProof.evaluated".into(),
-                "VastitasProof.printed".into(),
-            ]);
-            ("FinitePrinting", generate::FINITE_PROOF)
-        }
-        "storage" => {
-            roots.extend([
-                "VastitasProof.linesChecked".into(),
-                "VastitasProof.graphChecked".into(),
-                "VastitasProof.statusChecked".into(),
-            ]);
-            ("StorageGraph", generate::STORAGE_PROOF)
-        }
-        "entry" | "dispatch" => {
-            roots.extend([
-                "VastitasProof.evaluated".into(),
-                "VastitasProof.printed".into(),
-            ]);
-            let module = if graph == "entry" {
-                "EntryPrinting"
-            } else {
-                "DispatchPrinting"
-            };
-            (module, generate::ENTRY_PROOF)
-        }
-        "library" => {
-            roots.push("VastitasProof.linesChecked".into());
-            ("LibraryPrinting", generate::LIBRARY_PROOF)
-        }
-        "forward" | "lookup" | "binary" => {
-            roots.push("VastitasProof.printed".into());
-            let module = match graph {
-                "forward" => "ForwardPrinting",
-                "lookup" => "LookupPrinting",
-                _ => "BinaryPrinting",
-            };
-            (module, generate::TABLE_PROOF)
-        }
-        _ => {
-            roots.extend([
-                "VastitasProof.linesChecked".into(),
-                "VastitasProof.typed".into(),
-                "VastitasProof.evaluated".into(),
-            ]);
-            ("Authority", generate::PROOF)
-        }
-    };
-
-    source_program::program_modules(
-        &sources.files,
-        module,
-        &traces,
-        &scan_traces,
-        request_trace.as_deref(),
-        &package_paths,
-        &texts,
-        &mut |name: String, text: String| batches.push(name, text, &mut workers.elaborate(report)),
-    )?;
-    roots.extend([
-        "And.intro".into(),
-        "VastitasProof.publicSource".into(),
-        SOURCE_GOAL.into(),
-    ]);
-    let (module, proof, goal) = (
-        "SourceProgram",
-        format!("⟨publicSource, {proof}⟩"),
-        SOURCE_GOAL,
-    );
-    batches.finish(module, &mut workers.elaborate(report))?;
-    let short_goal = goal.rsplit('.').next().unwrap_or(goal);
-    let axioms = workers.compile(
-        report,
-        "proof",
-        "Certificate",
-        &generate::certificate(&proof, module, short_goal),
-    )?;
+    let axioms = workers.elaborate(report, "proof", "Certificate")?;
     require(certified_axioms(&axioms), "unexpected proof axioms")?;
 
     // Export the authority, then the proof, seal their extension and replay it.
-    workers.audit(report, invocation.mode, module, &roots, goal)?;
+    workers.audit(report, invocation.mode, &proof)?;
     report.set("public_source_program_checked", true)?;
     Ok(())
 }
@@ -1093,62 +773,6 @@ mod tests {
         }
     }
 
-    /// The batches that `push` and `finish` elaborate for `modules`, where
-    /// module `i` imports `Oracle` and module `i - 1`.
-    fn batches_of(modules: usize, last: &str) -> Result<Vec<(String, String)>, Error> {
-        let mut elaborated = Vec::new();
-        let mut record = |name: &str, text: &str| {
-            elaborated.push((name.to_owned(), text.to_owned()));
-            Ok(())
-        };
-        let mut batches = Batches::default();
-        for i in 0..modules {
-            let previous = i
-                .checked_sub(1)
-                .map_or(String::new(), |p| format!("import M{p}\n"));
-            let text = format!(
-                "import Oracle\n{previous}namespace P\ntheorem t{i} : True := trivial\nend P\n"
-            );
-            batches.push(format!("M{i}"), text, &mut record)?;
-        }
-        batches.finish(last, &mut record)?;
-        Ok(elaborated)
-    }
-
-    #[test]
-    fn consecutive_modules_share_one_worker_and_the_export_ends_the_last() {
-        let elaborated = batches_of(6, "M5").unwrap();
-        let names: Vec<&str> = elaborated.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["M3", "M5"]);
-        let section = |i: usize| {
-            format!("section\nnamespace P\ntheorem t{i} : True := trivial\nend P\nend\n")
-        };
-        let first: String = (0..4).map(section).collect();
-        assert_eq!(elaborated[0].1, format!("import Oracle\n{first}"));
-        // A later batch imports the earlier batch in place of its modules.
-        let second: String = (4..6).map(section).collect();
-        assert_eq!(
-            elaborated[1].1,
-            format!("import Oracle\nimport M3\n{second}")
-        );
-        // Exactly a full batch leaves nothing for `finish`.
-        let full = batches_of(MODULES_PER_WORKER, &format!("M{}", MODULES_PER_WORKER - 1)).unwrap();
-        assert_eq!(full.len(), 1);
-    }
-
-    #[test]
-    fn batches_must_end_with_the_exported_module() {
-        for last in ["M4", "M9", "Certificate"] {
-            assert_eq!(
-                batches_of(6, last).unwrap_err().to_string(),
-                "the generated modules must end with the exported module",
-                "{last}"
-            );
-        }
-        let none = Batches::default().finish("M0", &mut |_: &str, _: &str| Ok(()));
-        assert!(none.is_err());
-    }
-
     #[test]
     fn small_manifests_go_with_the_capture_up_to_the_byte_budget() {
         let limit = TRACE_BYTES_PER_WORKER;
@@ -1202,28 +826,5 @@ mod tests {
             assert!(bytes <= limit || group.len() == 1, "{groups:?}");
         }
         assert!(groups[1..].iter().all(|group| !group.is_empty()));
-    }
-
-    #[test]
-    fn a_batch_scopes_each_module_and_imports_once() {
-        let merged = HashMap::from([("Early".to_owned(), "Batch".to_owned())]);
-        let modules = [
-            (
-                "A".to_owned(),
-                "import Oracle.One\nimport Early\nset_option autoImplicit false\nnamespace P\nend P".to_owned(),
-            ),
-            (
-                "B".to_owned(),
-                "import A\nimport Oracle.Two\nimport Oracle.One\nattribute [local irreducible] f\n".to_owned(),
-            ),
-            ("C".to_owned(), "import B\nimport Batch\n".to_owned()),
-        ];
-        assert_eq!(
-            batch_source(&modules, &merged),
-            "import Oracle.One\nimport Batch\nimport Oracle.Two\n\
-             section\nset_option autoImplicit false\nnamespace P\nend P\nend\n\
-             section\nattribute [local irreducible] f\nend\n\
-             section\nend\n"
-        );
     }
 }

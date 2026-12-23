@@ -581,10 +581,26 @@ the lock and the error of the operating system.
 ## Proof workers and the export audit
 
 [Public verification modes](../verification.md#public-verification-modes)
-describes what `--mode=fast` and `--mode=official` prove. The Rust driver
-generates the proof modules. The Lean modules in `cli/Verification` run every
-worker, check the pinned tools, and audit and replay the certificate.
+describes what `--mode=fast` and `--mode=official` prove. The Lean modules in
+`cli/Verification` generate the proof modules, run every worker, check the
+pinned tools, and audit and replay the certificate. The Rust driver in
+`src/verification` calls these stages in order and writes the receipt.
 
+- `Sources.lean` reads the physical files and the package graph from the request
+  that the kernel published. It decides which texts the kernel scans and
+  enforces their common budget of 24,576 bytes.
+- `Models.lean` turns the instruction model of the capture worker into Lean
+  terms. An unknown instruction, type or field is an error.
+- `Declarations.lean`, `Texts.lean`, `Physical.lean` and `Authority.lean`
+  generate the modules of the stage proof: the checked declarations, the source
+  texts, the layout of the files and the printed LLVM module.
+- `Manifest.lean`, `Scan.lean` and `Program.lean` generate the proof of the public
+  source program. They read the traces of the capture worker one line at a
+  time. A trace only proposes the steps of a scan. The generator checks the form
+  of each step, and the Lean kernel checks the step itself.
+- `Modules.lean` copies the traced files to the private directory and writes the
+  generated modules there. It joins up to four consecutive modules into one
+  file for one Lean process.
 - `Worker.lean` runs one proof worker at a time under the
   [lock](#locks). The worker reads `/dev/null`, writes to files in the private
   directory and leads its own session. The driver looks every 20 ms whether
@@ -622,10 +638,14 @@ range of a buffer, so no stage holds a whole export in memory.
 
 Tests:
 
+- `cli/Tests/Generator.lean`, imported by `cli.Tests`, for the generated modules
+  of the [recorded programs](https://github.com/MGYamada/Vastitas/blob/main/tests/fixtures/verification/README.md)
+  and for malformed models, requests and traces;
 - `cli/Verification/Tests.lean`, imported by `cli.Tests`, for the digest, the
   JSON reader, the ledger, the identities and the audit of altered exports;
-- the unit tests of `src/verification/host_tests.rs`, for time limits,
-  signals, memory limits, the lock and an audit with substitute tools;
+- the unit tests of `src/verification/host_tests.rs`, for the files of the
+  private directory, time limits, signals, memory limits, the lock and an audit
+  with substitute tools;
 - `tests/verification_modes.rs`, for both modes with the pinned tools.
 
 ## The proof-audit command

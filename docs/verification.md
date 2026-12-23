@@ -705,11 +705,11 @@ The setting imposes no hard memory limit.
 [Verification modes](guide/cli.md#verification-modes) gives the measured sizes.
 
 The driver's verifier is a port of the qualification verifier under
-`experiments/compiler_validation/boxed_certificate`. Unit tests compare every
-generated Lean module with the reference text, and CI requires the receipts
-of both modes to seal the same certificate for the same revision as the
-reference. The built proof oracle is a premise of both modes, as it is of the
-qualification.
+`experiments/compiler_validation/boxed_certificate`. `cli/Tests/Generator.lean`
+compares every generated Lean module of 23 recorded programs with the text of
+the reference. CI requires the receipts of both modes to seal the same
+certificate for the same revision as the reference. The built proof oracle is a
+premise of both modes, as it is of the qualification.
 
 `build --llvm-preview --mode` runs the same route for the target of the host
 before it links. Its second kernel call writes the proof input of the same

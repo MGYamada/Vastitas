@@ -20,5 +20,14 @@ target vastitas pkg : Unit := buildCompiler pkg.dir
 lean_lib cli where
   -- Generate runs only inside build.rs with a private Cargo output path.
   roots := #[`cli.Platform, `cli.Process, `cli.Files, `cli.Kernel, `cli.Frontend, `cli.Json,
-             `cli.Sha256, `cli.Toolchain, `cli.Verification, `cli.Host, `cli.Audit, `cli.Main,
-             `cli.Tests]
+             `cli.Sha256, `cli.Toolchain, `cli.Verification, `cli.Host, `cli.Audit, `cli.Main]
+
+/-- The recorded proof modules that `cli.Tests.Generator` compares. -/
+input_dir proofFixtures where
+  path := "tests/fixtures/verification"
+  filter := .extension "json"
+  text := true
+
+lean_lib cliTests where
+  roots := #[`cli.Tests]
+  needs := #[proofFixtures]

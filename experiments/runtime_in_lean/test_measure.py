@@ -43,8 +43,9 @@ class RecordTests(unittest.TestCase):
         for path, record in zip(RECORDS, self.records):
             self.assertEqual((record["schema"], record["smoke"], record["host"]["key"]), (1, False, path.stem))
             self.assertIn(f"clang version {measure.LLVM_VERSION} ", record["clang"] + " ")
-            for name in measure.SOURCES:
-                self.assertEqual(record["sources"][name], measure.digest(measure.HERE / name), name)
+            measured = {name: measure.HERE / name for name in measure.SOURCES}
+            measured |= {name: measure.ROOT / name for name in measure.RUNTIME}
+            self.assertEqual(record["sources"], {name: measure.digest(path) for name, path in measured.items()})
             for row in record["times"]:
                 self.assertEqual(len(row["nanoseconds"]), measure.ROUNDS)
                 self.assertEqual(row["summary"], measure.summarize(row, budgets), row["case"])

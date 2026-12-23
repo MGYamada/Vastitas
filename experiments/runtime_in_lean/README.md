@@ -117,8 +117,9 @@ check, not a proof that the printed LLVM IR has the meaning of the instructions.
 - `view` returns one status word. An ordinary function with a larger result
   allocates an object.
 - The driver compiles `llvm/runtime/exact.c` and
-  `lean-kernel/native/storage.c`. A change that deletes one of them also
-  replaces its comparison here.
+  `lean-kernel/native/storage.c`. The tests compare both with the digests in the
+  records, so a change to one of them needs new records. A change that deletes
+  one also replaces its comparison here.
 
 ## Reproduce
 

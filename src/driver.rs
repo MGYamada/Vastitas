@@ -4,7 +4,6 @@ use serde_json::Value;
 use std::ffi::OsStr;
 #[cfg(any(test, feature = "llvm-native"))]
 use std::ffi::OsString;
-use std::fs;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -32,6 +31,8 @@ mod limits {
 }
 
 const KERNEL_DIR: &[u8] = concat!(env!("CARGO_MANIFEST_DIR"), "/lean-kernel").as_bytes();
+/// The proof oracle that the verification modes import.
+const ORACLE_DIR: &[u8] = concat!(env!("CARGO_MANIFEST_DIR"), "/lean").as_bytes();
 
 /// Private record from Vastitas.CLI.Request. Paths and target strings are
 /// argv indices. The host never interprets an option or recovers lost bytes.
@@ -39,7 +40,7 @@ const KERNEL_DIR: &[u8] = concat!(env!("CARGO_MANIFEST_DIR"), "/lean-kernel").as
 #[serde(deny_unknown_fields)]
 struct CliRequest {
     mode: String,
-    verification: Option<crate::verification::Mode>,
+    verification: Option<String>,
     triple: Option<usize>,
     layout: Option<usize>,
     #[serde(rename = "expectedRevision")]
@@ -97,12 +98,20 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         .or(input.as_ref())
         .ok_or_else(invalid)?
         .clone();
-    let compiled = compile(
-        manifest.as_deref(),
-        input.as_deref(),
-        &libraries,
-        output.as_deref(),
-    )?;
+    // The input file comes first. A package has no such paths.
+    let paths: Vec<&[u8]> = input
+        .iter()
+        .chain(&libraries)
+        .map(|path| path.as_os_str().as_bytes())
+        .collect();
+    let installed = output
+        .as_ref()
+        .map_or(&[][..], |path| path.as_os_str().as_bytes());
+    // No error of the Lean frontend selects another parser.
+    let compiled = match &manifest {
+        Some(manifest) => host::packages(manifest.as_os_str().as_bytes(), installed)?,
+        None => host::flat(&paths, installed)?,
+    };
     let mut sources = Sources::new(compiled.extra())?;
     let shape = Request {
         flat_package: manifest.is_none(),
@@ -145,40 +154,36 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
     if let Some(target) = llvm_target {
         let artifact = llvm::checked_bytes(&response, &target, output.is_some())?;
         // Prove the publication of an emission and print the receipt.
-        let verify = |selected, llvm: &Value, revision: Option<&str>| {
-            let kernel = match root {
-                Some(root) => root.to_path_buf(),
-                None => PathBuf::from(OsStr::from_bytes(host::root(KERNEL_DIR)?.data())),
-            };
-            crate::verification::run(
-                &crate::verification::Invocation {
-                    mode: selected,
-                    manifest: manifest.as_deref(),
-                    input: input.as_deref(),
-                    libraries: &libraries,
-                    request,
-                    triple: &target.triple,
-                    layout: &target.layout,
-                    kernel: &kernel,
-                },
-                |out| revision::write_proof_input(out, request, llvm, revision),
+        let verify = |selected: &str, llvm: &Value, revision: Option<String>| {
+            let (head, tail) = revision::proof_input(llvm, revision)?;
+            host::verify(
+                selected.as_bytes(),
+                manifest
+                    .as_ref()
+                    .map_or(&[], |path| path.as_os_str().as_bytes()),
+                &paths,
+                &head,
+                request,
+                &tail,
+                target.triple.as_bytes(),
+                target.layout.as_bytes(),
+                ORACLE_DIR,
+                expected_kernel::FILES,
+                expected_kernel::SOURCES.as_bytes(),
             )
+            .map(drop)
         };
         if mode == "llvm-proof-input" {
-            if let Some(selected) = verification {
-                return verify(selected, &response["llvm"], printed_revision.as_deref());
+            if let Some(selected) = &verification {
+                return verify(selected, &response["llvm"], printed_revision);
             }
-            return revision::print_proof_input(
-                request,
-                &response["llvm"],
-                printed_revision.as_deref(),
-            );
+            return revision::print_proof_input(request, &response["llvm"], printed_revision);
         }
         if let Some(output) = output {
             // No executable is installed unless its LLVM bytes are proved. The
             // proof input of the same request and target carries the module
             // that `llvm-build` emitted, with the function revision.
-            if let Some(selected) = verification {
+            if let Some(selected) = &verification {
                 let (proof, revision) = invoke_kernel(
                     executable,
                     "llvm-proof-input",
@@ -193,7 +198,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
                                 module"
                         .into());
                 }
-                verify(selected, &proof["llvm"], revision.as_deref())?;
+                verify(selected, &proof["llvm"], revision)?;
             }
             llvm::build(
                 &artifact,
@@ -253,26 +258,6 @@ pub(crate) struct Span {
     pub(crate) start: usize,
     pub(crate) line: usize,
     pub(crate) column: usize,
-}
-
-/// Read a program and write its request. No error of the Lean frontend
-/// selects another parser.
-pub(crate) fn compile(
-    manifest: Option<&Path>,
-    input: Option<&Path>,
-    libraries: &[PathBuf],
-    output: Option<&Path>,
-) -> Result<host::Reply, String> {
-    let output = output.map_or(&[][..], |path| path.as_os_str().as_bytes());
-    if let Some(manifest) = manifest {
-        return host::packages(manifest.as_os_str().as_bytes(), output);
-    }
-    let paths: Vec<_> = input
-        .into_iter()
-        .chain(libraries.iter().map(PathBuf::as_path))
-        .map(|path| path.as_os_str().as_bytes())
-        .collect();
-    host::flat(&paths, output)
 }
 
 /// What the driver knows of a request that it renders the kernel's
@@ -428,8 +413,10 @@ fn response_span(item: &Value) -> Span {
 }
 
 /// A private temporary directory, removed when dropped.
+#[cfg(any(feature = "llvm-native", all(test, vastitas_test_probes)))]
 pub(crate) struct PrivateDirectory(pub(crate) PathBuf);
 
+#[cfg(any(feature = "llvm-native", all(test, vastitas_test_probes)))]
 impl PrivateDirectory {
     /// Create one with errors labelled `code` and describing the `purpose`.
     pub(crate) fn create(code: &str, purpose: &str) -> Result<Self, String> {
@@ -438,9 +425,10 @@ impl PrivateDirectory {
     }
 }
 
+#[cfg(any(feature = "llvm-native", all(test, vastitas_test_probes)))]
 impl Drop for PrivateDirectory {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

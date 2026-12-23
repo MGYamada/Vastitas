@@ -68,7 +68,7 @@ private def versionLine := "Lean (version 4.35.0, arm64-apple-darwin24.6.0, comm
 #guard !Audit.identity (versionLine.replace "Release" "Debug") "arm64-apple-darwin"
 #guard !Audit.identity versionLine "x86_64-unknown-linux-gnu"
 #guard !Audit.identity (versionLine ++ "extra\n") "arm64-apple-darwin"
-#guard Json.quote "a\"b\\c\nd" == "\"a\\\"b\\\\c\\u000ad\""
+#guard Json.quote "a\"b\\c\nd" == "\"a\\\"b\\\\c\\nd\""
 #guard Audit.checkedDeclarations "Checked 12 declarations with no errors\n".toUTF8 == some 12
 #guard Audit.checkedDeclarations "Checked 0 declarations with no errors\n".toUTF8 == some 0
 #guard ["", "Checked 1 declarations with no errors", "Checked +1 declarations with no errors\n",

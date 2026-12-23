@@ -5,7 +5,7 @@ decodes JSON and the original bytes of the revision. Only an accepted envelope
 can reach the result-specific decoders or the object emitter. -/
 namespace Vastitas.Host.Kernel
 
-def root (defaultRoot : Path) : IO Path := do
+private def root (defaultRoot : Path) : IO Path := do
   let dir := (← env "VASTITAS_KERNEL_ROOT").getD defaultRoot
   context (realpath dir) fun _ => s!"E_BACKEND: cannot locate {shown dir}"
 

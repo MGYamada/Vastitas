@@ -42,7 +42,7 @@ structure Emitter where
 
 @[export vcli_emit] def emit (input : Process.Input) (handoff dest : Path) (backend : Emitter) :
     IO Reply := do
-  context (Files.handoff handoff input) fun _ => "E_BUILD: cannot write LLVM handoff"
+  context (Files.handoff handoff #[input]) fun _ => "E_BUILD: cannot write LLVM handoff"
   checkInterrupt
   -- The adapter compares the file against the very same borrowed bytes
   -- before parsing, verifying and emitting the module in this process.
@@ -99,46 +99,62 @@ stands for none. -/
   Files.install binary output inputs
   return {}
 
-/-- The receipt entry of the coverage ledger for a kind of publication and
-the certificate of a kind of model. -/
-@[export vcli_coverage] def coverage (publication model : ByteArray) : IO Reply := do
-  let certificate := s!"VastitasOracle.{(Verification.Kind.named (lossy model)).namespace}"
-  let entry ← IO.ofExcept
-    (Verification.Coverage.entry Verification.Coverage.ledger (lossy publication) certificate)
-  return { data := entry.render.toUTF8 }
+/-- Verify the program of a manifest, or of an input file with its libraries,
+and print the receipt. `head` and `tail` are the publication of its LLVM module
+around the request. The kernel executable has the digest `kernel` of the named
+sources, and `oracle` is the directory beside them. -/
+@[export vcli_verify] def verify (mode : ByteArray) (manifest : Path) (paths : Array ByteArray)
+    (head request tail : Process.Input) (triple layout : ByteArray) (oracle : Path)
+    (sources : Array ByteArray) (kernel : ByteArray) : IO Reply := do
+  Verification.verify {
+    mode := ← IO.ofExcept (Verification.Mode.ofName mode)
+    manifest := given manifest, paths, head, request, tail
+    triple := lossy triple, layout := lossy layout
+    oracle := ⟨oracle, sources, lossy kernel⟩ }
+  return {}
 
-/-- Check the limits of the certified fragment and write the copies that the
-capture worker traces. -/
+/-! The library tests run single stages of a verification with substitute
+tools. The compiler reaches them only through `verify`. -/
+
+private def rendered (j : Json) : Reply := { data := j.render.toUTF8 }
+
 @[export vcli_proof_inputs] def proofInputs (work : Path) (kind : ByteArray) (package : UInt64) :
     IO Reply := do
-  let record ← Verification.proofInputs work (Verification.Kind.named (lossy kind)) (package != 0)
-  return { data := record.render.toUTF8 }
+  let inputs ← Verification.proofInputs work (← Verification.publication work)
+    (Verification.Kind.named (lossy kind)) (package != 0)
+  return rendered <| .obj #[
+    ("physical_inputs", .nat inputs.physical), ("request", .bool inputs.request),
+    ("traced", .arr <| inputs.traced.map fun t =>
+      .arr #[.nat t.number, .nat t.size, .arr (t.arguments.map .str)])]
 
-/-- Write the modules of the certificate for the captured model. -/
 @[export vcli_proof_modules] def proofModules (work : Path) (model triple layout : ByteArray)
     (package : UInt64) : IO Reply := do
   let model ← IO.ofExcept (Json.parseRange model 0 model.size)
-  let record ← Verification.proofModules work model (lossy triple) (lossy layout) (package != 0)
-  return { data := record.render.toUTF8 }
+  let proof ← Verification.proofModules work (← Verification.publication work) model
+    (lossy triple) (lossy layout) (package != 0)
+  return rendered <| .obj #[("batches", .arr (proof.batches.map .str)),
+    ("module", .str proof.module), ("roots", .arr (proof.roots.map .str))]
 
-/-- The directory of the pinned toolchain with the checker of `mode`. -/
+@[export vcli_oracle] def oracle (default : Path) (sources : Array ByteArray) (kernel : ByteArray) :
+    IO Reply := do
+  let libraries ← Verification.oracleLibraries ⟨default, sources, lossy kernel⟩
+  return { data := libraries[0]!, extra := libraries[1]! }
+
 @[export vcli_pinned] def pinned (mode : ByteArray) : IO Reply := do
   return { data := ← Verification.pinned (← IO.ofExcept (Verification.Mode.ofName mode)) }
 
-/-- Run one proof worker in `work`. Returns its record and its output. -/
 @[export vcli_worker] def worker (work toolchain : Path) (modules : Array ByteArray)
     (name : ByteArray) (argv : Array ByteArray) (limitMs : UInt64) : IO Reply := do
   let session : Verification.Session := ⟨work,toolchain,modules⟩
   let (phase,output) ← session.phase (lossy name) argv limitMs.toNat
-  return { data := phase.record.render.toUTF8, extra := output }
+  return { rendered phase.record with extra := output }
 
-/-- Export, seal, audit and replay the certificate of the proofs in `work`. -/
 @[export vcli_audit] def audit (mode : ByteArray) (work toolchain : Path)
     (modules : Array ByteArray) (module : ByteArray) (roots : Array ByteArray)
     (goal proof : ByteArray) : IO Reply := do
-  let record ← Verification.audit (← IO.ofExcept (Verification.Mode.ofName mode))
+  let report ← Verification.audit (← IO.ofExcept (Verification.Mode.ofName mode))
     ⟨work,toolchain,modules⟩ (lossy module) (roots.map lossy) (lossy goal) (lossy proof)
-  return { data := record.render.toUTF8 }
+  return rendered (.obj #[("fields", .obj report.fields), ("phases", .arr report.phases)])
 
 @[export vcli_poll] def poll (pid : UInt64) : IO Reply := do
   return { first := if ← Process.exited pid.toUInt32 then 1 else 0 }
@@ -159,9 +175,6 @@ private def result (r : Process.Output) : Reply :=
   match ← (Process.capture argv how updates dir input).toBaseIO with
   | .ok r => return result r
   | .error e => fail (Kernel.subprocessError (lossy program) false e)
-
-@[export vcli_root] def root (fallback : Path) : IO Reply := do
-  return { data := ← Kernel.root fallback }
 
 @[export vcli_locate] def locate (fallback : Path) : IO Reply := do
   let (exe,dir) ← Kernel.locate fallback

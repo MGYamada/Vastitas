@@ -708,8 +708,10 @@ The driver's verifier is a port of the qualification verifier under
 `experiments/compiler_validation/boxed_certificate`. `cli/Tests/Generator.lean`
 compares every generated Lean module of 23 recorded programs with the text of
 the reference. CI requires the receipts of both modes to seal the same
-certificate for the same revision as the reference. The built proof oracle is a
-premise of both modes, as it is of the qualification.
+certificate for the same revision as the reference. The built proof oracle and
+the kernel library beside it are premises of both modes, as they are of the
+qualification. The driver compares the sources of that library with those of
+its own kernel, and trusts that the compiled modules come from these sources.
 
 `build --llvm-preview --mode` runs the same route for the target of the host
 before it links. Its second kernel call writes the proof input of the same

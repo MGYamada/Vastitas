@@ -13,14 +13,14 @@ read the physical inputs from the recorded request, compare them with
 `physical_inputs` and generate every module from them.
 
 A `--require-source-program` run also records `manifest_traces`, the path
-and `Capture.lean` trace of each package manifest in file order,
+and capture trace of each package manifest in file order,
 `scan_traces`, the path and segment trace of each other source text with a
 scan trigger in file order, and `program_modules`, the modules of the public
 source-program proof. A program with exact declarations or realizations
-records `request_trace`, the `Capture.lean` trace of the package walk with its
+records `request_trace`, the capture trace of the package walk with its
 request, in place of `scan_traces`. The tests give each trace to
 `programModules` in blocks of 1,000 bytes and compare its modules. The unit
-tests of `src/verification/host_tests.rs` run two of the programs with files
+tests of `src/host_tests.rs` run two of the programs with files
 in a private directory.
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`

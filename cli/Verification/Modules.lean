@@ -53,7 +53,7 @@ def Batches.push (b : Batches) (module : Module) : Batches × Option Module :=
   if b.pending.size < modulesPerWorker then (b, none) else b.flush
 
 /-- The publication whose proof the directory `work` holds. -/
-private def publication (work : Path) : IO Json := do
+def publication (work : Path) : IO Json := do
   let path := join work "proof-input.json"
   let reading := fun _ : Unit => "cannot read the proof input"
   let fd ← context (Files.openInput path) reading
@@ -65,12 +65,25 @@ private def sourcesOf (publication : Json) (package : Bool) : Gen Sources := do
   let wire ← (← publication.field "revision").field "input"
   Sources.of (← PhysicalInputs.of wire) package (hasRequest wire)
 
+/-- A file that the capture worker traces: its number from 1, its size and its
+arguments for the worker. -/
+structure Traced where
+  number : Nat
+  size : Nat
+  arguments : Array String
+  deriving Inhabited
+
+/-- What a proof covers: the number of physical inputs, whether the program has
+a request, and the files with a trace. -/
+structure ProofInputs where
+  physical : Nat
+  request : Bool
+  traced : Array Traced
+
 /-- Check that the certified fragment covers the program, and copy each
-package manifest and each scanned text to `work`. Returns the number of
-physical inputs, whether the program has a request, and the traced files, each
-with its number from 1, its size and its arguments for the capture worker. -/
-def proofInputs (work : Path) (kind : Kind) (package : Bool) : IO Json := do
-  let publication ← publication work
+package manifest and each scanned text to `work`. -/
+def proofInputs (work : Path) (publication : Json) (kind : Kind) (package : Bool) :
+    IO ProofInputs := do
   let sources ← IO.ofExcept do
     kind.checkSize (← (← publication.field "llvm").strField "ir").utf8ByteSize
     sourcesOf publication package
@@ -84,17 +97,20 @@ def proofInputs (work : Path) (kind : Kind) (package : Bool) : IO Json := do
       else continue
     let copy := if sources.manifests[i]!.isSome then arguments[0]! else arguments[1]!
     context (Files.writeNew (join work copy) file.text.toUTF8) fun _ => s!"cannot write {copy}"
-    traced := traced.push <|
-      .arr #[.nat row, .nat file.text.utf8ByteSize, .arr (arguments.map .str)]
-  return .obj #[("physical_inputs", .nat sources.files.size), ("request", .bool sources.request),
-    ("traced", .arr traced)]
+    traced := traced.push ⟨row, file.text.utf8ByteSize, arguments⟩
+  return ⟨sources.files.size, sources.request, traced⟩
 
-/-- Write the modules of the certificate for the captured `model` to `work`.
-Returns the batches in their order, the module and the roots of the authority,
-and the theorem with its goal. `Certificate.lean` has the theorem. -/
-def proofModules (work : Path) (model : Json) (triple layout : String) (package : Bool) :
-    IO Json := do
-  let publication ← publication work
+/-- A generated proof: the batches in their order, and the module and the roots
+of the authority. The last batch holds the module, and `Certificate.lean` has
+the theorem. -/
+structure Proof where
+  batches : Array String
+  module : String
+  roots : Array String
+
+/-- Write the modules of the certificate for the captured `model` to `work`. -/
+def proofModules (work : Path) (publication model : Json) (triple layout : String)
+    (package : Bool) : IO Proof := do
   let kind := Kind.of model
   let batches ← IO.mkRef ({} : Batches)
   let save := fun ((name,text) : Module) => do
@@ -118,7 +134,6 @@ def proofModules (work : Path) (model : Json) (triple layout : String) (package 
   let names := (← batches.get).names
   let last := names.back!
   save ("Certificate", certificate s!"⟨publicSource, {kind.proof}⟩" last "sourceObligation")
-  return .obj #[("batches", .arr (names.map .str)), ("module", .str last),
-    ("roots", .arr (kind.roots.map .str)), ("goal", .str goal), ("theorem", .str theorem_)]
+  return ⟨names, last, kind.roots⟩
 
 end Vastitas.Host.Verification

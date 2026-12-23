@@ -73,7 +73,47 @@ def check_bundled_libraries(data, caller, run):
         raise ValueError(f"unexpected output of the bundled standard library: {shown!r}")
 
 
-def qualify(bundle, work):
+def split_receipt(text):
+    """The receipt that `build --mode` prints before its last line."""
+    receipt, end = json.JSONDecoder().raw_decode(text)
+    if not text[end:].startswith("\nbuilt "):
+        raise ValueError(f"unexpected text after the receipt: {text[end:]!r}")
+    return receipt
+
+
+def check_verification_modes(oracle, caller, run):
+    """The archive proves a program with the oracle of a checkout beside its kernel library (#1179)."""
+    package = caller / "proved package"
+    for name, text, dependencies in (
+            ("answer", "pub fn plus_two(x: Int) -> Int { x + 2 }\n", ""),
+            ("proved", "use answer::plus_two;\nfn main() -> Int { plus_two(40) }\n",
+             '\n[dependencies]\nanswer = { path = "../answer" }\n')):
+        root = "lib.vast" if name == "answer" else "main.vast"
+        (package / name).mkdir(parents=True)
+        (package / name / root).write_text(text)
+        (package / name / "Vastitas.toml").write_text(
+            f'[package]\nedition = "2026"\nname = "{name}"\nversion = "0.1.0"\nroot = "{root}"\n' + dependencies)
+    manifest = "proved package/proved/Vastitas.toml"
+    command = ("vastitas", "build", "--manifest-path", manifest)
+    # The compiler also knows the checkout that built it, so the selected directory must decide.
+    run(*command, "--mode=fast", "-o", "unproved", expected=1, oracle=caller / "missing-oracle",
+        diagnostic="cannot locate the proof oracle")
+    if (caller / "unproved").exists():
+        raise ValueError("a rejected proof installed an executable")
+    receipts = []
+    for mode in ("fast", "official"):
+        text = run(*command, f"--mode={mode}", "-o", mode, oracle=oracle).stdout
+        receipts.append(split_receipt(text))
+        if receipts[-1]["mode"] != mode:
+            raise ValueError(f"unexpected mode in the receipt: {receipts[-1]['mode']!r}")
+        run(f"./{mode}", expected=42)
+    for key in ("llvm_sha256", "revision_sha256", "certificate"):
+        if receipts[0][key] != receipts[1][key]:
+            raise ValueError(f"the receipts of the two modes differ in {key}")
+    print("Fast and Official with an external oracle passed.")
+
+
+def qualify(bundle, work, oracle=None):
     data = bundle / "share/vastitas"
     if platform.system() == "Darwin":
         check_macos_frontend(bundle / "libexec/vastitas")
@@ -90,8 +130,9 @@ def qualify(bundle, work):
     env = {"PATH": f"{commands}:/usr/bin:/bin", "HOME": str(home), "LANG": "C",
            "ELAN_HOME": str(home / "missing-elan"), "VASTITAS_KERNEL": str(home / "missing-kernel"),
            "VASTITAS_KERNEL_ROOT": str(home / "missing-sources"), "TMPDIR": str(work)}
-    def run(*args, expected=0, diagnostic=None):
-        proc = subprocess.run(args, cwd=caller, env=env, capture_output=True, text=True, timeout=600)
+    def run(*args, expected=0, diagnostic=None, oracle=None):
+        selected = {"VASTITAS_ORACLE_ROOT": str(oracle)} if oracle else {}
+        proc = subprocess.run(args, cwd=caller, env=env | selected, capture_output=True, text=True, timeout=600)
         if proc.returncode != expected or diagnostic and diagnostic not in proc.stderr:
             raise ValueError(f"{args}: exit {proc.returncode}, expected {expected}\n{proc.stdout}\n{proc.stderr}")
         return proc
@@ -106,6 +147,8 @@ def qualify(bundle, work):
     run("./boxed", expected=84)
     run("vastitas", "check", "main.vast")
     check_bundled_libraries(data, caller, run)
+    if oracle:
+        check_verification_modes(oracle, caller, run)
     with absent(data / "openblas"):
         for flags in ((), ("--llvm-preview",)):
             run("vastitas", "build", "main.vast", *flags, "-o", "pure")
@@ -143,11 +186,14 @@ def main():
     parser.add_argument("--installation", type=Path, required=True)
     parser.add_argument("--require-baseline", action="store_true",
                         help="require the release qualification host")
+    parser.add_argument("--oracle", type=Path,
+                        help="the built proof oracle of a checkout, for the verification modes")
     args = parser.parse_args()
     if args.require_baseline:
         check_baseline()
     with tempfile.TemporaryDirectory(prefix="vastitas-qualification-") as tmp:
-        qualify(args.installation.resolve(strict=True), Path(tmp).resolve())
+        qualify(args.installation.resolve(strict=True), Path(tmp).resolve(),
+                args.oracle and args.oracle.resolve(strict=True))
 
 
 if __name__ == "__main__":

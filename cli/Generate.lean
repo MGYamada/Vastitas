@@ -160,9 +160,11 @@ private def binding (env : Environment) (decl : Name) : Except String (String ×
   let leanArgs := join (fun _ a => a.leanArg)
   let c := s!"VReply v_{name}({cargs}) " ++ "{\n    v_enter();\n    return v_finish(" ++
     s!"{exported}({leanArgs}));\n" ++ "}\n"
-  let cfg := if ["install", "emit", "link_input"].contains name then "#[cfg(feature = \"llvm-native\")]\n"
+  let cfg := if ["install", "emit", "link_input", "interrupted"].contains name then "#[cfg(feature = \"llvm-native\")]\n"
     else if ["poll", "signal"].contains name then "#[cfg(test)]\n"
-    else if name == "tool" then "#[cfg(any(test, feature = \"llvm-native\"))]\n" else ""
+    else if ["proof_inputs", "proof_modules", "oracle", "pinned", "worker", "audit"].contains name then
+      "#[cfg(all(test, vastitas_test_probes))]\n"
+    else if ["tool", "temporary"].contains name then "#[cfg(any(test, feature = \"llvm-native\"))]\n" else ""
   let allow := if args.size > 7 then "#[allow(clippy::too_many_arguments)]\n" else ""
   let rust := cfg ++ allow ++ s!"pub(crate) fn {name}({types}) -> Result<Reply, String> " ++
     "{\n    unsafe extern \"C\" { " ++ s!"fn v_{name}({ffi}) -> Reply;" ++ " }\n" ++ setup ++
@@ -178,8 +180,8 @@ run_cmd do
   let mut rust := preamble
   for decl in [``ABI.emit, ``ABI.createTemp, ``ABI.flat, ``ABI.packages, ``ABI.display, ``ABI.probe, ``ABI.inspect, ``ABI.protect,
       ``ABI.revision, ``ABI.linkInput, ``ABI.install, ``ABI.poll, ``ABI.signal, ``ABI.received, ``ABI.tool,
-      ``ABI.root, ``ABI.locate, ``ABI.invoke, ``ABI.validate, ``ABI.coverage, ``ABI.proofInputs,
-      ``ABI.proofModules, ``ABI.pinned, ``ABI.worker, ``ABI.audit] do
+      ``ABI.locate, ``ABI.invoke, ``ABI.validate, ``ABI.verify, ``ABI.proofInputs, ``ABI.proofModules,
+      ``ABI.oracle, ``ABI.pinned, ``ABI.worker, ``ABI.audit] do
     match binding env decl with
     | .error msg => throwError "{decl}: {msg}"
     | .ok (cc,rs) => c := c ++ cc; rust := rust ++ rs

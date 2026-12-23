@@ -64,6 +64,10 @@ structure Input where
   address : USize
   size : USize
 
+@[extern "vhost_holds"] private opaque holds (address size : USize) (b : @& ByteArray) : Bool
+/-- Whether the input has the bytes `b`. -/
+def Input.holds (input : Input) (b : ByteArray) : Bool := Process.holds input.address input.size b
+
 /-- What a reaped child used: its wait status, CPU microseconds and the bytes
 of its largest resident set. -/
 structure Usage where

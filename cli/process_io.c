@@ -211,6 +211,11 @@ lean_obj_res vhost_write_request(uint32_t fd, size_t ptr, size_t size, size_t st
     return v_ok(lean_box_usize(start));
 }
 
+uint8_t vhost_holds(size_t ptr, size_t size, b_lean_obj_arg bytes) {
+    return size == lean_sarray_size(bytes) &&
+           (size == 0 || memcmp((const void *)ptr, lean_sarray_cptr(bytes), size) == 0);
+}
+
 lean_obj_res vhost_close(uint32_t fd) {
     if (fd > 2) close(fd);
     return lean_box(0);

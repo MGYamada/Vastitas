@@ -41,8 +41,7 @@ jobs:
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
-            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          lake -d lean build VastitasOracle.Capture
           cargo build --locked --bin vastitas
       - name: Replay the selected and default Boolean methods on macOS in both modes
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
@@ -93,8 +92,7 @@ jobs:
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
-            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          lake -d lean build VastitasOracle.Capture
           cargo build --locked --bin vastitas
       - name: Prove the storage programs of the resources and tensor rows in both modes
         run: cargo test --locked --test verification_modes storage_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
@@ -118,8 +116,7 @@ jobs:
       - name: Build the revision-matched checker, frontend and proof imports
         run: |
           lake -d lean-kernel build vastitas-kernel
-          lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate \
-            VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor
+          lake -d lean build VastitasOracle.Capture
           cargo build --locked --bin vastitas
       - name: Prove the four identity realizations of the numerical row in both modes
         run: cargo test --locked --test verification_modes numerical_identity_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture

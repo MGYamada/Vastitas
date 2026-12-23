@@ -184,9 +184,9 @@ def compile_ir(runner, work, ir):
     module.write_text(ir)
     obj = work / "instrumented.o"
     sdk = os.environ.get("LLVM_SYS_231_PREFIX")
-    clang = Path(sdk) / "bin/clang" if sdk else None
-    if not clang or not clang.is_file():
-        clang = "clang"
+    clang = Path(sdk) / "bin/clang" if sdk else "clang"
+    if sdk and not clang.is_file():
+        raise ValueError(f"the LLVM SDK {sdk} has no Clang, and another one would change the measurement")
     runner.run([clang, "-O3", "-c", module, "-o", obj], phase="instrumented_llvm_compile")
     return obj
 

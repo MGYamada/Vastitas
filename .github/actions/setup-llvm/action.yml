@@ -42,7 +42,7 @@ runs:
         mkdir llvm-sdk
         # Keep the LLVM libraries and headers used by llvm-sys. Excluding
         # unrelated tools and Clang libraries leaves room for the Lean kernel.
-        # Only the job that compares LLVM code with C also takes Clang.
+        # Only the jobs that measure LLVM code against C also take Clang.
         # The upstream archive uses a 1 GiB zstd window.
         tar_tool=tar
         if [[ "$RUNNER_OS" == macOS ]]; then tar_tool=gtar; fi

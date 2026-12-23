@@ -160,8 +160,8 @@ Rules:
 - `println!` may stand only as a statement at the top level of the body of
   the entry point `fn main`. Using it as an expression, in another function
   or in a nested block is an error (`E_UNSUPPORTED`).
-- `show!` may stand only as the whole initializer of a `let` statement at the
-  top level of the body of the entry point `fn main`. `show!` anywhere else,
+- `show!` may stand only as the whole initializer of a `let` statement without
+  `mut` at the top level of the body of the entry point `fn main`. `show!` anywhere else,
   such as in another function, in a nested block, in a function expression, in
   an argument, in an operand or as the result of `main`, is an error
   (`E_UNSUPPORTED`).

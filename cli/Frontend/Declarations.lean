@@ -65,9 +65,10 @@ def domainType : Parser String := do
   return t.value
 
 /-- Look past the whole prospective path once. A lone abstract selector
-ends at a parameter delimiter, unlike a constructed type. -/
+ends at a parameter delimiter, unlike a constructed type. A type name begins
+its own type, except as the first segment of a path. -/
 private def isSelector : Parser Bool := do
-  if concreteType (← peek).value then return false
+  if concreteType (← peek).value && !(← secondIs "::") then return false
   let c ← get
   let mut p := c.next
   repeat

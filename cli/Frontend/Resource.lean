@@ -740,9 +740,11 @@ private def finish (kind : String) (start : Span) (fields : Fields) : Parser Nod
   return .tagged kind (fields.push ("span", .span (← through start)))
 
 mutual
+  /-- The statements up to `}` or the `value` block. A path that names a
+  realization may begin with `value` too. -/
   private partial def statements : Parser Steps := do
     let mut steps : Steps := {}
-    while !(← atToken "}") && !(← atToken "value") do
+    while !(← atToken "}") && (!(← atToken "value") || (← realizesInto)) do
       let (item, inner) ← statement
       -- Read the size first: a second use of the array would copy it at each push.
       let fuel := max steps.fuel (steps.items.size + 1 + inner.fuel)

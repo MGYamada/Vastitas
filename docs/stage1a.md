@@ -97,6 +97,8 @@ Rules:
   Another type, such as a pair type, a function type or a geometric type, is
   an error (`E_TYPE`), and so is the name of a function. A name that is not in
   scope is an error (`E_TYPE` in flat mode, `E_NAME` in manifest mode).
+- `Point`, `Morphism`, `Pointed`, `Fn` or `Pair` alone is an error (`E_PARSE`)
+  as a selector, because each of them begins a type with arguments.
 - A capability must be `HasEq` or `HasOrder` (`E_CAPABILITY`). A program
   cannot declare capabilities.
 - A method has at most one `requires` clause (`E_PARSE`).

@@ -542,6 +542,15 @@ fn reborrowed_point_restores_its_parent_only_after_release() {
     common::expect_code(&s.check_manifest(MANIFEST), "E_REALIZATION_POINT");
 }
 
+/// `value` begins the last block of a resource function only before `{`.
+#[test]
+fn the_path_of_a_realization_may_begin_with_value() {
+    let source = checked_replace(MAIN, "use monad::float;", "use monad::float as value;")
+        .replace("float::", "value::");
+    assert!(source.contains("    value::run(e, p) -> q;"), "{source}");
+    assert_eq!(fixture(&source).check_build_and_run(MANIFEST), exits(0));
+}
+
 #[test]
 fn dependency_names_do_not_grant_the_protected_float_identity() {
     let s = fixture(MAIN);

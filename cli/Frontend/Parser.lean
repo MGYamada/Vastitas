@@ -146,6 +146,13 @@ def checkBinding (name : String) (span : Span) : Except Diagnostic Unit := do
   if reserved name || ["mod", "use", "pub", "self", "super"].contains name then
     throw ⟨"E_RESERVED", s!"`{name}` is reserved and cannot be used as a declaration or binding name", span⟩
 
+/-- The target of an assignment. No declaration can bind these names, so a
+message must not advise one. -/
+def checkAssigned (name : String) (span : Span) : Except Diagnostic Unit := do
+  if keywords.contains name then
+    throw ⟨"E_RESERVED", s!"`{name}` is reserved and cannot be used as a name", span⟩
+  checkBinding name span
+
 def bindingName : Parser Token := do
   let t ← identifier
   ofExcept (checkBinding t.value t.span)

@@ -183,6 +183,8 @@ fn hierarchy_errors_point_to_source_declarations_and_flat_selectors_share_path_c
     for source in [
         "fn f(x) domain(); fn f(x: lib::A) -> Int { 0 }",
         "fn f(x) domain(); fn f(x: lib::A) -> Int domain();",
+        "fn f(x) domain(); fn f(x: Pointed::A) -> Int { 0 }",
+        "fn f(x) domain(); fn f(x: Nat::A) -> Int { 0 }",
         "abstract type A <: lib::B;",
         "abstract type A; subtype Int <: lib::A;",
     ] {
@@ -193,6 +195,17 @@ fn hierarchy_errors_point_to_source_declarations_and_flat_selectors_share_path_c
                 .message
                 .contains("qualified type paths require package input")
         );
+    }
+    // In a package the first segment may be a type name too. The path resolves
+    // as any other.
+    for path in ["lib::A", "Pointed::A", "Nat::generic::A"] {
+        let s = Scratch::empty("selector path");
+        s.write_package(
+            "app",
+            &format!("fn f(x: {path}) -> Int {{ 0 }} fn main() -> Int {{ 0 }}"),
+            "",
+        );
+        common::expect_code(&s.check_manifest("app/Vastitas.toml"), "E_NAME");
     }
 }
 

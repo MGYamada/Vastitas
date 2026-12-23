@@ -219,11 +219,15 @@ mutual
       let name := (← bindingName).value
       let annotation ← if ← consume ":" then some <$> ty else pure none
       discard (expect "=")
+      if isMutable && (← peek).value == "show" && (← macroInvocation) then
+        throw ⟨"E_UNSUPPORTED", "`show!` cannot initialize a variable of `let mut`; bind its value with a `let` " ++
+          "statement without `mut` first", (← peek).span⟩
       let value ← if ← atToken "loop" then loopValue
         else if observing && !isMutable then initializer position else expression 0
       let stop ← expect ";"
       return ⟨.bind (.localName name annotation isMutable) value, start.through stop⟩
     if ← atToken "=" then
+      ofExcept (checkAssigned t.value t.span)
       discard advance
       let value ← if ← atToken "loop" then loopValue else expression 0
       let stop ← expect ";"
@@ -289,6 +293,8 @@ mutual
     discard (expect "in")
     let first ← expression 0
     let range ← peek
+    if range.value == "::" && !(← get).package then
+      throw ⟨"E_PARSE", "a path with `::` in an expression requires package input", range.span⟩
     unless range.value == ".." || range.value == "..=" do
       throw ⟨"E_UNSUPPORTED", s!"a `for` loop runs over a range `a..b` or `a..=b`; found {range.description}", range.span⟩
     discard advance

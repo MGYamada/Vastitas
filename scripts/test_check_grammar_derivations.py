@@ -105,6 +105,26 @@ class RuleTests(unittest.TestCase):
                                                                 expression("a", "<", "b")])])
         self.assertEqual(self.names(expression(unary, "<", "c")), ["chained comparison"])
 
+    def test_the_operands_before_the_second_comparison_come_first(self):
+        tree = expression("a", "<", "b", "+", "c", "<", "d")
+        ((_, place, _),) = derivations.applicable(tree, "manifest", GRAMMAR)
+        self.assertEqual(list(place.leaves()), ["d"])
+
+    def test_the_block_after_a_negative_key_comes_before_the_error(self):
+        block = Node("BlockExpression", ["{", expression("a"), expression("b"), "}"])
+        for sign, place in (([], "newmath"), (["-"], "b")):
+            tree = Node("Expression", [Node("NewmathExpression", ["newmath", *sign, "X", block])])
+            ((_, node, _),) = derivations.applicable(tree, "flat", GRAMMAR)
+            self.assertEqual(next(iter(node.leaves())), place)
+        self.assertEqual(self.names(tree), [])
+
+    def test_a_type_with_arguments_is_no_selector_without_them(self):
+        name = "type name with arguments alone as a selector"
+        for leaves, broken in ((["Pair"], True), (["Morphism"], True), (["Nat"], False), (["Any"], False),
+                               (["Pointed", "::", "x"], False)):
+            tree = Node("MethodParameter", ["a", ":", Node("Path", leaves)])
+            self.assertEqual(self.names(tree), [name] if broken else [])
+
     def test_type_names_are_no_families(self):
         def indexed(*leaves):
             return Node("IndexedType", [*leaves[:2], Node("IndexedArguments", list(leaves[2:-1])), leaves[-1]])

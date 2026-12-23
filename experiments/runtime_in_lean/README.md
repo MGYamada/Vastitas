@@ -82,12 +82,14 @@ selects the candidate inside the timed loop.
 
 The counting build compiles the C of the ordinary form with a hook at the entry
 of each function, so it also counts the inline functions of the Lean runtime.
+It does not observe the compiled runtime library. A hidden copy allocates its new
+object there, so the records count it under `copies` and not under `allocations`.
 
 | Property | Ordinary functions | Direct LLVM IR |
 | --- | --- | --- |
 | Reference tests in one copy | One for each element in `ordinary`. `blocks` has none in the generated code | None |
 | Allocations | None in a copy or a view check. One in each `product`: the result holds two regions, so it is an object | None |
-| Hidden copies | When the caller holds a second reference to the target, the first write copies the whole region to a new object. The caller's region keeps its old contents | None. The function writes behind the address that it receives |
+| Hidden copies | When the caller holds a second reference to the target, the first write allocates a new object and copies the whole region to it. The caller's region keeps its old contents | None. The function writes behind the address that it receives |
 | Reuse of target and scratch | In place while each has one reference | In place |
 | Parameters | An exported function owns its objects. Lean rejects a borrowed parameter in an export, so the caller adds a reference before each call | The addresses and words of the current C interface |
 | Call of `cblas_dgemm` | The declaration needs a result type, but the C function returns nothing. The address of the elements is the address of the object plus a constant for its header | The types of the C declaration |

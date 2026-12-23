@@ -123,7 +123,8 @@ the specialized instances.
 | `bodyChecking` | 4096 | The units of the longest path of the checker through a body. The second list below the table says which units a path takes | The body of a function, of a method or of a lambda, in each specialized instance | `E_LIMIT` |
 | `generatedLets` | 4096 | The bindings that the compiler generates for a body, in all its branches and nested expressions together | The body of a function, of a method or of a lambda, in each specialized instance | `E_LIMIT` |
 | `specializations` | 4096 | The specialized instances. Each lambda is one. Each higher-order function is one for its check on its own and one more for each combination of function values that the program passes to it. Lambdas and instances of higher-order functions count together | A program | `E_LIMIT` |
-| `elaborationWork` | 1,000,000 | The units of the bodies that the checker elaborates: one for each function and for each of its parameters, and one for each block, statement and expression of its body. A method counts at each key at which it applies, and a lambda or a higher-order function for each specialized instance. A `value` block of a resource function counts with the scalar bindings that it names, which are its parameters | A program | `E_LIMIT` |
+| `elaborationWork` | 1,000,000 | The units of the bodies that the checker elaborates: one for each function and for each of its parameters, and one for each block, statement and expression of its body. A method counts at each key at which it applies, and a lambda or a higher-order function for each specialized instance. A `value` block of a resource function counts with the scalar bindings that it names, which are its parameters. Loops cost more, as the third list below the table says | A program | `E_LIMIT` |
+| `loopProposals` | 32 | The combinations of a loop variable, a bound and a direction that the compiler tries as the evidence that the loop [ends](../language/statements.md#loops-that-end) | A `while` or `loop` without evidence among the first 32 | `E_LIMIT` |
 
 The compiler generates these bindings for a body:
 
@@ -134,8 +135,8 @@ The compiler generates these bindings for a body:
   function value;
 - one for each assignment;
 - one for each variable that an `if` statement assigns;
-- two for each variable that a loop assigns, one more for a `loop` with a
-  value, and three more for a `for` statement;
+- two for each variable that a loop assigns, and three more for a `for`
+  statement;
 - one more for a call whose callee is an expression other than a name, such
   as a lambda that the program calls where it stands.
 
@@ -156,7 +157,13 @@ A path of the checker through a body takes these units of `bodyChecking`:
 - one more for each call;
 - for a call of a function, one more, and one for each argument up to and
   with the argument that it enters, or one when the call has no argument. A
-  call of a function value takes one more than a call of a function.
+  call of a function value takes one more than a call of a function;
+- one more for each statement that it enters. `break`, `continue` and an `if`
+  statement with a block that always ends in one of them take none more.
+  Outside the blocks of control statements, `unpack` and a `let` without `mut`
+  whose value is no `loop` take none more either;
+- one more for each loop that it enters, and one more again when that loop
+  gives a value.
 
 The value of a statement, an operand of an operator, an arm of an `if`, a
 field of a `pack` and an argument of a call are each on a path of their own.
@@ -166,8 +173,25 @@ takes no unit for its position among the arguments.
 A body of 4093 `let` statements with literal values and a literal as its
 result is within the limit, and one more statement is beyond it. A block or
 an `if` as the result takes three units more than a literal, so the body
-holds 4090 such statements. A call `f(1, 2, 3)` of a function as the result
+holds 4090 such statements. Before the statement `if true { }` and a literal
+as the result, the body holds 4091 of them, and before
+`for i in 0..2 { }` it holds 4090. A call `f(1, 2, 3)` of a function as the result
 takes six units more than a literal, so the body holds 4087.
+
+Control statements also take these units of `elaborationWork`:
+
+- for each jump, one and one more for each variable that it carries. The end of
+  a block of an `if` statement, the end of the body of a loop, `break` and
+  `continue` are jumps, and a jump carries the variables that its `if`
+  statement or its loop assigns;
+- for each `while` and `loop` that can repeat, (1 + *p*) × (1 + *v*) × *s*. Here
+  *p* is the number of combinations of `loopProposals` that the compiler tries,
+  *v* the number of variables that the loop assigns, and *s* the number of
+  bindings, branches, jumps and loops that the body has in the Core.
+
+A `while` statement with 30 variables and 200 `if` statements in its body can
+therefore be beyond the limit, and the same body in a `for` statement is within
+it.
 
 `check` and `build` apply the same limits. The compilation of reverse passes
 also measures `generatedLets`, without rejecting a program, as

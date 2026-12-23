@@ -379,17 +379,24 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
     (repeats : List (Nat × Span)) (body : Core.Flow) (span : Span) : M (Option Core.Rank) := do
   if repeats.isEmpty then return none
   let unknown := "termination could not be established: "
-  let proposals := (Loops.candidates parameters body).filter (Core.Termination.countable · parameters)
+  let (candidates, others) := Loops.candidates Limits.loopProposals parameters body
+  let proposals := candidates.take Limits.loopProposals
   let work ← result (WorkBudget.charge (← get).elaborationWork
     ((1 + proposals.length) * (1 + parameters.length) * body.nodes) span)
   modify fun state => { state with elaborationWork := work }
   let labels := Std.HashSet.ofList (repeats.map Prod.fst)
-  let failures := proposals.map fun rank => (rank, Loops.uncovered? rank labels parameters body)
-  if let some (rank, _) := failures.find? (·.2.isNone) then return some rank
-  -- A counter that every path compares is the one that the source means.
-  let some (rank, some path) := (failures.find? fun (_, path) => path.any (·.guarded)) <|> failures.head?
-    | error span "E_TERMINATION" (unknown ++ "this loop has no counter; a condition must compare a `let mut` variable, " ++
-        "which each iteration changes by one, with a number or with a variable that the loop does not assign")
+  let uncovered? (rank : Core.Rank) := Loops.uncovered? rank labels parameters body
+  if let some rank := proposals.find? fun rank => (uncovered? rank).isNone then return some rank
+  if candidates.length > Limits.loopProposals then
+    error span "E_LIMIT" (s!"the compiler tries at most {Limits.loopProposals} combinations of a loop variable, a bound " ++
+      "and a direction to show that this loop ends; make the comparison that ends the loop its first one")
+  let failures := (proposals ++ others).map fun rank => (rank, uncovered? rank)
+  -- A counter that every path compares is the one that the source means. A
+  -- natural counter covers every path under `n >= k` and is still no evidence.
+  let some (rank, path) := (failures.find? (·.2.isNone)) <|> (failures.find? fun (_, path) => path.any (·.guarded)) <|>
+      failures.head?
+    | error span "E_TERMINATION" (unknown ++ "this loop has no counter; before an iteration changes a `let mut` variable " ++
+        "by one, a condition must compare it with a number or with a variable that the loop does not assign")
   let name (symbol : Nat) (bindings : Context) := match bindings.find? (·.source.parameter.symbol == symbol) with
     | some binding => binding.source.name
     | none => "the bound"
@@ -402,6 +409,10 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
     | .integer value => toString value
   let op := if rank.increasing then (if rank.inclusive then "<=" else "<") else (if rank.inclusive then ">=" else ">")
   let step := if rank.increasing then "+" else "-"
+  let some path := path
+    | let least := match rank.bound with | .natural (k + 1) => toString k | _ => bound
+      error span "E_TERMINATION" (unknown ++ s!"a `Nat` stays at zero, so `{counter} >= {bound}` can hold forever; " ++
+        s!"the loop must continue only while `{counter} > {least}`")
   let place := ((repeats.find? (·.1 == path.label)).map Prod.snd).getD span
   if path.guarded then
     error place "E_TERMINATION" (unknown ++

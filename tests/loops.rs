@@ -348,6 +348,27 @@ fn a_loop_without_evidence_names_the_path_that_does_not_progress() {
             "loop",
             "this loop has no counter",
         ),
+        (
+            "while n >= 1 { n = n - 1; }",
+            "while",
+            "`n >= 1` can hold forever; the loop must continue only while `n > 0`",
+        ),
+        (
+            "loop { if n < i { break; } n = n - 1; }",
+            "loop",
+            "`n >= i` can hold forever; the loop must continue only while `n > i`",
+        ),
+        (
+            "while n >= 1 { if n == 3 { continue; } n = n - 1; }",
+            "continue;",
+            "without `n = n - 1;`",
+        ),
+        // The check comes after the change.
+        (
+            "loop { i = i + 1; if i >= 5 { break; } }",
+            "loop",
+            "before an iteration changes a `let mut` variable by one, a condition must compare it",
+        ),
         // The bound moves with the counter.
         (
             "while i < n { i = i + 1; n = n + 1; }",
@@ -383,6 +404,21 @@ fn a_loop_without_evidence_names_the_path_that_does_not_progress() {
         let column: usize = message.split(':').nth(2).unwrap().parse().unwrap();
         assert!(source[column - 1..].starts_with(place), "{body}: {message}");
     }
+    // The compiler tries the first comparisons, each in two directions.
+    let compared = |count: usize| {
+        main(&format!(
+            "let mut i = 0; let mut x = 0; loop {{ {} if i >= 5 {{ break; }} i = i + 1; }}",
+            (0..count)
+                .map(|k| format!("if i > {} {{ x = 1; }} ", k + 100))
+                .collect::<String>()
+        ))
+    };
+    native(&compared(15), &[], exits(0), "compared.vast");
+    let message = reject(&compared(16), "E_LIMIT", "compared.vast");
+    assert!(
+        message.contains("tries at most 32 combinations"),
+        "{message}"
+    );
     // An unused function needs the same evidence.
     let source = format!("fn unused() -> Int {{ loop {{ }} }} {}", main(""));
     reject(&source, "E_TERMINATION", "unused.vast");
@@ -493,6 +529,21 @@ fn assignments_and_exits_outside_their_rules_are_refused() {
         ),
         ("if true { 5 }", "E_PARSE", "expected `else`"),
         ("while let x = 3 { }", "E_UNSUPPORTED", "`while let`"),
+        // No declaration can bind these names, so no message advises one.
+        ("for = 3;", "E_RESERVED", "`for` is reserved"),
+        ("while = 3;", "E_RESERVED", "`while` is reserved"),
+        ("unpack = 3;", "E_RESERVED", "`unpack` is reserved"),
+        ("self = 3;", "E_RESERVED", "`self` is reserved"),
+        (
+            "let mut x = show!(3);",
+            "E_UNSUPPORTED",
+            "bind its value with a `let` statement without `mut` first",
+        ),
+        (
+            "for i in a::b(1)..3 { }",
+            "E_PARSE",
+            "a path with `::` in an expression requires package input",
+        ),
     ] {
         let message = reject(&main(body), code, "rules.vast");
         assert!(message.contains(expected), "{body}: {message}");
@@ -550,6 +601,38 @@ resource fn main() -> Int {{ let total: Int = value {{ sum(5) }}; value {{ {valu
     );
 }
 
+/// The LLVM module decides whether the modes cover a program. A loop that never
+/// repeats, and one that `main` does not reach, leave no backward edge in it.
+#[test]
+fn only_a_loop_that_can_repeat_is_published_as_a_loop() {
+    let kind = |scratch: &Scratch, input: &[&str]| {
+        let output = scratch
+            .cli()
+            .args(["check", "--llvm-proof-input", "--target-triple", "test"])
+            .args(["--data-layout", "e-m:e-i64:64"])
+            .args(input)
+            .output()
+            .unwrap();
+        success(&output);
+        let record: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        record["llvm"]["kind"].as_str().unwrap().to_owned()
+    };
+    let scratch = Scratch::empty("loop kinds");
+    scratch.write("once.vast", &main("let mut s = 1; loop { s = 2; break; }"));
+    scratch.write("again.vast", &main("for i in 0..3 { }"));
+    assert_ne!(kind(&scratch, &["once.vast"]), "boxed-loop-flow");
+    assert_eq!(kind(&scratch, &["again.vast"]), "boxed-loop-flow");
+    let library = "pub fn plain(n: Int) -> Int { n + 1 }
+pub fn sum(n: Nat) -> Int { let mut s = 0; for k in 0..n { s = s + int(k); } s }";
+    scratch.write_package("library", library, "");
+    for (call, looping) in [("plain(4)", false), ("sum(4)", true)] {
+        let source = format!("fn main() -> Int {{ library::{call} }}");
+        scratch.write_package("app", &source, "library = { path = \"../library\" }");
+        let found = kind(&scratch, &["--manifest-path", "app/Vastitas.toml"]);
+        assert_eq!(found == "boxed-loop-flow", looping, "{call}: {found}");
+    }
+}
+
 /// The certificates of the verification modes do not cover loops yet.
 #[test]
 fn verification_modes_refuse_a_loop_before_any_proof() {
@@ -564,7 +647,7 @@ fn verification_modes_refuse_a_loop_before_any_proof() {
             .unwrap();
         let message = common::expect_code(&output, "E_VERIFY");
         assert!(
-            message.contains("outside the certified fragment"),
+            message.contains("no certificate covers a module with a backward edge, which a loop"),
             "{message}"
         );
     }
@@ -606,6 +689,67 @@ fn a_changed_loop_in_the_request_does_not_match_its_source() {
         common::flat_module(&mut raw)["functions"][0]["body"] = changed;
         let response = common::kernel(&raw, "check");
         assert_eq!(response["ok"], false, "{path}: {response}");
+    }
+}
+
+/// The operator after a conditional belongs to it when an arm has a value. The
+/// kernel accepts no request with the other reading.
+#[test]
+fn a_conditional_and_a_result_do_not_replace_one_expression() {
+    let source = |first: &str, second: &str, rest: &str| {
+        format!(
+            "fn u() -> Unit {{ () }} fn main() -> Int {{ if true {{ {first} }} else {{ {second} }}{rest} }}"
+        )
+    };
+    let result = |request: &serde_json::Value| {
+        common::flat_module(&mut request.clone())["functions"][1]["body"]["result"].take()
+    };
+    let checked = |body: serde_json::Value, text: &str| {
+        let mut raw = common::request(text, "reading.vast");
+        common::flat_module(&mut raw)["functions"][1]["body"] = body;
+        common::kernel(&raw, "check")
+    };
+    for (first, second) in [("u()", "u()"), ("u()", ""), ("", "u()")] {
+        let whole = source(first, second, " - 3");
+        let request = common::request(&whole, "reading.vast");
+        let expression = result(&request);
+        assert_eq!(expression["kind"], "binary", "{expression}");
+        // The same places as a statement and the result `-3`.
+        let split = source("", "", " - 3");
+        let honest = common::request(&split, "reading.vast");
+        let parts = common::flat_module(&mut honest.clone())["functions"][1]["body"].take();
+        assert_eq!(parts["statements"][0]["kind"], "if", "{parts}");
+        assert_eq!(common::kernel(&honest, "check")["ok"], true);
+        let minus = whole.rfind('-').unwrap();
+        let shift = whole.len() - split.len();
+        let mut body = common::flat_module(&mut request.clone())["functions"][1]["body"].take();
+        let mut negative = parts["result"].clone();
+        for place in [&["span"][..], &["operand", "span"]] {
+            let span = place
+                .iter()
+                .fold(&mut negative, |node, key| &mut node[*key]);
+            for key in ["start", "end", "column"] {
+                span[key] = json!(span[key].as_u64().unwrap() + shift as u64);
+            }
+        }
+        assert_eq!(negative["span"]["start"], json!(minus), "{negative}");
+        body["statements"] = json!([expression["left"]]);
+        body["result"] = negative;
+        let response = checked(body, &whole);
+        assert_eq!(response["ok"], false, "{first}, {second}: {response}");
+        assert!(
+            response.to_string().contains("takes its value"),
+            "{response}"
+        );
+        // The other way round, `-` takes no `Unit`.
+        let mut body = parts.clone();
+        let mut span = body["statements"][0]["span"].clone();
+        span["end"] = body["result"]["span"]["end"].clone();
+        body["result"] = json!({"kind": "binary", "op": "-", "left": body["statements"][0].take(),
+            "right": body["result"]["operand"].take(), "span": span});
+        body["statements"] = json!([]);
+        let response = checked(body, &split);
+        assert_eq!(response["diagnostics"][0]["code"], "E_TYPE", "{response}");
     }
 }
 

@@ -697,8 +697,11 @@ private def realize (start : Span) (binding : Option Node) : Parser Node := do
     ("arguments", .list (arguments.map .path)), ("result", result), ("into", .bool binding.isNone),
     ("span", .span (start.through stop))]
 
-/-- Whether a statement is `path::… (…)`, or `name(…) -> p`. -/
+/-- Whether a statement is `path::… (…)`, or `name(…) -> p`. The words
+`contract` and `contract_tree` begin their own statements, as `value` ends the
+body, also where the kernel reads the text. -/
 private def realizesInto : Parser Bool := do
+  if (← atToken "contract") || (← atToken "contract_tree") then return false
   if ← secondIs "::" then return true
   unless ← secondIs "(" do return false
   let c ← get
@@ -740,11 +743,9 @@ private def finish (kind : String) (start : Span) (fields : Fields) : Parser Nod
   return .tagged kind (fields.push ("span", .span (← through start)))
 
 mutual
-  /-- The statements up to `}` or the `value` block. A path that names a
-  realization may begin with `value` too. -/
   private partial def statements : Parser Steps := do
     let mut steps : Steps := {}
-    while !(← atToken "}") && (!(← atToken "value") || (← realizesInto)) do
+    while !(← atToken "}") && !(← atToken "value") do
       let (item, inner) ← statement
       -- Read the size first: a second use of the array would copy it at each push.
       let fuel := max steps.fuel (steps.items.size + 1 + inner.fuel)

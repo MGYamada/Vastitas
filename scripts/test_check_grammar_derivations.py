@@ -118,6 +118,47 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(next(iter(node.leaves())), place)
         self.assertEqual(self.names(tree), [])
 
+    def test_a_realization_without_let_begins_with_no_other_statement(self):
+        name = "realization that begins like another statement"
+        for leaves, broken in ((["value", "::", "f"], True), (["contract", "::", "f"], True),
+                               (["f", "::", "value"], False), (["let", "x", "=", "value", "::", "f"], False)):
+            tree = Node("ResourceStatement", [Node("RealizationStatement", [*leaves, "(", ")"])])
+            self.assertEqual(self.names(tree), [name] if broken else [])
+
+    def test_no_call_takes_a_conditional_without_a_value(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def conditional(yes, no):
+            return Node("IfExpression", ["if", expression("c"), yes, "else", no])
+
+        unit = Node("Expression", [Node("LiteralExpression", ["(", ")"])])
+        empty, value, statement = block(), block(expression("a")), block(Node("Statement", ["a", ";"]))
+        for callee, broken in ((conditional(empty, empty), True), (conditional(block(unit), statement), True),
+                               (conditional(empty, conditional(statement, empty)), True),
+                               (conditional(empty, value), False), (conditional(value, empty), False),
+                               (conditional(empty, conditional(empty, value)), False)):
+            call = Node("CallExpression", [Node("Expression", [callee]), "(",
+                                           Node("CallArguments", [expression("a"), ",", expression("b")]), ")"])
+            self.assertEqual(self.names(Node("Expression", [call])),
+                             ["arguments after a conditional without a value"] if broken else [])
+
+    def test_a_result_in_a_loop_begins_with_no_exit(self):
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def loop(*children):
+            return Node("Expression", [Node("LoopExpression", ["loop", block(*children)])])
+
+        name = "result in a loop that begins with break or continue"
+        result = expression("continue", "+", "a")
+        nested = Node("Expression", [block(expression("break"))])
+        function = Node("Expression", [Node("LambdaExpression", ["fn", "(", ")", "->", "Int", block(result)])])
+        for tree, broken in ((loop(result), True), (loop(nested), True), (loop(expression("a", "+", "continue")), False),
+                             (Node("Expression", [block(result)]), False), (loop(function), False),
+                             (Node("WhileStatement", ["while", nested, block()]), False)):
+            self.assertEqual(self.names(tree), [name] if broken else [])
+
     def test_a_type_with_arguments_is_no_selector_without_them(self):
         name = "type name with arguments alone as a selector"
         for leaves, broken in ((["Pair"], True), (["Morphism"], True), (["Nat"], False), (["Any"], False),
@@ -251,7 +292,8 @@ class VerdictTests(unittest.TestCase):
 
         self.assertEqual(pair("a"), [("type name as the family of an indexed type", {"E_PARSE", "E_TYPE"})])
         context = derivations.CONTEXTS[6]
-        broken = [(derivations.RULES[6], (1, 17), frozenset({"E_PARSE", "E_TYPE"}))]
+        family = next(rule for rule in derivations.RULES if rule.name == "type name as the family of an indexed type")
+        broken = [(family, (1, 17), frozenset({"E_PARSE", "E_TYPE"}))]
         case = Case(0, context, Node("Type"), "", "", broken)
         self.assertIsNone(derivations.verdict(case, [((1, 22), "E_TYPE")]))
         self.assertIsNone(derivations.verdict(case, [((1, 22), "E_PARSE")]))

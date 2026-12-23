@@ -174,7 +174,7 @@ has one.
 An `if` at the beginning of a statement is the result of the block when the
 block ends after it. An `if` with `else` is also an expression when a binary
 operator or `(` follows it, unless the token is `-` or `(` and no branch ends
-in an expression. In every other case it is a statement.
+in an expression other than `()`. In every other case it is a statement.
 
 Rules:
 

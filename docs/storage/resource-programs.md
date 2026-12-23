@@ -185,7 +185,9 @@ Rules:
 With `use monad::float;`, a resource function can realize the standard
 chart of a smooth affine object and run its identity map between
 borrowed coordinate columns. The destination after `->` names a point
-that the function has already bound. See [Identity maps on represented points](../internals/numerical-backend.md#identity-maps-on-represented-points).
+that the function has already bound. The path of a realization without `let`
+must not begin with `value`, `contract` or `contract_tree` (`E_PARSE`), because
+these words begin the final block and two other statements. See [Identity maps on represented points](../internals/numerical-backend.md#identity-maps-on-represented-points).
 
 | Statement | Meaning |
 | --- | --- |

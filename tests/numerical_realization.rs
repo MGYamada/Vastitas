@@ -542,13 +542,23 @@ fn reborrowed_point_restores_its_parent_only_after_release() {
     common::expect_code(&s.check_manifest(MANIFEST), "E_REALIZATION_POINT");
 }
 
-/// `value` begins the last block of a resource function only before `{`.
+/// These words begin other parts of a body, for the kernel's reading of the
+/// text too. After `let` they are names.
 #[test]
-fn the_path_of_a_realization_may_begin_with_value() {
-    let source = checked_replace(MAIN, "use monad::float;", "use monad::float as value;")
-        .replace("float::", "value::");
-    assert!(source.contains("    value::run(e, p) -> q;"), "{source}");
-    assert_eq!(fixture(&source).check_build_and_run(MANIFEST), exits(0));
+fn the_path_of_a_realization_without_let_begins_with_no_other_statement() {
+    for word in ["value", "contract", "contract_tree"] {
+        let import = format!("use monad::float as {word};");
+        let named = checked_replace(MAIN, "use monad::float;", &import)
+            .replace("= float::", &format!("= {word}::"));
+        let source = checked_replace(
+            &named,
+            "float::run(e, p) -> q;",
+            &format!("{word}::run(e, p) -> q;"),
+        );
+        common::expect_code(&fixture(&source).check_manifest(MANIFEST), "E_PARSE");
+        let both = checked_replace(&named, &import, &format!("use monad::float; {import}"));
+        common::success(&fixture(&both).check_manifest(MANIFEST));
+    }
 }
 
 #[test]

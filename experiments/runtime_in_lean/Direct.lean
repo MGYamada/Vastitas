@@ -87,6 +87,8 @@ structure Accesses where
   stores : Nat := 0
   moves : Nat := 0
   calls : List String := []
+  /-- The values with a definition, in any scope. LLVM IR names each one once in a function. -/
+  defined : List Nat := []
 
 abbrev Check := StateT Accesses (Except String)
 
@@ -153,6 +155,10 @@ def checkExpr (f : Function) (scope : Scope) : Expr → Check Known
     | some type => return ⟨type,none⟩
     | none => throw s!"{callee} has no result"
 
+def define (id : Nat) : Check Unit := do
+  if (← get).defined.contains id then throw s!"value {id} has two definitions"
+  modify fun s => { s with defined := id :: s.defined }
+
 mutual
 /-- Whether the statements end the function on every path. -/
 def checkBody (f : Function) (scope : Scope) : List Stmt → Check Bool
@@ -166,7 +172,7 @@ def checkBody (f : Function) (scope : Scope) : List Stmt → Check Bool
 
 def checkStmt (f : Function) (scope : Scope) : Stmt → Check (Scope × Bool)
   | .bind id value => do
-    if (scope.lookup id).isSome then throw s!"value {id} has two definitions"
+    define id
     return ((id, ← checkExpr f scope value) :: scope, false)
   | .store target value => do
     permit f scope .write target
@@ -184,7 +190,7 @@ def checkStmt (f : Function) (scope : Scope) : Stmt → Check (Scope × Bool)
     return (scope,false)
   | .loop index count body => do
     discard <| expect f scope .word count
-    if (scope.lookup index).isSome then throw s!"value {index} has two definitions"
+    define index
     if ← checkBody f ((index,⟨.word,none⟩) :: scope) body then throw "a loop body ends the function"
     return (scope,false)
   | .either condition yes no => do
@@ -388,12 +394,15 @@ def view : Function :=
 reference holds a number below 2^63 in its upper bits. -/
 def natAdd : Function :=
   let object : Parameter := ⟨.address,some .object⟩
+  let big (id : Nat) := [.bind id (.call "lean_nat_big_add" [p 0, p 1]), .ret (some (v id))]
   { name := "direct_nat_add", parameters := [object, object], result := some .address
     body := [
-      .bind 0 (.bits (p 0)), .bind 1 (.bits (p 1)), .bind 2 (.and (v 0) (v 1)), .bind 3 (.and (v 2) (n 1)),
-      .bind 4 (.equal (v 3) (n 0)),
-      .either (v 4) [.bind 5 (.call "lean_nat_big_add" [p 0, p 1]), .ret (some (v 5))] [],
-      .bind 6 (.shiftRight (v 0) (n 1)), .bind 7 (.shiftRight (v 1) (n 1)), .bind 8 (.add (v 6) (v 7)),
+      -- One branch for each operand, as in `lean_nat_add`.
+      .bind 0 (.bits (p 0)), .bind 1 (.and (v 0) (n 1)), .bind 2 (.equal (v 1) (n 0)),
+      .either (v 2) (big 14) [],
+      .bind 3 (.bits (p 1)), .bind 4 (.and (v 3) (n 1)), .bind 5 (.equal (v 4) (n 0)),
+      .either (v 5) (big 15) [],
+      .bind 6 (.shiftRight (v 0) (n 1)), .bind 7 (.shiftRight (v 3) (n 1)), .bind 8 (.add (v 6) (v 7)),
       .bind 9 (.less (n 0x7fffffffffffffff) (v 8)),
       .either (v 9) [.bind 10 (.call "lean_big_usize_to_nat" [v 8]), .ret (some (v 10))] [],
       .bind 11 (.shiftLeft (v 8) (n 1)), .bind 12 (.or (v 11) (n 1)), .bind 13 (.object (v 12)),
@@ -415,6 +424,8 @@ private def withBody (f : Function) (body : List Stmt) : Function := { f with bo
 #guard refused (withBody copy [.bind 0 (.object (p 2)), .bind 1 (.load (v 0)), .ret none])
 #guard refused (withBody copy [.loop 0 (p 2) [.bind 1 (.element (p 0) (v 0))], .bind 2 (.load (v 1)), .ret none])
 #guard refused (withBody copy [.bind 0 (.add (p 2) (p 3)), .bind 0 (.add (p 2) (p 3)), .ret none])
+#guard refused (withBody copy [.bind 0 (.equal (p 2) (p 3)),
+  .either (v 0) [.bind 1 (.add (p 2) (p 3)), .ret none] [.bind 1 (.add (p 2) (p 3)), .ret none]])
 #guard refused (withBody copy [.move (p 1) (p 0) (p 2)])
 #guard refused (withBody copy [.ret none, .ret none])
 #guard refused (withBody copy [.ret (some (p 2))])

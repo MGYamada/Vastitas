@@ -68,7 +68,7 @@ uses Cargo internally. If you previously installed v0.1.0, unset
 [Upgrade instructions](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#upgrading-from-v010)
 
 Without a source build, use an archive of the
-[v0.1.4 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.4).
+[v0.1.5 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.5).
 It has a Linux x86-64 archive, tested on Ubuntu 24.04 with glibc 2.39, and a
 macOS arm64 archive, tested on macOS 15.
 [Install a release archive](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/installation.md#install-a-release-archive)

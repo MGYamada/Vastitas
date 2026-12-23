@@ -4,7 +4,7 @@ use std::{env, fs, path::Path, path::PathBuf};
 #[allow(dead_code)]
 #[path = "src/runtime_inputs.rs"]
 mod runtime_inputs;
-use runtime_inputs::{executable_digest, executable_inputs};
+use runtime_inputs::{executable_digest, executable_inputs, oracle_inputs};
 
 // cc otherwise defaults to the installed SDK version. In particular this
 // selects the macOS 26 spelling of addchdir even for an 11.0 executable.
@@ -165,9 +165,29 @@ fn kernel_identity() -> String {
     let names: Vec<_> = files.keys().map(|name| format!("b{name:?}")).collect();
     let names = names.join(", ");
     format!(
-        "pub const FILES: &[&[u8]] = &[{names}];\npub const SOURCES: &str = \"{sources}\";\npub const LEAN: &str = {lean:?};\n#[cfg(feature = \"llvm-native\")]\npub const TOOLCHAIN: &str = {toolchain:?};\npub const PROTOCOL: u32 = {};\n",
+        "pub const FILES: &[&[u8]] = &[{names}];\npub const SOURCES: &str = \"{sources}\";\npub const ORACLE: &str = {:?};\npub const LEAN: &str = {lean:?};\n#[cfg(feature = \"llvm-native\")]\npub const TOOLCHAIN: &str = {toolchain:?};\npub const PROTOCOL: u32 = {};\n",
+        oracle_identity(),
         kernel_protocol(root)
     )
+}
+
+/// The digest of the proof oracle that belongs to these sources. A source
+/// archive has no directory `lean/` and names the digest in a file. A partial
+/// checkout may have neither; its driver starts no proof.
+fn oracle_identity() -> String {
+    let recorded = Path::new("config/oracle-sources.txt");
+    if Path::new("lean/VastitasOracle").is_dir() {
+        for input in runtime_inputs::ORACLE_DIRECTORIES {
+            println!("cargo:rerun-if-changed={input}");
+        }
+        executable_digest(&oracle_inputs(Path::new(".")).expect("read the oracle sources"))
+    } else if recorded.is_file() {
+        println!("cargo:rerun-if-changed={}", recorded.display());
+        let digest = fs::read_to_string(recorded).expect("read the oracle digest");
+        digest.trim().to_string()
+    } else {
+        String::new()
+    }
 }
 
 /// The wire schema epoch of the kernel: the value of the one definition

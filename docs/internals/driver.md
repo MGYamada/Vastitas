@@ -594,13 +594,20 @@ call with the request and the publication that the kernel returned.
   after an error or a signal.
 - `Oracle.lean` finds the proof oracle and the kernel library beside it. The
   library must have the source digest that the compiler requires of its kernel
-  executable. Both checks come before the first proof worker.
+  executable. Both checks come before the first proof worker. The file also
+  checks the digest that the capture worker reports.
 - `lean/VastitasOracle/Capture.lean` is the capture worker. It recovers the
   checked model from the publication and traces package manifests and source
   texts. The driver compares the LLVM bytes of the model with those of the
   publication. The module is part of the oracle, and it imports every module
   that a generated proof imports. So `lake -d lean build VastitasOracle.Capture`
   builds all that the modes need.
+- `lean/VastitasOracle/SourceIdentity.lean` computes the digest that the
+  capture worker embeds. It covers every Lean file of
+  `lean-kernel/VastitasKernel` and `lean/VastitasOracle`, and the compiler
+  limits. `build.rs` computes the same digest. The source archive has no
+  directory `lean/`, so `scripts/package_source.py` adds a file with the digest
+  to it. A compiler that is built with neither refuses every oracle.
 
 - `Sources.lean` reads the physical files and the package graph from the request
   that the kernel published. It decides which texts the kernel scans and

@@ -313,8 +313,10 @@ Rules:
   error (`E_VERIFY`) before any proof starts. So is a program that calls an
   indexed primitive: no certificate covers those runtime calls yet
   ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program
-  with a [loop](control-flow-and-pairs.md#loops)
-  ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A program outside the LLVM
+  whose module has a backward edge
+  ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
+  [loop](control-flow-and-pairs.md#loops) that can repeat makes one, unless it
+  stands in a function that `main` does not reach. A program outside the LLVM
   preview is an error (`E_UNSUPPORTED`) before any proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1
@@ -365,11 +367,13 @@ A mode needs three things that `check` alone does not:
 
 - the pinned Lean 4.35.0 toolchain under `ELAN_HOME` (default `~/.elan`),
   with `lean` and `leanexport`, and `leanchecker` for `official` or
-  `nanoda_bin` for `fast`. The command checks their identity as
-  [`audit-lean`](#audit-lean) does;
+  `nanoda_bin` for `fast`. The command checks
+  that `lean --version` names the pinned release and commit;
+  [`audit-lean`](#audit-lean) also checks the platform;
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
-  `lake -d lean build VastitasOracle.Capture`;
+  `lake -d lean build VastitasOracle.Capture`. It must be compiled from the
+  same sources as this version, so build it again after each update;
 - the kernel library `lean-kernel/` beside the oracle, whose definitions the
   proof is about. The same command builds it. Its sources must be those of the
   compiler's own [kernel](#the-kernel-and-its-build-identity).
@@ -379,7 +383,8 @@ the oracle and its library. With one of them, build the oracle in a full
 checkout of the same version, and set `VASTITAS_ORACLE_ROOT` to the directory
 `lean/` of that checkout. The checkout needs no kernel executable. When the
 oracle or its library is missing or belongs to another version, the error names
-it and starts no proof.
+it and the command starts no proof. Only the first process, which recovers the
+program, can tell from which sources the oracle was compiled.
 
 The user also needs a writable account home, which holds the
 [lock](#concurrent-builds) of the proof workers.

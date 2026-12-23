@@ -243,11 +243,14 @@ when no call uses it. In `main`, it checks which top-level initializers use
 The label text remains presentation metadata.
 
 A function with a `for`, `while` or `loop` statement has a cycle in its
-control-flow graph. The checks of both MidIR phases and of the LLVM model
-accept a backward edge only when it is the one edge back to a header that
-dominates its source, the blocks of the loop follow the header without a gap
-and no other edge enters them. An executable with a loop has the publication
-kind `boxed-loop-flow`, and its evidence depends on the run of its entry:
+control-flow graph, unless no path of the loop repeats. The checks of both
+MidIR phases accept a backward edge only when it is the one edge back to a
+header that dominates its source, the blocks of the loop follow the header
+without a gap and no other edge enters them. The check of the LLVM model
+requires only that each header has one backward edge. The other rules hold for
+the module because it is the translation of the checked MidIR. An executable
+whose module has a backward edge has the publication kind `boxed-loop-flow`,
+and its evidence depends on the run of its entry:
 
 - A run within the [limits of the boxed execution](language/limits.md#limits-of-llvm-builds)
   has the same evidence as a program without a loop. The kernel evaluates the
@@ -255,10 +258,11 @@ kind `boxed-loop-flow`, and its evidence depends on the run of its entry:
   integers.
 - For a longer run, the kernel compares no value.
   `VastitasOracle.ExactFlow.loop_correspondence` states the structural
-  evidence: the module is the translation of the lowered checked Core, both
-  MidIR phases pass their checks, and the complete bytes parse to the module.
-  No theorem states that these stages compute the same integer. Native tests
-  compare such programs with known values.
+  evidence. Its premise is an artifact whose MidIR phases both pass their
+  checks. It concludes that the module is the translation of the lowered
+  checked Core, that the complete bytes parse to the module and that the Core
+  entry returns an integer. No theorem states that the module computes the
+  same integer. Native tests compare such programs with known values.
 
 For exact control flow, the LLVM reader checks the output calls and label
 bytes as part of the module. The execution model checks the integer result.
@@ -274,7 +278,9 @@ modeled call returns the erased value of the Core call. It uses
 Before the kernel accepts a build, it evaluates the entry in Core, both MidIR
 phases and the LLVM model and compares the integers. The compiled Lean
 definitions, their C adapter `llvm/runtime/primitive.c` and the linked Lean
-runtime are a [premise](spec/assumptions.md), and native tests cover them. The proof modes refuse
+runtime are premises, and native tests cover them. The
+[assumption registry](spec/assumptions.md) has an entry for the compilation of
+the definitions and none for the adapter, because no registered claim uses it. The proof modes refuse
 these programs, because no certificate covers the runtime calls.
 
 `VastitasOracle.ResourceSource.physical_import` binds each import in the
@@ -711,7 +717,12 @@ the reference. CI requires the receipts of both modes to seal the same
 certificate for the same revision as the reference. The built proof oracle and
 the kernel library beside it are premises of both modes, as they are of the
 qualification. The driver compares the sources of that library with those of
-its own kernel, and trusts that the compiled modules come from these sources.
+its own kernel. The capture worker reports a digest of the sources of both
+packages. Lake embeds it when it compiles the oracle, and it compiles that
+module again after each change of a source. The driver accepts only the digest
+of its own sources, so it refuses an oracle of another version and one that is
+older than its sources. The driver trusts the compiled modules themselves: it
+does not notice a module that was compiled or replaced without Lake.
 
 `build --llvm-preview --mode` runs the same route for the target of the host
 before it links. Its second kernel call writes the proof input of the same

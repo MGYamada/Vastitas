@@ -92,6 +92,9 @@ private def primitiveCalls := "\ndeclare void @vastitas_initialize_primitives_v1
 certified fragment stops here, before any proof. -/
 def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
   let publication ← llvm.strField "kind"
+  if publication == "boxed-loop-flow" then
+    throw <| "the program is outside the certified fragment: no certificate covers a module with a " ++
+      "backward edge, which a loop makes (issue 1200)"
   let some kind := Kind.published publication
     | throw s!"the program is outside the certified fragment (LLVM publication {publication})"
   let expected : List (String × Json) := [("triple", .str triple), ("layout", .str layout),
@@ -134,7 +137,7 @@ def main : List String → IO Unit := {captureModule}.run
 same worker traces the first group of files. The traces propose the cursor of
 each manifest and the segments of each scanned text, or the whole package walk
 of a program with a request. The proofs check them. -/
-private def capture (v : Invocation) (s : Session) (kind : Kind) (ir : String)
+private def capture (v : Invocation) (oracle : Oracle) (s : Session) (kind : Kind) (ir : String)
     (inputs : ProofInputs) : Stages Json := do
   let script := "Capture.lean"
   context (Files.writeNew (join s.work script) captureScript.toUTF8) fun _ =>
@@ -145,6 +148,7 @@ private def capture (v : Invocation) (s : Session) (kind : Kind) (ir : String)
   let output ← worker s "capture" <| #["--run", script, "capture", "proof-input.json", v.triple,
     v.layout, kind.name] ++ requests ++ traces groups[0]!
   let model ← IO.ofExcept (Json.parse output)
+  oracle.check v.oracle model
   unless model.get "kind" == .str kind.name && model.get "ir" == .str ir do
     fail "captured model and public LLVM bytes differ"
   for group in groups.drop 1 do
@@ -177,10 +181,10 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
   -- The certificate binds the files as they are now.
   unless v.request.holds (← requestNow v) do
     fail "source bytes changed during certificate preparation"
-  let oracle ← oracleLibraries v.oracle
+  let oracle ← locatedOracle v.oracle
   let toolchain ← pinned v.mode
-  let session : Session := ⟨work, toolchain, #[work] ++ oracle ++ #[join toolchain "lib/lean"]⟩
-  let model ← capture v session kind ir inputs
+  let session : Session := ⟨work, toolchain, #[work, oracle.library, oracle.kernel, join toolchain "lib/lean"]⟩
+  let model ← capture v oracle session kind ir inputs
   let functions ← IO.ofExcept (model.arrField "functions")
   -- A library has no integer result. The generator checks the numeral.
   let result ← IO.ofExcept (model.field "value")

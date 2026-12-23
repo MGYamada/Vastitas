@@ -1,6 +1,7 @@
 """Create the Lake source distribution from a checkout, without build caches."""
 import argparse
 import gzip
+import io
 import re
 import subprocess
 import tarfile
@@ -21,6 +22,7 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs",
             "cli/Platform.lean", "cli/platform.h", "cli/platform.c", "cli/Process.lean", "cli/process_io.c",
             "cli/Files.lean", "cli/files_io.c", "cli/Audit.lean", "config/nanoda-internal-audit.json",
             "cli/Tests.lean", "src/host.rs", "lean-kernel/lakefile.toml", "lean-kernel/lake-manifest.json",
+            "lean-kernel/compiler-limits.json",
             "lean-kernel/VastitasKernel/CanonicalTemplate.lean",
             "lean-kernel/VastitasKernel/IndexedStructureImages.lean",
             "lean-kernel/VastitasKernel/IndexedRelativeAudit.lean",
@@ -30,6 +32,12 @@ REQUIRED = {"config/midir-runtime.toml", "Cargo.toml", "Cargo.lock", "build.rs",
             "tests/fixtures/llvm-cli/Vastitas.toml", "tests/llvm_migration.rs", "tests/RendererModel.lean",
             "tests/ReverseResults.lean"}
 CLI_IMPORT = re.compile(r"^import (cli(?:\.\w+)+)$", re.MULTILINE)
+# The archive omits `lean/`. This file in it names the proof oracle of the same
+# sources for `build.rs`, which reads the directory in a checkout. The lists are
+# those of `src/runtime_inputs.rs`.
+ORACLE_DIGEST = "config/oracle-sources.txt"
+ORACLE_DIRECTORIES = ("lean-kernel/VastitasKernel", "lean/VastitasOracle")
+ORACLE_FILES = ("lean-kernel/compiler-limits.json",)
 EXCLUDED = {".env", ".DS_Store", ".git", ".lake", "target", "__pycache__"}
 
 
@@ -38,6 +46,18 @@ def included(name):
     return (bool(path.parts) and not path.is_absolute() and ".." not in path.parts
             and (name in REQUIRED or path.parts[0] in DIRECTORIES)
             and not any(p in EXCLUDED or p.startswith(".env.") for p in path.parts))
+
+
+def oracle_digest(root):
+    """The FNV-1a digest that `oracle_source_digest%` embeds in the oracle."""
+    names = {*ORACLE_FILES, *(path.relative_to(root).as_posix() for directory in ORACLE_DIRECTORIES
+                              for path in (root / directory).rglob("*.lean"))}
+    value = 0xcbf29ce484222325
+    for name in sorted(names, key=str.encode):
+        data = (root / name).read_bytes()
+        for byte in b"%s\0%d\0%s" % (name.encode(), len(data), data):
+            value = (value ^ byte) * 0x100000001b3 & 0xffffffffffffffff
+    return f"{value:016x}"
 
 
 def package(root, destination):
@@ -51,6 +71,7 @@ def package(root, destination):
         if name.startswith("cli/") and name.endswith(".lean"):
             imports = CLI_IMPORT.findall((root / name).read_text(encoding="utf-8"))
             missing |= {module.replace(".", "/") + ".lean" for module in imports} - files
+    missing |= {name for name in ORACLE_DIRECTORIES if not (root / name).is_dir()}
     if missing:
         raise ValueError(f"missing source inputs: {sorted(missing)}")
     version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
@@ -67,6 +88,10 @@ def package(root, destination):
             info.uname = info.gname = ""
             with source.open("rb") as handle:
                 archive.addfile(info, handle)
+        info = tarfile.TarInfo(f"vastitas-{version}/{ORACLE_DIGEST}")
+        data = f"{oracle_digest(root)}\n".encode()
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
 
 
 if __name__ == "__main__":

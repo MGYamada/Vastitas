@@ -10,6 +10,7 @@ import VastitasOracle.LookupCertificate
 import VastitasOracle.BinaryCertificate
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
+import VastitasOracle.SourceIdentity
 import VastitasKernel.ManifestMetadata
 import VastitasKernel.AssemblyText
 import VastitasKernel.ExactModelSource
@@ -433,7 +434,7 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
     | _ => throw (IO.userError "unknown graph kind")
   unless revision.compress == rev.compress do throw (IO.userError "different complete function revision")
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")
-  let fields := [("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
+  let fields := [("oracle",toJson oracle_source_digest%), ("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
     ("value",match value with | some v => toJson (toString v) | none => Json.null),
     ("functions",toJson functions)]
   IO.println (Json.mkObj (fields ++ match extra with
@@ -457,7 +458,7 @@ private def traceAll (input : Option String) : List String → IO Unit
   | [_] => throw (IO.userError "expected manifest and trace pairs")
 
 /-- `capture PROOF-INPUT TRIPLE LAYOUT KIND [MANIFEST TRACE | scan TEXT OFFSET TRACE | requests TRACE]...`
-prints the captured program, then traces the manifests, scanned texts and
+prints the captured program with the digest of the oracle's sources, then traces the manifests, scanned texts and
 request scans; `trace [MANIFEST TRACE | scan TEXT OFFSET TRACE]...` only
 traces manifests and texts. -/
 def run : List String → IO Unit

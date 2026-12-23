@@ -79,6 +79,39 @@ pub fn executable_digest(inputs: &BTreeMap<String, Vec<u8>>) -> String {
     )
 }
 
+/// The directories and files, relative to the checkout, whose sources identify
+/// the proof oracle. `lean/VastitasOracle/SourceIdentity.lean` and
+/// `scripts/package_source.py` hold the same lists.
+pub const ORACLE_DIRECTORIES: &[&str] = &["lean-kernel/VastitasKernel", "lean/VastitasOracle"];
+pub const ORACLE_FILES: &[&str] = &["lean-kernel/compiler-limits.json"];
+
+/// `ORACLE_FILES` and every Lean file of `ORACLE_DIRECTORIES`, by relative path.
+/// The compiled oracle embeds the `executable_digest` of the same files
+/// (`oracle_source_digest%`).
+#[allow(dead_code)]
+pub fn oracle_inputs(root: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
+    let mut files = BTreeMap::new();
+    let mut pending: Vec<String> = ORACLE_DIRECTORIES.iter().map(|d| d.to_string()).collect();
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(root.join(&directory))? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|name| {
+                io::Error::new(io::ErrorKind::InvalidData, format!("{name:?} is not UTF-8"))
+            })?;
+            let relative = format!("{directory}/{name}");
+            if entry.file_type()?.is_dir() {
+                pending.push(relative);
+            } else if name.ends_with(".lean") {
+                files.insert(relative, fs::read(entry.path())?);
+            }
+        }
+    }
+    for name in ORACLE_FILES {
+        files.insert(name.to_string(), fs::read(root.join(name))?);
+    }
+    Ok(files)
+}
+
 /// Modules named by a Lean file header (`import`, optionally `public`/`meta`
 /// and `import all`). Lean allows imports only before the first command.
 pub fn header_imports(source: &str) -> Vec<String> {

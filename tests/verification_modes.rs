@@ -886,23 +886,46 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     }
 }
 
+/// The proofs import the oracle and the kernel library beside it. Without a
+/// usable one the error names what is missing, and no proof worker starts
+/// (#1179).
 #[test]
 fn an_unbuilt_oracle_is_rejected_before_any_proof_worker() {
     let s = Scratch::empty("verification mode oracle");
     s.write("lib.vast", "fn helper(x: Int) -> Int { x + 1 }");
     s.write("main.vast", "fn main() -> Int { helper(2) }");
-    s.write("oracle/.keep", "");
-    for mode in ["--mode=fast", "--mode=official"] {
-        let output = s
-            .cli()
-            .args(["check", "main.vast", "--lib", "lib.vast", mode])
-            .args(TARGET)
-            .env("VASTITAS_ORACLE_ROOT", s.0.join("oracle"))
-            .output()
-            .unwrap();
-        let stderr = expect_code(&output, "E_VERIFY");
-        assert!(stderr.contains("is not built"), "{stderr}");
-        assert!(output.stdout.is_empty());
+    s.write("lean/.keep", "");
+    for (compiled, reasons) in [
+        ("", ["the proof oracle ", "is not built; run `lake -d "]),
+        (
+            "lean/.lake/build/lib/lean/VastitasOracle/Capture.olean",
+            [
+                "lean-kernel of the proof oracle is not built",
+                "run `lake -d ",
+            ],
+        ),
+        (
+            "lean-kernel/.lake/build/lib/lean/VastitasKernel/ExactModelSource.olean",
+            ["belongs to another version", "set VASTITAS_ORACLE_ROOT"],
+        ),
+    ] {
+        if !compiled.is_empty() {
+            s.write(compiled, "");
+        }
+        for mode in ["--mode=fast", "--mode=official"] {
+            let output = s
+                .cli()
+                .args(["check", "main.vast", "--lib", "lib.vast", mode])
+                .args(TARGET)
+                .env("VASTITAS_ORACLE_ROOT", s.0.join("lean"))
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_VERIFY");
+            for reason in reasons {
+                assert!(stderr.contains(reason), "{stderr}");
+            }
+            assert!(output.stdout.is_empty());
+        }
     }
 }
 

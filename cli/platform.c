@@ -64,12 +64,13 @@ lean_obj_res vhost_realpath(b_lean_obj_arg path) {
 }
 
 #ifdef VASTITAS_TEST_PROBES
-// The variables of a test thread that locate its toolchain.
-static _Thread_local const char *test_elan_home, *test_user_home;
+// The variables of a test thread that locate its toolchain and its oracle.
+static _Thread_local const char *test_elan_home, *test_user_home, *test_oracle_root;
 void vhost_test_variables(const char *elan_home, const char *home) {
     test_elan_home = elan_home;
     test_user_home = home;
 }
+void vhost_test_oracle(const char *root) { test_oracle_root = root; }
 #endif
 
 lean_obj_res vhost_getenv(b_lean_obj_arg name) {
@@ -77,6 +78,8 @@ lean_obj_res vhost_getenv(b_lean_obj_arg name) {
 #ifdef VASTITAS_TEST_PROBES
     if (test_elan_home && !strcmp(key, "ELAN_HOME")) return v_some(v_path(test_elan_home));
     if (test_user_home && !strcmp(key, "HOME")) return v_some(v_path(test_user_home));
+    if (test_oracle_root && !strcmp(key, "VASTITAS_ORACLE_ROOT"))
+        return v_some(v_path(test_oracle_root));
 #endif
     const char *value = getenv(key);
     return value ? v_some(v_path(value)) : lean_box(0);

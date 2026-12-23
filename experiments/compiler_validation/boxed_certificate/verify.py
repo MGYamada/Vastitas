@@ -18,12 +18,12 @@ import tomllib
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
-# The public driver runs the same capture script (src/verification), which
-# also traces package manifests.
-CAPTURE = HERE.parents[2] / "src/verification/Capture.lean"
-# Wall seconds of the Official replay, as OFFICIAL_TIMEOUT in
-# src/verification/mod.rs: leanchecker replays the whole export, and on Linux
-# CI it took more than 120 seconds for the closure Monad (#1073).
+# The public driver runs the same module, `VastitasOracle.Capture`, which also
+# traces package manifests.
+CAPTURE = HERE / "Capture.lean"
+# Wall seconds of the Official replay, as `officialLimit` in
+# cli/Verification/Worker.lean: leanchecker replays the whole export, and on
+# Linux CI it took more than 120 seconds for the closure Monad (#1073).
 OFFICIAL_TIMEOUT = 240
 sys.path.insert(0, str(HERE.parent / "official_exit"))
 import fast_check as fast
@@ -52,15 +52,15 @@ for element in ("nat", "int"):
 MODULES_PER_WORKER = 4
 # It traces up to this many package manifests and scanned source texts of up
 # to this many bytes in all in one Lean process, the first of them with the
-# capture, and a larger one alone (`TRACES_PER_WORKER` and
-# `TRACE_BYTES_PER_WORKER` there).
+# capture, and a larger one alone (`tracesPerWorker` and `traceBytesPerWorker`
+# in cli/Verification.lean).
 TRACES_PER_WORKER = 1024
 TRACE_BYTES_PER_WORKER = 1 << 20
 
 
 def trace_groups(sizes):
-    """Positions in `sizes` for each tracing process, as `trace_groups` in
-    src/verification/mod.rs. The first group, possibly empty, goes with the
+    """Positions in `sizes` for each tracing process, as `traceGroups` in
+    cli/Verification.lean. The first group, possibly empty, goes with the
     capture."""
     groups, current, used = [[]], 0, 0
     for index, size in enumerate(sizes):

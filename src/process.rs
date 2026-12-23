@@ -1,20 +1,20 @@
 //! Temporary adapter for the Rust link command. cli/Process.lean owns process
 //! groups, pipes and interrupt handling.
+#![cfg(any(test, feature = "llvm-native"))]
 use crate::host;
 
-pub(crate) fn interrupted() -> bool {
-    !host::interrupted().is_ok_and(|reply| reply.first == 0)
-}
-
-#[cfg(any(test, feature = "llvm-native"))]
 pub(crate) use command::*;
 
-#[cfg(any(test, feature = "llvm-native"))]
 mod command {
-    use crate::host;
+    use super::host;
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::process::ExitStatusExt;
     use std::process::{Command, ExitStatus, Output};
+
+    #[cfg(feature = "llvm-native")]
+    pub(crate) fn interrupted() -> bool {
+        !host::interrupted().is_ok_and(|reply| reply.first == 0)
+    }
 
     pub(crate) enum Retention {
         Complete(usize),

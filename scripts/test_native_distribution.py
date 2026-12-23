@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import build_stdlib_package
-from check_native_distribution import check_baseline, verify_openblas_inputs
+from check_native_distribution import check_baseline, split_receipt, verify_openblas_inputs
 from check_llvm_host import check_spawn_imports
 from package_native import copy_libraries
 
@@ -54,6 +54,12 @@ class DistributionInputsTests(unittest.TestCase):
             libc.return_value = "glibc 2.41"
             with self.assertRaisesRegex(ValueError, "baseline"):
                 check_baseline()
+
+    def test_a_receipt_precedes_the_last_line_of_a_build(self):
+        self.assertEqual(split_receipt('{\n  "mode": "fast"\n}\nbuilt fast\n'), {"mode": "fast"})
+        for text in ('{}\n', '{}{}\nbuilt fast\n', "built fast\n", ""):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                split_receipt(text)
 
     def test_extracted_headers_and_archive_match_the_recorded_bytes(self):
         with tempfile.TemporaryDirectory() as directory:

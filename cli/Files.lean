@@ -66,12 +66,13 @@ def readHead (p : Path) (count : Nat) : IO ByteArray := do
   let fd ← openInput p
   try readUpTo fd count finally Process.close fd
 
-/-- Never reopen an existing path in the compiler's private directory. -/
-def handoff (p : Path) (bytes : Process.Input) : IO Unit := do
+/-- Write the parts of a text to a new file. Never reopen an existing path in
+the compiler's private directory. -/
+def handoff (p : Path) (parts : Array Process.Input) : IO Unit := do
   let fd ← createNew (p.push 0)
   try
-    Process.writeFile fd bytes
-    unless (← fstat fd).size.toNat == bytes.size.toNat do fail "incomplete LLVM handoff"
+    for part in parts do Process.writeFile fd part
+    unless (← fstat fd).size.toNat == parts.foldl (· + ·.size.toNat) 0 do fail "incomplete handoff"
   finally Process.close fd
 
 def maxFiles := 8192

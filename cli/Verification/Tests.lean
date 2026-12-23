@@ -19,7 +19,8 @@ namespace Vastitas.Host.Verification.Tests
   (((({} : Sha256.State).update (message.extract 0 n)).update (message.extract n 56)).finish ==
     Sha256.digest message)
 
--- JSON. A value is rendered as it was read, except for its spaces and escapes.
+-- JSON. A value is rendered as it was read, except for its spaces, its escapes
+-- and the order of its fields.
 private def reads (text : String) (shown : String := text) : Bool :=
   match Json.parse text with
   | .ok j => j.render == shown
@@ -30,13 +31,21 @@ private def rejects (text reason : String) : Bool :=
   | .ok _ => false
   | .error e => e == reason
 
-#guard ["null", "true", "false", "0", "42", "-0", "-7", "1.50", "1e9", "2E-3", "0.0", "\"\"", "[]", "{}",
-  "[1,[2],{\"a\":[]}]", "{\"b\":1,\"a\":2}", "\"«é𝄞»\"",
+#guard ["null", "true", "false", "0", "42", "-7", "1.50", "1e9", "2E-3", "0.0", "\"\"", "[]", "{}",
+  "[1,[2],{\"a\":[]}]", "{\"a\":1,\"b\":2}", "\"«é𝄞»\"",
   "123456789012345678901234567890"].all reads
 #guard reads " { \"a\" :\t[ 1 ,\r\n2 ] } " "{\"a\":[1,2]}"
-#guard reads r#""\u0041\"\\\/\b\f\n\r\t\ud834\udd1e""# "\"A\\\"\\\\/\\u0008\\u000c\\u000a\\u000d\\u0009𝄞\""
+#guard reads r#""\u0041\"\\\/\b\f\n\r\t\ud834\udd1e""# "\"A\\\"\\\\/\\b\\f\\n\\r\\t𝄞\""
+#guard reads "[-0,{\"b\":{\"z\":0,\"é\":1,\"Z\":2},\"a\":[]}]" "[0,{\"a\":[],\"b\":{\"Z\":2,\"z\":0,\"é\":1}}]"
 #guard (Json.parse "\"\\u0000\"").toOption == some (.str "\x00")
-#guard Json.quote "a\"\\\n\x1f" == r#""a\"\\\u000a\u001f""#
+#guard Json.quote "a\"\\\n\x1f" == r#""a\"\\\n\u001f""#
+-- json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",",":")).
+#guard (Json.parse r#"{"b":[1,-2,"q\"\\\n\u0001\u007fé"],"a":null,"c":true}"#).toOption.any fun j =>
+  j.render == "{\"a\":null,\"b\":[1,-2,\"q\\\"\\\\\\n\\u0001\x7fé\"],\"c\":true}" &&
+    Sha256.digest j.render.toUTF8 ==
+      "238aed5230de82299c182022316c12b2b9ca3b7dda5717d236b6fe5bbc5126a6"
+#guard (Json.parse "{\"b\":[],\"a\":[1,{\"c\":{},\"b\":\"x\"}]}").toOption.any (·.pretty ==
+  "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"x\",\n      \"c\": {}\n    }\n  ],\n  \"b\": []\n}")
 
 #guard ["{\"a\":1,\"a\":1}", "[{\"a\":{\"b\":0,\"c\":1,\"b\":0}}]", "{\"a\":1,\"\\u0061\":2}"].all
   (rejects · Json.duplicate)
@@ -95,9 +104,10 @@ private def environment (modules : List String) : Option (List String) :=
 #guard (seconds 1500000000 9).render == "1.500000000" && (seconds 7 6).render == "0.000007" &&
   (seconds 0 9).render == "0.000000000"
 #guard ((⟨"p", -9, true, 1, 2, 3, 4⟩ : Phase).record).render ==
-  "{\"phase\":\"p\",\"exit_code\":-9,\"timed_out\":true,\"wall_seconds\":0.000000001," ++
-  "\"user_seconds\":0.000002,\"system_seconds\":0.000003,\"peak_rss_bytes\":4,\"peak_rss_scope\":" ++
-  "\"wait4 maximum resident set; not summed concurrent process memory\",\"status\":\"failed\"}"
+  "{\"exit_code\":-9,\"peak_rss_bytes\":4,\"peak_rss_scope\":\"wait4 maximum resident set; not " ++
+  "summed concurrent process memory\",\"phase\":\"p\",\"status\":\"failed\"," ++
+  "\"system_seconds\":0.000003,\"timed_out\":true,\"user_seconds\":0.000002," ++
+  "\"wall_seconds\":0.000000001}"
 
 -- The ledger.
 #guard (Coverage.read Coverage.ledger).toOption == some #[
@@ -195,8 +205,8 @@ private def small := [name 40 "T", "{\"ie\":171,\"bvar\":0}", theorem_ 40 0]
 #guard [1, 7, 64, 65536].all fun size =>
   counts (run (export_ small) ⟨["T"], "thm", none⟩ (size := size)) == some [228, 172, 17, 9]
 #guard ((run standard choice).toOption.map fun (c,_) => (Json.obj c.fields).render) ==
-  some ("{\"records\":225,\"expressions\":171,\"declarations\":16,\"standard_axioms\":" ++
-    "[\"Classical.choice\",\"Quot.sound\",\"propext\"],\"closed_references\":8}")
+  some ("{\"closed_references\":8,\"declarations\":16,\"expressions\":171,\"records\":225," ++
+    "\"standard_axioms\":[\"Classical.choice\",\"Quot.sound\",\"propext\"]}")
 
 -- Records that are no strict JSON, or not terminated.
 #guard reason ["{\"in\":40,\"str\":{\"pre\":0,\"str\":\"T\",\"str\":\"U\"}}"] == Json.duplicate
@@ -321,5 +331,65 @@ private def success := "Checked 1371 declarations with no errors\n"
 #guard [4799, 8191, 65535].all fun n =>
   let log := String.ofList (List.replicate n ' ') ++ "\u3000\n"
   checks success 1371 log && !checks success 1371 (log ++ "warning\n")
+
+-- The files that go with the capture, up to both limits of a worker. The byte
+-- limit is inclusive, and a larger file has a worker of its own.
+private def limit := traceBytesPerWorker
+#guard traceGroups #[] == #[#[]]
+#guard traceGroups #[77, 120, 64] == #[#[0, 1, 2]]
+#guard traceGroups #[limit - 1, 1, 1, limit] == #[#[0, 1], #[2], #[3]]
+#guard traceGroups (Array.replicate 5 (limit / 2)) == #[#[0, 1], #[2, 3], #[4]]
+#guard traceGroups #[16 * limit, 10, limit + 1, 20] == #[#[1, 3], #[0], #[2]]
+#guard traceGroups (Array.replicate 4 (16 * limit)) == #[#[], #[0], #[1], #[2], #[3]]
+#guard
+  let count := tracesPerWorker
+  traceGroups (Array.replicate (2 * count + 1) 80) ==
+    #[Array.range count, Array.range' count count, #[2 * count]]
+-- Every file is in one group.
+#guard
+  let sizes := #[3, limit, 9, limit + 7, limit / 2, limit / 2, 5]
+  let groups := traceGroups sizes
+  groups.flatten.qsort (· < ·) == Array.range sizes.size &&
+    groups.all fun g => g.size == 1 || (g.map (sizes[·]!)).sum ≤ limit
+-- The arguments of a file have at most 44 bytes with their spaces, because an
+-- offset stays below the input limit of 64 MiB.
+#guard "scan scan8192.txt 67108864 scan8192.jsonl ".utf8ByteSize ≤ 44 && tracesPerWorker * 44 < 65536
+
+-- Only the standard axioms certify.
+#guard ["'VastitasProof.checked' does not depend on any axioms\n",
+  "'VastitasProof.checked' depends on axioms: [propext, Classical.choice, Quot.sound]\n"].all
+  certifiedAxioms
+#guard ["'VastitasProof.checked' depends on axioms: [propext, sorryAx]\n",
+  "'VastitasProof.other' does not depend on any axioms\n",
+  "'VastitasProof.checked' depends on axioms: [propext]] [x]\n",
+  "'VastitasProof.checked' does not depend on any axioms\nmore\n", ""].all (!certifiedAxioms ·)
+
+-- The certified fragment, and the publication that the driver expects.
+private def llvm (changes : Array (String × Json) := #[]) : Json :=
+  let fields : Array (String × Json) := #[("kind", .str "storage-gemm-program"),
+    ("triple", .str "t"), ("layout", .str "l"), ("verification_endpoint", .str "modeled-llvm-bytes"),
+    ("verifier", .str "compiled-lean-checker"), ("official_kernel_checked", .bool false),
+    ("native_generated", .bool false), ("ir", .str "define")]
+  .obj (fields.map fun (key,value) => (key, ((changes.find? (·.1 == key)).map (·.2)).getD value))
+private def refusal (changes : Array (String × Json)) : Option String :=
+  match certifiedKind (llvm changes) "t" "l" with
+  | .ok _ => none
+  | .error e => some e
+#guard (certifiedKind (llvm) "t" "l").toOption == some .storage
+#guard refusal #[("kind", .str "boxed-loop-flow")] ==
+  some "the program is outside the certified fragment (LLVM publication boxed-loop-flow)"
+#guard [("triple", .str "u"), ("layout", .null), ("verification_endpoint", .str ""),
+    ("verifier", .str "other"), ("official_kernel_checked", .bool true),
+    ("native_generated", .null)].all fun change =>
+  refusal #[change] == some "expected the compiled checker's LLVM publication for this target"
+#guard (refusal #[("ir", .str "x\ndeclare void @vastitas_initialize_primitives_v1(ptr)\n")]).any
+  (·.endsWith "no certificate covers the runtime calls of indexed primitives")
+-- The ledger covers each kind of publication with its certificate, and a model
+-- has the name of its kind.
+#guard (match Coverage.read Coverage.ledger with
+  | .ok publications => publications.all fun (kind,certificate) =>
+    (Kind.published kind).any fun k =>
+      certificate == s!"VastitasOracle.{k.namespace}" && Kind.named k.name == k
+  | .error _ => false)
 
 end Vastitas.Host.Verification.Tests

@@ -369,15 +369,22 @@ A mode needs three things that `check` alone does not:
   [`audit-lean`](#audit-lean) does;
 - the built proof oracle, the directory `lean/` next to the sources of the
   compiler or the directory in `VASTITAS_ORACLE_ROOT`. Build it with
-  `lake -d lean build VastitasOracle.BoxedCertificate VastitasOracle.FlowCertificate VastitasOracle.FiniteCertificate VastitasOracle.StorageCertificate VastitasOracle.EntryCertificate VastitasOracle.DispatchCertificate VastitasOracle.LibraryCertificate VastitasOracle.ForwardCertificate VastitasOracle.LookupCertificate VastitasOracle.BinaryCertificate VastitasOracle.CertificatePublicSource VastitasOracle.ManifestCursor`.
-  The release archives, the standalone source archive and the v0.1.0 crate
-  omit the oracle. With one of them, set the variable to the directory of a
-  checkout of the same version;
-- the built [kernel root](#the-kernel-and-its-build-identity), whose library
-  the proof imports.
+  `lake -d lean build VastitasOracle.Capture`;
+- the kernel library `lean-kernel/` beside the oracle, whose definitions the
+  proof is about. The same command builds it. Its sources must be those of the
+  compiler's own [kernel](#the-kernel-and-its-build-identity).
+
+The release archives, the standalone source archive and the v0.1.0 crate omit
+the oracle and its library. With one of them, build the oracle in a full
+checkout of the same version, and set `VASTITAS_ORACLE_ROOT` to the directory
+`lean/` of that checkout. The checkout needs no kernel executable. When the
+oracle or its library is missing or belongs to another version, the error names
+it and starts no proof.
 
 The user also needs a writable account home, which holds the
 [lock](#concurrent-builds) of the proof workers.
+The `fast` replay runs with a stack limit of 48 MiB, so the hard limit
+(`ulimit -H -s`) must be at least that.
 
 The proof runs in a private [temporary directory](#temporary-files). Every
 step is a separate Lean process, and one user runs one such process at a time.
@@ -528,9 +535,9 @@ Rules:
   checkout.
 - The kernel executable is the file `.lake/build/bin/vastitas-kernel` in the
   kernel root, unless `VASTITAS_KERNEL` names another file.
-- With an explicit `VASTITAS_KERNEL`, `check` and `build` resolve the kernel
-  root only for `--mode` proof replay. Both ordinary `build` and the
-  compatibility spelling `build --llvm-preview` can use the executable alone.
+- With an explicit `VASTITAS_KERNEL`, `check` and `build` use the executable
+  alone and resolve no kernel root. The [verification
+  modes](#verification-modes) read the kernel library beside the proof oracle.
 - A required kernel root that does not exist, a kernel executable that is not built
   and a kernel that does not start are errors (`E_BACKEND`). So are an answer
   that neither accepts nor rejects the program, and a kernel that fails after

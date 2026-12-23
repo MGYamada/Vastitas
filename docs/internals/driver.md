@@ -340,7 +340,7 @@ Tests:
 Otherwise it looks for `.lake/build/bin/vastitas-kernel` in the
 [kernel root](../appendix/glossary.md#kernel-root). `Kernel.root` resolves
 `VASTITAS_KERNEL_ROOT` or the `lean-kernel` directory of the build tree.
-An explicit executable needs no root unless the driver replays a proof.
+An explicit executable needs no root.
 A missing default executable gives `E_BACKEND` and build instructions.
 [The kernel and its build identity](../guide/cli.md#the-kernel-and-its-build-identity)
 gives the rules.
@@ -583,8 +583,24 @@ the lock and the error of the operating system.
 [Public verification modes](../verification.md#public-verification-modes)
 describes what `--mode=fast` and `--mode=official` prove. The Lean modules in
 `cli/Verification` generate the proof modules, run every worker, check the
-pinned tools, and audit and replay the certificate. The Rust driver in
-`src/verification` calls these stages in order and writes the receipt.
+pinned tools, and audit and replay the certificate. `cli/Verification.lean`
+calls these stages in order and prints the receipt. The Rust driver makes one
+call with the request and the publication that the kernel returned.
+
+- `cli/Verification.lean` writes the publication to a private directory and
+  refuses a program outside the certified fragment. It then compiles the files
+  again and requires the same request, so the certificate covers the files as
+  they are at that moment. It removes the directory before it returns, also
+  after an error or a signal.
+- `Oracle.lean` finds the proof oracle and the kernel library beside it. The
+  library must have the source digest that the compiler requires of its kernel
+  executable. Both checks come before the first proof worker.
+- `lean/VastitasOracle/Capture.lean` is the capture worker. It recovers the
+  checked model from the publication and traces package manifests and source
+  texts. The driver compares the LLVM bytes of the model with those of the
+  publication. The module is part of the oracle, and it imports every module
+  that a generated proof imports. So `lake -d lean build VastitasOracle.Capture`
+  builds all that the modes need.
 
 - `Sources.lean` reads the physical files and the package graph from the request
   that the kernel published. It decides which texts the kernel scans and
@@ -627,12 +643,13 @@ pinned tools, and audit and replay the certificate. The Rust driver in
   members of mutual blocks, at most eight times. It then appends the proof to
   the file of the authority. It compares every earlier byte first, and any
   failure restores the file. An export has at most 1 GiB.
-- `cli/Verification.lean` joins these stages and starts the checker of the
+- `Replay.lean` seals and audits the certificate and starts the checker of the
   mode. It accepts only the checker's exact success message, with the number
   of declarations that the audit counted for Fast.
 
-`cli/Json.lean` reads the JSON of the ledger and of the exports. It rejects a
-repeated field at every depth. `cli/Sha256.lean` computes the digests of the
+`cli/Json.lean` reads the JSON of the ledger and of the exports, and writes the
+receipt. It rejects a repeated field at every depth and writes the fields of
+an object in the order of their names. `cli/Sha256.lean` computes the digests of the
 receipt while the driver seals the file. Both read blocks of a stream or a
 range of a buffer, so no stage holds a whole export in memory.
 
@@ -642,10 +659,11 @@ Tests:
   of the [recorded programs](https://github.com/MGYamada/Vastitas/blob/main/tests/fixtures/verification/README.md)
   and for malformed models, requests and traces;
 - `cli/Verification/Tests.lean`, imported by `cli.Tests`, for the digest, the
-  JSON reader, the ledger, the identities and the audit of altered exports;
-- the unit tests of `src/verification/host_tests.rs`, for the files of the
-  private directory, time limits, signals, memory limits, the lock and an audit
-  with substitute tools;
+  JSON reader and writer, the ledger, the certified fragment, the groups of
+  traced files, the identities and the audit of altered exports;
+- the unit tests of `src/host_tests.rs`, for the files of the private
+  directory, time limits, signals, memory limits, the lock, the oracle and an
+  audit with substitute tools;
 - `tests/verification_modes.rs`, for both modes with the pinned tools.
 
 ## The proof-audit command

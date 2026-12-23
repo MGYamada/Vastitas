@@ -1,9 +1,13 @@
 //! Runs the workers and the audit of `cli/Verification` with substitute
-//! tools, and writes the proof modules of recorded programs.
+//! tools, locates substitute oracles, and writes the proof modules of recorded
+//! programs.
 //! `cli/Verification/Tests.lean` and `cli/Tests/Generator.lean` cover the parts
 //! without effects.
 use crate::driver::PrivateDirectory;
 use crate::host;
+#[path = "runtime_inputs.rs"]
+#[allow(dead_code)]
+mod runtime_inputs;
 use nix::errno::Errno;
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
@@ -18,12 +22,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-const STANDARD: &[u8] = include_bytes!("../../config/lean-4.35.0-standard-axioms.ndjson");
+const STANDARD: &[u8] = include_bytes!("../config/lean-4.35.0-standard-axioms.ndjson");
 const LOCK: &str = ".vastitas/proof-slot.lock";
 
 unsafe extern "C" {
     fn vhost_test_home(path: *const std::ffi::c_char);
     fn vhost_test_interrupt(delay_ms: i64);
+    fn vhost_test_oracle(root: *const std::ffi::c_char);
     fn vhost_test_variables(elan: *const std::ffi::c_char, home: *const std::ffi::c_char);
 }
 
@@ -435,6 +440,116 @@ fn an_unwritable_home_is_named_with_its_lock() {
         assert!(!home.join(".vastitas").exists());
     }
     fs::set_permissions(&sealed, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+const FILES: [&[u8]; 2] = [b"Main.lean", b"VastitasKernel/Core.lean"];
+
+/// A checkout in `root` with a built oracle whose kernel sources have the
+/// given texts, and their digest.
+fn checkout(root: &Path, texts: [&str; 2]) -> String {
+    let files = FILES.map(|name| std::str::from_utf8(name).unwrap());
+    for (package, module) in [
+        ("lean", "VastitasOracle/Capture"),
+        ("lean-kernel", "VastitasKernel/ExactModelSource"),
+    ] {
+        let path = library(&root.join(package)).join(module);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path.with_extension("olean"), "").unwrap();
+    }
+    fs::create_dir_all(root.join("lean-kernel/VastitasKernel")).unwrap();
+    for (name, text) in files.iter().zip(texts) {
+        fs::write(root.join("lean-kernel").join(name), text).unwrap();
+    }
+    let entries = files.iter().zip(&texts);
+    runtime_inputs::digest(entries.map(|(name, text)| (*name, text.as_bytes())))
+}
+
+fn library(package: &Path) -> PathBuf {
+    package.join(".lake/build/lib/lean")
+}
+
+/// The compiled modules that the proofs import, with this value of
+/// `VASTITAS_ORACLE_ROOT` and this directory beside the compiler's sources.
+fn oracle(selected: &Path, default: &Path, digest: &str) -> Result<[PathBuf; 2], String> {
+    let selected = CString::new(selected.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the override is local to this test thread, and the string lives
+    // until it is withdrawn.
+    unsafe { vhost_test_oracle(selected.as_ptr()) };
+    let result = host::oracle(default.as_os_str().as_bytes(), &FILES, digest.as_bytes());
+    unsafe { vhost_test_oracle(std::ptr::null()) };
+    let path = |bytes: &[u8]| PathBuf::from(std::ffi::OsStr::from_bytes(bytes));
+    result.map(|reply| [path(reply.data()), path(reply.extra())])
+}
+
+/// The proofs import the kernel library beside the oracle, which the oracle's
+/// own modules were compiled with. No installation has to contain it (#1179).
+#[test]
+fn the_oracle_brings_its_own_kernel_library() {
+    let workspace = Workspace::new();
+    let root = workspace.path().canonicalize().unwrap();
+    let [here, other] = ["here", "two words"].map(|name| root.join(name));
+    let digest = checkout(&here, ["import VastitasKernel.Core", "-- é"]);
+    assert_eq!(
+        checkout(&other, ["import VastitasKernel.Core", "-- é"]),
+        digest
+    );
+    let libraries = |root: &Path| ["lean", "lean-kernel"].map(|name| library(&root.join(name)));
+    let unset = Path::new("");
+    let found = oracle(unset, &here.join("lean"), &digest).unwrap();
+    assert_eq!(found, libraries(&here));
+    let found = oracle(&other.join("lean"), &here.join("lean"), &digest).unwrap();
+    assert_eq!(found, libraries(&other));
+    symlink(other.join("lean"), root.join("link")).unwrap();
+    let found = oracle(&root.join("link"), &here.join("lean"), &digest).unwrap();
+    assert_eq!(found, libraries(&other));
+}
+
+#[test]
+fn an_unusable_oracle_is_named_with_its_remedy() {
+    let workspace = Workspace::new();
+    let root = workspace.path().canonicalize().unwrap();
+    let [unset, lean] = [PathBuf::new(), root.join("lean")];
+    let absent = root.join("build machine/lean");
+    // The directory of the machine that built the compiler says nothing.
+    let text = oracle(&unset, &absent, "").unwrap_err();
+    assert!(text.contains("set VASTITAS_ORACLE_ROOT"), "{text}");
+    assert!(!text.contains("build machine"), "{text}");
+    let text = oracle(&absent, &root, "").unwrap_err();
+    let start = format!(
+        "cannot locate the proof oracle {} of VASTITAS_ORACLE_ROOT: ",
+        absent.display()
+    );
+    assert!(text.starts_with(&start), "{text}");
+
+    let digest = checkout(&root, ["one", "two"]);
+    let build = format!(
+        "is not built; run `lake -d {} build VastitasOracle.Capture`",
+        lean.display()
+    );
+    let kernel = format!(
+        "the kernel library {} of the proof oracle",
+        root.join("lean-kernel").display()
+    );
+    let other = format!(
+        "{kernel} belongs to another version than this compiler; set VASTITAS_ORACLE_ROOT to \
+         the `lean` directory of a full checkout of the same version"
+    );
+    let find = |digest: &str| oracle(&lean, &absent, digest);
+    find(&digest).unwrap();
+    assert_eq!(find("0123456789abcdef").unwrap_err(), other);
+    let source = root.join("lean-kernel/Main.lean");
+    fs::write(&source, "One").unwrap();
+    assert_eq!(find(&digest).unwrap_err(), other);
+    fs::remove_file(source).unwrap();
+    assert_eq!(find(&digest).unwrap_err(), other);
+    // Each missing library has its own message, before any proof worker.
+    fs::remove_dir_all(library(&root.join("lean-kernel"))).unwrap();
+    assert_eq!(find(&digest).unwrap_err(), format!("{kernel} {build}"));
+    fs::remove_dir_all(library(&lean)).unwrap();
+    assert_eq!(
+        find(&digest).unwrap_err(),
+        format!("the proof oracle {} {build}", lean.display())
+    );
 }
 
 const VERSION: &str = "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit \
@@ -1115,11 +1230,9 @@ fn the_proof_modules_are_files_of_the_private_directory() {
         let batches: Vec<&str> = modules.chunks(4).map(|b| b.last().unwrap().0).collect();
         assert_eq!(proof["batches"], json!(batches));
         assert_eq!(proof["module"], "SourceProgram");
-        assert_eq!(proof["goal"], "VastitasProof.sourceObligation");
-        assert_eq!(proof["theorem"], "VastitasProof.checked");
         assert_eq!(
-            proof["roots"].as_array().unwrap().last(),
-            Some(&proof["goal"])
+            proof["roots"].as_array().unwrap().last().unwrap(),
+            "VastitasProof.sourceObligation"
         );
         for (batch, modules) in batches.iter().zip(modules.chunks(4)) {
             let text = fs::read_to_string(work.join(batch).with_extension("lean")).unwrap();

@@ -1,6 +1,6 @@
 /-! Strict JSON for the records of the proof tools and for receipts. A
-repeated field is an error at every depth, and a number keeps its exact
-spelling unless it is a natural number. -/
+repeated field is an error at every depth, and a number that is not natural
+keeps its spelling. -/
 namespace Vastitas.Host
 
 inductive Json where
@@ -37,27 +37,61 @@ def hasFields (j : Json) (keys : List String) : Bool :=
 
 private def hexDigits := "0123456789abcdef".toUTF8
 
-/-- A string literal. Only quotes, backslashes and control characters need
-an escape. -/
-def quote (text : String) : String := Id.run do
-  let mut out := "\""
-  for c in text.toList do
-    if c == '"' || c == '\\' then out := (out.push '\\').push c
-    else if c.toNat < 32 then
+private def escaped (out : String) : Char → String
+  | '"' => out ++ "\\\""
+  | '\\' => out ++ "\\\\"
+  | '\x08' => out ++ "\\b"
+  | '\x0c' => out ++ "\\f"
+  | '\n' => out ++ "\\n"
+  | '\r' => out ++ "\\r"
+  | '\t' => out ++ "\\t"
+  | c =>
+    if c.toNat < 32 then
       let digit := fun n => Char.ofNat hexDigits[n]!.toNat
-      out := ((out ++ "\\u00").push (digit (c.toNat / 16))).push (digit (c.toNat % 16))
-    else out := out.push c
-  return out.push '"'
+      ((out ++ "\\u00").push (digit (c.toNat / 16))).push (digit (c.toNat % 16))
+    else out.push c
 
-partial def render : Json → String
-  | .null => "null"
-  | .bool b => if b then "true" else "false"
-  | .nat n => toString n
-  | .number text => text
-  | .str text => quote text
-  | .arr items => "[" ++ String.intercalate "," (items.toList.map render) ++ "]"
-  | .obj fields =>
-    "{" ++ String.intercalate "," (fields.toList.map fun (k,v) => quote k ++ ":" ++ render v) ++ "}"
+/-- Append a string literal. Only quotes, backslashes and control characters
+have an escape, and it is the shortest one. -/
+private def appendQuoted (out text : String) : String :=
+  let out := out.push '"'
+  let plain := text.all fun c => c.toNat ≥ 32 && c != '"' && c != '\\'
+  (if plain then out ++ text else text.foldl escaped out).push '"'
+
+def quote (text : String) : String := appendQuoted "" text
+
+/-- Append the items of an array or an object. A `pretty` document has each
+item on a line of its own. -/
+@[specialize] private def appendItems (pretty : Bool) (depth : Nat) (out : String)
+    (first last : Char) (items : Array α) (item : String → α → String) : String := Id.run do
+  let line := fun (out : String) (depth : Nat) =>
+    if pretty then (out.push '\n').pushn ' ' (2 * depth) else out
+  let mut out := out.push first
+  if items.isEmpty then return out.push last
+  for h : i in [:items.size] do
+    if i > 0 then out := out.push ','
+    out := item (line out (depth + 1)) items[i]
+  return (line out depth).push last
+
+/-- Append a document with the fields of each object in the order of their
+names, so that a value has one spelling. -/
+private partial def write (pretty : Bool) (depth : Nat) (out : String) : Json → String
+  | .null => out ++ "null"
+  | .bool b => out ++ if b then "true" else "false"
+  | .nat n => out ++ toString n
+  | .number text => out ++ text
+  | .str text => appendQuoted out text
+  | .arr items => appendItems pretty depth out '[' ']' items fun out item =>
+    item.write pretty (depth + 1) out
+  | .obj fields => appendItems pretty depth out '{' '}' (fields.qsort (·.1 < ·.1))
+    fun out (key,value) =>
+      value.write pretty (depth + 1) (appendQuoted out key ++ if pretty then ": " else ":")
+
+/-- The document without spaces. The digest of a value is that of this text. -/
+def render (j : Json) : String := j.write false 0 ""
+
+/-- The document as a receipt shows it. -/
+def pretty (j : Json) : String := j.write true 0 ""
 
 /-- Nested arrays and objects that the reader accepts. -/
 def maxDepth := 1024
@@ -115,7 +149,8 @@ private def number : Read Json := do
     if last == digit then bad "expected an exponent"
   if whole - first > maxDigits then bad s!"an integer of more than {maxDigits} digits"
   set last
-  if first == start && last == whole then return .nat (digits b stop start 0).1
+  -- Minus zero is zero.
+  if last == whole && (first == start || c == 48) then return .nat (digits b stop first 0).1
   return .number (text b start last)
 
 private def hex4 (i : Nat) : Read Nat := do

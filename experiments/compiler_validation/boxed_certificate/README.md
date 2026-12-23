@@ -1,6 +1,6 @@
 # Live boxed-program certificates
 
-The driver checks a closed proof about one public boxed integer program with static calls and forward control flow. The proof subject contains the complete protocol-10 input and function revision, target header, typed instruction graph, mathematical integer result and all emitted LLVM bytes. One invocation of `check --llvm-proof-input` returns the full function revision and LLVM report from the same emission. An independent execution of the Lean emitter recovers the graph and revision from the original request. The driver compares the complete revision and LLVM text before constructing the proof. [Capture](../../../src/verification/Capture.lean)
+The driver checks a closed proof about one public boxed integer program with static calls and forward control flow. The proof subject contains the complete protocol-10 input and function revision, target header, typed instruction graph, mathematical integer result and all emitted LLVM bytes. One invocation of `check --llvm-proof-input` returns the full function revision and LLVM report from the same emission. An independent execution of the Lean emitter recovers the graph and revision from the original request. The driver compares the complete revision and LLVM text before constructing the proof. [Capture](../../../lean/VastitasOracle/Capture.lean)
 
 Each certificate also checks the protocol-10 declaration decoder on its own wire.
 Each package carries an equation between its encoded fields and bodies and the
@@ -33,7 +33,7 @@ public decoder's manifest and exact-source tests on the recovered program.
 Source type checking, authority and lowering still use the public emitter's
 separate publication witness. [Public decoder proof](../../../lean/VastitasOracle/CertificatePublicSource.lean)
 
-The public `check --mode` driver ([verification driver](../../../src/verification/mod.rs))
+The public `check --mode` driver ([verification driver](../../../cli/Verification.lean))
 generates the same modules and elaborates up to four consecutive modules in
 one Lean process. The batch module is named after its last module, and each
 module keeps its own section in it. `verify.py --modules-per-worker 4`
@@ -42,7 +42,7 @@ with a reference run that uses them. Lean's private helper names include the
 module name, so batching changes the certificate bytes but not the theorem.
 By default the reference elaborates each module in its own worker.
 
-[Capture](../../../src/verification/Capture.lean) also traces the package
+[Capture](../../../lean/VastitasOracle/Capture.lean) also traces the package
 manifests, and the scan segments of each other source text with a scan
 trigger, for the source proof. Both the driver and the reference trace up to
 1,024 of these inputs of up to 1 MiB in all in the capture process, and

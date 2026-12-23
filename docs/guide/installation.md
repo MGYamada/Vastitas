@@ -53,7 +53,10 @@ because it imports a function that macOS 15 lacks. The archives of later
 releases do not have this limit.
 
 The [verification modes](cli.md#verification-modes) need the proof oracle of
-a full checkout, which an archive does not hold.
+a full checkout, which an archive does not hold. To use them with an archive,
+check out the tag of the same release, build the oracle there as the linked
+section says, and set `VASTITAS_ORACLE_ROOT` to the directory `lean/` of the
+checkout.
 
 ## What you need for a source build
 
@@ -198,9 +201,8 @@ Two environment variables say which kernel `vastitas` starts:
   a checkout, that is the directory where you built the kernel, so you set
   nothing.
 - `VASTITAS_KERNEL` names a kernel executable directly. It is for work on
-  the compiler. With this setting, `check` and `build` need the kernel root
-  only for `--mode` proof replay. Both commands check the identity of the
-  selected executable.
+  the compiler. With this setting, `check` and `build` need no kernel root.
+  Both commands check the identity of the selected executable.
 
 When `vastitas` finds no built kernel, it accepts no program. It prints a
 message that begins with the word `E_BACKEND` and that names the `lake`

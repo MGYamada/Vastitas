@@ -162,8 +162,10 @@ fn kernel_identity() -> String {
         println!("cargo:rerun-if-changed={}", root.join(relative).display());
     }
     let sources = executable_digest(&files);
+    let names: Vec<_> = files.keys().map(|name| format!("b{name:?}")).collect();
+    let names = names.join(", ");
     format!(
-        "pub const SOURCES: &str = \"{sources}\";\npub const LEAN: &str = {lean:?};\n#[cfg(feature = \"llvm-native\")]\npub const TOOLCHAIN: &str = {toolchain:?};\npub const PROTOCOL: u32 = {};\n",
+        "pub const FILES: &[&[u8]] = &[{names}];\npub const SOURCES: &str = \"{sources}\";\npub const LEAN: &str = {lean:?};\n#[cfg(feature = \"llvm-native\")]\npub const TOOLCHAIN: &str = {toolchain:?};\npub const PROTOCOL: u32 = {};\n",
         kernel_protocol(root)
     )
 }
@@ -323,6 +325,7 @@ fn build_cli(out: &Path) {
         ("Verification/Worker", ""),
         ("Verification/Toolchain", ""),
         ("Verification/Coverage", ""),
+        ("Verification/Oracle", ""),
         ("Verification/Closure", ""),
         ("Verification/Certificate", ""),
         ("Verification/Terms", ""),
@@ -338,6 +341,7 @@ fn build_cli(out: &Path) {
         ("Verification/Manifest", ""),
         ("Verification/Program", ""),
         ("Verification/Modules", ""),
+        ("Verification/Replay", ""),
         ("Verification", ""),
         ("Host", "bridge.c"),
         ("Audit", ""),

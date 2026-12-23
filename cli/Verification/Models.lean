@@ -1,6 +1,6 @@
 import cli.Verification.Terms
 
-/-! The Lean terms of the models that `Capture.lean` prints, one kind of model
+/-! The Lean terms of the models that the capture worker prints, one kind of model
 for each kind of LLVM publication. Every identifier and every piece of syntax
 is fixed here. A model gives only names from a closed list, numerals and
 checked identifiers, and anything else is an error. -/
@@ -10,6 +10,34 @@ namespace Vastitas.Host.Verification
 inductive Kind where
   | boxed | flow | finite | storage | entry | dispatch | library | forward | lookup | binary
   deriving BEq
+
+/-- The certificate of a kind of LLVM publication. No certificate covers the
+other kinds. -/
+def Kind.published : String → Option Kind
+  | "boxed-exact-program" => some .boxed
+  | "boxed-control-flow" => some .flow
+  | "finite-program" => some .finite
+  | "storage-program" | "storage-gemm-program" => some .storage
+  | "entry-status" => some .entry
+  | "assembled-bool" => some .dispatch
+  | "boxed-exact-library" => some .library
+  | "static-call" => some .forward
+  | "unary-lookup" => some .lookup
+  | "binary-lookup" => some .binary
+  | _ => none
+
+/-- The name of the model for the capture worker. -/
+def Kind.name : Kind → String
+  | .boxed => "program"
+  | .flow => "flow"
+  | .finite => "finite"
+  | .storage => "storage"
+  | .entry => "entry"
+  | .dispatch => "dispatch"
+  | .library => "library"
+  | .forward => "forward"
+  | .lookup => "lookup"
+  | .binary => "binary"
 
 def Kind.named : String → Kind
   | "flow" => .flow

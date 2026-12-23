@@ -8,13 +8,19 @@ import VastitasOracle.LibraryCertificate
 import VastitasOracle.ForwardCertificate
 import VastitasOracle.LookupCertificate
 import VastitasOracle.BinaryCertificate
+import VastitasOracle.CertificatePublicSource
+import VastitasOracle.ManifestCursor
 import VastitasKernel.ManifestMetadata
 import VastitasKernel.AssemblyText
 import VastitasKernel.ExactModelSource
 import Std.Data.HashSet
 
-/-! Capture the checked program of a proof input, and trace package
-manifests and scanned source texts, in one Lean process. -/
+/-! The capture worker of the verification modes: capture the checked program
+of a proof input, and trace package manifests and scanned source texts, in one
+Lean process. Its results are proposals, which each generated proof checks. This
+module imports every module that such a proof imports, so its build is that of
+the oracle for the modes. -/
+namespace VastitasOracle.Capture
 
 section ManifestTrace
 open VastitasKernel.ManifestMetadata
@@ -454,9 +460,11 @@ private def traceAll (input : Option String) : List String → IO Unit
 prints the captured program, then traces the manifests, scanned texts and
 request scans; `trace [MANIFEST TRACE | scan TEXT OFFSET TRACE]...` only
 traces manifests and texts. -/
-def main : List String → IO Unit
+def run : List String → IO Unit
   | "capture" :: file :: triple :: layout :: kind :: manifests => do
     captureModel file triple layout kind
     traceAll (some file) manifests
   | "trace" :: manifests => traceAll none manifests
   | _ => throw (IO.userError "expected capture with a proof input, triple, data layout and graph kind, or trace")
+
+end VastitasOracle.Capture

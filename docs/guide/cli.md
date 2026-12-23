@@ -383,6 +383,8 @@ it and starts no proof.
 
 The user also needs a writable account home, which holds the
 [lock](#concurrent-builds) of the proof workers.
+The `fast` replay runs with a stack limit of 48 MiB, so the hard limit
+(`ulimit -H -s`) must be at least that.
 
 The proof runs in a private [temporary directory](#temporary-files). Every
 step is a separate Lean process, and one user runs one such process at a time.

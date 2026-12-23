@@ -7,6 +7,7 @@ import measure
 import verdict
 
 RECORDS = [Path(__file__).resolve().parent / "results" / f"{host}.json" for host in verdict.HOSTS]
+STORAGE_HEADER = "454b91e919f3134fb7788486dde284b74533208741b1e6f43e10927b291520f6"
 MODULE = """
 define i32 @probe(i64 noundef %0) {
   call void @llvm.lifetime.start.p0(ptr %1)
@@ -46,6 +47,8 @@ class RecordTests(unittest.TestCase):
             measured = {name: measure.HERE / name for name in measure.SOURCES}
             measured |= {name: measure.ROOT / name for name in measure.RUNTIME}
             self.assertEqual(record["sources"], {name: measure.digest(path) for name, path in measured.items()})
+            # The records name the C files only. This is the header that they included at the measured commit.
+            self.assertEqual(measure.digest(measure.ROOT / "lean-kernel/native/storage.h"), STORAGE_HEADER)
             for row in record["times"]:
                 self.assertEqual(len(row["nanoseconds"]), measure.ROUNDS)
                 self.assertEqual(row["summary"], measure.summarize(row, budgets), row["case"])

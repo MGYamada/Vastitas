@@ -139,8 +139,9 @@ v0.1.0 records, and no row of the release index depends on it.
 unbounded integers of the Lean runtime as the Vastitas program, and the bulk
 budget judges the ratio to it. The machine program uses 64-bit integers. It is
 wrong for larger values, so its ratio is a reference without a budget. Each time
-is one whole process, and the start of the process dominates the machine
-program, so that ratio understates the difference of the loops.
+is one whole process. The start of the process takes most of the time of the
+machine program of `sum-of-squares`, so that ratio understates the difference
+of the loops.
 
 CI measured these median ratios to the exact program on 22 December 2026, in 60
 pairs for each loop. The brackets hold the 95% interval.
@@ -151,12 +152,16 @@ pairs for each loop. The brackets hold the 95% interval.
 | `primes` | 13.59 [13.43, 13.82] | 13.95 [13.56, 14.71] |
 | `orbit` | 12.43 [12.33, 12.56] | 17.72 [16.97, 18.80] |
 
-No loop meets the budget of 1.10. Most of the time goes to the integer literals
-of a loop, which the runtime parses in every iteration. The speed belongs to
-v0.2.0, and #1202 owns the gap.
+No loop meets the budget of 1.10. In `primes` and `orbit`, most of the time goes
+to the integer literals of a loop, which the runtime parses in every iteration.
+In `sum-of-squares`, the exact C program takes 67% of the time of the Vastitas
+program on Linux and 75% on macOS. The speed belongs to v0.2.0, and #1202 owns
+the gap.
 
 The LLVM workflow builds the C programs with the pinned Clang 23.1.4 of its LLVM
 SDK in every run, and runs every program once to check its result. It times the
 loops when the pull request body contains `[measure-loops]`.
 `loop-results/HOST.json` holds the records, and `test_loops.py` recomputes
-every ratio and verdict from their raw times.
+every ratio and verdict from their raw times. In the Linux record,
+`peak_rss_bytes` is no measurement of the programs: Linux counts the memory of
+the Python process that starts them. #1210 owns the correction.

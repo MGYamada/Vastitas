@@ -162,9 +162,9 @@ judged by its [verdict rule](https://github.com/MGYamada/Vastitas/blob/main/expe
 The [loops](language/statements.md#for-statements) of v0.1.5 are measured
 against C with the same unbounded integers, by a
 [separate program](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/performance/README.md#loops-of-v015).
-They do not meet the budget: a loop builds the value of each integer literal
-again in every iteration. The page of that program names the issue that owns
-the gap.
+They do not meet the budget. A loop builds the value of each integer literal
+again in every iteration, which takes most of the time of two of the three
+loops. The page of that program names the issue that owns the gap.
 
 > **Implementation note.** The acceptance of this section on a controlled
 > host is open. [Implementation status](internals/resource-checking.md#implementation-status)

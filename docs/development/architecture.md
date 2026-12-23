@@ -31,7 +31,9 @@ checked entry needs one, and closes it at its end.
 | Driver of the frontend | [Lean CLI](../internals/driver.md#the-command-line), `cli/Files.lean`, `cli/Kernel.lean`, `cli/Process.lean`, `src/driver.rs`, `src/sources.rs`, `src/process.rs`, `src/runtime_inputs.rs`, `build.rs` | The command line, the manifests and the source files | The request, the diagnostic lines, the LLVM object and the output file |
 | Kernel | `lean-kernel/Main.lean`, `lean-kernel/VastitasKernel/` | One request on standard input and a check or LLVM action | One response on standard output: acceptance or one diagnostic |
 | LLVM generator | `lean-kernel/VastitasKernel/LLVM/Emission.lean` | The checked program and target header | Checked LLVM assembly or an explicit rejection |
+| Verification modes | `cli/Verification.lean`, `cli/Verification/` | The proof input of a checked program, the oracle and the pinned proof tools | A receipt, or an error before any output |
 | Kernel runtime | `IndexedRuntime.lean`, `AlgebraRuntime.lean`, `SmoothRuntime.lean` and `FrameRuntime.lean` in the kernel | Calls of a generated program | The values of descriptor objects, points and morphisms, of exact polynomial algebra, of smooth maps and of coordinates and matrices in frames |
+| Primitive runtime | `PrimitiveRuntime.lean` in the kernel, `llvm/runtime/primitive.c` | Calls of indexed primitives in an LLVM program | The values of the kernel runtime, through a C adapter |
 | [Storage runtime](../appendix/glossary.md#storage-runtime) | `lean-kernel/native/` | Calls of a generated resource program | Buffers in an arena, with checks before each access |
 | [Numerical runtime](../appendix/glossary.md#numerical-runtime) | `lean-kernel/numerical/` | Calls of a generated numerical program | Matrix products through OpenBLAS |
 | Proof oracle | `lean/` | The definitions of the kernel | Theorems about those definitions. It has no executable |
@@ -133,7 +135,8 @@ compiler, Lean core `Rat` with GMP, and mathlib, in the row of the bridge.
 The fifth is the reflection of the promotion fixture, which
 [Promotion proofs and fixture](../internals/checking-pipeline.md#promotion-proofs-and-fixture)
 describes. The registry has no entry for the driver, for the C code of the
-two runtimes or for OpenBLAS.
+storage, numerical and LLVM runtimes, such as `llvm/runtime/primitive.c`, or
+for OpenBLAS.
 
 ## Dependencies
 

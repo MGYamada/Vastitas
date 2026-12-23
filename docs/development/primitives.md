@@ -499,7 +499,7 @@ premise excludes `descriptor`, the one allocating binding.
   lowering. They also check that the decoder decodes its wire form. List
   the module in `scripts/check_kernel_regressions.sh`.
 - The runtime call. `PrimitiveCallRegression.lean` writes one call of each
-  operation, reads it back and compares both. It also checks the four natives
+  operation, reads it back and compares both. It also checks the eight natives
   that the C adapter calls. Add the operation to its list of calls.
 - The pinned generated code. `tests/emit_golden.rs` lists every wire
   operation in `WIRE_OPERATIONS` with the text that its lowering writes. It

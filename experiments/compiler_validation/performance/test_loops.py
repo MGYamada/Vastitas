@@ -8,6 +8,17 @@ import loops
 import verdict
 
 RECORDS = harness.HERE / "loop-results"
+HOSTS = dict(zip(verdict.HOSTS, ("Linux x86-64", "macOS arm64"), strict=True))
+
+
+def table(records):
+    """The median ratios to the exact program with their intervals, as the README shows them."""
+    def cell(loop):
+        low, high = loop["judged"]["interval"]
+        return f"{loop['judged']['median_ratio']:.2f} [{low:.2f}, {high:.2f}]"
+
+    return "\n".join([f"| Loop | {' | '.join(HOSTS.values())} |", "| --- | --- | --- |"] + [
+        f"| `{name}` | {' | '.join(cell(records[host]['loops'][name]) for host in HOSTS)} |" for name in loops.LOOPS])
 
 
 class LoopTests(unittest.TestCase):
@@ -36,11 +47,11 @@ class LoopTests(unittest.TestCase):
 
     def test_every_committed_record_follows_from_its_times(self):
         budgets = verdict.load()
+        self.assertEqual({path.stem for path in RECORDS.iterdir()}, set(HOSTS))
         for path in sorted(RECORDS.glob("*.json")):
             record = json.loads(path.read_text())
             self.assertEqual((record["schema"], record["issue"], record["smoke"]), (1, 411, False))
             self.assertEqual(record["host"]["key"], path.stem)
-            self.assertIn(path.stem, budgets["hosts"])
             self.assertIn(f"clang version {harness.LLVM_VERSION} ", record["clang"] + " ")
             self.assertEqual(record["sources"], {source: harness.digest(harness.ROOT / source) for source in loops.SOURCES})
             self.assertEqual(set(record["loops"]), set(loops.LOOPS))
@@ -49,6 +60,10 @@ class LoopTests(unittest.TestCase):
                 self.assertEqual((loop["iterations"], loop["expected"]), (load.n, str(load.expected(load.n))))
                 self.assertEqual(len(loop["elapsed_ns"]), harness.PAIRS)
                 self.assertEqual(loop["judged"], loops.judge(loop["elapsed_ns"], budgets))
+
+    def test_the_readme_shows_the_records(self):
+        records = {host: json.loads((RECORDS / f"{host}.json").read_text()) for host in HOSTS}
+        self.assertIn(f"\n\n{table(records)}\n\n", (harness.HERE / "README.md").read_text())
 
 
 if __name__ == "__main__":

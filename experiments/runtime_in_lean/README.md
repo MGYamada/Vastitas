@@ -72,8 +72,10 @@ has no block to copy. The ordinary view check needs no object. Its median is
 1.00 on Linux and 1.05 on macOS.
 
 **Additions.** The direct addition of small numbers takes 1.20 times the time of
-C on both hosts and misses the budget. The ordinary one takes 1.13 and 1.18
-times. The cause is open. Part of the gap can come from the driver, which
+C on both hosts, and the ordinary one 1.13 times on Linux and 1.18 times on
+macOS. The direct form misses the budget on Linux and the ordinary form on
+macOS. The other two intervals contain 1.10, so these records decide nothing
+for them. The cause is open. Part of the gap can come from the driver, which
 selects the candidate inside the timed loop.
 [#1209](https://github.com/MGYamada/Vastitas/issues/1209) tracks the gap. At
 2^100 all forms call the Lean runtime and take 0.97 to 1.03 times the time of C.

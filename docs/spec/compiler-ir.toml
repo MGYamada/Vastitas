@@ -629,7 +629,7 @@ The constructor must occur in the census that `midir-dump` reports for one of it
 The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted storage program holds none. No dump of an admitted fixture contains it or uses its opcode.
 A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. The indexed primitive call is admitted: it lowers when its operands and its result have a MidIR type.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
-An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 69 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
+An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
 An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
 `Indexed.Core.DataType.indexed` is carried by ascriptions with the indexed type lowering.
 No row is pending. Whole-module acceptance remains a separate obligation
@@ -2165,7 +2165,7 @@ status = "proved-oracle"
 evidence = ["VastitasOracle.ExactFlow.loop_correspondence"]
 premises = ["The checked, closed integer entry has a loop, calls no indexed primitive and exceeds the execution limits of the LLVM model, and the complete module parses to its model."]
 assumes = ["rust-frontend"]
-note = "The module is the translation of the lowered checked Core. The control flow of both MidIR phases and of the LLVM model passes the check of loops, which accepts one backward edge for each header under dominance and nesting. The claim compares no value. No theorem states that Core and the module compute the same integer for a run past the limits (#1199)."
+note = "The module is the translation of the lowered checked Core. The control flow of both MidIR phases passes the check of loops, which accepts one backward edge for each header under dominance and nesting. The check of the LLVM model requires one backward edge for each header and leaves dominance and nesting to the translation. The claim compares no value. No theorem states that Core and the module compute the same integer for a run past the limits (#1199)."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-loops]
 status = "tested"
@@ -2178,8 +2178,9 @@ evidence = [
   "tests/loops.rs::a_long_loop_builds_like_a_short_one_and_runs_on_a_small_stack",
   "tests/loops.rs::a_changed_loop_in_the_request_does_not_match_its_source",
   "tests/loops.rs::verification_modes_refuse_a_loop_before_any_proof",
+  "tests/loops.rs::only_a_loop_that_can_repeat_is_published_as_a_loop",
 ]
-note = "Programs with for, while and loop statements return their known values as native executables. A loop of three million iterations builds in the time of a short loop and runs on a stack of 256 KiB. The Lean regression changes ranks, jump targets, block arguments and phi nodes of a loop one at a time, and the checks reject each change. Both verification modes refuse a program with a loop (#1200)."
+note = "Programs with for, while and loop statements return their known values as native executables. A loop of three million iterations builds in the time of a short loop and runs on a stack of 256 KiB. The Lean regression changes ranks, jump targets, block arguments and phi nodes of a loop one at a time, and the checks reject each change. Both verification modes refuse a module with a backward edge (#1200). A loop that never repeats and a loop that main does not reach leave none."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"

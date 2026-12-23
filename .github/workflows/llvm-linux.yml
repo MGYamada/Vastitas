@@ -88,6 +88,8 @@ jobs:
       MEASURE_S3: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-s3]') }}
       # Timing of the loops of v0.1.5 against C (#411). Every other run checks the programs once.
       MEASURE_LOOPS: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-loops]') }}
+      # Timing of the two ways to write the runtime in Lean. Every other run checks the results and counts the events.
+      MEASURE_RUNTIME: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-runtime]') }}
       # Acceptance timing of the v0.1.0 performance workloads against C (#753).
       MEASURE_PERFORMANCE: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.body, '[measure-performance]') }}
     steps:
@@ -182,6 +184,15 @@ jobs:
             --backend "$RUNNER_TEMP/llvm-target/debug/vastitas-llvm-qualification" \
             --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
             --output "$RUNNER_TEMP/llvm-qualification/loops.json"
+      - name: Compare two ways to write the runtime in Lean with C
+        if: ${{ !inputs.distribution }}
+        run: |
+          mode=(--smoke)
+          if [[ "$MEASURE_RUNTIME" == true ]]; then mode=(); fi
+          python3 experiments/runtime_in_lean/measure.py ${mode[@]+"${mode[@]}"} \
+            --clang "$LLVM_SYS_231_PREFIX/bin/clang" --lean-prefix "$(lean --print-prefix)" \
+            --openblas-prefix "$RUNNER_TEMP/vastitas-openblas" \
+            --output "$RUNNER_TEMP/llvm-qualification/runtime.json"
       - name: Build the relocatable distribution
         if: inputs.distribution
         run: |
@@ -242,4 +253,5 @@ jobs:
             ${{ runner.temp }}/llvm-qualification/s3-timing.json
             ${{ runner.temp }}/llvm-qualification/performance/*.json
             ${{ runner.temp }}/llvm-qualification/loops.json
+            ${{ runner.temp }}/llvm-qualification/runtime.json
             ${{ runner.temp }}/sdk-linker.txt

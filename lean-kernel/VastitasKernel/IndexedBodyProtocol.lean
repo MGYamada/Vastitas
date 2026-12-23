@@ -186,6 +186,7 @@ mutual
         fields j (common ++ ["scheme", "point"])
         return .pack .inferredPackage (← expression fuel (← field j "scheme"))
           [← expression fuel (← field j "point")] span
+      | "loop" => fields j (common ++ ["body"]); return .loopE (← block fuel (← field j "body")) span
       | _ => throw "unknown indexed expression kind"
   def statement : Nat → Json → Except String FunctionSource.Stmt
     | 0, _ => throw "IR nesting exceeds the supported limit"
@@ -193,10 +194,15 @@ mutual
       let span ← decodeSpan j
       match ← str j "kind" with
       | "let" =>
-        fields j ["kind", "span", "name", "annotation", "value"]
+        -- `mutable` is on the wire only when it is true.
+        let mutable := (j.getObjVal? "mutable").toOption
+        if mutable.any (!· matches .bool true) then throw "an immutable binding has no `mutable` field"
+        fields j (["kind", "span", "name", "annotation", "value"] ++ mutable.toList.map fun _ => "mutable")
         let annotation ← field j "annotation"
         let annotation ← if annotation.isNull then pure none else some <$> fnType annotation
-        return .letE (← str j "name") annotation (← expression fuel (← field j "value")) span
+        let name ← str j "name"
+        let value ← expression fuel (← field j "value")
+        return if mutable.isSome then .mutE name annotation value span else .letE name annotation value span
       | "unpack_fields" =>
         fields j ["kind", "span", "value", "witness", "fields"]
         return .unpack (← expression fuel (← field j "value"))
@@ -205,6 +211,27 @@ mutual
         fields j ["kind", "span", "value", "scheme", "point"]
         return .unpack (← expression fuel (← field j "value"))
           (← str j "scheme") [← str j "point"] span
+      | "assign" =>
+        fields j ["kind", "span", "name", "value"]
+        return .assign (← str j "name") (← expression fuel (← field j "value")) span
+      | "if" =>
+        fields j ["kind", "span", "condition", "then_branch", "else_branch"]
+        let no ← field j "else_branch"
+        return .ifE (← expression fuel (← field j "condition")) (← block fuel (← field j "then_branch"))
+          (← if no.isNull then pure none else some <$> block fuel no) span
+      | "for" =>
+        fields j ["kind", "span", "name", "first", "last", "inclusive", "body"]
+        return .forE (← str j "name") (← expression fuel (← field j "first")) (← expression fuel (← field j "last"))
+          (← j.getObjValAs? Bool "inclusive") (← block fuel (← field j "body")) span
+      | "while" =>
+        fields j ["kind", "span", "condition", "body"]
+        return .whileE (← expression fuel (← field j "condition")) (← block fuel (← field j "body")) span
+      | "loop" => fields j ["kind", "span", "body"]; return .loopE (← block fuel (← field j "body")) span
+      | "break" =>
+        fields j ["kind", "span", "value"]
+        let value ← field j "value"
+        return .breakE (← if value.isNull then pure none else some <$> expression fuel value) span
+      | "continue" => fields j ["kind", "span"]; return .continueE span
       | _ => throw "unknown indexed statement kind"
   def block : Nat → Json → Except String FunctionSource.Block
     | 0, _ => throw "IR nesting exceeds the supported limit"

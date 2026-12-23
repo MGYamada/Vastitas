@@ -1,5 +1,6 @@
 import VastitasKernel.FiniteFunctionTemplate
 import VastitasKernel.FiniteProjection
+import VastitasKernel.IndexedFunctionScope
 
 set_option autoImplicit false
 
@@ -120,6 +121,9 @@ private def body (ctx : Context) (params : Locals) (block : Block) : ResolveM Ty
     Namespace.problem span "E_LIMIT" "canonical function exceeds the body checking limit"
   let mut locals := params
   let mut values := []
+  if let some place := (blockControl block).head? then
+    Namespace.problem place "E_UNSUPPORTED"
+      "loops, assignments and `let mut` are not supported in a function with finite binders"
   for (stmt, i) in statements.zipIdx do
     let .letE name type arg loc := stmt
       | Namespace.problem span "E_TYPE" "unpacking is unavailable in a canonical function"

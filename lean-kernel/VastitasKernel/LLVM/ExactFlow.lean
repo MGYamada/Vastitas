@@ -52,6 +52,15 @@ structure Func where
 
 def Func.params (f : Func) := (f.blocks[0]?).map Block.params
 
+/-- The target of a jump that does not go forward. -/
+def Block.back? (b : Block) (i : Nat) : Option Nat :=
+  match b.exit with
+  | .jump edge => if edge.dest ≤ i then some edge.dest else none
+  | _ => none
+
+def Func.looping (f : Func) : Bool :=
+  f.blocks.toList.zipIdx.any fun (b,i) => (b.back? i).isSome
+
 structure Code where
   header : TargetHeader
   functions : Array Func
@@ -62,6 +71,9 @@ structure Code where
   /-- The calls of the linked runtime that `Op.primitive` names. -/
   primitives : Array PrimitiveCall := #[]
   deriving DecidableEq
+
+/-- A function of the module jumps back to an earlier block. -/
+def Code.looping (c : Code) : Bool := c.functions.any Func.looping
 
 def Op.result (fs : Array Func) : Op → Option Kind
   | .unit => some .unit
@@ -99,9 +111,12 @@ def Block.slotKinds (b : Block) (fs : Array Func) : Option (Array Kind) := do
 def maxSlots := 4096
 def maxLabelBytes := 4194304
 
+/-- Every block reads its own parameters only, so a jump back to a block after
+the entry keeps each slot defined. Each such block has one latch. -/
 private def validFn (fs : Array Func) (primitives idx : Nat) (f : Func) : Bool := Id.run do
   unless 0 < f.blocks.size && f.blocks.size ≤ maxSlots do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
+  let mut headers : List Nat := []
   let mut work := 0
   for (b,i) in f.blocks.toList.zipIdx do
     unless reached[i]? == some true && b.params.length + b.ops.length ≤ maxSlots do return false
@@ -123,7 +138,10 @@ private def validFn (fs : Array Func) (primitives idx : Nat) (f : Func) : Bool :
     work := work + slots.size
     for e in b.exit.edges do
       let some target := f.blocks[e.dest]? | return false
-      unless i < e.dest && e.args.mapM (slots[·]?) == some target.params do return false
+      unless e.args.mapM (slots[·]?) == some target.params do return false
+      if e.dest ≤ i then
+        unless b.back? i == some e.dest && 0 < e.dest && !headers.contains e.dest do return false
+        headers := e.dest :: headers
       reached := reached.set! e.dest true
       work := work + e.args.length
     unless work ≤ Limits.elaborationWork do return false
@@ -145,11 +163,12 @@ def Code.valid (c : Code) : Bool := Id.run do
     return false
   return c.functions.toList.zipIdx.all fun (f,i) => validFn c.functions c.primitives.size i f
 
-/-- References read by a block or needed unchanged on one of its outgoing edges. -/
-private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do
-  guard (f.blocks.size ≤ maxSlots)
-  let mut result := Array.replicate f.blocks.size []
-  let mut work := 0
+/-- One backward pass over the blocks. `later` holds what each loop header
+needs, for the edge from its latch. -/
+private def capturePass (f : MidIR.Function .execution) (later : Array (List Ref)) (work : Nat) :
+    Option (Array (List Ref) × Nat) := do
+  let mut result := later
+  let mut work := work
   for i in (List.range f.blocks.size).reverse do
     let b ← f.blocks[i]?
     let (reads,edges) := match b.term with
@@ -157,7 +176,6 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
       | .invoke _ y n => ([],[y,n]) | .fail _ => ([],[])
     let mut refs := b.ops.toList.flatMap (·.args) ++ reads
     for e in edges do
-      guard (i < e.dest)
       refs := refs ++ e.args ++ (← result[e.dest]?)
     work := work + refs.length
     guard (work ≤ Limits.elaborationWork)
@@ -168,7 +186,23 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
         seen := seen.insert r
         needed := needed.push r
     result := result.set! i needed.toList
-  return result
+  return (result, work)
+
+/-- References read by a block or needed unchanged on one of its outgoing
+edges. A pass carries the needs of each header one loop further inwards, so a
+function whose loops nest to depth `n` settles after `n + 1` passes. -/
+private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do
+  guard (f.blocks.size ≤ maxSlots)
+  let (first, spent) ← capturePass f (Array.replicate f.blocks.size []) 0
+  unless f.looping do return first
+  let mut result := first
+  let mut work := spent
+  for _ in [:f.blocks.size] do
+    let (next, spent) ← capturePass f result work
+    if next == result then return result
+    result := next
+    work := spent
+  none
 
 def flowKind : MidIR.Ty → Option Kind
   | .unit => some .unit

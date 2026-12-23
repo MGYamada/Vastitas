@@ -27,7 +27,9 @@ def collect (t : Core.Term) : List Selection :=
   | .binary _ a b _ | .pair _ a b | .unpack _ _ a b | .letE _ a b => collect a ++ collect b
   | .branch c a b _ => collect c ++ collect a ++ collect b
   | .pack _ w fs => collect w ++ fs.flatMap collect
+  | .region _ _ flow b => flow.terms.flatMap collect ++ collect b
   | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+decreasing_by flow_decreasing
 
 def selections (m : Core.Module) : List (Nat × Selection) :=
   m.functions.flatMap fun f => (collect f.body).map fun s => (f.id, s)

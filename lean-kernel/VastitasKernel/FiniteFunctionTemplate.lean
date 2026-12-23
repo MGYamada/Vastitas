@@ -273,6 +273,9 @@ mutual
         unless ty == tn do Namespace.problem span "E_TYPE" "branch arms have different symbolic result types"
         return (ty,.branch test y n)
       | .block b _ => block fuel index scope slots locals b
+      | .loopE _ span =>
+        Namespace.problem span "E_UNSUPPORTED"
+          "loops, assignments and `let mut` are not supported in a function with finite binders"
       | _ => Namespace.problem e.span "E_TYPE" "unsupported expression in finite function template"
 
   private def block : Nat → Namespace.Indexed → Namespace.Scope → Slots → Locals → Block → Namespace.Result Typed
@@ -294,6 +297,9 @@ mutual
           values := val :: values
           locals := locals.push name t
         | .unpack _ _ _ span => Namespace.problem span "E_TYPE" "a finite arrow cannot be unpacked"
+        | _ =>
+          Namespace.problem stmt.span "E_UNSUPPORTED"
+            "loops, assignments and `let mut` are not supported in a function with finite binders"
       let (t,e) ← expression (fuel - (statements.length+1)) index scope slots locals last
       return (t,values.foldl (fun body value => .letE value body) e)
 end

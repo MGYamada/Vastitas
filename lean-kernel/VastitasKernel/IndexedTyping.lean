@@ -1,4 +1,4 @@
-import VastitasKernel.IndexedCore
+import VastitasKernel.IndexedTermination
 
 namespace VastitasKernel.Indexed.Core.Typing
 open VastitasKernel.Indexed.Audit
@@ -213,6 +213,65 @@ def openedContext (shape : PackageShape) (witnessSymbol : Nat) (fieldSymbols : L
     (fieldSymbols.zip (shape.instantiate witness)).map fun (symbol, application) =>
       ⟨symbol, ⟨.indexed application, none⟩⟩
 
+def localSerial (ref : ObjectRef) : Option Nat := match ref with
+  | .local _ serial => some serial | .global _ => none
+
+def resultSerials (result : Result) : List Nat := result.reference.toList.filterMap localSerial
+
+mutual
+  /-- Audit all actual allocation nodes, even unused branches. Canonical globals
+  and aliases do not allocate. Numeric freshness is independent of claimed types. -/
+  def allocatedSerials (env : Declarations) : Term → List Nat
+    | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+    | .primitive id arguments result => arguments.flatMap (allocatedSerials env) ++
+        (match env.primitive? id with
+          | some binding => if binding.allocates then resultSerials result else []
+          | none => [])
+    | .call _ arguments _ result => arguments.flatMap (allocatedSerials env) ++ (resultSerials result)
+    | .unary _ operand _ | .project _ _ operand | .natToInt operand | .scope operand | .ascribe _ operand => allocatedSerials env operand
+    | .binary _ left right _ | .pair _ left right => allocatedSerials env left ++ allocatedSerials env right
+    | .branch condition yes no result => allocatedSerials env condition ++ allocatedSerials env yes ++
+        allocatedSerials env no ++ (if yes.result.reference = no.result.reference then [] else (resultSerials result))
+    | .pack _ witness fields => allocatedSerials env witness ++ fields.flatMap (allocatedSerials env)
+    | .letE _ value body => allocatedSerials env value ++ allocatedSerials env body
+    | .unpack witnessSymbol _ value body => allocatedSerials env value ++ witnessSymbol :: allocatedSerials env body
+    | .region _ _ flow body => flowSerials env flow ++ allocatedSerials env body
+
+  /-- The allocations of a control-flow region. `HasType` admits none: a loop
+  could reach the same serial twice. -/
+  def flowSerials (env : Declarations) : Flow → List Nat
+    | .jump _ arguments => arguments.flatMap (allocatedSerials env)
+    | .branch condition yes no => allocatedSerials env condition ++ flowSerials env yes ++ flowSerials env no
+    | .letE _ value body => allocatedSerials env value ++ flowSerials env body
+    | .join _ _ body rest => flowSerials env rest ++ flowSerials env body
+    | .loop _ _ initial _ body => initial.flatMap (allocatedSerials env) ++ flowSerials env body
+end
+
+/-- The results that a jump to each label carries, innermost label first. -/
+abbrev Labels := List (Nat × List Result)
+
+def Labels.carries (labels : Labels) (label : Nat) : Option (List Result) :=
+  (labels.find? fun entry => entry.1 == label).map Prod.snd
+
+/-- Local state is a scalar or a pair of scalars. It names no object. -/
+def Result.Plain (result : Result) : Prop :=
+  match result with
+  | ⟨.pure _, none⟩ => True
+  | _ => False
+
+instance (result : Result) : Decidable (Result.Plain result) := by
+  unfold Result.Plain
+  split <;> infer_instance
+
+/-- Fresh, distinct names for the plain values that a jump carries. -/
+def Carried (ctx : Context) (parameters : List Parameter) : Prop :=
+  (parameters.map Parameter.symbol).Nodup ∧
+    ∀ parameter ∈ parameters, lookup ctx parameter.symbol = none ∧ Result.Plain parameter.result
+
+instance (ctx : Context) (parameters : List Parameter) : Decidable (Carried ctx parameters) := by
+  unfold Carried
+  infer_instance
+
 mutual
   def HasType (env : Declarations) (functions : Signatures) (ctx : Context) (term : Term) : Prop :=
     term.result.Valid env ∧ match term with
@@ -251,10 +310,75 @@ mutual
               body.result.type.Scoped (contextRefs ctx)
           | none => False
         | _ => False
+    | .region label parameters flow body => Carried ctx parameters ∧ flowSerials env flow = [] ∧
+        FlowTyped env functions ctx [(label, parameters.map Parameter.result)] flow ∧
+        HasType env functions (parameters ++ ctx) body
 
   def ArgsTyped (env : Declarations) (functions : Signatures) (ctx : Context) : List Term → Prop
     | [] => True
     | argument :: rest => HasType env functions ctx argument ∧ ArgsTyped env functions ctx rest
+
+  /-- Every path ends in a jump to a label in scope with exactly the results it
+  carries. Each loop passes the rank check on its own. -/
+  def FlowTyped (env : Declarations) (functions : Signatures) (ctx : Context) (labels : Labels) : Flow → Prop
+    | .jump label arguments => ArgsTyped env functions ctx arguments ∧
+        labels.carries label = some (arguments.map Term.result)
+    | .branch condition yes no => HasType env functions ctx condition ∧ condition.result.type = .pure .bool ∧
+        FlowTyped env functions ctx labels yes ∧ FlowTyped env functions ctx labels no
+    | .letE symbol value body => HasType env functions ctx value ∧ lookup ctx symbol = none ∧
+        FlowTyped env functions (⟨symbol, value.result⟩ :: ctx) labels body
+    | .join label parameters body rest => Carried ctx parameters ∧
+        FlowTyped env functions (parameters ++ ctx) labels body ∧
+        FlowTyped env functions ctx ((label, parameters.map Parameter.result) :: labels) rest
+    | .loop label parameters initial rank body => Carried ctx parameters ∧
+        ArgsTyped env functions ctx initial ∧ initial.map Term.result = parameters.map Parameter.result ∧
+        FlowTyped env functions (parameters ++ ctx) ((label, parameters.map Parameter.result) :: labels) body ∧
+        Termination.repeats rank label parameters body = true
 end
+
+theorem ArgsTyped.each {env : Declarations} {functions : Signatures} {ctx : Context} :
+    {terms : List Term} → ArgsTyped env functions ctx terms → ∀ term ∈ terms, HasType env functions ctx term
+  | [], _, _, member => by cases member
+  | head :: rest, typed, term, member => by
+    rw [ArgsTyped] at typed
+    rcases List.mem_cons.mp member with rfl | member
+    · exact typed.1
+    · exact typed.2.each term member
+
+/-- Every term of a typed region is typed in some extension of its context. -/
+theorem FlowTyped.each {env : Declarations} {functions : Signatures} : {ctx : Context} → {labels : Labels} →
+    {flow : Flow} → FlowTyped env functions ctx labels flow →
+    ∀ term ∈ flow.terms, ∃ inner, HasType env functions (inner ++ ctx) term
+  | _, _, .jump .., typed, term, member => by
+    rw [FlowTyped] at typed
+    exact ⟨[], typed.1.each term member⟩
+  | _, _, .branch _ yes no, typed, term, member => by
+    rw [FlowTyped] at typed
+    simp only [Flow.terms, List.mem_cons, List.mem_append] at member
+    rcases member with rfl | member | member
+    · exact ⟨[], typed.1⟩
+    · exact typed.2.2.1.each term member
+    · exact typed.2.2.2.each term member
+  | _, _, .letE _ _ body, typed, term, member => by
+    rw [FlowTyped] at typed
+    simp only [Flow.terms, List.mem_cons] at member
+    rcases member with rfl | member
+    · exact ⟨[], typed.1⟩
+    · obtain ⟨inner, inside⟩ := typed.2.2.each term member
+      exact ⟨inner ++ [_], by simpa using inside⟩
+  | _, _, .join _ parameters body rest, typed, term, member => by
+    rw [FlowTyped] at typed
+    simp only [Flow.terms, List.mem_append] at member
+    rcases member with member | member
+    · exact typed.2.2.each term member
+    · obtain ⟨inner, inside⟩ := typed.2.1.each term member
+      exact ⟨inner ++ parameters, by simpa using inside⟩
+  | _, _, .loop _ parameters _ _ body, typed, term, member => by
+    rw [FlowTyped] at typed
+    simp only [Flow.terms, List.mem_append] at member
+    rcases member with member | member
+    · exact ⟨[], typed.2.1.each term member⟩
+    · obtain ⟨inner, inside⟩ := typed.2.2.2.1.each term member
+      exact ⟨inner ++ parameters, by simpa using inside⟩
 
 end VastitasKernel.Indexed.Core.Typing

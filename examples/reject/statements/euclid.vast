@@ -1,0 +1,10 @@
+fn gcd(x: Nat, y: Nat) -> Nat {
+    let mut a = x;
+    let mut b = y;
+    while b != 0 {
+        let rest = a - a / b * b;
+        a = b;
+        b = rest;
+    }
+    a
+}

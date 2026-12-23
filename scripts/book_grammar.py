@@ -447,6 +447,9 @@ class Grammar:
             if found is None:
                 raise LexError(offset, f"{ch!r} begins no token")
             kind, end = found
+            if kind == "FLOAT_LITERAL" and source.startswith("..", end - 1):
+                # Integer literals: the digits before `..` are an integer literal.
+                kind, end = "INTEGER_LITERAL", end - 1
             if kind in ("INTEGER_LITERAL", "FLOAT_LITERAL") and end < len(source) \
                     and (source[end].isalnum() or source[end] == "_") and source[end].isascii():
                 while end < len(source) and source[end].isascii() and (source[end].isalnum() or source[end] in "_."):

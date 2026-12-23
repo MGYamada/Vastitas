@@ -123,3 +123,31 @@ python3 experiments/compiler_validation/performance/harness.py --smoke \
   --frontend FRONTEND --backend LLVM_ADAPTER --clang CLANG \
   --lean-prefix "$(lean --print-prefix)" --openblas-prefix OPENBLAS --output OUT
 ```
+
+## Loops of v0.1.5
+
+`loops.py` times closed programs with a loop (#411). It is separate from the
+v0.1.0 records, and no row of the release index depends on it.
+
+| Loop | Computation | Iterations |
+| --- | --- | --- |
+| `sum-of-squares` | The sum of the squares of 1 to n in `Int`. Most values take more than one word of the Lean runtime | 300,000 |
+| `primes` | The primes below 8,000 by trial division in `Nat`, with two nested loops and an early exit | 3,768,813 in the inner loop |
+| `orbit` | The steps (a, b) → (2a + b, a + b) modulo 64 on a `Pair<Int>` | 1,000,000 |
+
+`LoopControls.c` computes each loop twice. The exact program uses the same
+unbounded integers of the Lean runtime as the Vastitas program, and the bulk
+budget judges the ratio to it. The machine program uses 64-bit integers. It is
+wrong for larger values, so its ratio is a reference without a budget. Each time
+is one whole process, and the start of the process dominates the machine
+program, so that ratio understates the difference of the loops.
+
+No loop meets the budget of 1.10 yet. Most of the time goes to the integer
+literals of a loop, which the runtime parses in every iteration, and #1202
+owns the gap.
+
+The LLVM workflow builds the C programs with the pinned Clang 23.1.4 of its LLVM
+SDK in every run, and runs every program once to check its result. It times the
+loops when the pull request body contains `[measure-loops]`.
+`loop-results/HOST.json` holds the records, and `test_loops.py` recomputes
+every ratio and verdict from their raw times.

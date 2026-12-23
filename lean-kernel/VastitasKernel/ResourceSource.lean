@@ -590,6 +590,8 @@ private def fragment (index : Namespace.Indexed) (owner : Indexed.DeclId) (posit
     (span : Span) (terminal : Bool := false) : M (Nat × List Symbol) := do
   unless terminal || ValueFlow.scalar type do
     throw {code := "E_RESOURCE_VALUE", message := "resource values require Nat, Int, Bool or Unit", span}
+  if let some place := (Indexed.FunctionSource.blockControl body).head? then
+    throw {code := "E_UNSUPPORTED", message := "a resource function has no loops, assignments or `let mut`; call a function that has them", span := place}
   if (Indexed.FunctionSource.blockBindings body).any (fun binding => frame.any (·.1 == binding.1)) then
     throw {code := "E_SHADOW", message := "pure bindings cannot shadow enclosing resource or scalar bindings", span}
   unless (Indexed.FunctionSource.blockScopes (frame.map Prod.fst) body).all (fun lambda =>
@@ -1026,15 +1028,23 @@ mutual
       | .binary _ left right _ => invalidExpression fuel left <|> invalidExpression fuel right
       | .branch condition yes no _ =>
         invalidExpression fuel condition <|> invalidBlock fuel yes <|> invalidBlock fuel no
-      | .block body _ => invalidBlock fuel body
+      | .block body _ | .loopE body _ => invalidBlock fuel body
       | .pack _ witness components _ =>
         invalidExpression fuel witness <|> components.findSome? (invalidExpression fuel)
-      | _ => none
+      | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => none
   private def invalidStatement : Nat → Indexed.FunctionSource.Stmt → Option (Span × String)
     | 0, _ => none
-    | fuel + 1, .letE _ annotation value span =>
+    | fuel + 1, .letE _ annotation value span | fuel + 1, .mutE _ annotation value span =>
       annotation.bind (invalidAt span) <|> invalidExpression fuel value
-    | fuel + 1, .unpack value _ _ _ => invalidExpression fuel value
+    | fuel + 1, .unpack value _ _ _ | fuel + 1, .assign _ value _ => invalidExpression fuel value
+    | fuel + 1, .ifE condition yes no _ =>
+      invalidExpression fuel condition <|> invalidBlock fuel yes <|> no.bind (invalidBlock fuel)
+    | fuel + 1, .forE _ first last _ body _ =>
+      invalidExpression fuel first <|> invalidExpression fuel last <|> invalidBlock fuel body
+    | fuel + 1, .whileE condition body _ => invalidExpression fuel condition <|> invalidBlock fuel body
+    | fuel + 1, .loopE body _ => invalidBlock fuel body
+    | fuel + 1, .breakE value _ => value.bind (invalidExpression fuel)
+    | _ + 1, .continueE _ => none
   private def invalidBlock : Nat → Indexed.FunctionSource.Block → Option (Span × String)
     | 0, _ => none
     | fuel + 1, .mk statements result _ =>
@@ -1252,7 +1262,7 @@ def checkObservations (program : Program) {requireMain : Bool}
     | some (.letE name annotation _ span) =>
       unless observation.label.isNone == Indexed.FunctionSource.printBinding name annotation span do
         Namespace.problem span "E_PROTOCOL" "output form differs from its statement"
-    | some (.unpack _ _ _ span) => Namespace.problem span "E_UNSUPPORTED" misplacedObservation
+    | some statement => Namespace.problem statement.span "E_UNSUPPORTED" misplacedObservation
     | none => Namespace.problem function.span "E_PROTOCOL" "an observation names no top-level statement of main"
   let core := checked.compiled.core.module
   let some id := core.main | unbound function.span

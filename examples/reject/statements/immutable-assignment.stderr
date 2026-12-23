@@ -1,0 +1,1 @@
+examples/reject/statements/immutable-assignment.vast:3:5: E_TYPE: cannot assign to 'count'; only a variable that `let mut` declares can change

@@ -31,8 +31,9 @@ def privateName (span : Span) : Diagnostic :=
 def unsupportedKeyword (name : String) : Option String :=
   match name with
   | "return" => some "`return` is not supported; the final expression of a block is its result"
-  | "while" | "for" | "loop" => some "loops are not supported"
-  | "mut" => some "mutable bindings are not supported"
+  | "while" | "for" => some s!"a `{name}` loop is a statement and has no value"
+  | "loop" => some "a `loop` with a value is allowed only as the whole value of a `let` or an assignment, or at the end of a block"
+  | "mut" => some "`mut` is allowed only in `let mut`"
   | _ => none
 
 structure Cursor where
@@ -47,6 +48,9 @@ structure Cursor where
   previous : Span := {}
   nesting : Nat := 0
   elseIf : Nat := 0
+  /-- The statements belong to the body of a loop. There `break` and
+  `continue`, which are names otherwise, begin a statement. -/
+  inLoop : Bool := false
   /-- The start of the innermost `newmath` header whose policy divides. -/
   policy : Option Nat := none
   /-- The starts of the `{` whose block an `else` follows, from the first signed

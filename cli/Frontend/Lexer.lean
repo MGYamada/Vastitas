@@ -96,7 +96,10 @@ private def numeric (file : Source) (p : Position) : Except Diagnostic (TokenKin
 `punctuation`, and compares the grammar of the Reference with them. -/
 private def operators : List (Char × Char) :=
   [('-', '>'), ('=', '>'), ('=', '='), ('!', '='), ('<', '='), ('>', '='), ('&', '&'), ('|', '|'),
-   (':', ':'), ('<', ':')]
+   (':', ':'), ('<', ':'), ('.', '.')]
+
+/-- The only symbol of three characters. -/
+private def inclusiveRange := ('.', '.', '=')
 
 private def punctuation := "(){}[]<>,:;=+-*/!.^"
 
@@ -171,6 +174,7 @@ def lex (file : Source) (start : Position) : Except Diagnostic (Token × Positio
     throw ⟨"E_UNSUPPORTED", "division assignment is not supported", p.span file (i+2)⟩
   else if operators.any fun (a, b) => a == c && b == charAt s j then
     j := j+1
+    if (c, charAt s (i+1), charAt s j) == inclusiveRange then j := j+1
   else if c == '|' then
     throw ⟨"E_UNSUPPORTED", s!"{closureError}; logical or is `||`", p.span file j⟩
   else if c == '?' then

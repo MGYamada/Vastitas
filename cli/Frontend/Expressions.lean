@@ -89,11 +89,72 @@ private def zero (e : Expr) : Bool :=
   | .unary op operand => op == "-" && (operand.kind matches .integer "0")
   | _ => false
 
+private def deeper (childDepth : Nat) (span : Span) : Parser Unit := do
+  let limit := (← get).limits.depth
+  if childDepth ≥ limit then
+    throw ⟨"E_LIMIT", s!"expression tree exceeds the supported depth limit of {limit}", span⟩
+
+/-- `name =`, and a hint for `name += …`. -/
+private def assigns : Parser Bool := do
+  let t ← peek
+  if t.kind != .name || keywords.contains t.value then return false
+  let op ← lookahead
+  if op.value == "=" then return true
+  if ["+", "-", "*"].contains op.value then
+    let eq ← lookahead 2
+    if eq.value == "=" && eq.span.start == op.span.stop then
+      throw ⟨"E_UNSUPPORTED", s!"`{op.value}=` is not supported; write `{t.value} = {t.value} {op.value} …;`", op.span.through eq.span⟩
+  return false
+
 private def beginsStatement (observing : Bool) : Parser Bool := do
   match (← peek).value with
-  | "let" | "unpack" => return true
-  | "println" => if observing then macroInvocation else pure false
-  | _ => return false
+  | "let" | "unpack" | "for" | "while" => return true
+  -- Without `!(` after it, `println` is a name.
+  | "println" => (observing && ·) <$> macroInvocation <||> assigns
+  | "break" | "continue" =>
+    if ← assigns then return true
+    if (← get).inLoop then return true
+    -- Outside a loop the words are names. No expression continues with one of
+    -- these tokens after a name, so the text means the statement.
+    let after ← lookahead
+    return (after.kind matches .name | .number | .floating) || [";", "{", "!"].contains after.value
+  | _ => assigns
+
+/-- The parts of an `if`, before its place decides whether it has a value. -/
+private inductive Conditional where
+  | link (span : Span) (condition : Expr) (yes : Block) (no : Conditional)
+  | last (no : Option Block)
+
+private def Conditional.complete : Conditional → Bool
+  | .link _ _ _ no => no.complete
+  | .last no => no.isSome
+
+/-- No arm ends in an expression that could be an operand. -/
+private def Conditional.valueless : Conditional → Bool
+  | .link _ _ yes no => (yes.result.kind matches .unit) && no.valueless
+  | .last no => no.all (·.result.kind matches .unit)
+
+private def Conditional.expression : Conditional → Parser Expr
+  | .last _ => throw ⟨"E_PARSE", "expected `else`", {}⟩
+  | .link span condition yes no => do
+    let no ← match no with
+      | .last (some block) => pure block
+      | rest => do
+        let result ← rest.expression
+        pure ⟨#[], result, result.span, result.depth+1⟩
+    node (.conditional condition yes no) span (max condition.depth (max yes.depth no.depth))
+
+private def Conditional.statement : Conditional → Parser Statement
+  | .last _ => throw ⟨"E_PARSE", "expected `if`", {}⟩
+  | .link span condition yes no => do
+    let no ← match no with
+      | .last block => pure block
+      | rest => do
+        let inner ← rest.statement
+        pure (some ⟨#[inner], ⟨.unit, inner.span, 1⟩, inner.span, 2 + inner.depth⟩)
+    let statement : Statement := ⟨.choose condition yes no, span⟩
+    deeper statement.depth span
+    return statement
 
 private structure Arguments where
   items : Array Expr := #[]
@@ -115,14 +176,23 @@ mutual
     let start ← expect "{"
     let mut statements := #[]
     let mut deepest := 0
-    while ← beginsStatement observing do
-      let stmt ← statement statements.size observing
-      deepest := max deepest (stmt.value.depth + 1)
+    let mut value := none
+    repeat
+      let mut item := none
+      if ← beginsStatement observing then item := some (← statement statements.size observing)
+      else if (← atToken "if") || (← atToken "loop") then
+        match ← blockForm with
+        | .inl control => item := some control
+        | .inr result => value := some result
+      let some stmt := item | break
+      deepest := max deepest (stmt.depth + 1)
       statements := statements.push stmt
-    if ← atToken "}" then
+    if value.isNone && (← atToken "}") then
       let stop := (← advance).span
       return ⟨statements, ⟨.unit, stop, 1⟩, start.through stop, 1 + max deepest 1⟩
-    let result ← expression 0
+    let result ← match value with
+      | some result => pure result
+      | none => expression 0
     let t ← peek
     if t.value == "as" then
       if ← secondIs "{" then
@@ -135,24 +205,37 @@ mutual
   private partial def statement (position : Nat) (observing : Bool) : Parser Statement := do
     let t ← advance
     let start := t.span
-    if t.value == "println" then
-      discard (expect "!")
+    if t.value == "println" && (← atToken "!") then
+      discard advance
       discard (expect "(")
       let value ← expression 0
       let close ← expect ")"
       let stop ← expect ";"
       observe position none (start.through close)
-      return ⟨.localName s!"$println_{start.start}" none, value, start.through stop⟩
+      return ⟨.bind (.localName s!"$println_{start.start}" none) value, start.through stop⟩
     if t.value == "let" then
-      if ← atToken "mut" then
-        if (← lookahead).kind == .name then
-          throw ⟨"E_UNSUPPORTED", "mutable bindings are not supported", (← peek).span⟩
+      let isMutable := (← atToken "mut") && (← lookahead).kind == .name
+      if isMutable then discard advance
       let name := (← bindingName).value
       let annotation ← if ← consume ":" then some <$> ty else pure none
       discard (expect "=")
-      let value ← if observing then initializer position else expression 0
+      let value ← if ← atToken "loop" then loopValue
+        else if observing && !isMutable then initializer position else expression 0
       let stop ← expect ";"
-      return ⟨.localName name annotation, value, start.through stop⟩
+      return ⟨.bind (.localName name annotation isMutable) value, start.through stop⟩
+    if ← atToken "=" then
+      discard advance
+      let value ← if ← atToken "loop" then loopValue else expression 0
+      let stop ← expect ";"
+      return ⟨.assign t.value value, start.through stop⟩
+    if t.value == "continue" then
+      let stop ← expect ";"
+      return ⟨.next, start.through stop⟩
+    if t.value == "break" then
+      let value ← if ← atToken ";" then pure none else some <$> expression 0
+      let stop ← expect ";"
+      return ⟨.leave value, start.through stop⟩
+    if t.value == "while" || t.value == "for" then return ← nested (loopStatement t)
     let value ← expression 0
     discard (expect "as")
     discard (expect "{")
@@ -169,7 +252,7 @@ mutual
       discard (consume ",")
       discard (expect "}")
       let stop ← expect ";"
-      return ⟨.unpackFields witness fields, value, start.through stop⟩
+      return ⟨.bind (.unpackFields witness fields) value, start.through stop⟩
     field "scheme"
     let scheme := (← bindingName).value
     discard (expect ",")
@@ -178,7 +261,63 @@ mutual
     discard (consume ",")
     discard (expect "}")
     let stop ← expect ";"
-    return ⟨.unpack scheme point, value, start.through stop⟩
+    return ⟨.bind (.unpack scheme point) value, start.through stop⟩
+
+  private partial def loopBody : Parser Block := do
+    let outer := (← get).inLoop
+    modify fun c => { c with inLoop := true }
+    let body ← block false
+    modify fun c => { c with inLoop := outer }
+    return body
+
+  /-- After a statement that ends in a block. -/
+  private partial def closed (t : Token) (kind : StatementKind) : Parser Statement := do
+    let span ← through t.span
+    if ← atToken ";" then
+      throw ⟨"E_PARSE", s!"the `{t.value}` statement ends at its `}`; remove this `;`", (← peek).span⟩
+    let statement : Statement := ⟨kind, span⟩
+    deeper statement.depth span
+    return statement
+
+  private partial def loopStatement (t : Token) : Parser Statement := do
+    if t.value == "while" then
+      if ← atToken "let" then
+        throw ⟨"E_UNSUPPORTED", "`while let` is not supported", t.span.through (← peek).span⟩
+      let condition ← expression 0
+      return ← closed t (.whileLoop condition (← loopBody))
+    let name := (← bindingName).value
+    discard (expect "in")
+    let first ← expression 0
+    let range ← peek
+    unless range.value == ".." || range.value == "..=" do
+      throw ⟨"E_UNSUPPORTED", s!"a `for` loop runs over a range `a..b` or `a..=b`; found {range.description}", range.span⟩
+    discard advance
+    let last ← expression 0
+    closed t (.range name first last (range.value == "..=") (← loopBody))
+
+  private partial def loopValue : Parser Expr := nested do
+    let start := (← advance).span
+    let body ← loopBody
+    node (.loop body) (← through start) body.depth
+
+  /-- An `if` or a `loop` at the start of a statement. It is the result of the
+  block when the block ends after it, or when an operator takes its value. -/
+  private partial def blockForm : Parser (Statement ⊕ Expr) := nested do
+    let t ← advance
+    if t.value == "loop" then
+      let body ← loopBody
+      if ← atToken "}" then return .inr (← node (.loop body) (← through t.span) body.depth)
+      return .inl (← closed t (.loop body))
+    let conditional ← conditional t.span true
+    let next := (← peek).value
+    if conditional.complete then
+      let taken := power next > 0 || next == "("
+      if next == "}" || (taken && !(conditional.valueless && (next == "-" || next == "("))) ||
+          next == ";" || next == "as" then
+        return .inr (← operators (← conditional.expression) 0)
+    if next == ";" then
+      throw ⟨"E_PARSE", "the `if` statement ends at its `}`; remove this `;`", (← peek).span⟩
+    return .inl (← conditional.statement)
 
   private partial def initializer (i : Nat) : Parser Expr := do
     unless ← macroInvocation do return ← expression 0
@@ -192,10 +331,12 @@ mutual
     observe i (some (label (← get).file value.span)) (t.span.through stop)
     return value
 
-  private partial def expression (minPower : Nat) (conditionalOnly := false) : Parser Expr := nested do
-    let mut left ← leading
-    -- The synthetic block of an else-if link ends exactly at its conditional.
-    if conditionalOnly then return left
+  private partial def expression (minPower : Nat) : Parser Expr := nested do
+    operators (← leading) minPower
+
+  /-- The calls and binary operators after a first operand. -/
+  private partial def operators (first : Expr) (minPower : Nat) : Parser Expr := do
+    let mut left := first
     let mut comparison := false
     repeat
       let t ← peek
@@ -280,18 +421,24 @@ private partial def reference (t : Token) : Parser Expr := do
       if ← secondIs "(" then throw (macroError name (t.span.through (← peek).span))
     node (.variable name) (← through t.span)
 
-  private partial def conditional (start : Span) : Parser Expr := do
+  /-- An `if` after its keyword. Only a statement can be without `else`, and
+  only when its arm has no value. -/
+  private partial def conditional (start : Span) (statement := false) : Parser Conditional := do
     let condition ← expression 0
     let yes ← block false
+    let bare := statement &&
+      (yes.result.kind matches .unit | .conditional .. | .block _ | .loop _)
+    if bare && !(← atToken "else") then
+      return .link (← through start) condition yes (.last none)
     discard (expect "else")
+    -- An else-if link ends exactly at its conditional.
     let no ← if ← atToken "if" then do
         modify fun c => { c with elseIf := c.elseIf + 1 }
-        let result ← expression 0 true
+        let link ← nested do conditional (← advance).span statement
         modify fun c => { c with elseIf := c.elseIf - 1 }
-        pure (⟨#[], result, result.span, result.depth+1⟩ : Block)
-      else block false
-    node (.conditional condition yes no) (← through start)
-      (max condition.depth (max yes.depth no.depth))
+        pure link
+      else pure (.last (some (← block false)))
+    return .link (← through start) condition yes no
 
   /-- Evaluate even a very long key just once. The kernel reconstructs the
   synthetic `let` and each division independently. -/
@@ -303,7 +450,7 @@ private partial def reference (t : Token) : Parser Expr := do
     let body ← block false
     modify fun c => { c with policy := outer }
     let ask : Expr := ⟨.call "newmath::ask" #[key], header, key.depth + 1⟩
-    let policy : Statement := ⟨.localName (policyName start.start) none, ask, header⟩
+    let policy : Statement := ⟨.bind (.localName (policyName start.start) none) ask, header⟩
     -- The call, the let and the block each contribute an edge above the key.
     node (.block { body with statements := #[policy] ++ body.statements }) (← through start)
       (max body.depth (key.depth + 3))
@@ -353,17 +500,17 @@ private partial def reference (t : Token) : Parser Expr := do
         throw ⟨"E_UNSUPPORTED", message, start⟩
       match t.value with
       | "true" | "false" => return ← node (.boolean (t.value == "true")) start
-      | "if" => return ← conditional start
+      | "if" => return ← (← conditional start).expression
       | "pack" => return ← packed start
       | "fn" =>
         let params ← parens lambdaParam
         discard (expect "->")
         let result ← ty
         -- Independent lambdas cannot capture the enclosing policy.
-        let outer := (← get).policy
-        modify fun c => { c with policy := none }
+        let { policy, inLoop, .. } ← get
+        modify fun c => { c with policy := none, inLoop := false }
         let body ← block false
-        modify fun c => { c with policy := outer }
+        modify fun c => { c with policy, inLoop }
         return ← node (.lambda params result body) (← through start) body.depth
       | _ =>
         if t.value == "match" && (← beginsSubject) then

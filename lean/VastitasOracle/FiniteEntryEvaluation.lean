@@ -30,6 +30,41 @@ private theorem map_extends {α β : Type} (xs : List α) {f g : α → Option �
     intro _
     exact same _
 
+private theorem iterate_extends {f g : Values → Option Exit} (fg : ∀ rho, Extends (f rho) (g rho))
+    (label : Nat) (parameters : List Core.Parameter) (rho : Values) (k : Nat) :
+    ∀ state, Extends (iterate f label parameters rho k state) (iterate g label parameters rho (k+1) state) := by
+  induction k with
+  | zero => intro _ _ h; simp [iterate] at h
+  | succ k ih =>
+    intro state
+    conv => lhs; unfold iterate
+    conv => rhs; unfold iterate
+    apply bind_extends (same _)
+    intro _
+    apply bind_extends (fg _)
+    intro _
+    split
+    · exact ih _
+    · exact same _
+
+/-- More fuel, for the flow and for the terms in it, keeps the exit of a flow. -/
+private theorem flow_extends {f g : Values → Term → Option Value} (fg : ∀ rho t, Extends (f rho t) (g rho t))
+    (k : Nat) : ∀ (rho : Values) (flow : Flow), Extends (execFlow f k rho flow) (execFlow g (k+1) rho flow) := by
+  induction k with
+  | zero => intro _ _ _ h; simp [execFlow] at h
+  | succ k ih =>
+    intro rho flow
+    cases flow <;> (conv => lhs; unfold execFlow) <;> (conv => rhs; unfold execFlow) <;>
+      repeat' first
+      | exact same _
+      | exact ih _ _
+      | exact fg _ _
+      | apply iterate_extends
+      | apply map_extends
+      | apply bind_extends
+      | split
+      | intro x
+
 /-- A successful evaluation at one fuel remains the same at higher fuel,
 including calls that enter the actual callee's own parameter environment. -/
 private theorem one_step (m : Module) (k : Nat) :
@@ -42,6 +77,7 @@ private theorem one_step (m : Module) (k : Nat) :
       repeat' first
       | exact same _
       | exact ih _ _
+      | exact flow_extends ih _ _ _
       | apply map_extends
       | apply bind_extends
       | split

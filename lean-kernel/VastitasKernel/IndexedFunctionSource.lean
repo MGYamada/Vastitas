@@ -83,10 +83,22 @@ mutual
     | branch (condition : Expr) (yes no : Block) (span : Span)
     | block (body : Block) (span : Span)
     | pack (type : Source.DataType) (witness : Expr) (fields : List Expr) (span : Span)
+    /-- `loop { … }` whose value a `let`, an assignment or a block takes. -/
+    | loopE (body : Block) (span : Span)
     deriving Repr, Inhabited
   inductive Stmt where
     | letE (name : String) (annotation : Option FnType) (value : Expr) (span : Span)
     | unpack (value : Expr) (witness : String) (fields : List String) (span : Span)
+    /-- `let mut` -/
+    | mutE (name : String) (annotation : Option FnType) (value : Expr) (span : Span)
+    | assign (name : String) (value : Expr) (span : Span)
+    | ifE (condition : Expr) (yes : Block) (no : Option Block) (span : Span)
+    /-- `for name in first..last`, or `first..=last` -/
+    | forE (name : String) (first last : Expr) (inclusive : Bool) (body : Block) (span : Span)
+    | whileE (condition : Expr) (body : Block) (span : Span)
+    | loopE (body : Block) (span : Span)
+    | breakE (value : Option Expr) (span : Span)
+    | continueE (span : Span)
     deriving Repr, Inhabited
   inductive Block where
     | mk (statements : List Stmt) (result : Expr) (span : Span)
@@ -111,7 +123,11 @@ def Expr.span : Expr → Span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span
-  | .block _ span | .pack _ _ _ span => span
+  | .block _ span | .pack _ _ _ span | .loopE _ span => span
+
+def Stmt.span : Stmt → Span
+  | .letE _ _ _ span | .unpack _ _ _ span | .mutE _ _ _ span | .assign _ _ span | .ifE _ _ _ span
+  | .forE _ _ _ _ _ span | .whileE _ _ span | .loopE _ span | .breakE _ span | .continueE span => span
 
 structure Function where
   name : String

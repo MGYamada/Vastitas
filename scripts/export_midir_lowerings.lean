@@ -5,6 +5,7 @@ import VastitasOracle.PairCoverage
 import VastitasOracle.UnaryCoverage
 import VastitasOracle.BindingCoverage
 import VastitasOracle.BranchCoverage
+import VastitasOracle.LoopCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.StorageProgram
 import VastitasOracle.MidIRRegistry
@@ -210,6 +211,12 @@ def main : IO Unit := do
     | tags => alternatives origin tags proof
   let structureRows := [
     structural ``Core.Term.branch ``VastitasOracle.MidIR.branch_constructor_coverage,
+    structural ``Core.Term.region ``VastitasOracle.MidIR.region_constructor_coverage,
+    structural ``Core.Flow.jump ``VastitasOracle.MidIR.jump_constructor_coverage,
+    structural ``Core.Flow.branch ``VastitasOracle.MidIR.flow_branch_constructor_coverage,
+    structural ``Core.Flow.letE ``VastitasOracle.MidIR.flow_let_constructor_coverage,
+    structural ``Core.Flow.join ``VastitasOracle.MidIR.join_constructor_coverage,
+    structural ``Core.Flow.loop ``VastitasOracle.MidIR.loop_constructor_coverage,
     structural ``Core.Term.variable ``VastitasOracle.MidIR.variable_constructor_coverage,
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
     structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,

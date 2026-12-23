@@ -214,31 +214,189 @@ structure Parameter where
   result : Result
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
-/-- Hygienic Core: names only occur as canonical declaration references. Every
-node retains its result; full independent typing must check that annotation. -/
-inductive Term where
-  | finiteTag (carrier : FiniteSort) (tag : String)
-  | finiteLookup (site : FiniteLookup) (symbols : List Nat)
+/-- The fixed limit that a loop counter approaches. A symbol is bound outside
+the loop, so no iteration changes it. -/
+inductive Bound where
+  | symbol (id : Nat)
   | natural (value : Nat)
   | integer (value : Int)
-  | boolean (value : Bool)
-  | unit
-  | variable (symbol : Nat) (result : Result)
-  | unary (operator : UnaryOp) (operand : Term) (result : Result)
-  | binary (operator : BinaryOp) (left right : Term) (result : Result)
-  | pair (element : PairElem) (first second : Term)
-  | project (element : PairElem) (first : Bool) (value : Term)
-  | natToInt (value : Term)
-  | ascribe (annotation : DataType) (value : Term)
-  | primitive (declaration : DeclId) (arguments : List Term) (result : Result)
-  | call (function : Nat) (arguments : List Term) (substitution : List (ObjectRef × ObjectRef))
-      (result : Result)
-  | branch (condition yes no : Term) (result : Result)
-  | pack (application : Application) (witness : Term) (fields : List Term)
-  | unpack (witnessSymbol : Nat) (fieldSymbols : List Nat) (package body : Term)
-  | scope (body : Term)
-  | letE (symbol : Nat) (value body : Term)
-  deriving Repr, Inhabited
+  deriving Repr, Inhabited, DecidableEq
+
+/-- An untrusted proposal for the ranking function of a loop: the parameter
+`counter` moves by one towards `bound` on every path back to the header.
+`Termination.repeats` checks it against the loop body. -/
+structure Rank where
+  counter : Nat
+  increasing : Bool
+  inclusive : Bool
+  bound : Bound
+  deriving Repr, Inhabited, DecidableEq
+
+mutual
+  /-- Hygienic Core: names only occur as canonical declaration references. Every
+  node retains its result; full independent typing must check that annotation. -/
+  inductive Term where
+    | finiteTag (carrier : FiniteSort) (tag : String)
+    | finiteLookup (site : FiniteLookup) (symbols : List Nat)
+    | natural (value : Nat)
+    | integer (value : Int)
+    | boolean (value : Bool)
+    | unit
+    | variable (symbol : Nat) (result : Result)
+    | unary (operator : UnaryOp) (operand : Term) (result : Result)
+    | binary (operator : BinaryOp) (left right : Term) (result : Result)
+    | pair (element : PairElem) (first second : Term)
+    | project (element : PairElem) (first : Bool) (value : Term)
+    | natToInt (value : Term)
+    | ascribe (annotation : DataType) (value : Term)
+    | primitive (declaration : DeclId) (arguments : List Term) (result : Result)
+    | call (function : Nat) (arguments : List Term) (substitution : List (ObjectRef × ObjectRef))
+        (result : Result)
+    | branch (condition yes no : Term) (result : Result)
+    | pack (application : Application) (witness : Term) (fields : List Term)
+    | unpack (witnessSymbol : Nat) (fieldSymbols : List Nat) (package body : Term)
+    | scope (body : Term)
+    | letE (symbol : Nat) (value body : Term)
+    /-- Run `flow` until it jumps to `label`, bind the values that it carries
+    and continue with `body`. -/
+    | region (label : Nat) (parameters : List Parameter) (flow : Flow) (body : Term)
+    deriving Repr, Inhabited
+
+  /-- Structured control flow with local state passed as arguments. Every path
+  ends in a jump to an enclosing label. The only cycle is a jump to the header
+  of an enclosing `loop`, whose rank is checked (`Termination.repeats`). -/
+  inductive Flow where
+    | jump (label : Nat) (arguments : List Term)
+    | branch (condition : Term) (yes no : Flow)
+    | letE (symbol : Nat) (value : Term) (body : Flow)
+    /-- `rest` runs first. A jump to `label` continues with `body` once. -/
+    | join (label : Nat) (parameters : List Parameter) (body rest : Flow)
+    /-- `body` runs with `initial`. A jump to `label` runs it again. -/
+    | loop (label : Nat) (parameters : List Parameter) (initial : List Term) (rank : Option Rank)
+        (body : Flow)
+    deriving Repr, Inhabited
+end
+
+/-- Every term that a piece of control flow evaluates, once each. -/
+def Flow.terms : Flow → List Term
+  | .jump _ arguments => arguments
+  | .branch condition yes no => condition :: (yes.terms ++ no.terms)
+  | .letE _ value body => value :: body.terms
+  | .join _ _ body rest => rest.terms ++ body.terms
+  | .loop _ _ initial _ body => initial ++ body.terms
+
+/-- Every symbol that a piece of control flow binds. -/
+def Flow.binders : Flow → List Nat
+  | .jump .. => []
+  | .branch _ yes no => yes.binders ++ no.binders
+  | .letE symbol _ body => symbol :: body.binders
+  | .join _ parameters body rest => parameters.map Parameter.symbol ++ rest.binders ++ body.binders
+  | .loop _ parameters _ _ body => parameters.map Parameter.symbol ++ body.binders
+
+/-- The number of control-flow nodes. -/
+def Flow.nodes : Flow → Nat
+  | .jump .. => 1
+  | .branch _ yes no => 1 + yes.nodes + no.nodes
+  | .letE _ _ body => 1 + body.nodes
+  | .join _ _ body rest => 1 + rest.nodes + body.nodes
+  | .loop _ _ _ _ body => 1 + body.nodes
+
+def Flow.loops : Flow → Bool
+  | .jump .. => false
+  | .branch _ yes no => yes.loops || no.loops
+  | .letE _ _ body => body.loops
+  | .join _ _ body rest => rest.loops || body.loops
+  | .loop .. => true
+
+theorem Flow.sizeOf_terms : {flow : Flow} → {term : Term} → term ∈ flow.terms → sizeOf term < sizeOf flow
+  | .jump _ arguments, _, member => by
+    have := List.sizeOf_lt_of_mem (as := arguments) member
+    simp only [Flow.jump.sizeOf_spec]; omega
+  | .branch _ yes no, _, member => by
+    simp only [Flow.terms, List.mem_cons, List.mem_append] at member
+    simp only [Flow.branch.sizeOf_spec]
+    rcases member with rfl | member | member
+    · omega
+    · have := sizeOf_terms member; omega
+    · have := sizeOf_terms member; omega
+  | .letE _ _ body, _, member => by
+    simp only [Flow.terms, List.mem_cons] at member
+    simp only [Flow.letE.sizeOf_spec]
+    rcases member with rfl | member
+    · omega
+    · have := sizeOf_terms member; omega
+  | .join _ _ body rest, _, member => by
+    simp only [Flow.terms, List.mem_append] at member
+    simp only [Flow.join.sizeOf_spec]
+    rcases member with member | member <;> have := sizeOf_terms member <;> omega
+  | .loop _ _ initial _ body, _, member => by
+    simp only [Flow.terms, List.mem_append] at member
+    simp only [Flow.loop.sizeOf_spec]
+    rcases member with member | member
+    · have := List.sizeOf_lt_of_mem member; omega
+    · have := sizeOf_terms member; omega
+
+/-- Lean then keeps the membership of each term that a traversal visits. -/
+@[wf_preprocess] theorem Flow.terms_wfParam (flow : Flow) : (wfParam flow).terms = wfParam flow.terms := rfl
+
+/-- A traversal that visits the terms of a region decreases. -/
+macro "flow_decreasing" : tactic => `(tactic| all_goals first
+  | (have := Flow.sizeOf_terms ‹_ ∈ Flow.terms _›; simp_wf; omega)
+  | decreasing_tactic)
+
+/-- Structural induction over every constructor of a term. The hypotheses of an
+argument list and of a region cover each of their terms. -/
+@[elab_as_elim] theorem Term.each_rec {motive : Term → Prop}
+    (finiteTag : ∀ carrier tag, motive (.finiteTag carrier tag))
+    (finiteLookup : ∀ site symbols, motive (.finiteLookup site symbols))
+    (natural : ∀ value, motive (.natural value))
+    (integer : ∀ value, motive (.integer value))
+    (boolean : ∀ value, motive (.boolean value))
+    (unit : motive .unit)
+    («variable» : ∀ symbol result, motive (.variable symbol result))
+    (unary : ∀ operator operand result, motive operand → motive (.unary operator operand result))
+    (binary : ∀ operator left right result, motive left → motive right → motive (.binary operator left right result))
+    (pair : ∀ element first second, motive first → motive second → motive (.pair element first second))
+    (project : ∀ element first value, motive value → motive (.project element first value))
+    (natToInt : ∀ value, motive value → motive (.natToInt value))
+    (ascribe : ∀ annotation value, motive value → motive (.ascribe annotation value))
+    (primitive : ∀ declaration arguments result, (∀ term ∈ arguments, motive term) →
+      motive (.primitive declaration arguments result))
+    (call : ∀ function arguments substitution result, (∀ term ∈ arguments, motive term) →
+      motive (.call function arguments substitution result))
+    (branch : ∀ condition yes no result, motive condition → motive yes → motive no →
+      motive (.branch condition yes no result))
+    (pack : ∀ application witness fields, motive witness → (∀ term ∈ fields, motive term) →
+      motive (.pack application witness fields))
+    (unpack : ∀ witness fields package body, motive package → motive body → motive (.unpack witness fields package body))
+    (scope : ∀ body, motive body → motive (.scope body))
+    (letE : ∀ symbol value body, motive value → motive body → motive (.letE symbol value body))
+    (region : ∀ label parameters flow body, (∀ term ∈ flow.terms, motive term) → motive body →
+      motive (.region label parameters flow body)) (term : Term) : motive term :=
+  Term.rec (motive_1 := motive) (motive_2 := fun flow => ∀ term ∈ flow.terms, motive term)
+    (motive_3 := fun terms => ∀ term ∈ terms, motive term)
+    finiteTag finiteLookup natural integer boolean unit «variable» unary binary pair project natToInt ascribe
+    primitive call branch pack unpack scope letE region
+    (fun _ _ each => each)
+    (fun _ _ _ condition yes no term member => by
+      simp only [Flow.terms, List.mem_cons, List.mem_append] at member
+      rcases member with rfl | member | member
+      · exact condition
+      · exact yes term member
+      · exact no term member)
+    (fun _ _ _ value body term member => by
+      simp only [Flow.terms, List.mem_cons] at member
+      rcases member with rfl | member
+      · exact value
+      · exact body term member)
+    (fun _ _ _ _ body rest term member => (List.mem_append.mp member).elim (rest term) (body term))
+    (fun _ _ _ _ _ initial body term member => (List.mem_append.mp member).elim (initial term) (body term))
+    (fun _ member => by cases member)
+    (fun _ _ head tail term member => by
+      rcases List.mem_cons.mp member with rfl | member
+      · exact head
+      · exact tail term member)
+    term
 
 def Term.result : Term → Result
   | .finiteLookup site _ => ⟨.finite site.output, none⟩
@@ -255,17 +413,29 @@ def Term.result : Term → Result
   | .natToInt _ => ⟨.pure .int, none⟩
   | .ascribe annotation value => ⟨annotation, value.result.reference⟩
   | .pack declaration _ _ => ⟨.package declaration, none⟩
-  | .unpack _ _ _ body | .letE _ _ body | .scope body => body.result
+  | .unpack _ _ _ body | .letE _ _ body | .scope body | .region _ _ _ body => body.result
 
-def Term.callIds : Term → List Nat
-  | .call id arguments _ _ => id :: arguments.flatMap Term.callIds
-  | .primitive _ arguments _ => arguments.flatMap Term.callIds
-  | .unary _ operand _ | .project _ _ operand | .natToInt operand | .scope operand | .ascribe _ operand => operand.callIds
-  | .binary _ left right _ | .pair _ left right => left.callIds ++ right.callIds
-  | .branch condition yes no _ => condition.callIds ++ yes.callIds ++ no.callIds
-  | .pack _ witness fields => witness.callIds ++ fields.flatMap Term.callIds
-  | .unpack _ _ value body | .letE _ value body => value.callIds ++ body.callIds
-  | _ => []
+mutual
+  /-- The calls of a term in source order, with multiplicity. Every constructor
+  is named, so that a new one cannot hide its calls. -/
+  def Term.callIds : Term → List Nat
+    | .call id arguments _ _ => id :: arguments.flatMap Term.callIds
+    | .primitive _ arguments _ => arguments.flatMap Term.callIds
+    | .unary _ operand _ | .project _ _ operand | .natToInt operand | .scope operand | .ascribe _ operand => operand.callIds
+    | .binary _ left right _ | .pair _ left right => left.callIds ++ right.callIds
+    | .branch condition yes no _ => condition.callIds ++ yes.callIds ++ no.callIds
+    | .pack _ witness fields => witness.callIds ++ fields.flatMap Term.callIds
+    | .unpack _ _ value body | .letE _ value body => value.callIds ++ body.callIds
+    | .region _ _ flow body => flow.callIds ++ body.callIds
+    | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+
+  def Flow.callIds : Flow → List Nat
+    | .jump _ arguments => arguments.flatMap Term.callIds
+    | .branch condition yes no => condition.callIds ++ yes.callIds ++ no.callIds
+    | .letE _ value body => value.callIds ++ body.callIds
+    | .join _ _ body rest => rest.callIds ++ body.callIds
+    | .loop _ _ initial _ body => initial.flatMap Term.callIds ++ body.callIds
+end
 
 structure Function where
   id : Nat

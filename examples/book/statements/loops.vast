@@ -1,0 +1,27 @@
+// The sum of the squares of 1 to n.
+// ANCHOR: sum
+fn sum_of_squares(n: Int) -> Int {
+    let mut sum = 0;
+    for k in 1..=n {
+        sum = sum + k * k;
+    }
+    sum
+}
+// ANCHOR_END: sum
+
+// The smallest i with i * i >= n.
+// ANCHOR: root
+fn ceil_sqrt(n: Nat) -> Nat {
+    let mut i: Nat = 0;
+    while i < n && i * i < n {
+        i = i + 1;
+    }
+    i
+}
+// ANCHOR_END: root
+
+fn main() -> Int {
+    println!(sum_of_squares(10));
+    println!(ceil_sqrt(17));
+    0
+}

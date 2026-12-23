@@ -25,9 +25,74 @@ open VastitasKernel.Indexed.Core.Reverse
 
 /-! ## Structural equality -/
 
+private theorem termsEq_sound_of {as bs : List Term} (each : ∀ a ∈ as, ∀ {b}, termEq a b = true → a = b)
+    (equal : termsEq as bs = true) : as = bs := by
+  induction as generalizing bs with
+  | nil => cases bs <;> simp_all [termsEq]
+  | cons head rest ih =>
+    cases bs with
+    | nil => simp [termsEq] at equal
+    | cons head' rest' =>
+      simp only [termsEq, Bool.and_eq_true] at equal
+      rw [each head (by simp) equal.1, ih (fun a member => each a (by simp [member])) equal.2]
+
+private theorem termsEq_refl_of {as : List Term} (each : ∀ a ∈ as, termEq a a = true) : termsEq as as = true := by
+  induction as with
+  | nil => rfl
+  | cons head rest ih =>
+    simp only [termsEq, each head (by simp), ih fun a member => each a (by simp [member]), Bool.and_self]
+
+private theorem flowEq_sound_of : (a : Flow) → {b : Flow} →
+    (each : ∀ t ∈ a.terms, ∀ {u}, termEq t u = true → t = u) → flowEq a b = true → a = b
+  | .jump _ _, b, each, equal => by
+    simp only [Flow.terms] at each
+    cases b <;> simp only [flowEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
+    obtain ⟨rfl, xs⟩ := equal
+    rw [termsEq_sound_of each xs]
+  | .branch c y n, b, each, equal => by
+    simp only [Flow.terms, List.mem_cons, List.mem_append] at each
+    cases b <;> simp only [flowEq, Bool.and_eq_true] at equal <;> try contradiction
+    obtain ⟨⟨c', y'⟩, n'⟩ := equal
+    rw [each c (.inl rfl) c', flowEq_sound_of y (fun t member => each t (.inr (.inl member))) y',
+      flowEq_sound_of n (fun t member => each t (.inr (.inr member))) n']
+  | .letE _ v body, b, each, equal => by
+    simp only [Flow.terms, List.mem_cons] at each
+    cases b <;> simp only [flowEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
+    obtain ⟨⟨rfl, v'⟩, b'⟩ := equal
+    rw [each v (.inl rfl) v', flowEq_sound_of body (fun t member => each t (.inr member)) b']
+  | .join _ _ body rest, b, each, equal => by
+    simp only [Flow.terms, List.mem_append] at each
+    cases b <;> simp only [flowEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
+    obtain ⟨⟨⟨rfl, rfl⟩, b'⟩, r'⟩ := equal
+    rw [flowEq_sound_of body (fun t member => each t (.inr member)) b',
+      flowEq_sound_of rest (fun t member => each t (.inl member)) r']
+  | .loop _ _ xs _ body, b, each, equal => by
+    simp only [Flow.terms, List.mem_append] at each
+    cases b <;> simp only [flowEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, xs'⟩, rfl⟩, b'⟩ := equal
+    rw [termsEq_sound_of (fun t member => each t (.inl member)) xs',
+      flowEq_sound_of body (fun t member => each t (.inr member)) b']
+
+private theorem flowEq_refl_of : (a : Flow) → (each : ∀ t ∈ a.terms, termEq t t = true) → flowEq a a = true
+  | .jump _ _, each => by simp only [flowEq, decide_true, Bool.true_and]; exact termsEq_refl_of each
+  | .branch _ y n, each => by
+    simp only [Flow.terms, List.mem_cons, List.mem_append] at each
+    simp [flowEq, each _ (.inl rfl), flowEq_refl_of y fun t member => each t (.inr (.inl member)),
+      flowEq_refl_of n fun t member => each t (.inr (.inr member))]
+  | .letE _ _ body, each => by
+    simp only [Flow.terms, List.mem_cons] at each
+    simp [flowEq, each _ (.inl rfl), flowEq_refl_of body fun t member => each t (.inr member)]
+  | .join _ _ body rest, each => by
+    simp only [Flow.terms, List.mem_append] at each
+    simp [flowEq, flowEq_refl_of body fun t member => each t (.inr member),
+      flowEq_refl_of rest fun t member => each t (.inl member)]
+  | .loop _ _ _ _ body, each => by
+    simp only [Flow.terms, List.mem_append] at each
+    simp [flowEq, termsEq_refl_of fun t member => each t (.inl member),
+      flowEq_refl_of body fun t member => each t (.inr member)]
+
 theorem termEq_sound {a b : Term} (equal : termEq a b = true) : a = b := by
-  induction a using Term.rec (motive_2 := fun as => ∀ bs, termsEq as bs = true → as = bs)
-    generalizing b with
+  induction a using Term.each_rec generalizing b with
   | finiteLookup _ _ => cases b <;> simp_all [termEq]
   | finiteTag _ _ => cases b <;> simp_all [termEq]
   | natural x => cases b <;> simp_all [termEq]
@@ -61,11 +126,11 @@ theorem termEq_sound {a b : Term} (equal : termEq a b = true) : a = b := by
   | primitive i xs r ih =>
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
     obtain ⟨⟨rfl, xs'⟩, rfl⟩ := equal
-    rw [ih _ xs']
+    rw [termsEq_sound_of ih xs']
   | call i xs s r ih =>
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
     obtain ⟨⟨⟨rfl, xs'⟩, rfl⟩, rfl⟩ := equal
-    rw [ih _ xs']
+    rw [termsEq_sound_of ih xs']
   | branch c y n r ihc ihy ihn =>
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
     obtain ⟨⟨⟨c', y'⟩, n'⟩, rfl⟩ := equal
@@ -73,7 +138,7 @@ theorem termEq_sound {a b : Term} (equal : termEq a b = true) : a = b := by
   | pack a w fs ihw ihfs =>
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
     obtain ⟨⟨rfl, w'⟩, fs'⟩ := equal
-    rw [ihw w', ihfs _ fs']
+    rw [ihw w', termsEq_sound_of ihfs fs']
   | unpack w fs p body ihp ihb =>
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
     obtain ⟨⟨⟨rfl, rfl⟩, p'⟩, b'⟩ := equal
@@ -85,31 +150,19 @@ theorem termEq_sound {a b : Term} (equal : termEq a b = true) : a = b := by
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
     obtain ⟨⟨rfl, v'⟩, b'⟩ := equal
     rw [ihv v', ihb b']
-  | nil =>
-    rename_i bs equal
-    cases bs <;> simp_all [termsEq]
-  | cons head rest ihHead ihRest =>
-    rename_i bs equal
-    cases bs with
-    | nil => simp [termsEq] at equal
-    | cons head' rest' =>
-      simp only [termsEq, Bool.and_eq_true] at equal
-      rw [ihHead equal.1, ihRest _ equal.2]
+  | region l ps f body ihf ihb =>
+    cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction
+    obtain ⟨⟨⟨rfl, rfl⟩, f'⟩, b'⟩ := equal
+    rw [flowEq_sound_of f ihf f', ihb b']
 
-theorem termsEq_sound {as bs : List Term} (equal : termsEq as bs = true) : as = bs := by
-  induction as generalizing bs with
-  | nil => cases bs <;> simp_all [termsEq]
-  | cons head rest ih =>
-    cases bs with
-    | nil => simp [termsEq] at equal
-    | cons head' rest' =>
-      simp only [termsEq, Bool.and_eq_true] at equal
-      rw [termEq_sound equal.1, ih equal.2]
+theorem termsEq_sound {as bs : List Term} (equal : termsEq as bs = true) : as = bs :=
+  termsEq_sound_of (fun _ _ => termEq_sound) equal
 
 theorem termEq_refl (a : Term) : termEq a a = true := by
-  induction a using Term.rec (motive_2 := fun as => termsEq as as = true) with
-  | nil => rfl
-  | cons head rest ihHead ihRest => simp [termsEq, ihHead, ihRest]
+  induction a using Term.each_rec with
+  | primitive _ _ _ ih | call _ _ _ _ ih => simp [termEq, termsEq_refl_of ih]
+  | pack _ _ _ ihw ihfs => simp [termEq, ihw, termsEq_refl_of ihfs]
+  | region _ _ f _ ihf ihb => simp [termEq, ihb, flowEq_refl_of f ihf]
   | _ => simp_all [termEq]
 
 theorem functionEq_sound {a b : Function} (equal : functionEq a b = true) : a = b := by

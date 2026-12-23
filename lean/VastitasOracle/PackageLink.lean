@@ -37,6 +37,38 @@ private theorem individual {xs : List Core.Term} {ids : Array Nat}
     ∀ id ∈ t.callIds, ids.contains id = true :=
   fun id h => all id (List.mem_flatMap.mpr ⟨t,mem,h⟩)
 
+/-- Two evaluators that agree on every term with retained calls run a flow with
+retained calls to the same exit. -/
+private theorem flow_selected {f g : Values → Core.Term → Option Value} {ids : Array Nat}
+    (agree : ∀ values t, (∀ id ∈ t.callIds, ids.contains id = true) → f values t = g values t)
+    (fuel : Nat) (values : Values) (flow : Core.Flow)
+    (calls : ∀ id ∈ flow.callIds, ids.contains id = true) :
+    execFlow f fuel values flow = execFlow g fuel values flow := by
+  induction fuel generalizing flow values with
+  | zero => rfl
+  | succ fuel ih =>
+    cases flow with
+    | jump label args =>
+      simp only [Core.Flow.callIds] at calls
+      simp only [execFlow, same_mapM args _ _ (fun t h => agree values t (individual calls h))]
+    | branch c y n =>
+      simp only [Core.Flow.callIds, List.mem_append, or_imp] at calls
+      have hy := ih values y (fun i h => ((calls i).1).2 h)
+      have hn := ih values n (fun i h => (calls i).2 h)
+      have arms (b : Bool) : execFlow f fuel values (if b then y else n) =
+          execFlow g fuel values (if b then y else n) := by cases b <;> assumption
+      simp only [execFlow, agree values c (fun i h => ((calls i).1).1 h), arms]
+    | letE _ x y =>
+      simp only [Core.Flow.callIds, List.mem_append, or_imp] at calls
+      simp only [execFlow, agree values x (fun i h => (calls i).1 h), ih _ y (fun i h => (calls i).2 h)]
+    | join _ _ x y =>
+      simp only [Core.Flow.callIds, List.mem_append, or_imp] at calls
+      simp only [execFlow, ih _ y (fun i h => (calls i).1 h), ih _ x (fun i h => (calls i).2 h)]
+    | loop _ _ args _ x =>
+      simp only [Core.Flow.callIds, List.mem_append, or_imp] at calls
+      simp only [execFlow, same_mapM args _ _ (fun t h => agree values t (individual (fun i hi => (calls i).1 hi) h)),
+        ih _ x (fun i h => (calls i).2 h)]
+
 /-- Filtering the original, independently checked Core module for closed
 linkage preserves every bounded evaluation of a term whose calls are retained.
 This equality includes failure and both branches at all fuel values. -/
@@ -55,6 +87,9 @@ theorem eval_selected (m : Core.Module) (ids : Array Nat) (hclosed : closed m id
     | binary op x y r | pair _ x y | letE _ x y | unpack _ _ x y =>
       simp only [Core.Term.callIds, List.mem_append, or_imp] at calls
       simp only [eval, ih _ x (fun i h => (calls i).1 h), ih _ y (fun i h => (calls i).2 h)]
+    | region _ _ flow x =>
+      simp only [Core.Term.callIds, List.mem_append, or_imp] at calls
+      simp only [eval, flow_selected ih fuel values flow (fun i h => (calls i).1 h), ih _ x (fun i h => (calls i).2 h)]
     | branch c y n r =>
       simp only [Core.Term.callIds, List.mem_append, or_imp] at calls
       have hc := ih values c (fun i h => ((calls i).1).1 h)

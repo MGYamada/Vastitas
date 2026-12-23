@@ -116,8 +116,15 @@ theorem linked_projection_method {json main} {req : PackageLink.Request json mai
     simpa [guard, denote, Evaluation.exactValue] using
       runWith_single_operand (resolver a.opt depth) a.opt.env fn (.exactOp (.project e first)) (.pair e) v rfl
   refine ⟨?_, ?_, ?_⟩
-  · rw [eval, found]
-    simp [eval, supplied, bindArguments, bindValue]
+  · have look (n : Nat) (vs : Values) (s : Nat) (r : Core.Result) :
+        eval (PackageLink.core req) (n+1) vs (.variable s r) = vs s := by rw [eval]
+    have opened (n : Nat) (vs : Values) (e : Core.Term) :
+        eval (PackageLink.core req) (n+1) vs (.scope e) = eval (PackageLink.core req) n vs e := by rw [eval]
+    have step (n : Nat) (vs : Values) (e' : Core.Term) :
+        eval (PackageLink.core req) (n+1) vs (.project e first e') =
+          (do evalProject e first (← eval (PackageLink.core req) n vs e')) := by rw [eval]
+    rw [eval, found]
+    simp [look, opened, step, supplied, bindArguments, bindValue]
   · rwa [checked_invoke]
   · rwa [checked_invoke, execute_invoke _ _ a.executed]
 

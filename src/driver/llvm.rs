@@ -41,6 +41,7 @@ pub(super) fn checked_bytes<'a>(
             | "assembled-bool"
             | "finite-program"
             | "boxed-control-flow"
+            | "boxed-loop-flow"
             | "boxed-exact-program"
             | "storage-program"
             | "storage-gemm-program",
@@ -75,7 +76,9 @@ pub(super) fn checked_bytes<'a>(
         bytes: text.as_bytes(),
         #[cfg(feature = "llvm-native")]
         runtime: match kind {
-            Some("boxed-exact-program" | "boxed-control-flow") => Runtime::Boxed,
+            Some("boxed-exact-program" | "boxed-control-flow" | "boxed-loop-flow") => {
+                Runtime::Boxed
+            }
             Some("storage-program") => Runtime::Storage,
             Some("storage-gemm-program") => Runtime::Gemm,
             _ => Runtime::Pure,

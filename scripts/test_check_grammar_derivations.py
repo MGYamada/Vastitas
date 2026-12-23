@@ -162,6 +162,29 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.names(legacy), [])
         self.assertEqual(self.names(legacy, "flat"), [])
 
+    def test_exits_belong_to_the_statements_of_a_loop(self):
+        def statement(name, *children):
+            return Node("Statement", [Node(name, list(children))])
+
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+        leave = statement("BreakStatement", "break", ";")
+        misplaced = "break or continue outside a loop"
+        self.assertEqual(self.names(leave), [misplaced])
+        self.assertEqual(self.names(statement("IfStatement", "if", expression("a"), block(leave))), [misplaced])
+        self.assertEqual(self.names(statement("WhileStatement", "while", expression("a"), block(leave))), [])
+        # A block inside an expression is no part of the loop around it.
+        value = statement("LetStatement", "let", "x", "=", Node("Expression", [block(leave)]), ";")
+        self.assertEqual(self.names(statement("WhileStatement", "while", expression("a"), block(value))), [misplaced])
+        after = statement("WhileStatement", "while", expression("a"), block(leave, leave))
+        self.assertEqual(self.names(after), ["statement that no path reaches"])
+        opened = statement("UnpackStatement", "unpack", expression("a"), "as")
+        self.assertEqual(self.names(statement("IfStatement", "if", expression("a"), block(opened))),
+                         ["unpack in a loop body or an if statement"])
+        self.assertEqual(self.names(opened), [])
+        rules = {rule.name: rule for rule in derivations.RULES}
+        self.assertTrue(rules[misplaced].optional and rules["statement that no path reaches"].optional)
+
 
 class VerdictTests(unittest.TestCase):
     RULE = derivations.RULES[0]

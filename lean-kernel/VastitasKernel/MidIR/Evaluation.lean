@@ -95,9 +95,19 @@ structure SemanticBlock where
   ops : Array SemanticOp
   term : Terminator
 
+/-- Blocks that an observation of a function with a loop can enter. The boxed
+evaluator runs first and accepts no more (`LLVM.ExactFlow.maxWork`). -/
+def loopSteps := 32768
+
+/-- Blocks that one observation can enter: each block once when every jump goes
+forward. -/
+def graphSteps (blocks : Array SemanticBlock) : Nat :=
+  if blocks.toList.zipIdx.any fun (b,i) => (b.term.back? i).isSome then loopSteps else blocks.size
+
 private abbrev Frame := Std.HashMap Ref Value
 
-/-- The SSA environment records a value only after its instruction ran. -/
+/-- The SSA environment records a value only after its instruction ran. A later
+iteration of a loop replaces it. -/
 def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :=
   let rec go : Nat → Nat → Frame → List Value → Option Value
     | 0, _, _, _ => none
@@ -119,7 +129,7 @@ def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :
           pure (if b then yes else no)
         | .invoke .. | .fail _ => none
       go fuel edge.dest values (← edge.args.mapM (values[·]?))
-  go blocks.size 0 {} args
+  go (graphSteps blocks) 0 {} args
 
 def observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) : SemanticOp :=
   ⟨op.args, fun vs => denote env op.code vs resolve⟩

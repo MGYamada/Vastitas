@@ -168,9 +168,9 @@ budget reports `E_LIMIT` and names the bound. Unsupported operations report
 | --- | --- |
 | Boxed executable | 4096 functions, 4096 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
 | Boxed control flow | 1,000,000 units per function for live captures and separately for slots and outgoing arguments |
-| Boxed execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block |
+| Boxed execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block. A program with a loop may exceed this limit |
 | Boxed execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |
-| Boxed execution | 4096 bits of magnitude per executed integer, including each component of a pair |
+| Boxed execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
 | Boxed LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
 | Finite lowering | 32,768 work units including generated lookup helpers, 4096 table rows and up to 4096 tags per axis |
 | Finite LLVM text | 8 MiB per module |
@@ -182,6 +182,13 @@ The number of calls alone does not determine the cost. For example, take
 `s1(x) = x + 1` and define each `s2k(x)` by applying `sk` twice. The entry
 `s4096(0)` uses 32,767 execution units. `s4096(s1(0))` exceeds 32,768,
 although ordinary `check` accepts both.
+
+A program with a loop that exceeds a limit of the boxed execution still
+builds, unless it calls an indexed primitive. The build then compares no value
+of the entry before it links, as
+[Closed finite LLVM executables](../verification.md#closed-finite-llvm-executables)
+says. The number of iterations changes neither the time of the build nor the
+size of the LLVM text.
 
 ## What has no limit
 

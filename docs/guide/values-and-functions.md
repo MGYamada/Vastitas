@@ -40,7 +40,7 @@ Four properties hold for every function:
 - A function has no effects. Its result depends only on its arguments, so
   two calls with the same arguments compute the same number.
 - A function does not call itself, directly or through other functions.
-  [Chapter 3](control-flow-and-pairs.md#no-loops-and-no-recursion) shows
+  [Chapter 3](control-flow-and-pairs.md#no-recursion) shows
   what the compiler reports for such a cycle.
 
 A comment begins with `//` and runs to the end of its line.
@@ -72,8 +72,10 @@ A binding lasts from the end of its statement to the end of its block. The
 two inner blocks do not contain one another, so each can bind the name
 `step`.
 
-Bindings never change. The language has no assignment, and a name cannot be
-bound a second time while the first binding is visible. In
+A binding of `let` never changes.
+[Chapter 3](control-flow-and-pairs.md#variables-that-change) introduces
+`let mut`, whose variable can change. A name cannot be bound a second time
+while the first binding is visible. In
 [`examples/reject/statements/nested-rebinding.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/reject/statements/nested-rebinding.vast)
 the inner block binds a name of the block around it:
 
@@ -199,9 +201,9 @@ program are ASCII. A comma may follow the last parameter of a function and
 the last argument of a call.
 
 > **What is checked.** The kernel checks the type of every expression of
-> every function, including a function that no call reaches. The language
-> has no loops, and a cycle of calls is an error, so the evaluation of every
-> function ends. [Termination](../language/guarantees.md#termination) states
+> every function, including a function that no call reaches. It accepts only
+> loops that it can show to end, and a cycle of calls is an error, so the
+> evaluation of every function ends. [Termination](../language/guarantees.md#termination) states
 > this rule, and [Exact integers](../language/guarantees.md#exact-integers)
 > the rules of `Int` and `Nat`. Both sections say what is tested and what
 > is proved.

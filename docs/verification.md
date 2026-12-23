@@ -242,6 +242,24 @@ when no call uses it. In `main`, it checks which top-level initializers use
 `show!` and where `println!` stands. Label presence selects the output form.
 The label text remains presentation metadata.
 
+A function with a `for`, `while` or `loop` statement has a cycle in its
+control-flow graph. The checks of both MidIR phases and of the LLVM model
+accept a backward edge only when it is the one edge back to a header that
+dominates its source, the blocks of the loop follow the header without a gap
+and no other edge enters them. An executable with a loop has the publication
+kind `boxed-loop-flow`, and its evidence depends on the run of its entry:
+
+- A run within the [limits of the boxed execution](language/limits.md#limits-of-llvm-builds)
+  has the same evidence as a program without a loop. The kernel evaluates the
+  entry in Core, both MidIR phases and the LLVM model and compares the
+  integers.
+- For a longer run, the kernel compares no value.
+  `VastitasOracle.ExactFlow.loop_correspondence` states the structural
+  evidence: the module is the translation of the lowered checked Core, both
+  MidIR phases pass their checks, and the complete bytes parse to the module.
+  No theorem states that these stages compute the same integer. Native tests
+  compare such programs with known values.
+
 For exact control flow, the LLVM reader checks the output calls and label
 bytes as part of the module. The execution model checks the integer result.
 Native tests cover decimal formatting, stream selection and write order.
@@ -2138,6 +2156,15 @@ substitution. `IndexedArgumentSafety.call_activation` uses the actual
 a typed callee environment and the required reference correspondence. The
 declared return scope transports the result back to the caller; object results
 receive the caller's fresh audited slot.
+
+A loop of the Core carries an optional rank: a counter, its direction and a
+bound. The type audit follows every path of the body to the next iteration
+and accepts the loop only if each path passes the comparison of the counter
+with the bound and then moves the counter by one towards it.
+`IndexedEvaluationSafety.safe_loop` proves by induction on the distance to the
+bound that an audited loop has a typed, finite evaluation for every initial
+state. The elaborator proposes the rank, and no theorem assumes that the
+proposal is right.
 
 `IndexedProgramSafety.checked_functions_total_and_typed` discharges every
 `CallReturns` premise by induction over the actual `Dependency.OrderedFrom`

@@ -1,0 +1,24 @@
+// Every constructor of a control-flow region: a loop with a binding, two ways
+// to repeat and two ways out, and an `if` statement whose arms meet.
+fn weighted(n: Nat, limit: Int) -> Int {
+    let mut sum = 0;
+    let mut odd = false;
+    for k in 0..n {
+        let term = int(k) * 2;
+        if odd { sum = sum - term; } else { sum = sum + term; }
+        odd = !odd;
+        if sum < limit { continue; }
+        break;
+    }
+    sum
+}
+fn down(start: Int) -> Int {
+    let mut i = start;
+    while i > -3 { i = i - 1; }
+    let mut n: Nat = 4;
+    loop {
+        if n == 0 { break i; }
+        n = n - 1;
+    }
+}
+fn main() -> Int { weighted(9, 5) - down(2) }

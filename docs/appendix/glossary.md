@@ -159,8 +159,9 @@ The word has two meanings:
 
 1. A binding is a name that a `let` or `unpack` statement or a parameter list
    introduces. In a [resource function](#resource-function), owners, loans
-   and the results of calls are bindings too. A binding is immutable, and no
-   binding reuses a name that is visible where it is introduced. See
+   and the results of calls are bindings too. A binding keeps its
+   value, except for a [mutable variable](#mutable-variable), and no binding
+   reuses a name that is visible where it is introduced. See
    [Scopes of bindings](../language/statements.md#scopes-of-bindings) and
    [Resource statements](../storage/resource-programs.md#resource-statements).
 2. The binding of a [primitive](#primitive) is the form after `=` in its
@@ -1292,6 +1293,12 @@ declared morphism gives each coordinate of the target as a polynomial in the
 coordinates of the source. See
 [Morphisms over a base](../affine-geometry.md#morphisms-over-a-base) and the
 [guide](../guide/affine-geometry.md#morphisms-are-written-as-pullbacks).
+
+## Mutable variable
+
+A binding of `let mut`, whose value an assignment can change. It has the type
+`Bool`, `Nat`, `Int`, `Pair<Nat>` or `Pair<Int>`. See
+[Assignments](../language/statements.md#assignments).
 
 ## Native refinement
 

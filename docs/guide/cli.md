@@ -298,7 +298,7 @@ Rules:
 - A mode certifies a program whose LLVM module is a boxed integer program, a
   boxed control-flow program, a finite program, a storage program, a constant
   exit-status entry or an assembled Bool method, and a library without `main`.
-  That is every LLVM module of the preview. An assembled Bool module may have
+  The rules below name the modules of the preview that no mode certifies. An assembled Bool module may have
   at most 8,192 bytes. A library module may have at most 16,384 bytes: on a
   16 GiB Apple-silicon Mac, the lines of a 15 KB boxed library took the kernel
   9 seconds and 3.3 GB, and a binary table of 14.5 KB took 9 seconds and
@@ -312,7 +312,9 @@ Rules:
   yet. A longer finite, storage, assembled Bool or library module is an
   error (`E_VERIFY`) before any proof starts. So is a program that calls an
   indexed primitive: no certificate covers those runtime calls yet
-  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)). A program outside the LLVM
+  ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program
+  with a [loop](control-flow-and-pairs.md#loops)
+  ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A program outside the LLVM
   preview is an error (`E_UNSUPPORTED`) before any proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1

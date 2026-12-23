@@ -30,7 +30,8 @@ private theorem plain_values {fuel : Nat} {e : Expr} (h : plainExpression fuel e
     · exact ⟨ih h.1, ih h.2⟩
 
 private def plainStatement : Stmt → Bool
-  | .letE _ _ v _ | .unpack v .. => plainExpression Limits.sourceNesting v
+  | .letE _ _ v _ | .mutE _ _ v _ | .assign _ v _ | .unpack v .. => plainExpression Limits.sourceNesting v
+  | _ => false
 
 def plainBlock : Block → Bool
   | .mk ss r _ => ss.all plainStatement && plainExpression Limits.sourceNesting r
@@ -45,7 +46,7 @@ private theorem plain_scan {b : Block} (h : plainBlock b = true) (bound : Bound)
     | nil => rw [stmtValues]; exact plain_values h.2 _
     | cons head tail ih =>
       simp only [List.all_cons, Bool.and_eq_true] at h
-      cases head <;> simp only [plainStatement] at h <;>
+      cases head <;> simp only [plainStatement, Bool.false_eq_true, false_and] at h <;>
         rw [stmtValues, plain_values h.1.1, ih _ ⟨h.1.2, h.2⟩, List.nil_append]
 
 /-- The one-module case can certify the absence of operator queries from

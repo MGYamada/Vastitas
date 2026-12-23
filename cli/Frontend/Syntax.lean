@@ -107,7 +107,7 @@ inductive StaticIndices where
   deriving Inhabited
 
 inductive Binding where
-  | localName (name : String) (annotation : Option Ty)
+  | localName (name : String) (annotation : Option Ty) (isMutable : Bool := false)
   | unpack (scheme point : String)
   | unpackFields (witness : String) (fields : Array String)
   deriving Inhabited
@@ -134,6 +134,8 @@ mutual
     | conditional (condition : Expr) (yes no : Block)
     | block (body : Block)
     | pack (scheme point : Expr)
+    /-- `loop { … }` in a place that takes its value. -/
+    | loop (body : Block)
 
   structure Block where
     statements : Array Statement
@@ -142,15 +144,36 @@ mutual
     depth : Nat
 
   structure Statement where
-    binding : Binding
-    value : Expr
+    kind : StatementKind
     span : Span
+
+  inductive StatementKind where
+    | bind (binding : Binding) (value : Expr)
+    | assign (name : String) (value : Expr)
+    /-- An `if` without a value. -/
+    | choose (condition : Expr) (yes : Block) (no : Option Block)
+    /-- `for name in first..last`, or `first..=last` -/
+    | range (name : String) (first last : Expr) (inclusive : Bool) (body : Block)
+    | whileLoop (condition : Expr) (body : Block)
+    | loop (body : Block)
+    | leave (value : Option Expr)
+    | next
 end
 
 instance : Inhabited ExprKind := ⟨.unit⟩
 instance : Inhabited Expr := ⟨⟨.unit, {}, 1⟩⟩
 instance : Inhabited Block := ⟨⟨#[], default, {}, 2⟩⟩
-instance : Inhabited Statement := ⟨⟨default, default, {}⟩⟩
+instance : Inhabited Statement := ⟨⟨.next, {}⟩⟩
+
+/-- The depth of the deepest part of a statement. -/
+def Statement.depth (s : Statement) : Nat :=
+  match s.kind with
+  | .bind _ value | .assign _ value | .leave (some value) => value.depth
+  | .choose condition yes no => max condition.depth (max yes.depth ((no.map (·.depth)).getD 0))
+  | .range _ first last _ body => max (max first.depth last.depth) body.depth
+  | .whileLoop condition body => max condition.depth body.depth
+  | .loop body => body.depth
+  | .leave none | .next => 0
 
 /-- A record of the wire that the frontend only transports. The kernel alone
 gives a meaning to it. Keys and tags are literals of the parsers, in the order

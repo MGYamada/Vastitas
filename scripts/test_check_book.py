@@ -439,6 +439,7 @@ class SyntaxTests(Fixture):
     LEXER = '''
         private def operators : List (Char × Char) :=
           [('-', '>'), (':', ':')]
+        private def inclusiveRange := ('.', '.', '=')
         private def punctuation := "(){},;"
         token.is "fn" || token.is "pub"
         '''

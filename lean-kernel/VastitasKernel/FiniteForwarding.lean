@@ -13,7 +13,9 @@ def bindings (wanted : Std.HashSet Nat) : Core.Term → List (Nat × Core.Term)
   | .pack _ w fs => bindings wanted w ++ fs.flatMap (bindings wanted)
   | .call _ args _ _ | .primitive _ args _ => args.flatMap (bindings wanted)
   | .scope a | .unary _ a _ | .ascribe _ a | .natToInt a | .project _ _ a => bindings wanted a
+  | .region _ _ flow b => flow.terms.flatMap (bindings wanted) ++ bindings wanted b
   | .variable .. | .finiteLookup .. | .finiteTag .. | .natural .. | .integer .. | .boolean .. | .unit => []
+decreasing_by flow_decreasing
 
 def fragments (pass : Pass) : Std.HashMap (Key × Nat) Core.Term := Id.run do
   let mut wanted : Std.HashMap Key (Std.HashSet Nat) := {}

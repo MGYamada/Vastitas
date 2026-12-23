@@ -1,0 +1,29 @@
+// ANCHOR: divisor
+// The smallest divisor of n above 1, for n above 1.
+fn smallest_divisor(n: Nat) -> Nat {
+    let mut d: Nat = 2;
+    loop {
+        if d >= n { break n; }
+        if n / d * d == n { break d; }
+        d = d + 1;
+    }
+}
+// ANCHOR_END: divisor
+
+// ANCHOR: primes
+// The number of primes below n.
+fn primes_below(n: Nat) -> Nat {
+    let mut count: Nat = 0;
+    for k in 2..n {
+        if smallest_divisor(k) != k { continue; }
+        count = count + 1;
+    }
+    count
+}
+// ANCHOR_END: primes
+
+fn main() -> Int {
+    println!(smallest_divisor(91));
+    println!(primes_below(30));
+    0
+}

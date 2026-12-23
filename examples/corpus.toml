@@ -241,6 +241,33 @@ stdout = ""
 stderr = "first + second - base = 42\n"
 
 [[case]]
+id = "book.statements.leaving-loops"
+kind = "source"
+path = "book/statements/leaving-loops.vast"
+expect = "accept"
+exit_code = 0
+stdout = "7\n10\n"
+stderr = ""
+
+[[case]]
+id = "book.statements.loops"
+kind = "source"
+path = "book/statements/loops.vast"
+expect = "accept"
+exit_code = 0
+stdout = "385\n5\n"
+stderr = ""
+
+[[case]]
+id = "book.statements.mutable-variables"
+kind = "source"
+path = "book/statements/mutable-variables.vast"
+expect = "accept"
+exit_code = 0
+stdout = "(0, 9)\n(9, 0)\n"
+stderr = ""
+
+[[case]]
 id = "book.stdlib.arithmetic"
 kind = "source"
 path = "book/stdlib/stdlib-arithmetic.vast"
@@ -1465,11 +1492,32 @@ expect = "reject"
 diagnostic = "E_MANIFEST"
 
 [[case]]
+id = "reject.statements.euclid"
+kind = "source"
+path = "reject/statements/euclid.vast"
+expect = "reject"
+diagnostic = "E_TERMINATION"
+
+[[case]]
+id = "reject.statements.immutable-assignment"
+kind = "source"
+path = "reject/statements/immutable-assignment.vast"
+expect = "reject"
+diagnostic = "E_TYPE"
+
+[[case]]
 id = "reject.statements.nested-rebinding"
 kind = "source"
 path = "reject/statements/nested-rebinding.vast"
 expect = "reject"
 diagnostic = "E_DUPLICATE"
+
+[[case]]
+id = "reject.statements.no-progress"
+kind = "source"
+path = "reject/statements/no-progress.vast"
+expect = "reject"
+diagnostic = "E_TERMINATION"
 
 [[case]]
 id = "reject.types.bool-result"

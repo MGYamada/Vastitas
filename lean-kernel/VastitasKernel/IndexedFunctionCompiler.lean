@@ -15,7 +15,7 @@ private def initialContext (definition : Prepared) (targets : List Target) : M C
           recordTarget actual parameter
           targets := rest
           pure (some actual)
-    context := context ++ [⟨binding, selected, none⟩]
+    context := context ++ [{ source := binding, target := selected }]
   unless targets.isEmpty do error definition.definition.function.span "E_INTERNAL_FUNCTION" "extra static Fn parameter"
   return context
 
@@ -140,11 +140,19 @@ mutual
     | .binary _ left right _ => requests left + requests right
     | .branch condition yes no _ => requests condition + blockRequests yes + blockRequests no
     | .pack _ witness fields _ => requests witness + (fields.map requests).sum
-    | _ => 0
+    | .loopE body _ => blockRequests body
+    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 0
   def blockRequests : Block → Nat
     | .mk statements result _ => (statements.map statementRequests).sum + requests result
   def statementRequests : Stmt → Nat
-    | .letE _ _ value _ | .unpack value _ _ _ => requests value
+    | .letE _ _ value _ | .unpack value _ _ _ | .mutE _ _ value _ | .assign _ value _
+    | .breakE (some value) _ => requests value
+    | .ifE condition yes no _ => requests condition + blockRequests yes +
+        (match no with | some body => blockRequests body | none => 0)
+    | .forE _ first last _ body _ => requests first + requests last + blockRequests body
+    | .whileE condition body _ => requests condition + blockRequests body
+    | .loopE body _ => blockRequests body
+    | .breakE none _ | .continueE _ => 0
 end
 
 structure PreparedProgram where

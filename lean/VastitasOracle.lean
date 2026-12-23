@@ -72,6 +72,7 @@ import VastitasOracle.IndexedPackageSemantics
 import VastitasOracle.IndexedEvaluation
 import VastitasOracle.IndexedWorld
 import VastitasOracle.IndexedValueSafety
+import VastitasOracle.Termination
 import VastitasOracle.IndexedEvaluationSafety
 import VastitasOracle.IndexedFunctionSafety
 import VastitasOracle.IndexedCallTransport
@@ -108,6 +109,7 @@ import VastitasOracle.FiniteOpcodeCoverage
 import VastitasOracle.StaticCallCoverage
 import VastitasOracle.BindingCoverage
 import VastitasOracle.BranchCoverage
+import VastitasOracle.LoopCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.PackageLink
 import VastitasOracle.FiniteLookupLayout

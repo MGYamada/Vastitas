@@ -1,8 +1,8 @@
 # Control flow and pairs
 
-The body of a function is one expression. This chapter covers the
-expressions that choose between values: conditions and `if`. It then shows
-that the language has neither loops nor recursion, and it introduces the
+This chapter covers the parts of a function that choose and repeat:
+conditions, `if`, variables that change, and loops. It shows which loops the
+compiler accepts and why a function cannot call itself. It ends with the
 pair, a value that holds two numbers.
 
 ## Conditions
@@ -61,8 +61,8 @@ The condition `twice(21) == 42 && !(3 > 4)` is true, so the value of the
 `if` is the value of its first block, `0`, and the executable exits with
 status 0.
 
-`if` is an expression, not a statement. It always has a value, and two
-rules follow from that:
+This `if` is an expression. It always has a value, and two rules follow from
+that:
 
 - `else` is required. Without it, the `if` has no value when the condition
   is false.
@@ -94,13 +94,92 @@ whose result is another `if`:
 {{#include ../../examples/book/expressions/sign.vast:sign}}
 ```
 
-## No loops and no recursion
+## Variables that change
 
-The language has no loop. `while`, `for` and `loop` are keywords for
-constructs that the language does not have, and the compiler rejects each of
-them.
+A binding of `let` keeps its value. `let mut` binds a
+[*mutable variable*](../appendix/glossary.md#mutable-variable), and an
+assignment `x = e;` gives it another value. `if` without `else` can then
+decide whether to make a change:
 
-A function cannot stand in for a loop by calling itself.
+```vast
+{{#include ../../examples/book/statements/mutable-variables.vast:clamp}}
+```
+
+These two `if`s are statements. They have no value, so they need no `else`,
+and their blocks end in an assignment and not in an expression.
+
+A mutable variable holds a `Bool`, a `Nat`, an `Int` or a pair. A parameter
+does not change. `clamp` copies `x` into the variable `result` for that
+reason.
+
+## Loops
+
+`for` repeats a block for each integer of a range. `1..=n` holds 1 to `n`,
+and `1..n` stops before `n`. `while` repeats a block as long as a condition
+is true.
+[`examples/book/statements/loops.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/statements/loops.vast)
+has one of each:
+
+```vast
+{{#include ../../examples/book/statements/loops.vast}}
+```
+
+```sh
+target/lake/release/vastitas build examples/book/statements/loops.vast -o target/loops
+./target/loops
+```
+
+The executable writes `385` to standard output and `5` to standard output,
+and it exits with status 0. The sum of the first ten squares is 385, and 5 is
+the smallest natural whose square is at least 17.
+
+`loop` repeats a block until a `break` leaves it. `break d;` also gives the
+loop a value, here the result of the function:
+
+```vast
+{{#include ../../examples/book/statements/leaving-loops.vast:divisor}}
+```
+
+`continue` skips the rest of the block and starts the next iteration. This
+function counts the primes below `n`:
+
+```vast
+{{#include ../../examples/book/statements/leaving-loops.vast:primes}}
+```
+
+## Loops that the compiler accepts
+
+Every loop of an accepted program ends. A `for` ends because its range is
+fixed before the first iteration. For `while` and `loop`, the compiler looks
+for a counter: a variable that each iteration moves by one towards a bound
+that the loop does not change. In `ceil_sqrt`, `i` grows by one and the
+condition `i < n` stops it at `n`.
+
+In
+[`examples/reject/statements/no-progress.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/reject/statements/no-progress.vast)
+one path through the loop leaves the counter as it is:
+
+```vast
+{{#include ../../examples/reject/statements/no-progress.vast}}
+```
+
+```text
+{{#include ../../examples/reject/statements/no-progress.stderr}}
+```
+
+The diagnostic points at the `continue`. Once `i` is 3, the loop never ends.
+`i = i + 1;` before the `continue` repairs the program, and so does a `for`
+loop over `0..n`.
+
+The compiler also rejects some loops that end. Euclid's algorithm is one,
+because its numbers shrink by more than one at a time.
+[Loops that end](../language/statements.md#loops-that-end) gives the exact
+rule. A `for` loop with a `break` often does the same work: its range is an
+upper bound for the number of steps.
+
+## No recursion
+
+A function cannot repeat a step by calling itself.
 [`examples/reject/functions/mutual-recursion.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/reject/functions/mutual-recursion.vast)
 tries it with two functions that call each other:
 
@@ -115,11 +194,8 @@ tries it with two functions that call each other:
 The compiler finds the cycle in the calls. It does not matter whether a run
 of the program would leave the cycle.
 
-Together the two rules mean that every call of every function ends. The
-price is that a function cannot repeat a step a number of times that its
-arguments decide. A program gets repetition from the operations of the
-language. A matrix product in [Chapter 12](numerical.md) is one operation,
-however large its matrices are.
+Together the rules on loops and on calls mean that every call of every
+function ends.
 
 ## Pairs
 
@@ -192,8 +268,9 @@ type. In [Chapter 8](affine-geometry.md), a pair holds the numerator and
 the denominator of a fraction.
 
 > **What is checked.** The kernel checks that every condition is a `Bool`,
-> that the two blocks of every `if` have one type, and that no function
-> reaches itself through calls. It checks these rules in every function,
+> that the two blocks of every `if` have one type, that every loop has a
+> counter with a bound, and that no function reaches itself through calls.
+> It checks these rules in every function,
 > including one that `main` never calls.
 > [Termination](../language/guarantees.md#termination) states the guarantee
 > that follows and says what is tested and what is proved.
@@ -204,8 +281,13 @@ the denominator of a fraction.
   of conditions, branches and `else if`.
 - [Operator expressions](../language/expressions.md#operator-expressions):
   comparisons, the Boolean operators and their grouping.
-- [Keywords](../language/lexical-structure.md#keywords): the keywords
-  `while`, `for` and `loop`.
+- [Assignments](../language/statements.md#assignments) and
+  [`if` statements](../language/statements.md#if-statements): the rules of
+  mutable variables and of `if` without a value.
+- [`for` statements](../language/statements.md#for-statements),
+  [`while` and `loop` statements](../language/statements.md#while-and-loop-statements)
+  and [Loops that end](../language/statements.md#loops-that-end): the rules
+  of loops.
 - [Calls](../language/functions.md#calls): the rule against recursion.
 - [Pair types](../language/types.md#pair-types) and
   [Built-in functions](../language/expressions.md#built-in-functions): the

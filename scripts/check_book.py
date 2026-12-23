@@ -461,9 +461,11 @@ def parser_vocabulary(root):
     lexer = (root / "cli/Frontend/Lexer.lean").read_text(encoding="utf-8")
     operators = re.search(r"def operators\b[^\[]*\[([^\]]*)\]", lexer)
     characters = re.search(r'def punctuation := "([^"]+)"', lexer)
-    if not operators or not characters:
+    long = re.search(r"def inclusiveRange := \('(.)', '(.)', '(.)'\)", lexer)
+    if not operators or not characters or not long:
         raise ValueError("cli/Frontend/Lexer.lean: the lists of the operators and the punctuation were not found")
-    symbols = {first + second for first, second in re.findall(r"\('(.)', '(.)'\)", operators[1])} | set(characters[1])
+    symbols = {first + second for first, second in re.findall(r"\('(.)', '(.)'\)", operators[1])} \
+        | {"".join(long.groups())} | set(characters[1])
     component = r"[A-Za-z_][A-Za-z0-9_]*"
     paths = re.findall(rf'"({component}(?:::{component})*)"', text)
     names = {name for path in paths for name in path.split("::")}

@@ -132,6 +132,10 @@ The compiler generates these bindings for a body:
   `witness` two and one more for each name of `fields`;
 - one for each argument of a call of a function, of a generic or of a
   function value;
+- one for each assignment;
+- one for each variable that an `if` statement assigns;
+- two for each variable that a loop assigns, one more for a `loop` with a
+  value, and three more for a `for` statement;
 - one more for a call whose callee is an expression other than a name, such
   as a lambda that the program calls where it stands.
 

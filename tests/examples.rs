@@ -122,6 +122,9 @@ const BOOK_PROGRAMS: &[(&str, &[&str], &[&str])] = &[
         &[],
         &["first + second - base = 42"],
     ),
+    ("examples/book/statements/leaving-loops.vast", &[], &[]),
+    ("examples/book/statements/loops.vast", &[], &[]),
+    ("examples/book/statements/mutable-variables.vast", &[], &[]),
     (
         "examples/book/expressions/operators.vast",
         &[],
@@ -376,7 +379,10 @@ const BOOK_REJECTIONS: &[(&str, &[&str])] = &[
     ("examples/reject/names/unresolved-function.vast", &[]),
     ("examples/reject/types/bool-result.vast", &[]),
     ("examples/reject/functions/mutual-recursion.vast", &[]),
+    ("examples/reject/statements/euclid.vast", &[]),
+    ("examples/reject/statements/immutable-assignment.vast", &[]),
     ("examples/reject/statements/nested-rebinding.vast", &[]),
+    ("examples/reject/statements/no-progress.vast", &[]),
     ("examples/reject/expressions/chained-comparison.vast", &[]),
     ("examples/reject/expressions/mixed-integers.vast", &[]),
     ("examples/reject/expressions/if-without-else.vast", &[]),
@@ -498,6 +504,12 @@ fn book_programs_check_and_respect_llvm_coverage() {
     // Keep the two streams separate, including in examples that use both.
     let mut stdout = BTreeMap::from([
         ("examples/book/programs/hello.vast", "42\n"),
+        ("examples/book/statements/leaving-loops.vast", "7\n10\n"),
+        ("examples/book/statements/loops.vast", "385\n5\n"),
+        (
+            "examples/book/statements/mutable-variables.vast",
+            "(0, 9)\n(9, 0)\n",
+        ),
         ("examples/packages/core/hello/Vastitas.toml", "42\n"),
     ]);
     let programs = BOOK_PROGRAMS

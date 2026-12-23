@@ -232,6 +232,48 @@ def evalProject : PairElem → Bool → Value → Option Value
   | .int, first, .pairInt left right => some (.integer (if first then left else right))
   | _, _, _ => none
 
+/-- Bind the values that a jump carries, on top of the enclosing scope. The
+first parameter is the innermost binding, as in the typing context. -/
+def bindParameters (values : Values) : List Parameter → List Value → Option Values
+  | [], [] => some values
+  | parameter :: parameters, value :: rest => do
+      pure (bindValue (← bindParameters values parameters rest) parameter.symbol value)
+  | _, _ => none
+
+/-- How a piece of control flow ends: a jump to a label with its values. -/
+structure Exit where
+  label : Nat
+  values : List Value
+  deriving Repr, Inhabited
+
+/-- Run a loop body until it jumps elsewhere. `fuel` bounds the iterations of
+this observation; a checked rank bounds those of the loop. -/
+def iterate (step : Values → Option Exit) (label : Nat) (parameters : List Parameter) (values : Values) :
+    Nat → List Value → Option Exit
+  | 0, _ => none
+  | fuel + 1, state => do
+      let exit ← step (← bindParameters values parameters state)
+      if exit.label = label then iterate step label parameters values fuel exit.values else some exit
+
+/-- Control flow over a given evaluator of terms. A jump ends the innermost
+piece that declares its label. -/
+def execFlow (term : Values → Term → Option Value) : Nat → Values → Flow → Option Exit
+  | 0, _, _ => none
+  | fuel + 1, values, flow => match flow with
+    | .jump label arguments => do return ⟨label, ← arguments.mapM (term values)⟩
+    | .branch condition yes no => do
+        let .boolean choice ← term values condition | none
+        execFlow term fuel values (if choice then yes else no)
+    | .letE symbol value body => do
+        execFlow term fuel (bindValue values symbol (← term values value)) body
+    | .join label parameters body rest => do
+        let exit ← execFlow term fuel values rest
+        if exit.label = label then execFlow term fuel (← bindParameters values parameters exit.values) body
+        else some exit
+    | .loop label parameters initial _ body => do
+        iterate (fun values => execFlow term fuel values body) label parameters values fuel
+          (← initial.mapM (term values))
+
 /-- A finite-depth observation of the exact Core. Result annotations and call
 substitutions do not choose operational behavior. Fuel bounds the semantic
 test, not the source language or the native program. -/
@@ -279,5 +321,9 @@ def eval (module : Module) : Nat → Values → Term → Option Value
     | .letE symbol value body => do
         let value ← eval module fuel values value
         eval module fuel (bindValue values symbol value) body
+    | .region label parameters flow body => do
+        let exit ← execFlow (eval module fuel) fuel values flow
+        guard (exit.label = label)
+        eval module fuel (← bindParameters values parameters exit.values) body
 
 end VastitasKernel.Indexed.Core.Semantics

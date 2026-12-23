@@ -16,14 +16,16 @@ set_option autoImplicit false
 /-! The global acceptance theorem (#752).
 
 One theorem covers every output of the public LLVM preview check, with one
-case for each of the eleven preview kinds. Each output's artifact is indexed
+case for each of the twelve preview outputs. Each output's artifact is indexed
 by the request that the check accepted from the wire and by the target
 header. The theorem names that request's revision, both MidIR phases, the
 canonical bytes and the composed stage proofs of the kind: from the request's
 returned Core, through both phases and the model, to the published bytes. A
 boxed program composes across calls, and each of its functions follows one
 ownership convention of calls. A storage program follows its checked effect
-trace, and an assembled Boolean family names its dispatch winner. The table
+trace, and an assembled Boolean family names its dispatch winner. A program
+whose loop runs past the limits of one compilation has no composed value: its
+Core returns an integer, and its bytes print the checked translation. The table
 kinds also state the foreign contract of a word outside their domain. -/
 namespace VastitasOracle.Composition
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
@@ -37,6 +39,7 @@ def request {json : Lean.Json} {header : TargetHeader} :
   | .storage (main := m) (req := r) .. => ⟨m, r⟩
   | .exactProgram (main := m) (req := r) .. => ⟨m, r⟩
   | .exactFlow (main := m) (req := r) .. => ⟨m, r⟩
+  | .exactLoop (main := m) (req := r) .. => ⟨m, r⟩
   | .exactLibrary (req := r) .. => ⟨false, r⟩
   | .lookup (req := r) .. => ⟨false, r⟩
   | .binary (req := r) .. => ⟨false, r⟩
@@ -93,6 +96,11 @@ def Composed {json : Lean.Json} {header : TargetHeader} : LLVM.Emission.Output j
     Refines core.Behaves (parsed LLVM.ExactFlow.parse flow).Behaves
       (MidIR.PackageLink.core req) text.toUTF8.data.toList ∧
     core.Behaves (MidIR.PackageLink.core req) (.integer a.value)
+  | .exactLoop (main := main) (req := req) a _ _ =>
+    a.model.header = header ∧ a.model.valid = true ∧
+    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model ∧
+    ((main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
+      FiniteCost.coreEntry (MidIR.PackageLink.core req) fuel = some (.integer value))
   | .exactLibrary (req := req) a text _ =>
     (∀ (rt : VastitasOracle.ExactLibrary.Runtime), rt.Exact → ∀ (args : List Value) (v : Value),
       (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves text.toUTF8.data.toList v →
@@ -179,6 +187,9 @@ theorem composed {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.O
   | exactFlow a text parsed =>
     obtain ⟨-, -, -, -, refines, value⟩ := StageValidation.flow_validated a _ parsed
     exact ⟨refines, value⟩
+  | exactLoop a text parsed =>
+    obtain ⟨-, valid, target, -, lowered, total⟩ := VastitasOracle.ExactFlow.loop_correspondence a _ parsed
+    exact ⟨target, valid, lowered, total⟩
   | exactLibrary a text parsed =>
     obtain ⟨-, nodup, release, -⟩ := VastitasOracle.ExactLibrary.parsed_ownership parsed
     exact ⟨fun rt law args => (StageValidation.library_validated a _ parsed rt law args).2.1, nodup, release⟩
@@ -214,7 +225,7 @@ theorem request_revision {json : Lean.Json} {header : TargetHeader} (o : LLVM.Em
       (request o).2.checked := by
   cases o with
   | storage a _ _ => exact a.revisionFrom
-  | exactProgram a _ _ | exactFlow a _ _ | finite a _ _ =>
+  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
     exact (MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision
   | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
   | executable a _ _ | folded a _ _ | dispatch a _ _ => exact a.revision
@@ -239,7 +250,7 @@ theorem phase_identity {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
     have same := storage_identity a.phase
     have opt : a.optimized.revision = a.revision := by rw [a.optimizedFrom]
     exact ⟨opt, same.2.trans opt, same.1⟩
-  | exactProgram a _ _ | exactFlow a _ _ | finite a _ _ =>
+  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
     have same := MidIR.execute_identity _ _ a.linked.executed
     exact ⟨same.2.symm, rfl, same.1⟩
   | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _

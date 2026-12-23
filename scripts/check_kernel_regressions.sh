@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 lake -d lean-kernel build \
   VastitasKernel.ResourceCodegen \
   VastitasPublicTest.MidIR.Regression \
+  VastitasPublicTest.LoopRegression \
   VastitasKernel.LLVM.StorageRegression \
   VastitasPublicTest.LLVM.Regression \
   VastitasKernel.TypeAuditRegression \

@@ -34,11 +34,13 @@ def ordered : List Observation → Bool
 inductive Step where
   | letE (symbol : Nat) (value : Term)
   | unpack (witness : Nat) (fields : List Nat) (package : Term)
+  /-- A statement with control flow. It binds the variables that it assigns. -/
+  | region (label : Nat) (parameters : List Parameter) (flow : Flow)
   deriving Repr, Inhabited
 
 /-- The first `count` top-level statements of the elaborated body of a block,
 and the term after them. Elaboration writes the block `{ s₀; …; sₙ; e }` as
-`scope` around one `letE` or `unpack` for each statement, around the rest of
+`scope` around one `letE`, `unpack` or `region` for each statement, around the rest of
 the block (`FunctionSource.Compiler.statementsThen`), and keeps that spine
 through reverse compilation. The result `e` can begin with `letE` too, so the
 count comes from the source statements. -/
@@ -48,6 +50,8 @@ def statements : Nat → Term → Option (List Step × Term)
     (statements count body).map fun (steps, rest) => (.letE symbol value :: steps, rest)
   | count + 1, .unpack witness fields package body =>
     (statements count body).map fun (steps, rest) => (.unpack witness fields package :: steps, rest)
+  | count + 1, .region label parameters flow body =>
+    (statements count body).map fun (steps, rest) => (.region label parameters flow :: steps, rest)
   | _ + 1, _ => none
 
 /-- The number of top-level statements that code generation binds for

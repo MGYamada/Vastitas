@@ -148,7 +148,9 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
             used.extend(dumped[fixture].0.iter().cloned());
             census.extend(dumped[fixture].1.iter().cloned());
         }
-        if row["opcode"] == STORAGE_OPCODE {
+        // A row without an opcode of its own names a constructor that its
+        // fixtures hold.
+        if row["opcode"] == STORAGE_OPCODE || row["opcode"].is_null() {
             assert!(
                 census.contains(origin),
                 "{origin}: absent from the census of its fixtures"

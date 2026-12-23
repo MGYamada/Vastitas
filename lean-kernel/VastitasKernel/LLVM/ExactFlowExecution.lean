@@ -67,6 +67,10 @@ local instance : MonadLift Option (Except EvalError) where
 
 def maxWork := 32768
 
+/-- Blocks that one activation can enter. A loop has no static bound: each
+block pays from `maxWork`, which runs out first. -/
+def Func.steps (f : Func) : Nat := if f.looping then maxWork + 1 else f.blocks.size
+
 /-- Units of `Limits.algebraWork` that one unit of `maxWork` pays for. -/
 def primitiveUnit := 256
 
@@ -106,11 +110,18 @@ private def invoke (c : Code) : Nat → Nat → List Value → Eval Value
   | 0, _, _ => throw .invalid
   | depth+1, i, args => do
     let f ← liftM (c.functions[i]?)
-    runBlocks (invoke c depth) c.primitives f f.blocks.size 0 args
+    runBlocks (invoke c depth) c.primitives f f.steps 0 args
 
 def Code.evaluate (c : Code) : Except EvalError Int := do
   let .integer n ← (invoke c c.functions.size c.entry []).run' maxWork | throw .invalid
   return n
+
+/-- The entry needs more work than one compilation spends, or an integer above
+`maxBits`. Its value stays unknown. -/
+def Code.exhausted (c : Code) : Bool :=
+  match c.evaluate with
+  | .error .work | .error .bits => true
+  | .ok _ | .error .invalid => false
 
 def Code.entryValue (c : Code) : Option Int := c.evaluate.toOption
 

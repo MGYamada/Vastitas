@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "07c067614f44eb3d9d5419d96e5d007e42804d90",
-    "schema_sha256": "4626602af601d0909305061a1c42daf5cb711528b9db3619a968389aefb259c6"
+    "base_commit": "4db991ba67373ffa67573b82b725fbe995f04b96",
+    "schema_sha256": "bbc7e4869afe3bb4421f0528dd455f073ba82e9c9d6066086ce38798df1484f9"
   },
   "schema": {
     "sources": [
@@ -309,6 +309,26 @@
         ]
       },
       {
+        "id": "VastitasKernel.Indexed.Core.Bound",
+        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
+        "kind": "inductive",
+        "header": "inductive Bound",
+        "constructors": [
+          {
+            "id": "VastitasKernel.Indexed.Core.Bound.symbol",
+            "signature": "symbol ( id : Nat )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Bound.natural",
+            "signature": "natural ( value : Nat )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Bound.integer",
+            "signature": "integer ( value : Int )"
+          }
+        ]
+      },
+      {
         "id": "VastitasKernel.Indexed.Core.DataType",
         "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
         "kind": "inductive",
@@ -349,6 +369,34 @@
         "kind": "structure",
         "header": "structure Declarations . Valid ( env : Declarations ) : Prop",
         "fields": "indexed : env . indexed . Valid bounded : env . ids . length ≤ 4096 unique : env . ids . Nodup packages : ∀ declaration ∈ env . packages , declaration . Valid env . indexed primitives : ∀ declaration ∈ env . primitives , declaration . binding . Valid env . indexed references : ∀ declaration ∈ env . primitives , ∀ ref ∈ declaration . binding . contract . references , env . primitive ? ref . id = some ( . relativeConstant ref . value . 1 ref . value . 2 )"
+      },
+      {
+        "id": "VastitasKernel.Indexed.Core.Flow",
+        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
+        "kind": "inductive",
+        "header": "inductive Flow",
+        "constructors": [
+          {
+            "id": "VastitasKernel.Indexed.Core.Flow.jump",
+            "signature": "jump ( label : Nat ) ( arguments : List Term )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Flow.branch",
+            "signature": "branch ( condition : Term ) ( yes no : Flow )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Flow.letE",
+            "signature": "letE ( symbol : Nat ) ( value : Term ) ( body : Flow )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Flow.join",
+            "signature": "join ( label : Nat ) ( parameters : List Parameter ) ( body rest : Flow )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Flow.loop",
+            "signature": "loop ( label : Nat ) ( parameters : List Parameter ) ( initial : List Term ) ( rank : Option Rank ) ( body : Flow )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.Indexed.Core.Function",
@@ -412,6 +460,13 @@
             "signature": "pair ( element : PairElem )"
           }
         ]
+      },
+      {
+        "id": "VastitasKernel.Indexed.Core.Rank",
+        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
+        "kind": "structure",
+        "header": "structure Rank",
+        "fields": "counter : Nat increasing : Bool inclusive : Bool bound : Bound"
       },
       {
         "id": "VastitasKernel.Indexed.Core.Result",
@@ -505,6 +560,10 @@
           {
             "id": "VastitasKernel.Indexed.Core.Term.letE",
             "signature": "letE ( symbol : Nat ) ( value body : Term )"
+          },
+          {
+            "id": "VastitasKernel.Indexed.Core.Term.region",
+            "signature": "region ( label : Nat ) ( parameters : List Parameter ) ( flow : Flow ) ( body : Term )"
           }
         ]
       },
@@ -4944,7 +5003,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "8c42b3ae89f9e28031bb6ec92e7c3127308753e2d3a59bfe88e4b7f71a76dc13"
+          "sha256": "f8d279437065fcbd0b0d75c0a73e7b2c17e8ae262101cb9dc866bf01a61b77b7"
         },
         {
           "source": "lean-kernel/native/diagonal.c",
@@ -5500,6 +5559,36 @@
       "reason": "Checked declaration data. Every MidIR module of the LLVM preview holds the checked environment verbatim; MidIR types, finite tags, lookups and primitive calls refer to it by declaration, and no instruction lowers it."
     },
     {
+      "origin": "VastitasKernel.Indexed.Core.Bound.integer",
+      "disposition": "erased",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "The fixed bound in the rank of a loop. The type audit of the checked Core reads it as evidence that the loop ends; the lowering ignores the rank, and MidIR has no place for it."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Bound.natural",
+      "disposition": "erased",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "The fixed bound in the rank of a loop. The type audit of the checked Core reads it as evidence that the loop ends; the lowering ignores the rank, and MidIR has no place for it."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Bound.symbol",
+      "disposition": "erased",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "The fixed bound in the rank of a loop. The type audit of the checked Core reads it as evidence that the loop ends; the lowering ignores the rank, and MidIR has no place for it."
+    },
+    {
       "origin": "VastitasKernel.Indexed.Core.DataType.finite",
       "disposition": "carried",
       "owner": "#751",
@@ -5562,6 +5651,76 @@
       "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
       "fixtures": [],
       "reason": "Checked by the ascription, which lowers it with Ty.ofCore before forwarding."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Flow.branch",
+      "disposition": "admitted",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.flow_branch_constructor_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/LoopRegion.vast"
+      ],
+      "reason": "Lower both arms once from their entry blocks and keep the open jumps of both."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Flow.join",
+      "disposition": "admitted",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.join_constructor_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/LoopRegion.vast"
+      ],
+      "reason": "The open jumps to the label enter one block, whose parameters hold the carried values. The continuation is lowered once."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Flow.jump",
+      "disposition": "admitted",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.jump_constructor_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/LoopRegion.vast"
+      ],
+      "reason": "Evaluate the carried values in source order. The jump waits at the live block until the block of its label opens."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Flow.letE",
+      "disposition": "admitted",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.flow_let_constructor_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/LoopRegion.vast"
+      ],
+      "reason": "Evaluate the initializer once and extend the symbol context of the rest with its SSA reference."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Flow.loop",
+      "disposition": "admitted",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.loop_constructor_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/LoopRegion.vast"
+      ],
+      "reason": "The initial values enter the header block. The jumps to the label return to it through one latch. The rank does not reach the lowering. The agreement of whole loops for every number of iterations is tested, not proved."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.PureType.bool",
@@ -5871,6 +6030,20 @@
         "llvm/fixtures/BoxedPairs.vast"
       ],
       "reason": "The builder uses the pair operand reference, element type and selected field. Both phases agree with Core projection for either field and reject wrong operand types or arities."
+    },
+    {
+      "origin": "VastitasKernel.Indexed.Core.Term.region",
+      "disposition": "admitted",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasOracle.MidIR.region_constructor_coverage"
+      ],
+      "carrier": null,
+      "fixtures": [
+        "llvm/fixtures/LoopRegion.vast"
+      ],
+      "reason": "Lower the flow once, let every open jump enter the block of the exit label, and bind its block parameters in the body. The agreement of whole loops for every number of iterations is tested, not proved."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.scope",

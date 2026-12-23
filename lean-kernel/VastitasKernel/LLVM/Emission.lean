@@ -26,6 +26,9 @@ inductive Output (json : Json) (header : TargetHeader) where
   | exactFlow {main : Bool} {req : Wire.CheckedInput json main}
       (a : ExactFlow.Artifact req header) (text : String)
       (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model)
+  | exactLoop {main : Bool} {req : Wire.CheckedInput json main}
+      (a : ExactFlow.LoopArtifact req header) (text : String)
+      (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model)
   | exactLibrary {req : Wire.CheckedInput json false}
       (a : ExactFunction.Artifact req header) (text : String)
       (parsed : ExactLibrary.parse text.toUTF8.data.toList = some a.model)
@@ -52,13 +55,14 @@ inductive Output (json : Json) (header : TargetHeader) where
       (parsed : FiniteModule.parse text.toUTF8.data.toList = some a.model)
 
 def Output.text {json header} : Output json header → String
-  | .exactFlow _ s _ | .storage _ s _ | .exactProgram _ s _ | .exactLibrary _ s _ | .lookup _ s _ | .binary _ s _ | .forwarding _ s _ | .executable _ s _ | .folded _ s _ | .dispatch _ s _ | .finite _ s _ => s
+  | .exactFlow _ s _ | .exactLoop _ s _ | .storage _ s _ | .exactProgram _ s _ | .exactLibrary _ s _ | .lookup _ s _ | .binary _ s _ | .forwarding _ s _ | .executable _ s _ | .folded _ s _ | .dispatch _ s _ | .finite _ s _ => s
 
 /-- Revision carried by the same artifact whose canonical text is published. -/
 def Output.revision {json header} : Output json header → Json
   | .storage a .. => a.revision
   | .exactProgram a .. => a.linked.exe.revision
   | .exactFlow a .. => a.linked.exe.revision
+  | .exactLoop a .. => a.linked.exe.revision
   | .finite a .. => a.linked.exe.revision
   | .exactLibrary a .. => a.exe.revision
   | .lookup a .. => a.exe.revision
@@ -70,7 +74,9 @@ def Output.revision {json header} : Output json header → Json
 
 def Output.kind {json header} : Output json header → String
   | .storage a .. => if a.model.calls.any (fun c => c.target == .gemm || c.target == .diagonalPair) then "storage-gemm-program" else "storage-program"
-  | .exactFlow .. => "boxed-control-flow"
+  -- A proof mode certifies `boxed-control-flow` only.
+  | .exactFlow a .. => if a.model.looping then "boxed-loop-flow" else "boxed-control-flow"
+  | .exactLoop .. => "boxed-loop-flow"
   | .exactProgram .. => "boxed-exact-program"
   | .exactLibrary .. => "boxed-exact-library"
   | .lookup .. => "unary-lookup"
@@ -86,6 +92,7 @@ def Output.Decodes {json header} (o : Output json header) (bytes : List UInt8) :
   | .storage a .. => StorageModule.parse bytes = some a.model
   | .exactProgram a .. => ExactProgram.parse bytes = some a.model
   | .exactFlow a .. => ExactFlow.parse bytes = some a.model
+  | .exactLoop a .. => ExactFlow.parse bytes = some a.model
   | .exactLibrary a .. => ExactLibrary.parse bytes = some a.model
   | .lookup a .. => TableSwitch.parse bytes = some a.image.toModule
   | .binary a .. => BinaryTable.parse bytes = some a.image.code
@@ -112,6 +119,7 @@ theorem Output.decodes_iff {json header} (o : Output json header) (bytes : List 
   | .storage _ _ h => exact sameReadback (fun _ p => StorageModule.parse_sound p) h
   | .exactProgram _ _ h => exact sameReadback (fun _ p => (ExactProgram.parse_sound p).2) h
   | .exactFlow _ _ h => exact sameReadback (fun _ p => (ExactFlow.parse_sound p).2) h
+  | .exactLoop _ _ h => exact sameReadback (fun _ p => (ExactFlow.parse_sound p).2) h
   | .exactLibrary _ _ h => exact sameReadback (fun _ p => (ExactLibrary.parse_sound p).2) h
   | .lookup _ _ h => exact sameReadback (fun b => (TableSwitch.parse_iff b _).mp) h
   | .binary _ _ h => exact sameReadback (fun b => (BinaryTable.parse_iff b _).mp) h
@@ -155,10 +163,13 @@ private def app {json main} (req : Wire.CheckedInput json main) (header : Target
     return .finite a s parsed) <|> (do
     let a ← ExactProgram.compile req header
     let ⟨s, parsed⟩ ← checkedText a.model ExactProgram.Code.print ExactProgram.parse
-    return .exactProgram a s parsed) <|> do
+    return .exactProgram a s parsed) <|> (do
     let a ← ExactFlow.compile req header
     let ⟨s, parsed⟩ ← checkedText a.model ExactFlow.Code.print ExactFlow.parse
-    return .exactFlow a s parsed
+    return .exactFlow a s parsed) <|> do
+    let a ← ExactFlow.compileLoop req header
+    let ⟨s, parsed⟩ ← checkedText a.model ExactFlow.Code.print ExactFlow.parse
+    return .exactLoop a s parsed
 
 private def library {json} (req : Wire.CheckedInput json false) (header : TargetHeader) :
     Option (Output json header) := do
@@ -189,6 +200,7 @@ def Output.midir {json : Json} {header : TargetHeader} :
   | .storage a .. => (a.optimized, a.executed)
   | .exactProgram a .. => (a.linked.opt, a.linked.exe)
   | .exactFlow a .. => (a.linked.opt, a.linked.exe)
+  | .exactLoop a .. => (a.linked.opt, a.linked.exe)
   | .exactLibrary a .. => (a.opt, a.exe)
   | .lookup a .. => (a.opt, a.exe)
   | .binary a .. => (a.opt, a.exe)
@@ -247,6 +259,9 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   let core := MidIR.PackageLink.core req
   let costLimit := limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)"
   if let some model := ExactFlow.translate m header linked.outputs then
+    let size := limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
+    if model.looping && model.primitives.isEmpty && model.exhausted then
+      return if model.print.length > ExactLibrary.maxBytes then size else unsupported "the loop failed validation"
     if (FiniteCost.entryWith true core).isNone then return costLimit
     match model.evaluate with
     | .error .work => return limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments, instructions and the work of primitive calls)"
@@ -254,9 +269,11 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
       return BitLimit.locate req.input.pureProgram.source core
         (limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component")
     | .ok _ =>
-      if model.print.length > ExactLibrary.maxBytes then return limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
+      if model.print.length > ExactLibrary.maxBytes then return size
     | .error .invalid => pure ()
     return unsupported "the exact entry failed validation"
+  if m.functions.any (·.looping) && m.functions.any usesFinite then
+    return unsupported "a program with a loop and finite values has no translation"
   if linked.outputs.isEmpty then
     if let some model := FiniteModule.translate m header then
       if model.print.length > FiniteModule.maxBytes then return limit s!"at most {FiniteModule.maxBytes} bytes of finite LLVM"

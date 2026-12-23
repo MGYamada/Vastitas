@@ -1,5 +1,6 @@
 /* Check, count and time the three candidates on the same regions.
  * usage: driver count | driver time ROUNDS NANOSECONDS */
+#define _POSIX_C_SOURCE 200809L
 #include "arms.h"
 #include "storage.h"
 #include <stdio.h>

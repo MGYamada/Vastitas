@@ -209,7 +209,10 @@ jobs:
           args=(scripts/check_native_distribution.py --require-baseline --oracle lean
                 --installation "$RUNNER_TEMP/relocated installation/vastitas")
           if [[ "$RUNNER_OS" == Linux ]]; then
-            sudo unshare --net -- sudo -u "$(id -un)" "$(command -v python3)" "${args[@]}"
+            # A second `sudo` would lower the hard stack limit to the 16 MiB of the runner
+            # image. The Fast replay needs 48 MiB.
+            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
+              "$(command -v python3)" "${args[@]}"
           else
             sandbox-exec -p '(version 1) (allow default) (deny network*)' "$(command -v python3)" "${args[@]}"
           fi

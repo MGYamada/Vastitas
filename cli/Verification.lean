@@ -1,4 +1,5 @@
 import cli.Verification.Certificate
+import cli.Verification.Modules
 
 /-! The last stages of `--mode=fast` and `--mode=official` (#282): export the
 proof, seal it, audit it and replay it with the checker of the mode. -/

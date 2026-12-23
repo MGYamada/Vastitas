@@ -275,5 +275,10 @@ def parse (text : String) : Except String Json :=
   let b := text.toUTF8
   parseRange b 0 b.size
 
+/-- The first line feed from `i` on, or the size without one. Each line of a
+record file is a document. -/
+partial def lineFeed (b : ByteArray) (i : Nat) : Nat :=
+  if h : i < b.size then (if b[i] == 10 then i else lineFeed b (i + 1)) else i
+
 end Json
 end Vastitas.Host

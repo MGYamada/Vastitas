@@ -48,7 +48,7 @@ for element in ("nat", "int"):
     OPS[f"{element}_pair_first"] = f"(.project .{element} true)"
     OPS[f"{element}_pair_second"] = f"(.project .{element} false)"
 # The public driver elaborates up to this many consecutive generated modules in
-# one Lean process (`MODULES_PER_WORKER` in src/verification/mod.rs).
+# one Lean process (`modulesPerWorker` in cli/Verification/Modules.lean).
 MODULES_PER_WORKER = 4
 # It traces up to this many package manifests and scanned source texts of up
 # to this many bytes in all in one Lean process, the first of them with the

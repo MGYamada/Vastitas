@@ -1,15 +1,16 @@
 # Verification generator fixtures
 
-The unit tests of `src/verification/generate.rs`, `decode.rs` and
-`source_program.rs` compare the Rust Lean-module generators with these
-outputs of the Python reference, byte for byte. Each file was written by
+`cli/Tests/Generator.lean` compares the proof modules that the generators in
+`cli/Verification` write with these outputs of the Python reference, byte for
+byte. `lake build cli.Tests` runs the comparison. Lake tracks the files of
+this directory, so a changed fixture runs it again. Each file was written by
 `experiments/compiler_validation/boxed_certificate/dump_modules.py`, which
 runs only the generation half of `verify.py`. Its `files` array holds the
 physical sources, relative to the directory of the named source. A package
 request names each file by its package's name and version and its path in
 the package (#1046), so a package fixture records no directory. The tests
-write the files into a scratch directory, check the physical layout there
-and generate from the recorded inputs.
+read the physical inputs from the recorded request, compare them with
+`physical_inputs` and generate every module from them.
 
 A `--require-source-program` run also records `manifest_traces`, the path
 and `Capture.lean` trace of each package manifest in file order,
@@ -17,8 +18,10 @@ and `Capture.lean` trace of each package manifest in file order,
 scan trigger in file order, and `program_modules`, the modules of the public
 source-program proof. A program with exact declarations or realizations
 records `request_trace`, the `Capture.lean` trace of the package walk with its
-request, in place of `scan_traces`. The tests write each trace to a file and
-compare the modules of `source_program::program_modules`.
+request, in place of `scan_traces`. The tests give each trace to
+`programModules` in blocks of 1,000 bytes and compare its modules. The unit
+tests of `src/verification/host_tests.rs` run two of the programs with files
+in a private directory.
 
 With `L='e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32'`
 and `T=arm64-apple-macosx14.0.0`, each file came from the command below,

@@ -1,50 +1,16 @@
 import cli.Files
+import cli.Toolchain
 
 /-! Optional, non-authoritative check of a supplied Lean export (#539).
 Neither the compiler nor its kernel consults the result. -/
 namespace Vastitas.Host.Audit
 
-def release := "4.35.0"
-def toolchain := "leanprover/lean4:v" ++ release
-def commit := "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
-def checker := "nanoda_bin 0.4.19"
-
-#guard (include_str "../lean-toolchain").trimAscii.toString == toolchain
-#guard (include_str "../lean-kernel/lean-toolchain").trimAscii.toString == toolchain
-
--- Pin the reviewed file at elaboration. Even a misspelled/extra key that
--- nanoda would silently ignore must stop the build, before running a tool.
-private def policy := (include_str "../config/nanoda-internal-audit.json").trimAscii.toString
-#guard policy == r#"{
-  "use_stdin": false,
-  "permitted_axioms": [
-    "propext",
-    "Classical.choice",
-    "Quot.sound"
-  ],
-  "unpermitted_axiom_hard_error": true,
-  "unsafe_permit_all_axioms": false,
-  "nat_extension": true,
-  "string_extension": true,
-  "num_threads": 1,
-  "print_axioms": false,
-  "print_success_message": true
-}"#
-
-def quotePath (path : String) : String := Id.run do
-  let mut out := "\""
-  for c in path.toList do
-    if c == '"' || c == '\\' then out := (out.push '\\').push c
-    else if c.toNat < 32 then
-      let hex := String.ofList (Nat.toDigits 16 c.toNat)
-      out := out ++ (if hex.length == 1 then "\\u000" else "\\u00") ++ hex
-    else out := out.push c
-  return out.push '"'
+open Toolchain (release toolchain commit checker)
 
 def configuration (p : Path) : IO ByteArray := do
-  let some name := String.fromUTF8? p
+  let some config := Toolchain.configuration p
     | fail "E_USAGE: the export path must be valid UTF-8 to be passed in nanoda's JSON configuration"
-  return ((policy.dropEnd 1).toString ++ ",\"export_file_path\":" ++ quotePath name ++ "}").toUTF8
+  return config
 
 def identity (version platform : String) : Bool := Id.run do
   let line := if version.endsWith "\n" then (version.dropEnd 1).toString else version
@@ -83,8 +49,7 @@ private def directory : IO Path := do
       let some p := (← env "HOME").filter nonempty
         | fail "E_LEAN_AUDIT_CHECKER: neither ELAN_HOME nor HOME is set, so the pinned Lean toolchain cannot be located"
       pure (join p ".elan")
-  let name := (toolchain.replace "/" "--").replace ":" "---"
-  let dir := join (join home "toolchains") name
+  let dir := Toolchain.directory home
   let path ← try realpath dir catch e =>
     fail s!"E_LEAN_AUDIT_CHECKER: the pinned Lean toolchain {toolchain} is not installed at {shown dir}: {e}\nhelp: elan toolchain install {toolchain}"
   let .ok item ← (stat path).toBaseIO
@@ -110,6 +75,7 @@ private def run (program : String) (args : Array ByteArray) (dir : Path := .empt
   | .error (.wait e) => fail s!"E_LEAN_AUDIT: waiting for {program} failed: {e}"
   | .error (.io e) => fail s!"E_LEAN_AUDIT: {program} I/O failed: {e}"
   | .error (.limit n) => fail s!"E_LEAN_AUDIT: {program} wrote more than {n} bytes to standard output"
+  | .error .timeout => fail s!"E_LEAN_AUDIT: {program} timed out"
 
 private def probe (path : Path) (arg : String) : IO String := do
   let name := shown path

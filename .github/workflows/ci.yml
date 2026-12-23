@@ -352,7 +352,7 @@ jobs:
         run: |
           python3 scripts/build_stdlib_package.py
           cargo test --locked --target-dir target/host-tests --lib -- \
-            process::tests verification::worker::tests verification::tests::fast_replay
+            process::tests verification::host_tests
           cargo test --locked --target-dir target/host-tests --test flat_frontend --test package_frontend --test resolver_scaling --test package_scaling
           cargo test --locked --target-dir target/host-tests --test internal_lean_audit
           cargo test --locked --target-dir target/host-tests --test driver_hardening --test native_build_identity --test native_build_concurrency

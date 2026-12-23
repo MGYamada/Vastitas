@@ -7,26 +7,57 @@
 //! `nanoda_bin`; Official replays it with the pinned `leanchecker`. Programs
 //! outside the certified fragment fail closed. This is a port of the
 //! qualification under `experiments/compiler_validation`, which stays as the
-//! differential reference.
-mod coverage;
+//! differential reference. The workers, the coverage ledger and the stages
+//! from the exports to the replay are in `cli/Verification`.
 mod decode;
-mod export;
 mod generate;
+#[cfg(all(test, vastitas_test_probes))]
+mod host_tests;
 mod source_program;
-mod toolchain;
-mod worker;
 
 use decode::{Json, parse_json};
-use export::{Export, ProofSuffix};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
+use std::fmt;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::{self, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-use worker::{Environment, Error, Phase, Status, io_error, require};
+
+/// Why a verification stage stopped.
+#[derive(Debug)]
+enum Error {
+    Rejected(String),
+    /// A signal asked the compiler to stop. Every worker was killed and
+    /// reaped first.
+    Interrupted,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rejected(reason) => formatter.write_str(reason),
+            Self::Interrupted => formatter.write_str("verification interrupted"),
+        }
+    }
+}
+
+/// Reject with `message` unless `condition` holds (`require` in `fast_check.py`).
+fn require(condition: bool, message: impl Into<String>) -> Result<(), Error> {
+    if condition {
+        Ok(())
+    } else {
+        Err(Error::Rejected(message.into()))
+    }
+}
+
+/// Label an operating-system error with what was being done.
+fn io_error(context: impl Into<String>) -> impl FnOnce(io::Error) -> Error {
+    let context = context.into();
+    move |error| Error::Rejected(format!("{context}: {error}"))
+}
 
 /// The verifier that `--mode` selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -36,6 +67,15 @@ pub(crate) enum Mode {
     Fast,
     /// The pinned official Lean kernel, through `leanchecker --from-export`.
     Official,
+}
+
+impl Mode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Official => "official",
+        }
+    }
 }
 
 /// One `check --mode` invocation, with the paths as the user gave them.
@@ -74,12 +114,8 @@ fn check_inputs(invocation: &Invocation) -> Result<(), Error> {
     )
 }
 
-/// Wall seconds of each proof worker but the Official replay.
-const TIMEOUT: Duration = Duration::from_secs(120);
-/// Wall seconds of the Official replay. `leanchecker` replays the whole sealed
-/// export in the reference kernel, and on Linux CI runners it took more than
-/// 120 seconds for the closure Monad (#1073).
-const OFFICIAL_TIMEOUT: Duration = Duration::from_secs(240);
+/// Wall milliseconds of each capture or elaboration worker.
+const TIMEOUT_MS: u64 = 120_000;
 /// The Lean memory limit (`-M`) of each capture or elaboration worker. The
 /// Linux qualification jobs run the reference verifier with the same limit;
 /// a source package module exceeds 1536 MiB there.
@@ -92,8 +128,6 @@ const MODULES_PER_WORKER: usize = 4;
 /// stays bounded.
 const TRACES_PER_WORKER: usize = 1024;
 const TRACE_BYTES_PER_WORKER: usize = 1 << 20;
-/// Characters of worker diagnostics kept in a rejection.
-const REASON_CHARS: usize = 1200;
 /// The script that recovers the checked model from the public publication
 /// and proposes the cursor transitions of package manifests.
 const CAPTURE: &str = include_str!("Capture.lean");
@@ -118,7 +152,6 @@ const ORACLE_MODULES: [&str; 12] = [
 ];
 /// The goal of a certificate that includes the public source-program proof.
 const SOURCE_GOAL: &str = "VastitasProof.sourceObligation";
-const LEANCHECKER_SUCCESS: &str = "Lean default kernel accepts the solution\n";
 
 /// Verifies the publication that `publication` writes and prints the receipt
 /// on standard output. Every failure is an `E_VERIFY` error; no mode falls
@@ -209,7 +242,7 @@ fn certificate_namespace(graph: &str) -> &'static str {
 /// The receipt, filled as the stages pass.
 struct Report {
     fields: Map<String, Value>,
-    phases: Vec<Phase>,
+    phases: Vec<Value>,
 }
 
 impl Report {
@@ -219,7 +252,7 @@ impl Report {
             Mode::Official => "Lean 4.35.0 leanchecker",
         };
         let Value::Object(fields) = json!({
-            "mode": match invocation.mode { Mode::Fast => "fast", Mode::Official => "official" },
+            "mode": invocation.mode.name(),
             "endpoint": "boxed execution model and complete LLVM bytes",
             "verifier": verifier,
             "target_triple": invocation.triple,
@@ -244,91 +277,107 @@ impl Report {
         Ok(())
     }
 
+    /// Add the fields and phases of the stages in `cli/Verification`.
+    fn merge(&mut self, record: &[u8]) -> Result<(), Error> {
+        let record: Map<String, Value> = record_of(record)?;
+        for (key, value) in record {
+            match (key.as_str(), value) {
+                ("fields", Value::Object(fields)) => self.fields.extend(fields),
+                ("phases", Value::Array(phases)) => self.phases.extend(phases),
+                (key, _) => return Err(rejected(format!("unknown audit record {key}"))),
+            }
+        }
+        Ok(())
+    }
+
     fn finish(mut self, mode: Mode) -> Value {
         self.fields.insert(
             "official_kernel_checked".into(),
             Value::Bool(mode == Mode::Official),
         );
-        self.fields.insert(
-            "phases".into(),
-            serde_json::to_value(&self.phases).unwrap_or(Value::Null),
-        );
+        self.fields.insert("phases".into(), self.phases.into());
         self.fields.insert("status".into(), "passed".into());
         Value::Object(self.fields)
+    }
+}
+
+/// Read a record of `cli/Verification`.
+fn record_of<T: serde::de::DeserializeOwned>(record: &[u8]) -> Result<T, Error> {
+    serde_json::from_slice(record).map_err(|error| rejected(format!("invalid record: {error}")))
+}
+
+/// An error of `cli/Verification`. After a signal it is that signal's.
+fn host_error(error: String) -> Error {
+    if crate::process::interrupted() {
+        Error::Interrupted
+    } else {
+        Error::Rejected(error)
     }
 }
 
 /// Runs measured workers in the private directory with one environment.
 struct Workers<'a> {
     work: &'a Path,
-    env: Environment,
+    /// The directory of the pinned toolchain.
+    prefix: PathBuf,
+    /// The directories of the Lean modules that the workers import.
+    modules: Vec<PathBuf>,
     lean: Vec<OsString>,
 }
 
 impl Workers<'_> {
-    /// Fast replay checks declarations in succession. On macOS the large
-    /// allocation cache can retain the space of many previous declarations
-    /// (#1069). Change only the last worker's environment.
-    fn for_nanoda(mut self) -> Self {
-        if cfg!(target_os = "macos") {
-            self.env.insert("MallocLargeCache".into(), "0".into());
-        }
-        self
+    fn modules(&self) -> Vec<&[u8]> {
+        self.modules
+            .iter()
+            .map(|path| path.as_os_str().as_bytes())
+            .collect()
     }
 
-    /// Run one worker within [`TIMEOUT`]; its standard output goes to
-    /// `output` or is returned. A failure is a rejection naming the phase
-    /// (`phase` in `verify.py`).
+    /// Run one worker within [`TIMEOUT_MS`] and return its standard output. A
+    /// failure is a rejection naming the phase.
     fn phase(
         &self,
         report: &mut Report,
         name: &str,
         command: &[OsString],
-        output: Option<&Path>,
-    ) -> Result<Option<String>, Error> {
-        self.phase_within(report, name, command, output, TIMEOUT)
+    ) -> Result<String, Error> {
+        let command: Vec<&[u8]> = command.iter().map(|word| word.as_bytes()).collect();
+        let reply = crate::host::worker(
+            self.work.as_os_str().as_bytes(),
+            self.prefix.as_os_str().as_bytes(),
+            &self.modules(),
+            name.as_bytes(),
+            &command,
+            TIMEOUT_MS,
+        )
+        .map_err(host_error)?;
+        report.phases.push(record_of(reply.data())?);
+        String::from_utf8(reply.extra().to_vec())
+            .map_err(|_| rejected(format!("{name} output is not UTF-8")))
     }
 
-    /// [`Workers::phase`] with the wall-time limit `timeout`.
-    fn phase_within(
+    /// Export, seal, audit and replay the proof of `goal` in `module`.
+    fn audit(
         &self,
         report: &mut Report,
-        name: &str,
-        command: &[OsString],
-        output: Option<&Path>,
-        timeout: Duration,
-    ) -> Result<Option<String>, Error> {
-        let result = worker::measure(command, self.work, &self.env, name, timeout, output, None)?;
-        let (passed, timed_out, exit_code) = (
-            result.status == Status::Passed,
-            result.timed_out,
-            result.exit_code,
-        );
-        report.phases.push(result);
-        let stdout = self.work.join(format!("{name}.stdout"));
-        if !passed {
-            let mut logs = head(&self.work.join(format!("{name}.stderr")))?;
-            if output.is_none() {
-                logs.push_str(&head(&stdout)?);
-            }
-            let logs: String = logs.chars().take(REASON_CHARS).collect();
-            let reason = if timed_out {
-                "wall-time limit exceeded".to_owned()
-            } else if logs.trim().is_empty() {
-                format!("exit {exit_code}")
-            } else {
-                logs.trim().to_owned()
-            };
-            return Err(Error::Rejected(format!("{name} failed: {reason}")));
-        }
-        if output.is_some() {
-            return Ok(None);
-        }
-        let bytes =
-            fs::read(&stdout).map_err(io_error(format!("cannot read the {name} output")))?;
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|_| Error::Rejected(format!("{name} output is not UTF-8")))
+        mode: Mode,
+        module: &str,
+        roots: &[String],
+        goal: &str,
+    ) -> Result<(), Error> {
+        let roots: Vec<&[u8]> = roots.iter().map(|root| root.as_bytes()).collect();
+        let reply = crate::host::audit(
+            mode.name().as_bytes(),
+            self.work.as_os_str().as_bytes(),
+            self.prefix.as_os_str().as_bytes(),
+            &self.modules(),
+            module.as_bytes(),
+            &roots,
+            goal.as_bytes(),
+            generate::THEOREM.as_bytes(),
+        )
+        .map_err(host_error)?;
+        report.merge(reply.data())
     }
 
     /// Elaborate `work/<module>.lean` into its `.olean`.
@@ -338,7 +387,7 @@ impl Workers<'_> {
         phase: &str,
         module: &str,
         text: &str,
-    ) -> Result<Option<String>, Error> {
+    ) -> Result<String, Error> {
         let source = format!("{module}.lean");
         fs::write(self.work.join(&source), text)
             .map_err(io_error(format!("cannot write {source}")))?;
@@ -349,7 +398,7 @@ impl Workers<'_> {
             format!("{module}.olean").into(),
             source.into(),
         ]);
-        self.phase(report, phase, &command, None)
+        self.phase(report, phase, &command)
     }
 
     /// Elaborate a batch module (`Batches`) in a phase named after it.
@@ -478,15 +527,6 @@ fn batch_source(modules: &[(String, String)], merged: &HashMap<String, String>) 
     out
 }
 
-/// The first bytes of a worker log, decoded leniently, for a rejection.
-fn head(path: &Path) -> Result<String, Error> {
-    let mut bytes = Vec::new();
-    File::open(path)
-        .and_then(|file| file.take(4 * REASON_CHARS as u64).read_to_end(&mut bytes))
-        .map_err(io_error("cannot read worker diagnostics"))?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
 fn rejected(error: String) -> Error {
     Error::Rejected(error)
 }
@@ -544,15 +584,10 @@ fn verify(
     };
     // The versioned Fast coverage ledger must cover this publication kind with
     // this certificate (#282); both modes record the ledger they used.
-    let coverage = coverage::Coverage::shipped()?;
-    require(
-        coverage.certificate(kind)? == format!("VastitasOracle.{}", certificate_namespace(graph)),
-        format!("the Fast coverage ledger names another certificate for {kind}"),
-    )?;
-    report.set(
-        "fast_coverage",
-        json!({"version": coverage.version, "sha256": coverage.sha256}),
-    )?;
+    let certificate = format!("VastitasOracle.{}", certificate_namespace(graph));
+    let coverage =
+        crate::host::coverage(kind.as_bytes(), certificate.as_bytes()).map_err(host_error)?;
+    report.set("fast_coverage", record_of::<Value>(coverage.data())?)?;
     if graph == "finite" {
         report.set("endpoint", "finite execution model and complete LLVM bytes")?;
         report.set("runtime_abi", "hosted i32 exit status")?;
@@ -667,25 +702,25 @@ fn verify(
     };
 
     let oracle = oracle_root()?;
-    let prefix = match invocation.mode {
-        Mode::Official => toolchain::pinned_lean(&["leanchecker"])?,
-        Mode::Fast => toolchain::pinned_tools()?,
-    };
-    let env = toolchain::proof_environment(
-        &prefix,
-        &[
-            work.to_path_buf(),
-            oracle.join(".lake/build/lib/lean"),
-            invocation.kernel.join(".lake/build/lib/lean"),
-            prefix.join("lib/lean"),
-        ],
-    )?;
+    let prefix = crate::host::pinned(invocation.mode.name().as_bytes()).map_err(host_error)?;
+    let prefix = Path::new(std::ffi::OsStr::from_bytes(prefix.data())).to_path_buf();
+    let modules = vec![
+        work.to_path_buf(),
+        oracle.join(".lake/build/lib/lean"),
+        invocation.kernel.join(".lake/build/lib/lean"),
+        prefix.join("lib/lean"),
+    ];
     let lean = vec![
         prefix.join("bin/lean").into_os_string(),
         "-M".into(),
         MEMORY_MIB.to_string().into(),
     ];
-    let workers = Workers { work, env, lean };
+    let workers = Workers {
+        work,
+        prefix,
+        modules,
+        lean,
+    };
 
     // The public wire program decoder accepts the physical files and
     // manifests. Each manifest's cursor proposals, and the segment proposals
@@ -752,9 +787,7 @@ fn verify(
 
     // Recover the checked model with the oracle and compare every LLVM byte.
     // The same process traces the first group of manifests and texts.
-    let captured = workers
-        .phase(report, "capture", &command("capture", &groups[0]), None)?
-        .unwrap_or_default();
+    let captured = workers.phase(report, "capture", &command("capture", &groups[0]))?;
     let model = parse_json(&captured).map_err(rejected)?;
     drop(captured);
     require(
@@ -764,10 +797,10 @@ fn verify(
     )?;
     for group in &groups[1..] {
         let name = format!("sourcetrace{}", traced[group[0]].0);
-        workers.phase(report, &name, &command("trace", group), None)?;
+        workers.phase(report, &name, &command("trace", group))?;
     }
     report.set("bytes", data.len())?;
-    report.set("llvm_sha256", toolchain::digest(data))?;
+    report.set("llvm_sha256", format!("{:x}", Sha256::digest(data)))?;
     report.set("revision_sha256", python_digest(revision))?;
     report.set(
         "functions",
@@ -897,119 +930,21 @@ fn verify(
     );
     batches.finish(module, &mut workers.elaborate(report))?;
     let short_goal = goal.rsplit('.').next().unwrap_or(goal);
-    let axioms = workers
-        .compile(
-            report,
-            "proof",
-            "Certificate",
-            &generate::certificate(&proof, module, short_goal),
-        )?
-        .unwrap_or_default();
+    let axioms = workers.compile(
+        report,
+        "proof",
+        "Certificate",
+        &generate::certificate(&proof, module, short_goal),
+    )?;
     require(certified_axioms(&axioms), "unexpected proof axioms")?;
 
-    // Export the authority, then the proof, and seal their extension.
-    report.set("standard_environment", toolchain::standard(&prefix, work)?)?;
-    let baseline = work.join("authority.ndjson");
-    let (closure, roots) = export::export_roots(&Export {
-        work,
-        env: &workers.env,
-        prefix: &prefix,
-        image: &baseline,
-        module,
-        roots: &roots,
-        target: goal,
-        kind: "def",
-        profile: "boxed",
-        timeout: TIMEOUT,
-    })?;
-    let authority_records = closure.closure.records;
-    report.set("authority_closure", &closure)?;
-    let generated = work.join("generated.ndjson");
-    let mut command = vec![
-        prefix.join("bin/leanexport").into_os_string(),
-        "Certificate".into(),
-        "--".into(),
-    ];
-    command.extend(roots.iter().map(OsString::from));
-    command.push(generate::THEOREM.into());
-    workers.phase(report, "export_proof", &command, Some(&generated))?;
-    let sealed = work.join("sealed.ndjson");
-    report.set(
-        "certificate",
-        export::snapshot(&generated, &baseline, &sealed)?,
-    )?;
-    report.set(
-        "private_file_bytes_at_seal",
-        export::private_file_bytes(work)?,
-    )?;
-    // Later stages read only the sealed file. Free the worker copies first.
-    fs::remove_file(&baseline).map_err(io_error("cannot remove the authority export"))?;
-    fs::remove_file(&generated).map_err(io_error("cannot remove the proof export"))?;
-    let stats = export::inspect_closure(
-        &sealed,
-        generate::THEOREM,
-        None,
-        "thm",
-        Some(ProofSuffix {
-            records: authority_records,
-            goal,
-        }),
-    )?;
-    report.set("exported_declarations", stats.declarations)?;
-
-    // The selected checker replays the complete sealed export.
-    match invocation.mode {
-        Mode::Official => {
-            // --from-export replays the constMap in an empty official kernel
-            // environment and checks the reconstructed quotient primitives.
-            let command = [
-                prefix.join("bin/leanchecker").into_os_string(),
-                "--from-export".into(),
-                sealed.into_os_string(),
-            ];
-            let out = workers.phase_within(
-                report,
-                "official_export",
-                &command,
-                None,
-                OFFICIAL_TIMEOUT,
-            )?;
-            let errors = fs::metadata(work.join("official_export.stderr"))
-                .map_err(io_error("cannot read the leanchecker diagnostics"))?
-                .len();
-            require(
-                out.as_deref() == Some(LEANCHECKER_SUCCESS) && errors == 0,
-                "missing official replay of the complete export",
-            )?;
-            report.set("official_replay", true)?;
-        }
-        Mode::Fast => {
-            let policy = work.join("nanoda.json");
-            fs::write(&policy, export::policy_for(&sealed)?)
-                .map_err(io_error("cannot write the nanoda policy"))?;
-            let command: Vec<OsString> = vec![
-                "/bin/sh".into(),
-                "-c".into(),
-                "ulimit -S -s 49152 || exit 2; exec \"$@\"".into(),
-                "nanoda-stack".into(),
-                prefix.join("bin/nanoda_bin").into_os_string(),
-                policy.into_os_string(),
-            ];
-            let out = workers
-                .for_nanoda()
-                .phase(report, "nanoda", &command, None)?
-                .unwrap_or_default();
-            let errors = work.join("nanoda.stderr");
-            let count =
-                worker::checked_count(&out, &errors, stats.declarations)?.ok_or_else(|| {
-                    Error::Rejected("nanoda did not confirm the complete declaration count".into())
-                })?;
-            report.set("checked_declarations", count)?;
-        }
-    }
+    // Export the authority, then the proof, seal their extension and replay it.
+    workers.audit(report, invocation.mode, module, &roots, goal)?;
     report.set("public_source_program_checked", true)?;
     Ok(())
 }
+
+const AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
 
 /// The `#print axioms` report of the certificate names only standard axioms.
 fn certified_axioms(output: &str) -> bool {
@@ -1026,7 +961,7 @@ fn certified_axioms(output: &str) -> bool {
                 && names
                     .split(", ")
                     .filter(|name| !name.is_empty())
-                    .all(|name| toolchain::ALLOWED.contains(&name))
+                    .all(|name| AXIOMS.contains(&name))
         })
 }
 
@@ -1102,26 +1037,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fast_replay_limits_allocator_retention_only_on_macos() {
-        let env = Environment::from([
-            ("LEAN_NUM_THREADS".into(), "1".into()),
-            ("MallocLargeCache".into(), "1".into()),
-        ]);
-        let workers = Workers {
-            work: Path::new("."),
-            env: env.clone(),
-            lean: vec![],
-        };
-        let mut expected = env;
-        if cfg!(target_os = "macos") {
-            expected.insert("MallocLargeCache".into(), "0".into());
-        }
-        assert_eq!(workers.for_nanoda().env, expected);
-    }
-
-    #[test]
     fn a_missing_oracle_names_the_variable_and_no_build_path() {
-        let directory = worker::testing::workspace();
+        let directory =
+            crate::driver::PrivateDirectory::create("E_TEST", "test directory").unwrap();
         let absent = directory.0.join("build machine/lean");
         let error = locate_oracle(None, &absent).unwrap_err();
         let text = error.to_string();

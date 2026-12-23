@@ -1,22 +1,9 @@
-//! Temporary adapters for the Rust link command and measured proof workers.
-//! cli/Process.lean owns process groups, pipes and interrupt handling.
+//! Temporary adapter for the Rust link command. cli/Process.lean owns process
+//! groups, pipes and interrupt handling.
 use crate::host;
-use nix::sys::signal::Signal;
-use nix::unistd::Pid;
-use std::io;
 
 pub(crate) fn interrupted() -> bool {
     !host::interrupted().is_ok_and(|reply| reply.first == 0)
-}
-
-pub(crate) fn leader_exited(leader: Pid) -> io::Result<bool> {
-    host::poll(leader.as_raw() as u64)
-        .map(|reply| reply.first != 0)
-        .map_err(io::Error::other)
-}
-
-pub(crate) fn signal_group(group: Pid, signal: Signal) {
-    let _ = host::signal(group.as_raw() as u64, signal as u64);
 }
 
 #[cfg(any(test, feature = "llvm-native"))]
@@ -83,9 +70,15 @@ mod command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nix::sys::signal::Signal;
+    use nix::unistd::Pid;
     use std::os::unix::process::CommandExt;
     use std::process::Command;
     use std::time::{Duration, Instant};
+
+    fn exited(leader: Pid) -> bool {
+        host::poll(leader.as_raw() as u64).unwrap().first != 0
+    }
 
     fn observations() -> (u32, u32) {
         unsafe extern "C" {
@@ -151,14 +144,11 @@ mod tests {
         let mut child = Command::new("true").process_group(0).spawn().unwrap();
         let group = Pid::from_raw(child.id() as i32);
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !leader_exited(group).unwrap() {
+        while !exited(group) {
             assert!(Instant::now() < deadline);
             std::thread::yield_now();
         }
-        assert!(
-            leader_exited(group).unwrap(),
-            "the observation must not reap"
-        );
+        assert!(exited(group), "the observation must not reap");
         assert!(child.wait().unwrap().success());
         let before = observations();
         // A zero signal is safe even if the OS has already reused the number.

@@ -1,5 +1,6 @@
 import cli.Main
 import cli.Frontend.Tests
+import cli.Verification.Tests
 
 open Vastitas.CLI
 
@@ -59,14 +60,14 @@ open Vastitas.Host
 -- Audit is conditional on both exact identities, the reviewed policy and
 -- a single complete success line with a representable declaration count.
 private def versionLine := "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit " ++
-  Audit.commit ++ ", Release)\n"
+  Toolchain.commit ++ ", Release)\n"
 #guard Audit.identity versionLine "arm64-apple-darwin"
-#guard !Audit.identity (versionLine.replace Audit.release "4.34.1") "arm64-apple-darwin"
-#guard !Audit.identity (versionLine.replace Audit.commit "0000") "arm64-apple-darwin"
+#guard !Audit.identity (versionLine.replace Toolchain.release "4.34.1") "arm64-apple-darwin"
+#guard !Audit.identity (versionLine.replace Toolchain.commit "0000") "arm64-apple-darwin"
 #guard !Audit.identity (versionLine.replace "Release" "Debug") "arm64-apple-darwin"
 #guard !Audit.identity versionLine "x86_64-unknown-linux-gnu"
 #guard !Audit.identity (versionLine ++ "extra\n") "arm64-apple-darwin"
-#guard Audit.quotePath "a\"b\\c\nd" == "\"a\\\"b\\\\c\\u000ad\""
+#guard Json.quote "a\"b\\c\nd" == "\"a\\\"b\\\\c\\u000ad\""
 #guard Audit.checkedDeclarations "Checked 12 declarations with no errors\n".toUTF8 == some 12
 #guard Audit.checkedDeclarations "Checked 0 declarations with no errors\n".toUTF8 == some 0
 #guard ["", "Checked 1 declarations with no errors", "Checked +1 declarations with no errors\n",

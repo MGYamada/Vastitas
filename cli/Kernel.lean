@@ -36,6 +36,7 @@ def subprocessError (program : String) (backend : Bool) (e : Process.Failure) : 
   | .wait err => s!"{code}: waiting for {program} failed: {err}"
   | .io err => s!"{code}: {program} I/O failed: {err}"
   | .limit n => s!"{code}: {program} wrote more than {outputLimit n} to standard output"
+  | .timeout => s!"{code}: {program} timed out"
 
 def invoke (exe mode : Path) (target : Array ByteArray) (request : Process.Input) :
     IO Process.Output := do

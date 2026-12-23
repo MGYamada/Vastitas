@@ -1,6 +1,7 @@
 import cli.Files
 import cli.Kernel
 import cli.Frontend
+import cli.Verification
 
 /-! The temporary interface to the parser and LLVM driver. Generate.lean
 checks these types and exports at build time and derives both sides of the
@@ -98,8 +99,31 @@ stands for none. -/
   Files.install binary output inputs
   return {}
 
-@[export vcli_lock] def lock (testHome : Path) : IO Reply := do
-  return { first := (← Files.lock testHome).toUInt64 }
+/-- The receipt entry of the coverage ledger for a kind of publication and
+its certificate. -/
+@[export vcli_coverage] def coverage (kind certificate : ByteArray) : IO Reply := do
+  let entry ← IO.ofExcept
+    (Verification.Coverage.entry Verification.Coverage.ledger (lossy kind) (lossy certificate))
+  return { data := entry.render.toUTF8 }
+
+/-- The directory of the pinned toolchain with the checker of `mode`. -/
+@[export vcli_pinned] def pinned (mode : ByteArray) : IO Reply := do
+  return { data := ← Verification.pinned (← IO.ofExcept (Verification.Mode.ofName mode)) }
+
+/-- Run one proof worker in `work`. Returns its record and its output. -/
+@[export vcli_worker] def worker (work toolchain : Path) (modules : Array ByteArray)
+    (name : ByteArray) (argv : Array ByteArray) (limitMs : UInt64) : IO Reply := do
+  let session : Verification.Session := ⟨work,toolchain,modules⟩
+  let (phase,output) ← session.phase (lossy name) argv limitMs.toNat
+  return { data := phase.record.render.toUTF8, extra := output }
+
+/-- Export, seal, audit and replay the certificate of the proofs in `work`. -/
+@[export vcli_audit] def audit (mode : ByteArray) (work toolchain : Path)
+    (modules : Array ByteArray) (module : ByteArray) (roots : Array ByteArray)
+    (goal proof : ByteArray) : IO Reply := do
+  let record ← Verification.audit (← IO.ofExcept (Verification.Mode.ofName mode))
+    ⟨work,toolchain,modules⟩ (lossy module) (roots.map lossy) (lossy goal) (lossy proof)
+  return { data := record.render.toUTF8 }
 
 @[export vcli_poll] def poll (pid : UInt64) : IO Reply := do
   return { first := if ← Process.exited pid.toUInt32 then 1 else 0 }

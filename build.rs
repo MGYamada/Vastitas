@@ -261,13 +261,21 @@ fn build_primitive_runtime(out: &Path) {
 /// supply its own main without pulling in the executable entry point.
 fn build_cli(out: &Path) {
     use std::process::Command;
-    for file in ["cli", "config/nanoda-internal-audit.json", "lean-toolchain"] {
+    for file in [
+        "cli",
+        "config/nanoda-internal-audit.json",
+        "config/fast-coverage.json",
+        "config/lean-4.35.0-standard-axioms.ndjson",
+        "lean-toolchain",
+    ] {
         println!("cargo:rerun-if-changed={file}");
     }
     let prefix = lean_prefix();
     let lib = prefix.join("lib");
     let include = prefix.join("include");
-    fs::create_dir_all(out.join("cli/Frontend")).expect("create CLI module directory");
+    for directory in ["cli/Frontend", "cli/Verification"] {
+        fs::create_dir_all(out.join(directory)).expect("create CLI module directory");
+    }
     // Compile each POSIX shim in the same translation unit as the Lean
     // declaration. The system compiler can also see the platform SDK.
     let mut native = native_build();
@@ -309,6 +317,15 @@ fn build_cli(out: &Path) {
         ("Frontend/Resolve", ""),
         ("Frontend/Wire", ""),
         ("Frontend", ""),
+        ("Json", ""),
+        ("Sha256", ""),
+        ("Toolchain", ""),
+        ("Verification/Worker", ""),
+        ("Verification/Toolchain", ""),
+        ("Verification/Coverage", ""),
+        ("Verification/Closure", ""),
+        ("Verification/Certificate", ""),
+        ("Verification", ""),
         ("Host", "bridge.c"),
         ("Audit", ""),
         ("Main", ""),

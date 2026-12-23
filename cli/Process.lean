@@ -2,7 +2,8 @@ import cli.Platform
 
 /-! All ordinary tool invocations, including kernel requests, the linker and
 the optional audit. The proof workers also use the group ownership check.
-Only shutdown has a deadline. A slow live compiler is not an error. -/
+Only shutdown and an identity probe have a deadline. A slow live compiler is
+not an error. -/
 namespace Vastitas.Host.Process
 
 def tailLimit := 1024 * 1024
@@ -63,6 +64,22 @@ structure Input where
   address : USize
   size : USize
 
+/-- What a reaped child used: its wait status, CPU microseconds and the bytes
+of its largest resident set. -/
+structure Usage where
+  status : UInt32
+  userMicros : UInt64
+  systemMicros : UInt64
+  peakRss : UInt64
+
+@[export vhost_usage] def usage (status : UInt32) (user system rss : UInt64) : Usage :=
+  ⟨status,user,system,rss⟩
+
+/-- Start a proof worker that reads nothing and writes to two files. It leads
+its own session and inherits the open slot. The strings end in NUL. -/
+@[extern "vhost_worker"] opaque worker (argv updates : @& Array ByteArray)
+    (dir : @& ByteArray) (out err slot : UInt32) : IO UInt32
+@[extern "vhost_reap"] opaque waitUsage (pid : UInt32) : IO Usage
 @[extern "vhost_spawn"] private opaque spawnImpl
     (argv updates : @& Array ByteArray) (cwd : @& ByteArray) (pipe : Bool) : IO Child
 @[extern "vhost_ready"] private opaque ready (input out err timeoutMs : UInt32) : IO Unit
@@ -107,6 +124,7 @@ inductive Failure where
   | wait (msg : String)
   | io (msg : String)
   | limit (bytes : Nat)
+  | timeout
   deriving Repr
 
 private abbrev Run := EIO Failure
@@ -142,8 +160,9 @@ private def forced : Failure := .io
 def idleTimeoutMs (wasReading exited : Bool) (input out err : UInt32) : UInt32 :=
   if wasReading && !exited && input == 0 && out == 0 && err == 0 then 1 else 10
 
-private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref UInt32) :
-    Run (ByteArray × ByteArray) := do
+private def pump (c : Child) (input : Input) (how : Retention) (timeoutMs : Option Nat)
+    (stdin : IO.Ref UInt32) : Run (ByteArray × ByteArray) := do
+  let started ← IO.monoMsNow
   let mut out : Pipe := {}
   let mut err : Pipe := {}
   let mut pos : USize := 0
@@ -159,6 +178,7 @@ private def pump (c : Child) (input : Input) (how : Retention) (stdin : IO.Ref U
       signal c.pid interrupt
       term := some now
     if done.isNone && (← op (exited c.pid) .wait) then done := some now
+    if timeoutMs.any (started + · ≤ now) then throw .timeout
     let wasReading := out.open_ || err.open_
     out ← drain c.stdout out how
     err ← drain c.stderr err (.tail tailLimit)
@@ -206,13 +226,13 @@ private def reap (pid : UInt32) : BaseIO Unit := do
 
 def capture (argv : Array ByteArray) (how : Retention)
     (updates : Array ByteArray := #[]) (dir : Path := .empty)
-    (input : Input := ⟨0,0⟩) : Run Output := do
+    (input : Input := ⟨0,0⟩) (timeoutMs : Option Nat := none) : Run Output := do
   if (← interrupted) != 0 then throw .interrupted
   let c ← op (spawnImpl (argv.map (·.push 0)) (updates.map (·.push 0))
     (dir.push 0) (input.size > 0)) .spawn
   let stdin ← IO.mkRef c.stdin
   let (out,err) ← try
-      try pump c input how stdin
+      try pump c input how timeoutMs stdin
       finally
         close (← stdin.get)
         close c.stdout

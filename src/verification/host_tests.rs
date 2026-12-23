@@ -299,7 +299,9 @@ fn a_worker_beyond_its_memory_leaves_no_process() {
     let workspace = Workspace::new();
     let work = workspace.path();
     // The proof workers run `lean -M`, whose allocator reports the excess and
-    // exits. Lean 4.35.0 is this repository's own toolchain.
+    // exits. The file names the toolchain where elan has no default one.
+    let toolchain = Path::new(env!("CARGO_MANIFEST_DIR")).join("lean-toolchain");
+    fs::copy(toolchain, work.join("lean-toolchain")).unwrap();
     fs::write(
         work.join("Memory.lean"),
         "def grow (n : Nat) : Nat := Id.run do\n  let mut a := #[]\n  for i in [:n] do a := a.push (i + 2^70)\n  return a.size\n#eval grow 100000000\n",

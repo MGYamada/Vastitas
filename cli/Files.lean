@@ -13,7 +13,11 @@ structure Staging where
 
 @[extern "vhost_open_read"] private opaque openRead (p : @& Path) : IO UInt32
 @[extern "vhost_create_new"] private opaque createNew (p : @& Path) : IO UInt32
-@[extern "vhost_account_home"] private opaque accountHome : IO Path
+@[extern "vhost_create"] private opaque createImpl (p : @& Path) : IO UInt32
+@[extern "vhost_open_update"] private opaque openUpdate (p : @& Path) : IO UInt32
+@[extern "vhost_truncate"] opaque truncate (fd : UInt32) (size : UInt64) : IO Unit
+@[extern "vhost_link"] private opaque linkImpl (src dst : @& Path) : IO Unit
+@[extern "vhost_account_home"] opaque accountHome : IO Path
 @[extern "vhost_open_lock_dir"] private opaque openLockDir (p : @& Path) : IO UInt32
 @[extern "vhost_open_lock"] private opaque openLock (dir : UInt32) (p : @& Path) : IO UInt32
 @[extern "vhost_getuid"] private opaque uid : BaseIO UInt32
@@ -24,7 +28,7 @@ structure Staging where
 @[extern "vhost_sync"] private opaque sync (fd : UInt32) : IO Unit
 @[extern "vhost_rename"] private opaque rename (src dst : @& Path) : IO Unit
 
-private def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
+def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
   let mut i := 0
   while i < data.size.toUSize do
     checkInterrupt
@@ -33,6 +37,34 @@ private def writeAll (fd : UInt32) (data : ByteArray) : IO Unit := do
 def writeNew (p : Path) (data : ByteArray) : IO Unit := do
   let fd ← createNew (p.push 0)
   try writeAll fd data finally Process.close fd
+
+/-- Open for reading without waiting for the writer of a pipe. -/
+def openInput (p : Path) : IO UInt32 := openRead (p.push 0)
+
+/-- Open for writing, and empty an existing file. -/
+def create (p : Path) : IO UInt32 := createImpl (p.push 0)
+
+/-- Open an existing file for reading and for writing in place. -/
+def openInPlace (p : Path) : IO UInt32 := openUpdate (p.push 0)
+
+/-- Give a file a second, new name. -/
+def link (p new : Path) : IO Unit := linkImpl (p.push 0) (new.push 0)
+
+/-- Read `count` bytes, or fewer only at the end of the file. -/
+def readUpTo (fd : UInt32) (count : Nat) : IO ByteArray := do
+  let mut data := ByteArray.empty
+  while data.size < count do
+    checkInterrupt
+    let some chunk ← Process.read fd (min 65536 (count - data.size)).toUSize | continue
+    if chunk.isEmpty then break
+    if data.isEmpty then data := chunk
+    else data := chunk.copySlice 0 data data.size chunk.size false
+  return data
+
+/-- The first `count` bytes of a file. -/
+def readHead (p : Path) (count : Nat) : IO ByteArray := do
+  let fd ← openInput p
+  try readUpTo fd count finally Process.close fd
 
 /-- Never reopen an existing path in the compiler's private directory. -/
 def handoff (p : Path) (bytes : Process.Input) : IO Unit := do
@@ -210,12 +242,12 @@ private def slotFile (directory : Path) : IO UInt32 := do
     openLock dir ("proof-slot.lock".toUTF8.push 0)
   finally Process.close dir
 
+def invalidLock := "invalid compiler-proof worker lock"
+
 /-- Hold the descriptor, never issue LOCK_UN. A proof worker inherits a
 duplicate so an interrupted parent cannot release a live worker's slot. -/
-def lock (testHome : Path) : IO UInt32 := do
-  let home ← if testHome.isEmpty then
-      context accountHome fun _ => "cannot find the account home of the compiler-proof worker lock"
-    else pure testHome
+def lock : IO UInt32 := do
+  let home ← context accountHome fun _ => "cannot find the account home of the compiler-proof worker lock"
   let directory := join home ".vastitas"
   let fd ← try slotFile directory catch e =>
     checkInterrupt
@@ -224,7 +256,7 @@ def lock (testHome : Path) : IO UInt32 := do
     let itemInfo ← context (fstat fd) fun _ => "cannot inspect the compiler-proof worker lock"
     unless itemInfo.regular && itemInfo.uid == (← uid) && itemInfo.links == 1 &&
         itemInfo.mode &&& 0o077 == 0 do
-      fail "invalid compiler-proof worker lock"
+      fail invalidLock
     repeat
       checkInterrupt
       if ← context (tryLock fd) (fun _ => "cannot lock the compiler-proof worker lock") then break

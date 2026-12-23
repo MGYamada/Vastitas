@@ -4,8 +4,8 @@ This chapter describes the [driver](../appendix/glossary.md#driver): what the
 compiler does between the command line and the kernel, and
 between the kernel's response and the output file. It covers reading and
 parsing the inputs, loading packages, writing the request, starting
-the kernel, rendering diagnostics, the native build, output files, signals
-and locks. Each section names the source file that holds the code and the
+the kernel, rendering diagnostics, the native build, output files, signals,
+locks and the proof workers. Each section names the source file that holds the code and the
 tests that pin it.
 
 The rules that a user relies on are elsewhere, and this chapter does not
@@ -515,9 +515,9 @@ Tests:
 ## Subprocesses and signals
 
 `Process.capture` in `cli/Process.lean` runs the kernel, the toolchain
-probes, the linker and the independent audit. The measured workers in
-`src/verification/worker.rs` use the same interrupt and process group
-checks. They keep their own time limits and `wait4` measurements.
+probes, the linker and the independent audit. The
+[proof workers](#proof-workers-and-the-export-audit) use the same interrupt
+and process group checks. They have their own time limits and measurements.
 
 `installHandlers` registers handlers for SIGINT, SIGTERM, SIGHUP and SIGQUIT.
 Each handler stores only the signal number. Lean checks it between blocks,
@@ -551,7 +551,9 @@ reports `E_INTERRUPTED`. An interrupt while the audit checker runs reports
   listing, every capture therefore ends about 1.25 seconds after its leader.
 
 A live compiler has no time limit. Only the steps after a signal and after
-the exit of the child have one.
+the exit of the child have one. The verification modes pass a limit for the
+short commands that identify the pinned tools and export the standard axioms.
+At that limit the driver kills the group of the command.
 
 Tests:
 
@@ -576,11 +578,62 @@ There is no second location. When the lock cannot be opened, for example in
 a read-only home, both callers start no worker. The message names the path of
 the lock and the error of the operating system.
 
+## Proof workers and the export audit
+
+[Public verification modes](../verification.md#public-verification-modes)
+describes what `--mode=fast` and `--mode=official` prove. The Rust driver
+generates the proof modules. The Lean modules in `cli/Verification` run every
+worker, check the pinned tools, and audit and replay the certificate.
+
+- `Worker.lean` runs one proof worker at a time under the
+  [lock](#locks). The worker reads `/dev/null`, writes to files in the private
+  directory and leads its own session. The driver looks every 20 ms whether
+  the worker has ended, a signal has arrived or the time limit has passed. It
+  then kills the group of the worker before it reaps the leader. So no member
+  of the group remains after success, a signal, the time limit or a memory
+  failure. A process that started a session of its own keeps the lock until
+  it ends. The record of a worker holds the time and the largest resident
+  set that `wait4` reports.
+- `Toolchain.lean` finds the pinned toolchain in the elan home. An empty
+  `ELAN_HOME` or `HOME` counts as unset. Each tool must be an executable file
+  in the toolchain's own directory, and `lean` and `nanoda_bin` must state the
+  pinned identities. The export of the three standard axioms must equal
+  `config/lean-4.35.0-standard-axioms.ndjson`.
+- `Coverage.lean` reads `config/fast-coverage.json`, which names the
+  certificate for each kind of LLVM publication. A ledger for another tool,
+  policy or set of axioms is an error.
+- `Closure.lean` audits an export in blocks of 64 KiB. Every index refers to an
+  earlier record, every declaration is safe and occurs once, and only the
+  three standard axioms occur. The memory is linear in the records of the
+  export. In a sealed certificate the proof of the goal is the only
+  declaration after the authority.
+- `Certificate.lean` exports the authority and repeats the export with missing
+  members of mutual blocks, at most eight times. It then appends the proof to
+  the file of the authority. It compares every earlier byte first, and any
+  failure restores the file. An export has at most 1 GiB.
+- `cli/Verification.lean` joins these stages and starts the checker of the
+  mode. It accepts only the checker's exact success message, with the number
+  of declarations that the audit counted for Fast.
+
+`cli/Json.lean` reads the JSON of the ledger and of the exports. It rejects a
+repeated field at every depth. `cli/Sha256.lean` computes the digests of the
+receipt while the driver seals the file. Both read blocks of a stream or a
+range of a buffer, so no stage holds a whole export in memory.
+
+Tests:
+
+- `cli/Verification/Tests.lean`, imported by `cli.Tests`, for the digest, the
+  JSON reader, the ledger, the identities and the audit of altered exports;
+- the unit tests of `src/verification/host_tests.rs`, for time limits,
+  signals, memory limits, the lock and an audit with substitute tools;
+- `tests/verification_modes.rs`, for both modes with the pinned tools.
+
 ## The proof-audit command
 
 `vastitas audit-lean` is a separate command of the same executable, in
 `cli/Audit.lean`. It runs the checker `nanoda_bin` of the pinned
-Lean toolchain on an export of Lean proofs, under `Process.capture`. It
+Lean toolchain on an export of Lean proofs, under `Process.capture`. It shares
+the pins in `cli/Toolchain.lean` with the verification modes. It
 reads no `.vast` source and starts no kernel, and its result is no part of
 the acceptance of a program. [Appendix A](../guide/cli.md) describes the
 command, and

@@ -21,8 +21,25 @@ lean_obj_res vhost_create_new(b_lean_obj_arg path) {
     return open_file(path, O_WRONLY | O_CREAT | O_EXCL);
 }
 
+lean_obj_res vhost_create(b_lean_obj_arg path) {
+    return open_file(path, O_WRONLY | O_CREAT | O_TRUNC);
+}
+
+lean_obj_res vhost_open_update(b_lean_obj_arg path) {
+    return open_file(path, O_RDWR);
+}
+
+#ifdef VASTITAS_TEST_PROBES
+// The account home of one test thread, with a proof slot of its own.
+static _Thread_local const char *test_home;
+void vhost_test_home(const char *path) { test_home = path; }
+#endif
+
 // The account directory is independent of HOME, TMPDIR and the worktree.
 lean_obj_res vhost_account_home(void) {
+#ifdef VASTITAS_TEST_PROBES
+    if (test_home) return v_ok(v_path(test_home));
+#endif
     struct passwd entry, *result;
     for (size_t n = 4096; n <= 1024 * 1024; n *= 2) {
         char *buf = malloc(n);
@@ -107,5 +124,17 @@ lean_obj_res vhost_rename(b_lean_obj_arg source, b_lean_obj_arg target) {
     V_PATH(src, source);
     V_PATH(dst, target);
     if (rename(src, dst) < 0) return v_errno(errno);
+    return v_unit();
+}
+
+lean_obj_res vhost_truncate(uint32_t fd, uint64_t size) {
+    if (ftruncate(fd, (off_t)size) < 0) return v_errno(errno);
+    return v_unit();
+}
+
+lean_obj_res vhost_link(b_lean_obj_arg source, b_lean_obj_arg target) {
+    V_PATH(src, source);
+    V_PATH(dst, target);
+    if (link(src, dst) < 0) return v_errno(errno);
     return v_unit();
 }

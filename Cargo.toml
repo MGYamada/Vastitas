@@ -40,7 +40,7 @@ path = "tests/qualification/llvm_host.rs"
 required-features = ["llvm-native"]
 test = false
 
-# The verification modes hash every sealed export byte, hundreds of megabytes
-# for a small program; the unoptimized software SHA-256 took seconds of it.
+# A native build hashes every file that it links, and the build script every
+# LLVM archive. The unoptimized software SHA-256 would take seconds for them.
 [profile.dev.package.sha2]
 opt-level = 3

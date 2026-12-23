@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <time.h>
 
 static lean_obj_res file_info(const struct stat *s) {
     return vhost_info((uint64_t)s->st_dev, s->st_ino, (uint64_t)s->st_size,
@@ -62,8 +63,22 @@ lean_obj_res vhost_realpath(b_lean_obj_arg path) {
     return owned_path(realpath(p, NULL));
 }
 
+#ifdef VASTITAS_TEST_PROBES
+// The variables of a test thread that locate its toolchain.
+static _Thread_local const char *test_elan_home, *test_user_home;
+void vhost_test_variables(const char *elan_home, const char *home) {
+    test_elan_home = elan_home;
+    test_user_home = home;
+}
+#endif
+
 lean_obj_res vhost_getenv(b_lean_obj_arg name) {
-    const char *value = getenv(lean_string_cstr(name));
+    const char *key = lean_string_cstr(name);
+#ifdef VASTITAS_TEST_PROBES
+    if (test_elan_home && !strcmp(key, "ELAN_HOME")) return v_some(v_path(test_elan_home));
+    if (test_user_home && !strcmp(key, "HOME")) return v_some(v_path(test_user_home));
+#endif
+    const char *value = getenv(key);
     return value ? v_some(v_path(value)) : lean_box(0);
 }
 
@@ -122,7 +137,25 @@ lean_obj_res vhost_remove_tree(b_lean_obj_arg path) {
 // in ordinary control flow and retains ownership of the child until wait.
 static volatile sig_atomic_t received;
 static void on_signal(int n) { received = n; }
-uint32_t vhost_signal(void) { return (uint32_t)received; }
+
+#ifdef VASTITAS_TEST_PROBES
+// A simulated signal for one test thread, `delay` milliseconds from now. A
+// negative delay withdraws it.
+static _Thread_local int64_t simulated = -1;
+static int64_t clock_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+void vhost_test_interrupt(int64_t delay) { simulated = delay < 0 ? -1 : clock_ms() + delay; }
+#endif
+
+uint32_t vhost_signal(void) {
+#ifdef VASTITAS_TEST_PROBES
+    if (simulated >= 0 && clock_ms() >= simulated) return SIGINT;
+#endif
+    return (uint32_t)received;
+}
 
 lean_obj_res vhost_install(void) {
     struct sigaction sa = {0};

@@ -142,9 +142,18 @@ wrong for larger values, so its ratio is a reference without a budget. Each time
 is one whole process, and the start of the process dominates the machine
 program, so that ratio understates the difference of the loops.
 
-No loop meets the budget of 1.10 yet. Most of the time goes to the integer
-literals of a loop, which the runtime parses in every iteration, and #1202
-owns the gap.
+CI measured these median ratios to the exact program on 22 December 2026, in 60
+pairs for each loop. The brackets hold the 95% interval.
+
+| Loop | Linux x86-64 | macOS arm64 |
+| --- | --- | --- |
+| `sum-of-squares` | 1.49 [1.48, 1.50] | 1.35 [1.32, 1.38] |
+| `primes` | 13.59 [13.43, 13.82] | 13.95 [13.56, 14.71] |
+| `orbit` | 12.43 [12.33, 12.56] | 17.72 [16.97, 18.80] |
+
+No loop meets the budget of 1.10. Most of the time goes to the integer literals
+of a loop, which the runtime parses in every iteration. The speed belongs to
+v0.2.0, and #1202 owns the gap.
 
 The LLVM workflow builds the C programs with the pinned Clang 23.1.4 of its LLVM
 SDK in every run, and runs every program once to check its result. It times the

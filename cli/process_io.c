@@ -5,6 +5,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
@@ -65,19 +66,20 @@ static char **environment(b_lean_obj_arg updates) {
     return copy;
 }
 
-lean_obj_res vhost_spawn(b_lean_obj_arg argv, b_lean_obj_arg updates,
-                         b_lean_obj_arg dir, uint8_t input) {
-    V_PATH(cwd, dir);
-    if (!lean_array_size(argv)) return v_errno(EINVAL);
+// Start one child on exactly these descriptors. An input of -1 reads
+// /dev/null. A captured tool leads its own process group. A proof worker
+// (slot >= 0) leads its own session and keeps the slot open, so an
+// interrupted parent cannot release the slot of a live worker.
+static int launch(pid_t *pid, b_lean_obj_arg argv, b_lean_obj_arg updates, const char *cwd,
+                  int in, int out, int err, int slot) {
+    if (!lean_array_size(argv)) return EINVAL;
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attr;
-    pid_t pid;
-    int in[2] = {-1,-1}, out[2] = {-1,-1}, err[2] = {-1,-1};
     char **args = arguments(argv);
-    if (!args) return v_errno(errno);
+    if (!args) return errno;
     char **envp = environment(updates);
     int rc = envp ? 0 : errno;
-    if (rc || (rc = posix_spawn_file_actions_init(&actions))) goto fail;
+    if (rc || (rc = posix_spawn_file_actions_init(&actions))) goto done;
     if ((rc = posix_spawnattr_init(&attr))) goto destroy_actions;
     sigset_t defaults;
     sigemptyset(&defaults);
@@ -85,7 +87,7 @@ lean_obj_res vhost_spawn(b_lean_obj_arg argv, b_lean_obj_arg updates,
 #define TRY(call) do { if ((rc = (call))) goto destroy; } while (0)
     TRY(posix_spawnattr_setpgroup(&attr, 0));
     TRY(posix_spawnattr_setsigdefault(&attr, &defaults));
-    short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF;
+    short flags = POSIX_SPAWN_SETSIGDEF | (slot < 0 ? POSIX_SPAWN_SETPGROUP : POSIX_SPAWN_SETSID);
 #ifdef __APPLE__
     flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
 #endif
@@ -95,25 +97,39 @@ lean_obj_res vhost_spawn(b_lean_obj_arg argv, b_lean_obj_arg updates,
 #else
     if (*cwd) TRY(posix_spawn_file_actions_addchdir_np(&actions, cwd));
 #endif
-    if (input) {
-        TRY(make_pipe(in, 1));
-        TRY(posix_spawn_file_actions_adddup2(&actions, in[0], STDIN_FILENO));
-    } else {
-        TRY(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0));
+    if (in >= 0) TRY(posix_spawn_file_actions_adddup2(&actions, in, STDIN_FILENO));
+    else TRY(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0));
+    TRY(posix_spawn_file_actions_adddup2(&actions, out, STDOUT_FILENO));
+    TRY(posix_spawn_file_actions_adddup2(&actions, err, STDERR_FILENO));
+    if (slot >= 0) {
+#ifdef __APPLE__
+        TRY(posix_spawn_file_actions_addinherit_np(&actions, slot));
+#else
+        // A duplicate onto the same number only clears close-on-exec.
+        TRY(posix_spawn_file_actions_adddup2(&actions, slot, slot));
+#endif
     }
-    TRY(make_pipe(out, 0));
-    TRY(make_pipe(err, 0));
-    TRY(posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO));
-    TRY(posix_spawn_file_actions_adddup2(&actions, err[1], STDERR_FILENO));
-    rc = posix_spawnp(&pid, args[0], &actions, &attr, args, envp);
+    rc = posix_spawnp(pid, args[0], &actions, &attr, args, envp);
 #undef TRY
 destroy:
     posix_spawnattr_destroy(&attr);
 destroy_actions:
     posix_spawn_file_actions_destroy(&actions);
-fail:
+done:
     free(args);
     free(envp);
+    return rc;
+}
+
+lean_obj_res vhost_spawn(b_lean_obj_arg argv, b_lean_obj_arg updates,
+                         b_lean_obj_arg dir, uint8_t input) {
+    V_PATH(cwd, dir);
+    pid_t pid;
+    int in[2] = {-1,-1}, out[2] = {-1,-1}, err[2] = {-1,-1};
+    int rc = input ? make_pipe(in, 1) : 0;
+    if (!rc) rc = make_pipe(out, 0);
+    if (!rc) rc = make_pipe(err, 0);
+    if (!rc) rc = launch(&pid, argv, updates, cwd, in[0], out[1], err[1], -1);
     if (in[0] >= 0) close(in[0]);
     if (out[1] >= 0) close(out[1]);
     if (err[1] >= 0) close(err[1]);
@@ -124,6 +140,36 @@ fail:
         return v_errno(rc);
     }
     return v_ok(vhost_child(pid, input ? in[1] : 0, out[0], err[0]));
+}
+
+lean_obj_res vhost_worker(b_lean_obj_arg argv, b_lean_obj_arg updates, b_lean_obj_arg dir,
+                          uint32_t out, uint32_t err, uint32_t slot) {
+    V_PATH(cwd, dir);
+    pid_t pid;
+    int rc = launch(&pid, argv, updates, cwd, -1, (int)out, (int)err, (int)slot);
+    return rc ? v_errno(rc) : v_ok(lean_box_uint32((uint32_t)pid));
+}
+
+static uint64_t micros(struct timeval t) {
+    return (uint64_t)t.tv_sec * 1000000 + (uint64_t)t.tv_usec;
+}
+
+// Reap a finished or killed leader. The figures cover the leader and the
+// children that it waited for. ru_maxrss is in bytes only on Apple systems.
+lean_obj_res vhost_reap(uint32_t pid) {
+    int status;
+    struct rusage use;
+    pid_t result;
+    do result = wait4((pid_t)pid, &status, 0, &use);
+    while (result < 0 && errno == EINTR);
+    if (result < 0) return v_errno(errno);
+#ifdef __APPLE__
+    const uint64_t unit = 1;
+#else
+    const uint64_t unit = 1024;
+#endif
+    return v_ok(vhost_usage((uint32_t)status, micros(use.ru_utime), micros(use.ru_stime),
+                            (uint64_t)use.ru_maxrss * unit));
 }
 
 // Wait only when no pipe made progress. Readiness wakes the pump

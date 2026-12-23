@@ -354,8 +354,9 @@ on 17 December 2026.
   the user moved `for`, `while` and `loop` of pure functions (#411) to this
   version. Lean proves that every accepted loop ends. The correspondence of
   Core, MidIR and LLVM for every iteration count (#1199), certificates for
-  both verification modes (#1200), more loops that end (#1201) and the speed
-  of loops (#1202) follow later. The other work of v0.1.1 to v0.1.9 follows the
+  both verification modes (#1200) and more loops that end (#1201) follow later.
+  The measured loops take 1.35 to 17.7 times as long as equivalent C, and their
+  speed (#1202) belongs to v0.2.0. The other work of v0.1.1 to v0.1.9 follows the
   [migration plan](../appendix/lean-migration-plan.md).
 - **v0.2.0**, with the label `0.2.0 TODO`, completes the entries that
   v0.1.0 deferred and measures them. After the v0.1.0 release the user split

@@ -7,7 +7,7 @@ inductive Json where
   | null
   | bool (value : Bool)
   | nat (value : Nat)
-  /-- A negative number, or one with a fraction or an exponent, as spelled. -/
+  /-- A number with a sign, a fraction or an exponent, as spelled. -/
   | number (text : String)
   | str (text : String)
   | arr (items : Array Json)
@@ -149,8 +149,7 @@ private def number : Read Json := do
     if last == digit then bad "expected an exponent"
   if whole - first > maxDigits then bad s!"an integer of more than {maxDigits} digits"
   set last
-  -- Minus zero is zero.
-  if last == whole && (first == start || c == 48) then return .nat (digits b stop first 0).1
+  if last == whole && first == start then return .nat (digits b stop first 0).1
   return .number (text b start last)
 
 private def hex4 (i : Nat) : Read Nat := do

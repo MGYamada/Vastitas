@@ -47,10 +47,11 @@ private def fails (x : Gen α) : Bool := (failure x).isSome
 private def contains (text part : String) : Bool := (text.splitOn part).length > 1
 
 /-- One replacement in a text that must have the replaced part. -/
-private def replaced (text source target : String) : String :=
+private def replaced? (text source target : String) : Option String :=
   match text.splitOn source with
-  | first :: second :: rest => first ++ target ++ source.intercalate (second :: rest)
-  | _ => panic! s!"no {source}"
+  | first :: second :: rest => some (first ++ target ++ source.intercalate (second :: rest))
+  | _ => none
+private def replaced (text source target : String) : String := (replaced? text source target).get!
 
 /-- A recorded program and the traces of its files, each with the name under
 which the generator opens it. -/
@@ -271,11 +272,18 @@ private def declared (packages : String) : Gen (Array Module) := declarationModu
 
 private def spells (term : Json → Gen String) (source expected : String) : Bool :=
   (term (json source)).toOption == some expected
+/-- `#guard` goes on after a panic, so a source that is no JSON is not refused. -/
 private def rejects (term : Json → Gen String) (sources : List String) : Bool :=
-  sources.all fun source => fails (term (json source))
+  sources.all fun source => match Json.parse source with
+    | .ok j => fails (term j)
+    | .error _ => false
 /-- Whether every replacement in an accepted model makes it an error. -/
 private def rejectsEdits (term : Json → Gen String) (model : String) (edits : List (String × String)) :
-    Bool := edits.all fun (source,target) => fails (term (json (replaced model source target)))
+    Bool := edits.all fun (source,target) =>
+      (replaced? model source target).any fun changed => rejects term [changed]
+
+#guard !rejects instruction ["this is not JSON"]
+#guard !rejectsEdits instruction r#"["int", "x"]"# [("no such part", "")]
 
 #guard spells instruction r#"["int", "-7"]"# ".primitive (.int (-7))"
 #guard failure (instruction (json r#"["nat", "-1"]"#)) == some "negative natural literal"
@@ -287,6 +295,35 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard spells flowOp r#"["apply", "nat_to_int", [0]]"# ".exact (.apply .natToInt [0])"
 #guard spells flowOp r#"["compare", "Int", "exact.le.v1", 1, 2]"# ".exact (.compare .int .le 1 2)"
 #guard spells flowOp r#"["or", 3, 4]"# ".boolOr 3 4"
+-- Every row of the closed tables. The recorded programs reach only some.
+#guard [("Int", ".int"), ("Nat", ".nat"), ("Bool", ".bool"), ("Unit", ".unit"),
+  ("Pair<Int>", "(.pair .int)"), ("Pair<Nat>", "(.pair .nat)")].all fun (name,term) =>
+    spells valueKind s!"\"{name}\"" term
+#guard [("int_add", "(.int .add)"), ("int_sub", "(.int .sub)"), ("int_mul", "(.int .mul)"),
+  ("int_div", "(.int .div)"), ("nat_add", "(.nat .add)"), ("nat_sub", "(.nat .sub)"),
+  ("nat_mul", "(.nat .mul)"), ("nat_div", "(.nat .div)"), ("nat_int_div", ".natIntDiv"),
+  ("int_nat_div", ".intNatDiv"), ("int_neg", ".neg"), ("nat_to_int", ".natToInt"),
+  ("nat_pair", "(.pair .nat)"), ("nat_pair_first", "(.project .nat true)"),
+  ("nat_pair_second", "(.project .nat false)"), ("int_pair", "(.pair .int)"),
+  ("int_pair_first", "(.project .int true)"), ("int_pair_second", "(.project .int false)")].all
+    fun (name,term) => spells instruction s!"[\"apply\", \"{name}\", [4, 2]]" s!".primitive (.apply {term} [4, 2])"
+#guard ["eq", "ne", "lt", "le", "gt", "ge"].all fun op =>
+  [("Int", ".int"), ("Nat", ".nat")].all fun (sort,term) =>
+    spells flowOp s!"[\"compare\", \"{sort}\", \"exact.{op}.v1\", 1, 2]" s!".exact (.compare {term} .{op} 1 2)"
+#guard [("[\"unit\"]", ".unit"), ("[\"bool\", false]", ".boolean false"), ("[\"not\", 5]", ".boolNot 5"),
+  ("[\"and\", 3, 4]", ".boolAnd 3 4"), ("[\"eq\", 3, 4]", ".boolEq 3 4"),
+  ("[\"ne\", 3, 4]", ".boolNe 3 4"), ("[\"invoke\", 6, [1, 0]]", ".invoke 6 [1, 0]")].all
+    fun (source,term) => spells flowOp source term
+#guard [("allocate", "allocate"), ("drop", "drop"), ("fill", "fill"), ("store", "store"),
+  ("expect", "expect"), ("copy", "copy"), ("gemm", "gemm"), ("pack3", "pack3"), ("regroup3", "regroup3"),
+  ("diagonal_scale", "diagonalScale"), ("diagonal_adjoint", "diagonalAdjoint"),
+  ("diagonal_pair", "diagonalPair")].all fun (name,term) =>
+    spells storageOp s!"[\"call\", \"{name}\", [1, 18446744073709551615], [[true, [7]], [false, []]]]"
+      s!".call ⟨.{term}, [1, 18446744073709551615], [⟨true, [7]⟩, ⟨false, []⟩]⟩"
+#guard [true, false].all fun condition =>
+  spells storageOp s!"[\"branch\", {condition}, 9]" s!".branch {condition} 9"
+#guard rejects storageOp [r#"["call", "free", [], []]"#, r#"["call", "drop", [18446744073709551616], []]"#,
+  r#"["call", "drop", [], [[1, []]]]"#, r#"["branch", 1, 9]"#, r#"["jump", -1]"#]
 #guard rejects flowOp [r#"["compare", "Int", "exact.cmp.v1", 1, 2]"#,
   r#"["compare", "Bool", "exact.eq.v1", 1, 2]"#, r#"["bool", 1]"#, r#"["xor", 1, 2]"#]
 #guard rejects flowBlock [r#"{"params": ["Int"], "ops": [], "exit": ["jump", [1, [0], 2]]}"#,

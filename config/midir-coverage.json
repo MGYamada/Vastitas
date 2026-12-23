@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "4db991ba67373ffa67573b82b725fbe995f04b96",
-    "schema_sha256": "bbc7e4869afe3bb4421f0528dd455f073ba82e9c9d6066086ce38798df1484f9"
+    "base_commit": "1bb1f1d91d5380636914f30e638c84451065678c",
+    "schema_sha256": "b6e024fb2ed95a025f901f31382d361c6363d4cee12c0be37f70a2474f4852c3"
   },
   "schema": {
     "sources": [
@@ -4995,7 +4995,7 @@
       "files": [
         {
           "source": "lean-kernel/compiler-limits.json",
-          "sha256": "8981f0226a0c067466a6f1999706469d46ca6ec576c7eec53390207bfb60c186"
+          "sha256": "fd240e98f789c1d492e68c5b61ddeefca3c9f2e7dde89802629fd51317cb9019"
         },
         {
           "source": "lean-kernel/lake-manifest.json",

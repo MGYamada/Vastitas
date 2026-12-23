@@ -14,3 +14,30 @@ path = "../lean-kernel"
 
 [[lean_lib]]
 name = "VastitasOracle"
+
+# `Capture` embeds a digest of the sources of the oracle and of the kernel
+# package (`VastitasOracle/SourceIdentity.lean`). It needs each digested file as
+# an input, by its bytes, because a changed comment changes no `.olean` that it
+# imports. Lake looks for a module in the last library first, so this library
+# must stay below `VastitasOracle`, whose modules would include `Capture`.
+[[lean_lib]]
+name = "VastitasCapture"
+roots = ["VastitasOracle.Capture"]
+needs = ["oracleSources", "kernelSources", "compilerLimits"]
+
+[[input_dir]]
+name = "oracleSources"
+path = "VastitasOracle"
+filter.extension = ["lean"]
+text = false
+
+[[input_dir]]
+name = "kernelSources"
+path = "../lean-kernel/VastitasKernel"
+filter.extension = ["lean"]
+text = false
+
+[[input_file]]
+name = "compilerLimits"
+path = "../lean-kernel/compiler-limits.json"
+text = false

@@ -168,6 +168,7 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
                 target.triple.as_bytes(),
                 target.layout.as_bytes(),
                 ORACLE_DIR,
+                expected_kernel::ORACLE.as_bytes(),
                 expected_kernel::FILES,
                 expected_kernel::SOURCES.as_bytes(),
             )

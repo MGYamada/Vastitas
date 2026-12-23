@@ -364,7 +364,13 @@ fn a_worker_holds_the_inherited_slot() {
     assert!(!free);
     assert!(ended(descendant));
     shell(work, "after", "true", 30_000).unwrap();
-    assert!(lock_is_free(work));
+    // A process that another test forks meanwhile holds a copy of the
+    // descriptor until it runs its program.
+    let start = Instant::now();
+    while !lock_is_free(work) {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[test]
@@ -502,6 +508,38 @@ fn the_oracle_brings_its_own_kernel_library() {
     symlink(other.join("lean"), root.join("link")).unwrap();
     let found = oracle(&root.join("link"), &here.join("lean"), &digest).unwrap();
     assert_eq!(found, libraries(&other));
+}
+
+/// `scripts/test_package_source.py` expects the same digest of the same files.
+/// The runs of the verification modes compare it with that of the Lean macro.
+#[test]
+fn the_oracle_digest_covers_every_lean_file_of_both_packages() {
+    let workspace = Workspace::new();
+    let sources = [
+        ("lean-kernel/VastitasKernel/A/B.lean", "é"),
+        ("lean-kernel/VastitasKernel/A.lean", ""),
+        ("lean-kernel/VastitasKernel/A.txt", "ignored"),
+        ("lean-kernel/Main.lean", "ignored"),
+        ("lean-kernel/compiler-limits.json", "{}"),
+        ("lean/VastitasOracle/Capture.lean", "x\n"),
+        ("lean/VastitasOracle.lean", "ignored"),
+    ];
+    for (name, text) in sources {
+        let path = workspace.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let digest = || {
+        let inputs = runtime_inputs::oracle_inputs(workspace.path()).unwrap();
+        runtime_inputs::executable_digest(&inputs)
+    };
+    assert_eq!(digest(), "59d080b8edc00678");
+    fs::write(
+        workspace.path().join("lean/VastitasOracle/Capture.lean"),
+        "x",
+    )
+    .unwrap();
+    assert_ne!(digest(), "59d080b8edc00678");
 }
 
 #[test]

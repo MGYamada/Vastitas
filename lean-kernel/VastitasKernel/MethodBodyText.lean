@@ -251,13 +251,21 @@ private def slashView (policies : List (String × Bool)) (e : Expr) : Except Str
     return (e, none)
   | _ => return (e, none)
 
+/-- A conditional statement with `else` on every condition, and whether none of
+its arms ends in an expression. The span of an `else if` is that of its `if`; a
+written block also holds its braces. -/
+private def complete? : Stmt → Option Bool
+  | .ifE _ (.mk _ yes _) (some (.mk [.ifE c inner no span] (.unit _) outer)) _ =>
+    if span == outer then (complete? (.ifE c inner no span)).map ((yes matches .unit _) && ·)
+    else some (yes matches .unit _)
+  | .ifE _ (.mk _ yes _) (some (.mk _ no _)) _ => some ((yes matches .unit _) && no matches .unit _)
+  | _ => none
+
 /-- A conditional or `loop` with a value position at the end of a block is the
 result of the block, not its last statement. -/
 private def resultForm : Stmt → Bool
   | .loopE .. => true
-  | .ifE _ _ (some (.mk [.ifE c yes no span] (.unit _) _)) _ => resultForm (.ifE c yes no span)
-  | .ifE _ _ no _ => no.isSome
-  | _ => false
+  | s => (complete? s).isSome
 
 mutual
   private def expr : Nat → Nat → Expr → Parser Unit
@@ -381,6 +389,12 @@ mutual
         let observed := pending.head? == some i
         if observed then pending := pending.drop 1
         statement observed fuel s
+        -- `-` and `(` also begin an expression. They take the value of a
+        -- conditional before them, unless it has none. The type check refuses
+        -- the other mistake, because `-` and a call take no `Unit`.
+        if complete? s == some false then
+          let next ← peek
+          if next == "-" || next == "(" then throw "an operator after a conditional takes its value"
       unless pending.isEmpty do throw "observation outside the source block"
       if (← peek) == "}" then
         let .unit s := result | throw "an empty method block returns Unit"

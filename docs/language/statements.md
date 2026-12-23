@@ -133,10 +133,11 @@ Rules:
   statement are errors (`E_TYPE`).
 - The expression must have the type of the variable. Another type is an error
   (`E_TYPE`).
-- An assignment must stand in the block that declares the variable, or in a
-  block of an [`if` statement](#if-statements) or of a loop in that block. An
-  assignment to an outer variable inside an expression, such as a block after
-  `let y =`, is an error (`E_UNSUPPORTED`).
+- An assignment must stand in the block that declares the variable, in a block
+  of an [`if` statement](#if-statements) or of a loop in that block, or in a
+  block that is the result of such a block or a branch of an `if` there. An
+  assignment to an outer variable inside another expression, such as a block
+  after `let y =`, is an error (`E_UNSUPPORTED`).
 - A lambda must not assign to a variable outside it (`E_CAPTURE`).
 - `x += e;` and the similar forms `-=` and `*=` are errors (`E_UNSUPPORTED`).
 
@@ -173,15 +174,16 @@ has one.
 An `if` at the beginning of a statement is the result of the block when the
 block ends after it. An `if` with `else` is also an expression when a binary
 operator or `(` follows it, unless the token is `-` or `(` and no branch ends
-in an expression. In every other case it is a statement.
+in an expression other than `()`. In every other case it is a statement.
 
 Rules:
 
 - The condition must have type `Bool`. Another type is an error (`E_TYPE`).
 - The blocks of an `if` statement must have type `Unit`. Another type is an
   error (`E_TYPE`).
-- In an `if` without `else`, a block that ends in an expression is an error
-  (`E_PARSE`), because the compiler expects `else` after it.
+- In an `if` without `else`, a block that ends in an expression other than
+  `()`, a block or an `if` is an error (`E_PARSE`), because the compiler
+  expects `else` after it.
 - The limit on the conditions of a chain is the limit of
   [`if` expressions](expressions.md#if-expressions).
 
@@ -257,13 +259,16 @@ as the whole value of an assignment, and as the result of a block. There
 
 `break` leaves the innermost loop that contains it. `continue` ends the
 iteration of that loop and begins the next one. `break`, `continue` and `in`
-are identifiers at every other place.
+are identifiers at every other place. In a loop, a statement or a result that
+begins with `break` or `continue` is always one of these statements, so
+`{ break + 1 }` is an error there (`E_PARSE`).
 
 Rules:
 
-- `break` and `continue` must be statements of the body of a loop, or of a
-  block of an `if` statement in that body. At another place, such as inside
-  the value of a `let`, they are errors (`E_UNSUPPORTED`).
+- `break` and `continue` must be statements of the body of a loop, of a block
+  of an `if` statement in that body, or of a block that is the result of such a
+  block. At another place, such as inside the value of a `let`, they are errors
+  (`E_UNSUPPORTED`).
 - `break e;` in a `for` or `while` statement, or in a `loop` whose value no
   one takes, is an error (`E_TYPE`).
 - A statement that no path reaches, because every path before it ends in
@@ -280,15 +285,18 @@ statement:
 
 - A body must have type `Unit`. Another type is an error (`E_TYPE`).
 - A body must not create a geometric object, and it must not contain
-  `unpack`. Both are errors (`E_UNSUPPORTED`).
+  `unpack`. Both are errors (`E_UNSUPPORTED`). The condition of an `if`
+  statement or of a `while` statement and the bounds of a range must not create
+  a geometric object either.
 - `show!` and `println!` belong to the
   [top level of `fn main`](programs.md#showing-values-with-show), so a body
   must not contain them (`E_UNSUPPORTED`).
 
 A function with [finite binders](functions.md) and the body of a
 [resource function](../storage/resource-programs.md) must not contain a
-mutable variable or a loop (`E_UNSUPPORTED`). Both may call a function that
-has them.
+mutable variable or a loop (`E_UNSUPPORTED`). An assignment in the body of a
+resource function is the same error. A resource function may call a
+function that has them. A function with finite binders calls no function.
 
 ## Loops that end
 
@@ -297,18 +305,25 @@ The compiler accepts a loop only when it finds evidence that the loop ends. A
 `while` or `loop` statement needs a counter and a fixed bound:
 
 - The counter is a mutable variable of type `Nat` or `Int`.
-- The bound is an integer literal, with or without `-`, or a variable that
-  the loop does not assign.
+- The bound is an integer literal, with or without `-`, or a variable that a
+  statement before the loop declares and the loop does not assign.
 - Every path from the start of an iteration to the next iteration must pass a
   condition that compares the counter with the bound: `i < n`, `i <= n`,
   `i > n` or `i >= n`, or the same comparison with its sides exchanged or
   negated. For a counter of type `Nat`, `i != 0` counts as `i > 0`.
-- On each such path the counter must change by exactly one towards the bound:
+- The path must pass this condition before it changes the counter. The loop
+  `loop { i = i + 1; if i >= 5 { break; } }` has the condition too late.
+- On each such path the counter must move one step towards the bound:
   `i = i + 1;` when the condition keeps it below the bound, and
   `i = i - 1;` when the condition keeps it above. `1 + i` and an immutable
-  binding of the changed value count too.
+  binding of the changed value count too. A path that moves the counter forth
+  and back is no evidence, even when it ends one step further.
 - A counter of type `Nat` that moves down needs the condition `i > n`, not
   `i >= n`, because a `Nat` stays at zero.
+- The compiler tries each comparison of a mutable variable with a fixed bound
+  as evidence, in the order of the source, up to the limit
+  [`loopProposals`](../appendix/limits.md#functions). A loop whose evidence
+  comes after the limit is an error (`E_LIMIT`).
 
 A loop without this evidence is an error (`E_TERMINATION`). The diagnostic
 names the path that lacks a part of it. The loop may still end; the compiler

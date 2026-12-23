@@ -145,7 +145,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/in
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
 ```
 
-> `check` succeeds. In v0.1.4, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 `make(41)` hides an object of dimension 41, and `main` adds 1 to

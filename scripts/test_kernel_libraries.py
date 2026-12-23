@@ -23,7 +23,11 @@ def lakefile(package):
 
 
 def libraries(package):
-    return {entry["name"] for entry in lakefile(package).get("lean_lib", [])}
+    """The libraries that name their own modules. `VastitasCapture` only gives one module of
+    `VastitasOracle` its inputs."""
+    entries = {entry["name"]: entry.get("roots", [entry["name"]]) for entry in lakefile(package).get("lean_lib", [])}
+    return {name for name, roots in entries.items()
+            if not all(root.split(".")[0] in entries.keys() - {name} for root in roots)}
 
 
 class LibraryNameTests(unittest.TestCase):

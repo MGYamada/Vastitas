@@ -40,9 +40,6 @@ avg(at(5, 5)) = (1, 4)
 
 The executable exits with status 0.
 
-> Use a [source build](installation.md#build-from-a-checkout) for this example.
-> The compiler of the v0.1.4 archives reports `E_UNSUPPORTED` for its `build`.
-
 ## The package
 
 The package depends on the standard library and on `nature`, as the

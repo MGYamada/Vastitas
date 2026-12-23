@@ -85,8 +85,8 @@ jobs:
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-llvm
-        env:
-          MEASURE_PERFORMANCE: 'true'
+        with:
+          clang: 'true'
       - name: Build the LLVM compiler and independent kernel
         run: lake build
       - name: Compare checked LLVM with the native object handoff

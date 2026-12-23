@@ -47,6 +47,8 @@ jobs:
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite host --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-assembly.log"
       - name: Prove one boxed program through the public CLI in both modes
         run: cargo test --locked --test verification_modes both_modes_prove_the_same_obligations_and_name_their_checker -- --ignored --exact
+      - name: Refuse an oracle that was compiled from other sources
+        run: cargo test --locked --test verification_modes an_oracle_of_other_sources_is_rejected_after_its_capture -- --ignored --exact
       - name: Trace package manifests with the capture or alone
         run: cargo test --locked --test verification_modes package_manifests_are_traced_with_the_capture_or_alone -- --ignored --exact
       - name: Seal one certificate for packages at two locations

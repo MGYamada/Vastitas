@@ -697,8 +697,11 @@ private def realize (start : Span) (binding : Option Node) : Parser Node := do
     ("arguments", .list (arguments.map .path)), ("result", result), ("into", .bool binding.isNone),
     ("span", .span (start.through stop))]
 
-/-- Whether a statement is `path::… (…)`, or `name(…) -> p`. -/
+/-- Whether a statement is `path::… (…)`, or `name(…) -> p`. The words
+`contract` and `contract_tree` begin their own statements, as `value` ends the
+body, also where the kernel reads the text. -/
 private def realizesInto : Parser Bool := do
+  if (← atToken "contract") || (← atToken "contract_tree") then return false
   if ← secondIs "::" then return true
   unless ← secondIs "(" do return false
   let c ← get

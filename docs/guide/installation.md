@@ -12,23 +12,23 @@ for every check and every build, and it accepts no program without it.
 
 ## Install a release archive
 
-The [v0.1.4 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.4)
+The [v0.1.5 release](https://github.com/MGYamada/Vastitas/releases/tag/v0.1.5)
 has an archive for each of two hosts. Use the
 [source build](#build-from-a-checkout) on another host.
 
 | Host | Archive | Tested on |
 | --- | --- | --- |
-| Linux x86-64 | `vastitas-0.1.4-linux-x64.tar.gz` | [Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/) |
-| macOS arm64 | `vastitas-0.1.4-macos-arm64.tar.gz` | macOS 15 |
+| Linux x86-64 | `vastitas-0.1.5-linux-x64.tar.gz` | [Ubuntu 24.04 LTS with glibc 2.39](https://documentation.ubuntu.com/release-notes/24.04/) |
+| macOS arm64 | `vastitas-0.1.5-macos-arm64.tar.gz` | macOS 15 |
 
 Download the archive and the list of checksums, `SHA256SUMS`. Verify the
 archive before you extract it into a writable directory. On Linux:
 
 ```sh
-base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.4
-curl -fLO "$base/vastitas-0.1.4-linux-x64.tar.gz" -O "$base/SHA256SUMS"
-grep -F vastitas-0.1.4-linux-x64.tar.gz SHA256SUMS | sha256sum -c -
-tar -xzf vastitas-0.1.4-linux-x64.tar.gz
+base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.5
+curl -fLO "$base/vastitas-0.1.5-linux-x64.tar.gz" -O "$base/SHA256SUMS"
+grep -F vastitas-0.1.5-linux-x64.tar.gz SHA256SUMS | sha256sum -c -
+tar -xzf vastitas-0.1.5-linux-x64.tar.gz
 export PATH="$PWD/vastitas/bin:$PATH"
 vastitas --version
 ```
@@ -36,15 +36,15 @@ vastitas --version
 On macOS:
 
 ```sh
-base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.4
-curl -fLO "$base/vastitas-0.1.4-macos-arm64.tar.gz" -O "$base/SHA256SUMS"
-grep -F vastitas-0.1.4-macos-arm64.tar.gz SHA256SUMS | shasum -a 256 -c -
-tar -xzf vastitas-0.1.4-macos-arm64.tar.gz
+base=https://github.com/MGYamada/Vastitas/releases/download/v0.1.5
+curl -fLO "$base/vastitas-0.1.5-macos-arm64.tar.gz" -O "$base/SHA256SUMS"
+grep -F vastitas-0.1.5-macos-arm64.tar.gz SHA256SUMS | shasum -a 256 -c -
+tar -xzf vastitas-0.1.5-macos-arm64.tar.gz
 export PATH="$PWD/vastitas/bin:$PATH"
 vastitas --version
 ```
 
-The version line reads `vastitas 0.1.4 (wire protocol 10)`. Write `vastitas`
+The version line reads `vastitas 0.1.5 (wire protocol 10)`. Write `vastitas`
 where the book writes `target/lake/release/vastitas`. The book runs its
 commands from the root of a checkout, which holds the examples.
 [The contents of an archive](#the-contents-of-an-archive) lists what an
@@ -154,7 +154,7 @@ target/lake/release/vastitas --version
 target/lake/release/vastitas check examples/book/geometry/pointed.vast
 ```
 
-For the v0.1.4 sources the version line reads `vastitas 0.1.4 (wire protocol 10)`.
+For the v0.1.5 sources the version line reads `vastitas 0.1.5 (wire protocol 10)`.
 Keep the checkout and the matching kernel together. To invoke the command
 as `vastitas` from elsewhere, run `export PATH="$PWD/target/lake/release:$PATH"`
 in the same source directory. Repeat these settings in any shell that still

@@ -97,10 +97,14 @@ private def ranks (parameters : List Core.Parameter) (guard : BinaryOp × Core.T
     | _, _ => []
   side left right op ++ side right left (Termination.mirrored op)
 
-/-- Distinct proposals, in the order of the source. A loop with more counters
-and bounds than this is not a pattern that the rank check knows. -/
-def candidates (parameters : List Core.Parameter) (body : Flow) : List Rank :=
-  ((guards body).flatMap (ranks parameters)).eraseDups.take 32
+/-- Distinct proposals, in the order of the source, and those that can be no
+evidence because a natural number stays at zero. Each list ends soon after
+`limit` entries, so the work is linear in the comparisons. -/
+def candidates (limit : Nat) (parameters : List Core.Parameter) (body : Flow) : List Rank × List Rank :=
+  let add (found : List Rank) (rank : Rank) :=
+    if found.length > limit || found.contains rank then found else found ++ [rank]
+  ((guards body).flatMap (ranks parameters)).foldl (init := ([], [])) fun (usable, others) rank =>
+    if Termination.countable rank parameters then (add usable rank, others) else (usable, add others rank)
 
 /-- The first repeat path that `rank` does not cover. -/
 def uncovered? (rank : Rank) (labels : Std.HashSet Nat) (parameters : List Core.Parameter) (body : Flow) : Option Termination.Exit :=

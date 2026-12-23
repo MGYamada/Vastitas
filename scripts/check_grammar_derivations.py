@@ -361,7 +361,8 @@ COMPARISONS = frozenset({"==", "!=", "<", "<=", ">", ">="})
 
 
 def operator_chain(node):
-    """The binary operators that join the operands of an operator expression without parentheses.
+    """The binary operators that join the operands of an operator expression without parentheses,
+    each with the operand after it.
 
     A call binds more tightly than any operator, and a unary operator applies
     to the operand that follows it, so the chain continues through the
@@ -373,20 +374,21 @@ def operator_chain(node):
         if len(node.children) == 2:
             return operator_chain(node.children[1])
         left, operator, right = node.children
-        return [*operator_chain(left), operator.children[0], *operator_chain(right)]
+        return [*operator_chain(left), (operator.children[0], right), *operator_chain(right)]
     if node.name == "CallExpression":
         return operator_chain(node.children[0])
     return []
 
 
 def chained_comparison(tree, mode, grammar):
+    """The operand after the second comparison. The compiler reads the operands before it first."""
     for node in tree.nodes():
         if node.name == "OperatorExpression" and len(node.children) == 3:
             run = 0
-            for operator in operator_chain(node):
+            for operator, operand in operator_chain(node):
                 run = 0 if operator in ("&&", "||") else run + (operator in COMPARISONS)
                 if run > 1:
-                    yield node
+                    yield operand
                     break
 
 
@@ -413,8 +415,47 @@ FLAT_LOCAL_OPERATORS = {("self", "::", name) for name in ("add", "sub", "mul", "
 
 
 def flat_newmath(tree, mode, grammar):
+    """The compiler reads `newmath - X { … }` as a subtraction and a block. After `if` or `while` it
+    also reads that block before it can find the error, so the place is the last node there. As the
+    first bound of a range, neither form comes before `..` (`E_UNSUPPORTED`)."""
     if mode == "flat":
-        yield from (node for node in tree.nodes() if node.name == "NewmathExpression")
+        for node, inside in nodes_with(tree, ()):
+            if node.name == "NewmathExpression":
+                *_, last = node.nodes()
+                codes = {"E_PARSE", "E_UNSUPPORTED"} if "ForStatement" in inside else {"E_PARSE"}
+                yield last if "-" in node.children else node, frozenset(codes)
+
+
+# The type names after which only a type with arguments can stand.
+APPLIED_TYPES = frozenset({"Point", "Morphism", "Pointed", "Fn", "Pair"})
+
+
+def bare_type_selector(tree, mode, grammar):
+    for node in tree.nodes():
+        if node.name == "MethodParameter" and list(node.leaves())[2:] in [[name] for name in APPLIED_TYPES]:
+            yield node.children[-1]
+
+
+def realization_word(tree, mode, grammar):
+    for node in tree.nodes():
+        if node.name == "RealizationStatement" and next(iter(node.leaves())) in ("value", "contract", "contract_tree"):
+            yield node
+
+
+def call_after_conditional(tree, mode, grammar):
+    """A call of a conditional without a value. Its arguments are the next expression, and a list of
+    them is none."""
+    def valueless(node):
+        result = [child for child in node.children if isinstance(child, Node)][-1:]
+        if node.name == "BlockExpression":
+            return not result or result[0].name == "Statement" or list(result[0].leaves()) == ["(", ")"]
+        return all(valueless(child) for child in node.children[2:] if isinstance(child, Node))
+
+    for node in tree.nodes():
+        if node.name == "CallExpression":
+            callee = node.children[0].children[0]
+            if isinstance(callee, Node) and callee.name == "IfExpression" and valueless(callee):
+                yield node.children[-2] if isinstance(node.children[-2], Node) else node
 
 
 def flat_expression_path(tree, mode, grammar):
@@ -540,6 +581,21 @@ def misplaced_exit(tree, mode, grammar):
                 yield node
 
 
+def exit_word_result(tree, mode, grammar):
+    """A result in a loop that begins with `break` or `continue`. The body of a lambda is in no loop."""
+    def visit(node, looped):
+        for child in node.children:
+            if isinstance(child, Node):
+                body = child.name == "BlockExpression"
+                inner = body and node.name in LOOPS or looped and node.name != "LambdaExpression"
+                if inner and node.name == "BlockExpression" and child.name == "Expression" \
+                        and next(iter(child.leaves())) in ("break", "continue"):
+                    yield child
+                yield from visit(child, inner)
+
+    yield from visit(tree, False)
+
+
 def unreachable_statement(tree, mode, grammar):
     """A statement after a `break`, a `continue`, an `if` or a `loop`, which may leave no path to it."""
     for node in tree.nodes():
@@ -564,9 +620,9 @@ def outer_assignment(tree, mode, grammar):
 
 
 def resource_loop(tree, mode, grammar):
-    """A mutable variable or a loop in a `value` block or in a function with finite binders."""
+    """A mutable variable, an assignment or a loop in a `value` block or in a function with finite binders."""
     for node, inside in nodes_with(tree, ()):
-        if node.name in LOOPS or node.name == "LetStatement" and node.children[1] == "mut":
+        if node.name in LOOPS or node.name == "AssignmentStatement" or node.name == "LetStatement" and node.children[1] == "mut":
             if tree.name == "ResourceStatement" or {"ValueStatement", "ResourceFunction"} & set(inside) \
                     or any(isinstance(child, Node) and child.name == "FiniteBinders" for child in tree.nodes()):
                 yield node
@@ -596,6 +652,14 @@ RULES = (
          "E_UNSUPPORTED", flat_pub),
     Rule("scoped division in flat mode", "Expressions, Scoped division with newmath: the block form "
          "requires manifest mode", "E_PARSE", flat_newmath),
+    Rule("type name with arguments alone as a selector", "Generics and dispatch, Method declarations: Point, "
+         "Morphism, Pointed, Fn or Pair alone is an error", "E_PARSE", bare_type_selector),
+    Rule("realization that begins like another statement", "Resource programs, Resource statements: the path "
+         "of a realization without let must not begin with value, contract or contract_tree", "E_PARSE",
+         realization_word),
+    Rule("arguments after a conditional without a value", "Statements, if statements: such an if is a "
+         "statement before (, and Types, Pair types: the language has no general tuples", "E_UNSUPPORTED",
+         call_after_conditional, optional=True),
     Rule("path in an expression or a method name in flat mode", "Names and paths, Resolution: in flat "
          "mode a qualified user path is E_PARSE in an expression and in the name of a method", "E_PARSE",
          flat_expression_path),
@@ -627,6 +691,8 @@ RULES = (
     # The kernel gives these codes, after its errors of names and types.
     Rule("break or continue outside a loop", "Statements, break and continue: both must be statements of "
          "the body of a loop", "E_UNSUPPORTED", misplaced_exit, optional=True),
+    Rule("result in a loop that begins with break or continue", "Statements, break and continue: in a loop, a "
+         "result that begins with break or continue is one of these statements", "E_PARSE", exit_word_result),
     Rule("statement that no path reaches", "Statements, break and continue: a statement that no path "
          "reaches is an error", "E_UNSUPPORTED", unreachable_statement, optional=True),
     Rule("unpack in a loop body or an if statement", "Statements, What a loop body contains: a body must "
@@ -635,7 +701,8 @@ RULES = (
          "stand in the block that declares the variable, or in an if statement or a loop of that block",
          "E_UNSUPPORTED", outer_assignment, optional=True),
     Rule("loop in a resource function or with finite binders", "Statements, What a loop body contains: a "
-         "resource function and a function with finite binders contain no mutable variable and no loop",
+         "resource function and a function with finite binders contain no mutable variable, loop or "
+         "assignment",
          "E_UNSUPPORTED", resource_loop, optional=True),
 )
 

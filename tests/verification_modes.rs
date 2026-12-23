@@ -929,6 +929,55 @@ fn an_unbuilt_oracle_is_rejected_before_any_proof_worker() {
     }
 }
 
+/// An oracle that was compiled from other sources can state another certificate
+/// than the one of this version. The capture worker of such an oracle reports
+/// their digest, and the driver starts no proof.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn an_oracle_of_other_sources_is_rejected_after_its_capture() {
+    let s = Scratch::empty("verification mode other oracle");
+    s.write("main.vast", "fn main() -> Int { 2 + 3 }");
+    // The kernel package is this one, and only the capture module differs.
+    std::os::unix::fs::symlink(common::root().join("lean-kernel"), s.0.join("lean-kernel"))
+        .unwrap();
+    let module = "lean/.lake/build/lib/lean/VastitasOracle/Capture.olean";
+    s.write(module, "");
+    let toolchain = std::fs::read_to_string(common::root().join("lean-kernel/lean-toolchain"));
+    for reported in ["(\"oracle\",\"0123456789abcdef\"),", ""] {
+        s.write(
+            "Capture.lean",
+            &format!(
+                "import Lean\nopen Lean\nnamespace VastitasOracle.Capture\n\
+                 def run (_ : List String) : IO Unit := IO.println (Json.mkObj [{reported} \
+                 (\"kind\",\"program\")]).compress\n"
+            ),
+        );
+        let output = std::process::Command::new("lean")
+            .arg(format!("+{}", toolchain.as_ref().unwrap().trim()))
+            .args(["Capture.lean", "-o", module])
+            .current_dir(&s.0)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        for mode in ["--mode=fast", "--mode=official"] {
+            let output = s
+                .cli()
+                .args(["check", "main.vast", mode])
+                .args(TARGET)
+                .env("VASTITAS_ORACLE_ROOT", s.0.join("lean"))
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_VERIFY");
+            assert!(
+                stderr.contains("was compiled from other sources than those of this compiler"),
+                "{stderr}"
+            );
+            assert!(stderr.contains("run `lake -d "), "{stderr}");
+            assert!(output.stdout.is_empty());
+        }
+    }
+}
+
 /// The texts with a decoder trigger share one scan budget, so the public
 /// source proof rejects two texts that exceed it together before any proof,
 /// though each alone would fit.

@@ -38,7 +38,7 @@ def function (source : Function) : Nat := 1 + source.params.length + source.fini
 def charge (used amount : Nat) (span : Span) : Namespace.Result Nat :=
   if used + amount > Limits.elaborationWork then
     Namespace.problem span "E_LIMIT"
-      s!"program-wide elaboration exceeds the {Limits.elaborationWork}-unit budget (expanded bodies and binding slots)"
+      s!"program-wide elaboration exceeds the {Limits.elaborationWork}-unit budget (expanded bodies, binding slots and the checks that loops end)"
   else .ok (used + amount)
 
 /-- Success retains the exact accumulated work; the check never wraps or

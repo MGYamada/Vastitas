@@ -76,8 +76,8 @@ jobs:
           VASTITAS_PACKING_RECORD="$RUNNER_TEMP/workspace-record" python3 -m unittest discover -s experiments/openblas_packing -p 'test_*.py'
       - uses: ./.github/actions/setup-elan
       - uses: ./.github/actions/setup-llvm
-        env:
-          MEASURE_PERFORMANCE: 'true'
+        with:
+          clang: 'true'
       - name: Build the LLVM compiler and independent kernel
         run: lake build
       - name: Compare checked LLVM with the native object handoff

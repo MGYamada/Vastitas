@@ -5,7 +5,9 @@ import Std.Data.HashSet.Basic
 /-! The audit of a Lean4export declaration closure, independent of the checker
 that replays it. It reads the records once and uses memory linear in them.
 Every index is dense and refers only backwards. Every declaration is safe, has
-a reviewed shape and is declared once. The only axioms are the standard ones. -/
+a reviewed shape and is declared once. The only axioms are the standard ones.
+A field that no rule here reads, such as a reducibility hint, may hold any value
+that the JSON reader accepts. -/
 namespace Vastitas.Host.Verification
 
 inductive Part where

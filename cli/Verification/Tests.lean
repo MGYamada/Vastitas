@@ -31,12 +31,12 @@ private def rejects (text reason : String) : Bool :=
   | .ok _ => false
   | .error e => e == reason
 
-#guard ["null", "true", "false", "0", "42", "-7", "1.50", "1e9", "2E-3", "0.0", "\"\"", "[]", "{}",
+#guard ["null", "true", "false", "0", "42", "-7", "-0", "1.50", "1e9", "2E-3", "0.0", "\"\"", "[]", "{}",
   "[1,[2],{\"a\":[]}]", "{\"a\":1,\"b\":2}", "\"«é𝄞»\"",
   "123456789012345678901234567890"].all reads
 #guard reads " { \"a\" :\t[ 1 ,\r\n2 ] } " "{\"a\":[1,2]}"
 #guard reads r#""\u0041\"\\\/\b\f\n\r\t\ud834\udd1e""# "\"A\\\"\\\\/\\b\\f\\n\\r\\t𝄞\""
-#guard reads "[-0,{\"b\":{\"z\":0,\"é\":1,\"Z\":2},\"a\":[]}]" "[0,{\"a\":[],\"b\":{\"Z\":2,\"z\":0,\"é\":1}}]"
+#guard reads "[0,{\"b\":{\"z\":0,\"é\":1,\"Z\":2},\"a\":[]}]" "[0,{\"a\":[],\"b\":{\"Z\":2,\"z\":0,\"é\":1}}]"
 #guard (Json.parse "\"\\u0000\"").toOption == some (.str "\x00")
 #guard Json.quote "a\"\\\n\x1f" == r#""a\"\\\n\u001f""#
 -- json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",",":")).
@@ -222,6 +222,7 @@ private def small := [name 40 "T", "{\"ie\":171,\"bvar\":0}", theorem_ 40 0]
 -- Indices, forms and fields.
 #guard ["{\"ie\":171,\"app\":{\"fn\":171,\"arg\":0}}", "{\"ie\":171,\"sort\":5}", constant 171 40,
   "{\"in\":40,\"str\":{\"pre\":40,\"str\":\"x\"}}", "{\"ie\":171,\"app\":{\"fn\":-1,\"arg\":0}}",
+  "{\"ie\":171,\"app\":{\"fn\":-0,\"arg\":0}}", "{\"ie\":171,\"const\":{\"name\":-0,\"us\":[]}}",
   "{\"ie\":171,\"app\":{\"fn\":0.0,\"arg\":0}}", "{\"ie\":171,\"app\":{\"fn\":true,\"arg\":0}}"].all
   (reason [·] == "dangling or noncanonical index")
 #guard [("{\"ie\":172,\"bvar\":0}", "duplicate or skipped expression index"),
@@ -377,13 +378,29 @@ private def refusal (changes : Array (String × Json)) : Option String :=
   | .error e => some e
 #guard (certifiedKind (llvm) "t" "l").toOption == some .storage
 #guard refusal #[("kind", .str "boxed-loop-flow")] ==
-  some "the program is outside the certified fragment (LLVM publication boxed-loop-flow)"
+  some ("the program is outside the certified fragment: no certificate covers a module with a " ++
+    "backward edge, which a loop makes (issue 1200)")
 #guard [("triple", .str "u"), ("layout", .null), ("verification_endpoint", .str ""),
     ("verifier", .str "other"), ("official_kernel_checked", .bool true),
     ("native_generated", .null)].all fun change =>
   refusal #[change] == some "expected the compiled checker's LLVM publication for this target"
 #guard (refusal #[("ir", .str "x\ndeclare void @vastitas_initialize_primitives_v1(ptr)\n")]).any
   (·.endsWith "no certificate covers the runtime calls of indexed primitives")
+-- Only a capture worker that reports the sources of this compiler belongs to it.
+private def checked (sources : String) (model : Array (String × Json)) : IO Bool := do
+  let oracle : Oracle := ⟨"/o/lean".toUTF8, "/o/l".toUTF8, "/o/k".toUTF8⟩
+  match ← (oracle.check ⟨"/d".toUTF8, sources, #[], ""⟩ (.obj model)).toBaseIO with
+  | .ok _ => return true
+  | .error e =>
+    unless e.toString == "the proof oracle /o/lean was compiled from other sources than those of " ++
+        "this compiler; run `lake -d /o/lean build VastitasOracle.Capture` again, or set " ++
+        "VASTITAS_ORACLE_ROOT to the `lean` directory of a full checkout of the same version" do
+      throw e
+    return false
+#eval show IO Unit from do
+  unless ← checked "0f" #[("oracle", .str "0f")] do throw (.userError "refused its own oracle")
+  for model in [#[], #[("oracle", .str "0e")], #[("oracle", .null)]] do
+    if ← checked "0f" model then throw (.userError "accepted another oracle")
 -- The ledger covers each kind of publication with its certificate, and a model
 -- has the name of its kind.
 #guard (match Coverage.read Coverage.ledger with

@@ -23,7 +23,7 @@ target/lake/release/vastitas check --manifest-path examples/packages/geometry/sp
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/spectral-observations/Vastitas.toml -o target/spectral-observations
 ```
 
-> `check` succeeds. In v0.1.4, `build` reports `E_UNSUPPORTED` because
+> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
 > LLVM cannot yet translate the geometric operations in this example.
 
 ## Two modules

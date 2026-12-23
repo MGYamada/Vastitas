@@ -1,6 +1,8 @@
 """A source distribution admits only project inputs, even if Git lists metadata."""
+import re
 import tarfile
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -15,7 +17,8 @@ class SourceDistributionTests(unittest.TestCase):
                  "monad/Vastitas.toml", "monad/src/kleisli/mod.vast"}
         dropped = {".env", "src/.env", "src/.env.local", "src/driver/.env.example",
                    "tests/.DS_Store", "examples/hello/.env", "lean-kernel/.DS_Store",
-                   "lean-kernel/.lake/build/Check.olean", "stdlib/target/package/lib.vast",
+                   "lean-kernel/.lake/build/Check.olean", "lean/VastitasOracle/Capture.lean",
+                   "stdlib/target/package/lib.vast",
                    "scripts/__pycache__/tool.pyc", "monad/src/kleisli/.DS_Store", "unrelated.txt"}
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -27,13 +30,13 @@ class SourceDistributionTests(unittest.TestCase):
             with patch("package_source.subprocess.check_output", return_value=listing):
                 package_source.package(root, root / "source.tar.gz")
             with tarfile.open(root / "source.tar.gz") as archive:
-                self.assertEqual(set(archive.getnames()), {f"vastitas-1.2.3/{name}" for name in kept})
+                self.assertEqual(set(archive.getnames()), {f"vastitas-1.2.3/{name}" for name in kept | {package_source.ORACLE_DIGEST}})
                 self.assertTrue(all(not item.uname and not item.gname for item in archive))
 
     def test_compressed_bytes_do_not_depend_on_the_clock_or_destination(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            for name in package_source.REQUIRED:
+            for name in {*package_source.REQUIRED, "lean/VastitasOracle/Capture.lean"}:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('[package]\nversion = "1.2.3"\n' if name == "Cargo.toml" else "")
@@ -61,6 +64,42 @@ class SourceDistributionTests(unittest.TestCase):
                 with patch("package_source.subprocess.check_output", return_value=listing):
                     with self.assertRaisesRegex(ValueError, f"missing source inputs: .*cli/Frontend/{name}.lean"):
                         package_source.package(root, root / "unused.tar.gz")
+
+    def test_the_archive_names_the_oracle_of_its_sources(self):
+        # `src/host_tests.rs` expects the same digest of the same files.
+        sources = {"lean-kernel/VastitasKernel/A/B.lean": "é", "lean-kernel/VastitasKernel/A.lean": "",
+                   "lean/VastitasOracle/Capture.lean": "x\n", "lean-kernel/compiler-limits.json": "{}"}
+        ignored = {"lean-kernel/VastitasKernel/A.txt", "lean-kernel/Main.lean", "lean/VastitasOracle.lean"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for name, text in [*sources.items(), *((name, "ignored") for name in ignored)]:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            self.assertEqual(package_source.oracle_digest(root), "59d080b8edc00678")
+
+    def test_every_list_of_the_oracle_sources_is_the_same(self):
+        def quoted(path, start, end):
+            text = (package_source.ROOT / path).read_text(encoding="utf-8")
+            return re.findall(r'"([^"]*)"', re.search(f"{start}(.*?){end}", text, re.DOTALL)[1])
+
+        directories, files = package_source.ORACLE_DIRECTORIES, package_source.ORACLE_FILES
+        rust, lean = "src/runtime_inputs.rs", "lean/VastitasOracle/SourceIdentity.lean"
+        for name, value in (("DIRECTORIES", directories), ("FILES", files)):
+            self.assertEqual(quoted(rust, rf"const ORACLE_{name}: &\[&str\] = &\[", "]"), [*value])
+            self.assertEqual(quoted(lean, f"def {name.lower()} : List String := \\[", "]"), [*value])
+
+        # Lake elaborates `Capture` again when a digested byte changes. It takes a
+        # module from the last library that has it.
+        package = tomllib.loads((package_source.ROOT / "lean/lakefile.toml").read_text(encoding="utf-8"))
+        self.assertEqual([library["name"] for library in package["lean_lib"]], ["VastitasOracle", "VastitasCapture"])
+        capture = package["lean_lib"][-1]
+        self.assertEqual(capture["roots"], ["VastitasOracle.Capture"])
+        inputs = [*package["input_dir"], *package["input_file"]]
+        self.assertEqual(sorted(capture["needs"]), sorted(item["name"] for item in inputs))
+        self.assertTrue(all(item["text"] is False for item in inputs))
+        self.assertTrue(all(item["filter"] == {"extension": ["lean"]} for item in package["input_dir"]))
+        tracked = {(package_source.ROOT / "lean" / item["path"]).resolve() for item in inputs}
+        self.assertEqual(tracked, {package_source.ROOT / name for name in (*directories, *files)})
 
     def test_incomplete_checkout_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp, patch(

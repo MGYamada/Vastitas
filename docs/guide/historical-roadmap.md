@@ -385,7 +385,8 @@ on 17 December 2026.
 - **v0.3.0**, with the label `0.3.0 TODO`, adds the runtime language and
   compiles it fast:
   - the Core implementation of generic memory, algebraic data types and
-    iteration (#405), and the Core design issues #407 to #413;
+    iteration (#405), and the Core design issues #407 to #413
+    without #411, which v0.1.5 delivers;
   - the finite container, named algorithm and string interfaces implemented
     in ordinary `.vast` (#388), and `#[test]` with a native test harness
     (#927);

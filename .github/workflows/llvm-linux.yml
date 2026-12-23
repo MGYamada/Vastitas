@@ -128,7 +128,7 @@ jobs:
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
           cargo test --locked --features llvm-native --test finite_monads -- --test-threads=1 \
             | tee "$RUNNER_TEMP/llvm-qualification/kleisli-native.log"
-      - name: Check the Apple linker, integer runtime, Kleisli calls and four GEMM representations
+      - name: Check the Apple linker, integer and primitive runtimes, Kleisli calls and four GEMM representations
         if: runner.os == 'macOS' && !inputs.distribution
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/llvm-target"
@@ -137,6 +137,7 @@ jobs:
           cases=(llvm_preview::checked_llvm_executable_installs_atomically_and_rejects_unsupported_replacements
                  llvm_preview::boxed_program_links_the_integer_runtime_and_returns_the_checked_status
                  llvm_preview::storage_entry_folds_the_resource_value_pass_after_checked_effects
+                 llvm_preview::primitive_calls_link_their_runtime_and_return_the_exact_values
                  finite_monads::kleisli_callback_and_forwarded_operand_execute_both_producer_results
                  numerical_source::bundled_openblas_archive_mismatch_preserves_the_installed_executable)
           log="$RUNNER_TEMP/llvm-qualification/kleisli-native.log"

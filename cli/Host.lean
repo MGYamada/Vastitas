@@ -102,15 +102,16 @@ stands for none. -/
 /-- Verify the program of a manifest, or of an input file with its libraries,
 and print the receipt. `head` and `tail` are the publication of its LLVM module
 around the request. The kernel executable has the digest `kernel` of the named
-sources, and `oracle` is the directory beside them. -/
+sources. `oracle` is the directory beside them, and `identity` the digest of
+its sources. -/
 @[export vcli_verify] def verify (mode : ByteArray) (manifest : Path) (paths : Array ByteArray)
     (head request tail : Process.Input) (triple layout : ByteArray) (oracle : Path)
-    (sources : Array ByteArray) (kernel : ByteArray) : IO Reply := do
+    (identity : ByteArray) (sources : Array ByteArray) (kernel : ByteArray) : IO Reply := do
   Verification.verify {
     mode := ← IO.ofExcept (Verification.Mode.ofName mode)
     manifest := given manifest, paths, head, request, tail
     triple := lossy triple, layout := lossy layout
-    oracle := ⟨oracle, sources, lossy kernel⟩ }
+    oracle := ⟨oracle, lossy identity, sources, lossy kernel⟩ }
   return {}
 
 /-! The library tests run single stages of a verification with substitute
@@ -137,8 +138,8 @@ private def rendered (j : Json) : Reply := { data := j.render.toUTF8 }
 
 @[export vcli_oracle] def oracle (default : Path) (sources : Array ByteArray) (kernel : ByteArray) :
     IO Reply := do
-  let libraries ← Verification.oracleLibraries ⟨default, sources, lossy kernel⟩
-  return { data := libraries[0]!, extra := libraries[1]! }
+  let oracle ← Verification.locatedOracle ⟨default, "unread", sources, lossy kernel⟩
+  return { data := oracle.library, extra := oracle.kernel }
 
 @[export vcli_pinned] def pinned (mode : ByteArray) : IO Reply := do
   return { data := ← Verification.pinned (← IO.ofExcept (Verification.Mode.ofName mode)) }

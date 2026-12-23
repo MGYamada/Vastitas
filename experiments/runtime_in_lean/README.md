@@ -88,7 +88,7 @@ object there, so the records count it under `copies` and not under `allocations`
 | Property | Ordinary functions | Direct LLVM IR |
 | --- | --- | --- |
 | Reference tests in one copy | One for each element in `ordinary`. `blocks` has none in the generated code | None |
-| Allocations | None in a copy or a view check. One in each `product`: the result holds two regions, so it is an object | None |
+| Allocations | None in a view check or in a copy without a second reference to the target. One in each `product`: the result holds two regions, so it is an object | None |
 | Hidden copies | When the caller holds a second reference to the target, the first write allocates a new object and copies the whole region to it. The caller's region keeps its old contents | None. The function writes behind the address that it receives |
 | Reuse of target and scratch | In place while each has one reference | In place |
 | Parameters | An exported function owns its objects. Lean rejects a borrowed parameter in an export, so the caller adds a reference before each call | The addresses and words of the current C interface |

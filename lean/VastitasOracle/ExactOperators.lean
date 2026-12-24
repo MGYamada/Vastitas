@@ -31,20 +31,21 @@ theorem selection_in_profile {env : Declarations} {sigs : Signatures} {ctx : Con
   cases t <;> try (solve | cases selected)
   case unary op arg result =>
     cases op <;> simp [selection?] at selected
-    subst s
-    obtain ⟨ha, hr⟩ := typed.2.2
+    obtain ⟨exact, rfl⟩ := selected
+    obtain ⟨ha | ha, hr⟩ := typed.2.2
+    case inr => simp [exact] at ha
     change methodResults _ = [result.type]
-    rw [ha, hr]
+    rw [hr, ha]
     decide
   case binary op a b result =>
     have operand := typed.2.2.2
-    cases op <;> simp [selection?] at selected <;> subst s
+    cases op <;> simp [selection?] at selected <;> obtain ⟨exact, rfl⟩ := selected
     all_goals change methodResults _ = [result.type]
     case div =>
-      rcases operand with ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ <;>
-        rw [ha, hb, hr] <;> decide
+      rcases operand with ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ | ⟨ha, hb, hr⟩ <;>
+        first | (simp [exact] at ha; done) | (rw [ha, hb, hr]; decide)
     all_goals
       obtain ⟨eq, ha, hr⟩ := operand
-      rcases ha with ha | ha <;> rw [← eq, hr, ha] <;> decide
+      rcases ha with ha | ha | ha <;> first | (simp [exact] at ha; done) | (rw [← eq, hr, ha]; decide)
 
 end VastitasOracle.ExactOperators

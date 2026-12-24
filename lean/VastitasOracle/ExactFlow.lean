@@ -138,8 +138,8 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
       (evalBinary op (VastitasOracle.ExactFold.scalarValue x) (VastitasOracle.ExactFold.scalarValue y)).map
         (fun v => (v, fuel)) := by
   refine ⟨?_, rfl, ?_, ?_⟩
-  · cases op <;> first
-      | apply congrArg (Option.map (Opcode.exactOp (p := .execution))) choice
+  · cases x <;> cases y <;> cases op <;> first
+      | exact congrArg (Option.map (Opcode.exactOp (p := .execution))) choice
       | cases choice
   · simp [LLVM.ExactFlow.opLines, ExactLibrary.callWith, ExactLibrary.Step.abi,
       ExactLibrary.Step.owned, ExactLibrary.Step.callee, String.intercalate_cons_cons,
@@ -150,6 +150,68 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     simp [LLVM.ExactFlow.evalOp, List.mapM_cons, atA, atB, liftM, StateT.run]
     cases Evaluation.exactValue selected
       [VastitasOracle.ExactFold.scalarValue x, VastitasOracle.ExactFold.scalarValue y] <;> rfl
+
+open VastitasKernel.MidIR Indexed.Core.Semantics in
+/-- Two operands of one represented scalar type select one operation of that
+type. Its instructions read the two SSA slots in source order, carry no
+fast-math flag and call nothing. Interpreting them gives the Core result. -/
+theorem real_arithmetic (op : BinaryOp) (arithmetic : Arithmetic) (f : BinaryFloat.Format)
+    (choice : Arithmetic.ofCore op = some arithmetic) (values : Array Value) (a b fuel x y : Nat)
+    (atA : values[a]? = some (.real f x)) (atB : values[b]? = some (.real f y))
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    let instr := LLVM.ExactFlow.Op.realOp f (.binary arithmetic) [a,b]
+    let assign := "  " ++ LLVM.ExactFlow.reg block dst ++ " = "
+    let operands := LLVM.ExactFlow.realType f ++ " " ++ LLVM.ExactFlow.reg block a ++ ", " ++ LLVM.ExactFlow.reg block b
+    binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.realOp f (.binary arithmetic)) ∧
+    LLVM.ExactFlow.translateOp (.realOp f (.binary arithmetic)) [a,b] = some instr ∧
+    (arithmetic ≠ .div → LLVM.ExactFlow.opLines fs kinds fn block dst instr =
+      [assign ++ "f" ++ arithmetic.name ++ " " ++ operands]) ∧
+    (arithmetic = .div → LLVM.ExactFlow.opLines fs kinds fn block dst instr =
+      let place := s!"{block}_{dst}"
+      ["  %zero" ++ place ++ " = fcmp oeq " ++ LLVM.ExactFlow.realType f ++ " " ++ LLVM.ExactFlow.reg block b ++ ", 0.0",
+       "  %product" ++ place ++ " = fmul " ++ operands, "  %quotient" ++ place ++ " = fdiv " ++ operands,
+       assign ++ "select i1 %zero" ++ place ++ ", " ++ LLVM.ExactFlow.realType f ++ " %product" ++ place ++ ", " ++
+         LLVM.ExactFlow.realType f ++ " %quotient" ++ place]) ∧
+    (LLVM.ExactFlow.evalOp call values instr table).run fuel =
+      (evalBinary op (.real f x) (.real f y)).map (fun v => (v, fuel)) := by
+  refine ⟨?_, rfl, ?_, ?_, ?_⟩
+  · cases op <;> cases choice <;> simp [binaryCode, Arithmetic.ofCore, guard]
+  · intro ordinary
+    cases arithmetic <;> first
+      | exact absurd rfl ordinary
+      | simp only [LLVM.ExactFlow.opLines, LLVM.ExactFlow.realLines, String.append_assoc]
+  · rintro rfl
+    simp only [LLVM.ExactFlow.opLines, LLVM.ExactFlow.realLines, String.append_assoc]
+  · rw [← VastitasOracle.MidIR.real_binary_from_core op arithmetic f x y choice]
+    simp [LLVM.ExactFlow.evalOp, List.mapM_cons, atA, atB, liftM, StateT.run]
+    cases VastitasKernel.MidIR.Evaluation.realResult f (.binary arithmetic) [.real f x, .real f y] <;> rfl
+
+open VastitasKernel.MidIR Indexed.Core.Semantics in
+/-- A comparison of two represented scalars is one `fcmp`. The predicate and the
+Boolean of Core read the same two SSA slots in source order. -/
+theorem real_comparison (op : BinaryOp) (k : Comparison) (f : BinaryFloat.Format)
+    (choice : (op, k) ∈ [(.eq, .eq), (.ne, .ne), (.lt, .lt), (.le, .le), (.gt, .gt), (.ge, .ge)])
+    (values : Array Value) (a b fuel x y : Nat)
+    (atA : values[a]? = some (.real f x)) (atB : values[b]? = some (.real f y))
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    let instr := LLVM.ExactFlow.Op.realCompare f k a b
+    binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.compare k (.real f)) ∧
+    LLVM.ExactFlow.translateOp (.compare k (.real f)) [a,b] = some instr ∧
+    LLVM.ExactFlow.opLines fs kinds fn block dst instr =
+      ["  " ++ LLVM.ExactFlow.cmpReg block dst ++ " = fcmp " ++ LLVM.ExactFlow.realPredicate k ++ " " ++
+        LLVM.ExactFlow.realType f ++ " " ++ LLVM.ExactFlow.reg block a ++ ", " ++ LLVM.ExactFlow.reg block b,
+       "  " ++ LLVM.ExactFlow.reg block dst ++ " = " ++ "zext i1 " ++ LLVM.ExactFlow.cmpReg block dst ++ " to i32"] ∧
+    (LLVM.ExactFlow.evalOp call values instr table).run fuel =
+      (evalBinary op (.real f x) (.real f y)).map (fun v => (v, fuel)) := by
+  simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at choice
+  rcases choice with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  all_goals
+    refine ⟨rfl, rfl, by simp only [LLVM.ExactFlow.opLines, String.append_assoc], ?_⟩
+    simp [LLVM.ExactFlow.evalOp, atA, atB, liftM, StateT.run, VastitasKernel.MidIR.Evaluation.compareValues,
+      Comparison.reals, evalBinary, evalRealBinary, guard]
+    rfl
 
 private theorem mapM_calls {α β : Type} {step : α → Option β} (left : α → Option Nat)
     (right : β → Option Nat) (agree : ∀ x y, step x = some y → left x = right y)

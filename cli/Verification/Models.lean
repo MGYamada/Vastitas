@@ -85,6 +85,27 @@ private def kindTerm : String → Option String
   | "Unit" => some ".unit"
   | "Pair<Int>" => some "(.pair .int)"
   | "Pair<Nat>" => some "(.pair .nat)"
+  | "F32<RR>" => some "(.real .binary32)"
+  | "F64<RR>" => some "(.real .binary64)"
+  | _ => none
+
+/-- The format of a represented scalar and the exponent of two that bounds its bits. -/
+private def format : Json → Gen (String × Nat)
+  | .str "F32<RR>" => return (".binary32", 32)
+  | .str "F64<RR>" => return (".binary64", 64)
+  | _ => throw "unknown floating-point format"
+
+private def realOperator : String → Option String
+  | "f32_neg" => some ".binary32 .neg"
+  | "f32_add" => some ".binary32 (.binary .add)"
+  | "f32_sub" => some ".binary32 (.binary .sub)"
+  | "f32_mul" => some ".binary32 (.binary .mul)"
+  | "f32_div" => some ".binary32 (.binary .div)"
+  | "f64_neg" => some ".binary64 .neg"
+  | "f64_add" => some ".binary64 (.binary .add)"
+  | "f64_sub" => some ".binary64 (.binary .sub)"
+  | "f64_mul" => some ".binary64 (.binary .mul)"
+  | "f64_div" => some ".binary64 (.binary .div)"
   | _ => none
 
 private def operator : String → Option String
@@ -163,6 +184,17 @@ private def flowOperation (step : Json) : Gen (Bool × String) := do
   | .arr #[.str "or", a, b] => binary "Or" a b
   | .arr #[.str "eq", a, b] => binary "Eq" a b
   | .arr #[.str "ne", a, b] => binary "Ne" a b
+  | .arr #[.str "real", kind, bits] => do
+    let (format,width) ← format kind
+    let literal ← decimal bits
+    require (literal.toNat?.any (· < 2 ^ width)) "invalid floating-point literal"
+    return (false, s!".real {format} {literal}")
+  | .arr #[.str "real_op", op, refs] => do
+    let some op := op.str?.bind realOperator | throw "unknown floating-point operator"
+    return (false, s!".realOp {op} [{← naturals refs}]")
+  | .arr #[.str "real_compare", kind, op, a, b] => do
+    let some op := op.str?.bind comparison | throw "unknown comparison"
+    return (false, s!".realCompare {(← format kind).1} {op} {← natural a} {← natural b}")
   | _ => operation step
 
 /-- An operation of a control-flow block. -/

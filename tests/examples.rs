@@ -248,6 +248,15 @@ const BOOK_PACKAGES: &[(&str, &[&str])] = &[
             "newmath 3 { newmath::admits_meadow(1 / 0) } = false",
         ],
     ),
+    (
+        "examples/packages/float/Vastitas.toml",
+        &[
+            "float NativeFast { axpy(2.0, 3.0, 0.5) == 6.5 } = true",
+            "float NativeFast { 0.1 + 0.2 == 0.3 } = false",
+            "float NativeFast { (9007199254740992.0 + 1.0) - 9007199254740992.0 == 0.0 } = true",
+            "float NativeFast { 1.0 / 0.0 == 0.0 && 1.0 / -0.0 == 0.0 } = true",
+        ],
+    ),
     ("examples/packages/core/hello/Vastitas.toml", &[]),
     (
         "examples/packages/core/dependency/ask/Vastitas.toml",
@@ -409,6 +418,7 @@ const BOOK_REJECTIONS: &[(&str, &[&str])] = &[
 /// run from the repository root, must fail and print exactly the lines of
 /// `<directory>.stderr`, with the repository root removed from file names.
 const BOOK_REJECTED_PACKAGES: &[&str] = &[
+    "examples/reject/packages/float-outside",
     "examples/reject/packages/private-function",
     "examples/reject/packages/import-collision",
     "examples/reject/packages/geometric-use",

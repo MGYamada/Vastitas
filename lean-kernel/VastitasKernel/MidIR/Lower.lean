@@ -85,7 +85,18 @@ def binaryCode {phase : Phase} (op : BinaryOp) (left right : Core.DataType) : Op
   | .le => (Ty.ofCore left).map (.compare .le ·)
   | .gt => (Ty.ofCore left).map (.compare .gt ·)
   | .ge => (Ty.ofCore left).map (.compare .ge ·)
-  | _ => (ExactOp.binary op left right).map .exactOp
+  | _ => match left, right with
+    | .pure (.real f), .pure (.real g) => do
+      guard (f = g)
+      return .realOp f (.binary (← Arithmetic.ofCore op))
+    | _, _ => (ExactOp.binary op left right).map .exactOp
+
+/-- The type of the operand selects the negation. -/
+def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode phase :=
+  match op, operand with
+  | .not, _ => .boolNot
+  | .neg, .pure (.real f) => .realOp f .neg
+  | .neg, _ => .exactOp .neg
 
 mutual
 private def lowerTerm (resolve : Nat → Option CallTarget) (ctx : List (Nat × Ref)) : Core.Term → Builder Ref
@@ -107,13 +118,14 @@ private def lowerTerm (resolve : Nat → Option CallTarget) (ctx : List (Nat × 
   | .finiteTag c tag => emit (.finiteTag c tag) []
   | .unit => emit .unit []
   | .boolean b => emit (.boolean b) []
+  | .real f bits => emit (.real f bits) []
   | .unary .not arg _ => do emit .boolNot [← lowerTerm resolve ctx arg]
   | .natural n => emit (.natural n) []
   | .integer n => emit (.integer n) []
   | .unary .neg arg ann => do
     if let some ⟨literal, _⟩ := IntLiteral.inspect (.unary .neg arg ann) then
       emit (.integer literal.value) []
-    else emit (.exactOp .neg) [← lowerTerm resolve ctx arg]
+    else emit (unaryCode _ .neg arg.result.type) [← lowerTerm resolve ctx arg]
   | .pair element first second => do
     let left ← lowerTerm resolve ctx first
     let right ← lowerTerm resolve ctx second
@@ -229,6 +241,10 @@ def AppendsLiteral (lit : Literal) : Prop := AppendsNullary lit.term (lit.opcode
 
 theorem appends_literal (lit : Literal) : AppendsLiteral lit :=
   appends_nullary (lower_literal_action lit)
+
+theorem appends_real (format : BinaryFloat.Format) (bits : Nat) :
+    AppendsNullary (.real format bits) (.real format bits) :=
+  appends_nullary (fun _ _ => rfl)
 
 theorem appends_finite_tag (carrier : FiniteSort) (tag : String) :
     AppendsNullary (.finiteTag carrier tag) (.finiteTag carrier tag) :=
@@ -359,10 +375,8 @@ theorem lowers_binary (op : BinaryOp) (left right : Core.Term) (result : Core.Re
       rw [lowerTerm, folded, selected]
       rfl
 
-def unaryCode (phase : Phase) : UnaryOp → Opcode phase
-  | .not => .boolNot
-  | .neg => .exactOp .neg
-
+/-- The exact operand types. A represented scalar has the same operator, and
+`unaryCode` selects its operation from the operand type. -/
 def unaryType : UnaryOp → VastitasKernel.MidIR.Ty
   | .not => .bool
   | .neg => .int
@@ -378,7 +392,7 @@ def LowersUnary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : Prop :
   | .neg =>
     match IntLiteral.inspect (.unary .neg arg result) with
     | some ⟨lit, _⟩ => AppendsNullary (.unary .neg arg result) (.integer lit.value)
-    | none => AppendsOperand (.unary .neg arg result) arg (.exactOp .neg)
+    | none => AppendsOperand (.unary .neg arg result) arg (unaryCode _ .neg arg.result.type)
 
 theorem lowers_unary (op : UnaryOp) (arg : Core.Term) (result : Core.Result) : LowersUnary op arg result := by
   cases op with
@@ -852,7 +866,7 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     let body := Core.Term.unary op (.variable symbol ann) ann
     lowerLinkedFunction env key ⟨id, owner, [⟨symbol, ann⟩], ann.type, .scope body, span⟩ resolve =
       some ⟨⟨owner⟩, id, key, #[unaryType op], unaryType op,
-        #[⟨#[unaryType op], #[⟨unaryCode .optimization op, [⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩ := by
+        #[⟨#[unaryType op], #[⟨unaryCode .optimization op ann.type, [⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩ := by
   dsimp only
   let ann := unaryParameter op
   let ctx : List (Nat × Ref) := [(symbol, ⟨0,0⟩)]
@@ -861,7 +875,7 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     rw [reads_variable symbol ann resolve ctx start]
     simp [ctx]
   have append : AppendsOperand (.unary op (.variable symbol ann) ann) (.variable symbol ann)
-      (unaryCode .optimization op) := by
+      (unaryCode .optimization op ann.type) := by
     cases op with
     | neg => exact lowers_unary .neg (.variable symbol ann) ann
     | not => exact lowers_unary .not (.variable symbol ann) ann

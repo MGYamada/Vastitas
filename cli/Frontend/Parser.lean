@@ -53,6 +53,8 @@ structure Cursor where
   inLoop : Bool := false
   /-- The start of the innermost `newmath` header whose policy divides. -/
   policy : Option Nat := none
+  /-- The word of the innermost `newmath` or `float` block. -/
+  selected : Option String := none
   /-- The starts of the `{` whose block an `else` follows, from the first signed
   `newmath` header on. -/
   elses : Option (Std.HashSet Nat) := none
@@ -221,7 +223,7 @@ private def index : Parser Index := do
 
 private def callable : Ty → Bool
   | .named name => scalar name
-  | .function .. | .finiteHom .. => true
+  | .function .. | .finiteHom .. | .real _ => true
   | _ => false
 
 /-- One or more applications of a selected endofunctor to a static object.
@@ -265,6 +267,17 @@ private def indexedType (first : Token) : Parser Ty := do
   discard closeType
   return .indexedApply family args
 
+/-- `F32<RR>` or `F64<RR>` after its first word. Both words are contextual. -/
+private def represented (first : Token) : Parser Ty := do
+  discard (expect "<")
+  let target ← advance
+  let stop ← closeType
+  if target.value == "CC" then
+    throw ⟨"E_UNSUPPORTED", s!"a value of type `{first.value}<CC>` is supported only in a resource buffer; a function computes with `{first.value}<RR>`", first.span.through stop⟩
+  unless target.value == "RR" do
+    throw ⟨"E_TYPE", "a numerical representation target must be RR or CC", target.span⟩
+  return .real first.value
+
 partial def ty : Parser Ty := nested do
   if ← atToken "fn" then
     throw ⟨"E_PARSE", "function types use Fn<Input, Output>; fn(...) -> ... introduces a function expression",
@@ -272,6 +285,7 @@ partial def ty : Parser Ty := nested do
   let t ← identifier
   let name := t.value
   if (← get).package then
+    if (name == "F32" || name == "F64") && (← atToken "<") then return ← represented t
     if (← atToken "::") || name == "Object" ||
         (!concreteType name && !abstractSelector name && (← atToken "<")) then
       return ← indexedType t

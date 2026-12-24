@@ -23,6 +23,7 @@ theorem encode_typed (type : PureType) (x : El type) (env : Declarations) (world
   cases type with
   | pair element => cases element <;> trivial
   | nat | int | bool | unit => trivial
+  | real _ => exact ⟨rfl, x.bits.isLt⟩
 
 theorem typed_encoded (type : PureType) (value : Value)
     (typed : ValueHasType env world value (.pure type)) :
@@ -32,6 +33,12 @@ theorem typed_encoded (type : PureType) (value : Value)
       cases element <;> cases value <;> simp_all [ValueHasType, El, encode]
   | nat | int | bool | unit =>
       cases value <;> simp_all [ValueHasType, El, encode]
+  | real format =>
+      cases value <;> simp only [ValueHasType] at typed
+      obtain ⟨rfl, bound⟩ := typed
+      rename_i format bits
+      exact ⟨VastitasKernel.BinaryFloat.fromBits format bits,
+        congrArg (Value.real format) (Nat.mod_eq_of_lt bound).symm⟩
 
 @[simp] theorem decode_encode (type : PureType) (x : El type) :
     decode type (encode type x) = .success x := by
@@ -39,6 +46,9 @@ theorem typed_encoded (type : PureType) (value : Value)
   | pair element => cases element <;> rfl
   | unit => cases x; rfl
   | nat | int | bool => rfl
+  | real format =>
+      cases x
+      simp [encode, decode, VastitasKernel.BinaryFloat.fromBits, BitVec.isLt]
 
 theorem decode_success (type : PureType) (value : Value) (x : El type)
     (decoded : decode type value = .success x) : value = encode type x := by
@@ -49,6 +59,14 @@ theorem decode_success (type : PureType) (value : Value) (x : El type)
   | nat | int | bool | unit =>
       cases value <;> simp_all [decode, encode]
       all_goals cases (EvalOutcome.success.inj decoded) <;> rfl
+  | real format =>
+      cases value <;> simp only [decode, reduceCtorEq] at decoded
+      split at decoded
+      next accepted =>
+        obtain ⟨rfl, bound⟩ := accepted
+        cases EvalOutcome.success.inj decoded
+        simp [encode, VastitasKernel.BinaryFloat.fromBits, Nat.mod_eq_of_lt bound]
+      next => cases decoded
 
 theorem evalAccepted_extends (f : AcceptedHom a b) (x : El a)
     (small large : Nat) (enough : small ≤ large) :

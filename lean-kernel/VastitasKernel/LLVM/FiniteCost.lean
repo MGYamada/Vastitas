@@ -88,7 +88,7 @@ private def flowNodes (flow : Indexed.Core.Flow) : Work :=
   ⟨if flow.loops then units + loopFuel else units, units⟩
 
 private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
-  | .unit | .integer _ | .natural _ | .boolean _ | .variable .. => atom 1
+  | .unit | .integer _ | .natural _ | .boolean _ | .real .. | .variable .. => atom 1
   | .natToInt arg => if exact then atom 1 + localWork exact s arg else atom outside
   | .pair _ a b => if exact then atom 1 + localWork exact s a + localWork exact s b else atom outside
   | .project _ _ a => if exact then atom 1 + localWork exact s a else atom outside

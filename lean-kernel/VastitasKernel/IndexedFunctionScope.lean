@@ -55,7 +55,7 @@ mutual
     | bound, .block body _ => freeBlock bound body
     | bound, .pack type witness fields _ => dataTypeUses bound type ++ freeExpr bound witness ++ fields.flatMap (freeExpr bound)
     | bound, .loopE body _ => freeBlock bound body
-    | _, .integer .. | _, .boolean .. | _, .unit _ | _, .lifted .. => []
+    | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
   def freeBlock (bound : List String) : Block → List Source.Path
     | .mk statements result _ => freeStatements bound statements result
@@ -104,7 +104,7 @@ mutual
     | .block body _ => blockBindings body
     | .pack _ witness fields _ => exprBindings witness ++ fields.flatMap exprBindings
     | .loopE body _ => blockBindings body
-    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
+    | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockBindings : Block → List (String × Span)
     | .mk statements result _ => statements.flatMap stmtBindings ++ exprBindings result
   def stmtBindings : Stmt → List (String × Span)
@@ -136,7 +136,7 @@ mutual
     | outer, .block body _ => blockScopes outer body
     | outer, .pack _ witness fields _ => lambdaScopes outer witness ++ fields.flatMap (lambdaScopes outer)
     | outer, .loopE body _ => blockScopes outer body
-    | _, .integer .. | _, .boolean .. | _, .unit _ | _, .variable .. | _, .functionValue .. | _, .lifted .. => []
+    | _, .integer .. | _, .float .. | _, .boolean .. | _, .unit _ | _, .variable .. | _, .functionValue .. | _, .lifted .. => []
   termination_by _ expr => (sizeOf expr, 0)
   def blockScopes (outer : List String) : Block → List LambdaScope
     | .mk statements result _ => statementScopes outer statements result
@@ -172,7 +172,7 @@ mutual
     | .binary _ left right _ => exprControl left ++ exprControl right
     | .branch condition yes no _ => exprControl condition ++ blockControl yes ++ blockControl no
     | .pack _ witness fields _ => exprControl witness ++ fields.flatMap exprControl
-    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
+    | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => []
   def blockControl : Block → List Span
     | .mk statements result _ => statements.flatMap stmtControl ++ exprControl result
   def stmtControl : Stmt → List Span

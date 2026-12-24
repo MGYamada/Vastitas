@@ -118,6 +118,30 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(next(iter(node.leaves())), place)
         self.assertEqual(self.names(tree), [])
 
+    def test_newmath_and_float_blocks_do_not_nest(self):
+        def form(name, *words):
+            return lambda inner: Node("Expression", [Node(name, [*words, Node("BlockExpression", ["{", inner, "}"])])])
+
+        newmath, floats = form("NewmathExpression", "newmath", "3"), form("FloatExpression", "float", "NativeFast")
+        function = form("LambdaExpression", "fn", "(", ")", "->", "Int")
+        leaf, name = expression("a"), "newmath and float blocks in each other"
+        for tree, broken in ((newmath(floats(leaf)), True), (floats(newmath(leaf)), True), (floats(floats(leaf)), False),
+                             (newmath(newmath(leaf)), False), (floats(function(newmath(leaf))), False)):
+            self.assertEqual(self.names(tree), [name] if broken else [])
+
+    def test_floating_point_forms_need_manifest_mode(self):
+        block = Node("BlockExpression", ["{", expression("a"), "}"])
+        for tree, name in (
+                (Node("Expression", [Node("FloatExpression", ["float", "NativeFast", block])]),
+                 "floating-point block in flat mode"),
+                (Node("Expression", [Node("LiteralExpression", ["1.5"])]), "floating-point literal in flat mode"),
+                (Node("Type", [Node("RepresentedType", ["F64", "<", "RR", ">"])]),
+                 "represented scalar type in flat mode")):
+            self.assertEqual(self.names(tree), [])
+            self.assertEqual(self.names(tree, "flat"), [name])
+        for word in ("1", "true"):
+            self.assertEqual(self.names(Node("Expression", [Node("LiteralExpression", [word])]), "flat"), [])
+
     def test_a_realization_without_let_begins_with_no_other_statement(self):
         name = "realization that begins like another statement"
         for leaves, broken in ((["value", "::", "f"], True), (["contract", "::", "f"], True),

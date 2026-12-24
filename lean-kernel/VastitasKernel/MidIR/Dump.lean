@@ -44,6 +44,7 @@ instance : FromJson UInt32 := ⟨fun json => do
   unless n < UInt32.size do throw "a 32-bit word must be below 2^32"
   return n.toUInt32⟩
 
+deriving instance ToJson, FromJson for VastitasKernel.BinaryFloat.Format
 deriving instance ToJson, FromJson for VastitasKernel.Namespace.PackageId
 deriving instance ToJson, FromJson for VastitasKernel.Namespace.Scope
 deriving instance ToJson, FromJson for VastitasKernel.Namespace.Owner
@@ -151,6 +152,7 @@ deriving instance ToJson, FromJson for VastitasKernel.Indexed.FiniteSort
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Ty
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Arithmetic
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.ExactOp
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.RealOp
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Loan
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.VectorOrigin
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Precision
@@ -191,6 +193,8 @@ inductive OpcodeData where
   | storage (statements : List Storage.Statement) (meanings : List StorageNominal.Placed)
   | primitive (declaration : DeclId) (operands : List Ty) (result : Ty)
   | pullback (entry : Core.Reverse.Entry) (target : CallTarget)
+  | real (format : BinaryFloat.Format) (bits : Nat)
+  | realOp (format : BinaryFloat.Format) (op : RealOp)
   deriving ToJson, FromJson
 
 def data {p : Phase} : Opcode p → OpcodeData
@@ -211,6 +215,8 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .storage s m => .storage s m
   | .primitive d o r => .primitive d o r
   | .pullback e t => .pullback e t
+  | .real f bits => .real f bits
+  | .realOp f op => .realOp f op
 
 /-- The operation of a phase, if the phase admits it. -/
 def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
@@ -231,6 +237,8 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | .optimization, .storage s m => some (.storage s m)
   | _, .primitive d o r => some (.primitive d o r)
   | _, .pullback e t => some (.pullback e t)
+  | _, .real f bits => some (.real f bits)
+  | _, .realOp f op => some (.realOp f op)
   | _, _ => none
 
 /-- Every operation reads back as itself in its own phase. -/

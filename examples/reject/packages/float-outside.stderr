@@ -1,0 +1,1 @@
+examples/reject/packages/float-outside/main.vast:1:36: E_OPERATOR: an operator on `F32<RR>` or `F64<RR>` belongs to `monad::float`; with `use monad::float;`, write `float NativeFast { … }` around the expression

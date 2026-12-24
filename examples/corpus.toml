@@ -1053,6 +1053,13 @@ expect = "reject"
 diagnostic = "E_MAIN"
 
 [[case]]
+id = "reject.packages.float-outside"
+kind = "package"
+path = "reject/packages/float-outside/Vastitas.toml"
+expect = "reject"
+diagnostic = "E_OPERATOR"
+
+[[case]]
 id = "reject.packages.foreign-method"
 kind = "package"
 path = "reject/packages/foreign-method/Vastitas.toml"
@@ -1597,3 +1604,11 @@ path = "packages/newmath/Vastitas.toml"
 expect = "accept"
 stdout = ""
 stderr = "newmath 3 { 1 / 0 } = 3\nnewmath 0 { 1 / 0 } = 0\nnewmath 3 { newmath::admits_meadow(1 / 0) } = false\n"
+
+[[case]]
+id = "package.float"
+kind = "package"
+path = "packages/float/Vastitas.toml"
+expect = "accept"
+stdout = ""
+stderr = "float NativeFast { axpy(2.0, 3.0, 0.5) == 6.5 } = true\nfloat NativeFast { 0.1 + 0.2 == 0.3 } = false\nfloat NativeFast { (9007199254740992.0 + 1.0) - 9007199254740992.0 == 0.0 } = true\nfloat NativeFast { 1.0 / 0.0 == 0.0 && 1.0 / -0.0 == 0.0 } = true\n"

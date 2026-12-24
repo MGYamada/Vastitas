@@ -137,6 +137,12 @@ theorem safe_unit (module : Module) (functions : Signatures) : SafeTerm module f
   exact ⟨world, .unit, unit module values, ⟨trivial, trivial⟩,
     worldExtends_refl world, unchanged_refl world _⟩
 
+theorem safe_real (module : Module) (functions : Signatures) (format : VastitasKernel.BinaryFloat.Format) (bits : Nat) :
+    SafeTerm module functions (.real format bits) := by
+  intro ctx world values valid calls typed context unique fresh
+  exact ⟨world, .real format bits, real module values format bits, ⟨⟨rfl, typed.2⟩, trivial⟩,
+    worldExtends_refl world, unchanged_refl world _⟩
+
 theorem safe_variable (module : Module) (functions : Signatures) (symbol : Nat) (result : Result) :
     SafeTerm module functions (.variable symbol result) := by
   intro ctx world values valid calls typed context unique fresh
@@ -736,6 +742,7 @@ theorem safe_term_under_calls (module : Module) (functions : Signatures) (term :
     (safe_integer module functions)
     (safe_boolean module functions)
     (safe_unit module functions)
+    (safe_real module functions)
     (safe_variable module functions)
     (fun operator _ result safe => safe_unary operator result safe)
     (fun operator _ _ result leftSafe rightSafe => safe_binary operator result leftSafe rightSafe)

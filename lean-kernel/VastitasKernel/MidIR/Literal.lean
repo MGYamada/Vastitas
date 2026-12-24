@@ -5,7 +5,8 @@ set_option autoImplicit false
 namespace VastitasKernel.MidIR
 open Indexed
 
-/-- The four ground literal constructors in checked Core. -/
+/-- The four ground literal constructors in checked Core. The literal of a
+represented scalar has one opcode for each width (`appends_real`). -/
 inductive Literal where
   | unit | boolean (b : Bool) | natural (n : Nat) | integer (i : Int)
 

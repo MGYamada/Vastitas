@@ -80,7 +80,7 @@ theorem eval_selected (m : Core.Module) (ids : Array Nat) (hclosed : closed m id
   | zero => rfl
   | succ fuel ih =>
     cases t with
-    | finiteTag | finiteLookup | integer | natural | boolean | unit | «variable» => rfl
+    | finiteTag | finiteLookup | integer | natural | boolean | real | unit | «variable» => rfl
     | unary op t r | project _ _ t | natToInt t | ascribe _ t | scope t =>
       simp only [Core.Term.callIds] at calls
       simp only [eval, ih _ t calls]

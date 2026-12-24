@@ -72,6 +72,7 @@ def termEq : Term → Term → Bool
   | .integer a, .integer b => decide (a = b)
   | .boolean a, .boolean b => decide (a = b)
   | .unit, .unit => true
+  | .real f a, .real g b => decide (f = g) && decide (a = b)
   | .variable s r, .variable s' r' => decide (s = s') && decide (r = r')
   | .unary o x r, .unary o' x' r' => decide (o = o') && termEq x x' && decide (r = r')
   | .binary o x y r, .binary o' x' y' r' =>
@@ -359,7 +360,7 @@ mutual
 evaluates the same there, and copying it duplicates no fresh object. These are
 variables, literals and calls of non-allocating primitives on such terms. -/
 def copyable (env : Declarations) : Term → Bool
-  | .variable _ _ | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit => true
+  | .variable _ _ | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .real .. => true
   | .ascribe _ value => copyable env value
   | .primitive id arguments _ =>
     match env.primitive? id with
@@ -704,7 +705,7 @@ def maxSymbol : Term → Nat
   | .letE symbol value body => max symbol (max (maxSymbol value) (maxSymbol body))
   | .region _ parameters flow body => max ((parameters.map Parameter.symbol).foldl max 0)
       (max (flow.binders.foldl max 0) (max (maxFlowSymbol flow) (maxSymbol body)))
-  | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit => 0
+  | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .real .. => 0
 
 /-- The largest symbol a list of terms binds or reads. -/
 def maxSymbols : List Term → Nat

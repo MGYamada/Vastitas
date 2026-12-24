@@ -23,4 +23,26 @@ theorem literal_constructor_coverage (module : Core.Module) (values : Values) (f
   · intro phase
     cases lit <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+def realLiteralTags : List String :=
+  [(Opcode.real (p := .optimization) .binary32 0).tag, (Opcode.real (p := .optimization) .binary64 0).tag]
+
+/-- A represented literal emits the nullary opcode of its width with the same
+bits. The typing rule of Core and the validity of the opcode bound the bits
+alike, so no literal of another width occurs. -/
+theorem real_literal_constructor_coverage (module : Core.Module) (values : Values) (fuel : Nat)
+    (format : BinaryFloat.Format) (bits : Nat) (resolver : Resolver) (unexpected : Value) (rest : List Value)
+    (sigs : Core.Typing.Signatures) (ctx : Core.Typing.Context) :
+    let lit := Core.Term.real format bits
+    let code (phase : Phase) : Opcode phase := .real format bits
+    AppendsNullary lit (code .optimization) ∧ (code .optimization).tag ∈ realLiteralTags ∧
+    (code .optimization).execute module.declarations.indexed = some (code .execution) ∧
+    ∀ phase,
+      ((code phase).valid module.declarations.indexed = true ↔
+        Core.Typing.HasType module.declarations sigs ctx lit) ∧
+      (code phase).operands = [] ∧ Ty.ofCore lit.result.type = some (code phase).result ∧
+      denote module.declarations.indexed (code phase) [] resolver = eval module (fuel + 1) values lit ∧
+      denote module.declarations.indexed (code phase) (unexpected :: rest) resolver = none := by
+  refine ⟨appends_real format bits, by cases format <;> simp [realLiteralTags, Opcode.tag], rfl, fun phase => ⟨?_, rfl, rfl, rfl, rfl⟩⟩
+  simp [Opcode.valid, Core.Typing.HasType, Core.Term.result, Core.Result.Valid, Core.DataType.Valid]
+
 end VastitasOracle.MidIR

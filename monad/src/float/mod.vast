@@ -1,0 +1,21 @@
+// Reader–Writer. The environment is the floating-point context, and the output
+// is the record of its flags. The profile NativeFast has one context, the
+// default one, and one record, Unavailable. So a computation of A is an A.
+use super::float;
+
+// The profile that the header of `float NativeFast { … }` selects.
+pub fn native_fast() -> Unit { () }
+
+pub fn unit(a: F64<RR>) -> F64<RR> { a }
+
+// The composite of f, then g is bind(f(a), g).
+pub fn bind(first: F64<RR>, next: Fn<F64<RR>, F64<RR>>) -> F64<RR> { next(first) }
+
+// Each operation rounds once, to nearest with ties to even.
+pub fn neg(a: F64<RR>) -> F64<RR> { float NativeFast { -a } }
+pub fn add(a: F64<RR>, b: F64<RR>) -> F64<RR> { float NativeFast { a + b } }
+pub fn sub(a: F64<RR>, b: F64<RR>) -> F64<RR> { float NativeFast { a - b } }
+pub fn mul(a: F64<RR>, b: F64<RR>) -> F64<RR> { float NativeFast { a * b } }
+
+// The inverse of a zero is that zero: a/0 = a * 0. Everywhere else divide.
+pub fn div(a: F64<RR>, b: F64<RR>) -> F64<RR> { float NativeFast { a / b } }

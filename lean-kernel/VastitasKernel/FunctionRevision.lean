@@ -70,6 +70,7 @@ mutual
       Json.mkObj [("category", ownerJson owner), ("source", x), ("target", y)]
     | .data (.pure .nat) => "Nat" | .data (.pure .int) => "Int"
     | .data (.pure .bool) => "Bool" | .data (.pure .unit) => "Unit"
+    | .data (.pure (.real format)) => .str (format.label ++ "<RR>")
     | .data _ => .null -- excluded by validTargetName
     | .function params result => Json.mkObj [("params", toJson (signatureList params)),
         ("result", signatureJson result)]

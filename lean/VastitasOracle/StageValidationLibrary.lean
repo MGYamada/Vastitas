@@ -196,7 +196,8 @@ private theorem compare_sound (op : BinaryOp) (k : Comparison)
     first
     | (rcases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
           ⟨rfl, rfl⟩ <;>
-        simp_all [evalBinary, evalNatBinary, evalIntBinary, Comparison.numbers, Comparison.equality])
+        simp_all [evalBinary, evalNatBinary, evalIntBinary, evalRealBinary, Comparison.numbers, Comparison.reals,
+          Comparison.equality])
   all_goals
     first
     | (rcases h with ⟨h, rfl⟩ | ⟨h, rfl⟩ <;> simp_all)
@@ -219,7 +220,21 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
     first
     | (obtain ⟨t, _, rfl⟩ := hc
        exact compare_sound _ _ (by simp) t a b v h)
-    | (obtain ⟨x, hx, rfl⟩ := hc
+    | (split at hc
+       next f g =>
+         by_cases same : f = g <;> simp [guard, failure, same, Arithmetic.ofCore] at hc
+         subst same hc
+         simp only [Evaluation.denote, Evaluation.realResult] at h
+         cases a <;> cases b <;> simp only [reduceCtorEq, guard] at h
+         split at h
+         next equal =>
+           simp only [Bool.and_eq_true, beq_iff_eq] at equal
+           obtain ⟨rfl, rfl⟩ := equal
+           simp only [evalBinary, beq_self_eq_true, ↓reduceIte, evalRealBinary]
+           exact h
+         next => cases h
+       rw [Option.map_eq_some_iff] at hc
+       obtain ⟨x, hx, rfl⟩ := hc
        simp only [ExactOp.binary, Arithmetic.ofCore, Option.bind_eq_bind, Option.bind_some] at hx
        split at hx <;> simp [guard, failure] at hx <;> subst hx <;>
          cases a <;> cases b <;> simp [Evaluation.denote, Evaluation.exactValue] at h <;>

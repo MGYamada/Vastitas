@@ -99,6 +99,7 @@ theorem termEq_sound {a b : Term} (equal : termEq a b = true) : a = b := by
   | integer x => cases b <;> simp_all [termEq]
   | boolean x => cases b <;> simp_all [termEq]
   | unit => cases b <;> simp_all [termEq]
+  | real _ _ => cases b <;> simp_all [termEq]
   | «variable» s r => cases b <;> simp_all [termEq]
   | unary o x r ih =>
     cases b <;> simp only [termEq, Bool.and_eq_true, decide_eq_true_eq] at equal <;> try contradiction

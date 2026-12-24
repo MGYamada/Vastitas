@@ -10,7 +10,7 @@ the types of storage.
 > **Syntax**
 >
 > ```text
-> Type -> ScalarType | PairType | FunctionType | GeometricType | IndexedType
+> Type -> ScalarType | RepresentedType | PairType | FunctionType | GeometricType | IndexedType
 > ```
 
 Rules:
@@ -85,8 +85,49 @@ Rules of the naming contract:
 `Nat` and `Int` are distinct types. Only division of a `Nat` and an `Int`
 converts its `Nat` operand implicitly. `int(n)` converts a `Nat` to an `Int`, and no function converts
 back. [Operator expressions](expressions.md#operator-expressions) give the
-operations on scalars. A pure program has no floating-point, string or
-character types.
+operations on scalars. A pure program has no string or character types.
+
+## Represented scalar types
+
+> **Syntax**
+>
+> ```text
+> RepresentedType -> ( `F32` | `F64` ) `<` `RR` `>`
+> ```
+
+A **represented scalar** is one IEEE 754 binary floating-point number. Its
+type names the format and the number system that the format represents, which
+is the exact real numbers `RR`.
+
+| Type | Values |
+| --- | --- |
+| `F32<RR>` | The binary32 numbers, with both zeros, the subnormal numbers, the infinities and the NaNs |
+| `F64<RR>` | The binary64 numbers, with the same special values |
+
+[Floating-point blocks](expressions.md#floating-point-blocks-with-float) give
+the operations on these types, and
+[Floating-point literals](expressions.md#literal-expressions) their literals.
+A represented scalar has the format of a cell of a
+[storage element](../storage/resource-programs.md#storage-types) of the same
+name. No operation moves a value between a function and a cell.
+
+Rules:
+
+- The two types are valid only in manifest mode. In flat mode each is an error
+  (`E_UNSUPPORTED`).
+- `F32<CC>` and `F64<CC>` are types of storage elements only. As the type of
+  a value each is an error (`E_UNSUPPORTED`). Another name than `RR` and `CC`
+  between the brackets is an error (`E_TYPE`). `F32` or `F64` alone is the name
+  of a type only where the program declares one (`E_NAME`).
+- `F32<RR>` and `F64<RR>` are distinct types, and both are distinct from `Nat`
+  and `Int`. No conversion between any two of them exists, neither implicit
+  nor by a function.
+- A represented scalar may be the type of a parameter, a result, a binding,
+  a mutable variable or the branches of an `if`, and it may stand in a
+  function type. It must not be the element of a pair (`E_TYPE`).
+- `F32`, `F64`, `RR` and `CC` are not reserved. A program may declare
+  them as names. In a type, `F32` or `F64` directly before `<` always begins a
+  represented scalar type.
 
 ## Pair types
 

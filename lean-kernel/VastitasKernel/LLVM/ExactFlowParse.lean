@@ -3,20 +3,23 @@ import VastitasKernel.LLVM.ExactFlowPrint
 set_option autoImplicit false
 
 namespace VastitasKernel.LLVM.ExactFlow
-open ExactLibrary
+open ExactLibrary MidIR
 
 private abbrev PhiInputs := Std.HashMap (Nat × Nat) (Array Nat)
 private abbrev Constants := Std.HashMap Nat (Std.HashMap Nat String)
 
 private def readSlot (i : Nat) (s : String) := indexOf s (s!"%b{i}v")
 
+private def registerTypes := ["ptr", "i32", "float", "double"]
+
 private def readArg (i : Nat) (s : String) : Option Nat := do
   let [ty,arg] := s.splitOn " " | none
-  guard (ty == "ptr" || ty == "i32")
+  guard (registerTypes.contains ty)
   readSlot i arg
 
 private def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiInputs := do
-  let fields ← strip rhs (if rhs.startsWith "ptr" then "ptr [ " else "i32 [ ") " ]"
+  let ty ← registerTypes.find? fun ty => rhs.startsWith (ty ++ " [ ")
+  let fields ← strip rhs (ty ++ " [ ") " ]"
   let mut inputs := inputs
   for part in fields.splitOn " ], [ " do
     let [value,label] := part.splitOn ", %e" | none
@@ -43,6 +46,25 @@ private def readPrimitive (i : Nat) (call : String) : Option Op := do
   let operands ← readOperands i operands
   return .primitive (← indexOf index "") (operands.map (·.1)) result (operands.map (·.2))
 
+private def readFormat : String → Option BinaryFloat.Format
+  | "float" => some .binary32 | "double" => some .binary64 | _ => none
+
+/-- An operation with its type and two operands, without any flag between them. -/
+private def readReals (i : Nat) (s : String) : Option (String × BinaryFloat.Format × Nat × Nat) := do
+  let [name,ty,a,b] := (s.replace ", " " ").splitOn " " | none
+  return (name, ← readFormat ty, ← readSlot i a, ← readSlot i b)
+
+private def readReal (i : Nat) (rhs : String) : Option Op := do
+  if rhs.startsWith "bitcast " then
+    let [_,_,bits,_,ty] := rhs.splitOn " " | none
+    guard (bits.length ≤ 20)
+    return .real (← readFormat ty) (← bits.toNat?)
+  if let [head,a] := rhs.splitOn " -0.0, " then
+    return .realOp (← readFormat (← strip head "fsub " "")) .neg [← readSlot i a]
+  let (name,f,a,b) ← readReals i rhs
+  let op ← [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == name)
+  return .realOp f (.binary op) [a,b]
+
 private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
   if rhs.startsWith "or i32 0, " then
@@ -58,9 +80,11 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
   if let [_,call] := rhs.splitOn " (ptr, i32, ...) @vastitas_primitive_" then
     return ← readPrimitive i call
   if let [ty,tail] := rhs.splitOn " @vq_f" then
-    guard (ty == "call ptr" || ty == "call i32")
+    guard (registerTypes.any ("call " ++ · == ty))
     let [id,args] := tail.splitOn "(" | none
     return .invoke (← indexOf id "") (← (fields (← strip args "" ")")).mapM (readArg i))
+  if ["bitcast ", "fadd ", "fsub ", "fmul "].any (rhs.startsWith ·) then
+    return ← readReal i rhs
   return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i))
 
 private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
@@ -70,6 +94,7 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
   guard (label == s!"b{i}:")
   let mut ops := #[]
   let mut comparison : Option Op := none
+  let mut quotient : Option Op := none
   let mut cond := none
   let mut inputs := inputs
   let dest := fun str => indexOf str (s!"label %e{i}_")
@@ -82,6 +107,11 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
     else if line.startsWith "  %cmp" then
       let dst := params.length + ops.size
       guard (dst < 4096)
+      if let some expr := strip line (s!"  {cmpReg i dst} = fcmp ") "" then
+        let (predicate,f,a,b) ← readReals i expr
+        let kind ← Registry.comparisons.find? (realPredicate · == predicate)
+        comparison := some (.realCompare f kind a b)
+        continue
       let expr ← strip line (s!"  {cmpReg i dst} = icmp ") ""
       let [predicate,args] := expr.splitOn " i32 " | none
       let [left,right] := args.splitOn ", " | none
@@ -91,6 +121,13 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
       | "eq" => comparison := some (.boolEq a b)
       | "ne" => comparison := some (.boolNe a b)
       | _ => return ← none
+    else if line.startsWith "  %zero" || line.startsWith "  %product" then
+      -- The canonical text of the division decides these two lines.
+      continue
+    else if line.startsWith "  %quotient" then
+      let [_,rhs] := line.splitOn " = " | none
+      let ("fdiv",f,a,b) ← readReals i rhs | none
+      quotient := some (.realOp f (.binary .div) [a,b])
     else if line.startsWith (s!"  %b{i}v") then
       let [lhs,rhs] := line.splitOn " = " | none
       let slot ← readSlot i (← strip lhs "  " "")
@@ -99,7 +136,10 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
         inputs ← readPhi i inputs (← strip rhs "phi " "")
       else
         guard (slot == params.length + ops.size && slot < 4096)
-        ops := ops.push (← readOp (c.getD i {}) fn i slot line rhs)
+        if rhs.startsWith "select " then
+          ops := ops.push (← quotient)
+          quotient := none
+        else ops := ops.push (← readOp (c.getD i {}) fn i slot line rhs)
     else if line.startsWith "  %cond" then
       cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
     else if line.startsWith "  br label " then

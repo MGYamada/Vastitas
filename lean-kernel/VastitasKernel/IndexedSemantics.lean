@@ -100,6 +100,7 @@ def ValueHasType (env : Declarations) (world : World) : Value → DataType → P
   | .natural _, .pure .nat | .integer _, .pure .int
   | .boolean _, .pure .bool | .unit, .pure .unit => True
   | .pairNat _ _, .pure (.pair .nat) | .pairInt _ _, .pure (.pair .int) => True
+  | .real actual bits, .pure (.real expected) => actual = expected ∧ bits < 2 ^ actual.width
   | .object object, .object type => ObjectHasType env.indexed object type
   | .indexed value, .indexed application => IndexedHasType env.indexed world value application
   | .package witness fields, .package application => PackageHasType env witness fields application
@@ -149,8 +150,31 @@ def bindFields (values : Values) : List Nat → List IndexedValue → Option Val
 def ContextHasType (env : Declarations) (world : World) (values : Values) (ctx : Typing.Context) : Prop :=
   ∀ parameter ∈ ctx, ∃ value, values parameter.symbol = some value ∧ ValueHasResult env world value parameter.result
 
+/-- The value of a reference operation. `NativeFast` reports no flags, so the
+evaluation of Core forgets them. -/
+def realValue {format : BinaryFloat.Format} (result : BinaryFloat.Local (BinaryFloat.Scalar format)) : Value :=
+  .real format result.value.bits.toNat
+
+/-- Both operands have the width `format`. The division is totalized. -/
+def evalRealBinary (operator : BinaryOp) (format : BinaryFloat.Format) (left right : Nat) : Option Value :=
+  let a := BinaryFloat.fromBits format left
+  let b := BinaryFloat.fromBits format right
+  match operator with
+  | .add => some (realValue (BinaryFloat.add a b))
+  | .sub => some (realValue (BinaryFloat.sub a b))
+  | .mul => some (realValue (BinaryFloat.mul a b))
+  | .div => some (realValue (BinaryFloat.realDiv a b))
+  | .eq => some (.boolean (BinaryFloat.eqIEEE a b))
+  | .ne => some (.boolean (!BinaryFloat.eqIEEE a b))
+  | .lt => some (.boolean (BinaryFloat.ltIEEE a b))
+  | .le => some (.boolean (BinaryFloat.leIEEE a b))
+  | .gt => some (.boolean (BinaryFloat.ltIEEE b a))
+  | .ge => some (.boolean (BinaryFloat.leIEEE b a))
+  | .and | .or => none
+
 def evalUnary : UnaryOp → Value → Option Value
   | .neg, .integer value => some (.integer (-value))
+  | .neg, .real format bits => some (realValue (BinaryFloat.neg (BinaryFloat.fromBits format bits)))
   | .not, .boolean value => some (.boolean (!value))
   | _, _ => none
 
@@ -195,6 +219,8 @@ def evalBinary (operator : BinaryOp) : Value → Value → Option Value
     | .eq => some (.boolean (left == right)) | .ne => some (.boolean (left != right)) | _ => none
   | .unit, .unit => match operator with
     | .eq => some (.boolean true) | .ne => some (.boolean false) | _ => none
+  | .real format left, .real other right =>
+    if format == other then evalRealBinary operator format left right else none
   | _, _ => none
 
 /-- The logical evaluator of the closed registry: the registry entry's, on the
@@ -286,6 +312,7 @@ def eval (module : Module) : Nat → Values → Term → Option Value
     | .integer value => some (.integer value)
     | .boolean value => some (.boolean value)
     | .unit => some .unit
+    | .real format bits => some (.real format bits)
     | .variable symbol _ => values symbol
     | .unary operator operand _ => do evalUnary operator (← eval module fuel values operand)
     | .binary operator left right _ => do

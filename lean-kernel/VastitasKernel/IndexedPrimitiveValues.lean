@@ -1,3 +1,4 @@
+import VastitasKernel.BinaryFloat
 import VastitasKernel.IndexedSmoothContracts
 import VastitasKernel.FiniteSort
 import VastitasKernel.PrimitiveRuntime
@@ -73,6 +74,8 @@ inductive Value where
   | unit
   | pairNat (first second : Nat)
   | pairInt (first second : Int)
+  /-- The bits of a represented real scalar. -/
+  | real (format : BinaryFloat.Format) (bits : Nat)
   | object (value : Object)
   | indexed (value : IndexedValue)
   | package (witness : Object) (fields : List IndexedValue)

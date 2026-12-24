@@ -83,6 +83,22 @@ private def newmathHeader : Parser Bool := do
 binding from the position of the header. -/
 private def policyName (start : Nat) : String := s!"$newmath_{start}"
 
+/-- `float PROFILE {` is contextual in packages only. No other expression has
+two words in a row, so every other use of the name parses as before. -/
+private def floatHeader : Parser Bool := do
+  let c ← get
+  return c.package && c.token.kind == .name && (← lookahead).value == "{"
+
+/-- A `newmath` block and a `float` block each select a division by zero. -/
+private def selecting (word : String) (span : Span) (body : Parser α) : Parser α := do
+  let outer := (← get).selected
+  if outer.any (· != word) then
+    throw ⟨"E_UNSUPPORTED", "a `newmath` block and a `float` block do not nest: each selects its own division by zero", span⟩
+  modify fun c => { c with selected := some word }
+  let result ← body
+  modify fun c => { c with selected := outer }
+  return result
+
 private def zero (e : Expr) : Bool :=
   match e.kind with
   | .integer value => value == "0"
@@ -453,13 +469,25 @@ private partial def reference (t : Token) : Parser Expr := do
     let header := start.through key.span
     let outer := (← get).policy
     modify fun c => { c with policy := if zero key then none else some start.start }
-    let body ← block false
+    let body ← selecting "newmath" header (block false)
     modify fun c => { c with policy := outer }
     let ask : Expr := ⟨.call "newmath::ask" #[key], header, key.depth + 1⟩
     let policy : Statement := ⟨.bind (.localName (policyName start.start) none) ask, header⟩
     -- The call, the let and the block each contribute an edge above the key.
     node (.block { body with statements := #[policy] ++ body.statements }) (← through start)
       (max body.depth (key.depth + 3))
+
+  /-- `float NativeFast { … }`. The kernel resolves the call of the synthetic
+  `let` and keeps nothing of it. -/
+  private partial def native (start : Span) : Parser Expr := do
+    let profile ← advance
+    let header := start.through profile.span
+    unless profile.value == "NativeFast" do
+      throw ⟨"E_UNSUPPORTED", s!"`{profile.value}` is not an executable profile of `monad::float`; write `float NativeFast \{ … }`", profile.span⟩
+    let body ← selecting "float" header (block false)
+    let marker : Expr := ⟨.call "float::native_fast" #[], header, 1⟩
+    let mark : Statement := ⟨.bind (.localName s!"$float_{start.start}" none) marker, header⟩
+    node (.block { body with statements := #[mark] ++ body.statements }) (← through start) (max body.depth 3)
 
   private partial def packed (start : Span) : Parser Expr := do
     if (← get).package && !(← atToken "{") then
@@ -497,6 +525,10 @@ private partial def reference (t : Token) : Parser Expr := do
     match t.kind with
     | .text => throw ⟨"E_UNSUPPORTED", "string literals are not supported", start⟩
     | .floating =>
+      if (← get).package then
+        if t.value.startsWith "." then
+          throw ⟨"E_LITERAL", s!"a floating-point literal begins with a digit; write `0{t.value}`", start⟩
+        return ← node (.floating t.value) start
       throw ⟨"E_UNSUPPORTED", "floating-point literals are only supported as exact resource payloads inside f64(...) or complex(...); pure expressions require Nat or Int literals", start⟩
     | .number =>
       let digits := (t.value.dropWhile (· == '0')).toString
@@ -513,16 +545,18 @@ private partial def reference (t : Token) : Parser Expr := do
         discard (expect "->")
         let result ← ty
         -- Independent lambdas cannot capture the enclosing policy.
-        let { policy, inLoop, .. } ← get
-        modify fun c => { c with policy := none, inLoop := false }
+        let { policy, selected, inLoop, .. } ← get
+        modify fun c => { c with policy := none, selected := none, inLoop := false }
         let body ← block false
-        modify fun c => { c with policy, inLoop }
+        modify fun c => { c with policy, selected, inLoop }
         return ← node (.lambda params result body) (← through start) body.depth
       | _ =>
         if t.value == "match" && (← beginsSubject) then
           throw ⟨"E_UNSUPPORTED", "`match` is not supported; choose between values with `if … { … } else { … }`", start⟩
         if t.value == "newmath" then
           if ← newmathHeader then return ← newmath start
+        if t.value == "float" then
+          if ← floatHeader then return ← native start
         if !keywords.contains t.value ||
             (t.value == "generic" && (← get).package && (← atToken "::")) then
           return ← reference t

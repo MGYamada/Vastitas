@@ -270,8 +270,9 @@ theorem value_rename_forward {env : Declarations} {before after : World} {type :
     (typed : ValueHasType env before value type) : ValueHasType env after value (type.rename substitution) := by
   cases type with
   | pure type =>
-    cases type <;> cases value <;> simp_all [DataType.rename, ValueHasType]
-    all_goals rename_i element _ _; cases element <;> simp_all
+    cases type with
+    | pair element => cases element <;> cases value <;> exact typed
+    | _ => cases value <;> exact typed
   | finite _ | object _ => cases value <;> exact typed
   | indexed application =>
     cases value <;> try exact False.elim typed
@@ -289,8 +290,9 @@ theorem value_rename_backward {env : Declarations} {before after : World} {type 
     (typed : ValueHasType env after value (type.rename substitution)) : ValueHasType env before value type := by
   cases type with
   | pure type =>
-    cases type <;> cases value <;> simp_all [DataType.rename, ValueHasType]
-    all_goals rename_i element _ _; cases element <;> simp_all
+    cases type with
+    | pair element => cases element <;> cases value <;> exact typed
+    | _ => cases value <;> exact typed
   | finite _ | object _ => cases value <;> exact typed
   | indexed application =>
     cases value <;> try exact False.elim typed

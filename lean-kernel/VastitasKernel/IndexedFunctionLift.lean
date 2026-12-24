@@ -45,7 +45,7 @@ mutual
       | .block body span => return .block (← liftBlock fuel namedCount origin owner scope body) span
       | .pack type witness fields span => return .pack type (← liftExpr fuel namedCount origin owner scope witness) (← fields.mapM (liftExpr fuel namedCount origin owner scope)) span
       | .loopE body span => return .loopE (← liftBlock fuel namedCount origin owner scope body) span
-      | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. => return expr
+      | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. => return expr
   def liftBlock : Nat → Nat → Nat → DeclId → Namespace.Scope → Block → LiftM Block
     | 0, _, _, _, _, .mk _ _ span => throw { code := "E_LIMIT", message := "lambda lifting exceeds the source nesting limit", span }
     | fuel + 1, namedCount, origin, owner, scope, .mk statements result span => do

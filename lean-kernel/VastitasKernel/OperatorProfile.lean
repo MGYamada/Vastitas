@@ -51,7 +51,7 @@ mutual
     | .pack _ v fs _ => values candidate bound v ++ fs.flatMap (values candidate bound)
     | .branch c a b _ => values candidate bound c ++ blockValues candidate bound a ++ blockValues candidate bound b
     | .loopE body _ => blockValues candidate bound body
-    | .unit _ | .integer .. | .boolean .. | .lifted .. => []
+    | .unit _ | .integer .. | .float .. | .boolean .. | .lifted .. => []
     termination_by expr => (sizeOf expr, 0)
   def blockValues (candidate : String → Bool) (bound : Bound) : Block → List Mention
     | .mk stmts r _ => stmtValues candidate bound stmts r

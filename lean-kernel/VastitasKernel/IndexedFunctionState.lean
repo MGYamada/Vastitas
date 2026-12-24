@@ -145,6 +145,8 @@ structure Input where
   /-- The expression ends a block, so its own blocks can assign the variables
   of that block, and a `loop` can give its value. -/
   tail : Bool := false
+  /-- The expression is inside a `float NativeFast { … }` block of its function. -/
+  native : Bool := false
 
 def Input.operand (input : Input) : Input := if input.tail then { input with tail := false } else input
 def Input.last (input : Input) : Input := if input.tail then input else { input with tail := true }

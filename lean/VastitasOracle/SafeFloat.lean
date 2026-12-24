@@ -7,7 +7,7 @@ Each operation contributes its own symbolic flags to an ordered trace. The
 public mathematical observation projects that trace to its five sticky flags.
 Neither this trace nor these flags are observations of a NativeFast run. -/
 namespace VastitasOracle.SafeFloat
-open BinaryFloat
+open BinaryFloat VastitasKernel.BinaryFloat
 
 @[simp] theorem flags_left_unit (a : Flags) : ({} : Flags).merge a = a := by
   cases a; simp [Flags.merge]

@@ -801,8 +801,9 @@ other package-only declarations. Compare [manifest mode](#manifest-mode). See
 
 ## Floating-point literal
 
-A token such as `1.5`, `125e-3` or `0x1.8p1`. It is valid only as a number
-of a [payload](#payload). See
+A token such as `1.5`, `125e-3` or `0x1.8p1`. It writes a
+[represented scalar](#represented-scalar) in a function of a package, or a
+number of a [payload](#payload). See
 [Other literals](../language/lexical-structure.md#other-literals).
 
 ## Forward Core
@@ -1827,6 +1828,14 @@ word after `=` in an `indexed family` declaration, such as `point`, is the
 representation of the family: it says which values the types of the family
 have. See [Implementations](../indexed-source.md#implementations) and
 [Families](../indexed-source.md#families).
+
+## Represented scalar
+
+One binary32 or binary64 floating-point number as a value of a function. Its
+type is `F32<RR>` or `F64<RR>`, and its operators belong to a `float` block. A
+[cell](#cell) holds a number of the same format in storage. See
+[Represented scalar types](../language/types.md#represented-scalar-types) and the
+[guide](../guide/values-and-functions.md#floating-point-numbers).
 
 ## Reserved name
 

@@ -7,46 +7,76 @@ set_option autoImplicit false
 namespace VastitasOracle.MidIR
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.MidIR
 open VastitasKernel.Indexed.Core.Semantics
+open VastitasOracle.IndexedValueSafety (represented_format real_value)
 
 /-- A signed literal folds to an integer constant. Other integer operands
-use the runtime negation opcode and Boolean negation has its own opcode. -/
+use the runtime negation opcode and Boolean negation has its own opcode. Each
+represented scalar type has its own negation. -/
 def unaryTags : List String :=
-  [(unaryCode .optimization .not).tag, (unaryCode .optimization .neg).tag,
-    (Opcode.integer (p := .optimization) 0).tag]
+  [(unaryCode .optimization .not (.pure .bool)).tag, (unaryCode .optimization .neg (.pure .int)).tag,
+    (Opcode.integer (p := .optimization) 0).tag,
+    (unaryCode .optimization .neg (.pure (.real .binary32))).tag,
+    (unaryCode .optimization .neg (.pure (.real .binary64))).tag]
+
+/-- The operand type of an accepted application selects the instruction. -/
+private theorem unary_shapes {op : UnaryOp} {l out : Core.DataType} (typed : Core.Typing.UnaryTyping op l out) :
+    out = l ∧ ((op = .not ∧ l = .pure .bool) ∨ (op = .neg ∧ l = .pure .int) ∨
+      ∃ f, op = .neg ∧ l = .pure (.real f)) := by
+  cases op
+  case not => obtain ⟨rfl, rfl⟩ := typed; exact ⟨rfl, .inl ⟨rfl, rfl⟩⟩
+  case neg =>
+    obtain ⟨rfl | h, rfl⟩ := typed
+    · exact ⟨rfl, .inr (.inl ⟨rfl, rfl⟩)⟩
+    · obtain ⟨f, rfl⟩ := represented_format h
+      exact ⟨rfl, .inr (.inr ⟨f, rfl, rfl⟩)⟩
 
 theorem unary_constructor_coverage (m : Core.Module) (op : UnaryOp) (arg : Core.Term)
-    (ann : Core.Result) (vs : Values) (fuel : Nat) (resolve : Resolver) :
-    LowersUnary op arg ann ∧ (unaryCode .optimization op).tag ∈ unaryTags ∧
-    (unaryCode .optimization op).execute m.declarations.indexed = some (unaryCode .execution op) ∧
+    (ann : Core.Result) (vs : Values) (fuel : Nat) (resolve : Resolver) (world : World) :
+    LowersUnary op arg ann ∧
     (Core.Typing.UnaryTyping op arg.result.type ann.type →
-      Ty.ofCore arg.result.type = some (unaryType op) ∧ Ty.ofCore ann.type = some (unaryType op)) ∧
-    (∀ phase, let code := unaryCode phase op
-      code.valid m.declarations.indexed = true ∧ code.operands = [unaryType op] ∧ code.result = unaryType op ∧
-      ((eval m fuel vs arg).bind fun v => denote m.declarations.indexed code [v] resolve) =
-        eval m (fuel+1) vs (.unary op arg ann) ∧
-      ∀ args, denote m.declarations.indexed code args resolve =
-        match args with | [v] => evalUnary op v | _ => none) ∧
+      (unaryCode .optimization op arg.result.type).tag ∈ unaryTags ∧
+      (unaryCode .optimization op arg.result.type).execute m.declarations.indexed =
+        some (unaryCode .execution op arg.result.type) ∧
+      ∀ phase, let code := unaryCode phase op arg.result.type
+        code.valid m.declarations.indexed = true ∧ code.operands = [code.result] ∧
+        Ty.ofCore arg.result.type = some code.result ∧ Ty.ofCore ann.type = some code.result ∧
+        (∀ v, ValueHasType m.declarations world v arg.result.type →
+          denote m.declarations.indexed code [v] resolve = evalUnary op v ∧
+          (eval m fuel vs arg = some v →
+            denote m.declarations.indexed code [v] resolve = eval m (fuel+1) vs (.unary op arg ann))) ∧
+        ∀ args, args.length ≠ 1 → denote m.declarations.indexed code args resolve = none) ∧
     (∀ (lit : IntLiteral) (h : Core.Term.unary op arg ann = lit.term),
       IntLiteral.inspect (.unary op arg ann) = some ⟨lit, h⟩ →
       ∀ phase, let code := Opcode.integer (p := phase) lit.value
         code.tag ∈ unaryTags ∧ code.valid m.declarations.indexed = true ∧ code.operands = [] ∧
         code.result = .int ∧ denote m.declarations.indexed code [] resolve =
           eval m (fuel+2) vs (.unary op arg ann)) := by
-  refine ⟨lowers_unary .., ?_, ?_, ?_, ?_, ?_⟩
-  · cases op <;> decide
-  · cases op <;> rfl
+  refine ⟨lowers_unary .., ?_, ?_⟩
   · intro typed
-    cases op <;> obtain ⟨input, output⟩ := typed <;> rw [input, output] <;> exact ⟨rfl,rfl⟩
-  · intro phase
-    cases op <;> refine ⟨rfl, rfl, rfl, ?_, ?_⟩
-    all_goals first
-      | rw [eval]; cases h : eval m fuel vs arg with
-        | none => rfl
-        | some v => cases v <;> rfl
-      | intro args
-        rcases args with _ | ⟨v, rest⟩
+    obtain ⟨same, shape⟩ := unary_shapes typed
+    have observed : ∀ {code : Option Value} {v : Value}, code = evalUnary op v →
+        code = evalUnary op v ∧ (eval m fuel vs arg = some v → code = eval m (fuel+1) vs (.unary op arg ann)) := by
+      intro code v equal
+      refine ⟨equal, fun evaluated => ?_⟩
+      rw [eval, evaluated, equal]; rfl
+    rw [same]
+    rcases shape with ⟨rfl, input⟩ | ⟨rfl, input⟩ | ⟨f, rfl, input⟩ <;> simp only [input]
+    case inr.inr =>
+      refine ⟨by cases f <;> decide, rfl, fun phase => ⟨rfl, rfl, rfl, rfl, fun v held => ?_, ?_⟩⟩
+      · obtain ⟨bits, rfl⟩ := real_value held
+        exact observed (real_neg_from_core f bits)
+      · rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
         · rfl
-        · cases rest <;> cases v <;> rfl
+        · cases wrong rfl
+        · cases v <;> rfl
+    all_goals
+      refine ⟨by decide, rfl, fun phase => ⟨rfl, rfl, rfl, rfl, fun v held => ?_, ?_⟩⟩
+      · refine observed ?_
+        cases v <;> first | rfl | cases held
+      · rintro (_ | ⟨v, _ | ⟨w, rest⟩⟩) wrong
+        · rfl
+        · cases wrong rfl
+        · cases v <;> rfl
   · intro lit eq _ phase
     rw [eq]
     refine ⟨by simp [unaryTags, Opcode.tag, unaryCode], rfl, rfl, rfl, ?_⟩
@@ -66,7 +96,8 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
     a.opt.revision = revision ∧ a.exe.revision = revision ∧
     ∃ key, req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
       f.target = ⟨⟨owner⟩, i, key, [unaryType op], unaryType op⟩ ∧
-      ∀ (v : Value) (fuel depth : Nat) (values : Values) (actual : Nat), values actual = some v →
+      ∀ (v : Value) (world : World) (fuel depth : Nat) (values : Values) (actual : Nat),
+        ValueHasType (PackageLink.core req).declarations world v (unaryParameter op).type → values actual = some v →
         let ann : Core.Result := unaryParameter op
         eval (PackageLink.core req) (fuel+4) values (.call id [.variable actual ann] [] ann) = evalUnary op v ∧
         Evaluation.invoke a.opt (depth+1) f.target [v] = evalUnary op v ∧
@@ -83,17 +114,18 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
   change localId = i at address
   subst localId
   refine ⟨a.revision, (execute_identity _ _ a.executed).2.trans a.revision, key, atKey, rfl, ?_⟩
-  intro v fuel depth values actual supplied
+  intro v world fuel depth values actual typed supplied
   have member := List.mem_of_getElem? (by simpa only [List.getElem?_toArray] using shape)
   have found := IndexedProgramSafety.function_lookup req.checked.pureProgram.compiled.core.typed.uniqueFunctions member
   let fn : MidIR.Function .optimization := ⟨⟨owner⟩, i, key, #[unaryType op], unaryType op,
-    #[⟨#[unaryType op], #[⟨unaryCode .optimization op,[⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩
+    #[⟨#[unaryType op], #[⟨unaryCode .optimization op (unaryParameter op).type,[⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩
   have atLocal : a.opt.functions[fn.target.symbol]? = some fn := present
   have mid : invoke a.opt (depth+1) fn.target [v] = evalUnary op v := by
     rw [invoke, atLocal]
     have observed := runWith_single_operand (resolver a.opt depth) a.opt.env fn
-      (unaryCode .optimization op) (unaryType op) v (by cases op <;> rfl)
-    cases op <;> cases v <;> simpa [fn, guard, denote, unaryCode, unaryType, evalUnary, Evaluation.exactValue] using observed
+      (unaryCode .optimization op (unaryParameter op).type) (unaryType op) v (by cases op <;> rfl)
+    cases op <;> cases v <;> try exact False.elim typed
+    all_goals simpa [fn, guard, denote, unaryCode, unaryParameter, unaryType, evalUnary, Evaluation.exactValue] using observed
   refine ⟨?_, ?_, ?_⟩
   · have look (n : Nat) (vs : Values) (s : Nat) (r : Core.Result) :
         eval (PackageLink.core req) (n+1) vs (.variable s r) = vs s := by rw [eval]

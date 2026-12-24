@@ -545,7 +545,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 17)
+        self.assertEqual(len(carried), 20)
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed
         # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
@@ -720,11 +720,12 @@ class RegistryTests(unittest.TestCase):
         return next(e for e in registry["entries"] if e["tag"] == tag)
 
     def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
-        self.assertEqual(self.check(), 65)
+        self.assertEqual(self.check(), 77)
         tags = {e["tag"] for e in self.registry["entries"]}
         self.assertTrue({"nat_add.v1", "int_nat_div.v1", "exact.ge.v1", "finite.tag.v1", "finite.ordinal.v1",
                          "storage.statement.v1", "indexed.primitive.v1", "reverse.pullback.v1",
-                         "control.invoke.v1", "storage.gemm.v1", "nominal.tree.v1"} <= tags)
+                         "control.invoke.v1", "storage.gemm.v1", "nominal.tree.v1", "f64_add.v1",
+                         "f32_div.v1"} <= tags)
         self.assertEqual(len(self.registry["runtime_symbols"]), 36)
         self.assertEqual(len(self.registry["storage_symbols"]), 12)
 

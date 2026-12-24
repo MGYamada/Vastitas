@@ -10,6 +10,7 @@ import VastitasOracle.BranchCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.StaticCallCoverage
 import VastitasOracle.PrimitiveCall
+import VastitasOracle.ExactFlow
 import VastitasOracle.StorageProgram
 import VastitasOracle.NumericalCoverage
 import VastitasOracle.IndexedEvaluation
@@ -37,6 +38,14 @@ private def exact (op : ExactOp) : List Name :=
   | .natToInt => [``VastitasOracle.MidIR.nat_to_int_constructor_coverage]
   | .pair _ => [``VastitasOracle.MidIR.pair_from_core, ``VastitasOracle.MidIR.pair_constructor_coverage]
   | .project .. => [``VastitasOracle.MidIR.pair_projections, ``VastitasOracle.MidIR.projection_constructor_coverage]
+
+private def real (op : RealOp) : List Name :=
+  match op with
+  | .neg => [``VastitasOracle.MidIR.real_neg_from_core, ``VastitasOracle.MidIR.unary_constructor_coverage]
+  | .binary _ => [``VastitasOracle.MidIR.real_binary_from_core, ``VastitasOracle.ExactFlow.real_arithmetic,
+      ``VastitasOracle.MidIR.binary_constructor_coverage]
+
+private def realLiteral : List Name := [``VastitasOracle.MidIR.real_literal_constructor_coverage]
 
 private def literal : List Name := [``VastitasOracle.MidIR.literal_constructor_coverage]
 
@@ -89,8 +98,10 @@ def evidence : List (String × List Name) :=
       ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.ExactFlow.translated_primitive,
       ``VastitasOracle.ExactFlow.primitive_call]),
    ("reverse.pullback.v1", [``VastitasOracle.SmoothReverseCompiled.EntryWellFormed.saved_pullback,
-      ``VastitasOracle.MidIR.execute_denote_with]),
-   ("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
+      ``VastitasOracle.MidIR.execute_denote_with])] ++
+  [("f32.const.v1", realLiteral), ("f64.const.v1", realLiteral)] ++
+  Registry.realOps.map (fun (f, op) => (op.name f ++ ".v1", real op)) ++
+  [("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
    ("control.jump.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.execute_run_with]),
    ("control.branch.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.runWith_callBranch]),
    ("control.invoke.v1", [``VastitasOracle.StorageProgram.block_transfers, ``VastitasOracle.StorageProgram.acquired_run]),
@@ -115,6 +126,7 @@ def closure : List (Name × Name) := [
   (``Arithmetic, ``Registry.exactOps_complete),
   (``ExactOp, ``Registry.exactOps_complete),
   (``Comparison, ``Registry.comparisons_complete),
+  (``RealOp, ``Registry.realOps_complete),
   (``IntLiteral, ``Registry.intLiteral_registered),
   (``Terminator, ``Registry.terminator_registered),
   (``StorageEffects.Callee, ``Registry.callee_registered),
@@ -154,7 +166,7 @@ def carried : List (Name × Name × Name) :=
   carriedBy ``VastitasKernel.Indexed.Core.DataType.pure ``pure_type_carried
     [``VastitasKernel.Indexed.Core.PureType.nat, ``VastitasKernel.Indexed.Core.PureType.int,
      ``VastitasKernel.Indexed.Core.PureType.bool, ``VastitasKernel.Indexed.Core.PureType.unit,
-     ``VastitasKernel.Indexed.Core.PureType.pair] ++
+     ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried)] ++
@@ -164,6 +176,8 @@ def carried : List (Name × Name × Name) :=
     [``VastitasKernel.PairElem.int, ``VastitasKernel.PairElem.nat] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.unary ``VastitasOracle.MidIR.unary_constructor_coverage
     [``VastitasKernel.UnaryOp.neg, ``VastitasKernel.UnaryOp.not] ++
+  carriedBy ``VastitasKernel.Indexed.Core.Term.real ``VastitasOracle.MidIR.real_literal_constructor_coverage
+    [``VastitasKernel.BinaryFloat.Format.binary32, ``VastitasKernel.BinaryFloat.Format.binary64] ++
   carriedBy ``StorageNominal.Meaning.tree ``tree_step_carried
     [``StorageNominal.TreeStep.prepare, ``StorageNominal.TreeStep.regroup, ``StorageNominal.TreeStep.contraction]
 

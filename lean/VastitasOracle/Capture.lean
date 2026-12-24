@@ -288,6 +288,10 @@ private def flowOp : ExactFlow.Op → Json
   | .boolOr a b => Json.arr #[toJson "or",toJson a,toJson b]
   | .boolEq a b => Json.arr #[toJson "eq",toJson a,toJson b]
   | .boolNe a b => Json.arr #[toJson "ne",toJson a,toJson b]
+  | .real f bits => Json.arr #[toJson "real",toJson (ExactLibrary.Kind.real f).name,toJson (toString bits)]
+  | .realOp f op args => Json.arr #[toJson "real_op",toJson (op.name f),toJson args]
+  | .realCompare f op a b =>
+    Json.arr #[toJson "real_compare",toJson (ExactLibrary.Kind.real f).name,toJson op.tag,toJson a,toJson b]
   -- No certificate covers these calls: the driver refuses the module first, and
   -- the generator has no term for this row.
   | .primitive .. => Json.arr #[toJson "primitive"]

@@ -4,6 +4,7 @@ import Std.Data.HashMap.Lemmas
 import VastitasKernel.Core
 import VastitasKernel.IndexedContractAudit
 import VastitasKernel.OrderedDistinct
+import VastitasKernel.BinaryFloat
 
 /-! The declaration-driven Core data model. IndexedTypeAudit independently
 checks complete modules and IndexedCodegen lowers them to the minimal runtime.
@@ -134,6 +135,9 @@ def validDeclarationsOnce (env : Declarations) : Bool :=
 inductive PureType where
   | nat | int | bool | unit
   | pair (element : PairElem)
+  /-- `F32<RR>` or `F64<RR>`. The constructor is the exact model `RR` and the
+  argument is the width. -/
+  | real (format : BinaryFloat.Format)
   deriving Repr, Inhabited, DecidableEq, BEq, ReflBEq, LawfulBEq
 
 inductive DataType where
@@ -159,6 +163,11 @@ def _root_.VastitasKernel.Indexed.Shape.argumentHint (shape : Shape) (position :
 def _root_.VastitasKernel.Indexed.PrimitiveBinding.argumentHint (binding : PrimitiveBinding) (position : Nat) :
     Option DataType :=
   binding.contract.shape.argumentHint position
+
+/-- A represented real scalar of either width. -/
+def DataType.represented : DataType → Bool
+  | .pure (.real _) => true
+  | _ => false
 
 def DataType.Valid (env : Declarations) : DataType → Prop
   | .finite id => (FiniteSort.tags env.indexed id).isSome = true
@@ -242,6 +251,8 @@ mutual
     | integer (value : Int)
     | boolean (value : Bool)
     | unit
+    /-- The bits of a rounded literal. -/
+    | real (format : BinaryFloat.Format) (bits : Nat)
     | variable (symbol : Nat) (result : Result)
     | unary (operator : UnaryOp) (operand : Term) (result : Result)
     | binary (operator : BinaryOp) (left right : Term) (result : Result)
@@ -353,6 +364,7 @@ argument list and of a region cover each of their terms. -/
     (integer : ∀ value, motive (.integer value))
     (boolean : ∀ value, motive (.boolean value))
     (unit : motive .unit)
+    (real : ∀ format bits, motive (.real format bits))
     («variable» : ∀ symbol result, motive (.variable symbol result))
     (unary : ∀ operator operand result, motive operand → motive (.unary operator operand result))
     (binary : ∀ operator left right result, motive left → motive right → motive (.binary operator left right result))
@@ -375,7 +387,7 @@ argument list and of a region cover each of their terms. -/
       motive (.region label parameters flow body)) (term : Term) : motive term :=
   Term.rec (motive_1 := motive) (motive_2 := fun flow => ∀ term ∈ flow.terms, motive term)
     (motive_3 := fun terms => ∀ term ∈ terms, motive term)
-    finiteTag finiteLookup natural integer boolean unit «variable» unary binary pair project natToInt ascribe
+    finiteTag finiteLookup natural integer boolean unit real «variable» unary binary pair project natToInt ascribe
     primitive call branch pack unpack scope letE region
     (fun _ _ each => each)
     (fun _ _ _ condition yes no term member => by
@@ -403,6 +415,7 @@ def Term.result : Term → Result
   | .finiteTag id _ => ⟨.finite id, none⟩
   | .natural _ => ⟨.pure .nat, none⟩
   | .integer _ => ⟨.pure .int, none⟩
+  | .real format _ => ⟨.pure (.real format), none⟩
   | .boolean _ => ⟨.pure .bool, none⟩
   | .unit => ⟨.pure .unit, none⟩
   | .variable _ result | .unary _ _ result | .binary _ _ _ result
@@ -427,7 +440,7 @@ mutual
     | .pack _ witness fields => witness.callIds ++ fields.flatMap Term.callIds
     | .unpack _ _ value body | .letE _ value body => value.callIds ++ body.callIds
     | .region _ _ flow body => flow.callIds ++ body.callIds
-    | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+    | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .real .. | .variable .. => []
 
   def Flow.callIds : Flow → List Nat
     | .jump _ arguments => arguments.flatMap Term.callIds

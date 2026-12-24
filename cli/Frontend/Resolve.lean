@@ -190,7 +190,7 @@ mutual
 
   private partial def expr (g : Globals) (e : Expr) (edges ringPosition : Bool) : M Unit := do
     match e.kind with
-    | .integer .. | .boolean .. | .unit => pure ()
+    | .integer .. | .floating .. | .boolean .. | .unit => pure ()
     | .finiteLookup .. | .indexedPack .. => pure () -- only in packages
     | .variable name => variableName g name e.span ringPosition
     | .call name args =>

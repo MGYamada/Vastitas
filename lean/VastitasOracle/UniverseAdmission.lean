@@ -15,6 +15,7 @@ theorem scalar_has_existing_type (type : PureType) (value : ScalarEl type)
   cases type with
   | pair element => cases element <;> trivial
   | nat | int | bool | unit => trivial
+  | real _ => exact ⟨rfl, value.bits.isLt⟩
 
 /-- Every accepted specialization returns exactly the module passed to the
 existing independent audit, not another semantically similar Core. -/

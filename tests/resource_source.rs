@@ -402,11 +402,11 @@ fn inexact_payloads_report_the_literal_and_preserve_existing_outputs() {
             );
         }
     }
-    // Payload syntax does not add pure floating values, sizes or a new IR tag.
+    // Payload syntax adds no pure function `f64`, no sizes and no new IR tag.
     rejected(
         "resource fn main() -> Int { value { f64(1.5) } }",
         OPERATIONS,
-        "E_UNSUPPORTED",
+        "E_NAME",
     );
     rejected(
         "resource fn main() -> Int { allocate x: F64<RR>[1.0]; drop(x); value { 0 } }",

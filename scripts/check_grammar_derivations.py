@@ -426,6 +426,42 @@ def flat_newmath(tree, mode, grammar):
                 yield last if "-" in node.children else node, frozenset(codes)
 
 
+def flat_float(tree, mode, grammar):
+    """The compiler reads `float` as a name and stops at the profile. As the first bound of a range the
+    form comes before `..` (`E_UNSUPPORTED`)."""
+    if mode == "flat":
+        for node, inside in nodes_with(tree, ()):
+            if node.name == "FloatExpression":
+                yield node, frozenset({"E_PARSE", "E_UNSUPPORTED"} if "ForStatement" in inside else {"E_PARSE"})
+
+
+def flat_float_literal(tree, mode, grammar):
+    if mode == "flat":
+        yield from (node for node in tree.nodes() if node.name == "LiteralExpression"
+                    and re.fullmatch(r"[0-9.].*[.eEpP].*|\..*", node.children[0]))
+
+
+def flat_represented_type(tree, mode, grammar):
+    if mode == "flat":
+        yield from (node for node in tree.nodes() if node.name == "RepresentedType")
+
+
+def nested_division(tree, mode, grammar):
+    """A `newmath` block and a `float` block, one in the other. The body of a lambda starts outside both."""
+    blocks = {"NewmathExpression", "FloatExpression"}
+
+    def visit(node, outer):
+        for child in node.children:
+            if isinstance(child, Node):
+                if child.name in blocks and outer not in (None, child.name):
+                    yield child
+                yield from visit(child, None if child.name == "LambdaExpression" else
+                                 child.name if child.name in blocks else outer)
+
+    if mode == "manifest":
+        yield from visit(tree, None)
+
+
 # The type names after which only a type with arguments can stand.
 APPLIED_TYPES = frozenset({"Point", "Morphism", "Pointed", "Fn", "Pair"})
 
@@ -490,20 +526,24 @@ def flat_generic_segment(tree, mode, grammar):
 TYPE_NAMES = {"Nat": "ScalarType", "Int": "ScalarType", "Bool": "ScalarType", "Unit": "ScalarType",
               "Pair": "PairType", "Fn": "FunctionType", "Scheme": "SettingType", "CInfScheme": "SettingType",
               "Point": "PointType", "Morphism": "MorphismType", "Pointed": "PointedType", "Object": "ObjectType",
-              "Hom": "HomType"}
+              "Hom": "HomType", "F32": "RepresentedType", "F64": "RepresentedType"}
 # The parser reads the arguments of such a type as the arguments of that type,
 # so the rules of the type give further codes: Pair types and Geometric types
 # give E_TYPE for an element of a pair, an endpoint that names no object and
 # the arguments of Pointed, and Types gives E_UNSUPPORTED for an input of Fn
-# that names no type.
-ARGUMENT_CODES = {"Pair": "E_TYPE", "Fn": "E_UNSUPPORTED", "Point": "E_TYPE", "Morphism": "E_TYPE",
-                  "Pointed": "E_TYPE"}
+# that names no type. Represented scalar types gives E_UNSUPPORTED for CC and
+# E_TYPE for another name.
+ARGUMENT_CODES = {"Pair": {"E_TYPE"}, "Fn": {"E_UNSUPPORTED"}, "Point": {"E_TYPE"}, "Morphism": {"E_TYPE"},
+                  "Pointed": {"E_TYPE"}, "F32": {"E_TYPE", "E_UNSUPPORTED"}, "F64": {"E_TYPE", "E_UNSUPPORTED"}}
+# In flat mode these words begin no type of their own.
+MANIFEST_TYPES = frozenset({"Object", "Hom", "F32", "F64"})
 
 
 def type_name_family(tree, mode, grammar):
     """An indexed type whose family is a type name, and whose text that type's own production does not derive."""
     for node in tree.nodes():
-        if node.name == "IndexedType" and node.children[0] in TYPE_NAMES and node.children[1] == "<":
+        if node.name == "IndexedType" and node.children[0] in TYPE_NAMES and node.children[1] == "<" \
+                and not (mode == "flat" and TYPE_NAMES[node.children[0]] == "RepresentedType"):
             words = " ".join(node.leaves())
             own = TYPE_NAMES[node.children[0]]
             if own in {"ObjectType", "HomType"}:
@@ -514,15 +554,14 @@ def type_name_family(tree, mode, grammar):
             else:
                 fits = grammar.parse(words, start=own) is None
             if not fits:
-                extra = ARGUMENT_CODES.get(node.children[0])
-                yield node, frozenset({"E_PARSE", extra} if extra else {"E_PARSE"})
+                yield node, frozenset({"E_PARSE"} | ARGUMENT_CODES.get(node.children[0], set()))
 
 
 def flat_type_name_path(tree, mode, grammar):
     """In flat mode, a path in a type whose first segment is a type name, which begins that type."""
     if mode == "flat":
         yield from (node for node in tree.nodes() if node.name == "IndexedType" and node.children[1] == "::"
-                    and node.children[0] in TYPE_NAMES and node.children[0] not in {"Object", "Hom"})
+                    and node.children[0] in TYPE_NAMES and node.children[0] not in MANIFEST_TYPES)
 
 
 def flat_indexed_type(tree, mode, grammar):
@@ -652,6 +691,14 @@ RULES = (
          "E_UNSUPPORTED", flat_pub),
     Rule("scoped division in flat mode", "Expressions, Scoped division with newmath: the block form "
          "requires manifest mode", "E_PARSE", flat_newmath),
+    Rule("floating-point block in flat mode", "Expressions, Floating-point blocks with float: in flat mode the "
+         "block form is an error", "E_PARSE", flat_float),
+    Rule("floating-point literal in flat mode", "Lexical structure, Other literals: in flat mode a floating-point "
+         "literal where an expression begins is an error", "E_UNSUPPORTED", flat_float_literal),
+    Rule("represented scalar type in flat mode", "Types, Represented scalar types: in flat mode each type is an "
+         "error", "E_UNSUPPORTED", flat_represented_type),
+    Rule("newmath and float blocks in each other", "Expressions, Floating-point blocks with float: a newmath block "
+         "inside a float block, and the reverse, is an error", "E_UNSUPPORTED", nested_division),
     Rule("type name with arguments alone as a selector", "Generics and dispatch, Method declarations: Point, "
          "Morphism, Pointed, Fn or Pair alone is an error", "E_PARSE", bare_type_selector),
     Rule("realization that begins like another statement", "Resource programs, Resource statements: the path "

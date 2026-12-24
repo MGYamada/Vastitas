@@ -1,0 +1,3 @@
+fn double(x: F64<RR>) -> F64<RR> { x + x }
+
+fn main() -> Int { 0 }

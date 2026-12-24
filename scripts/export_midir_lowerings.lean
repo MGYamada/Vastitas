@@ -171,7 +171,7 @@ private def phaseName : Phase → String
 
 private def tyName : Ty → String
   | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .int => "Int"
-  | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .finite _ => "finite" | .indexed _ => "indexed"
+  | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/
 private def entryJson (e : Registry.Entry) (evidence : List Name) : Json :=
@@ -200,6 +200,8 @@ def main : IO Unit := do
   let alternatives (origin : Name) (tags : List String) (proof : Name) := Json.mkObj [
     ("origin", toJson origin.toString), ("opcode", toJson tags), ("theorem", toJson proof.toString)]
   let alternativesRows := [
+    alternatives ``Core.Term.real VastitasOracle.MidIR.realLiteralTags
+      ``VastitasOracle.MidIR.real_literal_constructor_coverage,
     alternatives ``Core.Term.binary VastitasOracle.MidIR.binaryTags ``VastitasOracle.MidIR.binary_constructor_coverage,
     alternatives ``Core.Term.unary VastitasOracle.MidIR.unaryTags ``VastitasOracle.MidIR.unary_constructor_coverage,
     alternatives ``Core.Term.pair VastitasOracle.MidIR.pairConstructionTags ``VastitasOracle.MidIR.pair_constructor_coverage,

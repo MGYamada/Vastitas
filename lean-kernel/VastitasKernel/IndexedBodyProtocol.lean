@@ -26,6 +26,13 @@ def pureType (j : Json) : Except String Core.PureType := do
     | "Nat" => return .pair .nat
     | "Int" => return .pair .int
     | _ => throw "Pair elements must be Nat or Int"
+  | "representation" =>
+    fields j ["kind", "format", "target"]
+    if (← str j "target") != "RR" then throw "a value of a function has the model RR"
+    match ← str j "format" with
+    | "F32" => return .real .binary32
+    | "F64" => return .real .binary64
+    | _ => throw "expected the format F32 or F64"
   | _ => throw "expected a scalar or homogeneous Pair type"
 
 def typeArgument (j : Json) : Except String Source.TypeArgument := do
@@ -47,7 +54,7 @@ def dataType (j : Json) : Except String Source.DataType := do
     let name ← str j "name"
     if name == "Scheme" || name == "CInfScheme" then return .legacy (.named name)
     return .pure (← pureType j)
-  | "pair" => return .pure (← pureType j)
+  | "pair" | "representation" => return .pure (← pureType j)
   | "point" =>
     fields j ["kind", "target", "source"]
     return .legacy (.point (← legacyIndex (← field j "target")) (← legacyIndex (← field j "source")))
@@ -84,7 +91,7 @@ def callableType : Nat → Json → Except String FunctionSource.SignatureSyntax
       let name ← str j "name"
       if let .ok t := pureType j then return .data (.pure t)
       return .data (.legacy (.named name))
-    | "finite_hom" | "pair" | "point" | "morphism" | "pointed" => return .data (← dataType j)
+    | "finite_hom" | "pair" | "representation" | "point" | "morphism" | "pointed" => return .data (← dataType j)
     | _ => throw "Fn signatures support scalars, finite Hom and recursive Fn types"
 
 def fnType (j : Json) : Except String FunctionSource.FnType := do
@@ -137,6 +144,7 @@ mutual
       let common := ["kind", "span"]
       match ← str j "kind" with
       | "integer" => fields j (common ++ ["value"]); return .integer (← str j "value") span
+      | "float" => fields j (common ++ ["value"]); return .float (← str j "value") span
       | "boolean" => fields j (common ++ ["value"]); return .boolean (← j.getObjValAs? Bool "value") span
       | "unit" => fields j common; return .unit span
       | "variable" =>

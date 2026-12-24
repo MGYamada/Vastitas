@@ -23,12 +23,14 @@ def Holds (rank : Rank) (counter bound : Value) : Mark → Value → Prop
   | .next, value => Stepped rank.increasing counter value
   | .bound, value => value = bound
 
-/-- The counter has not reached the bound. -/
+/-- The counter has not reached the bound. No step advances a represented
+scalar (`Stepped`), so its comparison claims nothing. -/
 def Within (rank : Rank) : Value → Value → Prop
   | .natural a, .natural b => match rank.increasing, rank.inclusive with
     | true, false => a < b | true, true => a ≤ b | false, false => b < a | false, true => b ≤ a
   | .integer a, .integer b => match rank.increasing, rank.inclusive with
     | true, false => a < b | true, true => a ≤ b | false, false => b < a | false, true => b ≤ a
+  | .real _ _, _ => True
   | _, _ => False
 
 /-- The value of a bound that the loop writes as a literal. -/
@@ -204,6 +206,7 @@ theorem implies_sound (literal : Literal rank bound) (module : Module) (fuel : N
       case and =>
         cases l <;> cases r <;> simp only [evalBinary, reduceCtorEq, Option.some.injEq, Value.boolean.injEq] at compared
         all_goals try (simp [evalNatBinary, evalIntBinary] at compared; done)
+        case real.real => split at compared <;> cases compared
         rename_i x y
         cases x <;> cases y <;> simp only [Bool.and_true, Bool.and_false] at compared <;>
           subst compared <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.or_eq_true] at claim
@@ -214,6 +217,7 @@ theorem implies_sound (literal : Literal rank bound) (module : Module) (fuel : N
       case or =>
         cases l <;> cases r <;> simp only [evalBinary, reduceCtorEq, Option.some.injEq, Value.boolean.injEq] at compared
         all_goals try (simp [evalNatBinary, evalIntBinary] at compared; done)
+        case real.real => split at compared <;> cases compared
         rename_i x y
         cases x <;> cases y <;> simp only [Bool.or_true, Bool.or_false] at compared <;>
           subst compared <;> simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.or_eq_true] at claim

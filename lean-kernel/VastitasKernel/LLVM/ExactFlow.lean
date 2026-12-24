@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.ExactLibrary
 import VastitasKernel.MidIR.Check
+import VastitasKernel.MidIR.Registry
 import VastitasKernel.IndexedPrimitiveCalls
 
 set_option autoImplicit false
@@ -23,6 +24,10 @@ inductive Op where
   | boolEq (a b : Nat)
   | boolNe (a b : Nat)
   | primitive (index : Nat) (inputs : List Kind) (result : Kind) (args : List Nat)
+  /-- The rounded bits of a literal. -/
+  | real (format : BinaryFloat.Format) (bits : Nat)
+  | realOp (format : BinaryFloat.Format) (op : RealOp) (args : List Nat)
+  | realCompare (format : BinaryFloat.Format) (op : Comparison) (a b : Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -81,11 +86,14 @@ def Op.result (fs : Array Func) : Op → Option Kind
   | .exact (.apply op _) => Kind.ofTy op.result
   | .invoke idx _ => (fs[idx]?).map Func.result
   | .primitive _ _ result _ => some result
+  | .real f _ | .realOp f _ _ => some (.real f)
   | _ => some .bool
 
 private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind) := do
   match o with
-  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit => return ([],[])
+  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. => return ([],[])
+  | .realOp f op args => return (args, List.replicate op.arity (.real f))
+  | .realCompare f _ a b => return ([a,b],[.real f,.real f])
   | .exact (.apply op args) => return (args, ← op.operands.mapM Kind.ofTy)
   | .exact (.compare sort _ a b) =>
     let k ← Kind.ofTy (pairScalar sort)
@@ -99,8 +107,10 @@ private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind
 def primitiveResults : List (Kind × String) :=
   [(.bool, "bool"), (.nat, "nat"), (.pair .int, "pair"), (.indexed, "indexed")]
 
-/-- A runtime call passes numbers and indexed values. -/
+/-- A runtime call passes numbers and indexed values. A literal has the width
+of its format. -/
 private def Op.validPrimitive (count : Nat) : Op → Bool
+  | .real f bits => bits < 2 ^ f.width
   | .primitive index inputs result _ =>
     index < count && inputs.all (· ∈ [.nat, .int, .indexed]) && (primitiveResults.lookup result).isSome
   | _ => true
@@ -155,7 +165,8 @@ def Code.valid (c : Code) : Bool := Id.run do
   for (i,label) in c.outputs do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
-    unless prior < i && !b.params.isEmpty && b.params.head? != some .indexed && bytes ≤ maxLabelBytes do
+    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some (.real _)) &&
+        bytes ≤ maxLabelBytes do
       return false
     prior := i
   -- The program reads its calls back from the module at run time.
@@ -207,6 +218,7 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
 def flowKind : MidIR.Ty → Option Kind
   | .unit => some .unit
   | .indexed _ => some .indexed
+  | .real f => some (.real f)
   | t => Kind.ofTy t
 
 /-- The positions of the declared primitives in the table of a module. -/
@@ -222,6 +234,9 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
   | .compare op .int, [a,b] => return .exact (.compare .int op a b)
   | .compare .eq .bool, [a,b] => return .boolEq a b
   | .compare .ne .bool, [a,b] => return .boolNe a b
+  | .real f bits, [] => return .real f bits
+  | .realOp f op, args => return .realOp f op args
+  | .compare op (.real f), [a,b] => return .realCompare f op a b
   | .boolean b, [] => return .boolean b
   | .boolNot, [a] => return .boolNot a
   | .boolAnd, [a,b] => return .boolAnd a b
@@ -234,6 +249,7 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
 def readKind : String → Option Kind
   | "Unit" => some .unit
   | "Indexed" => some .indexed
+  | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t
 
 /-- Translate one SSA block with the dominating values required by its successors. -/

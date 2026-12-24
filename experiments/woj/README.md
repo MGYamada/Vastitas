@@ -6,8 +6,8 @@ exists, and no Vastitas solution has been measured.
 ## Goal
 
 By v0.3.0, one Vastitas program solves each of the problems 001 to 100 of the
-[Wisdom Online Judge](https://github.com/MGYamada/WOJ) (WOJ). The programs are
-short, and they run about as fast as the C and C++ reference solutions.
+Wisdom Online Judge (WOJ). The programs are short, and they run about as fast as
+the C and C++ reference solutions.
 
 | Question | Measure | Threshold |
 | --- | --- | --- |

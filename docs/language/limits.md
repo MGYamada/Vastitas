@@ -181,7 +181,10 @@ budget reports `E_LIMIT` and names the bound. Unsupported operations report
 The number of calls alone does not determine the cost. For example, take
 `s1(x) = x + 1` and define each `s2k(x)` by applying `sk` twice. The entry
 `s4096(0)` uses 32,767 execution units. `s4096(s1(0))` exceeds 32,768,
-although ordinary `check` accepts both.
+although ordinary `check` accepts both. The error `E_LIMIT` for the execution
+units points to the call that reaches the limit, and the error for the
+expanded work points to the call that needs the most. Both give the units that
+the program needs where the compiler counts them.
 
 A program with a loop that exceeds a limit of the boxed execution still
 builds, unless it calls an indexed primitive. The build then compares no value

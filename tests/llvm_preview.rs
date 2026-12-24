@@ -736,6 +736,77 @@ fn boxed_program_preserves_call_targets_and_borrowed_returns() {
     }
 }
 
+/// `s1` adds one, and each `s2k` applies `sk` twice.
+fn doubled(last: usize) -> String {
+    let mut source = String::from("fn s1(x: Int) -> Int { x + 1 }\n");
+    let mut k = 1;
+    while k < last {
+        source += &format!("fn s{}(x: Int) -> Int {{ s{k}(s{k}(x)) }}\n", 2 * k);
+        k *= 2;
+    }
+    source
+}
+
+/// The two limits on work name the call that uses the budget and the amount
+/// that the program needs (#1191).
+#[test]
+fn work_limits_name_the_expensive_call_and_the_amount() {
+    let s = Scratch::empty("work limits");
+    let rejected = |source: &str, marker: &str, message: &str, notes: &[(&str, &str)]| {
+        let place = |marker: &str| {
+            let before = &source[..source.find(marker).unwrap()];
+            let line = before.matches('\n').count() + 1;
+            let column = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
+            format!("main.vast:{line}:{column}: ")
+        };
+        let rendered = expect_code(&preview(&s, source), "E_LIMIT");
+        let first = rendered.lines().next().unwrap();
+        assert!(
+            first.contains(&format!("{}E_LIMIT: ", place(marker))) && first.ends_with(message),
+            "{rendered}"
+        );
+        for (marker, note) in notes {
+            let note = format!("{}note: {note}", place(marker));
+            assert!(rendered.contains(&note), "missing {note}\n{rendered}");
+        }
+    };
+    // The statements before `last` stay below the limit.
+    let source = format!(
+        "{}fn main() -> Int {{\n    let a = s1024(0);\n    let b = s2048(a);\n    let last = show!(s4096(b));\n    0\n}}",
+        doubled(4096)
+    );
+    rejected(
+        &source,
+        "s1(s1(x))",
+        "; this program needs 57340; the limit is reached in the call of `s1` in this expression",
+        &[
+            ("s2(s2(x))", "called from this expression"),
+            ("let last", "called from this statement"),
+        ],
+    );
+    let source = format!(
+        "{}fn skipped(n: Int) -> Int {{ if n == 0 {{ 0 }} else {{ s262144(n) }} }}\nfn main() -> Int {{\n    let first = show!(1);\n    let last = show!(skipped(0));\n    0\n}}",
+        doubled(262_144)
+    );
+    rejected(
+        &source,
+        "if n == 0",
+        "; the call of `s262144` in this expression needs 14155726",
+        &[("let last", "called from this statement")],
+    );
+    // No call of `main` needs more than half of the work.
+    let source = format!(
+        "{}fn main() -> Int {{\n    let a = s65536(1);\n    let b = s65536(s65536(a));\n    b - b\n}}",
+        doubled(65_536)
+    );
+    rejected(
+        &source,
+        "let b",
+        "; this statement needs the most, 6291411",
+        &[],
+    );
+}
+
 #[test]
 fn assembled_calls_keep_the_selected_target_and_ordered_nested_arguments() {
     let s = Scratch::empty("assembled nested calls");

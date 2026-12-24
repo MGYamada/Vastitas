@@ -9,7 +9,7 @@ open MidIR Indexed.Core.Semantics
 
 def maxBits := 4096
 
-private def bounded : Value → Bool
+def bounded : Value → Bool
   | .natural n => n.log2 < maxBits | .integer n => n.natAbs.log2 < maxBits
   | .pairNat a b => a.log2 < maxBits && b.log2 < maxBits
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits

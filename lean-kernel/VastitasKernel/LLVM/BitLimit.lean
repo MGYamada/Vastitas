@@ -6,10 +6,12 @@ import VastitasKernel.IndexedFunctionSource
 set_option autoImplicit false
 
 /-! Presentation only: the source place where a closed exact entry first
-computes an integer above `ExactFlow.maxBits`. The boxed evaluator decides the
-refusal; it sees slots without source places. This trace runs the checked Core
-of the same entry, where one `letE` or `unpack` stands for each statement of a
-function body. A trace that finds nothing leaves the diagnostic without a place. -/
+computes an integer above `ExactFlow.maxBits` or runs out of
+`ExactFlow.maxWork`, and the call that expands to the most Core work. The boxed
+evaluator decides the refusal; it sees slots without source places. This trace
+runs the checked Core of the same entry, where one `letE` or `unpack` stands for
+each statement of a function body. A trace that finds nothing leaves the
+diagnostic without a place. -/
 namespace VastitasKernel.LLVM.BitLimit
 open Indexed Indexed.Core Indexed.Core.Semantics
 
@@ -23,33 +25,52 @@ inductive Stop where
   | invalid
   /-- The length of the integer, and the frames from the innermost outwards. -/
   | exceeded (bits : Nat) (frames : List Frame)
+  /-- The frames of the call that the trace looks for. -/
+  | reached (frames : List Frame)
 
-private def bounded (v : Value) : Except Stop Value :=
+/-- The number of calls that the trace has started. -/
+private abbrev Trace := StateT Nat (Except Stop)
+
+/-- A call by its number in the order of execution, and its function. -/
+structure Call where
+  number : Nat
+  function : Nat
+
+private def bounded (v : Value) : Trace Value :=
   let bits := match v with
     | .natural n => n.log2 + 1
     | .integer n => n.natAbs.log2 + 1
     | _ => 0
-  if bits ≤ ExactFlow.maxBits then .ok v else .error (.exceeded bits [])
+  if bits ≤ ExactFlow.maxBits then return v else throw (.exceeded bits [])
 
-private def known {α : Type} : Option α → Except Stop α
-  | some v => .ok v
-  | none => .error .invalid
+private def known {α : Type} : Option α → Trace α
+  | some v => return v
+  | none => throw .invalid
 
-private def within {α : Type} (function : Nat) (statement : Option Nat) : Except Stop α → Except Stop α
-  | .error (.exceeded bits frames) => .error (.exceeded bits (frames ++ [⟨function, statement⟩]))
-  | other => other
+private def within {α : Type} (function : Nat) (statement : Option Nat) (part : Trace α) : Trace α :=
+  tryCatch part fun
+    | .exceeded bits frames => throw (.exceeded bits (frames ++ [⟨function, statement⟩]))
+    | .reached frames => throw (.reached (frames ++ [⟨function, statement⟩]))
+    | .invalid => throw .invalid
+
+/-- Count a call, and stop at the one that the trace looks for. -/
+private def start (wanted : Option Call) (id : Nat) : Trace Unit := do
+  let number := (← get) + 1
+  set number
+  if let some call := wanted then
+    if call.number == number then throw (if call.function == id then .reached [] else .invalid)
 
 /-- `Semantics.iterate` with a check of each computed integer. -/
-private def iterate (step : Values → Except Stop Exit) (label : Nat) (parameters : List Core.Parameter) (values : Values) :
-    Nat → List Value → Except Stop Exit
-  | 0, _ => .error .invalid
+private def iterate (step : Values → Trace Exit) (label : Nat) (parameters : List Core.Parameter) (values : Values) :
+    Nat → List Value → Trace Exit
+  | 0, _ => throw .invalid
   | fuel + 1, state => do
     let exit ← step (← known (bindParameters values parameters state))
     if exit.label = label then iterate step label parameters values fuel exit.values else return exit
 
 /-- `Semantics.execFlow` with a check of each computed integer. -/
-private def flow (run : Values → Core.Term → Except Stop Value) : Nat → Values → Core.Flow → Except Stop Exit
-  | 0, _, _ => .error .invalid
+private def flow (run : Values → Core.Term → Trace Value) : Nat → Values → Core.Flow → Trace Exit
+  | 0, _, _ => throw .invalid
   | fuel + 1, values, node => match node with
     | .jump label arguments => return ⟨label, ← arguments.mapM (run values)⟩
     | .branch condition yes no => do
@@ -64,8 +85,8 @@ private def flow (run : Values → Core.Term → Except Stop Value) : Nat → Va
       iterate (fun values => flow run fuel values body) label parameters values fuel (← initial.mapM (run values))
 
 /-- `count` statements of a function body, and the term after them. -/
-private def body (run : Values → Core.Term → Except Stop Value) (fuel function : Nat) :
-    Nat → Nat → Values → Core.Term → Except Stop Value
+private def body (run : Values → Core.Term → Trace Value) (fuel function : Nat) :
+    Nat → Nat → Values → Core.Term → Trace Value
   | count + 1, i, values, .letE symbol value rest => do
     let value ← within function (some i) (run values value)
     body run fuel function count (i+1) (bindValue values symbol value) rest
@@ -80,40 +101,42 @@ private def body (run : Values → Core.Term → Except Stop Value) (fuel functi
 
 /-- `Semantics.eval` with a check of each computed integer. A term outside
 the exact fragment runs unobserved. -/
-private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (statements : Std.HashMap Nat Nat) :
-    Nat → Values → Core.Term → Except Stop Value
-  | 0, _, _ => .error .invalid
+private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (statements : Std.HashMap Nat Nat)
+    (wanted : Option Call) :
+    Nat → Values → Core.Term → Trace Value
+  | 0, _, _ => throw .invalid
   | fuel + 1, values, term => match term with
     | .natural n => bounded (.natural n)
     | .integer n => bounded (.integer n)
-    | .unary op operand _ => do bounded (← known (evalUnary op (← run m functions statements fuel values operand)))
+    | .unary op operand _ => do bounded (← known (evalUnary op (← run m functions statements wanted fuel values operand)))
     | .binary op left right _ => do
-      let left ← run m functions statements fuel values left
-      bounded (← known (evalBinary op left (← run m functions statements fuel values right)))
+      let left ← run m functions statements wanted fuel values left
+      bounded (← known (evalBinary op left (← run m functions statements wanted fuel values right)))
     | .pair element first second => do
-      let first ← run m functions statements fuel values first
-      known (evalPair element first (← run m functions statements fuel values second))
+      let first ← run m functions statements wanted fuel values first
+      known (evalPair element first (← run m functions statements wanted fuel values second))
     | .project element first value => do
-      known (evalProject element first (← run m functions statements fuel values value))
+      known (evalProject element first (← run m functions statements wanted fuel values value))
     | .natToInt value => do
-      let .natural n ← run m functions statements fuel values value | throw .invalid
+      let .natural n ← run m functions statements wanted fuel values value | throw .invalid
       return .integer (Int.ofNat n)
-    | .ascribe _ value | .scope value => run m functions statements fuel values value
+    | .ascribe _ value | .scope value => run m functions statements wanted fuel values value
     | .call id arguments _ _ => do
       let f ← known functions[id]?
-      let arguments ← arguments.mapM (run m functions statements fuel values)
+      let arguments ← arguments.mapM (run m functions statements wanted fuel values)
+      start wanted id
       let activation ← known (bindArguments f.parameters arguments)
       let inner := match f.body with | .scope inner => inner | term => term
-      body (run m functions statements fuel) fuel id (statements.getD id 0) 0 activation inner
+      body (run m functions statements wanted fuel) fuel id (statements.getD id 0) 0 activation inner
     | .branch condition yes no _ => do
-      let .boolean choice ← run m functions statements fuel values condition | throw .invalid
-      run m functions statements fuel values (if choice then yes else no)
+      let .boolean choice ← run m functions statements wanted fuel values condition | throw .invalid
+      run m functions statements wanted fuel values (if choice then yes else no)
     | .letE symbol value rest => do
-      let value ← run m functions statements fuel values value
-      run m functions statements fuel (bindValue values symbol value) rest
+      let value ← run m functions statements wanted fuel values value
+      run m functions statements wanted fuel (bindValue values symbol value) rest
     | .region _ parameters control rest => do
-      let exit ← flow (run m functions statements fuel) fuel values control
-      run m functions statements fuel (← known (bindParameters values parameters exit.values)) rest
+      let exit ← flow (run m functions statements wanted fuel) fuel values control
+      run m functions statements wanted fuel (← known (bindParameters values parameters exit.values)) rest
     | term => known (eval m (fuel + 1) values term)
 
 /-- The source of a Core function: its statements and its result expression.
@@ -133,23 +156,151 @@ private def place (source : FunctionSource.Program) (functions : Std.HashMap Nat
 /-- Callers shown after the innermost place; `main` always appears. -/
 private def shownCallers := 8
 
-/-- Add the place of the first integer above the limit, and its callers, to the
-refusal of a closed entry. -/
-def locate (source : FunctionSource.Program) (m : Core.Module) (diagnostic : Diagnostic) : Diagnostic := Id.run do
-  let functions := Std.HashMap.ofList (m.functions.map fun f => (f.id, f))
-  let some id := m.main | return diagnostic
-  let some fuel := FiniteCost.entryWith true m | return diagnostic
-  let statements := Std.HashMap.ofList (m.functions.map fun f =>
-    (f.id, ((sourceBody source f).map (·.1.length)).getD 0))
-  let .error (.exceeded bits frames) := run m functions statements (fuel + 1) (fun _ => none)
-      (.call id [] [] ⟨Core.DataType.pure .int, none⟩)
-    | return diagnostic
-  let some ((what, span) :: callers) := frames.mapM (place source functions) | return diagnostic
+/-- Add a place and its callers to a diagnostic. `what` describes the place,
+a "statement", an "expression" or a "function". -/
+private def attach (source : FunctionSource.Program) (functions : Std.HashMap Nat Core.Function)
+    (diagnostic : Diagnostic) (frames : List Frame) (what : String → String) : Diagnostic := Id.run do
+  let some ((kind, span) :: callers) := frames.mapM (place source functions) | return diagnostic
   let callers := if callers.length ≤ shownCallers then callers else
     callers.take (shownCallers - 1) ++ callers.getLast?.toList
   return { diagnostic with
-    span, message := s!"{diagnostic.message}; this {what} computes an integer of {bits} bits"
-    notes := diagnostic.notes ++ callers.map fun (what, span) =>
-      { span, message := s!"called from this {what}" } }
+    span, message := s!"{diagnostic.message}; {what kind}"
+    notes := diagnostic.notes ++ callers.map fun (kind, span) =>
+      { span, message := s!"called from this {kind}" } }
+
+private def table (m : Core.Module) : Std.HashMap Nat Core.Function :=
+  Std.HashMap.ofList (m.functions.map fun f => (f.id, f))
+
+private def statementCount (source : FunctionSource.Program) (f : Core.Function) : Nat :=
+  ((sourceBody source f).map (·.1.length)).getD 0
+
+private def trace (source : FunctionSource.Program) (m : Core.Module) (wanted : Option Call) : Option Stop := do
+  let statements := Std.HashMap.ofList (m.functions.map fun f => (f.id, statementCount source f))
+  let fuel ← FiniteCost.entryWith true m
+  match (run m (table m) statements wanted (fuel + 1) (fun _ => none)
+      (.call (← m.main) [] [] ⟨Core.DataType.pure .int, none⟩)).run 0 with
+  | .error stop => some stop
+  | .ok _ => none
+
+/-- Add the place of the first integer above the limit, and its callers, to the
+refusal of a closed entry. -/
+def locate (source : FunctionSource.Program) (m : Core.Module) (diagnostic : Diagnostic) : Diagnostic :=
+  match trace source m none with
+  | some (.exceeded bits frames) => attach source (table m) diagnostic frames fun what =>
+      s!"this {what} computes an integer of {bits} bits"
+  | _ => diagnostic
+
+/-- What one run of the boxed code has paid, and the activation in which it
+first paid more than `ExactFlow.maxWork`. -/
+private structure Meter where
+  spent : Nat := 0
+  calls : Nat := 0
+  crossing : Option Call := none
+
+private abbrev Metered := ExceptT Unit (StateM Meter)
+
+local instance : MonadLift Option Metered where
+  monadLift | some v => pure v | none => throw ()
+
+/-- A run without primitive calls goes on past the limit up to here, to tell
+the work that the program needs. -/
+private def meterLimit := 8 * ExactFlow.maxWork
+
+private def pay (cap : Nat) (activation : Call) (units : Nat) : Metered Unit := do
+  let meter ← get
+  let spent := meter.spent + units
+  let crossing := meter.crossing <|> if spent > ExactFlow.maxWork then some activation else none
+  set { meter with spent, crossing }
+  if spent > cap then throw ()
+
+/-- `ExactFlow.runBlocks` with a meter in place of its budget. -/
+private def meterBlocks (cap : Nat) (call : Nat → List Value → Metered Value) (primitives : Array PrimitiveCall)
+    (activation : Call) (f : ExactFlow.Func) : Nat → Nat → List Value → Metered Value
+  | 0, _, _ => throw ()
+  | depth + 1, i, arguments => do
+    let b ← liftM (f.blocks[i]?)
+    pay cap activation (1 + arguments.length + b.ops.length)
+    let mut values := arguments.toArray
+    for op in b.ops do
+      if let .primitive index _ _ slots := op then
+        let (call, operands) ← liftM (ExactFlow.primitiveOperands primitives values index slots)
+        pay cap activation (((PrimitiveCost.work? call operands).getD (cap * ExactFlow.primitiveUnit)) / ExactFlow.primitiveUnit)
+      let v ← ExactFlow.evalOp call values op primitives
+      unless ExactFlow.bounded v do throw ()
+      values := values.push v
+    let edge ← match b.exit with
+      | .ret slot => return ← liftM (values[slot]?)
+      | .jump edge => pure edge
+      | .branch slot yes no => liftM (ExactFlow.branchEdge values slot yes no)
+    meterBlocks cap call primitives activation f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
+
+private def meter (c : ExactFlow.Code) (cap : Nat) : Nat → Nat → List Value → Metered Value
+  | 0, _, _ => throw ()
+  | depth + 1, i, arguments => do
+    let f ← liftM (c.functions[i]?)
+    modify fun meter => { meter with calls := meter.calls + 1 }
+    let steps := if f.looping then cap + 1 else f.blocks.size
+    meterBlocks cap (meter c cap depth) c.primitives ⟨(← get).calls, i⟩ f steps 0 arguments
+
+/-- Add the call that uses up the execution work, and its callers, to the
+refusal of a closed entry. `symbols` are the Core symbols of the boxed
+functions. A trace whose call of that number has another function finds nothing. -/
+def locateWork (source : FunctionSource.Program) (m : Core.Module) (code : ExactFlow.Code) (symbols : Array Nat)
+    (diagnostic : Diagnostic) : Diagnostic := Id.run do
+  let cap := if code.primitives.isEmpty then meterLimit else ExactFlow.maxWork
+  let (result, used) := (meter code cap code.functions.size code.entry []).run.run {}
+  let diagnostic := if !code.primitives.isEmpty then diagnostic else
+    let amount := if result.isOk then s!"{used.spent}" else s!"more than {min used.spent cap}"
+    { diagnostic with message := s!"{diagnostic.message}; this program needs {amount}" }
+  let some crossing := used.crossing | return diagnostic
+  let some symbol := symbols[crossing.function]? | return diagnostic
+  let some (.reached frames) := trace source m (some ⟨crossing.number, symbol⟩) | return diagnostic
+  let some callee := (table m)[symbol]? | return diagnostic
+  -- The call of `main` has no source place.
+  return attach source (table m) diagnostic frames fun what =>
+    s!"the limit is reached in the call of `{callee.definition.name}` in this {what}"
+
+/-- The terms of the first `count` statements of a function body and of its
+result expression. -/
+private def parts : Nat → Nat → Core.Term → List (Option Nat × List Core.Term)
+  | count, i, .scope inner => if i == 0 then parts count i inner else [(none, [.scope inner])]
+  | count + 1, i, .letE _ value rest => (some i, [value]) :: parts count (i+1) rest
+  | count + 1, i, .unpack _ _ package rest => (some i, [package]) :: parts count (i+1) rest
+  | count + 1, i, .region _ _ control rest => (some i, control.terms) :: parts count (i+1) rest
+  | _, _, rest => [(none, [rest])]
+
+/-- Add the place that expands to the most Core work to the refusal of a closed
+entry. From `main`, follow each call that needs more than half of the work of
+its function. -/
+def locateExpansion (source : FunctionSource.Program) (m : Core.Module) (exact : Bool)
+    (diagnostic : Diagnostic) : Diagnostic := Id.run do
+  let functions := table m
+  let some (units, cost) := FiniteCost.expansion exact m | return diagnostic
+  let some main := m.main | return diagnostic
+  let shown (n : Nat) := if n < FiniteCost.shownUnits then s!"{n}" else s!"more than {FiniteCost.shownUnits}"
+  let needed := units.getD main 0
+  if needed ≤ Limits.elaborationWork then return diagnostic
+  let diagnostic := { diagnostic with message := s!"{diagnostic.message}; this program needs {shown needed}" }
+  let mut id := main
+  let mut frames : List Frame := []
+  for _ in m.functions do
+    let some f := functions[id]? | return diagnostic
+    let costs := (parts (statementCount source f) 0 f.body).map fun (statement, terms) =>
+      (statement, terms, (terms.map cost).sum)
+    let some largest := costs.foldl (fun best part => match best with
+      | some known => if known.2.2 < part.2.2 then some part else best
+      | none => some part) none | return diagnostic
+    let callee := (largest.2.1.flatMap (·.callIds)).find? fun callee => 2 * units.getD callee 0 > units.getD id 0
+    match callee with
+    | some callee =>
+      frames := ⟨id, largest.1⟩ :: frames
+      id := callee
+    | none =>
+      if frames.isEmpty then
+        return attach source functions diagnostic [⟨id, largest.1⟩] fun what =>
+          s!"this {what} needs the most, {shown largest.2.2}"
+      return attach source functions diagnostic frames fun what =>
+        s!"the call of `{f.definition.name}` in this {what} needs {shown (units.getD id 0)}"
+  return diagnostic
 
 end VastitasKernel.LLVM.BitLimit

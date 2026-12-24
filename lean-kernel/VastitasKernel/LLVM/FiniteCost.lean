@@ -146,6 +146,28 @@ def entryWith (exact : Bool) (m : Module) : Option Nat := do
 
 def entry := entryWith false
 
+/-- Presentation only: a count that no longer matters to a reader. -/
+def shownUnits := 10^12
+
+private def total (fs : Array FunctionCost) : Nat → Nat → StateT (Std.HashMap Nat Nat) Option Nat
+  | 0, _ => failure
+  | depth+1, id => do
+    if let some known := (← get)[id]? then return known
+    let cost ← liftM (fs[id]?)
+    let mut units := cost.localCost.units
+    for callee in cost.calls do units := min shownUnits (units + (← total fs depth callee))
+    modify (·.insert id units)
+    return units
+
+/-- Presentation only: the expanded work of each function that the entry
+reaches, and of a term with its calls, up to `shownUnits`. -/
+def expansion (exact : Bool) (m : Module) : Option (Std.HashMap Nat Nat × (Indexed.Core.Term → Nat)) := do
+  let s := sizes m
+  let costs := m.functions.map fun f => FunctionCost.mk (localWork exact s f.body) f.body.callIds
+  let (_, units) ← (total costs.toArray costs.length (← m.main)).run {}
+  return (units, fun term =>
+    term.callIds.foldl (fun sum id => sum + units.getD id 0) (localWork exact s term).units)
+
 /-- Enter by the actual symbol and parameter binder of the accepted Core. -/
 def coreEntry (m : Module) (fuel : Nat) : Option Value := do
   let id ← m.main

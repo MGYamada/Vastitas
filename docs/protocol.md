@@ -143,9 +143,8 @@ physical-dimension, spectral, transition-average and physical-model forms.
 ## Function revision replay
 
 The kernel mode `function-revision` checks the request and returns its
-`function_revision` object. Its `input` field is the protocol 10 request
-without `expected_function_revision` and without the `places` of each `tree`
-statement, which only diagnostics read. Its `families` table
+`function_revision` object. Its `input` field is the complete protocol 10
+request with only `expected_function_revision` removed. Its `families` table
 names functions by defining package, module and declaration; each callable
 dispatch key records the winning ordinary or contributed method and its
 definition number. The `pure` and `resource_values` tables bind those numbers
@@ -364,9 +363,10 @@ the selected method in the same compilation revision.
 A request may carry a saved object in `expected_function_revision`. Both
 `check` and `check-entry` reconstruct the receipt from the independent checks and
 compare the complete compact JSON serializations; JSON member order and
-formatting do not select a method. The comparison also leaves out the `places`
-of the trees in the saved object, so it accepts a revision that version 0.1.4
-printed with them. A mismatch is `E_FUNCTION_REVISION`.
+formatting do not select a method. The comparison leaves out the `places` of
+each `tree` statement in both inputs, because only diagnostics read them. It
+therefore accepts a revision of version 0.1.3, which had no places. A mismatch
+is `E_FUNCTION_REVISION`.
 Success with a supplied receipt adds `function_revision_matched: true` to
 the response. Changes to source locations, unapplied bodies or another
 package invalidate the compilation revision even when the winner is the

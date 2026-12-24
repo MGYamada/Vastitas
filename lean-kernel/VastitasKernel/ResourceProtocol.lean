@@ -705,26 +705,25 @@ private def requestWithoutPlaces (json : Json) : Json :=
   let module := overField "resource_functions" (overItems body)
   overField "packages" (overItems (overField "modules" (overItems module))) json
 
-/-- The input of a revision holds neither its own witness nor the places that
-only diagnostics read. -/
+/-- Remove only the replay witness; a revision never contains its own witness. -/
 def revisionInput (json : Json) : Json :=
-  requestWithoutPlaces <| match json with
-    | .obj fields => .obj (fields.erase "expected_function_revision")
-    | other => other
+  match json with
+  | .obj fields => .obj (fields.erase "expected_function_revision")
+  | other => other
 
-/-- A saved revision as this compiler prints it. Version 0.1.4 kept the places
-of the trees in its input (#1187). -/
-def savedRevision (expected : Json) : Json := overField "input" requestWithoutPlaces expected
+/-- The part of a revision that a replay compares: all but the places of the
+trees in its input. Version 0.1.3 recorded no places, so its revision of an
+unchanged program stays acceptable (#1187). -/
+def comparedRevision (revision : Json) : Json := overField "input" requestWithoutPlaces revision
 
 def RevisionMatches (json : Json) {p : Program} {requireMain : Bool}
     (checked : Checked p requireMain) : Prop :=
   match json.getObjVal? "expected_function_revision" with
   | .error _ => True
   | .ok expected =>
-    let expected := savedRevision expected
     let actual := FunctionRevision.artifact (revisionInput json) checked
     FunctionRevision.bounded expected = true ∧ FunctionRevision.bounded actual = true ∧
-      expected.compress = actual.compress
+      (comparedRevision expected).compress = (comparedRevision actual).compress
 
 instance {json : Json} {p : Program} {requireMain : Bool} {checked : Checked p requireMain} :
     Decidable (RevisionMatches json checked) := by unfold RevisionMatches; split <;> infer_instance

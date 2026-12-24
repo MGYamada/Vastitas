@@ -1182,8 +1182,8 @@ fn tree_places_are_optional_and_never_decide_acceptance() {
     wire_rejected(raw, "E_PROTOCOL");
 }
 
-/// Version 0.1.4 kept the places of a tree in the input of a revision, and
-/// version 0.1.3 had none. Both revisions describe the program (#1187).
+/// Version 0.1.3 recorded no places of a tree, and a later version can record
+/// others. The revision of an unchanged program stays acceptable (#1187).
 #[test]
 fn a_saved_revision_does_not_depend_on_the_places_of_a_tree() {
     let s = fixture(REAL, COMPLEX);
@@ -1192,10 +1192,21 @@ fn a_saved_revision_does_not_depend_on_the_places_of_a_tree() {
         .output()
         .unwrap();
     success(&output);
-    let mut revision: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let mut wire = captured(&s);
-    let places = tree(&mut wire)["places"].clone();
-    assert!(places.is_object());
+    let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The proof of a build reads the same revision.
+    let proof = command(&s, "check")
+        .args([
+            "--llvm-proof-input",
+            "--target-triple",
+            "aarch64-apple-darwin",
+            "--data-layout",
+            "e-m:o-i64:64-n32:64-S128",
+        ])
+        .output()
+        .unwrap();
+    success(&proof);
+    let proof: Value = serde_json::from_slice(&proof.stdout).unwrap();
+    assert_eq!(proof["revision"], printed);
     let accepts = |revision: &Value| {
         s.write("revision.json", &revision.to_string());
         command(&s, "check")
@@ -1204,9 +1215,15 @@ fn a_saved_revision_does_not_depend_on_the_places_of_a_tree() {
             .output()
             .unwrap()
     };
-    assert!(tree(&mut revision["input"]).get("places").is_none());
+    success(&accepts(&printed));
+    let mut revision = printed.clone();
+    let places = tree(&mut revision["input"])
+        .as_object_mut()
+        .unwrap()
+        .remove("places");
+    assert!(places.unwrap().is_object());
     success(&accepts(&revision));
-    tree(&mut revision["input"])["places"] = places;
+    tree(&mut revision["input"])["places"] = json!("another record");
     success(&accepts(&revision));
     // The graph is not a place.
     tree(&mut revision["input"])["graph"]["boundary"][0]["axis"] = json!(1);

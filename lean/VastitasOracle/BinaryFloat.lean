@@ -540,6 +540,159 @@ theorem observe_eq_iff (a b : Scalar f) : observe a = observe b ↔
   · cases za : isZero a <;> cases zb : isZero b <;> cases na : isNaN a <;> cases nb : isNaN b <;>
       simp_all [observe, zero_facts]
 
+/-! ### Relations closed under the operations
+
+A NaN operand gives a NaN result, so one observation of all NaNs closes the
+one-step relation without a domain hypothesis. Flags are outside both relations:
+a signaling operand raises invalid and a quiet one does not. Neither relation
+permits a rewrite of a program. -/
+
+private theorem magnitude_fromBits (n : Nat) : magnitude (fromBits f n) = n % signBit f := by
+  cases f <;> simp only [magnitude, fromBits, signBit, Format.width, BitVec.toNat_ofNat] <;>
+    exact Nat.mod_mod_of_dvd _ (by decide)
+
+private theorem quieted_isNaN {a : Scalar f} (h : isNaN a = true) :
+    isNaN (fromBits f (a.bits.toNat ||| quietBit f)) = true := by
+  simp only [isNaN, decide_eq_true_eq, magnitude_fromBits] at h ⊢
+  refine Nat.lt_of_lt_of_le h ?_
+  simp only [magnitude, signBit]
+  rw [Nat.or_mod_two_pow]
+  exact Nat.left_le_or
+
+private theorem propagated {a b : Scalar f} (h : isNaN a = true ∨ isNaN b = true) :
+    ∃ r, propagateNaN a b = some r ∧ isNaN r.value = true := by
+  by_cases ha : isNaN a = true
+  · exact ⟨_, by simp [propagateNaN, guard, ha]; rfl, quieted_isNaN ha⟩
+  · have hb : isNaN b = true := h.resolve_left ha
+    exact ⟨_, by simp [propagateNaN, guard, ha, hb]; rfl, quieted_isNaN hb⟩
+
+theorem add_nan {a b : Scalar f} (h : isNaN a = true ∨ isNaN b = true) :
+    isNaN (add a b).value = true := by
+  obtain ⟨r, e, n⟩ := propagated h
+  simpa [add, e, Id.run, pure] using n
+
+theorem sub_nan {a b : Scalar f} (h : isNaN a = true ∨ isNaN b = true) :
+    isNaN (sub a b).value = true := by
+  obtain ⟨r, e, n⟩ := propagated h
+  simpa [sub, e] using n
+
+theorem mul_nan {a b : Scalar f} (h : isNaN a = true ∨ isNaN b = true) :
+    isNaN (mul a b).value = true := by
+  obtain ⟨r, e, n⟩ := propagated h
+  simpa [mul, e, Id.run, pure] using n
+
+theorem ieeeDiv_nan {a b : Scalar f} (h : isNaN a = true ∨ isNaN b = true) :
+    isNaN (ieeeDiv a b).value = true := by
+  obtain ⟨r, e, n⟩ := propagated h
+  simpa [ieeeDiv, e, Id.run, pure] using n
+
+theorem realDiv_nan {a b : Scalar f} (h : isNaN a = true ∨ isNaN b = true) :
+    isNaN (realDiv a b).value = true := by
+  unfold realDiv
+  split
+  · exact mul_nan h
+  · exact ieeeDiv_nan h
+
+/-- Equal bits, or two NaNs. An execution that leaves the sign, the payload and
+the quiet bit of a NaN open returns a value that agrees with the reference. -/
+def Agree (a b : Scalar f) : Prop := a = b ∨ (isNaN a = true ∧ isNaN b = true)
+
+theorem Agree.refl (a : Scalar f) : Agree a a := .inl rfl
+
+theorem Agree.symm {a b : Scalar f} : Agree a b → Agree b a
+  | .inl h => .inl h.symm
+  | .inr h => .inr ⟨h.2, h.1⟩
+
+theorem Agree.trans {a b c : Scalar f} : Agree a b → Agree b c → Agree a c
+  | .inl rfl, h => h
+  | h, .inl rfl => h
+  | .inr h, .inr g => .inr ⟨h.1, g.2⟩
+
+/-- Agreement is the finer relation: it keeps the sign of a zero. -/
+theorem Agree.observe {a b : Scalar f} (h : Agree a b) : observe a = observe b :=
+  (observe_eq_iff a b).mpr (h.imp_right .inr)
+
+private theorem agree_of_nan {op : Scalar f → Scalar f → Local (Scalar f)}
+    (nan : ∀ {a b}, (isNaN a = true ∨ isNaN b = true) → isNaN (op a b).value = true)
+    {a a' b b' : Scalar f} (ha : Agree a a') (hb : Agree b b') :
+    Agree (op a b).value (op a' b').value := by
+  rcases ha with rfl | ⟨h, h'⟩
+  · rcases hb with rfl | ⟨g, g'⟩
+    · exact .refl _
+    · exact .inr ⟨nan (.inr g), nan (.inr g')⟩
+  · exact .inr ⟨nan (.inl h), nan (.inl h')⟩
+
+theorem add_agree {a a' b b' : Scalar f} (ha : Agree a a') (hb : Agree b b') :
+    Agree (add a b).value (add a' b').value := agree_of_nan add_nan ha hb
+
+theorem sub_agree {a a' b b' : Scalar f} (ha : Agree a a') (hb : Agree b b') :
+    Agree (sub a b).value (sub a' b').value := agree_of_nan sub_nan ha hb
+
+theorem mul_agree {a a' b b' : Scalar f} (ha : Agree a a') (hb : Agree b b') :
+    Agree (mul a b).value (mul a' b').value := agree_of_nan mul_nan ha hb
+
+theorem ieeeDiv_agree {a a' b b' : Scalar f} (ha : Agree a a') (hb : Agree b b') :
+    Agree (ieeeDiv a b).value (ieeeDiv a' b').value := agree_of_nan ieeeDiv_nan ha hb
+
+theorem realDiv_agree {a a' b b' : Scalar f} (ha : Agree a a') (hb : Agree b b') :
+    Agree (realDiv a b).value (realDiv a' b').value := agree_of_nan realDiv_nan ha hb
+
+private theorem observed_cases {a b : Scalar f} (h : observe a = observe b) :
+    (isNaN a = true ∧ isNaN b = true) ∨ RelatedInputs a b := by
+  rcases (observe_eq_iff a b).mp h with rfl | z | n
+  · cases n : isNaN a
+    · exact .inr ⟨n, n, .inl rfl⟩
+    · exact .inl ⟨rfl, rfl⟩
+  · exact .inr ⟨(zero_facts z.1).1, (zero_facts z.2).1, .inr z⟩
+  · exact .inl n
+
+private theorem observe_of_nan {op : Scalar f → Scalar f → Local (Scalar f)}
+    (nan : ∀ {a b}, (isNaN a = true ∨ isNaN b = true) → isNaN (op a b).value = true)
+    (step : ∀ {a a' b b'}, RelatedInputs a a' → RelatedInputs b b' →
+      observeLocal (op a b) = observeLocal (op a' b'))
+    {a a' b b' : Scalar f} (ha : observe a = observe a') (hb : observe b = observe b') :
+    observe (op a b).value = observe (op a' b').value := by
+  rcases observed_cases ha with ⟨h, h'⟩ | ra
+  · exact Agree.observe (.inr ⟨nan (.inl h), nan (.inl h')⟩)
+  · rcases observed_cases hb with ⟨g, g'⟩ | rb
+    · exact Agree.observe (.inr ⟨nan (.inr g), nan (.inr g')⟩)
+    · exact congrArg Prod.fst (step ra rb)
+
+theorem add_observe {a a' b b' : Scalar f} (ha : observe a = observe a') (hb : observe b = observe b') :
+    observe (add a b).value = observe (add a' b').value := observe_of_nan add_nan add_one_step ha hb
+
+theorem sub_observe {a a' b b' : Scalar f} (ha : observe a = observe a') (hb : observe b = observe b') :
+    observe (sub a b).value = observe (sub a' b').value := observe_of_nan sub_nan sub_one_step ha hb
+
+theorem mul_observe {a a' b b' : Scalar f} (ha : observe a = observe a') (hb : observe b = observe b') :
+    observe (mul a b).value = observe (mul a' b').value := observe_of_nan mul_nan mul_one_step ha hb
+
+/-- Raw IEEE division has no such theorem, by `raw_division_separates_zeros`. -/
+theorem realDiv_observe {a a' b b' : Scalar f} (ha : observe a = observe a')
+    (hb : observe b = observe b') : observe (realDiv a b).value = observe (realDiv a' b').value :=
+  observe_of_nan realDiv_nan realDiv_one_step ha hb
+
+/-- Both comparisons return the same Booleans on observed operands, so also on
+operands that agree. -/
+theorem comparisons_observe {a a' b b' : Scalar f} (ha : observe a = observe a')
+    (hb : observe b = observe b') : eqIEEE a b = eqIEEE a' b' ∧ ltIEEE a b = ltIEEE a' b' := by
+  rcases observed_cases ha with ⟨h, h'⟩ | ra
+  · simp [eqIEEE, ltIEEE, h, h']
+  · rcases observed_cases hb with ⟨g, g'⟩ | rb
+    · simp [eqIEEE, ltIEEE, g, g']
+    · exact comparisons_one_step ra rb
+
+/-- The zero guard of totalized division does not separate observed divisors. -/
+theorem isZero_observe {a b : Scalar f} (h : observe a = observe b) : isZero a = isZero b := by
+  have nonzero {c : Scalar f} (n : isNaN c = true) : isZero c = false := by
+    cases z : isZero c
+    · rfl
+    · simp [(zero_facts z).1] at n
+  rcases observed_cases h with ⟨n, n'⟩ | ⟨-, -, rfl | ⟨z, z'⟩⟩
+  · rw [nonzero n, nonzero n']
+  · rfl
+  · rw [z, z']
+
 private theorem zero_test (f : Format) (s : Bool) : isZero (zero f s) = true := by
   cases f <;> cases s <;> decide
 

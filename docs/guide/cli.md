@@ -662,7 +662,9 @@ The compiler creates `.vastitas` with mode 0700. Changing `HOME` or `TMPDIR`
 does not move the lock. The modes and the proof scripts therefore need an
 account home in which the user can create this private directory. With a
 read-only home, as in some CI sandboxes, they start no proof worker and
-report the path of the lock and the error of the file system. `check` and
+report the path of the lock and the error of the file system. A user without an
+account entry, as under `docker run --user 54321`, has no account home either.
+The error then names the user ID. `check` and
 `build` without `--mode` do not use the lock.
 
 ## Output of the tools

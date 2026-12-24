@@ -248,7 +248,9 @@ def invalidLock := "invalid compiler-proof worker lock"
 /-- Hold the descriptor, never issue LOCK_UN. A proof worker inherits a
 duplicate so an interrupted parent cannot release a live worker's slot. -/
 def lock : IO UInt32 := do
-  let home ← context accountHome fun _ => "cannot find the account home of the compiler-proof worker lock"
+  let home ← try accountHome catch e =>
+    checkInterrupt
+    fail s!"cannot find the account home of the compiler-proof worker lock: {e}; {slotAdvice}"
   let directory := join home ".vastitas"
   let fd ← try slotFile directory catch e =>
     checkInterrupt

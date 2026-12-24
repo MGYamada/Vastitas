@@ -51,9 +51,10 @@ def add (inputs : Inputs) (output : Option Host.Files.Identity) (location canoni
   if let some output := output then Host.Files.protect output #[file.protected]
   return { files := files.push file, bytes := bytes + data.size }
 
-/-- Whether a path has a name with the extension of a source file. -/
+/-- Whether a path has a name with the extension of a source file. Separators
+and `.` after the name do not count, as in the name of a manifest (#1180). -/
 def named (path : FilePath) : Bool :=
-  let name := Host.leaf path
+  let name := Host.fileName path
   name.size > 5 && name.extract (name.size - 5) name.size == ".vast".toUTF8
 
 def last (inputs : Inputs) : File := inputs.files.back!

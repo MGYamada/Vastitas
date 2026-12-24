@@ -202,7 +202,8 @@ private structure Members where
   singletons : Std.HashSet String := {}
 
 private structure Graph where
-  packages : Array Package
+  /-- The dependencies of each package, by alias. -/
+  dependencies : Array (Std.HashMap String String)
   indices : Std.HashMap String Nat
   members : Std.HashMap Scope Members
 
@@ -225,7 +226,7 @@ private def graph (packages : Array Package) : Graph := Id.run do
         for f in m.functions do
           if Function.singleton f then own := { own with singletons := own.singletons.insert f.name }
         return some own
-  return ⟨packages, indices, members⟩
+  return ⟨packages.map fun p => .ofList p.dependencies.toList, indices, members⟩
 
 /-- Take the root prefix or the alias of a dependency off a path. -/
 private def Graph.base (g : Graph) (scope : Scope) (path : List String) :
@@ -237,8 +238,8 @@ private def Graph.base (g : Graph) (scope : Scope) (path : List String) :
     let supers := (path.takeWhile (· == "super")).length
     guard (supers ≤ scope.path.size)
     return (⟨scope.package, scope.path.extract 0 (scope.path.size - supers)⟩, path.drop supers)
-  match g.packages[scope.package]!.dependencies.find? (·.1 == first) with
-  | some (_, target) => return (⟨← g.indices[target]?, #[]⟩, rest)
+  match g.dependencies[scope.package]!.get? first with
+  | some target => return (⟨← g.indices[target]?, #[]⟩, rest)
   | none => return (scope, path)
 
 /-- An import of a scope, by the name that it binds. -/

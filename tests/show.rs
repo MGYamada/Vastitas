@@ -330,6 +330,9 @@ fn show_is_refused_outside_the_entry_point_of_packages() {
         "mod inner { fn main() -> Int { println!(1); 0 } }\nfn main() -> Int { 0 }",
         "resource fn main() -> Int { value { println!(1); 0 } }",
         "resource fn main() -> Int { println!(1); value { 0 } }",
+        "resource fn main() -> Int { let x = show!(1); value { 0 } }",
+        "resource fn main() -> Int { let x: Int = show!(1); value { 0 } }",
+        "resource fn main() -> Int { let x: Int = println!(1); value { 0 } }",
     ] {
         let scratch = Scratch::empty("show modules");
         scratch.write_package("app", source, "");

@@ -611,9 +611,12 @@ private def tree : Parser Node := do
   while !(← atToken "plan") do
     let t ← peek
     count := count + 1
-    if count > 128 then throw ⟨"E_TENSOR_TREE", "tree exceeds its finite declaration bound", t.span⟩
+    if count > 128 then
+      throw ⟨"E_TENSOR_TREE", s!"a tree has at most 128 declarations; before this one there are {occurrences.size} occurrences, {edges.size} edges and {boundary.size} boundary ports", t.span⟩
     match t.value with
     | "occurrence" =>
+      if occurrences.size ≥ 64 then
+        throw ⟨"E_TENSOR_TREE", "a tree has at most 64 occurrences", t.span⟩
       discard advance
       occurrences := occurrences.push (← occurrence, Node.span (← through t.span))
     | "edge" =>
@@ -629,9 +632,13 @@ private def tree : Parser Node := do
         return (← treePort, Node.span (← through start)))
     | _ => throw ⟨"E_TENSOR_TREE", "expected occurrence, named edge, ordered boundary or explicit plan", t.span⟩
     discard (expect ";")
-  unless 2 ≤ occurrences.size && occurrences.size ≤ 64 && edges.size + 1 == occurrences.size &&
-      1 ≤ boundary.size && boundary.size ≤ 3 do
-    throw ⟨"E_TENSOR_TREE", "tree requires two to sixty-four occurrences, n-1 edges and a boundary of rank one to three", start⟩
+  unless 2 ≤ occurrences.size do
+    throw ⟨"E_TENSOR_TREE", s!"a tree has two to 64 occurrences; found {occurrences.size}", start⟩
+  unless edges.size + 1 == occurrences.size do
+    let needed := occurrences.size - 1
+    throw ⟨"E_TENSOR_TREE", s!"a tree with {occurrences.size} occurrences needs {needed} edge{if needed == 1 then "" else "s"}; found {edges.size}", start⟩
+  unless 1 ≤ boundary.size && boundary.size ≤ 3 do
+    throw ⟨"E_TENSOR_TREE", s!"the boundary of a tree has one to three ports; found {boundary.size}", start⟩
   discard (expect "plan")
   discard (expect "{")
   let mut plan := #[]
@@ -685,12 +692,18 @@ private def realize (start : Span) (binding : Option Node) : Parser Node := do
       return .tagged "affine_realization" (#[("callee", .path callee)] ++ fields ++
         #[("result", result), ("span", .span (start.through stop))])
   let arguments ← parens typePath
+  let written := s!"{joined callee.parts}({", ".intercalate (arguments.map (joined ·.parts)).toList})"
   if let some extra := arguments[3]? then
-    throw ⟨"E_ARITY", "a realization operation takes at most three arguments", extra.span⟩
+    throw ⟨"E_ARITY", s!"a realization operation takes at most three arguments; help: a resource function is called with `call`, as in `call {written} -> (…);`", extra.span⟩
   let result ← match binding with
-    | some result => pure result
+    | some result =>
+      if ← atToken "->" then
+        throw ⟨"E_PARSE", s!"expected `;`, found `->`; help: a resource function with a value is called as in `let x: T = call {written} -> (…);`", (← peek).span⟩
+      pure result
     | none =>
       discard (expect "->")
+      if ← atToken "(" then
+        throw ⟨"E_PARSE", s!"expected an identifier, found `(`; help: a resource function is called with `call`, as in `call {written} -> (…);`", (← peek).span⟩
       name
   let stop ← expect ";"
   return .tagged "realization" #[("callee", .path callee), ("representation", selected),
@@ -803,10 +816,17 @@ mutual
   private partial def bound (start : Span) : Parser (Node × Steps) := do
     discard (expect "let")
     let name ← fresh
-    if ← consume "=" then return (← realize start (some name), {})
+    let noMacro : Parser Unit := do
+      if ← macroInvocation then
+        let t ← identifier
+        throw (macroError t.value (t.span.through (← peek).span))
+    if ← consume "=" then
+      noMacro
+      return (← realize start (some name), {})
     discard (expect ":")
     let ty ← pureType "E_RESOURCE_VALUE" "resource values require Nat, Int, Bool or Unit"
     discard (expect "=")
+    noMacro
     if ← consume "value" then
       let body ← block
       return (← finish "value" start #[("name", name), ("type", ty), ("body", .block body)], { values := 1 })

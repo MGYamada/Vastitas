@@ -29,14 +29,22 @@ proofs hold of it:
 - Assumed: the four premises of §3, as
   [one entry](../spec/assumptions.md#assumption.scalar-float-instructions) of
   the registry of assumptions.
-- Planned: `F32<CC>` and `F64<CC>` as values, and step 4.
+- Implemented and Tested: part 1 of step 3. `MidIR.PackageLink.link` is the
+  one entry from a checked request to MidIR for its pure functions.
+- Proved (oracle): `link` returns every linked value that meets its conditions,
+  in `link_complete` of
+  [`PackageLink.lean`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/PackageLink.lean).
+- Planned: parts 2 to 6 of step 3, and `F32<CC>` and `F64<CC>` as values.
 
 ## Record
 
-- **Status:** Accepted for steps 1 and 2 of the order of delivery. On
-  2026-12-24 the maintainer admitted the five instructions of §2, the block of
-  §5, the rejection of mixed operands and the totalized division. Steps 3
-  and 4 await review.
+- **Status:** Accepted for steps 1 and 2 of the order of delivery and for
+  part 1 of step 3. On 2026-12-24 the maintainer admitted the five instructions
+  of §2, the block of §5, the rejection of mixed operands and the totalized
+  division, and put the one lowering before the `CC` values. On 2026-12-25 the
+  maintainer set the conditions that
+  [complete part 2](#what-completes-part-2). The design of part 2, parts 3 to 6
+  of step 3, and step 4 await review.
 - **Date:** 2026-12-24.
 - **Scope:** scalar values, their arithmetic and comparisons, and the monad
   that sequences them. Buffers, GEMM and OpenBLAS keep their rules.
@@ -218,19 +226,107 @@ green.
 | --- | --- | --- |
 | 1 | The propositions of §3 and §4 in the oracle | The contract is proved before a compiler relies on it |
 | 2 | `F64<RR>` and `F32<RR>` from source to LLVM, the module, the block and the page of `monad::kleisli` | A pure function computes with real scalars |
-| 3 | `F64<CC>` and `F32<CC>` as two scalar values | All four representations |
-| 4 | One lowering for `fn` and `resource fn` | Scalars computed by a pure function can enter a buffer |
+| 3 | One lowering for `fn` and `resource fn` | Scalars computed by a pure function can enter a buffer |
+| 4 | `F64<CC>` and `F32<CC>` as two scalar values | All four representations |
 
-Step 4 has four parts:
+The unification precedes the `CC` values, so those values need one lowering
+and one emitter instead of an addition to each. Step 3 has six parts:
 
-1. `MidIR.lowerChecked` joins `MidIR.PackageLink`, with the same LLVM bytes for
-   every program of the corpus.
-2. A resource entry links the pure functions that it calls, instead of
+1. One entry lowers the pure functions of a checked request to MidIR. It serves
+   an executable and a library, with or without compiled reverse sites, and
+   gives the same LLVM bytes as before for every program of the corpus.
+2. One emitter serves every pure program. It replaces the forms of the
+   [table below](#the-forms-of-a-pure-program), and it is complete under
+   [three conditions](#what-completes-part-2).
+3. A resource entry links the pure functions that it calls, instead of
    requiring that there are none.
-3. Storage steps and pure operations share one control-flow graph and one
+4. Values cross between cells and pure expressions, as
+   [described below](#values-and-cells).
+5. Storage steps and pure operations share one control-flow graph and one
    emitter, which replaces the separate storage module.
-4. Extents and shapes that are known at run time are lowered.
+6. Extents and shapes that are known at run time are lowered.
    [#1015](https://github.com/MGYamada/Vastitas/issues/1015) owns this part.
+
+### The forms of a pure program
+
+Part 1 leaves one MidIR module for each request, and nine emitters that read
+it. Each emitter has its own model of an LLVM module, with a printer, a parser
+and an execution theorem:
+
+| Model | Programs |
+| --- | --- |
+| `ExitMain` | A `main` that is a literal or folds to one |
+| `DispatchBool` | A `main` with a finite dispatch family |
+| `FiniteModule` | Finite values |
+| `ExactProgram` | Unbounded integers, without a branch |
+| `ExactFlow` | Unbounded integers with branches and loops, and every program with a represented scalar |
+| `ExactLibrary` | A library with one function that returns a number, a Boolean or a pair |
+| `TableSwitch`, `BinaryTable` | A library with one finite lookup |
+| `ForwardCall` | A library with one function that calls another |
+
+A program outside every row is refused: `check` accepts it, and `build` returns
+`E_UNSUPPORTED`. Part 2 MUST keep the result of every program that a row
+accepts, but it may change the text of the module.
+
+### What completes part 2
+
+Part 2 is complete when `build` accepts the three kinds of program below. Each
+condition MUST have programs in the regression tests that build, run and return
+the value of their accepted Core.
+
+1. **Finite values with every other value.** `FiniteModule` has no integer
+   arithmetic, no `Int` parameter, no represented scalar, no loop and no output
+   statement. A program with a finite lookup is refused as soon as it computes
+   `5 + 6`. One program MUST be able to hold finite values together with each
+   of these:
+   - `Nat` and `Int` as parameters, results and operands, without a bound on
+     their size;
+   - a represented scalar of §1 and its operations;
+   - a loop;
+   - `println!` and `show!`.
+2. **Functions of the reverse mode.** `PackageLink.link` lowers a generated
+   backward function and the pullback that calls it, but no emitter reads a
+   pullback. The emitter MUST define each generated function, and a pullback
+   MUST call the function of its own site. Such a program also uses primitives
+   without a runtime call, for which `PrimitiveBinding.erasedCall?` gives none.
+   Each primitive that a generated function uses MUST have one.
+3. **Libraries with several functions.** A library MUST be able to hold any
+   number of pure functions, with calls between them. Their bodies, parameters
+   and results MUST have the same forms as in an executable. The module MUST
+   define every function that the link retains. The symbols and the calling
+   convention of the public functions await review.
+
+### Programs without a MidIR module
+
+One emitter does not reach a program that `link` refuses. The three kinds below
+are accepted by `check` and have no MidIR module, so the conditions of part 2
+do not cover them:
+
+| Program | Reason |
+| --- | --- |
+| A retained function uses an object, such as `Affine(QQ, 2)`, or a package value | `Ty.ofCore` gives these two types no MidIR type |
+| The root package declares a function without an instance, such as a function that takes a function and is never called | The link requires a retained definition for every declared function |
+| A pure `main` stands beside a resource function | The link leaves every program with a resource function to the storage lowering |
+
+Part 5 removes the third reason. No part removes the first two. Of the 19
+programs of the repository with a compiled reverse site, 9 also have a function
+that returns a package value. Condition 2 alone does not make those 9 build.
+
+### Values and cells
+
+`fill` and `store` take a literal payload, such as `f64_bits(…)`. No statement
+reads a cell into a value. A pure function thus cannot supply a cell or use
+one, even after part 3. Part 4 adds both directions:
+
+- `fill` and `store` MUST accept an expression of the type of a cell. The
+  literal payloads stay valid.
+- One statement MUST read an initialized cell of a loan into a value. The read
+  has the checks of `expect`: its indices are in bounds, and the cell holds a
+  value.
+- The value that a cell gives and the value that it takes are scalars of §1. A
+  read and a write MUST NOT convert between representations.
+
+The spelling of both forms awaits review.
 
 Steps 1 to 4 belong before v0.1.7 of the
 [migration plan](../appendix/lean-migration-plan.md), because that version

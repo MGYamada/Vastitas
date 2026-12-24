@@ -128,7 +128,7 @@ theorem published_calls {s : Subject} (v : Valid s) {requireMain : Bool}
   obtain ⟨_, _, _, _, opt, exe, _, _, _, _, _, _, atOpt, _, atExe, _, lowered, _, rev, _⟩ :=
     published_function v p i body emitted
   obtain ⟨id, orig, called, atId, found, mapped, counts⟩ :=
-    VastitasKernel.MidIR.PackageLink.aligned_calls p.artifact.linked.lowering atOpt
+    VastitasKernel.MidIR.PackageLink.aligned_calls p.artifact.linked.noReverse p.artifact.linked.lowering atOpt
   have executed := p.artifact.linked.executed
   simp only [Module.execute, bind, Option.bind_eq_some_iff] at executed
   obtain ⟨_, _, _, translated, final⟩ := executed

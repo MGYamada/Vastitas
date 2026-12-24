@@ -31,18 +31,18 @@ def decodedLiteral (wire : Json) : Option (Namespace.Owner × Int) := do
 structure Current (wire : Json) (target : TargetHeader) (bytes : List UInt8) where
   mode : Bool
   request : ResourceSource.Wire.CheckedInput wire mode
-  linked : ExitFunction.Artifact request target
+  artifact : ExitFunction.Artifact request target
   text : String
-  parsed : ExitMain.parse text.toUTF8.data.toList = some linked.toModule
-  returned : Emission.check wire target true = .ok (.executable linked text parsed)
+  parsed : ExitMain.parse text.toUTF8.data.toList = some artifact.toModule
+  returned : Emission.check wire target true = .ok (.executable artifact text parsed)
   complete : text.toUTF8.data.toList = bytes
 
 def witness (wire : Json) (target : TargetHeader) (bytes : List UInt8) :
     Option (Current wire target bytes) :=
   match returned : Emission.check wire target true with
-  | .ok (.executable (main := mode) (req := request) linked text parsed) =>
+  | .ok (.executable (main := mode) (req := request) artifact text parsed) =>
     if same : text.toUTF8.data.toList = bytes then
-      some ⟨mode, request, linked, text, parsed, returned, same⟩
+      some ⟨mode, request, artifact, text, parsed, returned, same⟩
     else none
   | _ => none
 
@@ -50,32 +50,32 @@ def witness (wire : Json) (target : TargetHeader) (bytes : List UInt8) :
 returned Core, both module observations, artifact revision and saved bytes. -/
 def Observes (wire : Json) (target : TargetHeader) (bytes : List UInt8) (v : Int) : Prop :=
   ∃ c : Current wire target bytes,
-    c.linked.literal.value = v ∧
-    c.linked.exe.revision = ResourceSource.FunctionRevision.artifact
+    c.artifact.literal.value = v ∧
+    c.artifact.linked.exe.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput wire) c.request.checked ∧
-    bytes = ExitMain.print c.linked.toModule ∧
+    bytes = ExitMain.print c.artifact.toModule ∧
     (∀ fuel, VastitasOracle.ExitFunction.coreEntry (ExitFunction.core c.request) (fuel + 3) =
       some (.integer v)) ∧
-    VastitasOracle.ExitFunction.midEntry c.linked.opt = some (.integer v) ∧
-    VastitasOracle.ExitFunction.midEntry c.linked.exe = some (.integer v) ∧
-    (ExitMain.evaluate c.linked.toModule).toNat = (v % 256).toNat
+    VastitasOracle.ExitFunction.midEntry c.artifact.linked.opt = some (.integer v) ∧
+    VastitasOracle.ExitFunction.midEntry c.artifact.linked.exe = some (.integer v) ∧
+    (ExitMain.evaluate c.artifact.toModule).toNat = (v % 256).toNat
 
 theorem of_current {wire : Json} {target : TargetHeader} {bytes : List UInt8}
-    (c : Current wire target bytes) : Observes wire target bytes c.linked.literal.value := by
+    (c : Current wire target bytes) : Observes wire target bytes c.artifact.literal.value := by
   have parsed := c.complete ▸ c.parsed
-  have all := VastitasOracle.ExitFunction.correspondence c.linked bytes parsed
+  have all := VastitasOracle.ExitFunction.correspondence c.artifact bytes parsed
   obtain ⟨printed, _, opt, exe, status, _⟩ := all 0
-  exact ⟨c, rfl, c.linked.revision, printed, fun fuel => (all fuel).2.1, opt, exe, status⟩
+  exact ⟨c, rfl, c.artifact.linked.executedRevision, printed, fun fuel => (all fuel).2.1, opt, exe, status⟩
 
 def validate (wire : Json) (target : TargetHeader) (bytes : List UInt8) (v : Int) : Bool :=
-  (witness wire target bytes).any fun c => c.linked.literal.value == v
+  (witness wire target bytes).any fun c => c.artifact.literal.value == v
 
 theorem of_validate {wire : Json} {target : TargetHeader} {bytes : List UInt8} {v : Int}
     (h : validate wire target bytes v = true) : Observes wire target bytes v := by
   cases found : witness wire target bytes with
   | none => simp [validate,found] at h
   | some c =>
-    have value : c.linked.literal.value = v := by simpa [validate,found] using h
+    have value : c.artifact.literal.value = v := by simpa [validate,found] using h
     subst v
     exact of_current c
 

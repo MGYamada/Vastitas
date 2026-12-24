@@ -109,7 +109,7 @@ theorem linked_unary_method {json main} {req : PackageLink.Request json main}
   have lowered := parameter_lowering step rfl
   rw [lower_unary_parameter] at lowered
   cases Option.some.inj lowered
-  obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req _ _ a.lowering i _ present
+  obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req a.noReverse _ _ a.lowering i _ present
   have address := congrArg CallTarget.symbol target.2
   change localId = i at address
   subst localId

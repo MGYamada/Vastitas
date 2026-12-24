@@ -74,17 +74,12 @@ structure Artifact {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput js
   callerKey : FunctionSource.Compiler.Key
   origins : req.checked.pureProgram.executable.lowered.origins[callee.id]? = some calleeKey ∧
     req.checked.pureProgram.executable.lowered.origins[caller.id]? = some callerKey
-  opt : MidIR.Module .optimization
-  optFrom : MidIR.lowerChecked req = some opt
-  exe : MidIR.Module .execution
-  exeFrom : opt.execute = some exe
-  optStage : PairStage .optimization opt leaf.lookup callee caller calleeKey callerKey
-  exeStage : PairStage .execution exe leaf.lookup callee caller calleeKey callerKey
-  env : exe.env = (checkedCore req).declarations.indexed
-  revision : exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
-  plan : FiniteLookup.Plan exe.env leaf.lookup.site
-  planFrom : leaf.lookup.site.plan? exe.env = some plan
-  image : UnaryTable.Image exe.env leaf.lookup.table header
+  linked : MidIR.PackageLink.Linked req
+  optStage : PairStage .optimization linked.opt leaf.lookup callee caller calleeKey callerKey
+  exeStage : PairStage .execution linked.exe leaf.lookup callee caller calleeKey callerKey
+  plan : FiniteLookup.Plan linked.exe.env leaf.lookup.site
+  planFrom : leaf.lookup.site.plan? linked.exe.env = some plan
+  image : UnaryTable.Image linked.exe.env leaf.lookup.table header
   inputCarrier : image.input = leaf.lookup.input
   outputCarrier : image.output = leaf.lookup.output
 
@@ -103,20 +98,16 @@ def compile {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json fals
   let ⟨returns⟩ ← confirm (callee.returnType = (outputType s).type ∧ caller.returnType = callee.returnType)
   let ⟨calleeKey, hcal⟩ ← getChecked req.checked.pureProgram.executable.lowered.origins[callee.id]?
   let ⟨callerKey, hcar⟩ ← getChecked req.checked.pureProgram.executable.lowered.origins[caller.id]?
-  let ⟨opt,optFrom⟩ ← getChecked (MidIR.lowerChecked req)
-  let ⟨exe,exeFrom⟩ ← getChecked opt.execute
-  let optStage ← stage opt s callee caller calleeKey callerKey
-  let exeStage ← stage exe s callee caller calleeKey callerKey
-  let identity := MidIR.lowerChecked_identity req opt optFrom
-  let retained := MidIR.execute_identity opt exe exeFrom
-  let ⟨plan,planFrom⟩ ← getChecked (s.site.plan? exe.env)
-  let image ← UnaryTable.lower exe.env s.table header
+  let linked ← MidIR.PackageLink.link req
+  let optStage ← stage linked.opt s callee caller calleeKey callerKey
+  let exeStage ← stage linked.exe s callee caller calleeKey callerKey
+  let ⟨plan,planFrom⟩ ← getChecked (s.site.plan? linked.exe.env)
+  let image ← UnaryTable.lower linked.exe.env s.table header
   let ⟨inputCarrier⟩ ← confirm (image.input = s.input)
   let ⟨outputCarrier⟩ ← confirm (image.output = s.output)
   return {
     exports, sourceFunctions, callee, caller, sourceOrder := order, ids, owners, leaf, forward, parameters, returns,
-    calleeKey, callerKey, origins := ⟨hcal,hcar⟩, opt, optFrom, exe, exeFrom, optStage, exeStage,
-    env := retained.1.trans identity.1, revision := retained.2.trans identity.2,
+    calleeKey, callerKey, origins := ⟨hcal,hcar⟩, linked, optStage, exeStage,
     plan, planFrom, image, inputCarrier, outputCarrier }
 
 end VastitasKernel.LLVM.CallFunction

@@ -127,7 +127,7 @@ WIRE = [
 ]
 ARTIFACT = [
     ("ResourceRecord", "request_data"), ("RevisionBound", "boundedRevision"),
-    ("LinkedMid", "opt"), ("SignedArtifact", "actualExit"), ("PrintedArtifact", "completeText"),
+    ("LinkedMid", "link"), ("SignedArtifact", "actualExit"), ("PrintedArtifact", "completeText"),
     ("PublicArtifact", "observesArtifact"),
 ]
 STAGED_OPEN = """import Lexical

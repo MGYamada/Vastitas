@@ -22,7 +22,7 @@ structure Publication (s : Subject) (requireMain : Bool) where
   text : String
   parsed : DispatchBool.parse text.toUTF8.data.toList = some (artifact.toModule s.header)
   returned : Emission.check s.wire s.header requireMain = .ok (.dispatch artifact text parsed)
-  revision : artifact.exe.revision = s.revision
+  revision : artifact.linked.exe.revision = s.revision
   module : artifact.toModule s.header = s.code
   value : DispatchFunction.value artifact.selection = s.value
 
@@ -39,7 +39,7 @@ def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
   match h : Emission.check wire header requireMain with
   | .ok (.dispatch (main := m) (req := req) a text parsed) =>
     (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input,
+      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input,
         header, a.toModule header, text.toUTF8.data.toList, DispatchFunction.value a.selection⟩
       ⟨s, ⟨m, req, a, text, parsed, h, rfl, rfl, rfl⟩⟩
   | _ => none
@@ -56,11 +56,11 @@ selects the winning method of its family. -/
 theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
     p.text.toUTF8.data.toList = s.bytes ∧
     DispatchBool.parse s.bytes = some s.code ∧
-    p.artifact.exe.revision = s.revision ∧
+    p.artifact.linked.exe.revision = s.revision ∧
     (∀ fuel, ExitFunction.coreEntry (LLVM.ExitFunction.core p.req) (fuel + 8) = some (.integer s.value)) ∧
-    VastitasOracle.MidIR.invoke p.artifact.opt 2 p.artifact.optStage.caller.target [] =
+    VastitasOracle.MidIR.invoke p.artifact.linked.opt 2 p.artifact.optStage.caller.target [] =
       some (.integer s.value) ∧
-    VastitasOracle.MidIR.invoke p.artifact.exe 2 p.artifact.exeStage.caller.target [] =
+    VastitasOracle.MidIR.invoke p.artifact.linked.exe 2 p.artifact.exeStage.caller.target [] =
       some (.integer s.value) ∧
     (DispatchBool.evaluate s.code).toNat = (s.value % 256).toNat ∧
     p.artifact.selection.family.checked.winner p.artifact.selection.call.key =

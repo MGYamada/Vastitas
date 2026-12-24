@@ -376,11 +376,11 @@ theorem lookup_sound {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput 
   obtain ⟨_, tag, _, hit, word, core, _, _⟩ :=
     BinaryFunction.correspondence a bytes parsed row col _ _ hrow hcol fuel
   obtain ⟨fields', opposite⟩ := opposite_view valid named selected
-  have env : a.exe.env = declarations req := a.env.trans (core_indexed req)
-  have chosen : FiniteSort.selected a.exe.env category = some (fields', g.opposite) := by
+  have env : a.linked.exe.env = declarations req := a.linked.executedEnvironment.trans (core_indexed req)
+  have chosen : FiniteSort.selected a.linked.exe.env category = some (fields', g.opposite) := by
     rw [env, FiniteCategoryView.selected_eq_view]
     exact opposite
-  have general : ∀ (s : LLVM.BinaryFunction.Site) (plan : FiniteLookup.Plan a.exe.env s.lookup),
+  have general : ∀ (s : LLVM.BinaryFunction.Site) (plan : FiniteLookup.Plan a.linked.exe.env s.lookup),
       s.category = some category → plan.atKey [h.tag, f.tag] = some tag →
       g.opposite.composition[[h.tag, f.tag]]? = some tag := by
     intro s plan hs found

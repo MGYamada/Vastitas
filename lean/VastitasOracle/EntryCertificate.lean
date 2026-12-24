@@ -21,14 +21,14 @@ inductive Publication (s : Subject) (requireMain : Bool) : Type where
       (artifact : LLVM.ExitFunction.Artifact req s.header) (text : String)
       (parsed : ExitMain.parse text.toUTF8.data.toList = some artifact.toModule)
       (returned : Emission.check s.wire s.header requireMain = .ok (.executable artifact text parsed))
-      (revision : artifact.exe.revision = s.revision)
+      (revision : artifact.linked.exe.revision = s.revision)
       (module : artifact.toModule = s.code)
       (value : artifact.literal.value = s.value)
   | folded {main : Bool} (req : ResourceSource.Wire.CheckedInput s.wire main)
       (artifact : LLVM.ExitFunction.FoldArtifact req s.header) (text : String)
       (parsed : ExitMain.parse text.toUTF8.data.toList = some artifact.toModule)
       (returned : Emission.check s.wire s.header requireMain = .ok (.folded artifact text parsed))
-      (revision : artifact.exe.revision = s.revision)
+      (revision : artifact.linked.exe.revision = s.revision)
       (module : artifact.toModule = s.code)
       (value : artifact.literal.value = s.value)
 
@@ -45,12 +45,12 @@ def text : Publication s requireMain → String
   | .literal _ _ text .. | .folded _ _ text .. => text
 
 def opt : Publication s requireMain → VastitasKernel.MidIR.Module .optimization
-  | .literal _ a .. => a.opt
-  | .folded _ a .. => a.opt
+  | .literal _ a .. => a.linked.opt
+  | .folded _ a .. => a.linked.opt
 
 def exe : Publication s requireMain → VastitasKernel.MidIR.Module .execution
-  | .literal _ a .. => a.exe
-  | .folded _ a .. => a.exe
+  | .literal _ a .. => a.linked.exe
+  | .folded _ a .. => a.linked.exe
 
 end Publication
 
@@ -67,12 +67,12 @@ def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
   match h : Emission.check wire header requireMain with
   | .ok (.executable (req := req) a text parsed) =>
     (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input,
+      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input,
         header, a.toModule, text.toUTF8.data.toList, a.literal.value⟩
       ⟨s, .literal req a text parsed h rfl rfl rfl⟩
   | .ok (.folded (req := req) a text parsed) =>
     (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input,
+      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input,
         header, a.toModule, text.toUTF8.data.toList, a.literal.value⟩
       ⟨s, .folded req a text parsed h rfl rfl rfl⟩
   | _ => none
@@ -103,7 +103,7 @@ theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Pu
     have printed : text.toUTF8.data.toList = s.bytes :=
       bytes.trans ((congrArg ExitMain.print module).trans valid.printed)
     refine ⟨printed, printed ▸ module ▸ parsed, revision, ⟨3, fun fuel enough => ?_⟩,
-      value ▸ opt, value ▸ exe, status valid, valid.physical, revision.symm.trans a.revision⟩
+      value ▸ opt, value ▸ exe, status valid, valid.physical, revision.symm.trans a.linked.executedRevision⟩
     have core := (ExitFunction.correspondence a _ parsed (fuel - 3)).2.1
     rw [Nat.sub_add_cancel enough] at core
     exact value ▸ core

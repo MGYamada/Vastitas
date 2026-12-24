@@ -19,19 +19,15 @@ structure Artifact {json : Lean.Json} (req : Wire.CheckedInput json false) (head
   selected : req.checked.pureProgram.executable.lowered.origins[source.id]? = some origin
   sourceTarget : CallTarget
   signature : CallTarget.ofCore source origin = some sourceTarget
-  opt : MidIR.Module .optimization
-  optFrom : lowerChecked req = some opt
-  exe : MidIR.Module .execution
-  exeFrom : opt.execute = some exe
+  linked : PackageLink.Linked req
   optFn : MidIR.Function .optimization
   exeFn : MidIR.Function .execution
-  soleOpt : opt.functions = #[optFn]
-  soleExe : exe.functions = #[exeFn]
+  soleOpt : linked.opt.functions = #[optFn]
+  soleExe : linked.exe.functions = #[exeFn]
   optTarget : optFn.target = sourceTarget
   exeTarget : exeFn.target = sourceTarget
   /-- The Core-to-Opt validator accepts the kernel's witness. -/
   validated : StraightLine.validate source optFn (StraightLine.witness source optFn) = true
-  revision : exe.revision = FunctionRevision.artifact (Wire.revisionInput json) req.checked
   model : ExactLibrary.Code
   lowered : ExactLibrary.translate header exeFn = some model
 
@@ -43,19 +39,17 @@ def compile {json : Lean.Json} (req : Wire.CheckedInput json false) (header : Ta
   let ⟨publicExport⟩ ← confirm (exported req ⟨source.definition⟩ = true)
   let ⟨origin,selected⟩ ← getChecked req.checked.pureProgram.executable.lowered.origins[source.id]?
   let ⟨sourceTarget,signature⟩ ← getChecked (CallTarget.ofCore source origin)
-  let ⟨opt,optFrom⟩ ← getChecked (lowerChecked req)
-  let ⟨exe,exeFrom⟩ ← getChecked opt.execute
-  let ⟨optFn,soleOpt⟩ ← only opt.functions.toList
-  let ⟨exeFn,soleExe⟩ ← only exe.functions.toList
+  let linked ← PackageLink.link req
+  let ⟨optFn,soleOpt⟩ ← only linked.opt.functions.toList
+  let ⟨exeFn,soleExe⟩ ← only linked.exe.functions.toList
   let ⟨optTarget⟩ ← confirm (optFn.target = sourceTarget)
   let ⟨exeTarget⟩ ← confirm (exeFn.target = sourceTarget)
   let ⟨validated⟩ ← confirm (StraightLine.validate source optFn (StraightLine.witness source optFn) = true)
   let ⟨model,lowered⟩ ← getChecked (ExactLibrary.translate header exeFn)
   return {
     toCheckedSites := ← ExitFunction.checkSites req, source, soleSource, complete, publicExport,
-    origin, selected, sourceTarget, signature, opt, optFrom, exe, exeFrom, optFn, exeFn,
+    origin, selected, sourceTarget, signature, linked, optFn, exeFn,
     soleOpt := Array.toList_inj.mp soleOpt, soleExe := Array.toList_inj.mp soleExe, optTarget, exeTarget, validated,
-    revision := (execute_identity opt exe exeFrom).2.trans (lowerChecked_identity req opt optFrom).2,
     model, lowered }
 
 end VastitasKernel.LLVM.ExactFunction

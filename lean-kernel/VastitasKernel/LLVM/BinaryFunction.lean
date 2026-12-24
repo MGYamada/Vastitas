@@ -92,14 +92,11 @@ structure Artifact {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput js
   params : source.parameters = site.params
   result : source.returnType = .finite site.output
   ownerEq : source.definition = owner.owner
-  opt : MidIR.Module .optimization
-  optFrom : MidIR.lowerChecked req = some opt
-  exe : MidIR.Module .execution
-  exeFrom : opt.execute = some exe
+  linked : MidIR.PackageLink.Linked req
   optFn : MidIR.Function .optimization
   exeFn : MidIR.Function .execution
-  onlyOpt : opt.functions = #[optFn]
-  onlyExe : exe.functions = #[exeFn]
+  onlyOpt : linked.opt.functions = #[optFn]
+  onlyExe : linked.exe.functions = #[exeFn]
   optBody : optFn.blocks = #[site.block .optimization]
   exeBody : exeFn.blocks = #[site.block .execution]
   optOwner : optFn.id = owner
@@ -107,10 +104,8 @@ structure Artifact {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput js
   coreId : exeFn.coreId = source.id
   specialization : exeFn.specialization = optFn.specialization
   origin : req.checked.pureProgram.executable.lowered.origins[source.id]? = some exeFn.specialization
-  env : exe.env = (checkedCore req).declarations.indexed
-  revision : exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
-  plan : FiniteLookup.Plan exe.env site.lookup
-  planFrom : site.lookup.plan? exe.env = some plan
+  plan : FiniteLookup.Plan linked.exe.env site.lookup
+  planFrom : site.lookup.plan? linked.exe.env = some plan
   image : Image plan header
 
 def compile {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json false)
@@ -123,10 +118,9 @@ def compile {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json fals
   let ⟨params⟩ ← confirm (source.parameters = site.params)
   let ⟨result⟩ ← confirm (source.returnType = .finite site.output)
   let ⟨ownerEq⟩ ← confirm (source.definition = owner.owner)
-  let ⟨opt,optFrom⟩ ← getChecked (MidIR.lowerChecked req)
-  let ⟨exe,exeFrom⟩ ← getChecked opt.execute
-  let ⟨o,onlyOpt⟩ ← only opt.functions.toList
-  let ⟨e,onlyExe⟩ ← only exe.functions.toList
+  let linked ← MidIR.PackageLink.link req
+  let ⟨o,onlyOpt⟩ ← only linked.opt.functions.toList
+  let ⟨e,onlyExe⟩ ← only linked.exe.functions.toList
   let ⟨optBody⟩ ← confirm (o.blocks = #[site.block .optimization])
   let ⟨exeBody⟩ ← confirm (e.blocks = #[site.block .execution])
   let ⟨optOwner⟩ ← confirm (o.id = owner)
@@ -134,16 +128,13 @@ def compile {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json fals
   let ⟨coreId⟩ ← confirm (e.coreId = source.id)
   let ⟨specialization⟩ ← confirm (e.specialization = o.specialization)
   let ⟨origin⟩ ← confirm (req.checked.pureProgram.executable.lowered.origins[source.id]? = some e.specialization)
-  let ⟨plan,planFrom⟩ ← getChecked (site.lookup.plan? exe.env)
+  let ⟨plan,planFrom⟩ ← getChecked (site.lookup.plan? linked.exe.env)
   let img ← image plan header
-  let identity := MidIR.lowerChecked_identity req opt optFrom
-  let retained := MidIR.execute_identity opt exe exeFrom
   return {
     publicExport, sourceFunctions, source, onlyCore, site, body, params, result, ownerEq
-    opt, optFrom, exe, exeFrom, optFn := o, exeFn := e
+    linked, optFn := o, exeFn := e
     onlyOpt := Array.toList_inj.mp onlyOpt, onlyExe := Array.toList_inj.mp onlyExe
     optBody, exeBody, optOwner, exeOwner, coreId, specialization, origin
-    env := retained.1.trans identity.1, revision := retained.2.trans identity.2
     plan, planFrom, image := img }
 
 end VastitasKernel.LLVM.BinaryFunction

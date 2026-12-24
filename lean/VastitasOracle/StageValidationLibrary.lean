@@ -907,11 +907,11 @@ theorem library_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedI
       (coreFunction a.source args).Behaves (LLVM.UnaryFunction.checkedCore req) v) ∧
     (Typed a.optFn.params.toList args →
       Refines (coreFunction a.source args).Behaves (midFunction .optimization args).Behaves
-        (LLVM.UnaryFunction.checkedCore req) (a.opt.env, a.optFn) ∧
+        (LLVM.UnaryFunction.checkedCore req) (a.linked.opt.env, a.optFn) ∧
       Refines (midFunction .optimization args).Behaves (midFunction .execution args).Behaves
-        (a.opt.env, a.optFn) (a.exe.env, a.exeFn) ∧
+        (a.linked.opt.env, a.optFn) (a.linked.exe.env, a.exeFn) ∧
       Refines (midFunction .execution args).Behaves (libraryModel rt args).Behaves
-        (a.exe.env, a.exeFn) a.model ∧
+        (a.linked.exe.env, a.exeFn) a.model ∧
       Refines (libraryModel rt args).Behaves (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves
         a.model bytes ∧
       Refines (coreFunction a.source args).Behaves
@@ -920,16 +920,16 @@ theorem library_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedI
   have eqs := VastitasOracle.ExactLibrary.bytes_correspondence a bytes read rt law args
   have model : ∀ o, (libraryModel rt args).Behaves a.model o ↔
       VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o => total_behaves _ _ _
-  have opt : ∀ o, (midFunction .optimization args).Behaves (a.opt.env, a.optFn) o ↔
+  have opt : ∀ o, (midFunction .optimization args).Behaves (a.linked.opt.env, a.optFn) o ↔
       VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o => by
     rw [midFunction, total_behaves, eqs.2.2.2.2.2.1]
-  have exe : ∀ o, (midFunction .execution args).Behaves (a.exe.env, a.exeFn) o ↔
+  have exe : ∀ o, (midFunction .execution args).Behaves (a.linked.exe.env, a.exeFn) o ↔
       VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o => by
     rw [midFunction, total_behaves, eqs.2.2.2.2.2.2.1]
   have out : ∀ o, (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves bytes o ↔
       VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o =>
     (parsed_behaves _ read o).trans (model o)
-  have core := straight_refines a.opt.env (LLVM.UnaryFunction.checkedCore req) a.validated args
+  have core := straight_refines a.linked.opt.env (LLVM.UnaryFunction.checkedCore req) a.validated args
   refine ⟨a.validated, fun v h => core.1 v ((opt v).mpr ((out v).mp h)), fun typed => ?_⟩
   have first := core.2 typed
   obtain ⟨o, ho⟩ := first.1
@@ -999,19 +999,19 @@ theorem libraryModelToBytes_sound {before : LLVM.ExactLibrary.Code} {after : Lis
 theorem library_stages_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput json false}
     {header : LLVM.TargetHeader} (a : LLVM.ExactFunction.Artifact req header)
     (bytes : List UInt8) (read : LLVM.ExactLibrary.parse bytes = some a.model) :
-    libraryOptToExec (a.opt.env, a.optFn) (a.exe.env, a.exeFn) () = true ∧
-    libraryExecToModel (a.exe.env, a.exeFn) a.model () = true ∧
+    libraryOptToExec (a.linked.opt.env, a.optFn) (a.linked.exe.env, a.exeFn) () = true ∧
+    libraryExecToModel (a.linked.exe.env, a.exeFn) a.model () = true ∧
     libraryModelToBytes a.model bytes () = true := by
-  have module := VastitasOracle.MidIR.execute_module a.opt a.exe a.exeFrom
-  have executed : a.optFn.execute a.opt.env = some a.exeFn := by
-    have h := a.exeFrom
+  have module := VastitasOracle.MidIR.execute_module a.linked.opt a.linked.exe a.linked.executed
+  have executed : a.optFn.execute a.linked.opt.env = some a.exeFn := by
+    have h := a.linked.executed
     simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at h
     obtain ⟨_, _, functions, mapped, out⟩ := h
     have fs : functions = #[a.exeFn] := by
       rw [← a.soleExe, ← Option.some.inj out]
     rw [a.soleOpt, fs] at mapped
     simp only [Array.mapM_eq_mapM_toList, List.mapM_cons, List.mapM_nil, bind, pure] at mapped
-    cases e : a.optFn.execute a.opt.env with
+    cases e : a.optFn.execute a.linked.opt.env with
     | none => simp [e] at mapped
     | some g => simp [e] at mapped; rw [mapped]
   have target := (VastitasOracle.ExactLibrary.reconstruct _ _ _ a.lowered).1

@@ -1,6 +1,9 @@
 import RevisionBound
+import VastitasOracle.PackageLink
 
-/-! Identify the actual modules returned by lowering and execution specialization. -/
+/-! Identify the modules that the one pure entry returns for the checked request.
+`linked` states every part of the link. `VastitasOracle.PackageLink.link_complete`
+turns it into the result of `PackageLink.link`. -/
 namespace VastitasQualification.ExitAdmission
 open VastitasKernel Indexed MidIR LLVM VastitasQualification.ExitFixture
 set_option maxRecDepth 30000
@@ -10,16 +13,57 @@ def literal : MidIR.IntLiteral := .negated 3402823669209384634633746074317682114
 def midMain (p : Phase) : MidIR.Function p := ⟨⟨owner⟩,0,⟨0,[]⟩,#[],.int,#[literal.block p]⟩
 def middle (p : Phase) : MidIR.Module p := ⟨revision,accumulated.indexed,#[midMain p],some 0,accumulated.primitives⟩
 
+private theorem mapSize {α β : Type} [BEq α] [Hashable α] [EquivBEq α] [LawfulHashable α] (a : α) (b : β) (n : Nat) :
+    ((Std.HashMap.emptyWithCapacity n).insert a b).size = 1 := by simp [Std.HashMap.size_insert]
+private theorem setContains {α : Type} [BEq α] [Hashable α] [EquivBEq α] [LawfulHashable α] (a b : α) (n : Nat) :
+    ((Std.HashSet.emptyWithCapacity n).insert a).contains b = (a == b) := by simp [Std.HashSet.contains_insert]
+private theorem setList {α : Type} [BEq α] [Hashable α] (n : Nat) :
+    (Std.HashSet.emptyWithCapacity (α := α) n).toList = [] := by simp
+
 attribute [local cbv_opaque] accumulated idx geometry revision ResourceSource.FunctionRevision.artifact ResourceSource.FunctionRevision.boundedDerived
 attribute [local cbv_eval] guardOption Std.HashMap.isEmpty_emptyWithCapacity Std.HashMap.getElem?_insert_self
+attribute [local cbv_eval] mapSize setContains setList
 attribute [local cbv_opaque] guard
 
-theorem opt (a receipt) : MidIR.lowerChecked (request a receipt) = some (middle .optimization) := by
-  unfold MidIR.lowerChecked
-  have bound : ResourceSource.FunctionRevision.boundedDerived (ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput wire) (request a receipt).checked) = true := boundedDerivedRevision
-  simp only [bound]
-  first | rfl | cbv
-
 theorem exe : (middle .optimization).execute = some (middle .execution) := by cbv
+
+def linked (a receipt) : PackageLink.Linked (request a receipt) := {
+  originals := #[0], dispositions := #[⟨0,owner,owner.scope,⟨0,[]⟩,[],some 0⟩]
+  opt := middle .optimization, exe := middle .execution, outputs := #[]
+  entered := by cbv
+  accounted := by cbv
+  allRoots := by cbv
+  rootSources := by cbv
+  rootMethods := by cbv
+  allSiblings := by cbv
+  staticTargets := by cbv
+  allCalls := by cbv
+  bodies := by cbv
+  lowering := by cbv
+  pulled := by cbv
+  revision := rfl
+  environment := rfl
+  executed := exe }
+
+private theorem edges (a receipt) : PackageLink.staticEdges (request a receipt) = some {} := by cbv
+
+/-- The closure from the one root function, with every argument evaluated. -/
+private theorem closureMain (declarations : Core.Declarations) :
+    PackageLink.closure ⟨declarations,[⟨0,⟨⟨⟨"vastitas:compat:flat","legacy_flat","1.0.0"⟩,[]⟩,"main"⟩,[],.pure .int,
+      .scope (.unary .neg (.integer 340282366920938463463374607431768211457) ⟨.pure .int,none⟩),
+      {start := 64, «end» := 125, line := 2}⟩],some 0⟩
+      "vastitas:compat:flat" Std.HashSet.emptyWithCapacity #[⟨0,[]⟩] Std.HashMap.emptyWithCapacity =
+      (Std.HashSet.emptyWithCapacity : Std.HashSet Nat).insert 0 := by
+  unfold PackageLink.closure
+  simp [Id.run, Core.Term.callIds]
+  rfl
+
+attribute [local cbv_opaque] PackageLink.closure
+attribute [local cbv_eval] edges closureMain
+
+theorem kept (a receipt) : PackageLink.retained (request a receipt) false = some #[0] := by cbv
+
+theorem link (a receipt) : PackageLink.link (request a receipt) = some (linked a receipt) :=
+  VastitasOracle.PackageLink.link_complete (linked a receipt) false (kept a receipt) boundedDerivedRevision (by cbv) rfl
 end VastitasQualification.ExitAdmission
-#print axioms VastitasQualification.ExitAdmission.opt
+#print axioms VastitasQualification.ExitAdmission.link

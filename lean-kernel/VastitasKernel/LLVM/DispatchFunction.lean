@@ -55,25 +55,16 @@ private def stage {p json main} (m : MidIR.Module p) {req : ResourceSource.Wire.
 
 structure Artifact {json main} (req : ResourceSource.Wire.CheckedInput json main) where
   selection : Selection req
-  opt : MidIR.Module .optimization
-  optFrom : MidIR.lowerChecked req = some opt
-  exe : MidIR.Module .execution
-  exeFrom : opt.execute = some exe
-  optStage : Stage opt selection
-  exeStage : Stage exe selection
-  environment : exe.env = (ExitFunction.core req).declarations.indexed
-  revision : exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
+  linked : MidIR.PackageLink.Linked req
+  optStage : Stage linked.opt selection
+  exeStage : Stage linked.exe selection
 
 def compile {json main} (req : ResourceSource.Wire.CheckedInput json main) : Option (Artifact req) := do
   let selection ← select req
-  let ⟨opt,optFrom⟩ ← getChecked (MidIR.lowerChecked req)
-  let ⟨exe,exeFrom⟩ ← getChecked opt.execute
-  let optStage ← stage opt selection
-  let exeStage ← stage exe selection
-  let lowered := MidIR.lowerChecked_identity req opt optFrom
-  let executed := MidIR.execute_identity opt exe exeFrom
-  return ⟨selection,opt,optFrom,exe,exeFrom,optStage,exeStage,
-    executed.1.trans lowered.1,executed.2.trans lowered.2⟩
+  let linked ← MidIR.PackageLink.link req
+  let optStage ← stage linked.opt selection
+  let exeStage ← stage linked.exe selection
+  return ⟨selection,linked,optStage,exeStage⟩
 
 def Artifact.toModule {json main} {req : ResourceSource.Wire.CheckedInput json main} (a : Artifact req)
     (header : TargetHeader) : DispatchBool.Module :=

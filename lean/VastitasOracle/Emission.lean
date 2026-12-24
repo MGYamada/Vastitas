@@ -33,10 +33,8 @@ theorem revision_input {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
       simp [ResourceSource.FunctionRevision.artifact, h] <;> rfl
   cases o with
   | storage a _ _ => exact field _ a.revisionFrom
-  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
-    exact field _ ((MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision)
-  | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
-  | executable a _ _ | folded a _ _ | dispatch a _ _ => exact field _ a.revision
+  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
+  | executable a _ _ | folded a _ _ | dispatch a _ _ => exact field _ a.linked.executedRevision
 
 /-- Print the model carried by the public artifact. -/
 def canonicalBytes {wire : Lean.Json} {header : TargetHeader} :

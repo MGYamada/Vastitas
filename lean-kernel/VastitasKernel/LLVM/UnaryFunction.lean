@@ -1,4 +1,4 @@
-import VastitasKernel.MidIR.Checked
+import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.LLVM.UnaryTable
 
 set_option autoImplicit false
@@ -66,14 +66,11 @@ structure Artifact {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput js
   params : source.parameters = [⟨view.param, inputType view.lookup⟩]
   result : source.returnType = .finite (.carrier view.lookup.output)
   sourceOwner : source.definition = owner.owner
-  opt : MidIR.Module .optimization
-  optFrom : MidIR.lowerChecked req = some opt
-  exe : MidIR.Module .execution
-  exeFrom : opt.execute = some exe
+  linked : MidIR.PackageLink.Linked req
   optFn : MidIR.Function .optimization
   exeFn : MidIR.Function .execution
-  onlyOpt : opt.functions = #[optFn]
-  onlyExe : exe.functions = #[exeFn]
+  onlyOpt : linked.opt.functions = #[optFn]
+  onlyExe : linked.exe.functions = #[exeFn]
   optOrder : optFn.blocks = #[view.lookup.block .optimization]
   exeOrder : exeFn.blocks = #[view.lookup.block .execution]
   optOwner : optFn.id = owner
@@ -81,11 +78,9 @@ structure Artifact {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput js
   coreId : exeFn.coreId = source.id
   specialization : exeFn.specialization = optFn.specialization
   origin : req.checked.pureProgram.executable.lowered.origins[source.id]? = some exeFn.specialization
-  env : exe.env = (checkedCore req).declarations.indexed
-  revision : exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
-  plan : FiniteLookup.Plan exe.env view.lookup.site
-  planFrom : view.lookup.site.plan? exe.env = some plan
-  image : UnaryTable.Image exe.env view.lookup.table header
+  plan : FiniteLookup.Plan linked.exe.env view.lookup.site
+  planFrom : view.lookup.site.plan? linked.exe.env = some plan
+  image : UnaryTable.Image linked.exe.env view.lookup.table header
   inputCarrier : image.input = view.lookup.input
   outputCarrier : image.output = view.lookup.output
 
@@ -109,10 +104,9 @@ def compile {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json fals
   let ⟨params⟩ ← confirm (source.parameters = [⟨view.param, inputType s⟩])
   let ⟨result⟩ ← confirm (source.returnType = .finite (.carrier s.output))
   let ⟨sourceOwner⟩ ← confirm (source.definition = owner.owner)
-  let ⟨opt, optFrom⟩ ← getChecked (MidIR.lowerChecked req)
-  let ⟨exe, exeFrom⟩ ← getChecked opt.execute
-  let ⟨o, onlyOpt⟩ ← only opt.functions.toList
-  let ⟨e, onlyExe⟩ ← only exe.functions.toList
+  let linked ← MidIR.PackageLink.link req
+  let ⟨o, onlyOpt⟩ ← only linked.opt.functions.toList
+  let ⟨e, onlyExe⟩ ← only linked.exe.functions.toList
   let ⟨optOrder⟩ ← confirm (o.blocks = #[s.block .optimization])
   let ⟨exeOrder⟩ ← confirm (e.blocks = #[s.block .execution])
   let ⟨optOwner⟩ ← confirm (o.id = owner)
@@ -120,16 +114,14 @@ def compile {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json fals
   let ⟨coreId⟩ ← confirm (e.coreId = source.id)
   let ⟨specialization⟩ ← confirm (e.specialization = o.specialization)
   let ⟨origin⟩ ← confirm (req.checked.pureProgram.executable.lowered.origins[source.id]? = some e.specialization)
-  let identity := MidIR.lowerChecked_identity req opt optFrom
-  let retained := MidIR.execute_identity opt exe exeFrom
-  let ⟨plan, planFrom⟩ ← getChecked (s.site.plan? exe.env)
-  let image ← UnaryTable.lower exe.env s.table header
+  let ⟨plan, planFrom⟩ ← getChecked (s.site.plan? linked.exe.env)
+  let image ← UnaryTable.lower linked.exe.env s.table header
   let ⟨inputCarrier⟩ ← confirm (image.input = s.input)
   let ⟨outputCarrier⟩ ← confirm (image.output = s.output)
   return {
-    publicExport, sourceFunctions, source, onlyCore, view, params, result, sourceOwner, opt, optFrom, exe, exeFrom
+    publicExport, sourceFunctions, source, onlyCore, view, params, result, sourceOwner, linked
     optFn := o, exeFn := e, onlyOpt := Array.toList_inj.mp onlyOpt, onlyExe := Array.toList_inj.mp onlyExe
-    optOrder, exeOrder, optOwner, exeOwner, coreId, specialization, origin, env := retained.1.trans identity.1, revision := retained.2.trans identity.2,
+    optOrder, exeOrder, optOwner, exeOwner, coreId, specialization, origin,
     plan, planFrom, image, inputCarrier, outputCarrier }
 
 end VastitasKernel.LLVM.UnaryFunction

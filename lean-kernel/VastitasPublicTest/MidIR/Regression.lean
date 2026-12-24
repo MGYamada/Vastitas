@@ -166,13 +166,19 @@ private def request (value : Bool) : Json :=
 #eval check "same-identity functions with different bodies retain different checked revisions" (Id.run do
   let .ok a := ResourceSource.Wire.check (request true) false | return false
   let .ok b := ResourceSource.Wire.check (request false) false | return false
-  let some ma := lowerChecked a | return false
-  let some mb := lowerChecked b | return false
+  let some ma := (PackageLink.link a).map (·.opt) | return false
+  let some mb := (PackageLink.link b).map (·.opt) | return false
   let some ea := ma.execute | return false
   let some f := ea.functions[0]? | return false
   return ma.revision != mb.revision && ma.revision == ea.revision &&
     ma.functions.size == 1 && f.id.owner.name == "choice" &&
     f.specialization.definition == 0 && f.specialization.targets.isEmpty)
+
+#eval check "a library links its functions without an entry" (Id.run do
+  let .ok library := ResourceSource.Wire.check (request true) false | return false
+  let some linked := PackageLink.link library | return false
+  return linked.opt.entry == none && linked.originals == #[0] && linked.outputs.isEmpty &&
+    linked.dispositions.map (·.localId) == #[some 0] && (PackageLink.compile library).isNone)
 
 /-! Storage schedules are functions of the same MidIR. -/
 section StorageFunctions

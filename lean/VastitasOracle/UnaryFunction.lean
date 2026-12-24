@@ -60,9 +60,9 @@ theorem correspondence {json : Lean.Json} {req : ResourceSource.Wire.CheckedInpu
       eval (checkedCore req) (fuel + 3)
         (bindValue (fun _ => none) a.view.param (.finiteTag (.carrier a.view.lookup.input) key))
         a.source.body = some (.finiteTag (.carrier a.view.lookup.output) name) ∧
-      MidIR.run a.opt.env a.optFn [.finiteTag (.carrier a.view.lookup.input) key] =
+      MidIR.run a.linked.opt.env a.optFn [.finiteTag (.carrier a.view.lookup.input) key] =
         some (.finiteTag (.carrier a.view.lookup.output) name) ∧
-      MidIR.run a.exe.env a.exeFn [.finiteTag (.carrier a.view.lookup.input) key] =
+      MidIR.run a.linked.exe.env a.exeFn [.finiteTag (.carrier a.view.lookup.input) key] =
         some (.finiteTag (.carrier a.view.lookup.output) name) := by
   obtain ⟨same, tag, name, value, hit, atOutput⟩ := LLVMTable.named_result a.image bytes parsed word key atIndex
   rw [a.inputCarrier, a.outputCarrier] at hit
@@ -72,16 +72,16 @@ theorem correspondence {json : Lean.Json} {req : ResourceSource.Wire.CheckedInpu
       a.source.body = some (.finiteTag (.carrier a.view.lookup.output) name) := by
     exact (congrArg (eval (checkedCore req) (fuel + 3)
       (bindValue (fun _ => none) a.view.param (.finiteTag (.carrier a.view.lookup.input) key)))
-      a.view.exactBody).trans (eval_body a.view.lookup a.view.param a.view.temp a.env a.plan a.planFrom
+      a.view.exactBody).trans (eval_body a.view.lookup a.view.param a.view.temp a.linked.executedEnvironment a.plan a.planFrom
         key name row fuel)
-  have looked : MidIR.lookupValue a.exe.env a.view.lookup.site [.finiteTag (.carrier a.view.lookup.input) key] =
+  have looked : MidIR.lookupValue a.linked.exe.env a.view.lookup.site [.finiteTag (.carrier a.view.lookup.input) key] =
       some (.finiteTag (.carrier a.view.lookup.output) name) := by
     rw [MidIR.lookupValue, a.planFrom]
     simp [MidIR.lookupKey, UnaryLookup.site, guard]
     change (a.plan.atKey [key]).bind (fun tag => some (Value.finiteTag (.carrier a.view.lookup.output) tag)) = _
     rw [row]
     rfl
-  have env := (MidIR.execute_module a.opt a.exe a.exeFrom).2.1
+  have env := (MidIR.execute_module a.linked.opt a.linked.exe a.linked.executed).2.1
   exact ⟨same, tag, name, atOutput, value, core,
     (MidIR.run_unary _ _ _ a.optOrder _).trans (env ▸ looked),
     (MidIR.run_unary _ _ _ a.exeOrder _).trans looked⟩

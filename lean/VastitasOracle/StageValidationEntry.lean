@@ -150,19 +150,19 @@ status of the Core entry. -/
 theorem entry_validated {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
     {target : TargetHeader} (a : LLVM.ExitFunction.Artifact req target) (bytes : List UInt8)
     (read : ExitMain.parse bytes = some a.toModule) :
-    coreToOpt (LLVM.ExitFunction.core req) a.opt ⟨3, 1, .integer a.literal.value⟩ = true ∧
-    optToExec a.opt a.exe ⟨1, 1, .integer a.literal.value⟩ = true ∧
-    execToExit a.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true ∧
+    coreToOpt (LLVM.ExitFunction.core req) a.linked.opt ⟨3, 1, .integer a.literal.value⟩ = true ∧
+    optToExec a.linked.opt a.linked.exe ⟨1, 1, .integer a.literal.value⟩ = true ∧
+    execToExit a.linked.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true ∧
     exitToBytes a.toModule bytes ⟨0, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true ∧
     Refines (core.map status).Behaves (parsed ExitMain.parse exitMain).Behaves
       (LLVM.ExitFunction.core req) bytes := by
   obtain ⟨-, hc, ho, he, hs, -⟩ := ExitFunction.correspondence a bytes read 0
   have model : exitMain.run a.toModule 0 = some (ExitMain.statusOf a.literal.value).toUInt32 := by
     simp [exitMain, total, word_of_toNat hs]
-  have v1 : coreToOpt (LLVM.ExitFunction.core req) a.opt ⟨3, 1, .integer a.literal.value⟩ = true :=
+  have v1 : coreToOpt (LLVM.ExitFunction.core req) a.linked.opt ⟨3, 1, .integer a.literal.value⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨hc, ho⟩
-  have v2 : optToExec a.opt a.exe ⟨1, 1, .integer a.literal.value⟩ = true := (validate_iff _ _ _ _ _).mpr ⟨ho, he⟩
-  have v3 : execToExit a.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true :=
+  have v2 : optToExec a.linked.opt a.linked.exe ⟨1, 1, .integer a.literal.value⟩ = true := (validate_iff _ _ _ _ _).mpr ⟨ho, he⟩
+  have v3 : execToExit a.linked.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨by simp [Observer.map, mid_entry, he, status_integer], model⟩
   have v4 : exitToBytes a.toModule bytes ⟨0, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨model, by simp [parsed, read, model]⟩
@@ -174,19 +174,19 @@ from the derivation of its fold. -/
 theorem fold_validated {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
     {target : TargetHeader} (a : LLVM.ExitFunction.FoldArtifact req target) (bytes : List UInt8)
     (read : ExitMain.parse bytes = some a.toModule) :
-    (∃ budget, coreToOpt (LLVM.ExitFunction.core req) a.opt ⟨budget, 1, .integer a.literal.value⟩ = true) ∧
-    optToExec a.opt a.exe ⟨1, 1, .integer a.literal.value⟩ = true ∧
-    execToExit a.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true ∧
+    (∃ budget, coreToOpt (LLVM.ExitFunction.core req) a.linked.opt ⟨budget, 1, .integer a.literal.value⟩ = true) ∧
+    optToExec a.linked.opt a.linked.exe ⟨1, 1, .integer a.literal.value⟩ = true ∧
+    execToExit a.linked.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true ∧
     exitToBytes a.toModule bytes ⟨0, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true ∧
     Refines (core.map status).Behaves (parsed ExitMain.parse exitMain).Behaves
       (LLVM.ExitFunction.core req) bytes := by
   obtain ⟨-, ⟨bound, hc⟩, ho, he, hs, -⟩ := ExitFunction.fold_correspondence a bytes read
   have model : exitMain.run a.toModule 0 = some (ExitMain.statusOf a.literal.value).toUInt32 := by
     simp [exitMain, total, word_of_toNat hs]
-  have v1 : coreToOpt (LLVM.ExitFunction.core req) a.opt ⟨bound, 1, .integer a.literal.value⟩ = true :=
+  have v1 : coreToOpt (LLVM.ExitFunction.core req) a.linked.opt ⟨bound, 1, .integer a.literal.value⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨hc bound (Nat.le_refl _), ho⟩
-  have v2 : optToExec a.opt a.exe ⟨1, 1, .integer a.literal.value⟩ = true := (validate_iff _ _ _ _ _).mpr ⟨ho, he⟩
-  have v3 : execToExit a.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true :=
+  have v2 : optToExec a.linked.opt a.linked.exe ⟨1, 1, .integer a.literal.value⟩ = true := (validate_iff _ _ _ _ _).mpr ⟨ho, he⟩
+  have v3 : execToExit a.linked.exe a.toModule ⟨1, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨by simp [Observer.map, mid_entry, he, status_integer], model⟩
   have v4 : exitToBytes a.toModule bytes ⟨0, 0, (ExitMain.statusOf a.literal.value).toUInt32⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨model, by simp [parsed, read, model]⟩
@@ -207,9 +207,9 @@ entry. Its bytes refine the status of the Core entry. -/
 theorem dispatch_validated {json main} {req : ResourceSource.Wire.CheckedInput json main}
     (a : LLVM.DispatchFunction.Artifact req) (header : TargetHeader) (bytes : List UInt8)
     (read : DispatchBool.parse bytes = some (a.toModule header)) :
-    coreToOpt (LLVM.ExitFunction.core req) a.opt ⟨8, 2, .integer (DispatchFunction.value a.selection)⟩ = true ∧
-    optToExec a.opt a.exe ⟨2, 2, .integer (DispatchFunction.value a.selection)⟩ = true ∧
-    execToDispatch a.exe (a.toModule header) ⟨2, 0, (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32⟩ = true ∧
+    coreToOpt (LLVM.ExitFunction.core req) a.linked.opt ⟨8, 2, .integer (DispatchFunction.value a.selection)⟩ = true ∧
+    optToExec a.linked.opt a.linked.exe ⟨2, 2, .integer (DispatchFunction.value a.selection)⟩ = true ∧
+    execToDispatch a.linked.exe (a.toModule header) ⟨2, 0, (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32⟩ = true ∧
     dispatchToBytes (a.toModule header) bytes ⟨0, 0, (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32⟩ = true ∧
     Refines (core.map status).Behaves (parsed DispatchBool.parse dispatchBool).Behaves
       (LLVM.ExitFunction.core req) bytes := by
@@ -218,10 +218,10 @@ theorem dispatch_validated {json main} {req : ResourceSource.Wire.CheckedInput j
   rw [← dispatch_entry a.exeStage] at he
   have model : dispatchBool.run (a.toModule header) 0 = some (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32 := by
     simp [dispatchBool, total, word_of_toNat hs]
-  have v1 : coreToOpt (LLVM.ExitFunction.core req) a.opt ⟨8, 2, .integer (DispatchFunction.value a.selection)⟩ = true :=
+  have v1 : coreToOpt (LLVM.ExitFunction.core req) a.linked.opt ⟨8, 2, .integer (DispatchFunction.value a.selection)⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨hc, ho⟩
-  have v2 : optToExec a.opt a.exe ⟨2, 2, .integer (DispatchFunction.value a.selection)⟩ = true := (validate_iff _ _ _ _ _).mpr ⟨ho, he⟩
-  have v3 : execToDispatch a.exe (a.toModule header) ⟨2, 0, (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32⟩ = true :=
+  have v2 : optToExec a.linked.opt a.linked.exe ⟨2, 2, .integer (DispatchFunction.value a.selection)⟩ = true := (validate_iff _ _ _ _ _).mpr ⟨ho, he⟩
+  have v3 : execToDispatch a.linked.exe (a.toModule header) ⟨2, 0, (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨by simp [Observer.map, he, status_integer], model⟩
   have v4 : dispatchToBytes (a.toModule header) bytes ⟨0, 0, (ExitMain.statusOf (DispatchFunction.value a.selection)).toUInt32⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨model, by simp [parsed, read, model]⟩

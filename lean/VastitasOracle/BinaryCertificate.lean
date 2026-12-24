@@ -23,7 +23,7 @@ structure Publication (s : Subject) where
   text : String
   parsed : BinaryTable.parse text.toUTF8.data.toList = some artifact.image.code
   returned : Emission.check s.wire s.header false = .ok (.binary artifact text parsed)
-  revision : artifact.exe.revision = s.revision
+  revision : artifact.linked.exe.revision = s.revision
   module : artifact.image.code = s.code
 
 /-- The closed certificate and the public checker recover the same package
@@ -38,7 +38,7 @@ def capture (wire : Lean.Json) (header : TargetHeader) : Option ((s : Subject) �
   match h : Emission.check wire header false with
   | .ok (.binary (req := req) (owner := o) a text parsed) =>
     (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input,
+      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input,
         header, a.image.code, text.toUTF8.data.toList⟩
       ⟨s, ⟨req, o, a, text, parsed, h, rfl, rfl⟩⟩
   | _ => none
@@ -50,7 +50,7 @@ axis returns the sentinel. -/
 theorem corresponds {s : Subject} (valid : Valid s) (p : Publication s) :
     p.text.toUTF8.data.toList = s.bytes ∧
     BinaryTable.parse s.bytes = some s.code ∧
-    p.artifact.exe.revision = s.revision ∧
+    p.artifact.linked.exe.revision = s.revision ∧
     (∀ (row col : UInt32) (x y : String), p.artifact.image.rows[row.toNat]? = some x →
       p.artifact.image.cols[col.toNat]? = some y → ∀ fuel,
       ∃ tag ∈ p.artifact.plan.range, p.artifact.plan.atKey [x,y] = some tag ∧
@@ -62,10 +62,10 @@ theorem corresponds {s : Subject} (valid : Valid s) (p : Publication s) :
           fun values => Indexed.Core.Semantics.eval (VastitasKernel.LLVM.UnaryFunction.checkedCore p.req)
             (fuel + 4) values p.artifact.source.body) =
           some (.finiteTag p.artifact.site.output tag) ∧
-        VastitasOracle.MidIR.run p.artifact.opt.env p.artifact.optFn
+        VastitasOracle.MidIR.run p.artifact.linked.opt.env p.artifact.optFn
           (p.artifact.site.order (.finiteTag p.artifact.site.after x) (.finiteTag p.artifact.site.before y)) =
           some (.finiteTag p.artifact.site.output tag) ∧
-        VastitasOracle.MidIR.run p.artifact.exe.env p.artifact.exeFn
+        VastitasOracle.MidIR.run p.artifact.linked.exe.env p.artifact.exeFn
           (p.artifact.site.order (.finiteTag p.artifact.site.after x) (.finiteTag p.artifact.site.before y)) =
           some (.finiteTag p.artifact.site.output tag)) ∧
     (∀ row col : UInt32, p.artifact.image.rows[row.toNat]? = none ∨ p.artifact.image.cols[col.toNat]? = none →
@@ -78,7 +78,7 @@ theorem corresponds {s : Subject} (valid : Valid s) (p : Publication s) :
     ((BinaryTable.parse_iff _ _).mp p.parsed).trans
       ((congrArg BinaryTable.print p.module).trans valid.printed)
   refine ⟨printed, printed ▸ p.module ▸ p.parsed, p.revision, fun row col x y hx hy fuel => ?_,
-    fun row col outside => ?_, valid.physical, p.revision.symm.trans p.artifact.revision⟩
+    fun row col outside => ?_, valid.physical, p.revision.symm.trans p.artifact.linked.executedRevision⟩
   · exact p.module ▸
       (VastitasOracle.BinaryFunction.correspondence p.artifact _ p.parsed row col x y hx hy fuel).2
   · exact p.module ▸ VastitasOracle.BinaryFunction.foreign_miss p.artifact.image row col outside

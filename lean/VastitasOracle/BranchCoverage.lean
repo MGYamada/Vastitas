@@ -89,7 +89,7 @@ theorem linked_branch_method {json main} {req : PackageLink.Request json main}
   have lowered := parameter_lowering step rfl
   rw [lower_parameter_branch _ _ _ _ _ _ _ _ _ cy cn yn] at lowered
   cases Option.some.inj lowered
-  obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req _ _ a.lowering i _ present
+  obtain ⟨_, _, _, _, _, _, _, _, _, target⟩ := PackageLink.aligned_target req a.noReverse _ _ a.lowering i _ present
   have address := congrArg CallTarget.symbol target.2
   change localId = i at address
   subst localId

@@ -64,13 +64,13 @@ def Output.revision {json header} : Output json header → Json
   | .exactFlow a .. => a.linked.exe.revision
   | .exactLoop a .. => a.linked.exe.revision
   | .finite a .. => a.linked.exe.revision
-  | .exactLibrary a .. => a.exe.revision
-  | .lookup a .. => a.exe.revision
-  | .binary a .. => a.exe.revision
-  | .forwarding a .. => a.exe.revision
-  | .executable a .. => a.exe.revision
-  | .folded a .. => a.exe.revision
-  | .dispatch a .. => a.exe.revision
+  | .exactLibrary a .. => a.linked.exe.revision
+  | .lookup a .. => a.linked.exe.revision
+  | .binary a .. => a.linked.exe.revision
+  | .forwarding a .. => a.linked.exe.revision
+  | .executable a .. => a.linked.exe.revision
+  | .folded a .. => a.linked.exe.revision
+  | .dispatch a .. => a.linked.exe.revision
 
 def Output.kind {json header} : Output json header → String
   | .storage a .. => if a.model.calls.any (fun c => c.target == .gemm || c.target == .diagonalPair) then "storage-gemm-program" else "storage-program"
@@ -201,13 +201,13 @@ def Output.midir {json : Json} {header : TargetHeader} :
   | .exactProgram a .. => (a.linked.opt, a.linked.exe)
   | .exactFlow a .. => (a.linked.opt, a.linked.exe)
   | .exactLoop a .. => (a.linked.opt, a.linked.exe)
-  | .exactLibrary a .. => (a.opt, a.exe)
-  | .lookup a .. => (a.opt, a.exe)
-  | .binary a .. => (a.opt, a.exe)
-  | .forwarding a .. => (a.opt, a.exe)
-  | .executable a .. => (a.opt, a.exe)
-  | .folded a .. => (a.opt, a.exe)
-  | .dispatch a .. => (a.opt, a.exe)
+  | .exactLibrary a .. => (a.linked.opt, a.linked.exe)
+  | .lookup a .. => (a.linked.opt, a.linked.exe)
+  | .binary a .. => (a.linked.opt, a.linked.exe)
+  | .forwarding a .. => (a.linked.opt, a.linked.exe)
+  | .executable a .. => (a.linked.opt, a.linked.exe)
+  | .folded a .. => (a.linked.opt, a.linked.exe)
+  | .dispatch a .. => (a.linked.opt, a.linked.exe)
   | .finite a .. => (a.linked.opt, a.linked.exe)
 
 private def unsupported (detail : String) : Diagnostic :=

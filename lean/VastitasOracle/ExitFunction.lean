@@ -42,8 +42,8 @@ theorem correspondence {json : Lean.Json} {main : Bool} {req : ResourceSource.Wi
     (parsed : ExitMain.parse bytes = some a.toModule) (fuel : Nat) :
     bytes = ExitMain.print a.toModule ∧
     coreEntry (core req) (fuel + 3) = some (.integer a.literal.value) ∧
-    midEntry a.opt = some (.integer a.literal.value) ∧
-    midEntry a.exe = some (.integer a.literal.value) ∧
+    midEntry a.linked.opt = some (.integer a.literal.value) ∧
+    midEntry a.linked.exe = some (.integer a.literal.value) ∧
     (ExitMain.evaluate a.toModule).toNat = (a.literal.value % 256).toNat ∧
     (ExitMain.evaluate a.toModule).toNat < 256 := by
   refine ⟨(ExitMain.parse_iff _ _).mp parsed, ?_, linkedLiteral a.optStage a.symbol,
@@ -61,15 +61,15 @@ theorem fold_correspondence {json : Lean.Json} {main : Bool} {req : ResourceSour
     (parsed : ExitMain.parse bytes = some a.toModule) :
     bytes = ExitMain.print a.toModule ∧
     (∃ bound, ∀ fuel ≥ bound, coreEntry (core req) fuel = some (.integer a.literal.value)) ∧
-    midEntry a.opt = some (.integer a.literal.value) ∧
-    midEntry a.exe = some (.integer a.literal.value) ∧
+    midEntry a.linked.opt = some (.integer a.literal.value) ∧
+    midEntry a.linked.exe = some (.integer a.literal.value) ∧
     (ExitMain.evaluate a.toModule).toNat = (a.literal.value % 256).toNat ∧
     a.sites.map LLVM.ExitFunction.Site.key = Indexed.ExactOperators.selections req.checked.pureProgram.executable.core.module ∧
     (∀ site ∈ a.sites, VastitasKernel.MidIR.ExactFold.candidates site.selection =
         [(site.method.ordinal, site.method.result)]) ∧
-    a.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
+    a.linked.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
   refine ⟨(ExitMain.parse_iff _ _).mp parsed, ?_, linkedLiteral a.optStage a.symbol,
-    linkedLiteral a.exeStage a.symbol, ExitMain.statusOf_exact _, a.revisionSites, fun site _ => site.method.sole, a.revision⟩
+    linkedLiteral a.exeStage a.symbol, ExitMain.statusOf_exact _, a.revisionSites, fun site _ => site.method.sole, a.linked.executedRevision⟩
   obtain ⟨bound, observed⟩ := ExactFold.evaluates (core req) a.body
   refine ⟨bound, fun fuel enough => ?_⟩
   simp [coreEntry, a.entry, a.onlyCore, a.signature.1, bindArguments]

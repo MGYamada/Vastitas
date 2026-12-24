@@ -23,7 +23,7 @@ structure Publication (s : Subject) where
   text : String
   parsed : TableSwitch.parse text.toUTF8.data.toList = some artifact.image.toModule
   returned : Emission.check s.wire s.header false = .ok (.lookup artifact text parsed)
-  revision : artifact.exe.revision = s.revision
+  revision : artifact.linked.exe.revision = s.revision
   module : artifact.image.toModule = s.code
 
 /-- The closed certificate and the public checker recover the same package
@@ -38,7 +38,7 @@ def capture (wire : Lean.Json) (header : TargetHeader) : Option ((s : Subject) �
   match h : Emission.check wire header false with
   | .ok (.lookup (req := req) (owner := o) a text parsed) =>
     (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.exe.revision, sources, CertificatePackages.ofProgram req.input,
+      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input,
         header, a.image.toModule, text.toUTF8.data.toList⟩
       ⟨s, ⟨req, o, a, text, parsed, h, rfl, rfl⟩⟩
   | _ => none
@@ -50,7 +50,7 @@ the carrier returns the sentinel. -/
 theorem corresponds {s : Subject} (valid : Valid s) (p : Publication s) :
     p.text.toUTF8.data.toList = s.bytes ∧
     TableSwitch.parse s.bytes = some s.code ∧
-    p.artifact.exe.revision = s.revision ∧
+    p.artifact.linked.exe.revision = s.revision ∧
     (∀ (word : UInt32) (key : String), p.artifact.image.domain[word.toNat]? = some key → ∀ fuel,
       ∃ (tag : TableSwitch.Tag) (name : String),
         p.artifact.image.range[tag.val]? = some name ∧
@@ -59,10 +59,10 @@ theorem corresponds {s : Subject} (valid : Valid s) (p : Publication s) :
           (Indexed.Core.Semantics.bindValue (fun _ => none) p.artifact.view.param
             (.finiteTag (.carrier p.artifact.view.lookup.input) key))
           p.artifact.source.body = some (.finiteTag (.carrier p.artifact.view.lookup.output) name) ∧
-        VastitasOracle.MidIR.run p.artifact.opt.env p.artifact.optFn
+        VastitasOracle.MidIR.run p.artifact.linked.opt.env p.artifact.optFn
           [.finiteTag (.carrier p.artifact.view.lookup.input) key] =
           some (.finiteTag (.carrier p.artifact.view.lookup.output) name) ∧
-        VastitasOracle.MidIR.run p.artifact.exe.env p.artifact.exeFn
+        VastitasOracle.MidIR.run p.artifact.linked.exe.env p.artifact.exeFn
           [.finiteTag (.carrier p.artifact.view.lookup.input) key] =
           some (.finiteTag (.carrier p.artifact.view.lookup.output) name)) ∧
     (∀ word : UInt32, p.artifact.image.domain[word.toNat]? = none →
@@ -74,7 +74,7 @@ theorem corresponds {s : Subject} (valid : Valid s) (p : Publication s) :
     ((TableSwitch.parse_iff _ _).mp p.parsed).trans
       ((congrArg TableSwitch.print p.module).trans valid.printed)
   refine ⟨printed, printed ▸ p.module ▸ p.parsed, p.revision, fun word key atIndex fuel => ?_,
-    fun word miss => ?_, valid.physical, p.revision.symm.trans p.artifact.revision⟩
+    fun word miss => ?_, valid.physical, p.revision.symm.trans p.artifact.linked.executedRevision⟩
   · exact p.module ▸ (VastitasOracle.UnaryFunction.correspondence p.artifact _ p.parsed word key atIndex fuel).2
   · exact p.module ▸ (VastitasOracle.UnaryFunction.foreign_miss p.artifact _ p.parsed word miss).2
 

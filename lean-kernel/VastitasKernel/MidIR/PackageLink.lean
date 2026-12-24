@@ -2,6 +2,10 @@ import VastitasKernel.MidIR.Checked
 
 set_option autoImplicit false
 
+/-! The one entry from a checked request to MidIR for its pure functions.
+`link` serves an executable and a library, with or without compiled reverse
+sites. `compile` adds what an executable needs. Resource functions have the
+lowering of `MidIR.StorageFunction`. -/
 namespace VastitasKernel.MidIR.PackageLink
 
 open Indexed
@@ -9,6 +13,42 @@ open Indexed
 abbrev Request := ResourceSource.Wire.CheckedInput
 
 abbrev core {json main} (req : Request json main) := req.checked.pureProgram.compiled.core.module
+
+/-- The reverse sites that the checked request compiled. -/
+abbrev reverseSites {json main} (req : Request json main) := req.checked.pureProgram.compiled.entries
+
+/-- The Core functions in the order of their symbols. Reverse compilation
+lists the functions that it generates before the source functions. -/
+def functions {json main} (req : Request json main) : Array Core.Function :=
+  if (reverseSites req).isEmpty then (core req).functions.toArray
+  else ((core req).functions.mergeSort fun a b => a.id ≤ b.id).toArray
+
+/-- The specialization of the Core function `id`. A generated backward
+function takes the specialization of the function that holds its site. -/
+def origin {json main} (req : Request json main) (id : Nat) : Option FunctionSource.Compiler.Key :=
+  let origins := req.checked.pureProgram.executable.lowered.origins
+  match (reverseSites req).find? (·.function == id) with
+  | some site => origins[site.caller]?
+  | none => origins[id]?
+
+/-- A generated backward function is exactly the function that reverse
+compilation generated for its site. Every other function has its checked
+source owner. -/
+def originates {json main} (req : Request json main) (f : Core.Function)
+    (key : FunctionSource.Compiler.Key) : Bool :=
+  match (reverseSites req).find? (·.function == f.id) with
+  | some site => Core.Reverse.functionEq f site.generated
+  | none => validOrigin req.checked.pureProgram f key
+
+theorem functions_plain {json main} {req : Request json main} (plain : reverseSites req = []) :
+    functions req = (core req).functions.toArray := by simp [functions, plain]
+
+theorem origin_plain {json main} {req : Request json main} (plain : reverseSites req = []) (id : Nat) :
+    origin req id = req.checked.pureProgram.executable.lowered.origins[id]? := by simp [origin, plain]
+
+theorem originates_plain {json main} {req : Request json main} (plain : reverseSites req = [])
+    (f : Core.Function) (key : FunctionSource.Compiler.Key) :
+    originates req f key = validOrigin req.checked.pureProgram f key := by simp [originates, plain]
 
 /-- Static references can name a family even when the callee ignores the
 argument. Recover them from the same executable pass as the direct calls. -/
@@ -34,7 +74,7 @@ def staticEdges {json main} (req : Request json main) : Option StaticEdges := do
 /-- Start from every root function and every family edited or explicitly
 sealed by the root. Reaching one specialization retains its whole emitted
 family, including methods whose definition and edit owners differ. -/
-private def closure (m : Core.Module) (root : String) (rootEdited : Std.HashSet DeclId)
+def closure (m : Core.Module) (root : String) (rootEdited : Std.HashSet DeclId)
     (origins : Array FunctionSource.Compiler.Key) (edges : StaticEdges) :
     Std.HashSet Nat := Id.run do
   let functions := m.functions.toArray
@@ -118,9 +158,10 @@ def familiesCovered (m : Core.Module) (originals : Array Nat) : Bool := Id.run d
   return true
 
 def callSymbol? {p : Phase} (op : Op p) : Option Nat :=
-  match op.code with | .call target => some target.symbol | _ => none
+  match op.code with | .call target | .pullback _ target => some target.symbol | _ => none
 
-/-- Local callee addresses in block and instruction order, including repetitions. -/
+/-- Local callee addresses in block and instruction order, including
+repetitions and the generated functions of pullbacks. -/
 def callIds {p : Phase} (f : Function p) : List Nat :=
   f.blocks.toList.flatMap fun b => b.ops.toList.filterMap callSymbol?
 
@@ -144,10 +185,10 @@ private def alignedFunction {json main} (req : Request json main) (fs : Array Co
     (originals : Array Nat) (f : Function .optimization) (i : Nat) : Option Unit := do
   let id ← originals[i]?
   let orig ← fs[id]?
-  let key ← req.checked.pureProgram.executable.lowered.origins[id]?
+  let key ← origin req id
   let target ← CallTarget.ofCore orig key
   let called ← (callIds f).mapM (originals[·]?)
-  guard (orig.id == id && validOrigin req.checked.pureProgram orig key &&
+  guard (orig.id == id && originates req orig key &&
     decide (f.target = {target with symbol := i}) && Finite.sameCounts called orig.body.callIds)
 
 /-- Structural witness on every local symbol, including original call edge
@@ -155,13 +196,13 @@ multiplicity and finite-template origin. Calls can be spelled in a different
 order by A-normalization, so the CFG also remains part of the artifact. -/
 def aligned {json main} (req : Request json main) (originals : Array Nat)
     (opt : Module .optimization) : Bool :=
-  let fs := (core req).functions.toArray
+  let fs := functions req
   originals.size == opt.functions.size && opt.functions.toList.zipIdx.all fun (f, i) =>
     (alignedFunction req fs originals f i).isSome
 
 private theorem aligned_at {json main} {req : Request json main} {ids opt}
     (h : aligned req ids opt = true) {i : Nat} {f : Function .optimization} (atSlot : opt.functions[i]? = some f) :
-    alignedFunction req (core req).functions.toArray ids f i = some () := by
+    alignedFunction req (functions req) ids f i = some () := by
   have member := List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using atSlot :
     opt.functions.toList[i]? = some f)
   simp only [aligned, Bool.and_eq_true, List.all_eq_true] at h
@@ -170,8 +211,9 @@ private theorem aligned_at {json main} {req : Request json main} {ids opt}
   exact success
 
 /-- Recover the checked Core origin and complete call ABI for any local
-address in an aligned package. Only its dense symbol address is remapped. -/
-theorem aligned_target {json main} (req : Request json main) (originals : Array Nat)
+address in an aligned package without reverse sites. Only its dense symbol
+address is remapped. -/
+theorem aligned_target {json main} (req : Request json main) (plain : reverseSites req = []) (originals : Array Nat)
     (opt : Module .optimization) (alignedAll : aligned req originals opt = true)
     (i : Nat) (f : Function .optimization) (localFn : opt.functions[i]? = some f) :
     ∃ id orig key target, originals[i]? = some id ∧ (core req).functions.toArray[id]? = some orig ∧
@@ -179,7 +221,7 @@ theorem aligned_target {json main} (req : Request json main) (originals : Array 
       validOrigin req.checked.pureProgram orig key = true ∧ CallTarget.ofCore orig key = some target ∧
       f.target = {target with symbol := i} := by
   have success := aligned_at alignedAll localFn
-  simp only [alignedFunction, bind, Option.bind_eq_some_iff] at success
+  simp only [alignedFunction, functions_plain plain, origin_plain plain, originates_plain plain, bind, Option.bind_eq_some_iff] at success
   obtain ⟨id, atId, orig, atFn, key, atKey, target, atTarget, _, _, conditions⟩ := success
   simp only [guard, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at conditions
   split at conditions
@@ -188,12 +230,12 @@ theorem aligned_target {json main} (req : Request json main) (originals : Array 
 
 /-- Relocation maps every call in a retained body back to a Core symbol.
 The checked counts preserve repeated calls of the same specialization. -/
-theorem aligned_calls {json main} {req : Request json main} {ids opt}
+theorem aligned_calls {json main} {req : Request json main} (plain : reverseSites req = []) {ids opt}
     (h : aligned req ids opt = true) {i : Nat} {f : Function .optimization} (atSlot : opt.functions[i]? = some f) :
     ∃ (id : Nat) (orig : Core.Function) (called : List Nat), ids[i]? = some id ∧ (core req).functions.toArray[id]? = some orig ∧
       (callIds f).mapM (ids[·]?) = some called ∧ called.Perm orig.body.callIds := by
   have success := aligned_at h atSlot
-  simp only [alignedFunction, bind, Option.bind_eq_some_iff] at success
+  simp only [alignedFunction, functions_plain plain, bind, Option.bind_eq_some_iff] at success
   obtain ⟨id, atId, orig, atFn, _, _, _, _, called, mapped, conditions⟩ := success
   simp only [guard] at conditions
   split at conditions
@@ -217,25 +259,27 @@ def lowerBody (env : Environment) (key : FunctionSource.Compiler.Key) (orig : Co
   else (lowerLinkedFunction env key orig resolve).map (·, #[])
 
 /-- Run structural lowering over each retained original body; the resolver
-remaps only checked direct calls. Every actual call must also occur in the
-source compiler's emitted-call multiset. -/
+remaps only checked direct calls. The call of a generated backward function
+is the pullback of its site. Every other call must also occur in the source
+compiler's emitted-call multiset. -/
 def lowerFunctions {json main} (req : Request json main) (originals : Array Nat) :
     Option (Array (Function .optimization) × Array (Nat × Option String)) := do
   let locals := Std.HashMap.ofList originals.toList.zipIdx
   let src := req.checked.pureProgram
-  let fs := (core req).functions.toArray
+  let fs := functions req
   let env := (core req).declarations.indexed
   let resolve (id : Nat) : Option CallTarget := do
     let localId ← locals[id]?
     let f ← fs[id]?
     guard (f.id == id)
-    let t ← CallTarget.ofCore f (← src.executable.lowered.origins[id]?)
+    let t ← CallTarget.ofCore f (← origin req id)
     return {t with symbol := localId}
   let bodies ← originals.mapM fun id => do
     let orig ← fs[id]?
-    let key ← src.executable.lowered.origins[id]?
+    let key ← origin req id
     let observations := if (core req).main == some id then req.checked.observations else []
-    lowerBody env key {orig with id := ← locals[id]?} resolve observations
+    let (f, outputs) ← lowerBody env key {orig with id := ← locals[id]?} resolve observations
+    return (linkPullbacks (reverseSites req) f, outputs)
   let functions := bodies.map Prod.fst
   let outputs := bodies.flatMap Prod.snd
   guard (outputs.toList.map Prod.snd == req.checked.observations.map (·.label))
@@ -251,24 +295,24 @@ def ledger {json main} (req : Request json main) (originals : Array Nat) :
   let src := req.checked.pureProgram
   let locals := Std.HashMap.ofList originals.toList.zipIdx
   guard (locals.size == originals.size)
-  (core req).functions.toArray.zipIdx.mapM fun (f,i) => do
-    let key ← src.executable.lowered.origins[i]?
+  (functions req).zipIdx.mapM fun (f,i) => do
+    let key ← origin req i
     let prep ← src.compiler.input.prepared[key.definition]?
-    guard (f.id == i && validOrigin src f key)
+    guard (f.id == i && originates req f key)
     return ⟨i, f.definition, prep.definition.bodyScope, key, prep.finiteKey, locals[i]?⟩
 
-/-- Program link for a closed executable, with dense local addresses and the
-exact original addresses and source identities for every emitted function. -/
-structure Artifact {json main} (req : Request json main) where
+/-- The MidIR modules of the pure functions of one checked request, with dense
+local addresses and the exact original address and source identity of every
+emitted function. An executable retains the functions that its root package
+reaches. A library has no entry. A request with compiled reverse sites
+retains every function, because a site records Core symbols. -/
+structure Linked {json main} (req : Request json main) where
   originals : Array Nat
   dispositions : Array Disposition
-  sourceEntry : Nat
-  entry : Nat
   opt : Module .optimization
   exe : Module .execution
-  noReverse : req.checked.pureProgram.compiled.entries = []
-  originalEntry : (core req).main = some sourceEntry
-  entryMap : originals[entry]? = some sourceEntry
+  outputs : Array (Nat × Option String)
+  entered : (core req).main = opt.entry.bind (originals[·]?) ∧ opt.entry.isSome = (core req).main.isSome
   accounted : ledger req originals = some dispositions
   allRoots : rootCovered (core req) req.input.root originals = true
   rootSources : sourceCovered req originals = true
@@ -276,44 +320,72 @@ structure Artifact {json main} (req : Request json main) where
   allSiblings : familiesCovered (core req) originals = true
   staticTargets : staticClosed req originals = true
   allCalls : closed (core req) originals = true
-  outputs : Array (Nat × Option String)
   bodies : lowerFunctions req originals = some (opt.functions, outputs)
   lowering : aligned req originals opt = true
-  optEntry : opt.entry = some entry
+  pulled : pulledBack opt.functions.toList (reverseSites req) = true
   revision : opt.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
   environment : opt.env = (core req).declarations.indexed
   executed : opt.execute = some exe
 
-private def takeChecked {α : Type} (x : Option α) : Option {y // x = some y} :=
+/-- The execution phase has the revision of the checked request. -/
+theorem Linked.executedRevision {json main} {req : Request json main} (a : Linked req) :
+    a.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked :=
+  (execute_identity _ _ a.executed).2.trans a.revision
+
+/-- The execution phase has the declarations of the checked request. -/
+theorem Linked.executedEnvironment {json main} {req : Request json main} (a : Linked req) :
+    a.exe.env = (core req).declarations.indexed :=
+  (execute_identity _ _ a.executed).1.trans a.environment
+
+/-- Program link for a closed executable without reverse sites. -/
+structure Artifact {json main} (req : Request json main) extends Linked req where
+  sourceEntry : Nat
+  entry : Nat
+  noReverse : reverseSites req = []
+  originalEntry : (core req).main = some sourceEntry
+  entryMap : originals[entry]? = some sourceEntry
+  optEntry : opt.entry = some entry
+
+/-- The value of an option with its equation. -/
+def takeChecked {α : Type} (x : Option α) : Option {y // x = some y} :=
   match x with | some y => some ⟨y,rfl⟩ | none => none
 
-private def certify (P : Prop) [Decidable P] : Option (PLift P) := if h : P then some ⟨h⟩ else none
+/-- A proof of a decidable condition that holds. -/
+def certify (P : Prop) [Decidable P] : Option (PLift P) := if h : P then some ⟨h⟩ else none
 
-def compile {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Artifact req) := do
+/-- The original symbols that the link retains. A program with resource
+functions or extra pure fragments has the storage lowering. The caller states
+whether it can publish the observed outputs. -/
+def retained {json main} (req : Request json main) (allowOutput : Bool) : Option (Array Nat) := do
   let checked := req.checked
   let src := checked.pureProgram
   guard (checked.lowered.functions.isEmpty && (allowOutput || checked.observations.isEmpty) &&
     req.input.pureFragments.isEmpty)
-  let ⟨noReverse⟩ ← certify (src.compiled.entries = [])
-  let m := core req
-  let some sourceEntry := m.main | none
-  let fs := m.functions.toArray
-  let mainFn ← fs[sourceEntry]?
-  guard (mainFn.id == sourceEntry && mainFn.definition.scope.package.source == req.input.root &&
-    mainFn.definition.name == "main" && mainFn.definition.scope.path.isEmpty)
+  let fs := functions req
+  if let some sourceEntry := (core req).main then
+    let mainFn ← fs[sourceEntry]?
+    guard (mainFn.id == sourceEntry && mainFn.definition.scope.package.source == req.input.root &&
+      mainFn.definition.name == "main" && mainFn.definition.scope.path.isEmpty)
   let rootEdited := src.authority.applied.foldl (init := src.authority.headers.assembled.state.sealed)
     fun owners method => if method.scope.package.source == req.input.root then owners.insert method.owner else owners
   let edges ← staticEdges req
-  let keep := closure m req.input.root rootEdited src.executable.lowered.origins edges
-  let originals := (fs.filter (fun f => keep.contains f.id)).map (·.id)
-  let locals := Std.HashMap.ofList originals.toList.zipIdx
-  let entry ← locals[sourceEntry]?
+  let keep := closure (core req) req.input.root rootEdited src.executable.lowered.origins edges
+  return (fs.filter (fun f => !(reverseSites req).isEmpty || keep.contains f.id)).map (·.id)
+
+/-- The local entry of a link that retains `originals`. -/
+def localEntry {json main} (req : Request json main) (originals : Array Nat) : Option Nat :=
+  (core req).main.bind ((Std.HashMap.ofList originals.toList.zipIdx)[·]?)
+
+/-- Lower the pure functions of a checked request. -/
+def link {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Linked req) := do
+  let checked := req.checked
+  let m := core req
+  let originals ← retained req allowOutput
   let ⟨(functions,outputs),bodies⟩ ← takeChecked (lowerFunctions req originals)
   let rev := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) checked
   guard (ResourceSource.FunctionRevision.boundedDerived rev)
-  let opt := Module.mk rev m.declarations.indexed functions (some entry) m.declarations.primitives
-  let ⟨originalEntry⟩ ← certify (m.main = some sourceEntry)
-  let ⟨entryMap⟩ ← certify (originals[entry]? = some sourceEntry)
+  let opt := Module.mk rev m.declarations.indexed functions (localEntry req originals) m.declarations.primitives
+  let ⟨entered⟩ ← certify (m.main = opt.entry.bind (originals[·]?) ∧ opt.entry.isSome = m.main.isSome)
   let ⟨allRoots⟩ ← certify (rootCovered m req.input.root originals = true)
   let ⟨sourceRoots⟩ ← certify (sourceCovered req originals = true)
   let ⟨rootMethods⟩ ← certify (rootMethodsCovered req originals = true)
@@ -321,11 +393,20 @@ def compile {json main} (req : Request json main) (allowOutput : Bool := false) 
   let ⟨staticTargets⟩ ← certify (staticClosed req originals = true)
   let ⟨allCalls⟩ ← certify (closed m originals = true)
   let ⟨lowering⟩ ← certify (aligned req originals opt = true)
+  let ⟨pulled⟩ ← certify (pulledBack opt.functions.toList (reverseSites req) = true)
   match h : opt.execute, recorded : ledger req originals with
   | some exe, some dispositions =>
-    return ⟨originals,dispositions,sourceEntry,entry,opt,exe,noReverse,originalEntry,entryMap,
-      recorded,allRoots,sourceRoots,rootMethods,allSiblings,staticTargets,
-      allCalls,outputs,bodies,lowering,rfl,rfl,rfl,h⟩
+    return ⟨originals,dispositions,opt,exe,outputs,entered,recorded,allRoots,sourceRoots,rootMethods,
+      allSiblings,staticTargets,allCalls,bodies,lowering,pulled,rfl,rfl,h⟩
   | _, _ => none
+
+/-- Link an executable: the request has an entry and no reverse site. -/
+def compile {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Artifact req) := do
+  let linked ← link req allowOutput
+  let ⟨noReverse⟩ ← certify (reverseSites req = [])
+  let ⟨sourceEntry,originalEntry⟩ ← takeChecked (core req).main
+  let ⟨entry,optEntry⟩ ← takeChecked linked.opt.entry
+  let ⟨entryMap⟩ ← certify (linked.originals[entry]? = some sourceEntry)
+  return { toLinked := linked, sourceEntry, entry, noReverse, originalEntry, entryMap, optEntry }
 
 end VastitasKernel.MidIR.PackageLink

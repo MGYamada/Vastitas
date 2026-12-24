@@ -97,8 +97,8 @@ theorem method_correspondence {json main} {req : ResourceSource.Wire.CheckedInpu
     (row : v ∈ a.selection.selected :: a.selection.siblings) (arg : Bool) (fuel : Nat) :
     eval (LLVM.ExitFunction.core req) (fuel+2) (bindValue (fun _ => none) v.view.param (.boolean arg))
       v.source.body = some (.boolean (v.view.body.eval arg)) ∧
-    MidIR.invoke a.opt 1 (LLVM.DispatchFunction.target v) [.boolean arg] = some (.boolean (v.view.body.eval arg)) ∧
-    MidIR.invoke a.exe 1 (LLVM.DispatchFunction.target v) [.boolean arg] = some (.boolean (v.view.body.eval arg)) ∧
+    MidIR.invoke a.linked.opt 1 (LLVM.DispatchFunction.target v) [.boolean arg] = some (.boolean (v.view.body.eval arg)) ∧
+    MidIR.invoke a.linked.exe 1 (LLVM.DispatchFunction.target v) [.boolean arg] = some (.boolean (v.view.body.eval arg)) ∧
     (a.toModule header).selected :: (a.toModule header).siblings =
       (a.selection.selected :: a.selection.siblings).map (·.view.body) :=
   ⟨evalMethod _ _ v.view arg fuel, memberStage a.optStage v row arg, memberStage a.exeStage v row arg,rfl⟩
@@ -121,15 +121,15 @@ theorem correspondence {json main} {req : ResourceSource.Wire.CheckedInput json 
     (parsed : DispatchBool.parse bytes = some (a.toModule header)) (fuel : Nat) :
     bytes = DispatchBool.print (a.toModule header) ∧
     ExitFunction.coreEntry (LLVM.ExitFunction.core req) (fuel+8) = some (.integer (value a.selection)) ∧
-    MidIR.invoke a.opt 2 a.optStage.caller.target [] = some (.integer (value a.selection)) ∧
-    MidIR.invoke a.exe 2 a.exeStage.caller.target [] = some (.integer (value a.selection)) ∧
+    MidIR.invoke a.linked.opt 2 a.optStage.caller.target [] = some (.integer (value a.selection)) ∧
+    MidIR.invoke a.linked.exe 2 a.exeStage.caller.target [] = some (.integer (value a.selection)) ∧
     (DispatchBool.evaluate (a.toModule header)).toNat = (value a.selection % 256).toNat ∧
     a.selection.family.checked.winner a.selection.call.key = some a.selection.call.method ∧
     a.selection.selected.methodSource.origin =
       .contribution a.selection.contribution.contribution.id a.selection.contributionOrdinal ∧
-    a.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
+    a.linked.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
   refine ⟨(DispatchBool.parse_iff _ _).mp parsed, core _ _, stage a.optStage, stage a.exeStage,
-    ?_, a.selection.winner,a.selection.contributed,a.revision⟩
+    ?_, a.selection.winner,a.selection.contributed,a.linked.executedRevision⟩
   cases h : a.selection.selected.view.body.eval a.selection.branch.argument <;>
     simp [DispatchBool.evaluate, LLVM.DispatchFunction.Artifact.toModule, value, h, ExitMain.statusOf_exact]
 

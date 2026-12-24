@@ -1,4 +1,4 @@
-import VastitasKernel.MidIR.Checked
+import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.MidIR.Dump
 import VastitasKernel.ResourceProtocol
 import VastitasKernel.RegressionSupport
@@ -57,7 +57,8 @@ private def readsBack {p : Phase} (kind : Dump.Kind) (m : Module p) (text : Stri
 #eval do
   let .ok accepted := ResourceSource.Wire.check json true
     | throw (IO.userError "reverse MidIR regression fixture was rejected")
-  let some m := lowerChecked accepted | throw (IO.userError "the fixture has no MidIR module")
+  let some linked := PackageLink.link accepted | throw (IO.userError "the fixture has no MidIR module")
+  let m := linked.opt
   let some exe := m.execute | throw (IO.userError "the fixture has no execution module")
   let (some opt, some exeText) := (Dump.print .program m, Dump.print .program exe)
     | throw (IO.userError "the fixture has no dump")

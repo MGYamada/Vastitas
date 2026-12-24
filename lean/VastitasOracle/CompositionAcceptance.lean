@@ -115,9 +115,9 @@ def Composed {json : Lean.Json} {header : TargetHeader} : LLVM.Emission.Output j
         eval (LLVM.UnaryFunction.checkedCore req) (fuel + 3)
           (bindValue (fun _ => none) a.view.param (.finiteTag (.carrier a.view.lookup.input) key))
           a.source.body = some (.finiteTag (.carrier a.view.lookup.output) name) ∧
-        MidIR.run a.opt.env a.optFn [.finiteTag (.carrier a.view.lookup.input) key] =
+        MidIR.run a.linked.opt.env a.optFn [.finiteTag (.carrier a.view.lookup.input) key] =
           some (.finiteTag (.carrier a.view.lookup.output) name) ∧
-        MidIR.run a.exe.env a.exeFn [.finiteTag (.carrier a.view.lookup.input) key] =
+        MidIR.run a.linked.exe.env a.exeFn [.finiteTag (.carrier a.view.lookup.input) key] =
           some (.finiteTag (.carrier a.view.lookup.output) name)) ∧
     ∀ word : UInt32, a.image.domain[word.toNat]? = none →
       TableSwitch.evaluate a.image.toModule word = 0xFFFFFFFF
@@ -132,9 +132,9 @@ def Composed {json : Lean.Json} {header : TargetHeader} : LLVM.Emission.Output j
           (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y))).bind
           fun values => eval (LLVM.UnaryFunction.checkedCore req) (fuel+4) values a.source.body) =
             some (.finiteTag a.site.output tag) ∧
-        MidIR.run a.opt.env a.optFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
+        MidIR.run a.linked.opt.env a.optFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
           some (.finiteTag a.site.output tag) ∧
-        MidIR.run a.exe.env a.exeFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
+        MidIR.run a.linked.exe.env a.exeFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
           some (.finiteTag a.site.output tag)) ∧
     ∀ row col : UInt32, a.image.rows[row.toNat]? = none ∨ a.image.cols[col.toNat]? = none →
       BinaryTable.evaluate a.image.code (BinaryFunction.foreignArgs a.site row col).1
@@ -225,10 +225,8 @@ theorem request_revision {json : Lean.Json} {header : TargetHeader} (o : LLVM.Em
       (request o).2.checked := by
   cases o with
   | storage a _ _ => exact a.revisionFrom
-  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
-    exact (MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision
-  | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
-  | executable a _ _ | folded a _ _ | dispatch a _ _ => exact a.revision
+  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
+  | executable a _ _ | folded a _ _ | dispatch a _ _ => exact a.linked.executedRevision
 
 private theorem storage_identity {m : MidIR.Module .optimization} {e : MidIR.Module .execution}
     (h : MidIR.StorageFunction.Module.execute m = some e) : e.env = m.env ∧ e.revision = m.revision := by
@@ -250,12 +248,9 @@ theorem phase_identity {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
     have same := storage_identity a.phase
     have opt : a.optimized.revision = a.revision := by rw [a.optimizedFrom]
     exact ⟨opt, same.2.trans opt, same.1⟩
-  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
-    have same := MidIR.execute_identity _ _ a.linked.executed
-    exact ⟨same.2.symm, rfl, same.1⟩
-  | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
+  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
   | executable a _ _ | folded a _ _ | dispatch a _ _ =>
-    have same := MidIR.execute_identity _ _ a.exeFrom
+    have same := MidIR.execute_identity _ _ a.linked.executed
     exact ⟨same.2.symm, rfl, same.1⟩
 
 /-- The global acceptance theorem. An output of the public check, for an

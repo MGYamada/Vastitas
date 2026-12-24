@@ -35,7 +35,7 @@ private theorem eval_forward {json : Lean.Json} {req : ResourceSource.Wire.Check
     eval (checkedCore req) (fuel + 6)
       (bindValue (fun _ => none) a.forward.param (.finiteTag (.carrier a.leaf.lookup.input) key))
       a.caller.body = some (.finiteTag (.carrier a.leaf.lookup.output) name) := by
-  have callee := UnaryFunction.eval_body a.leaf.lookup a.leaf.param a.leaf.temp a.env
+  have callee := UnaryFunction.eval_body a.leaf.lookup a.leaf.param a.leaf.temp a.linked.executedEnvironment
     a.plan a.planFrom key name row fuel
   rw [← a.leaf.exactBody] at callee
   apply (congrArg (eval (checkedCore req) (fuel + 6)
@@ -83,16 +83,16 @@ theorem correspondence {json : Lean.Json} {req : ResourceSource.Wire.CheckedInpu
       eval (checkedCore req) (fuel + 6)
         (bindValue (fun _ => none) a.forward.param (.finiteTag (.carrier a.leaf.lookup.input) key))
         a.caller.body = some (.finiteTag (.carrier a.leaf.lookup.output) name) ∧
-      MidIR.invoke a.opt 2 a.optStage.forward.target [.finiteTag (.carrier a.leaf.lookup.input) key] =
+      MidIR.invoke a.linked.opt 2 a.optStage.forward.target [.finiteTag (.carrier a.leaf.lookup.input) key] =
         some (.finiteTag (.carrier a.leaf.lookup.output) name) ∧
-      MidIR.invoke a.exe 2 a.exeStage.forward.target [.finiteTag (.carrier a.leaf.lookup.input) key] =
+      MidIR.invoke a.linked.exe 2 a.exeStage.forward.target [.finiteTag (.carrier a.leaf.lookup.input) key] =
         some (.finiteTag (.carrier a.leaf.lookup.output) name) := by
   have printed := (ForwardCall.parse_iff _ _).mp parsed
   obtain ⟨_, tag, name, value, hit, atOutput⟩ := LLVMTable.named_result a.image _
     ((TableSwitch.parse_iff _ _).mpr rfl) word key atIndex
   rw [a.inputCarrier, a.outputCarrier] at hit
   have row := UnaryFunction.plan_row a.leaf.lookup a.plan a.image a.inputCarrier a.outputCarrier key name hit
-  have looked : MidIR.lookupValue a.exe.env a.leaf.lookup.site [.finiteTag (.carrier a.leaf.lookup.input) key] =
+  have looked : MidIR.lookupValue a.linked.exe.env a.leaf.lookup.site [.finiteTag (.carrier a.leaf.lookup.input) key] =
       some (.finiteTag (.carrier a.leaf.lookup.output) name) := by
     rw [MidIR.lookupValue, a.planFrom]
     simp [MidIR.lookupKey, UnaryLookup.site, guard]
@@ -102,7 +102,7 @@ theorem correspondence {json : Lean.Json} {req : ResourceSource.Wire.CheckedInpu
   have exe := (eval_stage _ _ _ _ _ _ a.exeStage a.ids _).trans looked
   have targets := a.exeStage.entry.trans a.optStage.entry.symm
   have opt := exe
-  rw [MidIR.execute_invoke a.opt a.exe a.exeFrom 2, targets] at opt
+  rw [MidIR.execute_invoke a.linked.opt a.linked.exe a.linked.executed 2, targets] at opt
   exact ⟨printed, tag, name, atOutput, value, eval_forward a key name fuel row, opt, exe⟩
 
 theorem foreign_miss {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput json false}

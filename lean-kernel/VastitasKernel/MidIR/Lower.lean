@@ -978,6 +978,16 @@ def linkPullbacks {p : Phase} (entries : List Core.Reverse.Entry) (f : Function 
         | none => op
       | _ => op } }
 
+/-- Without a compiled reverse site a function keeps every operation. -/
+theorem linkPullbacks_nil {p : Phase} (f : Function p) : linkPullbacks [] f = f := by
+  have same (op : Op p) : (match op.code with
+      | .call target => match ([] : List Core.Reverse.Entry).find? (·.function == target.symbol) with
+        | some entry => ⟨.pullback entry target, op.args⟩
+        | none => op
+      | _ => op) = op := by
+    cases op with | mk code args => cases code <;> rfl
+  simp only [linkPullbacks, same, Array.map_id']
+
 /-- Full modules keep the original dense Core symbol numbers. -/
 def lowerFunction (env : Environment) (origin : FunctionSource.Compiler.Key)
     (f : Core.Function) (targets : Array CallTarget := #[]) : Option (Function .optimization) :=

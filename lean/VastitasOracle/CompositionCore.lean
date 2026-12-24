@@ -126,10 +126,11 @@ private theorem map_some {α : Type} {x : Option (List α)} {ds : Array α} (h :
 
 /-- The Core functions of a linked program sit at their symbols. -/
 theorem ledger_dense {json : Lean.Json} {main : Bool} {req : PackageLink.Request json main}
-    {originals : Array Nat} {ds : Array PackageLink.Disposition} (h : PackageLink.ledger req originals = some ds) :
+    {originals : Array Nat} {ds : Array PackageLink.Disposition} (plain : PackageLink.reverseSites req = [])
+    (h : PackageLink.ledger req originals = some ds) :
     ∀ (j : Nat) (fn : Core.Function), (PackageLink.core req).functions[j]? = some fn → fn.id = j := by
   intro j fn hj
-  simp only [PackageLink.ledger, bind, Option.bind_eq_some_iff, guard] at h
+  simp only [PackageLink.ledger, PackageLink.functions_plain plain, bind, Option.bind_eq_some_iff, guard] at h
   obtain ⟨u, -, h⟩ := h
   rw [Array.mapM_eq_mapM_toList] at h
   obtain ⟨ds', mapped⟩ := map_some h
@@ -156,9 +157,9 @@ theorem program_core_calls {json : Lean.Json} {main : Bool} {header : LLVM.Targe
     ∀ (i : Nat) (g : MidIR.Function .optimization), a.linked.opt.functions[i]? = some g →
       ∀ (xs : List Value) (v : Value), MidIR.invoke a.linked.opt d g.target xs = some v →
         ∃ id, a.linked.originals[i]? = some id ∧ CoreCall (PackageLink.core req) id xs v := by
-  refine (core_calls a.validated (ledger_dense a.linked.accounted) (fun i g hg => ?_) d).1
+  refine (core_calls a.validated (ledger_dense a.linked.noReverse a.linked.accounted) (fun i g hg => ?_) d).1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, ht⟩ :=
-    PackageLink.aligned_target req a.linked.originals a.linked.opt a.linked.lowering i g hg
+    PackageLink.aligned_target req a.linked.noReverse a.linked.originals a.linked.opt a.linked.lowering i g hg
   rw [ht]
 
 /-- A published boxed program refines its Core functions across calls. The

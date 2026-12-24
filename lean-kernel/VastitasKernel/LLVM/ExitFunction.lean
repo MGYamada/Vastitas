@@ -52,14 +52,9 @@ structure CheckedEntry {json : Lean.Json} {main : Bool} (req : ResourceSource.Wi
   body : Body source.body literal
   key : FunctionSource.Compiler.Key
   origin : req.checked.pureProgram.executable.lowered.origins[source.id]? = some key
-  opt : MidIR.Module .optimization
-  optFrom : MidIR.lowerChecked req = some opt
-  exe : MidIR.Module .execution
-  exeFrom : opt.execute = some exe
-  optStage : Stage opt source key literal
-  exeStage : Stage exe source key literal
-  environment : exe.env = (core req).declarations.indexed
-  revision : exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
+  linked : MidIR.PackageLink.Linked req
+  optStage : Stage linked.opt source key literal
+  exeStage : Stage linked.exe source key literal
 
 abbrev Artifact {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
     (header : TargetHeader) := CheckedEntry req header (fun t l => t = .scope l.term)
@@ -79,16 +74,12 @@ private def compileWith {Body : Core.Term → IntLiteral → Prop} (inspect : (t
   let ⟨sourceFunction⟩ ← confirm (sourceEntry req source = true)
   let ⟨literal, body⟩ ← inspect source.body
   let ⟨key, origin⟩ ← getChecked req.checked.pureProgram.executable.lowered.origins[source.id]?
-  let ⟨opt, optFrom⟩ ← getChecked (MidIR.lowerChecked req)
-  let ⟨exe, exeFrom⟩ ← getChecked opt.execute
-  let optStage ← stage opt source key literal
-  let exeStage ← stage exe source key literal
-  let identity := MidIR.lowerChecked_identity req opt optFrom
-  let retained := MidIR.execute_identity opt exe exeFrom
+  let linked ← MidIR.PackageLink.link req
+  let optStage ← stage linked.opt source key literal
+  let exeStage ← stage linked.exe source key literal
   return {
     source, onlyCore, entry, symbol, signature, sourceFunction, literal, body, key, origin,
-    opt, optFrom, exe, exeFrom, optStage, exeStage, environment := retained.1.trans identity.1,
-    revision := retained.2.trans identity.2 }
+    linked, optStage, exeStage }
 
 def compile {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
     (header : TargetHeader) : Option (Artifact req header) := compileWith literalBody req header

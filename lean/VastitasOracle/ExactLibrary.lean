@@ -157,16 +157,16 @@ theorem bytes_correspondence {json : Lean.Json} {req : ResourceSource.Wire.Check
     (rt : Runtime) (law : rt.Exact) (args : List Value) :
     bytes = a.model.print ∧ a.model.valid = true ∧ a.model.header = header ∧
       slotType a.model.resultType = a.exeFn.result ∧ a.exeFn.blocks = #[block a.model] ∧
-      VastitasOracle.MidIR.run a.opt.env a.optFn args = run rt a.model args ∧
-      VastitasOracle.MidIR.run a.exe.env a.exeFn args = run rt a.model args ∧
-      a.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
+      VastitasOracle.MidIR.run a.linked.opt.env a.optFn args = run rt a.model args ∧
+      VastitasOracle.MidIR.run a.linked.exe.env a.exeFn args = run rt a.model args ∧
+      a.linked.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked := by
   have ⟨target,result,graph⟩ := reconstruct _ _ _ a.lowered
-  have checked := VastitasOracle.MidIR.checked_runWith a.exe.env a.exeFn ⟨fun _ _ => none, fun _ _ => none⟩ args
-  have fromExe : VastitasOracle.MidIR.run a.exe.env a.exeFn args = run rt a.model args :=
+  have checked := VastitasOracle.MidIR.checked_runWith a.linked.exe.env a.exeFn ⟨fun _ _ => none, fun _ _ => none⟩ args
+  have fromExe : VastitasOracle.MidIR.run a.linked.exe.env a.exeFn args = run rt a.model args :=
     checked.symm.trans (run_from_execution rt law _ _ _ _ _ a.lowered _)
-  have stages := (VastitasOracle.MidIR.execute_module a.opt a.exe a.exeFrom).2.2.2
+  have stages := (VastitasOracle.MidIR.execute_module a.linked.opt a.linked.exe a.linked.executed).2.2.2
   simp [a.soleExe,a.soleOpt] at stages
   have phase := congrArg (fun o : VastitasOracle.MidIR.FunctionObservation => o.apply args) stages
-  exact ⟨(parse_sound parsed).2,(parse_sound parsed).1,target,result,graph,phase.symm.trans fromExe,fromExe,a.revision⟩
+  exact ⟨(parse_sound parsed).2,(parse_sound parsed).1,target,result,graph,phase.symm.trans fromExe,fromExe,a.linked.executedRevision⟩
 
 end VastitasOracle.ExactLibrary

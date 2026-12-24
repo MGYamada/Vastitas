@@ -73,18 +73,9 @@ theorem environment_held {json : Json} {header : TargetHeader} (o : Output json 
     have h := storage_execute_env _ _ a.phase
     have e : a.optimized.env = environment (.storage a text parsed) := by rw [a.optimizedFrom]; rfl
     exact ⟨e, h.trans e⟩
-  | exactProgram a =>
-    have e := a.linked.environment
-    exact ⟨e, (MidIR.execute_identity _ _ a.linked.executed).1.trans e⟩
-  | exactFlow a | exactLoop a =>
-    have e := a.linked.environment
-    exact ⟨e, (MidIR.execute_identity _ _ a.linked.executed).1.trans e⟩
-  | finite a =>
-    have e := a.linked.environment
-    exact ⟨e, (MidIR.execute_identity _ _ a.linked.executed).1.trans e⟩
-  | exactLibrary a | lookup a | binary a | forwarding a | executable a | folded a | dispatch a =>
-    have e := (MidIR.lowerChecked_identity _ _ a.optFrom).1
-    exact ⟨e, (MidIR.execute_identity _ _ a.exeFrom).1.trans e⟩
+  | exactProgram a | exactFlow a | exactLoop a | finite a | exactLibrary a | lookup a | binary a
+  | forwarding a | executable a | folded a | dispatch a =>
+    exact ⟨a.linked.environment, a.linked.executedEnvironment⟩
 
 /-- Each MidIR place that holds checked data verbatim: the place, the type of
 the data it holds and the theorem that the LLVM preview fills it from the

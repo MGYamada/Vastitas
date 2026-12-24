@@ -120,24 +120,24 @@ theorem correspondence {json : Lean.Json} {req : ResourceSource.Wire.CheckedInpu
       ((bindArguments a.source.parameters (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y))).bind
         fun values => eval (UnaryFunction.checkedCore req) (fuel+4) values a.source.body) =
           some (.finiteTag a.site.output tag) ∧
-      MidIR.run a.opt.env a.optFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
+      MidIR.run a.linked.opt.env a.optFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
         some (.finiteTag a.site.output tag) ∧
-      MidIR.run a.exe.env a.exeFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
+      MidIR.run a.linked.exe.env a.exeFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
         some (.finiteTag a.site.output tag) := by
   have key : decodeKey a.plan.domains [row.toNat,col.toNat] = some [x,y] := by
     simp [a.image.axes, decodeKey, hx, hy]
   obtain ⟨tag,member,hit⟩ := FiniteLookup.decoded_total a.plan key
-  have logical : MidIR.lookupValue a.exe.env a.site.lookup [.finiteTag a.site.after x,.finiteTag a.site.before y] =
+  have logical : MidIR.lookupValue a.linked.exe.env a.site.lookup [.finiteTag a.site.after x,.finiteTag a.site.before y] =
       some (.finiteTag a.site.output tag) := by
     rw [MidIR.lookupValue, a.planFrom]
     simp [MidIR.lookupKey, Site.lookup, guard]
     change (a.plan.atKey [x,y]).bind _ = _
     rw [hit]
     rfl
-  have same := (VastitasKernel.MidIR.execute_identity _ _ a.exeFrom).1
+  have same := (VastitasKernel.MidIR.execute_identity _ _ a.linked.executed).1
   refine ⟨(BinaryTable.parse_iff _ _).mp parsed, tag, member, hit, ?_, ?_, ?_, ?_⟩
   · simp [word_result a.image, key, hit]
-  · rw [a.params, activation, Option.bind_some, a.body, core_body, ← a.env]
+  · rw [a.params, activation, Option.bind_some, a.body, core_body, ← a.linked.executedEnvironment]
     exact logical
   · rw [stage _ _ _ _ _ a.optBody, ← same]
     exact logical

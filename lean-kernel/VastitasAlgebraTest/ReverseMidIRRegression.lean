@@ -1,4 +1,4 @@
-import VastitasKernel.MidIR.Checked
+import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.ResourceProtocol
 import VastitasKernel.RegressionSupport
 
@@ -10,7 +10,7 @@ set_option autoImplicit false
 `tests/emit_corpus/reverse-midir`, with the checkout root written as
 `/vastitas`; `tests/reverse_core.rs` keeps it current and runs the native
 program. The public checker accepts it and reverse compilation compiles its
-five sites. The checked MidIR adapter lowers the compiled Core: each site keeps
+five sites. The package link lowers the compiled Core: each site keeps
 one pullback, in the function that holds it, to the generated backward function
 of the site, with the site's maps, objects, residual policy and seed. The
 execution phase keeps the pullbacks. Validation and the phase transition reject
@@ -59,8 +59,13 @@ private def renamed (id : DeclId) (name : String) : DeclId := { id with name }
     | throw (IO.userError "reverse MidIR regression failed: the checker rejects the fixture")
   let source := accepted.checked.pureProgram
   let entries := source.compiled.entries
-  let some m := lowerChecked accepted
+  let some linked := PackageLink.link accepted
     | throw (IO.userError "reverse MidIR regression failed: MidIR lowering rejects the fixture")
+  let m := linked.opt
+  check "a site records Core symbols, so the link keeps every function at its symbol"
+    (linked.originals == Array.range source.compiled.core.module.functions.length &&
+      linked.dispositions.all fun d => d.localId == some d.original)
+  check "a program link has no reverse site" (PackageLink.compile accepted).isNone
   let pulled := pullbacks m
   check "the five compiled sites" (entries.length == 5)
   check "each site keeps one pullback in the function that holds it, to its generated function"

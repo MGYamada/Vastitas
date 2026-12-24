@@ -213,7 +213,7 @@ theorem executed_origin {json main} {req : Request json main} (a : Artifact req)
     cases Option.some.inj last
     rfl
   obtain ⟨id, orig, key, target, atId, atCore, symbol, atKey, valid, signature, relocated⟩ :=
-    aligned_target req _ _ a.lowering i opt atOpt
+    aligned_target req a.noReverse _ _ a.lowering i opt atOpt
   exact ⟨id, orig, key, target, opt, atId, atCore, symbol, atKey, valid, signature, atOpt, relocated, same⟩
 
 /-- Package acceptance links the actual full Core and selected submodule to
@@ -226,5 +226,36 @@ theorem observed_entry {json main} {req : Request json main} (a : Artifact req)
   refine ⟨w.evaluated, (entry_all_fuel a w.fuel).trans w.evaluated, ?_, ?_⟩
   · simpa only [runEntry, entry, MidIR.checked_invoke] using checked.optimization
   · simpa only [runEntry, entry, MidIR.checked_invoke] using checked.execution
+
+private theorem taken {α : Type} {x : Option α} {v : α} (h : x = some v) : takeChecked x = some ⟨v,h⟩ := by
+  subst x; rfl
+
+private theorem certified {P : Prop} [Decidable P] (h : P) : certify P = some ⟨h⟩ := dite_eq_left h
+
+/-- `link` returns every `Linked` value that keeps the retained functions, the
+local entry and the declared primitives, when the revision has its bound. The
+other fields leave no choice. A certificate can thus give the modules and
+check each part alone. -/
+theorem link_complete {json main} {req : Request json main} (l : Linked req) (allowOutput : Bool)
+    (kept : retained req allowOutput = some l.originals)
+    (bound : ResourceSource.FunctionRevision.boundedDerived
+      (ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked) = true)
+    (entry : l.opt.entry = localEntry req l.originals)
+    (primitives : l.opt.primitives = (core req).declarations.primitives) :
+    link req allowOutput = some l := by
+  obtain ⟨ids, rows, ⟨rev, env, functions, start, prims⟩, exe, outputs, entered, accounted, allRoots, rootSources,
+    rootMethods, allSiblings, staticTargets, allCalls, bodies, lowering, pulled, revision, environment, executed⟩ := l
+  dsimp only at kept entry primitives bodies revision environment
+  subst revision environment entry primitives
+  unfold link
+  simp only [kept, bound, bind, Option.bind_some, guard, ite_true, pure, taken bodies, certified entered,
+    certified allRoots, certified rootSources, certified rootMethods, certified allSiblings,
+    certified staticTargets, certified allCalls, certified lowering, certified pulled]
+  split
+  next h1 h2 =>
+    cases h1.symm.trans executed
+    cases h2.symm.trans accounted
+    rfl
+  next other => exact absurd accounted (other _ _ executed)
 
 end VastitasOracle.PackageLink

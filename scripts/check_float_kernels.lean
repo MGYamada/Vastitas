@@ -1,6 +1,6 @@
 import VastitasOracle.BinaryFloat
 
-open VastitasOracle.BinaryFloat
+open VastitasOracle.BinaryFloat VastitasKernel.BinaryFloat
 
 private def scalar {f} (r : Local (Scalar f)) := [r.value.bits.toNat, r.flags.mask]
 private def pair {f} (r : Local (Complex f)) := [r.value.re.bits.toNat, r.value.im.bits.toNat, r.flags.mask]

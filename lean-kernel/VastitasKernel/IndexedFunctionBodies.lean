@@ -10,6 +10,13 @@ ordinary call. Qualified and imported operators have the same literal rules
 as their glyphs, including inside a comparison or branch. -/
 private abbrev OperatorLookup := Source.Path → M (Option String)
 
+/-- The text of a floating-point literal. A function of its own: a pattern
+below `-` makes a proof that evaluates the compiler unfold the digits of each
+integer literal there. -/
+private def floatText? : Expr → Option String
+  | .float value _ => some value
+  | _ => none
+
 /-- A tree of floating-point literals takes its width from its context. -/
 private def floatLike : Expr → Bool
   | .float .. => true
@@ -521,7 +528,6 @@ mutual
             Source.Bodies.expect input.body expected term span)
           pure ⟨term, none, none⟩
       | .float value _ => pure ⟨← realLiteral value false span expected, none, none⟩
-      | .unary "-" (.float value _) _ => pure ⟨← realLiteral value true span expected, none, none⟩
       | .boolean value _ => pure ⟨.boolean value, none, none⟩
       | .unit _ => pure ⟨.unit, none, none⟩
       | .variable name _ => do
@@ -552,7 +558,9 @@ mutual
             | none => do invokeTarget fuel input scope ctx (← target callee span) arguments span
           let symbol ← fresh
           pure (wrap [(symbol, callee.term)] value)
-      | .unary "-" operand _ => exactOperator input (literalOperator input scope ctx) "neg" [operand] span expected (expression fuel input scope ctx) true
+      | .unary "-" operand _ => match floatText? operand with
+          | some value => pure ⟨← realLiteral value true span expected, none, none⟩
+          | none => exactOperator input (literalOperator input scope ctx) "neg" [operand] span expected (expression fuel input scope ctx) true
       | .unary "!" operand _ => do
           let value ← data (← expression fuel input scope ctx operand (some (.pure .bool))) span
           pure ⟨.unary .not value ⟨.pure .bool, none⟩, none, none⟩

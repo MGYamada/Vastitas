@@ -30,15 +30,22 @@ lean_obj_res vhost_open_update(b_lean_obj_arg path) {
 }
 
 #ifdef VASTITAS_TEST_PROBES
-// The account home of one test thread, with a proof slot of its own.
+// The account home of one test thread, with a proof slot of its own. An empty
+// path stands for a user without an account entry.
 static _Thread_local const char *test_home;
 void vhost_test_home(const char *path) { test_home = path; }
 #endif
 
+static lean_obj_res missing_account(void) {
+    char text[64];
+    snprintf(text, sizeof(text), "user ID %lu has no account entry", (unsigned long)getuid());
+    return v_error(text);
+}
+
 // The account directory is independent of HOME, TMPDIR and the worktree.
 lean_obj_res vhost_account_home(void) {
 #ifdef VASTITAS_TEST_PROBES
-    if (test_home) return v_ok(v_path(test_home));
+    if (test_home) return *test_home ? v_ok(v_path(test_home)) : missing_account();
 #endif
     struct passwd entry, *result;
     for (size_t n = 4096; n <= 1024 * 1024; n *= 2) {
@@ -49,9 +56,11 @@ lean_obj_res vhost_account_home(void) {
             free(buf);
             continue;
         }
-        lean_obj_res home = rc ? v_errno(rc) :
-            result && entry.pw_dir && entry.pw_dir[0] == '/' ?
-            v_ok(v_path(entry.pw_dir)) : v_errno(ENOENT);
+        // Some systems report a missing entry as an error instead of no result.
+        lean_obj_res home = rc == ENOENT || rc == ESRCH || (!rc && !result) ? missing_account() :
+            rc ? v_errno(rc) :
+            entry.pw_dir && entry.pw_dir[0] == '/' ? v_ok(v_path(entry.pw_dir)) :
+            v_error("the account entry has no absolute home directory");
         free(buf);
         return home;
     }

@@ -290,9 +290,14 @@ partial def ty : Parser Ty := nested do
       let start := (← peek).span
       let type ← ty
       return (type, ← through start)
-    let params ← if ← consume "(" then commaList ")" component else pure #[← component]
+    let grouped ← consume "("
+    let params ← if grouped then commaList ")" component else pure #[← component]
     discard (expect ",")
     let result ← component
+    if !grouped && (← atToken ",") then
+      unless [">", ">="].contains (← lookahead).value do
+        throw ⟨"E_PARSE", "expected `>`, found `,`; help: a function type with several inputs has them in parentheses, as in `Fn<(Int, Int), Int>`",
+          (← peek).span⟩
     let stop ← closeType
     let mut position := 0
     for (type, span) in params.push result do

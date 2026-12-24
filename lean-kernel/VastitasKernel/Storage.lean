@@ -628,6 +628,31 @@ structure CheckedGemm (state : State) (request : Gemm) where
   beta : CheckedCoefficient state operands.leftAllocation.scalar operands.output request.beta
   overwrite : request.mode = .overwrite → request.beta = none
 
+/-- Presentation only: the first condition of `GemmOperands.valid` that fails,
+after `usable` has accepted the three loans. -/
+def GemmOperands.problem (request : Gemm) (args : GemmOperands) : String := Id.run do
+  let { left, right, output, leftAllocation, rightAllocation, outputAllocation } := args
+  let shape (layout : Layout) := s!"{layout.logicalRows} × {layout.logicalColumns}"
+  let accumulates := request.mode == .accumulate
+  if accumulates && !output.access.reads then
+    return "GEMM with `accumulate` also reads its output, but the loan of the output is write-only; it needs `read_write`"
+  if leftAllocation.scalar != rightAllocation.scalar || leftAllocation.scalar != outputAllocation.scalar then
+    return "the operands of GEMM have different element types"
+  if left.layout.logicalColumns != right.layout.logicalRows then
+    return s!"GEMM cannot multiply a {shape left.layout} map by a {shape right.layout} map"
+  if output.layout.logicalRows != left.layout.logicalRows || output.layout.logicalColumns != right.layout.logicalColumns then
+    return s!"the product of GEMM is {left.layout.logicalRows} × {right.layout.logicalColumns}, but its output is {shape output.layout}"
+  if output.layout.transposed then return "the output of GEMM must not have a transposed layout"
+  for (role, allocation, loan) in [("left input", leftAllocation, left), ("right input", rightAllocation, right)] do
+    unless allocation.initialization.covers allocation.scalar loan.layout do
+      return s!"the {role} of GEMM has cells that are not initialized"
+  if accumulates && !outputAllocation.initialization.covers outputAllocation.scalar output.layout then
+    return "GEMM with `accumulate` also reads its output, which has cells that are not initialized"
+  for (role, loan) in [("left", left), ("right", right)] do
+    if loan.allocation == output.allocation && !loan.layout.disjoint output.layout leftAllocation.scalar then
+      return s!"the output of GEMM shares memory with its {role} input"
+  return "GEMM requires initialized readable inputs, a compatible exclusive output, supported views and disjoint input/output bytes; accumulate also reads initialized output"
+
 def checkGemm (state : State) (request : Gemm) : Except Error (CheckedGemm state request) := do
   let (left, leftAllocation) ← usable state request.left false
   let (right, rightAllocation) ← usable state request.right false
@@ -638,7 +663,7 @@ def checkGemm (state : State) (request : Gemm) : Except Error (CheckedGemm state
       return ⟨operands, valid, ← checkCoefficient state leftAllocation.scalar output request.alpha,
         ← checkCoefficient state leftAllocation.scalar output request.beta, overwrite⟩
     else reject "E_RESOURCE_COEFFICIENT" "overwrite fixes beta to zero and does not accept a beta operand"
-  else reject "E_RESOURCE_GEMM" "GEMM requires initialized readable inputs, a compatible exclusive output, supported views and disjoint input/output bytes; accumulate also reads initialized output"
+  else reject "E_RESOURCE_GEMM" (operands.problem request)
 
 /-! ### Explanation of a rejected read borrow
 

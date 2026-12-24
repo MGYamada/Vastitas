@@ -257,16 +257,20 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
     | return unsupported "cannot lower the checked entry and its retained definitions to pure LLVM functions"
   let m := linked.exe
   let core := MidIR.PackageLink.core req
-  let costLimit := limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)"
+  let source := req.input.pureProgram.source
+  let costLimit exact := BitLimit.locateExpansion source core exact
+    (limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)")
   if let some model := ExactFlow.translate m header linked.outputs then
     let size := limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
     if model.looping && model.primitives.isEmpty && model.exhausted then
       return if model.print.length > ExactLibrary.maxBytes then size else unsupported "the loop failed validation"
-    if (FiniteCost.entryWith true core).isNone then return costLimit
+    if (FiniteCost.entryWith true core).isNone then return costLimit true
     match model.evaluate with
-    | .error .work => return limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments, instructions and the work of primitive calls)"
+    | .error .work =>
+      return BitLimit.locateWork source core model (m.functions.map (·.coreId))
+        (limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments, instructions and the work of primitive calls)")
     | .error .bits =>
-      return BitLimit.locate req.input.pureProgram.source core
+      return BitLimit.locate source core
         (limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component")
     | .ok _ =>
       if model.print.length > ExactLibrary.maxBytes then return size
@@ -277,7 +281,7 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   if linked.outputs.isEmpty then
     if let some model := FiniteModule.translate m header then
       if model.print.length > FiniteModule.maxBytes then return limit s!"at most {FiniteModule.maxBytes} bytes of finite LLVM"
-      if (FiniteCost.entry core).isNone then return costLimit
+      if (FiniteCost.entry core).isNone then return costLimit false
     else if m.functions.any (fun f => f.blocks.any (fun b => b.ops.any (fun op => op.code matches .lookupOrdinal _))) then
       if let some why := FiniteModule.sizeFailure? m then return limit why
   else if let some user := m.functions.find? usesFinite then

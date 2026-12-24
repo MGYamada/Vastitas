@@ -20,6 +20,8 @@ fn compare(name: &str, code: &str, factor: u32, small: Package, large: Package) 
         let s = Scratch::empty("package scaling");
         s.write("Vastitas.toml", manifest);
         s.write("main.vast", main);
+        s.write("dep/Vastitas.toml", &MANIFEST.replace("app", "dep"));
+        s.write("dep/main.vast", "fn main() -> Int { println!(1); 0 }");
         let start = Instant::now();
         let output = s.check_manifest("Vastitas.toml");
         let elapsed = start.elapsed();
@@ -93,6 +95,21 @@ fn no_order_of_the_dependencies_is_slow() {
         (
             format!("{MANIFEST}[dependencies]\n{dependencies}"),
             MAIN.into(),
+        )
+    });
+}
+
+/// Each method of the root module looks for its name among the aliases of the
+/// dependencies (#1181). The `println!` of the dependency is an error after
+/// every name is resolved.
+#[test]
+fn many_methods_and_aliases_of_one_dependency_are_not_compared_in_pairs() {
+    grows("methods and aliases", "E_UNSUPPORTED", 8_000, |count| {
+        let aliases = repeat(count, |i| format!("a{i:05} = {{ path = \"dep\" }}\n"));
+        let methods = repeat(count, |i| format!("fn f{i:05}(x: Number) -> Int {{ 0 }}\n"));
+        (
+            format!("{MANIFEST}[dependencies]\n{aliases}"),
+            methods + MAIN,
         )
     });
 }

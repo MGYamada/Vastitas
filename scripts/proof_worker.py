@@ -15,9 +15,13 @@ ADVICE = ("proof workers need a private writable .vastitas directory in the acco
 
 def lock_directory():
     # Match cli/Files.lean, including worktrees with a different HOME or TMPDIR.
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    missing = "cannot find the account home of the compiler-proof worker lock: "
+    try:
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except KeyError:
+        raise OSError(f"{missing}user ID {os.getuid()} has no account entry; {ADVICE}") from None
     if not home.is_absolute():
-        raise OSError("missing account home for compiler-proof worker")
+        raise OSError(f"{missing}the account entry has no absolute home directory; {ADVICE}")
     return home / ".vastitas"
 
 

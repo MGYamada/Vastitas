@@ -812,6 +812,25 @@ fn command_line_and_environment_paths_carry_no_terminal_controls() {
             "E_INPUT: source filename must have the .vast extension: {NAMED}\n"
         )),
     );
+    // The name of a path ends before its last separators, as for a manifest
+    // (#1180). The operating system decides whether such a file opens.
+    for end in ["/", "/."] {
+        for arguments in [
+            vec!["check", &format!("{source}{end}")],
+            vec!["check", &source, "--lib", &format!("{source}{end}")],
+        ] {
+            let output = run(&arguments);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(!stderr.contains("extension"), "{arguments:?}: {stderr}");
+            let other = arguments
+                .iter()
+                .map(|part| part.replace(&format!(".vast{end}"), end));
+            let other: Vec<String> = other.collect();
+            let other: Vec<&str> = other.iter().map(String::as_str).collect();
+            let stderr = String::from_utf8_lossy(&run(&other).stderr).into_owned();
+            assert!(stderr.contains("must have the .vast extension"), "{stderr}");
+        }
+    }
     cases.rejected(
         "input twice",
         &run(&["check", &source, "--lib", &source]),

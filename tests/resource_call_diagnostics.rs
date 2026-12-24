@@ -970,7 +970,7 @@ fn a_runtime_map_in_another_basis_names_both_bases() {
 }
 
 #[test]
-fn a_rejection_of_another_kind_keeps_the_message_without_a_cause() {
+fn a_rejection_of_another_kind_names_no_basis() {
     // A basis of another space for `Basis<sensor_space>`: the map has the
     // bases that the call passes, and the space of the basis differs.
     let other_space = replaced(
@@ -1033,15 +1033,17 @@ fn a_rejection_of_another_kind_keeps_the_message_without_a_cause() {
             ),
         ],
     );
-    for (source, binding, argument) in [
-        (other_space, "map measured", "measured"),
-        (stale, "map measured", "measured"),
-        (other_kind, "vector measured", "measured"),
-        (other_dimension, "map packed", "packed"),
-        (other_gram, "metric measured", "measured"),
+    let dimension = "E_NUMERICAL_TYPE: numerical value is an owned map into dimension 1, but its contract requires dimension 2";
+    let gram = "E_NUMERICAL_TYPE: numerical value is a metric that is not orthonormal, but its contract requires an orthonormal metric";
+    for (source, binding, argument, message) in [
+        (other_space, "map measured", "measured", FALLBACK),
+        (stale, "map measured", "measured", FALLBACK),
+        (other_kind, "vector measured", "measured", FALLBACK),
+        (other_dimension, "map packed", "packed", dimension),
+        (other_gram, "metric measured", "measured", gram),
     ] {
         let rendered = rejection(&source);
-        assert_primary(&rendered, &source, "call consume", FALLBACK);
+        assert_primary(&rendered, &source, "call consume", message);
         assert_no_basis_names(&rendered);
         assert_note(
             &rendered,

@@ -674,11 +674,47 @@ def namespaceUnits {p : Program} {requireMain : Bool} (checked : Checked p requi
     if p.pureFragments.isEmpty then 0 else
       checked.values.audit.lowered.namespaceWork.val + checked.values.executable.lowered.namespaceWork.val
 
+private def overField (key : String) (change : Json → Json) : Json → Json
+  | .obj fields => match fields.get? key with
+    | some value => .obj (fields.insert key (change value))
+    | none => .obj fields
+  | other => other
+
+private def overItems (change : Json → Json) : Json → Json
+  | .arr items => .arr (items.map change)
+  | other => other
+
+/-- A resource statement without the places of a tree, which only diagnostics
+read (`treePlaces`). The arms of a branch hold statements too. -/
+private def withoutPlaces : Nat → Json → Json
+  | 0, statement => statement
+  | fuel + 1, statement =>
+    let kind := (str statement "kind").toOption
+    if kind == some "tree" then
+      match statement with
+      | .obj fields => .obj (fields.erase "places")
+      | other => other
+    else if kind == some "branch" || kind == some "branch_value" then
+      let arm := overItems (withoutPlaces fuel)
+      overField "yes" arm (overField "no" arm statement)
+    else statement
+
+/-- A request without the places of its trees. -/
+private def requestWithoutPlaces (json : Json) : Json :=
+  let body := overField "body" (overItems (withoutPlaces 4096))
+  let module := overField "resource_functions" (overItems body)
+  overField "packages" (overItems (overField "modules" (overItems module))) json
+
 /-- Remove only the replay witness; a revision never contains its own witness. -/
 def revisionInput (json : Json) : Json :=
   match json with
   | .obj fields => .obj (fields.erase "expected_function_revision")
   | other => other
+
+/-- The part of a revision that a replay compares: all but the places of the
+trees in its input. Version 0.1.3 recorded no places, so its revision of an
+unchanged program stays acceptable (#1187). -/
+def comparedRevision (revision : Json) : Json := overField "input" requestWithoutPlaces revision
 
 def RevisionMatches (json : Json) {p : Program} {requireMain : Bool}
     (checked : Checked p requireMain) : Prop :=
@@ -687,7 +723,7 @@ def RevisionMatches (json : Json) {p : Program} {requireMain : Bool}
   | .ok expected =>
     let actual := FunctionRevision.artifact (revisionInput json) checked
     FunctionRevision.bounded expected = true ∧ FunctionRevision.bounded actual = true ∧
-      expected.compress = actual.compress
+      (comparedRevision expected).compress = (comparedRevision actual).compress
 
 instance {json : Json} {p : Program} {requireMain : Bool} {checked : Checked p requireMain} :
     Decidable (RevisionMatches json checked) := by unfold RevisionMatches; split <;> infer_instance

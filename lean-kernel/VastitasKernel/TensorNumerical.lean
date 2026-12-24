@@ -123,6 +123,30 @@ structure CheckedView (environment : Indexed.Environment) (numerical : Numerical
   valid : view.Valid numerical
   live : view.Live resources
 
+/-- Presentation only: the first condition of `View.Valid` that fails. -/
+def View.problem (view : View) : String := Id.run do
+  let rank := view.axes.length
+  let { order, split } := view.grouping
+  let numbers := ", ".intercalate ((List.range rank).map toString)
+  for axis in order, i in [0:order.length] do
+    unless axis < rank do return s!"the grouping names axis {axis}, but a tensor of rank {rank} has the axes {numbers}"
+    if (order.take i).contains axis then
+      return s!"the grouping names axis {axis} twice; a tensor of rank {rank} needs each of the axes {numbers} once"
+  for axis in List.range rank do
+    unless order.contains axis do
+      return s!"the grouping does not name axis {axis}; a tensor of rank {rank} needs each of the axes {numbers} once"
+  let last := max 1 (rank - 1)
+  unless 1 ≤ split && split ≤ last do
+    let allowed := if last == 1 then "1" else s!"1 to {last}"
+    return s!"the split of a tensor of rank {rank} must be {allowed}; found {split}"
+  for basis in view.axes, axis in [0:rank] do
+    if basis.space.dimension > dimensionLimit then
+      return s!"axis {axis} has dimension {basis.space.dimension}; the limit is {dimensionLimit}"
+    if let some first := view.axes.head? then
+      unless sameProfile first basis do
+        return s!"axis {axis} has another scalar profile than axis 0; all axes of a tensor share the implementation, the base, the coefficients and the setting"
+  return "invalid tensor axes, profile or grouping permutation"
+
 def checkView (environment : Indexed.Environment) (numerical : Numerical.Values)
     (resources : State) (axes : List Symbol) (grouping : Grouping) (loan : Symbol) :
     Except Error (CheckedView environment numerical resources axes grouping loan) := do
@@ -141,7 +165,7 @@ def checkView (environment : Indexed.Environment) (numerical : Numerical.Values)
             if live : view.Live resources then
               return ⟨numericalValid, resourcesValid, view, axesFrom, rfl, loanFrom, valid, live⟩
             else reject s!"tensor view does not fit its loan: {view.staleness resources}"
-          else reject "invalid tensor axes, profile or grouping permutation"
+          else reject view.problem
         else reject "tensor loan lost its actual identity"
       else reject "tensor axis identities differ from the actual bases"
     else reject "invalid tensor resource state"

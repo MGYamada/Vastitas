@@ -78,6 +78,15 @@ class ProofWorkerTests(unittest.TestCase):
             self.assertIn("HOME and TMPDIR do not move it", message)
             self.assertFalse(marker.exists())
 
+    def test_a_user_without_an_account_entry_starts_no_worker(self):
+        with patch("proof_worker.pwd.getpwuid", side_effect=KeyError("uid not found")), \
+                patch("proof_worker.subprocess.run") as run, self.assertRaises(OSError) as caught:
+            run_proof_worker(["/usr/bin/true"], check=True)
+        run.assert_not_called()
+        message = str(caught.exception)
+        self.assertIn(f"user ID {os.getuid()} has no account entry; {ADVICE}", message)
+        self.assertNotIn("No such file", message)
+
     def test_both_callers_give_the_same_advice(self):
         source = (Path(__file__).resolve().parents[1] / "cli/Files.lean").read_text(encoding="utf-8")
         advice = source.partition("def slotAdvice := ")[2].partition("\n\n")[0]

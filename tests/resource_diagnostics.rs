@@ -328,6 +328,43 @@ fn an_ended_loan_or_owner_names_the_statement_that_ended_it() {
         "E_RESOURCE_ACCESS",
     );
     assert!(!message.contains("was released here"), "{message}");
+    // A map of an ended branch does not lend its storage to a later loan with
+    // the same name (#1182).
+    let source = "mod profiles;
+resource fn main() -> Int {
+    space v = linear(profiles::RealSmooth, 1);
+    basis bv = basis(v);
+    allocate data: F64<RR>[1];
+    borrow input = write(data, layout(0, 1, 1, 1, false));
+    if true { map reader = view(input, bv, bv); } else { }
+    release(input);
+    drop(data);
+    allocate other: F64<RR>[1];
+    borrow init = write(other, layout(0, 1, 1, 1, false));
+    fill(init, f64(1));
+    release(init);
+    borrow reader = read(other, layout(0, 1, 1, 1, false));
+    fill(reader, f64(2));
+    release(reader);
+    drop(other);
+    value { 0 }
+}";
+    let message = rejection(&fixture(source), "check");
+    assert_primary(
+        &message,
+        "main.vast",
+        source,
+        "fill(reader",
+        "E_RESOURCE_ACCESS",
+    );
+    assert_note(
+        &message,
+        "main.vast",
+        source,
+        "borrow reader",
+        "loan is `reader`, introduced here",
+    );
+    assert!(!message.contains("was released here"), "{message}");
     // A release in the other arm of a branch did not end this loan.
     let source = STORAGE.replace(
         "release(reader);",

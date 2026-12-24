@@ -164,6 +164,34 @@ private def lookupTable (input : Input) (scope : Namespace.Scope) (path : Source
   unless hit.kind == .indexedDeclaration do error path.span "E_FINITE_TABLE" "expected a total finite table"
   return (hit.owner, none)
 
+/-- Presentation only: why `FiniteLookup.signature` has no row set for these
+arguments. -/
+private def tableMismatch (env : Indexed.Environment) (table : Indexed.DeclId)
+    (category : Option Indexed.DeclId) (inputs : List Indexed.FiniteSort) : String := Id.run do
+  let shown : Indexed.FiniteSort → String
+    | .carrier id => s!"`{id.qualified}`"
+    | .hom owner x y => s!"`Hom<{owner.qualified}, {x}, {y}>`"
+  match category, inputs with
+  | none, _ =>
+    if let some (.finiteTable domain _ _) := Indexed.lookup env table then
+      for actual in inputs, needed in domain, i in [1:inputs.length + 1] do
+        if actual != .carrier needed then
+          return s!"argument {i} has type {shown actual}, but the table `{table.qualified}` takes {shown (.carrier needed)}"
+  | some owner, [after, before] =>
+    for actual in inputs, i in [1:3] do
+      let fits := match actual with
+        | .hom category _ _ => category == owner
+        | .carrier _ => false
+      unless fits do
+        return s!"argument {i} has type {shown actual}, but the composition of `{owner.qualified}` takes `Hom<{owner.qualified}, x, y>`"
+    if let (.hom _ y _, .hom _ _ y') := (after, before) then
+      if y != y' then
+        return s!"the arrows of `{owner.qualified}` do not compose: argument 1 starts at `{y}`, but argument 2 ends at `{y'}`"
+  | some owner, [actual] =>
+    return s!"argument 1 has type {shown actual}, which the map of `{owner.qualified}` does not take"
+  | _, _ => pure ()
+  return "table arguments do not match the declared carriers or Hom endpoints"
+
 private def finiteCall (input : Input) (scope : Namespace.Scope) (path : Source.Path)
     (args : List Expr) (visit : Expr → M Value) : M Value := do
   let (table, category) ← lookupTable input scope path
@@ -186,7 +214,7 @@ private def finiteCall (input : Input) (scope : Namespace.Scope) (path : Source.
       if let some (.finiteFunctor ..) := Indexed.lookup env owner then none else some owner
     | owner, _ => owner
   let some (output, _) := FiniteLookup.signature env table category inputs
-    | error path.span "E_TYPE" "table arguments do not match the declared carriers or Hom endpoints"
+    | error path.span "E_TYPE" (tableMismatch env table category inputs)
   let (bindings, _) ← freeze values
   return wrap bindings {term := .finiteLookup ⟨table, category, inputs, output⟩ (bindings.map Prod.fst)}
 

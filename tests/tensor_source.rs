@@ -342,7 +342,7 @@ fn grouping_axis_bound_is_reported_at_the_tensor() {
     let stderr = common::expect_code(&output, "E_TENSOR");
     assert!(
         stderr.lines().next().unwrap().contains(&format!(
-            "{}: E_TENSOR: invalid tensor axes, profile or grouping permutation",
+            "{}: E_TENSOR: the grouping names axis 2, but a tensor of rank 2 has the axes 0, 1",
             real_location(&source, outside)
         )),
         "{stderr}"

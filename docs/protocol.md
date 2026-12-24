@@ -363,7 +363,10 @@ the selected method in the same compilation revision.
 A request may carry a saved object in `expected_function_revision`. Both
 `check` and `check-entry` reconstruct the receipt from the independent checks and
 compare the complete compact JSON serializations; JSON member order and
-formatting do not select a method. A mismatch is `E_FUNCTION_REVISION`.
+formatting do not select a method. The comparison leaves out the `places` of
+each `tree` statement in both inputs, because only diagnostics read them. It
+therefore accepts a revision of version 0.1.3, which had no places. A mismatch
+is `E_FUNCTION_REVISION`.
 Success with a supplied receipt adds `function_revision_matched: true` to
 the response. Changes to source locations, unapplied bodies or another
 package invalidate the compilation revision even when the winner is the

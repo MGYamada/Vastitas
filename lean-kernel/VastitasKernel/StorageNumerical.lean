@@ -401,11 +401,30 @@ inductive Operation where
 private def reject (message : String) : Except Error α :=
   .error {code := "E_NUMERICAL_TYPE", message := message}
 
+/-- Presentation only: why a value cannot join the declared values. -/
+def Value.problem : Value → String
+  | .metric form =>
+    let dimension := form.basis.space.dimension
+    if form.nondegenerate then
+      if form.involution == Involution.ofSpace form.basis.space then generic
+      else "the involution of a metric must have the scalar profile of the space of its basis"
+    else match form.gram with
+    | .diagonal entries =>
+      if entries.length != dimension then
+        s!"a diagonal metric needs one entry for each coordinate: the basis has dimension {dimension}, but the list has length {entries.length}"
+      else match entries.idxOf? 0 with
+        | some i => s!"entry {i} of the diagonal metric is zero; every entry must be nonzero"
+        | none => s!"a diagonal metric has at most 4096 entries; found {entries.length}"
+    | .scaledIdentity _ => "the factor of a scaled identity metric must be nonzero"
+    | .identity => generic
+  | _ => generic
+where generic := "invalid numerical declaration, identity or value provenance"
+
 def insert (env : Environment) (values : Values) (name : Symbol) (value : Value) : Except Error Values := do
   if (value? values name).isSome then reject "numerical value identity is already bound"
   let result := (name, value) :: values
   if Valid env result then return result
-  else reject "invalid numerical declaration, identity or value provenance"
+  else reject value.problem
 
 def constructSpace (env : Environment) (name : Symbol) (implementation : DeclId) (dimension : Nat) :
     Except Error Space := do
@@ -721,11 +740,24 @@ def Input.rejection (values : Values) (input : Input) (value : Value) : Error :=
   match input.basisMismatches values value with
   | [] => {
       code := "E_NUMERICAL_TYPE"
-      message := "numerical argument violates its nominal, shape or live-loan contract"}
+      message := match input, value with
+        | .space implementation dimension, .space actual =>
+          if actual.dimension != dimension then
+            s!"numerical value is a space of dimension {actual.dimension}, but its contract requires dimension {dimension}"
+          else s!"numerical value is a space over `{actual.type.domain.name}`, but its contract requires `{implementation.name}`"
+        | .ownedMapTo _ dimension, .ownedPackage view =>
+          if view.target.space.dimension != dimension then
+            s!"numerical value is an owned map into dimension {view.target.space.dimension}, but its contract requires dimension {dimension}"
+          else generic
+        | .metric _ _ true, .metric form =>
+          if form.orthonormal then generic
+          else "numerical value is a metric that is not orthonormal, but its contract requires an orthonormal metric"
+        | _, _ => generic}
   | mismatches => {
       code := "E_NUMERICAL_TYPE"
       message := "numerical value has a basis other than the basis that its contract requires"
       context := {subjects := mismatches.flatMap BasisMismatch.subjects}}
+where generic := "numerical argument violates its nominal, shape or live-loan contract"
 
 structure CheckedInput (env : Environment) (resources : Storage.State) (values : Values)
     (input : Input) (actual : Symbol) where

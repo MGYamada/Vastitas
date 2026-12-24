@@ -920,11 +920,13 @@ theorem defining_method_body {json : Lean.Json} (input : Wire.CheckedInput json 
 
 /-- Supplying a revision cannot select a method. Acceptance implies exact
 equality with the complete receipt reconstructed from this program's checked
-authority and Core passes. No claim about LLVM or native execution follows. -/
+authority and Core passes, apart from the places of trees, which only
+diagnostics read. No claim about LLVM or native execution follows. -/
 theorem expected_function_revision_exact {json expected : Lean.Json}
     (input : Wire.CheckedInput json requireMain)
     (supplied : json.getObjVal? "expected_function_revision" = .ok expected) :
-    expected.compress = (FunctionRevision.artifact (Wire.revisionInput json) input.checked).compress := by
+    (Wire.comparedRevision expected).compress =
+      (Wire.comparedRevision (FunctionRevision.artifact (Wire.revisionInput json) input.checked)).compress := by
   have h := input.revisionMatches
   simp only [Wire.RevisionMatches, supplied] at h
   exact h.2.2
@@ -937,7 +939,8 @@ theorem expected_revision_selects_method {json expected : Lean.Json}
     (supplied : json.getObjVal? "expected_function_revision" = .ok expected)
     (call : FunctionSource.Compiler.DispatchCall)
     (member : call ∈ input.checked.pureProgram.executable.lowered.dispatchCalls) :
-    expected.compress = (FunctionRevision.artifact (Wire.revisionInput json) input.checked).compress ∧
+    (Wire.comparedRevision expected).compress =
+      (Wire.comparedRevision (FunctionRevision.artifact (Wire.revisionInput json) input.checked)).compress ∧
     input.checked.pureProgram.executable.lowered.origins[call.emittedId]? =
       some (FunctionSource.Compiler.Key.mk call.definition []) ∧
     ∃ family, input.checked.pureProgram.compiler.input.dispatch.families[call.target.owner]? = some family ∧

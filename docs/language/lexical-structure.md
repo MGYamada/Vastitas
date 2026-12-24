@@ -29,8 +29,11 @@ Rules:
 - Outside comments and string literals, every character is ASCII or
   whitespace. Another character is an error (`E_LEX`).
 - An ASCII character that begins no token is an error (`E_LEX`). Examples are
-  `&` and `|` alone, `@`, `#`, `$`, `?`, `~`, a single quote, a backslash and
-  the control characters.
+  `&` alone, `@`, `#`, `$`, `~`, a single quote, a backslash and the control
+  characters.
+- `|` alone and `?` are errors with a message of their own (`E_UNSUPPORTED`),
+  because other languages use them for closures and for errors. `||` is the
+  logical or.
 
 ## Comments
 

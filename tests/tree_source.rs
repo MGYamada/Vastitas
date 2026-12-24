@@ -1182,6 +1182,108 @@ fn tree_places_are_optional_and_never_decide_acceptance() {
     wire_rejected(raw, "E_PROTOCOL");
 }
 
+/// Version 0.1.3 recorded no places of a tree, and a later version can record
+/// others. The revision of an unchanged program stays acceptable (#1187).
+#[test]
+fn a_saved_revision_does_not_depend_on_the_places_of_a_tree() {
+    let s = fixture(REAL, COMPLEX);
+    let output = command(&s, "check")
+        .arg("--print-function-revision")
+        .output()
+        .unwrap();
+    success(&output);
+    let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The proof of a build reads the same revision.
+    let proof = command(&s, "check")
+        .args([
+            "--llvm-proof-input",
+            "--target-triple",
+            "aarch64-apple-darwin",
+            "--data-layout",
+            "e-m:o-i64:64-n32:64-S128",
+        ])
+        .output()
+        .unwrap();
+    success(&proof);
+    let proof: Value = serde_json::from_slice(&proof.stdout).unwrap();
+    assert_eq!(proof["revision"], printed);
+    let accepts = |revision: &Value| {
+        s.write("revision.json", &revision.to_string());
+        command(&s, "check")
+            .arg("--expect-function-revision")
+            .arg(s.0.join("revision.json"))
+            .output()
+            .unwrap()
+    };
+    success(&accepts(&printed));
+    let mut revision = printed.clone();
+    let places = tree(&mut revision["input"])
+        .as_object_mut()
+        .unwrap()
+        .remove("places");
+    assert!(places.unwrap().is_object());
+    success(&accepts(&revision));
+    tree(&mut revision["input"])["places"] = json!("another record");
+    success(&accepts(&revision));
+    // The graph is not a place.
+    tree(&mut revision["input"])["graph"]["boundary"][0]["axis"] = json!(1);
+    common::expect_code(&accepts(&revision), "E_FUNCTION_REVISION");
+}
+
+/// A tree of the wrong size names the counts (#1188).
+#[test]
+fn a_tree_of_the_wrong_size_names_the_number_of_its_parts() {
+    let rejected = |source: &str, code: &str, expected: &str| {
+        let output = command(&fixture(source, COMPLEX), "check")
+            .output()
+            .unwrap();
+        let message = common::expect_code(&output, code);
+        assert!(
+            message.lines().next().unwrap().ends_with(expected),
+            "{message}"
+        );
+    };
+    let edges = "edge ev = (t[1], a[0]); edge ew = (t[2], b[0]);";
+    let boundary = "boundary(t[0], a[1], b[1]);";
+    for (from, to, expected) in [
+        (
+            edges,
+            "",
+            "a tree with 3 occurrences needs 2 edges; found 0",
+        ),
+        (
+            boundary,
+            "boundary();",
+            "the boundary of a tree has one to three ports; found 0",
+        ),
+        (
+            boundary,
+            "boundary(t[0], a[1], b[1], b[1]);",
+            "the boundary of a tree has one to three ports; found 4",
+        ),
+    ] {
+        let source = common::checked_replace(REAL, from, to);
+        rejected(&source, "E_TENSOR_TREE", expected);
+    }
+    for (to, expected) in [
+        (
+            "axes(0,1,1), 1",
+            "the grouping names axis 1 twice; a tensor of rank 3 needs each of the axes 0, 1, 2 once",
+        ),
+        (
+            "axes(0,1,2), 3",
+            "the split of a tensor of rank 3 must be 1 to 2; found 3",
+        ),
+        (
+            "axes(0,1,2), 0",
+            "the split of a tensor of rank 3 must be 1 to 2; found 0",
+        ),
+    ] {
+        let source = REAL.replacen("axes(0,1,2), 1", to, 1);
+        rejected(&source, "E_TENSOR", expected);
+    }
+}
+
 #[test]
 fn raw_tree_protocol_rechecks_bounded_graph_and_plan_authority() {
     let original = captured(&fixture(REAL, COMPLEX));

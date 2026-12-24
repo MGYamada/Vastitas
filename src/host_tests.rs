@@ -414,6 +414,24 @@ fn the_slot_directory_is_private_and_not_redirected() {
     assert!(!slot.join("proof-slot.lock").exists());
 }
 
+/// A user without an account entry, as under `docker run --user` (#1189).
+#[test]
+fn a_missing_account_entry_is_named_and_starts_no_worker() {
+    let mut workspace = Workspace::new();
+    workspace.move_home(Path::new(""));
+    let work = workspace.path();
+    let error = shell(work, "missing", "true", 30_000).unwrap_err();
+    // The test made the directory, so its owner is the user of the test.
+    let user = fs::metadata(work).unwrap().uid();
+    let expected = format!(
+        "cannot start a proof worker: cannot find the account home of the compiler-proof worker \
+         lock: user ID {user} has no account entry; proof workers need a private writable \
+         .vastitas directory in the account home; HOME and TMPDIR do not move it"
+    );
+    assert_eq!(error, expected);
+    assert!(!work.join("missing.stdout").exists());
+}
+
 /// A read-only account home, as in a container without a user directory
 /// (#1153): the error names the lock once, says what it needs, and creates no
 /// lock in another place.

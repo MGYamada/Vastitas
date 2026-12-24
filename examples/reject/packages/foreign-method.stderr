@@ -1,1 +1,2 @@
-examples/reject/packages/foreign-method/main.vast:8:1: E_OWNER: only the exact module defining a generic may add methods
+examples/reject/packages/foreign-method/main.vast:8:1: E_OWNER: only the exact module defining a generic may add methods; `size` names `scalar::size`, which the module `scalar` defines; help: give a function of this module another name or import the other one with `as`; a method of the other function needs a `grant` of its module and a `contribution`
+examples/reject/packages/foreign-method/main.vast:5:1: note: `size` is imported here

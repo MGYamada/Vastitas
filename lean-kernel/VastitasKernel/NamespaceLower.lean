@@ -36,13 +36,33 @@ instance (p : Indexed) (lowered : Lowered) : Decidable (ReferencesValid p lowere
 
 abbrev M := StateT (List Reference) Result
 
+/-- Presentation only: the refusal of a method for a function of another
+module. Its author may have meant a function of this module whose name a `use`
+already binds. -/
+private def foreignMethod (p : Indexed) (scope : Scope) (path : List String) (span : Span)
+    (target : Target) : Diagnostic :=
+  let rule := "only the exact module defining a generic may add methods"
+  if target.owner.scope == scope then { code := "E_OWNER", message := rule, span } else
+  let written := "::".intercalate path
+  let owner := match target.owner.scope.path with
+    | [] => s!"the root module of the package `{target.owner.scope.package.name}`"
+    | names => s!"the module `{"::".intercalate names}`"
+  let message := s!"{rule}; `{written}` names `{"::".intercalate (target.owner.scope.path ++ [target.owner.name])}`, which {owner} defines"
+  match path, moduleLookupAt p scope with
+  | [name], some m => match m.imports[name]? with
+    | some entry => { code := "E_OWNER", span
+                      message := s!"{message}; help: give a function of this module another name or import the other one with `as`; a method of the other function needs a `grant` of its module and a `contribution`"
+                      notes := [⟨s!"`{name}` is imported here", entry.span⟩] }
+    | none => { code := "E_OWNER", message, span }
+  | _, _ => { code := "E_OWNER", message, span }
+
 /-- Resolve a structured path component-wise; wire path lists are never
 rejoined into a string and split again. -/
 def lookupPath (p : Indexed) (scope : Scope) (path : List String) (span : Span) (method := false)
     (membership := false) : M Target := do
   let target ← resolve p scope path span
   if method && (target.kind != .generic || target.owner.scope != scope) then
-    problem span "E_OWNER" "only the exact module defining a generic may add methods"
+    throw (foreignMethod p scope path span target)
   if membership && (target.kind != .abstractType || target.owner.scope != scope) then
     problem span "E_OWNER" "only the exact module defining an abstract type may add scalar memberships"
   modify (⟨scope, path, span, target, method, membership⟩ :: ·)

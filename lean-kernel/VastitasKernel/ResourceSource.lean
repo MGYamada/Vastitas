@@ -358,10 +358,12 @@ structure State where
 
 abbrev M := StateT State Namespace.Result
 
+private def unknownName (name : String) : String := s!"resource name `{name}` is not in scope"
+
 def lookup (frame : Frame) (name : String) (span : Span) : Namespace.Result (Symbol × BindingKind) :=
   match frame.find? (·.1 == name) with
   | some binding => pure binding.2
-  | none => Namespace.problem span "E_RESOURCE_NAME" "resource name is outside this function or branch scope"
+  | none => Namespace.problem span "E_RESOURCE_NAME" (unknownName name)
 
 private def bindName (index : Namespace.Indexed) (scope : Namespace.Scope) (frame : Frame)
     (name : String) (kind : BindingKind) (span : Span) : M (Frame × Symbol) := do
@@ -668,7 +670,9 @@ private def lowerRealization (index : Namespace.Indexed) (scope : Namespace.Scop
     if frame.any (·.1 == name) then Namespace.problem callee.span "E_REALIZATION" "local value is not a realization function"
   let target ← Namespace.resolve index scope callee.path callee.span
   unless target.kind == .resourceFunction && target.owner.scope == Namespace.floatScope do
-    Namespace.problem callee.span "E_REALIZATION" "expected a function of the selected monad::float profile"
+    let help := if target.kind != .resourceFunction then "" else
+      s!"; help: a resource function is called with `call`, as in `call {"::".intercalate callee.path}(…) -> (…);`"
+    Namespace.problem callee.span "E_REALIZATION" s!"expected a function of the selected monad::float profile{help}"
   let ownerOf (p : Indexed.Source.Path) := do
     if let [name] := p.path then
       if frame.any (·.1 == name) then Namespace.problem p.span "E_REALIZATION" "expected an indexed declaration"
@@ -1488,7 +1492,8 @@ private def endedAt (source : Function) (position : List Nat) (part : Option Err
   let views : Std.HashMap String (String × String) := all.foldl (init := {}) fun views statement =>
     match viewOf statement with
     | some (name, held, kind) => views.insert name (((views[held]?).map (·.1)).getD held, kind)
-    | none => views
+    -- A name that an ended arm gave to a view can bind storage of its own later.
+    | none => (statementNames statement).foldl (·.erase ·) views
   let root (name : String) : String := ((views[name]?).map (·.1)).getD name
   let owners := all.flatMap ownersOf ++ source.parameters.filterMap fun
     | .owned name .. | .ownedMap name .. | .ownedMapTo name .. => some name
@@ -1518,6 +1523,22 @@ private def endedAt (source : Function) (position : List Nat) (part : Option Err
       if owners.contains storage && arguments.any same then some ⟨s!"{subject} was moved into a call here", span⟩ else none
     | _, _ => none
   (visible.takeWhile fun statement => !(statementNames statement).contains storage).findSome? (ending 4096)
+
+/-- Presentation only: an unknown name that an arm of a branch bound before
+its use, which tells a scope error from a misspelling. -/
+private def scopeNote (program : Program) (diagnostic : Diagnostic) : Diagnostic := Id.run do
+  unless diagnostic.code == "E_RESOURCE_NAME" do return diagnostic
+  let some (_, function) := program.owned.find? fun (_, function) =>
+      function.span.start ≤ diagnostic.span.start && diagnostic.span.end ≤ function.span.end
+    | return diagnostic
+  for statement in (nested 4096 function.body).reverse do
+    let place := statementSpan statement
+    if place.end ≤ diagnostic.span.start then
+      for name in statementNames statement do
+        if diagnostic.message == unknownName name then
+          return { diagnostic with notes := diagnostic.notes ++
+            [⟨s!"`{name}` is bound here, in a branch that has ended", place⟩] }
+  return diagnostic
 
 /-- Presentation only: the parameter that `Functions.arguments` marked at the
 header of a callee, with its position. The mark exists only for an argument
@@ -1636,7 +1657,7 @@ def check (program : Program) (requireMain : Bool := false) : Namespace.Result (
         else ResourcePure.check program.pureProgram pureProgram program.pureFragments
       let targets ← ResourcePure.checkTargets values
       match reconstructed : lower program with
-      | .error diagnostic => .error diagnostic
+      | .error diagnostic => .error (scopeNote program diagnostic)
       | .ok lowered =>
         if provenance : lowered.Valid program then do
           let identities := declaredIdentities program.pureProgram.source.headers

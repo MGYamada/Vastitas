@@ -27,8 +27,11 @@ private def checkCase (file expected which : String) : IO Unit := do
   let linked := a.linked
   unless linked.opt.revision.compress == revision.compress && linked.exe.revision.compress == revision.compress do
     throw (IO.userError "linked revision differs from the public CLI")
-  let some core := LLVM.FiniteCost.observe (PackageLink.core req) | throw (IO.userError "no Core observation")
-  unless core.value == value && (PackageLink.observe linked core).isSome do
+  let core := PackageLink.core req
+  let some depth := LLVM.FiniteCost.entryWith true core | throw (IO.userError "no source budget")
+  let returned := some (Indexed.Core.Semantics.Value.integer value)
+  unless LLVM.FiniteCost.coreEntry core depth == returned && PackageLink.runEntry linked.opt depth == returned &&
+      PackageLink.runEntry linked.exe depth == returned do
     throw (IO.userError "Core and MidIR entry results differ")
   let selected := which == "selected"
   unless entryCallsSelected linked.opt selected && entryCallsSelected linked.exe selected do

@@ -142,7 +142,10 @@ fn main() -> Int { let n: Nat = 42; inspect(n) }
         "app/geo.vast",
         include_str!("../examples/packages/geometry/indexed/geo.vast"),
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     let mut wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     let physical = wire["root_source"]["text"].as_str().unwrap();
     wire["root_source"]["text"] = json!(physical.replace("int(geo::dim(Y))", "int(geo::dim(X))"));
@@ -178,7 +181,10 @@ fn main() -> Int { probe(true) }
         &source,
         "std={path='../stdlib'}\nmonad={path='../monad'}",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     for (original, changed) in [
         ("M::T<Obj::hi>", "M::T<Obj::lo>"),
@@ -217,7 +223,10 @@ fn main() -> Int { inspect(true) }
 "#,
         "",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     let wire = s.captured("app/Vastitas.toml", CURRENT_PROTOCOL);
     for (old, new) in [
         ("cb(int(dim(Y)))", "cb(int(dim(X)))"),

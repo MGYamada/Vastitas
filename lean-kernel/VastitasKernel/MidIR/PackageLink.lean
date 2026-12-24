@@ -361,14 +361,17 @@ theorem Linked.executedEnvironment {json main} {req : Request json main} (a : Li
     a.exe.env = (core req).declarations.indexed :=
   (execute_identity _ _ a.executed).1.trans a.environment
 
-/-- Program link for a closed executable without reverse sites. -/
-structure Artifact {json main} (req : Request json main) extends Linked req where
+/-- Program link for a closed executable. -/
+structure Executable {json main} (req : Request json main) extends Linked req where
   sourceEntry : Nat
   entry : Nat
-  noReverse : reverseSites req = []
   originalEntry : (core req).main = some sourceEntry
   entryMap : originals[entry]? = some sourceEntry
   optEntry : opt.entry = some entry
+
+/-- Program link for a closed executable without reverse sites. -/
+structure Artifact {json main} (req : Request json main) extends Executable req where
+  noReverse : reverseSites req = []
 
 /-- The value of an option with its equation. -/
 def takeChecked {α : Type} (x : Option α) : Option {y // x = some y} :=
@@ -422,13 +425,18 @@ def link {json main} (req : Request json main) (allowOutput : Bool := false) : O
       allSiblings,staticTargets,allCalls,bodies,lowering,pulled,rfl,rfl,h⟩
   | _, _ => none
 
-/-- Link an executable: the request has an entry and no reverse site. -/
-def compile {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Artifact req) := do
+/-- Link an executable: the request has an entry. -/
+def executable {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Executable req) := do
   let linked ← link req allowOutput
-  let ⟨noReverse⟩ ← certify (reverseSites req = [])
   let ⟨sourceEntry,originalEntry⟩ ← takeChecked (core req).main
   let ⟨entry,optEntry⟩ ← takeChecked linked.opt.entry
   let ⟨entryMap⟩ ← certify (linked.originals[entry]? = some sourceEntry)
-  return { toLinked := linked, sourceEntry, entry, noReverse, originalEntry, entryMap, optEntry }
+  return { toLinked := linked, sourceEntry, entry, originalEntry, entryMap, optEntry }
+
+/-- Link an executable without a reverse site. -/
+def compile {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Artifact req) := do
+  let ⟨noReverse⟩ ← certify (reverseSites req = [])
+  let linked ← executable req allowOutput
+  return { toExecutable := linked, noReverse }
 
 end VastitasKernel.MidIR.PackageLink

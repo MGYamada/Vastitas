@@ -522,5 +522,5 @@ packs the object that it opened with another point of it:
 {{#include ../../examples/book/geometry/pointed.vast}}
 ```
 
-`main` returns 0. LLVM cannot yet build this example.
+`main` returns 0.
 [Packing](../indexed-source.md#packing) shows the form with a type.

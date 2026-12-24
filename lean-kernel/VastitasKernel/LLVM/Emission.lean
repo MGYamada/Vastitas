@@ -219,32 +219,8 @@ private def unsupported (detail : String) : Diagnostic :=
 private def limit (detail : String) : Diagnostic :=
   {code := "E_LIMIT", message := "LLVM build limit exceeded: " ++ detail}
 
-/-- A finite block parameter covers the parameters of a function and the
-operands of its comparisons. -/
-private def usesFinite (f : MidIR.Function .execution) : Bool :=
-  f.blocks.any fun b => b.params.any (· matches .finite _) || b.ops.any (fun op => op.code.result matches .finite _)
-
-/-- A retained finite value needs a backend that cannot emit output calls. Locate
-the first checked output statement using the same entry and statement index
-as `ResourceSource.checkObservations`, and name the function that has the value:
-the build keeps the functions of the root package that no call reaches. -/
-private def finiteOutput? {json} (req : Wire.CheckedInput json true) (core : Indexed.Core.Module)
-    (user : MidIR.Function .execution) : Option Diagnostic := do
-  let observation ← req.checked.observations.head?
-  let source := req.input.pureProgram.source
-  let i ← Indexed.FunctionSource.Compiler.entryDefinition source
-  let (_, entry) ← source.functions[i]?
-  let .mk statements _ _ := entry.body
-  let .letE _ _ _ span ← statements[observation.statement]? | none
-  let name := if observation.label.isSome then "show!" else "println!"
-  let message := s!"`{name}` cannot be built with finite values. " ++
-    "The finite LLVM backend requires a program without output statements."
-  let f ← core.functions.find? (·.id == user.coreId)
-  let note := s!"`{f.definition.name}` has a finite value; the build includes every function of the root package, called or not"
-  return { code := "E_UNSUPPORTED", span, message, notes := [{ span := f.span, message := note }] }
-
 /-- Only diagnose after *all* candidate emitters have declined. A failed
-constant fold or finite translation can still have an exact translation.
+constant fold or finite translation can still have a boxed translation.
 This path never publishes an artifact or substitutes for a checked stage. -/
 private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetHeader) :
     Diagnostic := Id.run do
@@ -254,20 +230,18 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
     if let some a := StorageProgram.compile req header then
       if a.model.render.isNone then return limit s!"at most {StorageModule.byteLimit} bytes of static storage LLVM"
     return unsupported "resource entry has no static storage translation"
-  unless req.checked.pureProgram.compiled.entries.isEmpty do
-    return unsupported "a generated reverse function has no lowering"
-  let some linked := MidIR.PackageLink.compile req true
+  let some linked := MidIR.PackageLink.executable req true
     | return unsupported "cannot lower the checked entry and its retained definitions to pure LLVM functions"
   let m := linked.exe
   let core := MidIR.PackageLink.core req
   let source := req.input.pureProgram.source
-  let costLimit exact := BitLimit.locateExpansion source core exact
+  let costLimit := BitLimit.locateExpansion source core true
     (limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)")
   if let some model := ExactFlow.translate m header linked.outputs then
     let size := limit s!"at most {ExactLibrary.maxBytes} bytes of boxed LLVM"
     if model.looping && model.primitives.isEmpty && model.exhausted then
       return if model.print.length > ExactLibrary.maxBytes then size else unsupported "the loop failed validation"
-    if (FiniteCost.entryWith true core).isNone then return costLimit true
+    if (FiniteCost.entryWith true core).isNone then return costLimit
     match model.evaluate with
     | .error .work =>
       return BitLimit.locateWork source core model (m.functions.map (·.coreId))
@@ -279,28 +253,16 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
       if model.print.length > ExactLibrary.maxBytes then return size
     | .error .invalid => pure ()
     return unsupported "the exact entry failed validation"
-  if m.functions.any (·.looping) && m.functions.any usesFinite then
-    return unsupported "a program with a loop and finite values has no translation"
-  if linked.outputs.isEmpty then
-    if let some model := FiniteModule.translate m header then
-      if model.print.length > FiniteModule.maxBytes then return limit s!"at most {FiniteModule.maxBytes} bytes of finite LLVM"
-      if (FiniteCost.entry core).isNone then return costLimit false
-    else if m.functions.any (fun f => f.blocks.any (fun b => b.ops.any (fun op => op.code matches .lookupOrdinal _))) then
-      if let some why := FiniteModule.sizeFailure? m then return limit why
-  else if let some user := m.functions.find? usesFinite then
-    -- A function parameter or comparison can precede the first table lookup.
-    if let some diagnostic := finiteOutput? req core user then return diagnostic
-  let primitives := ExactFlow.usedPrimitives m
-  if primitives.any (·.binding.erasedCall?.isNone) then
+  if let some why := ExactFlow.sizeFailure? m linked.outputs then return limit why
+  if (ExactFlow.usedPrimitives m).any (·.binding.erasedCall?.isNone) then
     return unsupported "an indexed primitive has no runtime call"
-  let table := ExactFlow.primitiveTable primitives
+  let table := ExactFlow.Table.of m
   for f in m.functions do
     for b in f.blocks do
       for op in b.ops do
         if (ExactFlow.translateOp op.code (op.args.map (·.slot)) table).isNone then
           return unsupported s!"operation {op.code.tag} in function {f.coreId}"
-  if let some why := ExactFlow.sizeFailure? m linked.outputs then return limit why
-  return unsupported "the checked functions have no exact or finite translation"
+  return unsupported "the checked functions have no boxed translation"
 
 private def supported {α : Type} (o : Option α) (reason : Unit → Diagnostic) : Except Diagnostic α :=
   match o with

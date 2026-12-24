@@ -7,7 +7,7 @@
 //! mutated, submit forged and tampered wire to the kernel, and run the
 //! rejected packages of Stage 5 under `examples/reject/packages/`.
 mod common;
-use common::{Scratch, assert_wire_rejected, cli, expect_code, kernel, root, success};
+use common::{Run, Scratch, assert_wire_rejected, cli, expect_code, kernel, root, success};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -60,8 +60,18 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn unsupported(s: &Scratch) {
-    s.unsupported_manifest("app/Vastitas.toml");
+fn run(s: &Scratch) -> Run {
+    s.check_build_and_run("app/Vastitas.toml")
+}
+
+/// What the program does when the bits of its failed observations add up to
+/// `failures`: it shows the sum, and returns 0 only when it is 0.
+fn failed(failures: u64) -> Run {
+    Run {
+        status: i32::from(failures != 0),
+        stdout: String::new(),
+        stderr: format!("failures = {failures}\n"),
+    }
 }
 
 /// `MAIN` with extra items inserted before its helpers.
@@ -252,7 +262,7 @@ fn each_observation_adds_its_own_bit() {
 /// The program checks, builds and shows no failures in place, with the paths
 /// of its manifest (C18).
 #[test]
-fn the_example_checks_and_llvm_refuses_its_observations() {
+fn the_example_checks_builds_and_shows_no_failures_in_place() {
     common::prepare_stdlib_package();
     let manifest = format!("{EXAMPLE}/Vastitas.toml");
     success(
@@ -263,13 +273,19 @@ fn the_example_checks_and_llvm_refuses_its_observations() {
             .unwrap(),
     );
     let scratch = Scratch::empty("spectral observations in place");
-    common::unsupported_build(
-        cli()
+    let program = scratch.0.join("program");
+    success(
+        &cli()
             .current_dir(root())
-            .args(["build", "--manifest-path", &manifest]),
-        &scratch.0.join("program"),
+            .args(["build", "--manifest-path", &manifest, "-o"])
+            .arg(&program)
+            .output()
+            .unwrap(),
     );
-    unsupported(&Program::shipped().fixture());
+    let output = std::process::Command::new(&program).output().unwrap();
+    assert_eq!(common::ran(&output), failed(0));
+    // The copy that the other tests mutate is the same program.
+    assert_eq!(run(&Program::shipped().fixture()), failed(0));
 }
 
 /// A source mutation and the observations it falsifies.
@@ -279,7 +295,7 @@ type Mutation = (&'static str, &'static str, &'static [u32]);
 /// observations, the program shows exactly the sum of their bits, and every
 /// observation is falsified by some group.
 #[test]
-fn mutated_observations_check_but_need_llvm_lowering() {
+fn mutated_observations_change_the_native_result() {
     let groups: [&[Mutation]; 3] = [
         &[
             // C4: another reference, another tr(H), another coefficient.
@@ -476,8 +492,12 @@ fn mutated_observations_check_but_need_llvm_lowering() {
                 assert!(flipped.insert(*code), "group {index} repeats code {code}");
             }
         }
-        assert!(flipped.iter().map(|code| bit(*code)).sum::<u64>() > 0);
-        unsupported(&program.fixture());
+        let expected = flipped.iter().map(|code| bit(*code)).sum::<u64>();
+        assert_eq!(
+            run(&program.fixture()),
+            failed(expected),
+            "group {index}: {flipped:?}"
+        );
         shown.extend(flipped);
     }
     assert_eq!(shown, (1..=CODES).collect());

@@ -40,7 +40,7 @@ THEOREM = "VastitasProof.checked"
 ROOTS = [*fast.AXIOMS, "Eq.refl", "id", "VastitasOracle.BoxedCertificate.Valid.mk",
          "VastitasOracle.BoxedCertificate.printedLines", "VastitasProof.packageOwners", "VastitasProof.physicalInputs",
          "VastitasProof.sourceDecoded", GOAL]
-KINDS = {"Unit": ".unit", "Int": ".int", "Nat": ".nat", "Bool": ".bool", "Pair<Int>": "(.pair .int)", "Pair<Nat>": "(.pair .nat)"}
+KINDS = {"Unit": ".unit", "Int": ".int", "Nat": ".nat", "Bool": ".bool", "Finite": ".finite", "Pair<Int>": "(.pair .int)", "Pair<Nat>": "(.pair .nat)"}
 OPS = {f"{k}_{op}": f"(.{k} .{op})" for k in ("int", "nat") for op in ("add", "sub", "mul", "div")}
 OPS.update(nat_int_div=".natIntDiv", int_nat_div=".intNatDiv", int_neg=".neg", nat_to_int=".natToInt")
 for element in ("nat", "int"):
@@ -265,6 +265,12 @@ def flow_op(step):
             return ".boolNot " + natural(a)
         case ["and" | "or" | "eq" | "ne" as op, a, b]:
             return f".bool{op.title()} {natural(a)} {natural(b)}"
+        case ["finite", value]:
+            return ".finite " + natural(value)
+        case ["finite_eq" | "finite_ne" as op, a, b]:
+            return f".finite{op[7:].title()} {natural(a)} {natural(b)}"
+        case ["lookup", table, refs]:
+            return f".lookup {natural(table)} [{', '.join(map(natural, refs))}]"
         case _:
             return instruction(step).replace(".primitive ", ".exact ", 1)
 
@@ -1233,6 +1239,8 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
             require(label is None or type(label) is str, "invalid output label")
             text = "none" if label is None else "some " + quote(label)
             outputs.append(f"({natural(block)}, {text})")
+        tables = [f"⟨[{', '.join(map(natural, dims))}], [{', '.join(map(natural, rows))}]⟩"
+                  for dims, rows in model.get("tables", [])]
     wire = physical_wire(wire_input, quote, captured_rows)
     triple_term, layout_term = quote(triple), quote(layout)
     sized_texts = {}
@@ -1428,9 +1436,11 @@ end VastitasProof
                     f"{checks}")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
     elif flow:
-        # The last field lists the calls of indexed primitives. A certified module has none.
+        # The field before the finite tables lists the calls of indexed primitives.
+        # A certified module has none.
         code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
-                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}, #[{', '.join(outputs)}], #[]⟩\n"
+                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}, #[{', '.join(outputs)}], #[], "
+                f"#[{', '.join(tables)}]⟩\n"
                 f"def headerBytes : List UInt8 := {header_bytes}\n"
                 f"def lines : List String := [{lines}]")
         printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'

@@ -257,39 +257,37 @@ and an execution theorem:
 | --- | --- |
 | `ExitMain` | A `main` that is a literal or folds to one |
 | `DispatchBool` | A `main` with a finite dispatch family |
-| `FiniteModule` | Finite values |
+| `FiniteModule` | Finite values and nothing else |
 | `ExactProgram` | Unbounded integers, without a branch |
-| `ExactFlow` | Unbounded integers with branches and loops, and every program with a represented scalar |
+| `ExactFlow` | Every other program with a `main` |
 | `ExactLibrary` | A library with one function that returns a number, a Boolean or a pair |
 | `TableSwitch`, `BinaryTable` | A library with one finite lookup |
 | `ForwardCall` | A library with one function that calls another |
 
-A program outside every row is refused: `check` accepts it, and `build` returns
-`E_UNSUPPORTED`. Part 2 MUST keep the result of every program that a row
-accepts, but it may change the text of the module.
+Every program with a pure `main` has a row. A library outside its rows is
+refused: `check` accepts it, and the preview returns `E_UNSUPPORTED`. Part 2
+MUST keep the result of every program that a row accepts, but it may change the
+text of the module.
 
 ### What completes part 2
 
-Part 2 is complete when `build` accepts the three kinds of program below. Each
-condition MUST have programs in the regression tests that build, run and return
-the value of their accepted Core.
+Part 2 is complete when `ExactFlow` translates the three kinds of program below
+and the other emitters are gone. `ExactFlow` meets the first two conditions.
+Each condition MUST have programs in the regression tests that build, run and
+return the value of their accepted Core.
 
-1. **Finite values with every other value.** `FiniteModule` has no integer
-   arithmetic, no `Int` parameter, no represented scalar, no loop and no output
-   statement. A program with a finite lookup is refused as soon as it computes
-   `5 + 6`. One program MUST be able to hold finite values together with each
-   of these:
+1. **Finite values with every other value.** One program MUST be able to hold
+   finite values together with each of these:
    - `Nat` and `Int` as parameters, results and operands, without a bound on
      their size;
    - a represented scalar of §1 and its operations;
    - a loop;
    - `println!` and `show!`.
 2. **Functions of the reverse mode.** `PackageLink.link` lowers a generated
-   backward function and the pullback that calls it, but no emitter reads a
-   pullback. The emitter MUST define each generated function, and a pullback
-   MUST call the function of its own site. Such a program also uses primitives
-   without a runtime call, for which `PrimitiveBinding.erasedCall?` gives none.
-   Each primitive that a generated function uses MUST have one.
+   backward function and the pullback that calls it. The emitter MUST define
+   each generated function, and a pullback MUST call the function of its own
+   site. Each primitive that a generated function uses MUST have a runtime
+   call, which `PrimitiveBinding.erasedCall?` gives.
 3. **Libraries with several functions.** A library MUST be able to hold any
    number of pure functions, with calls between them. Their bodies, parameters
    and results MUST have the same forms as in an executable. The module MUST
@@ -314,8 +312,10 @@ rejects a module where two values introduce one brand, where a loop repeats the
 operation that introduces a brand, or where the result type of a function names
 an object of its body.
 
-These programs reach the conditions of part 2, so `build` still refuses those
-that no emitter of the table prints.
+In the LLVM module a finite value is its ordinal as an `i32`, and a lookup calls
+the function of its table. An object and a package are values of the compiled
+Lean runtime, as an indexed value is, and three runtime calls build and open a
+package.
 
 ### Values and cells
 

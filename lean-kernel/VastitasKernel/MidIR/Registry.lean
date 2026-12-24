@@ -359,18 +359,20 @@ theorem tags_unique : (all.map Entry.tag).Nodup := by decide
 
 /-! The external symbols at the LLVM boundary. Exact Nat/Int constants,
 arithmetic, pairs and Nat/Int comparisons call the boxed runtime; an indexed
-primitive calls the adapter of the compiled Lean runtime for its result; storage
-calls call the storage runtime. Other execution opcodes have no external
+primitive and an operation on a package call the adapter of the compiled Lean
+runtime for their result; storage calls call the storage runtime. Other execution opcodes have no external
 symbol: LLVM instructions, tables, phi nodes and direct calls realize them
 where an emitter admits them, and the emitters reject the rest. -/
 
 def Comparison.short : Comparison → String
   | .eq => "eq" | .ne => "ne" | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge"
 
-/-- The results that a runtime call of an indexed primitive can have. An Int
+/-- The results that a runtime call of an indexed primitive can have. Objects
+and packages are values of the compiled runtime, as indexed values are. An Int
 result does not occur, and other types have no runtime representation. -/
 def primitiveResult : Ty → Option String
-  | .bool => some "bool" | .nat => some "nat" | .pair .int => some "pair" | .indexed _ => some "indexed"
+  | .bool => some "bool" | .nat => some "nat" | .pair .int => some "pair"
+  | .indexed _ | .object .. | .package _ => some "indexed"
   | _ => none
 
 def primitiveSymbol (result : String) : String := "vastitas_primitive_" ++ result ++ "_v1"
@@ -382,6 +384,7 @@ def runtimeSymbol : Opcode .execution → Option String
   | .compare k .nat => some ("vastitas_nat_" ++ Comparison.short k ++ "_v1")
   | .compare k .int => some ("vastitas_int_" ++ Comparison.short k ++ "_v1")
   | .primitive _ _ result => (primitiveResult result).map primitiveSymbol
+  | .pack .. | .packageWitness .. | .packageField .. => some (primitiveSymbol "indexed")
   | _ => none
 
 /-- Every boxed runtime symbol of the registry, in order. -/
@@ -411,6 +414,7 @@ theorem runtimeSymbol_registered (op : Opcode .execution) (s : String) (h : runt
     refine List.mem_append_right _ (List.mem_map_of_mem ?_)
     unfold primitiveResult at selected
     split at selected <;> cases selected <;> decide
+  | pack | packageWitness | packageField => cases h; decide
   | _ => simp [runtimeSymbol] at h
 
 theorem runtimeSymbols_unique : runtimeSymbols.Nodup := by decide

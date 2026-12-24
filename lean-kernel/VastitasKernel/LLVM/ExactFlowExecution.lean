@@ -6,6 +6,7 @@ set_option autoImplicit false
 
 namespace VastitasKernel.LLVM.ExactFlow
 open MidIR Indexed.Core.Semantics
+open Indexed (FiniteLookup)
 
 def maxBits := 4096
 
@@ -15,7 +16,7 @@ def bounded : Value → Bool
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
   | .boolean _ | .unit | .real .. => true
   -- The work of the call that made the value bounds its size.
-  | .object _ | .indexed _ => true
+  | .object _ | .indexed _ | .package .. => true
   | _ => false
 
 def boolean2 (vs : Array Value) (a b : Nat) (op : Bool → Bool → Bool) : Option Value := do
@@ -23,13 +24,26 @@ def boolean2 (vs : Array Value) (a b : Nat) (op : Bool → Bool → Bool) : Opti
   let .boolean y ← vs[b]? | none
   return .boolean (op x y)
 
+/-- The output ordinal of a finite table for the input ordinals. -/
+def FiniteTable.lookup (table : FiniteTable) (args : List Value) : Option Value := do
+  let digits ← args.mapM fun | .natural n => some n | _ => none
+  return .natural (← table.rows[← (FiniteLookup.Layout.ofWidths table.dims).address digits]?)
+
+/-- Two ordinals. -/
+def ordinal2 (vs : Array Value) (a b : Nat) (op : Nat → Nat → Bool) : Option Value := do
+  let .natural x ← vs[a]? | none
+  let .natural y ← vs[b]? | none
+  return .boolean (op x y)
+
 /-- The runtime values of the operands of a primitive call. -/
 def primitiveOperands (table : Array PrimitiveCall) (vs : Array Value) (index : Nat) (args : List Nat) :
     Option (PrimitiveCall × List PrimitiveRuntimeValue) := do
   return (← table[index]?, ← (← args.mapM (vs[·]?)).mapM erasePrimitiveValue)
 
+/-- The value of an instruction. A finite value is its ordinal here. -/
 def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → List Value → m Value)
-    (vs : Array Value) (op : Op) (table : Array PrimitiveCall := #[]) : m Value :=
+    (vs : Array Value) (op : Op) (table : Array PrimitiveCall := #[]) (tables : Array FiniteTable := #[]) :
+    m Value :=
   match op with
   | .exact (.nat n) => pure (.natural n)
   | .exact (.int n) => pure (.integer n)
@@ -53,6 +67,11 @@ def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → L
   | .primitive index _ _ args => liftM (do
     let (call, operands) ← primitiveOperands table vs index args
     return (← call.run operands).represent)
+  | .finite ordinal => pure (.natural ordinal)
+  | .finiteEq a b => liftM (ordinal2 vs a b (· == ·))
+  | .finiteNe a b => liftM (ordinal2 vs a b (· != ·))
+  | .lookup index args => liftM (do (← tables[index]?).lookup (← args.mapM (vs[·]?)))
+  | .view a => liftM vs[a]?
 
 /-- Resolve the branch from its Boolean SSA slot, preserving the chosen edge's arguments. -/
 def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge := do
@@ -89,7 +108,7 @@ private def payPrimitive (table : Array PrimitiveCall) (values : Array Value) : 
   | _ => pure ()
 
 private def runBlocks (call : Nat → List Value → Eval Value)
-    (table : Array PrimitiveCall) (f : Func) : Nat → Nat → List Value → Eval Value
+    (table : Array PrimitiveCall) (tables : Array FiniteTable) (f : Func) : Nat → Nat → List Value → Eval Value
   | 0, _, _ => throw .invalid
   | depth+1, i, args => do
     let b ← liftM (f.blocks[i]?)
@@ -101,20 +120,20 @@ private def runBlocks (call : Nat → List Value → Eval Value)
     let mut values := args.toArray
     for op in b.ops do
       payPrimitive table values op
-      let v ← evalOp call values op table
+      let v ← evalOp call values op table tables
       unless bounded v do throw .bits
       values := values.push v
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
       | .jump e => pure e
       | .branch r yes no => liftM (branchEdge values r yes no)
-    runBlocks call table f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
+    runBlocks call table tables f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 private def invoke (c : Code) : Nat → Nat → List Value → Eval Value
   | 0, _, _ => throw .invalid
   | depth+1, i, args => do
     let f ← liftM (c.functions[i]?)
-    runBlocks (invoke c depth) c.primitives f f.steps 0 args
+    runBlocks (invoke c depth) c.primitives c.tables f f.steps 0 args
 
 def Code.evaluate (c : Code) : Except EvalError Int := do
   let .integer n ← (invoke c c.functions.size c.entry []).run' maxWork | throw .invalid

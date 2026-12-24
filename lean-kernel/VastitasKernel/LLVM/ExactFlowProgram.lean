@@ -11,7 +11,7 @@ open MidIR
 open ResourceSource in
 structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
     (header : TargetHeader) extends ExitFunction.CheckedSites req where
-  linked : PackageLink.Artifact req
+  linked : PackageLink.Executable req
   model : Code
   lowered : translate linked.exe header linked.outputs = some model
   target : model.header = header
@@ -30,7 +30,7 @@ the entry, and no theorem states that the stages agree on it. A loop-free
 program and one that calls an indexed primitive keep the limits. -/
 structure LoopArtifact {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main)
     (header : TargetHeader) extends ExitFunction.CheckedSites req where
-  linked : PackageLink.Artifact req
+  linked : PackageLink.Executable req
   model : Code
   lowered : translate linked.exe header linked.outputs = some model
   target : model.header = header
@@ -41,7 +41,7 @@ structure LoopArtifact {json : Lean.Json} {main : Bool} (req : ResourceSource.Wi
 open ResourceSource UnaryFunction in
 def compileLoop {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (LoopArtifact req header) := do
-  let linked ← PackageLink.compile req true
+  let linked ← PackageLink.executable req true
   let ⟨model,lowered⟩ ← getChecked (translate linked.exe header linked.outputs)
   let ⟨target⟩ ← confirm (model.header = header)
   let ⟨looping⟩ ← confirm (model.looping = true)
@@ -53,7 +53,7 @@ def compileLoop {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json m
 open ResourceSource UnaryFunction in
 def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (Artifact req header) := do
-  let linked ← PackageLink.compile req true
+  let linked ← PackageLink.executable req true
   let ⟨model,lowered⟩ ← getChecked (translate linked.exe header linked.outputs)
   let ⟨target⟩ ← confirm (model.header = header)
   let ⟨fuel,cost⟩ ← getChecked (FiniteCost.entryWith true (PackageLink.core req))

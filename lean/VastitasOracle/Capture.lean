@@ -295,6 +295,11 @@ private def flowOp : ExactFlow.Op → Json
   -- No certificate covers these calls: the driver refuses the module first, and
   -- the generator has no term for this row.
   | .primitive .. => Json.arr #[toJson "primitive"]
+  | .finite n => Json.arr #[toJson "finite",toJson n]
+  | .finiteEq a b => Json.arr #[toJson "finite_eq",toJson a,toJson b]
+  | .finiteNe a b => Json.arr #[toJson "finite_ne",toJson a,toJson b]
+  | .lookup table args => Json.arr #[toJson "lookup",toJson table,toJson args]
+  | .view a => Json.arr #[toJson "view",toJson a]
 
 private def edge (e : ExactFlow.Edge) := Json.arr #[toJson e.dest,toJson e.args]
 
@@ -378,7 +383,8 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
       let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked control-flow program")
       pure (s.revision,s.bytes,s.code.entry,some s.value,s.code.functions.map flowFunction,
-        some (Json.mkObj [("outputs", toJson s.code.outputs)]))
+        some (Json.mkObj [("outputs", toJson s.code.outputs),
+          ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows]))]))
     | "finite" => do
       let some ⟨s,_⟩ := VastitasOracle.FiniteCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked finite program")

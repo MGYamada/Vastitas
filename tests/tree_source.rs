@@ -334,7 +334,7 @@ fn unused_tree_bodies_are_audited_without_linking_the_numerical_runtime() {
     let emitted = common::renderer_model(captured(&s));
     assert_eq!(emitted["ok"], true, "{emitted}");
     assert_eq!(emitted["numerical_runtime"], false);
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     s.write(
         "src/real/mod.vast",
         &REAL.replace("(ew, ta, b, c)", "(ev, ta, b, c)"),

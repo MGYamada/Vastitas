@@ -83,7 +83,7 @@ fn recursive(x: Int) -> Int { recursive(x) }",
 
 #[test]
 fn native_dispatch_lowering_preserves_dependent_geometry_and_packages() {
-    common::unsupported_flat(
+    native(
         "fn scalar_dimension(n) domain((Nat));
 fn scalar_dimension(n: Nat) -> Int { int(n) }
 fn make_ordinary(n: Nat) -> Pointed<Scheme, QQ> {
@@ -111,7 +111,7 @@ fn main() -> Int {
     scalar_dimension(dim(Z)) + scalar_dimension(dim(Y)) + 35
 }",
         &[],
-        FILE,
+        exits(42),
     );
 }
 
@@ -205,13 +205,13 @@ fn rank(value) domain((Int), (Nat), (Bool), (Unit));";
 
 #[test]
 fn empty_families_and_zero_argument_domains_have_distinct_meanings() {
-    common::unsupported_flat(
+    native(
         "fn empty(x) domain();
 fn constant() domain(());
 fn constant() -> Int { 42 }
 fn main() -> Int { constant() }",
         &[],
-        FILE,
+        exits(42),
     );
     reject(
         "fn empty(x) domain();

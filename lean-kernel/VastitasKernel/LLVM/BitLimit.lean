@@ -215,7 +215,7 @@ private def pay (cap : Nat) (activation : Call) (units : Nat) : Metered Unit := 
 
 /-- `ExactFlow.runBlocks` with a meter in place of its budget. -/
 private def meterBlocks (cap : Nat) (call : Nat → List Value → Metered Value) (primitives : Array PrimitiveCall)
-    (activation : Call) (f : ExactFlow.Func) : Nat → Nat → List Value → Metered Value
+    (tables : Array ExactFlow.FiniteTable) (activation : Call) (f : ExactFlow.Func) : Nat → Nat → List Value → Metered Value
   | 0, _, _ => throw ()
   | depth + 1, i, arguments => do
     let b ← liftM (f.blocks[i]?)
@@ -225,14 +225,14 @@ private def meterBlocks (cap : Nat) (call : Nat → List Value → Metered Value
       if let .primitive index _ _ slots := op then
         let (call, operands) ← liftM (ExactFlow.primitiveOperands primitives values index slots)
         pay cap activation (((PrimitiveCost.work? call operands).getD (cap * ExactFlow.primitiveUnit)) / ExactFlow.primitiveUnit)
-      let v ← ExactFlow.evalOp call values op primitives
+      let v ← ExactFlow.evalOp call values op primitives tables
       unless ExactFlow.bounded v do throw ()
       values := values.push v
     let edge ← match b.exit with
       | .ret slot => return ← liftM (values[slot]?)
       | .jump edge => pure edge
       | .branch slot yes no => liftM (ExactFlow.branchEdge values slot yes no)
-    meterBlocks cap call primitives activation f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
+    meterBlocks cap call primitives tables activation f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 private def meter (c : ExactFlow.Code) (cap : Nat) : Nat → Nat → List Value → Metered Value
   | 0, _, _ => throw ()
@@ -240,7 +240,7 @@ private def meter (c : ExactFlow.Code) (cap : Nat) : Nat → Nat → List Value 
     let f ← liftM (c.functions[i]?)
     modify fun meter => { meter with calls := meter.calls + 1 }
     let steps := if f.looping then cap + 1 else f.blocks.size
-    meterBlocks cap (meter c cap depth) c.primitives ⟨(← get).calls, i⟩ f steps 0 arguments
+    meterBlocks cap (meter c cap depth) c.primitives c.tables ⟨(← get).calls, i⟩ f steps 0 arguments
 
 /-- Add the call that uses up the execution work, and its callers, to the
 refusal of a closed entry. `symbols` are the Core symbols of the boxed

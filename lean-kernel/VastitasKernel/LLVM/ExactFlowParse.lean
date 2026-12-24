@@ -65,8 +65,15 @@ private def readReal (i : Nat) (rhs : String) : Option Op := do
   let op ← [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == name)
   return .realOp f (.binary op) [a,b]
 
+private def readLookup (i : Nat) (call : String) : Option Op := do
+  let [id,args] := call.splitOn "(" | none
+  return .lookup (← indexOf id "") (← (fields (← strip args "" ")")).mapM (readArg i))
+
 private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
+  if rhs.startsWith "sub i32 " then return .finite (← indexOf (← strip rhs "sub i32 " ", 0") "")
+  if rhs.startsWith "bitcast ptr " then return .view (← readSlot i (← strip rhs "bitcast ptr " " to ptr"))
+  if let [_,call] := rhs.splitOn "call i32 @vq_t" then return ← readLookup i call
   if rhs.startsWith "or i32 0, " then
     match ← strip rhs "or i32 0, " "" with
     | "0" => return .boolean false | "1" => return .boolean true | _ => none
@@ -113,13 +120,14 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
         comparison := some (.realCompare f kind a b)
         continue
       let expr ← strip line (s!"  {cmpReg i dst} = icmp ") ""
+      let (expr,ordinals) := if expr.endsWith " ; finite" then ((expr.dropEnd 9).toString,true) else (expr,false)
       let [predicate,args] := expr.splitOn " i32 " | none
       let [left,right] := args.splitOn ", " | none
       let a ← readSlot i left
       let b ← readSlot i right
       match predicate with
-      | "eq" => comparison := some (.boolEq a b)
-      | "ne" => comparison := some (.boolNe a b)
+      | "eq" => comparison := some (if ordinals then .finiteEq a b else .boolEq a b)
+      | "ne" => comparison := some (if ordinals then .finiteNe a b else .boolNe a b)
       | _ => return ← none
     else if line.startsWith "  %zero" || line.startsWith "  %product" then
       -- The canonical text of the division decides these two lines.
@@ -205,6 +213,18 @@ private def readPrimitives (prelude : String) : Option (Array Indexed.Core.Seman
       calls := calls.push (← Indexed.Core.Semantics.PrimitiveCall.decode (← strip quoted "" "\\00\""))
   return calls
 
+/-- Read the data of the finite tables. The canonical text of a table decides
+its function. -/
+private def readTables (prelude : String) : Option (Array FiniteTable) := do
+  let numbers (text : String) := if text.isEmpty then some [] else (text.splitOn " ").mapM (indexOf · "")
+  let mut tables := #[]
+  for line in prelude.splitOn "\n" do
+    if line.startsWith "; table " then
+      let [dims,rows] := (← strip line "; table " "").splitOn " : " | none
+      guard (tables.size < 4096)
+      tables := tables.push ⟨← numbers dims, ← numbers rows⟩
+  return tables
+
 private def decode (bytes : List UInt8) : Option Code := do
   guard (bytes.length ≤ ExactLibrary.maxBytes)
   let (header,rest) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
@@ -215,7 +235,7 @@ private def decode (bytes : List UInt8) : Option Code := do
   let funcs ← sections.zipIdx.mapM fun (s,i) => function s i
   let [_,tail] := main.splitOn "  %result = call ptr @vq_f" | none
   let [entry,_] := tail.splitOn "()\n" | none
-  return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude,← readPrimitives prelude⟩
+  return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude,← readPrimitives prelude,← readTables prelude⟩
 
 def parse (bytes : List UInt8) : Option Code :=
   match decode bytes with

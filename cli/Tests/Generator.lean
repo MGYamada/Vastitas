@@ -298,7 +298,7 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 -- Every row of the closed tables. The recorded programs reach only some.
 #guard [("Int", ".int"), ("Nat", ".nat"), ("Bool", ".bool"), ("Unit", ".unit"),
   ("Pair<Int>", "(.pair .int)"), ("Pair<Nat>", "(.pair .nat)"),
-  ("F32<RR>", "(.real .binary32)"), ("F64<RR>", "(.real .binary64)")].all fun (name,term) =>
+  ("F32<RR>", "(.real .binary32)"), ("F64<RR>", "(.real .binary64)"), ("Finite", ".finite")].all fun (name,term) =>
     spells valueKind s!"\"{name}\"" term
 #guard [("int_add", "(.int .add)"), ("int_sub", "(.int .sub)"), ("int_mul", "(.int .mul)"),
   ("int_div", "(.int .div)"), ("nat_add", "(.nat .add)"), ("nat_sub", "(.nat .sub)"),
@@ -313,6 +313,8 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
     spells flowOp s!"[\"compare\", \"{sort}\", \"exact.{op}.v1\", 1, 2]" s!".exact (.compare {term} .{op} 1 2)"
 #guard [("[\"unit\"]", ".unit"), ("[\"bool\", false]", ".boolean false"), ("[\"not\", 5]", ".boolNot 5"),
   ("[\"and\", 3, 4]", ".boolAnd 3 4"), ("[\"eq\", 3, 4]", ".boolEq 3 4"),
+  ("[\"finite\", 7]", ".finite 7"), ("[\"finite_eq\", 3, 4]", ".finiteEq 3 4"),
+  ("[\"finite_ne\", 3, 4]", ".finiteNe 3 4"), ("[\"lookup\", 2, [0, 1]]", ".lookup 2 [0, 1]"),
   ("[\"ne\", 3, 4]", ".boolNe 3 4"), ("[\"invoke\", 6, [1, 0]]", ".invoke 6 [1, 0]")].all
     fun (source,term) => spells flowOp source term
 #guard [("32", "0"), ("32", "4294967295"), ("64", "18446744073709551615")].all fun (width,bits) =>
@@ -351,9 +353,11 @@ private def sites (outputs : String) : Option String :=
   match (outputSites (json (s!"\{\"outputs\": {outputs}}"))).run {} with
   | .ok (term,_) => some term
   | .error _ => none
-#guard sites "[[0, null], [2, \"x\"]]" == some ", #[(0, none), (2, some \"x\")], #[]"
-#guard sites s!"[[0, \"{String.ofList (List.replicate 41 'x')}\"]]" == some ", #[(0, some text0)], #[]"
-#guard ["{}", "[0]", "[[0, 1]]", "[[-1, null]]"].all (sites · == none)
+#guard sites "[[0, null], [2, \"x\"]]" == some ", #[(0, none), (2, some \"x\")], #[], #[]"
+#guard sites "[], \"tables\": [[[2, 1], [0, 3]], [[], [5]]]" == some ", #[], #[], #[⟨[2, 1], [0, 3]⟩, ⟨[], [5]⟩]"
+#guard sites s!"[[0, \"{String.ofList (List.replicate 41 'x')}\"]]" == some ", #[(0, some text0)], #[], #[]"
+#guard ["{}", "[0]", "[[0, 1]]", "[[-1, null]]", "[], \"tables\": {}", "[], \"tables\": [[[1]]]",
+  "[], \"tables\": [[[-1], [0]]]"].all (sites · == none)
 
 private def library := r#"{"kind": "library", "params": ["Nat", "Int"], "result": "Int",
   "steps": [["nat", "5"], ["apply", "nat_sub", [0, 2]], ["compare", "Int", "exact.le.v1", 1, 1]],

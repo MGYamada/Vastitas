@@ -24,31 +24,12 @@ fn documented_build(inputs: &[&str], build_options: &[&str], expected: Run) {
         .arg("build")
         .args(inputs)
         .args(build_options);
-    // These programs need operations outside the current LLVM subset.
+    // These resource entries have no static translation.
     let pending = [
-        "examples/book/geometric-types/pointed-origin.vast",
-        "examples/book/geometric-types/objects.vast",
-        "examples/book/geometry/pointed.vast",
-        "examples/book/geometry/smooth.vast",
-        "examples/packages/core/module-names/Vastitas.toml",
         "examples/packages/storage/storage/app/Vastitas.toml",
         "examples/packages/storage/runtime-extents/Vastitas.toml",
         "examples/packages/storage/runtime-shapes/Vastitas.toml",
         "examples/packages/storage/resource-values/Vastitas.toml",
-        "examples/packages/geometry/composed-derivative/Vastitas.toml",
-        "examples/packages/geometry/first-derivative/Vastitas.toml",
-        "examples/packages/geometry/frames/Vastitas.toml",
-        "examples/packages/geometry/geometry-compat/Vastitas.toml",
-        "examples/packages/geometry/indexed-objects/Vastitas.toml",
-        "examples/packages/geometry/indexed/Vastitas.toml",
-        "examples/packages/geometry/seed-point/Vastitas.toml",
-        "examples/packages/geometry/smooth-differential/Vastitas.toml",
-        "examples/packages/geometry/smooth-geometry/Vastitas.toml",
-        "examples/packages/geometry/spectral-observations/Vastitas.toml",
-        "examples/packages/nature/physical-dimensions/Vastitas.toml",
-        "examples/packages/stdlib/stdlib-differential/Vastitas.toml",
-        "examples/packages/stdlib/stdlib-frames/Vastitas.toml",
-        "examples/packages/stdlib/stdlib-geometry/Vastitas.toml",
     ];
     if inputs.iter().any(|path| pending.contains(path)) {
         common::unsupported_build(&mut build, &program);
@@ -508,7 +489,7 @@ fn with_libs<'a>(path: &'a str, libs: &[&'a str]) -> Vec<&'a str> {
 }
 
 #[test]
-fn book_programs_check_and_respect_llvm_coverage() {
+fn book_programs_print_their_output() {
     // stdlib-geometry depends on the generated standard-library package.
     common::prepare_stdlib_package();
     // Keep the two streams separate, including in examples that use both.

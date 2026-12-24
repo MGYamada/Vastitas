@@ -133,16 +133,12 @@ fn unit_slots_in_an_uncalled_contribution_or_sibling_reach_the_preview() {
 }
 
 #[test]
-fn unsupported_root_contribution_or_foreign_sibling_rejects_the_closed_package() {
-    // Exact control flow supports Unit slots but not equality on Unit.
-    // The finite backend cannot lower the pair.
+fn a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side() {
     let body = "let empty = (); let p = pair(1, 2); b && empty == ()";
     for (base, implementation) in [("false", body), (body, "b")] {
         let project = package(base, implementation, true);
-        success(&project.check_manifest(MANIFEST));
-        let output = preview(&project);
-        expect_code(&output, "E_UNSUPPORTED");
-        assert!(output.stdout.is_empty());
+        success(&preview(&project));
+        assert_eq!(project.check_build_and_run(MANIFEST), common::exits(7));
     }
 }
 
@@ -182,7 +178,7 @@ fn an_empty_explicit_seal_retains_the_unused_foreign_family() {
 }
 
 #[test]
-fn explicit_seal_without_a_concrete_specialization_rejects_the_preview() {
+fn explicit_seal_without_a_concrete_specialization_adds_no_function() {
     let project = Scratch::empty("seal of an unused higher-order dependency");
     project.write_package("lib", "pub fn invoke(f: Fn<Int, Int>) -> Int { f(1) }", "");
     project.write_package(
@@ -192,8 +188,10 @@ fn explicit_seal_without_a_concrete_specialization_rejects_the_preview() {
     );
     success(&project.check_manifest(MANIFEST));
     let result = preview(&project);
-    expect_code(&result, "E_UNSUPPORTED");
-    assert!(result.stdout.is_empty());
+    success(&result);
+    let llvm = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(llvm.matches("define internal").count(), 1, "{llvm}");
+    assert_eq!(project.check_build_and_run(MANIFEST), common::exits(7));
 }
 
 #[test]

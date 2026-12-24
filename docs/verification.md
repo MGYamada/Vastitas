@@ -269,6 +269,11 @@ bytes as part of the module. The execution model checks the integer result.
 Native tests cover decimal formatting, stream selection and write order.
 The proofs do not establish the behavior of the C formatter or OS writes.
 
+Such a module can also hold finite values. The model has the finite tables of
+the checked lookups, and the reader accepts a table only when its text is the
+print of its rows. An ordinal outside a table fails in the model, and the
+function of the table returns `0xffffffff` for it.
+
 A call of an indexed primitive in such a module names an entry of the
 module's table of runtime calls. `VastitasOracle.ExactFlow.translated_primitive`
 shows that the entry is the runtime call of the binding that the checked
@@ -280,8 +285,11 @@ phases and the LLVM model and compares the integers. The compiled Lean
 definitions, their C adapter `llvm/runtime/primitive.c` and the linked Lean
 runtime are premises, and native tests cover them. The
 [assumption registry](spec/assumptions.md) has an entry for the compilation of
-the definitions and none for the adapter, because no registered claim uses it. The proof modes refuse
-these programs, because no certificate covers the runtime calls.
+the definitions and none for the adapter, because no registered claim uses it.
+Three calls of the same table build a package, read its witness and read a
+field. A pullback of the reverse mode is a call of the function that the kernel
+generated for its site. The proof modes refuse the programs with runtime calls,
+because no certificate covers those calls.
 
 `VastitasOracle.ResourceSource.physical_import` binds each import in the
 accepted input to its lexical owner, visibility, path, alias and terminating

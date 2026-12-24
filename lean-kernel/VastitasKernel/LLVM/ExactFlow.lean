@@ -2,16 +2,32 @@ import VastitasKernel.LLVM.ExactLibrary
 import VastitasKernel.MidIR.Check
 import VastitasKernel.MidIR.Registry
 import VastitasKernel.IndexedPrimitiveCalls
+import VastitasKernel.FiniteLookupLayout
 
 set_option autoImplicit false
 
 /-! Boxed integer control flow with local SSA slots. Non-entry block arguments
 are simultaneous phi results. A predecessor supplies both written block arguments
 and any dominating values the successor still needs. A call of an indexed
-primitive (#1018) names an entry of the module's table of runtime calls. -/
+primitive (#1018) names an entry of the module's table of runtime calls, and a
+finite lookup names one of its finite tables. A finite value is its ordinal. An
+object and a package are values of the runtime of the primitives. -/
 namespace VastitasKernel.LLVM.ExactFlow
 open MidIR ExactLibrary
+open Indexed (FiniteLookup)
 open Indexed.Core.Semantics (PrimitiveCall)
+
+/-- The size of each input of a finite lookup, and the output ordinal of each
+tuple of input ordinals. The last input varies fastest. -/
+structure FiniteTable where
+  dims : List Nat
+  rows : List Nat
+  deriving DecidableEq
+
+/-- The bounds of `FiniteModule.table`, which defines the function of a table. -/
+def FiniteTable.valid (t : FiniteTable) : Bool :=
+  t.rows.length == t.dims.prod && t.rows.length ≤ 4096 && t.dims.all (· ≤ 4096) && t.rows.all (· < 4096) &&
+    t.dims.length ≤ Indexed.FiniteTables.maxInputs
 
 inductive Op where
   | exact (step : Step)
@@ -28,6 +44,13 @@ inductive Op where
   | real (format : BinaryFloat.Format) (bits : Nat)
   | realOp (format : BinaryFloat.Format) (op : RealOp) (args : List Nat)
   | realCompare (format : BinaryFloat.Format) (op : Comparison) (a b : Nat)
+  /-- An ordinal, equality of ordinals and a row of a finite table. -/
+  | finite (ordinal : Nat)
+  | finiteEq (a b : Nat)
+  | finiteNe (a b : Nat)
+  | lookup (table : Nat) (args : List Nat)
+  /-- The same object under another type. -/
+  | view (a : Nat)
   deriving DecidableEq
 
 structure Edge where
@@ -75,6 +98,8 @@ structure Code where
   outputs : Array (Nat × Option String)
   /-- The calls of the linked runtime that `Op.primitive` names. -/
   primitives : Array PrimitiveCall := #[]
+  /-- The tables that `Op.lookup` names. -/
+  tables : Array FiniteTable := #[]
   deriving DecidableEq
 
 /-- A function of the module jumps back to an earlier block. -/
@@ -87,11 +112,13 @@ def Op.result (fs : Array Func) : Op → Option Kind
   | .invoke idx _ => (fs[idx]?).map Func.result
   | .primitive _ _ result _ => some result
   | .real f _ | .realOp f _ _ => some (.real f)
+  | .finite _ | .lookup .. => some .finite
+  | .view _ => some .indexed
   | _ => some .bool
 
 private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind) := do
   match o with
-  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. => return ([],[])
+  | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. | .finite _ => return ([],[])
   | .realOp f op args => return (args, List.replicate op.arity (.real f))
   | .realCompare f _ a b => return ([a,b],[.real f,.real f])
   | .exact (.apply op args) => return (args, ← op.operands.mapM Kind.ofTy)
@@ -102,15 +129,21 @@ private def Op.inputs (fs : Array Func) (o : Op) : Option (List Nat × List Kind
   | .boolNot a => return ([a],[.bool])
   | .boolAnd a b | .boolOr a b | .boolEq a b | .boolNe a b => return ([a,b],[.bool,.bool])
   | .primitive _ inputs _ args => return (args,inputs)
+  | .finiteEq a b | .finiteNe a b => return ([a,b],[.finite,.finite])
+  | .lookup _ args => return (args, args.map fun _ => .finite)
+  | .view a => return ([a],[.indexed])
 
 /-- The result kinds of a primitive, with the name of the runtime function. -/
 def primitiveResults : List (Kind × String) :=
   [(.bool, "bool"), (.nat, "nat"), (.pair .int, "pair"), (.indexed, "indexed")]
 
 /-- A runtime call passes numbers and indexed values. A literal has the width
-of its format. -/
-private def Op.validPrimitive (count : Nat) : Op → Bool
+of its format, and a carrier has at most 4096 tags. A lookup has one operand per input
+of its table. -/
+private def Op.validPrimitive (count : Nat) (tables : Array FiniteTable) : Op → Bool
   | .real f bits => bits < 2 ^ f.width
+  | .finite ordinal => ordinal < 4096
+  | .lookup table args => tables[table]?.any (·.dims.length == args.length)
   | .primitive index inputs result _ =>
     index < count && inputs.all (· ∈ [.nat, .int, .indexed]) && (primitiveResults.lookup result).isSome
   | _ => true
@@ -123,7 +156,7 @@ def maxLabelBytes := 4194304
 
 /-- Every block reads its own parameters only, so a jump back to a block after
 the entry keeps each slot defined. Each such block has one latch. -/
-private def validFn (fs : Array Func) (primitives idx : Nat) (f : Func) : Bool := Id.run do
+private def validFn (fs : Array Func) (primitives : Nat) (tables : Array FiniteTable) (f : Func) : Bool := Id.run do
   unless 0 < f.blocks.size && f.blocks.size ≤ maxSlots do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut headers : List Nat := []
@@ -133,8 +166,7 @@ private def validFn (fs : Array Func) (primitives idx : Nat) (f : Func) : Bool :
     let mut slots := b.params.toArray
     for op in b.ops do
       let some (args,ps) := op.inputs fs | return false
-      unless args.mapM (slots[·]?) == some ps && op.validPrimitive primitives do return false
-      if let .invoke target _ := op then unless target < idx do return false
+      unless args.mapM (slots[·]?) == some ps && op.validPrimitive primitives tables do return false
       let some k := op.result fs | return false
       slots := slots.push k
     -- Unit and erased function values share an i32 representation. Calls
@@ -157,6 +189,41 @@ private def validFn (fs : Array Func) (primitives idx : Nat) (f : Func) : Bool :
     unless work ≤ Limits.elaborationWork do return false
   return true
 
+/-- The functions that a function calls. -/
+def Func.callees (f : Func) : List Nat :=
+  f.blocks.toList.flatMap fun b => b.ops.filterMap fun | .invoke target _ => some target | _ => none
+
+/-- No function reaches itself through calls. The pass takes a function once
+all its callees are taken, and looks at each call twice. -/
+def acyclic (calls : Array (List Nat)) : Bool := Id.run do
+  let mut callers : Array (List Nat) := Array.replicate calls.size []
+  let mut ready : List Nat := []
+  for (targets,i) in calls.toList.zipIdx do
+    if targets.isEmpty then ready := i :: ready
+    for target in targets do
+      unless target < calls.size do return false
+      callers := callers.modify target (i :: ·)
+  let mut waiting := calls.map List.length
+  let mut taken := 0
+  for _ in calls.toList do
+    let i :: rest := ready | return false
+    ready := rest
+    taken := taken + 1
+    for caller in callers[i]?.getD [] do
+      let left := (waiting[caller]?.getD 0) - 1
+      waiting := waiting.set! caller left
+      if left == 0 then ready := caller :: ready
+  return taken == calls.size
+
+/-- Most modules put each callee before its callers. A generated reverse
+function comes after the function that calls it. -/
+def Code.callsEnd (c : Code) : Bool :=
+  let calls := c.functions.map Func.callees
+  calls.toList.zipIdx.all (fun (targets,i) => targets.all (· < i)) || acyclic calls
+
+/-- The rows of all tables of a module. -/
+def maxRows := 16384
+
 def Code.valid (c : Code) : Bool := Id.run do
   let some start := c.functions[c.entry]? | return false
   unless c.functions.size ≤ maxSlots && start.params == some [] && start.result == .int do return false
@@ -165,14 +232,16 @@ def Code.valid (c : Code) : Bool := Id.run do
   for (i,label) in c.outputs do
     let some b := start.blocks[i]? | return false
     bytes := bytes + (label.getD "").utf8ByteSize
-    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some (.real _)) &&
+    unless prior < i && !b.params.isEmpty && !(b.params.head? matches some .indexed | some .finite | some (.real _)) &&
         bytes ≤ maxLabelBytes do
       return false
     prior := i
   -- The program reads its calls back from the module at run time.
   unless c.primitives.size ≤ maxSlots && c.primitives.all fun call => PrimitiveCall.decode call.encode == some call do
     return false
-  return c.functions.toList.zipIdx.all fun (f,i) => validFn c.functions c.primitives.size i f
+  unless c.tables.size ≤ maxSlots && c.tables.all (·.valid) &&
+      c.tables.foldl (fun total t => total + t.rows.length) 0 ≤ maxRows do return false
+  return c.callsEnd && c.functions.all (validFn c.functions c.primitives.size c.tables)
 
 /-- One backward pass over the blocks. `later` holds what each loop header
 needs, for the edge from its latch. -/
@@ -217,12 +286,25 @@ private def captures (f : MidIR.Function .execution) : Option (Array (List Ref))
 
 def flowKind : MidIR.Ty → Option Kind
   | .unit => some .unit
-  | .indexed _ => some .indexed
+  | .indexed _ | .object .. | .package _ => some .indexed
+  | .finite _ => some .finite
   | .real f => some (.real f)
   | t => Kind.ofTy t
 
-/-- The positions of the declared primitives in the table of a module. -/
-abbrev Table := Std.HashMap Indexed.DeclId Nat
+/-- The runtime call that builds or opens a package. -/
+def packageCall? : Opcode .execution → Option PrimitiveCall
+  | .pack .. => some .pack
+  | .packageWitness .. => some .packageWitness
+  | .packageField _ _ _ index _ => some (.packageField index)
+  | _ => none
+
+/-- The positions of the constant data of a module: the declared primitives and
+the calls for packages in the table of runtime calls, and the finite lookups in
+the list of finite tables. -/
+structure Table where
+  declared : Std.HashMap Indexed.DeclId Nat := {}
+  packages : List (PrimitiveCall × Nat) := []
+  lookups : List (FiniteLookup × Nat) := []
 
 def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {}) : Option Op := do
   match code, refs with
@@ -241,14 +323,26 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
   | .boolNot, [a] => return .boolNot a
   | .boolAnd, [a,b] => return .boolAnd a b
   | .boolOr, [a,b] => return .boolOr a b
-  | .call target, args => return .invoke target.symbol args
+  -- A generated reverse function and a function with objects are called as any other.
+  | .call target, args | .callWith target _, args | .pullback _ target, args => return .invoke target.symbol args
+  | .finiteOrdinal _ n, [] => return .finite n
+  | .compare .eq (.finite _), [a,b] => return .finiteEq a b
+  | .compare .ne (.finite _), [a,b] => return .finiteNe a b
+  | .compare .eq .unit, [_,_] => return .boolean true
+  | .compare .ne .unit, [_,_] => return .boolean false
+  | .lookupOrdinal site, args => return .lookup (← table.lookups.lookup site) args
+  | .view .., [a] => return .view a
   | .primitive declaration operands result, args =>
-    return .primitive (← table[declaration]?) (← operands.mapM flowKind) (← flowKind result) args
+    return .primitive (← table.declared[declaration]?) (← operands.mapM flowKind) (← flowKind result) args
+  | code@(.pack ..), args | code@(.packageWitness ..), args | code@(.packageField ..), args => do
+    return .primitive (← table.packages.lookup (← packageCall? code)) (← code.operands.mapM flowKind)
+      (← flowKind code.result) args
   | _, _ => none
 
 def readKind : String → Option Kind
   | "Unit" => some .unit
   | "Indexed" => some .indexed
+  | "Finite" => some .finite
   | "F32<RR>" => some (.real .binary32) | "F64<RR>" => some (.real .binary64)
   | t => Kind.read t
 
@@ -294,16 +388,52 @@ def usedPrimitives (m : MidIR.Module .execution) : List Indexed.Core.NamedPrimit
   m.primitives.filter fun named => used.contains named.id
 
 /-- As in the evaluation of Core, the first declaration of an identifier counts. -/
-def primitiveTable (used : List Indexed.Core.NamedPrimitive) : Table :=
+def primitiveTable (used : List Indexed.Core.NamedPrimitive) : Std.HashMap Indexed.DeclId Nat :=
   used.zipIdx.foldl (fun table (named, i) => table.insertIfNew named.id i) {}
+
+private def operations (m : MidIR.Module .execution) : List (Opcode .execution) :=
+  m.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b => b.ops.toList.map (·.code)
+
+/-- The distinct calls that build or open the packages of a module. -/
+def packageCalls (m : MidIR.Module .execution) : List PrimitiveCall :=
+  ((operations m).filterMap packageCall?).eraseDups
+
+private def lookupUses (m : MidIR.Module .execution) : List FiniteLookup :=
+  (operations m).filterMap fun | .lookupOrdinal site => some site | _ => none
+
+/-- The distinct finite lookups of a module. -/
+def lookupSites (m : MidIR.Module .execution) : List FiniteLookup := (lookupUses m).eraseDups
+
+/-- The bounds that hold before the checker expands the rows of a table. -/
+def lookupFailure? (m : MidIR.Module .execution) : Option String := Id.run do
+  if (lookupUses m).length > maxSlots then return some s!"at most {maxSlots} finite table lookups"
+  let mut rows := 0
+  for site in lookupSites m do
+    unless site.inputs.length ≤ Indexed.FiniteTables.maxInputs do return some s!"at most {Indexed.FiniteTables.maxInputs} finite table inputs"
+    let some axes := site.inputs.mapM (Indexed.FiniteSort.tags m.env) | return some "invalid finite table axes"
+    let dims := axes.map List.length
+    unless dims.all (· ≤ 4096) && dims.prod ≤ 4096 do return some "at most 4096 finite table rows or tags per axis"
+    rows := rows + dims.prod
+  return if rows > maxRows then some s!"at most {maxRows} rows of finite tables" else none
+
+/-- The rows of a checked finite lookup in the order of its input ordinals. -/
+def finiteTable? (env : Indexed.Environment) (site : FiniteLookup) : Option FiniteTable := do
+  let plan ← site.plan? env
+  return ⟨plan.domains.map List.length, ← plan.dense?⟩
+
+def Table.of (m : MidIR.Module .execution) : Table :=
+  let used := usedPrimitives m
+  ⟨primitiveTable used, (packageCalls m).zipIdx used.length, (lookupSites m).zipIdx⟩
 
 def translate (m : MidIR.Module .execution) (header : TargetHeader)
     (outputs : Array (Nat × Option String) := #[]) : Option Code := do
   guard (m.functions.size ≤ maxSlots && validSymbols m)
-  let used := usedPrimitives m
-  let calls ← used.mapM (·.binding.erasedCall?)
-  let c := Code.mk header (← m.functions.mapM (translateFn m.env · (primitiveTable used))) (← m.entry) outputs
-    calls.toArray
+  guard (lookupFailure? m).isNone
+  let calls ← (usedPrimitives m).mapM (·.binding.erasedCall?)
+  let tables ← (lookupSites m).mapM (finiteTable? m.env)
+  let table := Table.of m
+  let c := Code.mk header (← m.functions.mapM (translateFn m.env · table)) (← m.entry) outputs
+    (calls ++ packageCalls m).toArray tables.toArray
   guard c.valid
   return c
 
@@ -314,6 +444,7 @@ def sizeFailure? (m : MidIR.Module .execution) (outputs : Array (Nat × Option S
   if m.functions.size > maxSlots then return some s!"at most {maxSlots} functions"
   if outputs.foldl (fun n row => n + (row.2.getD "").utf8ByteSize) 0 > maxLabelBytes then
     return some s!"at most {maxLabelBytes} bytes of output labels"
+  if let some why := lookupFailure? m then return some why
   for f in m.functions do
     if f.blocks.size > maxSlots then return some s!"at most {maxSlots} blocks per function"
     unless validFunction m.env f && pureTerminators f do return none

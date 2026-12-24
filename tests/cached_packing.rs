@@ -226,7 +226,7 @@ fn unused_cached_numerical_body_does_not_link_openblas() {
         "src/main.vast",
         "mod profiles; mod real; mod complex; fn main() -> Int { 42 }",
     );
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
 }
 #[test]
 #[ignore = "requires pinned OpenBLAS; numerical CI runs this test"]

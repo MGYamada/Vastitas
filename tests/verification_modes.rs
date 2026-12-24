@@ -305,6 +305,26 @@ fn main() -> Int {
     replay(&s, &["--manifest-path", "app/Vastitas.toml"]);
 }
 
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. The certificate covers a finite table beside
+/// unbounded integers in one module.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_replay_finite_values_beside_integers() {
+    let s = Scratch::empty("verification mixed values");
+    s.write_package(
+        "app",
+        "indexed finite D { a; b; c; }
+indexed table next(D) -> D { (a) => b; (b) => c; (c) => a; }
+fn pick(x: D<>, n: Int) -> Int { if finite::lookup::<next>(x) == D::b { n + 1 } else { n * 2 } }
+fn main() -> Int {
+    pick(D::a, 340282366920938463463374607431768211456) - 340282366920938463463374607431768211415
+}",
+        "",
+    );
+    replay(&s, &["--manifest-path", "app/Vastitas.toml"]);
+}
+
 fn replay_flow(source: &str) {
     let s = Scratch::empty("verification output");
     s.write("main.vast", source);
@@ -341,14 +361,15 @@ fn replay(s: &Scratch, input: &[&str]) {
 #[test]
 fn both_modes_fail_closed_outside_the_llvm_preview() {
     let s = Scratch::empty("verification mode fragment");
-    s.write(
-        "geometry.vast",
-        "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }",
+    s.write_package(
+        "app",
+        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
+        "",
     );
     for mode in ["--mode=fast", "--mode=official"] {
         let output = s
             .cli()
-            .args(["check", "geometry.vast", mode])
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
             .args(TARGET)
             .output()
             .unwrap();

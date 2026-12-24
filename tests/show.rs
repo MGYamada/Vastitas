@@ -109,26 +109,9 @@ fn main() -> Int { let u: Unit = (); @ pick(u) }",
 }
 
 #[test]
-fn retained_finite_values_report_the_first_output_statement() {
+fn output_statements_print_beside_finite_values() {
     let scratch = Scratch::empty("finite output");
     let manifest = "app/Vastitas.toml";
-    let refused = |source: &str, name: &str, line: usize, (user, place): (&str, usize)| {
-        scratch.write_package("app", source, "");
-        success(&scratch.check_manifest(manifest));
-        let message = common::refused_build(
-            &mut scratch.command("build", manifest),
-            &scratch.0.join("program"),
-            "E_UNSUPPORTED",
-        );
-        let expected = format!(
-            "app/main.vast:{line}:5: E_UNSUPPORTED: `{name}` cannot be built with finite values"
-        );
-        assert!(message.contains(&expected), "{message}");
-        assert!(message.contains("without output statements"), "{message}");
-        // The function that needs the finite backend can be another one.
-        let note = format!("app/main.vast:{place}:1: note: `{user}` has a finite value");
-        assert!(message.contains(&note), "missing {note}\n{message}");
-    };
     let (category, _) = include_str!("fixtures/finite-chain.vast")
         .split_once("fn main")
         .unwrap();
@@ -141,46 +124,48 @@ fn retained_finite_values_report_the_first_output_statement() {
 }}"
         )
     };
-    scratch.write_package("app", &source(""), "");
-    assert_eq!(scratch.check_build_and_run(manifest), exits(0));
-    for (statement, name) in [
-        ("println!(7);", "println!"),
-        ("let seven = show!(7);", "show!"),
-        ("println!(product == C::up);", "println!"),
-        ("let first = show!(7);\n    println!(first);", "show!"),
-    ] {
-        let main = category.lines().count() + 1;
-        refused(&source(statement), name, main + 2, ("main", main));
-    }
-    // The first function can use a finite type without an ordinal literal.
-    for (user, helper, result) in [
-        ("keep", "fn keep(x: Bit<>) -> Bit<> { x }", "0"),
+    for (statement, stdout, stderr) in [
+        ("", "", ""),
+        ("println!(7);", "7\n", ""),
+        ("let seven = show!(7);", "", "7 = 7\n"),
+        ("println!(product == C::up);", "true\n", ""),
         (
-            "equal",
+            "let first = show!(7);\n    println!(first);",
+            "7\n",
+            "7 = 7\n",
+        ),
+    ] {
+        scratch.write_package("app", &source(statement), "");
+        assert_eq!(
+            scratch.check_build_and_run(manifest),
+            Run {
+                status: 0,
+                stdout: stdout.into(),
+                stderr: stderr.into(),
+            },
+            "{statement}"
+        );
+    }
+    // Finite parameters, results and comparisons, with an output before them.
+    for (helper, result) in [
+        ("fn keep(x: Bit<>) -> Bit<> { x }", "0"),
+        (
             "fn equal(x: Bit<>, y: Bit<>) -> Bool { x == y }",
             "if equal(Bit::yes, Bit::yes) { 0 } else { 1 }",
         ),
     ] {
         let text = format!(
-            "indexed finite Bit {{ yes; no; }}\n{helper}\nfn main() -> Int {{\n    @\n    {result}\n}}"
+            "indexed finite Bit {{ yes; no; }}\n{helper}\nfn main() -> Int {{\n    println!(7);\n    {result}\n}}"
         );
-        scratch.write_package("app", &text.replace('@', ""), "");
-        assert_eq!(scratch.check_build_and_run(manifest), exits(0));
-        refused(&text.replace('@', "println!(7);"), "println!", 4, (user, 2));
+        scratch.write_package("app", &text, "");
+        assert_eq!(
+            scratch.check_build_and_run(manifest),
+            Run {
+                stdout: "7\n".into(),
+                ..exits(0)
+            }
+        );
     }
-    // A category declaration alone does not require a finite operation.
-    scratch.write_package(
-        "app",
-        &format!("{category}fn main() -> Int {{ println!(7); 0 }}"),
-        "",
-    );
-    assert_eq!(
-        scratch.check_build_and_run(manifest),
-        Run {
-            stdout: "7\n".into(),
-            ..exits(0)
-        }
-    );
 }
 
 #[test]
@@ -300,10 +285,11 @@ fn show_stands_beside_legacy_geometry_in_flat_input() {
     let n = show!(int(d) - 3);
     n
 }";
-    common::unsupported_flat(&format!("{geometry}\n{main}"), &[], FILE);
+    let shown = || common::shows(&["dim(X) = 3", "int(d) - 3 = 0"]);
+    native(&format!("{geometry}\n{main}"), &[], shown(), FILE);
     let library = Scratch::empty("show geometry library");
     let path = library.write("geometry.vast", geometry);
-    common::unsupported_flat(main, &[path], FILE);
+    native(main, &[path], shown(), FILE);
     let wire = flat_wire(&format!("{geometry}\n{main}"), common::CURRENT_PROTOCOL);
     assert_eq!(wire["legacy_geometry"], true, "{wire}");
 }

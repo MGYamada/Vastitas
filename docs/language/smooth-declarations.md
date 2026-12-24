@@ -13,8 +13,7 @@ markers and classifications, are in
 [glossary](../appendix/glossary.md) defines the terms.
 
 The examples quote the tested package
-[`examples/packages/geometry/smooth-geometry/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/smooth-geometry),
-which `check` accepts and LLVM cannot yet build. Each
+[`examples/packages/geometry/smooth-geometry/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/smooth-geometry). Each
 rejected program is a package on the profile of the standard library. It
 appears with the diagnostic that the compiler prints for it.
 

@@ -102,7 +102,8 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
     | .eq | .ne | .and | .or => atom 1 + localWork exact s a + localWork exact s b
     | .add | .sub | .mul | .div | .lt | .le | .gt | .ge =>
       if exact then atom 1 + localWork exact s a + localWork exact s b else atom outside
-  | .call _ args [] _ => args.foldl (fun w t => w + localWork exact s t) (atom 1 s.symbols)
+  | .call _ args substitution _ => if substitution.isEmpty || exact then
+      args.foldl (fun w t => w + localWork exact s t) (atom 1 s.symbols) else atom outside
   -- `ExactFlow.Code.evaluate` bounds the work inside a call before Core runs.
   | .primitive _ args _ =>
     if exact then args.foldl (fun w t => w + localWork exact s t) (atom 1 s.declarations) else atom outside
@@ -111,7 +112,10 @@ private def localWork (exact : Bool) (s : Sizes) : Indexed.Core.Term → Work
   | .branch c a b _ => atom 1 + localWork exact s c + localWork exact s a + localWork exact s b
   | .region _ _ flow body => if flow.loops && !exact then atom outside else
       flow.terms.foldl (fun w t => w + localWork exact s t) (flowNodes flow) + localWork exact s body
-  | .call .. | .pack .. | .unpack .. => atom outside
+  | .pack _ witness fields => if exact then
+      fields.foldl (fun w t => w + localWork exact s t) (atom 1 + localWork exact s witness) else atom outside
+  | .unpack _ _ package body => if exact then atom 1 + localWork exact s package + localWork exact s body
+      else atom outside
 decreasing_by flow_decreasing
 
 private structure FunctionCost where
@@ -133,15 +137,22 @@ private def expanded (fs : Array FunctionCost) : Nat → Nat → StateT Costs Op
     modify (·.insert id work)
     return work
 
-/-- The checked Core symbol table is dense. Repeated calls each pay for their
-callee's complete table work. Only the node count is used as execution fuel. -/
+/-- The cost of each function at its symbol. The symbols are dense. The list of
+functions starts with the generated reverse functions, which have the last ones. -/
+private def functionCosts (exact : Bool) (s : Sizes) (m : Module) : Option (Array FunctionCost) := do
+  let mut slots : Array (Option FunctionCost) := Array.replicate m.functions.length none
+  for f in m.functions do
+    guard (slots[f.id]?.any Option.isNone)
+    slots := slots.set! f.id (some ⟨localWork exact s f.body, f.body.callIds⟩)
+  slots.mapM id
+
+/-- Repeated calls each pay for their callee's complete table work. Only the
+node count is used as execution fuel. -/
 def entryWith (exact : Bool) (m : Module) : Option Nat := do
   let start ← m.main
   let s := sizes m
-  let costs ← m.functions.zipIdx.mapM fun (f, symbol) => do
-    guard (f.id == symbol)
-    return FunctionCost.mk (localWork exact s f.body) f.body.callIds
-  let cost ← (expanded costs.toArray costs.length start).run' {}
+  let costs ← functionCosts exact s m
+  let cost ← (expanded costs costs.size start).run' {}
   return cost.nodes
 
 def entry := entryWith false
@@ -163,8 +174,8 @@ private def total (fs : Array FunctionCost) : Nat → Nat → StateT (Std.HashMa
 reaches, and of a term with its calls, up to `shownUnits`. -/
 def expansion (exact : Bool) (m : Module) : Option (Std.HashMap Nat Nat × (Indexed.Core.Term → Nat)) := do
   let s := sizes m
-  let costs := m.functions.map fun f => FunctionCost.mk (localWork exact s f.body) f.body.callIds
-  let (_, units) ← (total costs.toArray costs.length (← m.main)).run {}
+  let costs ← functionCosts exact s m
+  let (_, units) ← (total costs costs.size (← m.main)).run {}
   return (units, fun term =>
     term.callIds.foldl (fun sum id => sum + units.getD id 0) (localWork exact s term).units)
 

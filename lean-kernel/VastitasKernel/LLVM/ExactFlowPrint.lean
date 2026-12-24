@@ -1,4 +1,5 @@
 import VastitasKernel.LLVM.ExactFlow
+import VastitasKernel.LLVM.FiniteModule
 
 set_option autoImplicit false
 
@@ -18,11 +19,14 @@ def cmpReg (block slot : Nat) := s!"%cmp{block}_{slot}"
 /-- The tag of a value that a call passes to the runtime with its kind. -/
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
-  -- No runtime call takes a represented scalar.
-  | .real _ => 7
+  -- No runtime call takes a represented scalar or an ordinal.
+  | .real _ => 7 | .finite => 8
 
 def primitiveSymbol (result : Kind) : String :=
   symbol ("primitive_" ++ (primitiveResults.lookup result).getD "")
+
+/-- The internal function of a finite table. -/
+def tableName (id : Nat) := s!"@vq_t{id}"
 
 def realType (f : BinaryFloat.Format) : String := (Kind.real f).abi
 
@@ -50,8 +54,8 @@ def realLines (f : BinaryFloat.Format) (assign : String) (b dst : Nat) (reg : Na
 /-- Instruction lines inserted in the containing block, before its terminator. -/
 def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List String :=
   let assign := "  " ++ reg b dst ++ " = "
-  let comparison (predicate : String) (a c : Nat) :=
-    ["  " ++ cmpReg b dst ++ " = icmp " ++ predicate ++ " i32 " ++ reg b a ++ ", " ++ reg b c,
+  let comparison (predicate : String) (a c : Nat) (note : String := "") :=
+    ["  " ++ cmpReg b dst ++ " = icmp " ++ predicate ++ " i32 " ++ reg b a ++ ", " ++ reg b c ++ note,
      assign ++ "zext i1 " ++ cmpReg b dst ++ " to i32"]
   match op with
   | .exact step => [callWith step dst (constantScope f b) (reg b)]
@@ -65,6 +69,13 @@ def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : L
   | .boolOr a c => [assign ++ "or i32 " ++ reg b a ++ ", " ++ reg b c]
   | .boolEq a c => comparison "eq" a c
   | .boolNe a c => comparison "ne" a c
+  | .finite ordinal => [assign ++ s!"sub i32 {ordinal}, 0"]
+  | .finiteEq a c => comparison "eq" a c " ; finite"
+  | .finiteNe a c => comparison "ne" a c " ; finite"
+  | .lookup table args =>
+    [assign ++ "call i32 " ++ tableName table ++ "(" ++ String.intercalate ", " (args.map ("i32 " ++ reg b ·)) ++ ")"]
+  | .view a => [assign ++ "bitcast ptr " ++ reg b a ++ " to ptr",
+      "  call void " ++ symbol "retain" ++ "(ptr " ++ reg b dst ++ ")"]
   | .real f bits => [assign ++ s!"bitcast i{f.width} {bits} to " ++ realType f]
   | .realOp f op args => realLines f assign b dst (reg b) op args
   | .realCompare f k a c =>
@@ -169,6 +180,43 @@ private def primitiveLines (c : Code) : List String :=
     s!"@p{i} = private constant [{text.length+1} x i8] c\"{text}\\00\"") ++
   results.eraseDups.map fun result => "declare " ++ result.abi ++ " " ++ primitiveSymbol result ++ "(ptr, i32, ...)"
 
+private def tableOperand : FiniteModule.Operand → String
+  | .reg name => "%" ++ name
+  | .literal n => toString n.toNat
+
+private def tableWidth : FiniteModule.Width → String
+  | .bit => "i1" | .word => "i32"
+
+private def tableInstr : FiniteModule.Instr → String
+  | .binary dst op width a b =>
+    let name := match op with | .band => "and" | .bor => "or" | .add => "add" | .mul => "mul"
+    s!"  %{dst} = {name} {tableWidth width} {tableOperand a}, {tableOperand b}"
+  | .compare dst op width a b =>
+    let name := match op with | .eq => "eq" | .ne => "ne" | .ult => "ult"
+    s!"  %{dst} = icmp {name} {tableWidth width} {tableOperand a}, {tableOperand b}"
+  -- `FiniteModule.table` has neither.
+  | .call .. | .phi .. => ""
+
+private def tableExit : FiniteModule.Exit → String
+  | .ret arg => s!"  ret {tableWidth arg.ty} {tableOperand arg.value}"
+  | .jump label => s!"  br label %{label}"
+  | .branch cond yes no => s!"  br i1 {tableOperand cond}, label %{yes}, label %{no}"
+  | .switch value miss cases =>
+    let arms := cases.map fun (n,label) => s!"i32 {n.toNat}, label %{label}"
+    s!"  switch i32 {tableOperand value}, label %{miss} [ " ++ String.intercalate " " arms ++ " ]"
+
+/-- The data of a table, then its checked `switch`. The bounds of every input
+hold before the address is computed. -/
+def tableLines (id : Nat) (t : FiniteTable) : List String :=
+  let numbers (values : List Nat) := String.intercalate " " (values.map toString)
+  match FiniteModule.table s!"vq_t{id}" t.dims t.rows with
+  | none => []
+  | some f =>
+    let params := f.params.map fun (width,name) => s!"{tableWidth width} %{name}"
+    ["; table " ++ numbers t.dims ++ " : " ++ numbers t.rows,
+     "define internal i32 " ++ tableName id ++ "(" ++ String.intercalate ", " params ++ ") {"] ++
+    f.blocks.flatMap (fun b => (b.label ++ ":") :: b.ops.map tableInstr ++ [tableExit b.exit]) ++ ["}"]
+
 /-- A module that calls primitives also initializes their linked runtime. -/
 private def initializer (c : Code) : String :=
   if c.primitives.isEmpty then "@vastitas_initialize_v1()" else "@vastitas_initialize_primitives_v1()"
@@ -181,6 +229,7 @@ def Code.bodyLines (c : Code) : List String :=
   declarations ++ ["declare void " ++ initializer c, "declare i32 @vastitas_exit_status_v1(ptr)",
    "declare void @vastitas_retain_v1(ptr)", "declare void @vastitas_release_v1(ptr)"] ++
   (ops.eraseDupsBy sameDeclaration).map Step.declaration ++ primitiveLines c ++
+  (c.tables.toList.zipIdx.flatMap fun (t,i) => tableLines i t) ++
   (c.functions.toList.zipIdx.flatMap fun (f,i) => functionLines c.functions i f (if i == c.entry then c.outputs else #[])) ++
   ["define i32 @main() {", "entry:", "  call void " ++ initializer c,
    "  %result = call ptr " ++ fnName c.entry ++ "()", "  %status = call i32 @vastitas_exit_status_v1(ptr %result)",

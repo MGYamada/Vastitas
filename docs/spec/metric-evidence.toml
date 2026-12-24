@@ -169,7 +169,7 @@ tested.
 status = "tested"
 evidence = [
   "tests/smooth_differential.rs::metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes",
-  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
+  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
   "VastitasKernel.MetricFormRegression",
 ]
 enforced_by = [

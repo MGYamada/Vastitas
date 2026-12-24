@@ -55,10 +55,13 @@ fn an_explicit_kernel_needs_no_root_for_builds_without_proof_replay() {
 fn unsupported_builds_have_no_lean_fallback_and_preserve_output() {
     let scratch = Scratch::empty("LLVM refusal");
     for inputs in [
-        &["examples/book/geometry/pointed.vast"][..],
         &[
             "--manifest-path",
-            "examples/packages/geometry/indexed-objects/Vastitas.toml",
+            "examples/packages/storage/resource-values/Vastitas.toml",
+        ][..],
+        &[
+            "--manifest-path",
+            "examples/packages/storage/runtime-extents/Vastitas.toml",
         ],
     ] {
         success(&cli().arg("check").args(inputs).output().unwrap());

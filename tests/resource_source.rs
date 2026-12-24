@@ -1132,7 +1132,10 @@ fn resource_source_keeps_nonwinning_pure_bodies_and_library_entry_rules() {
             .unwrap()
             .contains("VastitasStorageNative")
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     s.write("app/src/main.vast", "use buffers::make;");
     success(&check(&s));
     let response = kernel(request(&s), "check-entry");

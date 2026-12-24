@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "7465c18b1c7e74b0dfe18d8fd9a86c5dd118e112",
-    "schema_sha256": "9fd7406fe3fcddabdd8ae2b3acc74505d416f740702cbfe169a840b6b7664fd8"
+    "base_commit": "6a9b94ba628638d77851ed9b4bd7679c384033f2",
+    "schema_sha256": "f2e83fc029170b75e25433408bd65109e57019d79abcd01c29e971d40609a79d"
   },
   "schema": {
     "sources": [
@@ -5057,7 +5057,7 @@
             "VastitasKernel.IndexedRuntime",
             "VastitasKernel.SpectralRuntime"
           ],
-          "sha256": "664425ad83ed8b5eba5670285cf2488d7701920e5be0cd7f4900ae93e097b039"
+          "sha256": "29d36419cf1dcb0a428e8cdb2d2ae9d4174ae455766b735e6bfbce8b8ae17962"
         },
         {
           "module": "VastitasKernel.SmoothRuntime",
@@ -5752,31 +5752,27 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.object",
-      "disposition": "rejected",
-      "owner": "#1018",
+      "disposition": "carried",
+      "owner": "#751",
       "opcode": null,
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.object_type_carried"
       ],
-      "carrier": null,
-      "fixtures": [
-        "package.geometry.geometry-compat"
-      ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
+      "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
+      "fixtures": [],
+      "reason": "The type lowering keeps every implementation domain of an object as a MidIR object type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.package",
-      "disposition": "rejected",
-      "owner": "#1018",
+      "disposition": "carried",
+      "owner": "#751",
       "opcode": null,
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.package_type_carried"
       ],
-      "carrier": null,
-      "fixtures": [
-        "package.geometry.geometry-compat"
-      ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
+      "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
+      "fixtures": [],
+      "reason": "The type lowering keeps every package application as a MidIR package type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.pure",
@@ -6036,7 +6032,7 @@
       "fixtures": [
         "llvm/fixtures/AssembledBool.vast"
       ],
-      "reason": "For empty substitutions and a resolved compatible result, the builder lowers actuals in order and appends the selected target. Both phase invokers agree with Core given the callee body correspondence."
+      "reason": "For a resolved compatible result, the builder lowers actuals in order and appends the selected target. A call with object arguments records its substitution, which no value depends on. Both phase invokers agree with Core given the callee body correspondence."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.finiteLookup",
@@ -6124,17 +6120,17 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pack",
-      "disposition": "rejected",
+      "disposition": "admitted",
       "owner": "#1018",
-      "opcode": null,
+      "opcode": "midir.package.pack.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.pack_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
+      "reason": "The builder evaluates the witness and the fields in order and appends the one instruction that stores them. Its value is the Core value, including failures. The LLVM module calls the linked Lean runtime."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pair",
@@ -6169,7 +6165,7 @@
         "package.nature.two-level",
         "package.stdlib.stdlib-affine"
       ],
-      "reason": "The actual builder checks that the operands and the result have MidIR types, evaluates the operands in order and appends the one instruction that names the declaration. Both phases look its binding up in the checked declarations and agree with Core, including failures. The LLVM module calls the linked Lean runtime with the erased call of the same binding. An object, package or other type without a MidIR type rejects, and so does a binding without an erased call: the frame and spectral bindings, relativeIso, relativeCartesian and cotangentJacobian."
+      "reason": "The actual builder evaluates the operands in order and appends the one instruction that names the declaration. Both phases look its binding up in the checked declarations and agree with Core, including failures. The LLVM module calls the linked Lean runtime with the erased call of the same binding. A binding without an erased call rejects: relativeIso, relativeCartesian and a cotangentJacobian without two object indices."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.project",
@@ -6273,17 +6269,20 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unpack",
-      "disposition": "rejected",
+      "disposition": "admitted",
       "owner": "#1018",
-      "opcode": null,
+      "opcode": [
+        "midir.package.field.v1",
+        "midir.package.witness.v1"
+      ],
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.unpack_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
+      "reason": "The builder evaluates the package, reads its witness and each field with one instruction and binds them for the body, which has the Core value. The LLVM module calls the linked Lean runtime."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.variable",

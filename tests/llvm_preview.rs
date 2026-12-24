@@ -1325,8 +1325,17 @@ fn llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing()
         assert!(llvm.contains("call i32 @vastitas_int_eq_v1"));
         assert!(llvm.contains(" = phi ptr "));
     }
-    for source in [
+    let object = preview(
+        &s,
         "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }",
+    );
+    success(&object);
+    assert!(
+        String::from_utf8(object.stdout)
+            .unwrap()
+            .contains("call ptr (ptr, i32, ...) @vastitas_primitive_indexed_v1(")
+    );
+    for source in [
         "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
         "pub fn pick(a: Bool) -> Bool { !a }",
     ] {
@@ -1749,7 +1758,7 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
     expect_code(&overwrite_source, "E_OUTPUT");
     s.write(
         "app/main.vast",
-        "fn main() -> Int { let x = Affine(QQ, 1); int(dim(x)) }",
+        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
     );
     let unsupported = build().output().unwrap();
     expect_code(&unsupported, "E_UNSUPPORTED");

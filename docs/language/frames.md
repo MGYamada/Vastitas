@@ -22,8 +22,7 @@ requires a path to name a declaration of some kind, such as a frame
 declaration, concerns a path that names a declaration of another kind.
 
 The examples quote the tested package
-[`examples/packages/geometry/frames/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/frames),
-which `check` accepts and LLVM cannot yet build. Each
+[`examples/packages/geometry/frames/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/frames). Each
 rejected program is a package on the profile of the standard library. It
 appears with the diagnostic that the compiler prints for it.
 

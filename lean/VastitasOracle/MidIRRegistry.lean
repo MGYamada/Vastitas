@@ -167,8 +167,8 @@ private def carriedBy (carrier proof : Name) (origins : List Name) : List (Name 
 /-- Each carried constructor of the coverage ledger, the admitted or registered
 constructor whose payload holds it, and the theorem that the carrier's lowering
 accepts it. The theorems quantify over the whole payload type. A constructor
-that its carrier's lowering refuses, such as `DataType.object`, has no row; nor
-does a constructor of the carrier's own declaration. -/
+that its carrier's lowering refuses has no row; nor does a constructor of the
+carrier's own declaration. -/
 def carried : List (Name × Name × Name) :=
   carriedBy ``VastitasKernel.Indexed.Core.DataType.pure ``pure_type_carried
     [``VastitasKernel.Indexed.Core.PureType.nat, ``VastitasKernel.Indexed.Core.PureType.int,
@@ -176,7 +176,11 @@ def carried : List (Name × Name × Name) :=
      ``VastitasKernel.Indexed.Core.PureType.pair, ``VastitasKernel.Indexed.Core.PureType.real] ++
   [(``VastitasKernel.Indexed.Core.DataType.pure, ``VastitasKernel.Indexed.Core.Term.ascribe, ``pure_type_carried),
    (``VastitasKernel.Indexed.Core.DataType.finite, ``VastitasKernel.Indexed.Core.Term.ascribe, ``finite_type_carried),
-   (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried)] ++
+   (``VastitasKernel.Indexed.Core.DataType.indexed, ``VastitasKernel.Indexed.Core.Term.ascribe, ``indexed_type_carried),
+   (``VastitasKernel.Indexed.Core.DataType.object, ``VastitasKernel.Indexed.Core.Term.ascribe,
+     ``VastitasOracle.MidIR.object_type_carried),
+   (``VastitasKernel.Indexed.Core.DataType.package, ``VastitasKernel.Indexed.Core.Term.ascribe,
+     ``VastitasOracle.MidIR.package_type_carried)] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.finiteTag ``VastitasOracle.MidIR.finite_tag_constructor_coverage
     [``VastitasKernel.Indexed.FiniteSort.carrier, ``VastitasKernel.Indexed.FiniteSort.hom] ++
   carriedBy ``VastitasKernel.Indexed.Core.Term.pair ``VastitasOracle.MidIR.pair_constructor_coverage

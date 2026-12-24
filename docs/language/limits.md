@@ -171,6 +171,7 @@ budget reports `E_LIMIT` and names the bound. Unsupported operations report
 | Boxed execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block. A program with a loop may exceed this limit |
 | Boxed execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |
 | Boxed execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
+| Boxed finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
 | Boxed LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
 | Finite lowering | 32,768 work units including generated lookup helpers, 4096 table rows and up to 4096 tags per axis |
 | Finite LLVM text | 8 MiB per module |

@@ -676,7 +676,7 @@ fn public_numerical_check_and_emit_do_not_require_openblas() {
     let response = common::renderer_model(captured(&s));
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["numerical_runtime"], false);
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     s.write(
         "src/real/mod.vast",
         &REAL.replace(
@@ -1944,7 +1944,7 @@ fn finite_network_unused_bodies_keep_ordinary_build_independent_of_blas() {
     let emission = common::renderer_model(captured(&s));
     assert_eq!(emission["ok"], true, "{emission}");
     assert_eq!(emission["numerical_runtime"], false);
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
 }
 
 #[test]

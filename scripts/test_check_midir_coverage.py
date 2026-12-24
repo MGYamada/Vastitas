@@ -545,7 +545,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 20)
+        self.assertEqual(len(carried), 22)
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed
         # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
@@ -649,7 +649,7 @@ class RepositoryTests(unittest.TestCase):
         # The proof covers a call. It admits no package constructor.
         rows = [{**call, "origin": r["origin"]} if r["origin"].endswith("Core.Term.pack") else r
                 for r in ledger["coverage"]]
-        with self.assertRaisesRegex(guard.CoverageError, "missing checked local lowering"):
+        with self.assertRaisesRegex(guard.CoverageError, "package construction"):
             guard.validate({**ledger, "coverage": rows}, ledger["schema"])
 
     def test_conversion_rejects_an_integer_negation_or_a_static_call_proof(self):

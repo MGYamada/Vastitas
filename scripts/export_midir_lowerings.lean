@@ -207,6 +207,10 @@ def main : IO Unit := do
     alternatives ``Core.Term.unary VastitasOracle.MidIR.unaryTags ``VastitasOracle.MidIR.unary_constructor_coverage,
     alternatives ``Core.Term.pair VastitasOracle.MidIR.pairConstructionTags ``VastitasOracle.MidIR.pair_constructor_coverage,
     alternatives ``Core.Term.project VastitasOracle.MidIR.pairProjectionTags ``VastitasOracle.MidIR.projection_constructor_coverage]
+  let packageRows := [
+    row (``Core.Term.pack, "package.pack.v1") ``VastitasOracle.MidIR.pack_constructor_coverage,
+    alternatives ``Core.Term.unpack ["package.field.v1", "package.witness.v1"]
+      ``VastitasOracle.MidIR.unpack_constructor_coverage]
   let binaryRows := binaryOperators.map fun (origin, op) =>
     let proof := ``VastitasOracle.MidIR.binary_operator_coverage
     match VastitasOracle.MidIR.binaryOperatorTags op with
@@ -224,7 +228,7 @@ def main : IO Unit := do
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
     structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  let lowerings := literals ++ [finite, lookup, call, primitive, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows
+  let lowerings := literals ++ [finite, lookup, call, primitive, conversion] ++ alternativesRows ++ packageRows ++ binaryRows ++ structureRows ++ storageRows
   -- `evidence_tags` proves that the evidence list follows the registry order.
   let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),

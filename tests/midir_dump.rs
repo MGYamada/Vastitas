@@ -23,6 +23,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("finite-kleisli", &[]),
     ("finite-monad", &[]),
     ("finite-natural-transformation", &[]),
+    ("geometry/smooth-differential", &[]),
     ("float-identity", &["run"]),
     ("float-complex-identity", &["run"]),
     ("storage/payloads", &[]),
@@ -182,7 +183,7 @@ fn dumps(wire: &Value, label: &str) -> (Shape, Shape) {
 
 #[test]
 fn preview_programs_dump_both_midir_phases_and_read_back() {
-    assert_eq!((PACKAGES.len(), SOURCES.len()), (22, 4));
+    assert_eq!((PACKAGES.len(), SOURCES.len()), (23, 4));
     for (package, meanings) in PACKAGES {
         let (optimization, execution) = dumps(&package_wire(package), package);
         // A storage program is a storage module; its effects become invokes.
@@ -210,6 +211,10 @@ fn preview_programs_dump_both_midir_phases_and_read_back() {
         for name in ["invoke", "fail"] {
             assert!(!optimization.terms.contains(name), "{package}: {name}");
         }
+        // Each phase keeps the generated reverse functions of a pullback.
+        let reverse = *package == "geometry/smooth-differential";
+        assert_eq!(optimization.ops.contains("pullback"), reverse, "{package}");
+        assert_eq!(execution.ops.contains("pullback"), reverse, "{package}");
         let expected: BTreeSet<String> = meanings.iter().map(|m| m.to_string()).collect();
         assert_eq!(optimization.meanings, expected, "{package}");
     }
@@ -230,8 +235,8 @@ fn preview_programs_dump_both_midir_phases_and_read_back() {
 fn a_dump_accepts_exactly_what_the_llvm_preview_accepts() {
     // A program outside the preview has no dump, with the preview's diagnostic.
     for manifest in [
-        "tests/emit_corpus/reverse-midir/Vastitas.toml",
-        "examples/packages/geometry/smooth-differential/Vastitas.toml",
+        "examples/packages/storage/runtime-extents/Vastitas.toml",
+        "examples/packages/storage/resource-values/Vastitas.toml",
     ] {
         let wire = captured_wire(
             manifest_command("check", root().join(manifest)),

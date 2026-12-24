@@ -133,5 +133,15 @@ fn frame_program_checks_builds_and_exits_with_42() {
             .output()
             .unwrap(),
     );
-    s.unsupported_manifest("Vastitas.toml");
+    let output = s.0.join("program");
+    success(
+        &cli()
+            .current_dir(&s.0)
+            .args(["build", "--manifest-path", "Vastitas.toml", "-o"])
+            .arg(&output)
+            .output()
+            .unwrap(),
+    );
+    let result = std::process::Command::new(output).output().unwrap();
+    assert_eq!(common::ran(&result), common::exits(42));
 }

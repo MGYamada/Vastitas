@@ -103,7 +103,7 @@ evidence = [
   "tests/reverse_core.rs::the_wire_cannot_name_the_compiled_declarations",
   "tests/reverse_core.rs::a_branch_chooses_the_map_of_a_reverse_pass",
   "tests/smooth_differential.rs::each_pullback_binding_compiles_to_its_own_residual_policy",
-  "tests/smooth_differential.rs::mutated_cotangent_observations_check_but_need_llvm_lowering",
+  "tests/smooth_differential.rs::mutated_cotangent_observations_change_the_native_result",
 ]
 note = "The public source admits saved and recomputed pullbacks and an explicit tape for selected smooth maps. Both policies retain their own residual arguments. The wire rejects names reserved for generated functions and declarations. Source regressions distinguish the chosen map, the seed's base point and the pullbacks of two compositions with the same endpoints and different order."
 
@@ -234,7 +234,7 @@ evidence = [
   "tests/indexed_definition_source.rs::metric_evidence_and_frame_declarations_replay_all_physical_operands",
   "tests/indexed_definition_source.rs::a_written_metric_and_frame_column_determine_the_native_gram_entry",
 ]
-note = "Each stale operand is rejected at the edited token in all five kernel modes. In the frame reference example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The checker accepts the examples. LLVM generation rejects the frame operation, so these values remain reference results."
+note = "Each stale operand is rejected at the edited token in all five kernel modes. In the executable frame example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The LLVM executable supplies these results."
 
 [property."compiler-ir.edition".claim.affine-source]
 status = "proved-oracle"
@@ -627,7 +627,7 @@ A constructor of the 43 declarations of the checked storage path is admitted wit
 That theorem holds for every storage program that the LLVM preview accepts: the program's optimization-phase effects are the checked statements of its entry.
 The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 236 do. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
 The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted storage program holds none. No dump of an admitted fixture contains it or uses its opcode.
-A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. They lower to MidIR, and no emitter prints them.
+A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
 An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
 An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
@@ -746,7 +746,8 @@ note = """
 A view returns the object that it reads. A call with object arguments has the value of the call without its
 substitution. A package operation has the value of the Core package for every witness and every list of
 fields, including every failure. An unpack lowers the package once, and its body reads the witness and the
-fields that the Core evaluator binds. The theorems do not cover an emitter: none prints these operations.
+fields that the Core evaluator binds. The theorems do not cover the emitter or the runtime calls for
+packages, which the kernel evaluates for each program and native tests cover.
 """
 
 [property."compiler-ir.coverage".claim.object-links]
@@ -2215,8 +2216,32 @@ note = "The original Core entry has the same integer at all sufficient fuel. Bot
 
 [property."compiler-ir.llvm-bytes".claim.finite-package-source]
 status = "tested"
-evidence = ["tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.rs::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.rs::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.rs::unsupported_root_contribution_or_foreign_sibling_rejects_the_closed_package", "tests/llvm_package_roots.rs::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.rs::explicit_seal_without_a_concrete_specialization_rejects_the_preview", "tests/llvm_package_roots.rs::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.rs::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
+evidence = ["tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.rs::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.rs::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.rs::a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side", "tests/llvm_package_roots.rs::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.rs::explicit_seal_without_a_concrete_specialization_adds_no_function", "tests/llvm_package_roots.rs::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.rs::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
 note = "The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations."
+
+[property."compiler-ir.llvm-bytes".claim.mixed-values]
+status = "tested"
+evidence = [
+  "tests/mixed_values.rs::finite_values_meet_integers_in_arguments_results_and_branches",
+  "tests/mixed_values.rs::a_loop_reads_and_makes_finite_values",
+  "tests/mixed_values.rs::finite_values_select_floating_point_scalars",
+  "tests/mixed_values.rs::the_module_follows_its_checked_table",
+  "tests/mixed_values.rs::a_function_returns_a_package_and_its_caller_opens_it",
+  "tests/show.rs::output_statements_print_beside_finite_values",
+  "tests/examples.rs::book_programs_print_their_output",
+]
+note = "One boxed module holds finite values together with unbounded integers, F64<RR> values, loops, output statements, objects and packages. Native programs print the values of their source for each combination. A changed table row changes the printed table and the result, and an altered request has no module. Each example of the book with a pure main builds and writes its documented lines."
+
+[property."compiler-ir.llvm-bytes".claim.reverse-functions]
+status = "tested"
+evidence = [
+  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.rs::a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs",
+  "tests/stdlib_differential.rs::a_loop_beside_a_pullback_keeps_its_variables",
+  "tests/frame_primitives.rs::frame_program_checks_builds_and_exits_with_42",
+  "tests/stdlib_spectral.rs::mutated_spectral_observations_change_the_native_result",
+]
+note = "A boxed module defines each reverse function that the kernel generated, and a pullback calls the function of its own site. Native programs of the smooth, metric, frame and spectral profiles write the recorded values, and each mutated observation changes the failure mask that they show. A chain of maps that needs more work than the build evaluates is E_LIMIT."
 
 [property."compiler-ir.llvm-bytes".claim.static-call]
 status = "proved-oracle"

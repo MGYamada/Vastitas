@@ -71,14 +71,15 @@ open VastitasKernel.MidIR Indexed.Core.Semantics in
 and the i32 result of the printed icmp/zext agree, including aliased SSA slots. -/
 theorem bool_comparison (different x y : Bool) (vs : Array Value) (a b fuel : Nat)
     (atA : vs[a]? = some (.boolean x)) (atB : vs[b]? = some (.boolean y))
-    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall) :
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (tables : Array LLVM.ExactFlow.FiniteTable) :
     let k : Comparison := if different then .ne else .eq
     let op : LLVM.ExactFlow.Op := if different then .boolNe a b else .boolEq a b
     let bit := if different then boolWord x != boolWord y else boolWord x == boolWord y
     ∃ result : Bool,
       LLVM.ExactFlow.translateOp (.compare k .bool) [a,b] = some op ∧
       Evaluation.compareValues k .bool (.boolean x) (.boolean y) = some (.boolean result) ∧
-      (LLVM.ExactFlow.evalOp call vs op table).run fuel = some (.boolean result, fuel) ∧
+      (LLVM.ExactFlow.evalOp call vs op table tables).run fuel = some (.boolean result, fuel) ∧
       (BitVec.ofBool bit).zeroExtend 32 = boolWord result := by
   refine ⟨if different then x != y else x == y, ?_, ?_, ?_, ?_⟩
   · cases different <;> rfl
@@ -91,11 +92,12 @@ open VastitasKernel.MidIR Indexed.Core.Semantics in
 the MidIR predicate's i32 nonzero test. Invalid slots or operands yield no edge. -/
 theorem integer_comparison_branch (sort : PairElem) (k : Comparison) (vs : Array Value)
     (a b fuel : Nat) (yes no : LLVM.ExactFlow.Edge)
-    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall) :
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (tables : Array LLVM.ExactFlow.FiniteTable) :
     let op := LLVM.ExactFlow.Op.exact (.compare sort k a b)
     LLVM.ExactFlow.translateOp (.compare k (pairScalar sort)) [a,b] = some op ∧
     (do
-      let (value, left) ← (LLVM.ExactFlow.evalOp call vs op table).run fuel
+      let (value, left) ← (LLVM.ExactFlow.evalOp call vs op table tables).run fuel
       let edge ← LLVM.ExactFlow.branchEdge (vs.push value) vs.size yes no
       return (edge, left)) =
     (do
@@ -127,6 +129,7 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     (atA : values[a]? = some (VastitasOracle.ExactFold.scalarValue x))
     (atB : values[b]? = some (VastitasOracle.ExactFold.scalarValue y))
     (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (tables : Array LLVM.ExactFlow.FiniteTable)
     (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.exact (.apply selected [a,b])
     binaryCode (phase := .execution) op x.type y.type = some (.exactOp selected) ∧
@@ -134,7 +137,7 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     LLVM.ExactFlow.opLines fs kinds fn block dst instr =
       ["  " ++ LLVM.ExactFlow.reg block dst ++ " = call ptr " ++ ExactLibrary.symbol selected.name ++
         "(ptr " ++ LLVM.ExactFlow.reg block a ++ ", ptr " ++ LLVM.ExactFlow.reg block b ++ ")"] ∧
-    (LLVM.ExactFlow.evalOp call values instr table).run fuel =
+    (LLVM.ExactFlow.evalOp call values instr table tables).run fuel =
       (evalBinary op (VastitasOracle.ExactFold.scalarValue x) (VastitasOracle.ExactFold.scalarValue y)).map
         (fun v => (v, fuel)) := by
   refine ⟨?_, rfl, ?_, ?_⟩
@@ -159,6 +162,7 @@ theorem real_arithmetic (op : BinaryOp) (arithmetic : Arithmetic) (f : BinaryFlo
     (choice : Arithmetic.ofCore op = some arithmetic) (values : Array Value) (a b fuel x y : Nat)
     (atA : values[a]? = some (.real f x)) (atB : values[b]? = some (.real f y))
     (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (tables : Array LLVM.ExactFlow.FiniteTable)
     (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.realOp f (.binary arithmetic) [a,b]
     let assign := "  " ++ LLVM.ExactFlow.reg block dst ++ " = "
@@ -173,7 +177,7 @@ theorem real_arithmetic (op : BinaryOp) (arithmetic : Arithmetic) (f : BinaryFlo
        "  %product" ++ place ++ " = fmul " ++ operands, "  %quotient" ++ place ++ " = fdiv " ++ operands,
        assign ++ "select i1 %zero" ++ place ++ ", " ++ LLVM.ExactFlow.realType f ++ " %product" ++ place ++ ", " ++
          LLVM.ExactFlow.realType f ++ " %quotient" ++ place]) ∧
-    (LLVM.ExactFlow.evalOp call values instr table).run fuel =
+    (LLVM.ExactFlow.evalOp call values instr table tables).run fuel =
       (evalBinary op (.real f x) (.real f y)).map (fun v => (v, fuel)) := by
   refine ⟨?_, rfl, ?_, ?_, ?_⟩
   · cases op <;> cases choice <;> simp [binaryCode, Arithmetic.ofCore, guard]
@@ -195,6 +199,7 @@ theorem real_comparison (op : BinaryOp) (k : Comparison) (f : BinaryFloat.Format
     (values : Array Value) (a b fuel x y : Nat)
     (atA : values[a]? = some (.real f x)) (atB : values[b]? = some (.real f y))
     (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (tables : Array LLVM.ExactFlow.FiniteTable)
     (fs : Array LLVM.ExactFlow.Func) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.realCompare f k a b
     binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.compare k (.real f)) ∧
@@ -203,7 +208,7 @@ theorem real_comparison (op : BinaryOp) (k : Comparison) (f : BinaryFloat.Format
       ["  " ++ LLVM.ExactFlow.cmpReg block dst ++ " = fcmp " ++ LLVM.ExactFlow.realPredicate k ++ " " ++
         LLVM.ExactFlow.realType f ++ " " ++ LLVM.ExactFlow.reg block a ++ ", " ++ LLVM.ExactFlow.reg block b,
        "  " ++ LLVM.ExactFlow.reg block dst ++ " = " ++ "zext i1 " ++ LLVM.ExactFlow.cmpReg block dst ++ " to i32"] ∧
-    (LLVM.ExactFlow.evalOp call values instr table).run fuel =
+    (LLVM.ExactFlow.evalOp call values instr table tables).run fuel =
       (evalBinary op (.real f x) (.real f y)).map (fun v => (v, fuel)) := by
   simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at choice
   rcases choice with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
@@ -263,8 +268,10 @@ private theorem translate_op_calls (op : Op .execution) {slots table y}
   split at h <;> simp_all [VastitasKernel.MidIR.PackageLink.callSymbol?, callee?, Option.pure_def,
     Option.bind_eq_some_iff]
   all_goals first
-    | subst y; rfl
-    | obtain ⟨_, _, _, _, _, _, rfl⟩ := h; rfl
+    | (subst y; rfl)
+    | (obtain ⟨_, _, rfl⟩ := h; rfl)
+    | (obtain ⟨_, _, _, _, _, _, rfl⟩ := h; rfl)
+    | (obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := h; rfl)
 
 open VastitasKernel.MidIR in
 private theorem translate_block_calls {f extra b i table result}

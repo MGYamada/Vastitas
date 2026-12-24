@@ -1,5 +1,5 @@
 mod common;
-use common::{Scratch, cli, kernel};
+use common::{Run, Scratch, cli, exits, kernel, shows};
 use serde_json::{Value, json};
 
 const LIBRARY: &[(&str, &str)] = &[
@@ -98,41 +98,53 @@ fn reject(source: &str, code: &str) {
 }
 
 /// The program checks, builds and exits with 42, writing nothing.
-fn unsupported(s: &Scratch) {
-    s.unsupported_manifest("app/Vastitas.toml");
+fn native(s: &Scratch) {
+    native_result(s, exits(42));
+}
+
+fn native_result(s: &Scratch, expected: Run) {
+    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), expected);
 }
 
 #[test]
 fn pointed_and_smooth_workflows_migrate_without_erasing_abstract_annotations() {
-    fixture(
-        include_str!("../examples/packages/stdlib/stdlib-geometry/pointed/main.vast"),
-        str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
-    fixture(
-        include_str!("../examples/packages/stdlib/stdlib-geometry/smooth/main.vast"),
-        str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
+    native_result(
+        &fixture(
+            include_str!("../examples/packages/stdlib/stdlib-geometry/pointed/main.vast"),
+            str::to_owned,
+        ),
+        shows(&["scheme::dim(Y) = 3"]),
+    );
+    native_result(
+        &fixture(
+            include_str!("../examples/packages/stdlib/stdlib-geometry/smooth/main.vast"),
+            str::to_owned,
+        ),
+        shows(&["smooth::dim(X) = 2"]),
+    );
 }
 
 #[test]
 fn unchanged_legacy_examples_use_the_declared_stdlib_profile() {
-    fixture(
-        include_str!("../examples/book/geometry/pointed.vast"),
-        str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
-    fixture(
-        include_str!("../examples/book/geometry/smooth.vast"),
-        str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
+    native_result(
+        &fixture(
+            include_str!("../examples/book/geometry/pointed.vast"),
+            str::to_owned,
+        ),
+        exits(0),
+    );
+    native_result(
+        &fixture(
+            include_str!("../examples/book/geometry/smooth.vast"),
+            str::to_owned,
+        ),
+        exits(0),
+    );
 }
 
 #[test]
 fn legacy_and_declared_types_share_endpoints_packages_and_primitives() {
-    unsupported(&fixture(
+    native(&fixture(
         r#"
 fn act(X: Scheme, S: Scheme, f: geo::Morphism<X, X>, p: Point<X, S>) -> geo::Point<X, S> {
     apply(f, p)
@@ -154,21 +166,23 @@ fn main() -> Int {
 
 #[test]
 fn legacy_profile_paths_can_be_coherently_renamed() {
-    fixture(
-        include_str!("../examples/book/geometry/pointed.vast"),
-        |text| {
-            text.replace("Scheme", "Space")
-                .replace("QQ", "Rational")
-                .replace("Point", "Position")
-                .replace("Morphism", "Arrow")
-        },
-    )
-    .unsupported_manifest("app/Vastitas.toml");
+    native_result(
+        &fixture(
+            include_str!("../examples/book/geometry/pointed.vast"),
+            |text| {
+                text.replace("Scheme", "Space")
+                    .replace("QQ", "Rational")
+                    .replace("Point", "Position")
+                    .replace("Morphism", "Arrow")
+            },
+        ),
+        exits(0),
+    );
 }
 
 #[test]
 fn legacy_geometry_inside_independent_lambdas_is_checked() {
-    fixture(
+    native(&fixture(
         r#"
 fn run(f: Fn<Nat, Int>, n: Nat) -> Int { f(n) }
 fn main() -> Int {
@@ -176,8 +190,7 @@ fn main() -> Int {
 }
 "#,
         str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
+    ));
     reject(
         "fn main() -> Int { let X = Affine(QQ, 2); let f = fn(n: Int) -> Int { let p: Point<X, Base(QQ)> = origin(X); n }; 0 }",
         "E_CAPTURE",
@@ -190,7 +203,7 @@ fn main() -> Int {
 
 #[test]
 fn legacy_alias_branches_and_anonymous_outer_endpoints_survive_library_lowering() {
-    fixture(
+    native(&fixture(
         r#"
 fn main() -> Int {
     let X = Affine(QQ, 42);
@@ -205,8 +218,7 @@ fn main() -> Int {
 }
 "#,
         str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
+    ));
 }
 
 #[test]
@@ -298,7 +310,7 @@ fn missing_or_ambiguous_profiles_do_not_supply_legacy_meaning() {
         "app/main.vast",
         "fn main() -> Int { let X = geo::scheme::Affine(42); int(geo::scheme::dim(X)) }",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    native(&s);
     s.write("geo/Vastitas.toml", MANIFEST);
     s.write("other/Vastitas.toml", &other_version());
     for (name, source) in LIBRARY {
@@ -307,7 +319,7 @@ fn missing_or_ambiguous_profiles_do_not_supply_legacy_meaning() {
     let manifest = std::fs::read_to_string(s.0.join("app/Vastitas.toml")).unwrap()
         + "other={path='../other'}\n";
     s.write("app/Vastitas.toml", &manifest);
-    s.unsupported_manifest("app/Vastitas.toml"); // two independent libraries work through explicit names
+    native(&s); // two independent libraries work through explicit names
     s.write("app/main.vast", source);
     let output = check(&s);
     assert!(!output.status.success());
@@ -316,12 +328,19 @@ fn missing_or_ambiguous_profiles_do_not_supply_legacy_meaning() {
 
 #[test]
 fn ordinary_and_smooth_stdlib_packages_preserve_points_and_run() {
-    fixture(DEMO, str::to_owned).unsupported_manifest("app/Vastitas.toml");
-    fixture(
-        &DEMO.replace("scheme::apply", "same::scheme::apply"),
-        str::to_owned,
-    )
-    .unsupported_manifest("app/Vastitas.toml");
+    native_result(&fixture(DEMO, str::to_owned), demo());
+    native_result(
+        &fixture(
+            &DEMO.replace("scheme::apply", "same::scheme::apply"),
+            str::to_owned,
+        ),
+        demo(),
+    );
+}
+
+/// What `DEMO` writes: the sum of the dimensions of its two objects.
+fn demo() -> Run {
+    shows(&["std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y))) = 42"])
 }
 
 #[test]
@@ -333,7 +352,7 @@ fn coherent_renaming_retains_contracts_without_privileged_geometry_names() {
             .replace("Point", "Position")
             .replace("Morphism", "Arrow")
     };
-    fixture(&rename(DEMO), rename).unsupported_manifest("app/Vastitas.toml");
+    native_result(&fixture(&rename(DEMO), rename), demo());
 }
 
 /// The primary message of a rejected check, after its location and code.
@@ -500,7 +519,7 @@ fn opened_objects_survive_blocks_in_both_geometry_modules() {
 "#,
         );
         let s = fixture(&source, str::to_owned);
-        s.unsupported_manifest("app/Vastitas.toml");
+        native_result(&s, exits(83));
         let wire = captured_wire(&s);
         for mode in ["check", "check-entry"] {
             let response = kernel(&wire, mode);
@@ -600,8 +619,8 @@ fn main() -> Int {{
         );
         // Both the flat unit with the legacy geometry and the explicit stdlib
         // adapter.
-        common::unsupported_flat(&source, &[], "opened-object.vast");
-        fixture(&source, str::to_owned).unsupported_manifest("app/Vastitas.toml");
+        common::native(&source, &[], exits(42), "opened-object.vast");
+        native(&fixture(&source, str::to_owned));
         let mismatched = source.replace("let A = open(make(1));", &format!(
             "let A = open(packed); let B = open(packed); let bad: Point<B, Base({marker})> = origin(A);"
         ));
@@ -684,7 +703,7 @@ fn geometry_and_arithmetic_share_one_checked_closure() {
     let path = s.0.join("app/Vastitas.toml");
     let manifest = std::fs::read_to_string(path).unwrap() + "arithmetic={path='../standard'}\n";
     s.write("app/Vastitas.toml", &manifest);
-    s.unsupported_manifest("app/Vastitas.toml");
+    native(&s);
 }
 
 #[test]
@@ -702,7 +721,7 @@ fn main() -> Int {
     int(geo::scheme::dim(Y))
 }
 "#;
-    unsupported(&fixture(source, str::to_owned));
+    native(&fixture(source, str::to_owned));
 }
 
 #[test]
@@ -741,7 +760,7 @@ fn main() -> Int {
     let manifest = std::fs::read_to_string(s.0.join("app/Vastitas.toml")).unwrap()
         + "arithmetic={path='../standard'}\n";
     s.write("app/Vastitas.toml", &manifest);
-    s.unsupported_manifest("app/Vastitas.toml");
+    native(&s);
 }
 
 #[test]
@@ -767,7 +786,7 @@ fn original_arithmetic_entrypoint_still_accepts_legacy_geometry() {
     let s = Scratch::empty("legacy std geometry");
     s.write("app/Vastitas.toml", &format!("[package]\nedition = \"2026\"\nname='app'\nversion='0.1.0'\nroot='main.vast'\n[dependencies]\nstd={{path='{}'}}\n", common::root().join("stdlib").display()));
     s.write("app/main.vast", "fn main() -> Int { let X = Affine(QQ, 20); std::arithmetic::generic::add(int(dim(X)), 22) }");
-    s.unsupported_manifest("app/Vastitas.toml");
+    native(&s);
 }
 
 fn captured_wire(s: &Scratch) -> Value {

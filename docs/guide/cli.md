@@ -108,23 +108,27 @@ Rules:
 
 From v0.1.1, `build` always generates LLVM. The preview flag remains
 available for inspecting assembly. A program can pass `check` and still
-fail to build with `E_UNSUPPORTED`. This includes some geometry programs,
-even when the only value they print is an integer. No failure triggers another backend.
+fail to build with `E_UNSUPPORTED`. No failure triggers another backend.
 
-A geometry program builds when every value of its functions is a number, a
-`Bool`, a pair of integers or a value of an indexed family, such as a morphism,
-a covector or a vector. Each call of an
+Every program with a pure `main` that passes `check` has a translation. Its
+functions can hold numbers, finite values, objects, packages and values of
+indexed families, such as morphisms and covectors, in any combination. A
+differential or a cotangent pullback calls the reverse function that the kernel
+generates for it. Each call of an
 [indexed primitive](../development/primitives.md) is a call of the runtime
 library, which holds the compiled Lean definitions that the kernel evaluates.
-A function with an object or an existential package in its parameters, its
-result or its body does not build yet. Neither does a program that calls a
-primitive of a frame, a spectral branch, a relative isomorphism or a Cartesian
-square ([#1018](https://github.com/MGYamada/Vastitas/issues/1018)), or that
-computes a differential or a cotangent pullback
-([#1175](https://github.com/MGYamada/Vastitas/issues/1175)). The kernel runs
-the program once within a budget before it accepts the build, and the work of
-each primitive counts toward that budget. A program beyond it is an error
-(`E_LIMIT`).
+
+Two kinds of program do not build yet:
+
+- a `resource fn main` that computes a scalar value on the way, branches on a
+  `Bool`, or takes an extent that is known only at run time
+  ([#1015](https://github.com/MGYamada/Vastitas/issues/1015));
+- a library, which only the preview translates, unless it has one function or
+  one function that calls another.
+
+The kernel runs the program once within a budget before it accepts the build,
+and the work of each primitive counts toward that budget. A program beyond it
+is an error (`E_LIMIT`).
 
 A native executable carries a JSON build record. On Linux x86-64,
 the LLVM SDK can extract the record into a file.
@@ -444,13 +448,7 @@ the exit status of its
 The first writes a value to standard output. The second writes the expression
 and its value to standard error. Neither changes the exit status.
 
-If the build needs the finite backend, `check` can accept both forms while
-`build` reports `E_UNSUPPORTED` at the first output statement. One function
-with a finite value, such as a call of `finite::lookup` or a parameter of a
-finite type, is enough. A build includes every function of the root package,
-called or not, and a note names the first such function. Remove the output
-statements to use the finite backend, or move the function to a library that
-the program does not call.
+Both forms work beside finite values, such as the result of a `finite::lookup`.
 The [output rules](../language/programs.md#showing-values-with-show)
 also cover finite category composition and Kleisli calls.
 

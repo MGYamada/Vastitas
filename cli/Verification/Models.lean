@@ -83,6 +83,7 @@ private def kindTerm : String → Option String
   | "Nat" => some ".nat"
   | "Bool" => some ".bool"
   | "Unit" => some ".unit"
+  | "Finite" => some ".finite"
   | "Pair<Int>" => some "(.pair .int)"
   | "Pair<Nat>" => some "(.pair .nat)"
   | "F32<RR>" => some "(.real .binary32)"
@@ -184,6 +185,10 @@ private def flowOperation (step : Json) : Gen (Bool × String) := do
   | .arr #[.str "or", a, b] => binary "Or" a b
   | .arr #[.str "eq", a, b] => binary "Eq" a b
   | .arr #[.str "ne", a, b] => binary "Ne" a b
+  | .arr #[.str "finite", n] => return (false, s!".finite {← natural n}")
+  | .arr #[.str "finite_eq", a, b] => return (false, s!".finiteEq {← natural a} {← natural b}")
+  | .arr #[.str "finite_ne", a, b] => return (false, s!".finiteNe {← natural a} {← natural b}")
+  | .arr #[.str "lookup", table, refs] => return (false, s!".lookup {← natural table} [{← naturals refs}]")
   | .arr #[.str "real", kind, bits] => do
     let (format,width) ← format kind
     let literal ← decimal bits
@@ -227,9 +232,9 @@ def boxedFunction (f : Json) : Gen String :=
   return s!"⟨[{← mapped (← f.arrField "params") valueKind}], {← valueKind (← f.field "result")}, " ++
     s!"[{← mapped (← f.arrField "ops") instruction}], {← natural (← f.field "slot")}⟩"
 
-/-- The blocks and labels of the printed values. The last field lists the
-calls of indexed primitives. The driver refuses a module with such calls, so
-a certified module has none. -/
+/-- The blocks and labels of the printed values, and the finite tables. The
+field between them lists the calls of indexed primitives. The driver refuses a
+module with such calls, so a certified module has none. -/
 def outputSites (model : Json) : Quote String := do
   let sites ← match model.get? "outputs" with
     | none => pure #[]
@@ -240,7 +245,14 @@ def outputSites (model : Json) : Quote String := do
     | .arr #[block, .str label] => return s!"({← natural block}, some {← quoted label})"
     | .arr #[_, _] => throw "invalid output label"
     | _ => throw "invalid output descriptor"
-  return s!", #[{commas terms}], #[]"
+  let tables ← match model.get? "tables" with
+    | none => pure #[]
+    | some (.arr tables) => pure tables
+    | _ => throw "invalid finite tables"
+  let rows ← tables.mapM fun
+    | .arr #[dims, rows] => return s!"⟨[{← naturals dims}], [{← naturals rows}]⟩"
+    | _ => throw "invalid finite table"
+  return s!", #[{commas terms}], #[], #[{commas rows}]"
 
 /-- The fields of a boxed exact library after its header. -/
 def libraryFields (model : Json) : Gen String := do

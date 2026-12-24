@@ -397,5 +397,5 @@ returns. `X` is the object of the opening, and `p` is a point of `X`:
 {{#include ../../examples/book/geometric-types/pointed-origin.vast}}
 ```
 
-`main` returns 0. LLVM cannot yet build this example.
+`main` returns 0.
 [Opening](../indexed-source.md#opening) shows the form with `witness`.

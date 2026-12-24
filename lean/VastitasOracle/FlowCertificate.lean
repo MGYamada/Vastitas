@@ -21,6 +21,8 @@ structure Publication (s : Subject) (requireMain : Bool) where
   returned : Emission.check s.wire s.header requireMain = .ok (.exactFlow artifact text parsed)
   revision : artifact.linked.exe.revision = s.revision
   graph : artifact.model = s.code
+  /-- No certificate covers a generated reverse function. -/
+  noReverse : VastitasKernel.MidIR.PackageLink.reverseSites req = []
 
 /-- The closed certificate and the public checker recover the same package
 identities, root and ordered dependency targets before method selection. -/
@@ -34,9 +36,10 @@ def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
     Option ((s : Subject) × Publication s requireMain) :=
   match h : Emission.check wire header requireMain with
   | .ok (.exactFlow (main := m) (req := req) a text parsed) =>
-    (PhysicalSources.layout wire).toOption.map fun sources =>
+    if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then (PhysicalSources.layout wire).toOption.map fun sources =>
       let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input, header, a.model, text.toUTF8.data.toList, a.value⟩
-      ⟨s, ⟨m, req, a, text, parsed, h, rfl, rfl⟩⟩
+      ⟨s, ⟨m, req, a, text, parsed, h, rfl, rfl, plain⟩⟩
+    else none
   | _ => none
 
 theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
@@ -94,16 +97,16 @@ theorem published_function {s : Subject} (v : Valid s) {requireMain : Bool}
       p.artifact.linked.opt.functions[i]? = some opt ∧ opt.target = {target with symbol := i} ∧
       p.artifact.linked.exe.functions[i]? = some exe ∧ exe.target = opt.target ∧
       LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives p.artifact.linked.exe)) = some body ∧
+        (LLVM.ExactFlow.Table.of p.artifact.linked.exe) = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   have mapped := p.artifact.lowered
   simp only [LLVM.ExactFlow.translate, bind, Option.bind_eq_some_iff] at mapped
-  obtain ⟨_, _, _, _, funcs, hf, _, _, _, _, endFlow⟩ := mapped
+  obtain ⟨_, _, _, _, _, _, _, _, funcs, hf, _, _, _, _, endFlow⟩ := mapped
   rw [← p.graph, ← Option.some.inj endFlow] at emitted
   obtain ⟨exe, atExe, lowered⟩ := Option.bind_eq_some_iff.mp ((map_at hf i).trans emitted)
   obtain ⟨id, orig, key, target, opt, original, found, same, origin, valid, signature, atOpt, relocated, targetEq⟩ :=
-    PackageLink.executed_origin p.artifact.linked atExe
+    PackageLink.executed_origin ⟨p.artifact.linked, p.noReverse⟩ atExe
   exact ⟨id, orig, key, target, opt, exe, original, found, same, origin, valid, signature,
     atOpt, relocated, atExe, targetEq, lowered,
     (execute_identity _ _ p.artifact.linked.executed).2.symm.trans p.revision,
@@ -128,7 +131,7 @@ theorem published_calls {s : Subject} (v : Valid s) {requireMain : Bool}
   obtain ⟨_, _, _, _, opt, exe, _, _, _, _, _, _, atOpt, _, atExe, _, lowered, _, rev, _⟩ :=
     published_function v p i body emitted
   obtain ⟨id, orig, called, atId, found, mapped, counts⟩ :=
-    VastitasKernel.MidIR.PackageLink.aligned_calls p.artifact.linked.noReverse p.artifact.linked.lowering atOpt
+    VastitasKernel.MidIR.PackageLink.aligned_calls p.noReverse p.artifact.linked.lowering atOpt
   have executed := p.artifact.linked.executed
   simp only [Module.execute, bind, Option.bind_eq_some_iff] at executed
   obtain ⟨_, _, _, translated, final⟩ := executed
@@ -157,7 +160,7 @@ theorem published_dispatch_method {s : Subject} (v : Valid s) {requireMain : Boo
       p.artifact.linked.opt.functions[i]? = some opt ∧ p.artifact.linked.exe.functions[i]? = some exe ∧
       exe.target = opt.target ∧ exe.target.family = ⟨orig.definition⟩ ∧ exe.target.symbol = i ∧
       exe.target.key = Key.mk call.definition [] ∧ LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives p.artifact.linked.exe)) = some body ∧
+        (LLVM.ExactFlow.Table.of p.artifact.linked.exe) = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   let src := p.req.checked.pureProgram.executable
@@ -189,7 +192,7 @@ private theorem published_size {s : Subject} {requireMain : Bool} (p : Publicati
   obtain ⟨_, _, _, hfs, endExec⟩ := ex
   have tr := p.artifact.lowered
   simp only [LLVM.ExactFlow.translate, bind, Option.bind_eq_some_iff] at tr
-  obtain ⟨_, _, _, _, _, hllvm, _, _, _, _, endFlow⟩ := tr
+  obtain ⟨_, _, _, _, _, _, _, _, _, hllvm, _, _, _, _, endFlow⟩ := tr
   rw [← p.graph, ← Option.some.inj endFlow]
   exact (map_size hllvm).trans (by rw [← Option.some.inj endExec]; exact (map_size hfs).trans aligned.1.symm)
 
@@ -219,7 +222,7 @@ theorem published_dispatch_call {s : Subject} (v : Valid s) {requireMain : Bool}
       p.artifact.linked.exe.functions[slot]? = some exe ∧ exe.target = opt.target ∧
       exe.target.key = Key.mk call.definition [] ∧ exe.target.symbol = slot ∧
       LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives p.artifact.linked.exe)) = some callee ∧
+        (LLVM.ExactFlow.Table.of p.artifact.linked.exe) = some callee ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   obtain ⟨callerId, caller, _, _, _, atCaller, found, _, _, _, _, mapped, perm, _, _⟩ :=
@@ -229,7 +232,7 @@ theorem published_dispatch_call {s : Subject} (v : Valid s) {requireMain : Bool}
   have called := perm.mem_iff.mp (List.mem_of_getElem? atId)
   let src := p.req.checked.pureProgram
   have valid := src.compiled.validated
-  rw [show src.compiled.entries = [] from p.artifact.linked.noReverse] at valid
+  rw [show src.compiled.entries = [] from p.noReverse] at valid
   have unchanged := (IndexedReverseCore.validate_no_entries valid).trans src.executable.coreInput
   have present : caller ∈ src.executable.lowered.module.functions := by
     rw [← unchanged]

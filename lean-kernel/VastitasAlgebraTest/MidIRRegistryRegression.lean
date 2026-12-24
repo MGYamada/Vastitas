@@ -62,6 +62,12 @@ theorem primitive_symbols (declaration : DeclId) (operands : List MidIR.Ty) (res
   | pair element => cases element <;> rfl
   | _ => rfl
 
+/-- An operation on a package names the registered symbol of its result. -/
+theorem package_symbols (op : Opcode .execution) (call : Indexed.Core.Semantics.PrimitiveCall)
+    (selected : LLVM.ExactFlow.packageCall? op = some call) :
+    some (LLVM.ExactFlow.primitiveSymbol .indexed) = (Registry.runtimeSymbol op).map ("@" ++ ·) := by
+  cases op <;> first | rfl | cases selected
+
 /-- Every tag that the registry lists is found as itself, and a tag that no
 constructor carries, or one without its version, is not. -/
 example : Registry.all.all (fun e => (Registry.find e.tag).isSome == Registry.opcodes.contains e) = true := by

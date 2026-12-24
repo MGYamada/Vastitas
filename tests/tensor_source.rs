@@ -447,7 +447,7 @@ fn unused_tensors_are_audited_and_do_not_require_numerical_runtime() {
     let emission = common::renderer_model(captured(&s));
     assert_eq!(emission["ok"], true, "{emission}");
     assert_eq!(emission["numerical_runtime"], false);
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     s.write(
         "src/real/mod.vast",
         &REAL.replace("view3(output, bu, bw, bxd", "view3(output, bw, bu, bxd"),

@@ -307,12 +307,12 @@ fn main() -> Int {
 
 #[test]
 fn native_nested_independent_lambdas_and_geometry_inside_bodies() {
-    common::unsupported_flat("fn main() -> Int {
+    native("fn main() -> Int {
  let factory = fn(ignored: Int) -> Fn<Nat, Int> {
    fn(n: Nat) -> Int { let X = Affine(QQ, n); let p = origin(X); let q = apply(id(X), p); int(dim(X)) }
  };
  factory(0)(42)
-}", &[], FILE);
+}", &[], exits(42));
 }
 
 #[test]
@@ -324,7 +324,7 @@ fn function_lowering_preserves_existing_dependent_geometry() {
         )
         .replace("{ 0 } else", "{ scalar(0) } else");
     assert!(source.contains("{ scalar(0) } else"), "{source}");
-    common::unsupported_flat(&source, &[], FILE);
+    native(&source, &[], exits(0));
     reject(
         "fn main() -> Int {
  let callback = fn(x: Int) -> Int { x };
@@ -679,7 +679,7 @@ fn main() -> Int {{
  {nested} + int(natural(1))
 }}"
         );
-        common::unsupported_flat(&source, &[], FILE);
+        native(&source, &[], exits(42));
         reject(
             &source.replace("let q: Point<X", "let q: Point<Y"),
             "E_TYPE",

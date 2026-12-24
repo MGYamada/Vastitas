@@ -8,16 +8,16 @@ exact rational number. The variable `failures` counts the observations that fail
 
 The program is
 [`examples/packages/stdlib/stdlib-differential/main.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/packages/stdlib/stdlib-differential/main.vast).
-Check the example from the repository root.
+Check, build and run the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
 target/lake/release/vastitas check --manifest-path examples/packages/stdlib/stdlib-differential/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/stdlib/stdlib-differential/Vastitas.toml -o target/stdlib-differential
+./target/stdlib-differential
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+The executable writes `failures = 0` and exits with status 0.
 
 The first command generates the standard library's package root; see
 [using the standard library](stdlib.md#using-the-standard-library).
@@ -37,10 +37,12 @@ Check it after generating the standard library.
 ```sh
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/first-derivative/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/first-derivative/Vastitas.toml -o target/first-derivative
+./target/first-derivative
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+The executable writes
+`pair_first(dt(differential(square(), line_at(3)))) = 6` and exits with
+status 0.
 
 Three names compute the result:
 
@@ -61,15 +63,16 @@ differentiates the composite at the point 2:
 {{#include ../../examples/packages/geometry/composed-derivative/main.vast:all}}
 ```
 
-Check the composed derivative in the same way.
+Check, build and run the composed derivative in the same way.
 
 ```sh
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/composed-derivative/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/composed-derivative/Vastitas.toml -o target/composed-derivative
+./target/composed-derivative
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+The executable writes `dt(differential(composition, point)) = (6, 1)` and
+exits with status 0.
 
 `compose_smooth(square(), shift())` applies `shift` first and `square`
 second, so the composite sends t to (t + 1)². Its derivative at 2 is
@@ -264,10 +267,17 @@ the image:
 ```sh
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/seed-point/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/seed-point/Vastitas.toml -o target/seed-point
+./target/seed-point
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+The executable writes these lines and exits with status 0:
+
+```text
+lies_over(good, image) = true
+lies_over(wrong, image) = false
+dt(pullback(square(), point, good)) = (6, 1)
+dt(pullback(square(), point, wrong)) = (0, 0)
+```
 
 The good seed lies over the image and gives component `(6, 1)`.
 The pullback of the seed over 8 is the failure value. Its component reads

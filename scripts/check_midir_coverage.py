@@ -104,6 +104,11 @@ EXACT_MAPPINGS = {
         "VastitasOracle.MidIR.projection_constructor_coverage"),
     STATIC_CALL_ORIGIN: ("static call", "midir.static.call.v1", STATIC_CALL_THEOREM),
     PRIMITIVE_ORIGIN: ("indexed primitive", "midir.indexed.primitive.v1", PRIMITIVE_THEOREM),
+    "VastitasKernel.Indexed.Core.Term.pack": (
+        "package construction", "midir.package.pack.v1", "VastitasOracle.MidIR.pack_constructor_coverage"),
+    "VastitasKernel.Indexed.Core.Term.unpack": (
+        "package opening", ["midir.package.field.v1", "midir.package.witness.v1"],
+        "VastitasOracle.MidIR.unpack_constructor_coverage"),
     CONVERSION_ORIGIN: ("Nat-to-Int conversion", "midir.nat_to_int.v1", CONVERSION_THEOREM),
     **{
         "VastitasKernel.Storage.Native.Instruction." + constructor: (

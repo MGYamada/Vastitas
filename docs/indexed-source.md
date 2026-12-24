@@ -601,8 +601,7 @@ of both `measure` and `hide`:
 {{#include ../examples/packages/geometry/indexed-objects/main.vast:object-types}}
 ```
 
-The program shows `int(measure(X))`, whose value is 42. LLVM cannot yet
-build this example. The witness `Y` has the object type
+The program shows `int(measure(X))`, whose value is 42. The witness `Y` has the object type
 `Object<shapes::Shape, shapes::QQ>`, so `measure(Y)` is an error. In the next
 program the annotation gives `Y` an object type that has the implementation
 `Plain`, which lacks the capability `dim`:
@@ -1134,8 +1133,7 @@ depends on the standard library, whose geometry package holds an export:
 ```
 
 `p`, `q` and `r` are points of one type, written in both spellings. The
-program shows `int(scheme::dim(Y))`, whose value is 42. LLVM cannot yet
-build this example.
+program shows `int(scheme::dim(Y))`, whose value is 42.
 
 > **Implementation note.** The kernel resolves the paths of every export and
 > checks each entry against the declarations themselves. A call in the core
@@ -1172,7 +1170,7 @@ syntax to these declarations.
 
 The program shows
 `std::arithmetic::generic::add(int(scheme::dim(X)), int(smooth::dim(Y)))`,
-whose value is 42. LLVM cannot yet build this example.
+whose value is 42.
 
 ## A complete program
 
@@ -1186,10 +1184,11 @@ module `geo` through paths:
 ```sh
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/indexed/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
+./target/indexed-demo
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+The executable writes `increment(int(geo::dim(Y))) = 42` and exits with
+status 0.
 
 `make` hides an object of dimension 41 together with its origin.
 `main` opens the existential package, applies the identity morphism of the

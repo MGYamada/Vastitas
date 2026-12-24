@@ -63,7 +63,7 @@ fn main() -> Int {
     if empty == () && v == 27 && pair_second(failed) == 0 && 1 / 0 == 0 { 0 } else { 1 }
 }"#,
     );
-    s.unsupported_manifest(MANIFEST);
+    assert_eq!(s.check_build_and_run(MANIFEST), common::exits(0));
 }
 
 #[test]

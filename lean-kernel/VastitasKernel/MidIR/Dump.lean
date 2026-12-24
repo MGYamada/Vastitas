@@ -5,8 +5,8 @@ set_option autoImplicit false
 /-! A bounded, versioned dump of a MidIR module in either phase (#750).
 
 `print` writes one canonical JSON document: its format, version, phase and
-kind, and the complete module with its revision, declarations, primitives and
-functions. `parse` reads a document of the expected phase back, rejects any
+kind, and the complete module with its revision, declarations, primitives,
+packages and functions. `parse` reads a document of the expected phase back, rejects any
 text that is not exactly the canonical print of the module it reads, and
 validates that module again with the check of its kind. The text and its
 nesting are bounded before the parser runs. A dump has no acceptance
@@ -195,6 +195,11 @@ inductive OpcodeData where
   | pullback (entry : Core.Reverse.Entry) (target : CallTarget)
   | real (format : BinaryFloat.Format) (bits : Nat)
   | realOp (format : BinaryFloat.Format) (op : RealOp)
+  | view (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef)
+  | callWith (target : CallTarget) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef))
+  | pack (application : Application) (type : ObjectType) (witness : Indexed.ObjectRef) (fields : List Application)
+  | packageWitness (application : Application) (type : ObjectType) (brand : Nat)
+  | packageField (application : Application) (type : ObjectType) (brand index : Nat) (field : Application)
   deriving ToJson, FromJson
 
 def data {p : Phase} : Opcode p → OpcodeData
@@ -217,6 +222,11 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .pullback e t => .pullback e t
   | .real f bits => .real f bits
   | .realOp f op => .realOp f op
+  | .view s b t a => .view s b t a
+  | .callWith t s => .callWith t s
+  | .pack a t w f => .pack a t w f
+  | .packageWitness a t b => .packageWitness a t b
+  | .packageField a t b i f => .packageField a t b i f
 
 /-- The operation of a phase, if the phase admits it. -/
 def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
@@ -239,6 +249,11 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | _, .pullback e t => some (.pullback e t)
   | _, .real f bits => some (.real f bits)
   | _, .realOp f op => some (.realOp f op)
+  | _, .view s b t a => some (.view s b t a)
+  | _, .callWith t s => some (.callWith t s)
+  | _, .pack a t w f => some (.pack a t w f)
+  | _, .packageWitness a t b => some (.packageWitness a t b)
+  | _, .packageField a t b i f => some (.packageField a t b i f)
   | _, _ => none
 
 /-- Every operation reads back as itself in its own phase. -/
@@ -265,6 +280,10 @@ deriving instance ToJson, FromJson for VastitasKernel.Indexed.AverageRef
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.RelativeRef
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.PrimitiveBinding
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.NamedPrimitive
+deriving instance ToJson, FromJson for VastitasKernel.Indexed.BoundIndex
+deriving instance ToJson, FromJson for VastitasKernel.Indexed.BoundApplication
+deriving instance ToJson, FromJson for VastitasKernel.Indexed.PackageShape
+deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.NamedPackage
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Module
 
 /-- A lowered program keeps its Core symbols as function positions and passes
@@ -356,7 +375,8 @@ def parse (p : Phase) (text : String) : Option (Kind × Module p) := do
 /-- Two modules agree on every field. -/
 def same {p : Phase} (a b : Module p) : Bool :=
   a.revision == b.revision && decide (a.env = b.env) && decide (a.functions = b.functions) &&
-    a.entry == b.entry && decide (a.primitives = b.primitives)
+    a.entry == b.entry && decide (a.primitives = b.primitives) &&
+    decide (a.packages = b.packages)
 
 /-- The dump of a valid module reads back as the same module of the same kind. -/
 def roundTrips {p : Phase} (kind : Kind) (m : Module p) : Option String := do

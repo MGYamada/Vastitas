@@ -133,7 +133,7 @@ open VastitasKernel.Indexed.Core.Semantics
 Core order and appends the one registered instruction. The instruction looks
 the binding up under the declared identifier, so on equal environments and
 declarations both phases give the value of the Core term, including every
-failure. An object, a package and an indexed result reject instead. -/
+failure. An object result names the object that the call returns. -/
 theorem primitive_constructor_coverage (source : Core.Module) (declaration : DeclId) (terms : List Core.Term)
     (annotation : Core.Result) (values : Values) (fuel depth : Nat)
     (opt : Module .optimization) (exe : Module .execution) (executed : opt.execute = some exe)

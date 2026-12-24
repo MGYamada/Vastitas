@@ -173,6 +173,9 @@ private def app {json main} (req : Wire.CheckedInput json main) (header : Target
 
 private def library {json} (req : Wire.CheckedInput json false) (header : TargetHeader) :
     Option (Output json header) := do
+  -- The emitters of a library publish every callable of the root package, and
+  -- a resource function is one of them.
+  guard req.checked.lowered.functions.isEmpty
   match (UnaryFunction.checkedCore req).functions with
   | [f] =>
     if f.returnType matches .pure .int | .pure .nat | .pure .bool | .pure (.pair _) then

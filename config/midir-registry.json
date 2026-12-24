@@ -858,6 +858,100 @@
     {
       "effect": "value",
       "evidence": [
+        "VastitasOracle.MidIR.view_value",
+        "VastitasOracle.MidIR.ascription_constructor_coverage"
+      ],
+      "family": "indexed",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "nominal"
+      },
+      "tag": "object.view.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.object_call_constructor_coverage",
+        "VastitasOracle.MidIR.static_call_constructor_coverage"
+      ],
+      "family": "indexed",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "instance"
+      },
+      "tag": "static.call.objects.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.pack_constructor_coverage"
+      ],
+      "family": "indexed",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "nominal"
+      },
+      "tag": "package.pack.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.package_projections",
+        "VastitasOracle.MidIR.unpack_constructor_coverage"
+      ],
+      "family": "indexed",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "nominal"
+      },
+      "tag": "package.witness.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.package_projections",
+        "VastitasOracle.MidIR.unpack_constructor_coverage"
+      ],
+      "family": "indexed",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "rule": "nominal"
+      },
+      "tag": "package.field.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
         "VastitasOracle.MidIR.real_literal_constructor_coverage"
       ],
       "family": "pure",

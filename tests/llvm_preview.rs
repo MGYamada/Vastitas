@@ -1444,16 +1444,43 @@ fn linked_closure_program_preserves_kleisli_calls_and_both_exit_edges() {
     }
 }
 
+/// The checker accepts the body of a declaration without a concrete instance,
+/// and of a resource function that no entry reaches. Neither adds code, and
+/// the program keeps its value.
 #[test]
-fn every_declared_function_must_belong_to_the_preview_module() {
+fn a_declaration_without_an_instance_adds_no_function() {
     let s = Scratch::empty("LLVM source exports");
+    let printing = "fn main() -> Int { println!(3); 7 }";
+    let plain = preview(&s, printing);
+    success(&plain);
+    for extra in [
+        "fn extra(f: Fn<Int, Int>) -> Int { f(1) }",
+        "fn extra(x, y) domain(); assemble extra {}",
+        "resource fn extra() -> Unit { allocate d: F64<RR>[1]; drop(d); value { () } }",
+    ] {
+        let result = preview(&s, &format!("{printing}\n{extra}"));
+        success(&result);
+        assert_eq!(result.stdout, plain.stdout, "{extra}");
+        #[cfg(feature = "llvm-native")]
+        check_native_status(&format!("fn main() -> Int {{ 40 + 2 }}\n{extra}"), 42);
+    }
+}
+
+/// The emitters of a library export every source function of the root package,
+/// and none of them prints a resource function.
+#[test]
+fn every_declared_function_of_a_library_must_belong_to_the_preview_module() {
+    let s = Scratch::empty("LLVM library exports");
     let caller = "pub fn forward(a: A<>) -> A<> { pick(a) }";
-    let extra = "pub fn extra(f: Fn<Int, Int>) -> Int { f(1) }";
-    for module in [
-        TABLE.into(),
-        format!("{TABLE}\n{caller}"),
-        "fn main() -> Int { 0 }".into(),
-        "resource fn main() -> Int { value { 0 } }".into(),
+    let template = "pub fn extra(f: Fn<Int, Int>) -> Int { f(1) }";
+    let resource = "resource fn extra() -> Unit { allocate d: F64<RR>[1]; drop(d); value { () } }";
+    for (module, extra) in [
+        (TABLE.into(), template),
+        (format!("{TABLE}\n{caller}"), template),
+        (TABLE.into(), resource),
+        ("pub fn twice(n: Int) -> Int { n + n }".into(), template),
+        ("pub fn twice(n: Int) -> Int { n + n }".into(), resource),
+        ("resource fn main() -> Int { value { 0 } }".into(), template),
     ] {
         let result = preview(&s, &format!("{module}\n{extra}"));
         success(&s.command("check", "app/Vastitas.toml").output().unwrap());

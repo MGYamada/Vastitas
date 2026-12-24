@@ -70,6 +70,11 @@ def realResult (f : BinaryFloat.Format) : RealOp → List Value → Option Value
       | .mul => BinaryFloat.mul a b | .div => BinaryFloat.realDiv a b)
   | _, _ => none
 
+/-- The payload of a value of an indexed family. -/
+def indexedValue : Value → Option IndexedValue
+  | .indexed value => some value
+  | _ => none
+
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
   match op with
@@ -104,6 +109,20 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .primitive declaration .. => resolve.primitive declaration args
   -- A pullback calls its generated backward function.
   | .pullback _ target => resolve target args
+  -- The types of an object do not change its value.
+  | .view .. => match args with
+    | [.object object] => some (.object object)
+    | _ => none
+  | .callWith target _ => resolve target args
+  | .pack .. => do
+    let .object witness :: fields := args | none
+    return .package witness (← fields.mapM indexedValue)
+  | .packageWitness .. => match args with
+    | [.package witness _] => some (.object witness)
+    | _ => none
+  | .packageField _ _ _ index _ => match args with
+    | [.package _ fields, .object _] => fields[index]?.map .indexed
+    | _ => none
 
 structure SemanticOp where
   args : List Ref

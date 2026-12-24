@@ -49,7 +49,7 @@ private def land (dest : Nat) (jumps : List Pending) : Builder Unit :=
   jumps.forM fun jump => finishBlock jump.block (.jump ⟨dest, ⟨jump.block⟩, jump.args⟩)
 
 private def carriedTypes (parameters : List Core.Parameter) : Builder (Array Ty) := do
-  return (← liftM (parameters.mapM fun param => Ty.ofCore param.result.type)).toArray
+  return (← liftM (parameters.mapM fun param => Ty.ofResult param.result)).toArray
 
 /-- Block parameters hold the carried values. -/
 private def bindBlock (block : Nat) (parameters : List Core.Parameter) (ctx : List (Nat × Ref)) :
@@ -98,21 +98,92 @@ def unaryCode (phase : Phase) (op : UnaryOp) (operand : Core.DataType) : Opcode 
   | .neg, .pure (.real f) => .realOp f .neg
   | .neg, _ => .exactOp .neg
 
+/-- The declarations that a body refers to: the targets of its calls and the
+declared cases of its package types. -/
+structure Links where
+  call : Nat → Option CallTarget
+  package : Application → Option PackageShape := fun _ => none
+
+instance : CoeFun Links (fun _ => Nat → Option CallTarget) := ⟨Links.call⟩
+
+/-- The operation of a direct call. Only a call with object arguments has a
+substitution. -/
+def callCode {phase : Phase} (target : CallTarget) :
+    List (Indexed.ObjectRef × Indexed.ObjectRef) → Opcode phase
+  | [] => .call target
+  | substitution => .callWith target substitution
+
+/-- Give a value the object reference of its annotation. Only an object has one. -/
+private def name (result : Core.Result) (ref : Ref) : Builder Ref :=
+  match result.type, result.reference with
+  | .object type, some reference => emit (.view type none type (some reference)) [ref]
+  | _, some _ => failure
+  | _, none => pure ref
+
+/-- Give an object the implementation domain and the reference of a type. A
+value of any other type stays the same. -/
+private def adapt (result : Core.Result) (want : Ty) (ref : Ref) : Builder Ref :=
+  match result.type, want with
+  | .object source, .object type reference =>
+    if source = type ∧ result.reference = reference then pure ref
+    else emit (.view source result.reference type reference) [ref]
+  | _, _ => pure ref
+
+/-- Adapt the arguments of a call to the operand types of its operation. -/
+private def adaptAll : List Core.Term → List Ty → List Ref → Builder (List Ref)
+  | arg :: args, want :: wants, ref :: refs => do
+    let ref ← adapt arg.result want ref
+    return ref :: (← adaptAll args wants refs)
+  | _, _, _ => return []
+
+/-- The operation of an ascription that widens the implementation domain of an
+object. -/
+def widenCode {phase : Phase} (result : Core.Result) (want : Core.DataType) : Option (Opcode phase) :=
+  match result.type, want with
+  | .object source, .object type => some (.view source result.reference type result.reference)
+  | _, _ => none
+
+/-- Open the fields of a package over its witness, in order. -/
+private def openFields (application : Application) (type : ObjectType) (brand : Nat) (package witness : Ref) :
+    Nat → List Nat → List Application → Builder (List (Nat × Ref))
+  | index, symbol :: symbols, field :: fields => do
+    let ref ← emit (.packageField application type brand index field) [package, witness]
+    return (symbol, ref) :: (← openFields application type brand package witness (index + 1) symbols fields)
+  | _, [], [] => return []
+  | _, _, _ => failure
+
+/-- Open the package value `ref`: bind its witness and its fields, in order.
+The symbol of the witness is the brand of the opened object. -/
+private def openPackage (links : Links) (application : Application) (ref : Ref) (witnessSymbol : Nat)
+    (fieldSymbols : List Nat) : Builder (List (Nat × Ref)) := do
+  let shape ← liftM (links.package application)
+  let type := shape.witnessType
+  let witness ← emit (.packageWitness application type witnessSymbol) [ref]
+  let fields ← openFields application type witnessSymbol ref witness 0 fieldSymbols
+    (shape.instantiate (.local type witnessSymbol))
+  return (witnessSymbol, witness) :: fields
+
 mutual
-private def lowerTerm (resolve : Nat → Option CallTarget) (ctx : List (Nat × Ref)) : Core.Term → Builder Ref
+private def lowerTerm (resolve : Links) (ctx : List (Nat × Ref)) : Core.Term → Builder Ref
   | .finiteLookup site symbols => do
     let refs ← liftM (symbols.mapM (fun symbol => ctx.lookup symbol))
     emit (.lookupTag site) refs
   | .call id arguments [] annotation => do
     let target ← liftM (resolve id)
-    guard (annotation.reference.isNone && Ty.ofCore annotation.type == some target.result)
+    guard (Ty.ofCore annotation.type == some target.result)
     let refs ← lowerArguments resolve ctx arguments
-    emit (.call target) refs
+    name annotation (← emit (.call target) refs)
+  | .call id arguments (pair :: rest) annotation => do
+    let target ← liftM (resolve id)
+    let code := Opcode.callWith target (pair :: rest)
+    guard (Ty.ofCore annotation.type == some code.result)
+    let refs ← lowerArguments resolve ctx arguments
+    let refs ← adaptAll arguments code.operands refs
+    name annotation (← emit code refs)
   | .primitive declaration arguments result => do
     -- The module checks the call against the declared primitive.
-    guard result.reference.isNone
-    let type ← liftM (Ty.ofCore result.type)
-    let operands ← liftM (arguments.mapM fun argument => Ty.ofCore argument.result.type)
+    let type ← liftM (Ty.ofResult result)
+    let operands ← liftM (arguments.mapM fun argument => Ty.ofResult argument.result)
     let refs ← lowerArguments resolve ctx arguments
     emit (.primitive declaration operands type) refs
   | .finiteTag c tag => emit (.finiteTag c tag) []
@@ -136,8 +207,10 @@ private def lowerTerm (resolve : Nat → Option CallTarget) (ctx : List (Nat × 
   | .variable symbol _ => liftM (ctx.lookup symbol)
   | .scope body => lowerTerm resolve ctx body
   | .ascribe t body => do
-    guard (t == body.result.type)
-    lowerTerm resolve ctx body
+    if t = body.result.type then lowerTerm resolve ctx body
+    else
+      let code ← liftM (widenCode body.result t)
+      emit code [← lowerTerm resolve ctx body]
   | .letE symbol rhs body => do
     let x ← lowerTerm resolve ctx rhs
     lowerTerm resolve ((symbol, x) :: ctx) body
@@ -149,29 +222,44 @@ private def lowerTerm (resolve : Nat → Option CallTarget) (ctx : List (Nat × 
     let r ← lowerTerm resolve ctx right
     emit code [l, r]
   | .branch cond yes no result => do
-    let t ← liftM (Ty.ofCore result.type)
+    -- Two different objects meet without a reference. The result names the
+    -- object that the taken arm gives.
+    let same := yes.result.reference = no.result.reference
+    let t ← liftM (if same then Ty.ofResult result else Ty.ofCore result.type)
     let choice ← lowerTerm resolve ctx cond
     let origin ← active
     let yesStart ← newBlock #[]
     let y ← lowerTerm resolve ctx yes
+    let y ← if same then pure y else adapt yes.result t y
     let yesEnd ← active
     let noStart ← newBlock #[]
     let n ← lowerTerm resolve ctx no
+    let n ← if same then pure n else adapt no.result t n
     let noEnd ← active
     let joinId ← newBlock #[t]
     finishBlock origin (.branch choice ⟨yesStart, ⟨origin⟩, []⟩ ⟨noStart, ⟨origin⟩, []⟩)
     finishBlock yesEnd (.jump ⟨joinId, ⟨yesEnd⟩, [y]⟩)
     finishBlock noEnd (.jump ⟨joinId, ⟨noEnd⟩, [n]⟩)
-    return ⟨joinId, 0⟩
+    if same then return ⟨joinId, 0⟩ else name result ⟨joinId, 0⟩
+  | .pack application witness fields => do
+    let .object type := witness.result.type | failure
+    let reference ← liftM witness.result.reference
+    let applications ← liftM (Core.Typing.indexedFields (fields.map Core.Term.result))
+    let ref ← lowerTerm resolve ctx witness
+    let refs ← lowerArguments resolve ctx fields
+    emit (.pack application type reference applications) (ref :: refs)
+  | .unpack witnessSymbol fieldSymbols package body => do
+    let .package application := package.result.type | failure
+    let ref ← lowerTerm resolve ctx package
+    lowerTerm resolve ((← openPackage resolve application ref witnessSymbol fieldSymbols) ++ ctx) body
   | .region label parameters flow body => do
     let types ← carriedTypes parameters
     let (start, []) ← meet label types (← lowerFlow resolve ctx flow) | failure
     lowerTerm resolve (bindBlock start parameters ctx) body
-  | _ => failure
 
 /-- Lower a control-flow region up to its open jumps, in block order. Every
 term of the region is lowered once. -/
-private def lowerFlow (resolve : Nat → Option CallTarget) (ctx : List (Nat × Ref)) :
+private def lowerFlow (resolve : Links) (ctx : List (Nat × Ref)) :
     Core.Flow → Builder (List Pending)
   | .jump label arguments => do
     let refs ← lowerArguments resolve ctx arguments
@@ -202,7 +290,7 @@ private def lowerFlow (resolve : Nat → Option CallTarget) (ctx : List (Nat × 
     close header types again
     return others
 
-private def lowerArguments (resolve : Nat → Option CallTarget) (ctx : List (Nat × Ref)) :
+private def lowerArguments (resolve : Links) (ctx : List (Nat × Ref)) :
     List Core.Term → Builder (List Ref)
   | [] => pure []
   | arg :: rest => do
@@ -210,7 +298,7 @@ private def lowerArguments (resolve : Nat → Option CallTarget) (ctx : List (Na
     return ref :: (← lowerArguments resolve ctx rest)
 end
 
-private theorem lower_literal_action (lit : Literal) (resolve : Nat → Option CallTarget) (ctx : List (Nat × Ref)) :
+private theorem lower_literal_action (lit : Literal) (resolve : Links) (ctx : List (Nat × Ref)) :
     lowerTerm resolve ctx lit.term = emit (lit.opcode .optimization) [] := by
   cases lit <;> rfl
 
@@ -272,7 +360,7 @@ theorem appends_lookup (site : FiniteLookup) (symbols : List Nat) : AppendsLooku
 
 def lookupRegistryRow : Lean.Name × String := (``Core.Term.finiteLookup, "finite.lookup.tag.v1")
 
-private theorem lowerArguments_in_order (resolve : Nat → Option CallTarget) (ctx : List (Nat × Ref))
+private theorem lowerArguments_in_order (resolve : Links) (ctx : List (Nat × Ref))
     (terms : List Core.Term) :
     lowerArguments resolve ctx terms = terms.mapM (lowerTerm resolve ctx) := by
   induction terms with
@@ -431,23 +519,85 @@ theorem appends_nat_to_int (arg : Core.Term) : AppendsNatToInt arg := appends_op
 def natToIntRegistryRow : Lean.Name × String := (``Core.Term.natToInt, "nat_to_int.v1")
 
 /-- The call checks its resolved result and then threads the builder through
-each actual argument in source order, including any blocks they introduce. -/
+each actual argument in source order, including any blocks they introduce. An
+object result takes the reference of its annotation. -/
 def LowersStaticCall (id : Nat) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
   ∀ resolve ctx, lowerTerm resolve ctx (.call id terms [] annotation) = (do
     let target ← liftM (resolve id)
-    guard (annotation.reference.isNone && Ty.ofCore annotation.type == some target.result)
+    guard (Ty.ofCore annotation.type == some target.result)
     let refs ← terms.mapM (lowerTerm resolve ctx)
-    emit (.call target) refs)
+    name annotation (← emit (.call target) refs))
 
 theorem lowers_static_call (id : Nat) (terms : List Core.Term) (annotation : Core.Result) :
     LowersStaticCall id terms annotation := by
   intro resolve ctx
   simp only [lowerTerm, lowerArguments_in_order]
 
+/-- A call with object arguments evaluates them in the same order. Views then
+give each object the implementation domain that its parameter admits, and the
+instruction keeps the substitution of the callee's references. -/
+def LowersObjectCall (id : Nat) (terms : List Core.Term) (pair : Indexed.ObjectRef × Indexed.ObjectRef)
+    (rest : List (Indexed.ObjectRef × Indexed.ObjectRef)) (annotation : Core.Result) : Prop :=
+  ∀ resolve ctx, lowerTerm resolve ctx (.call id terms (pair :: rest) annotation) = (do
+    let target ← liftM (resolve id)
+    let code := Opcode.callWith target (pair :: rest)
+    guard (Ty.ofCore annotation.type == some code.result)
+    let refs ← terms.mapM (lowerTerm resolve ctx)
+    let refs ← adaptAll terms code.operands refs
+    name annotation (← emit code refs))
+
+theorem lowers_object_call (id : Nat) (terms : List Core.Term) (pair : Indexed.ObjectRef × Indexed.ObjectRef)
+    (rest : List (Indexed.ObjectRef × Indexed.ObjectRef)) (annotation : Core.Result) :
+    LowersObjectCall id terms pair rest annotation := by
+  intro resolve ctx
+  simp only [lowerTerm, lowerArguments_in_order]
+
+/-- A package takes its witness and then its fields, in order. The instruction
+names the object that the witness names. -/
+def PacksPackage (application : Application) (witness : Core.Term) (fields : List Core.Term) : Prop :=
+  ∀ resolve ctx type reference applications, witness.result = ⟨.object type, some reference⟩ →
+    Core.Typing.indexedFields (fields.map Core.Term.result) = some applications →
+    lowerTerm resolve ctx (.pack application witness fields) = (do
+      let ref ← lowerTerm resolve ctx witness
+      let refs ← fields.mapM (lowerTerm resolve ctx)
+      emit (.pack application type reference applications) (ref :: refs))
+
+theorem packs_package (application : Application) (witness : Core.Term) (fields : List Core.Term) :
+    PacksPackage application witness fields := by
+  intro resolve ctx type reference applications named typed
+  have lift {α : Type} (x : α) : (liftM (some x) : Builder α) = pure x := rfl
+  simp only [lowerTerm, named, typed, lift, pure_bind, lowerArguments_in_order]
+
+/-- An unpack lowers the package once. Its witness and its fields come from
+that one reference, and the body reads them under their own symbols. -/
+def OpensPackage (witness : Nat) (fields : List Nat) (package body : Core.Term) : Prop :=
+  ∀ resolve ctx application, package.result.type = .package application →
+    lowerTerm resolve ctx (.unpack witness fields package body) = (do
+      let ref ← lowerTerm resolve ctx package
+      let opened ← openPackage resolve application ref witness fields
+      lowerTerm resolve (opened ++ ctx) body)
+
+theorem opens_package (witness : Nat) (fields : List Nat) (package body : Core.Term) :
+    OpensPackage witness fields package body := by
+  intro resolve ctx application typed
+  simp only [lowerTerm, typed]
+
+private theorem adapt_int (result : Core.Result) (ref : Ref) : adapt result .int ref = pure ref := by
+  unfold adapt
+  split
+  · rename_i impossible; cases impossible
+  · rfl
+
+private theorem name_plain {annotation : Core.Result} (plain : annotation.reference = none) (ref : Ref) :
+    name annotation ref = pure ref := by
+  obtain ⟨type, reference⟩ := annotation
+  cases plain
+  cases type <;> rfl
+
 /-- After argument evaluation, the call appends the exact target and ordered
 references to the current live block and returns their instruction's slot. -/
 def AppendsStaticCall (id : Nat) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
-  ∀ resolve ctx target blocks refs (prior : Array Draft) (params : Array Ty)
+  ∀ (resolve : Links) ctx target blocks refs (prior : Array Draft) (params : Array Ty)
     (prefixOps : Array (Op .optimization)), resolve id = some target →
     (annotation.reference.isNone && Ty.ofCore annotation.type == some target.result) = true →
     (terms.mapM (lowerTerm resolve ctx)).run blocks = some (refs, prior.push {params, ops := prefixOps}) →
@@ -458,43 +608,45 @@ def AppendsStaticCall (id : Nat) (terms : List Core.Term) (annotation : Core.Res
 theorem appends_static_call (id : Nat) (terms : List Core.Term) (annotation : Core.Result) :
     AppendsStaticCall id terms annotation := by
   intro resolve ctx target blocks refs prior params prefixOps found fits args
+  obtain ⟨plain, fits⟩ := Bool.and_eq_true_iff.mp fits
   rw [lowers_static_call id terms annotation resolve ctx]
-  simp only [found, fits, StateT.run, bind, StateT.bind, liftM, monadLift,
-    MonadLift.monadLift, StateT.lift, Option.bind_some, guard, pure, StateT.pure,
+  simp only [found, fits, name_plain (Option.isNone_iff_eq_none.mp plain), StateT.run, bind, StateT.bind, liftM,
+    monadLift, MonadLift.monadLift, StateT.lift, Option.bind_some, guard, pure, StateT.pure,
     ↓reduceIte] at *
   rw [args]
-  exact emit_live _ _ _ _ _
+  have live := emit_live (.call target) refs prior params prefixOps
+  simp only [StateT.run] at live
+  simp only [Option.bind_some, live]
 
-/-- Unsupported substitutions, missing targets and conflicting result
-annotations reject at the call site before lowering any argument. -/
+/-- Missing targets and conflicting result annotations reject at the call site
+before lowering any argument. -/
 def RejectsStaticCall (id : Nat) (terms : List Core.Term) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef))
     (annotation : Core.Result) : Prop :=
-  ∀ resolve ctx blocks, (substitution ≠ [] ∨
-    (resolve id).all (fun target => !(annotation.reference.isNone && Ty.ofCore annotation.type == some target.result))) →
+  ∀ (resolve : Links) ctx blocks, (resolve id).all (fun target =>
+      !(Ty.ofCore annotation.type == some (callCode (phase := .optimization) target substitution).result)) →
     (lowerTerm resolve ctx (.call id terms substitution annotation)).run blocks = none
 
 theorem rejects_static_call (id : Nat) (terms : List Core.Term) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef))
     (annotation : Core.Result) : RejectsStaticCall id terms substitution annotation := by
   intro resolve ctx blocks invalid
-  cases substitution with
-  | cons => rfl
-  | nil =>
-    cases found : resolve id with
-    | none => simp [lowerTerm, found, StateT.run, bind, StateT.bind, liftM, monadLift,
-        MonadLift.monadLift, StateT.lift]
-    | some target =>
-      rcases invalid with impossible | rejected
-      · exact (impossible rfl).elim
-      rw [found] at rejected
-      change (!(annotation.reference.isNone && Ty.ofCore annotation.type == some target.result)) = true at rejected
-      rw [Bool.not_eq_true'] at rejected
-      rw [lowers_static_call id terms annotation resolve ctx]
-      simp only [found]
-      change ((do guard (annotation.reference.isNone && Ty.ofCore annotation.type == some target.result)
-                  let refs ← terms.mapM (lowerTerm resolve ctx)
-                  emit (.call target) refs) : Builder Ref).run blocks = none
-      rw [rejected]
-      rfl
+  cases found : resolve id with
+  | none =>
+    cases substitution <;> simp [lowerTerm, found, StateT.run, bind, StateT.bind, liftM, monadLift,
+      MonadLift.monadLift, StateT.lift]
+  | some target =>
+    rw [found, Option.all_some, Bool.not_eq_true'] at invalid
+    cases substitution with
+    | nil =>
+      have rejected : Ty.ofCore annotation.type ≠ some target.result := by
+        simpa [callCode, Opcode.result] using invalid
+      simp [lowerTerm, found, rejected, StateT.run, bind, StateT.bind, liftM, monadLift,
+        MonadLift.monadLift, StateT.lift, guard, failure, StateT.failure]
+    | cons pair rest =>
+      have rejected : Ty.ofCore annotation.type ≠
+          some (Opcode.callWith (p := .optimization) target (pair :: rest)).result := by
+        simpa [callCode] using invalid
+      simp [lowerTerm, found, rejected, StateT.run, bind, StateT.bind, liftM, monadLift,
+        MonadLift.monadLift, StateT.lift, guard, failure, StateT.failure]
 
 def staticCallRegistryRow : Lean.Name × String := (``Core.Term.call, "static.call.v1")
 
@@ -503,9 +655,8 @@ threads the builder through each argument in source order, including any
 blocks they introduce. -/
 def LowersPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
   ∀ resolve ctx, lowerTerm resolve ctx (.primitive declaration terms annotation) = (do
-    guard annotation.reference.isNone
-    let type ← liftM (Ty.ofCore annotation.type)
-    let operands ← liftM (terms.mapM fun argument => Ty.ofCore argument.result.type)
+    let type ← liftM (Ty.ofResult annotation)
+    let operands ← liftM (terms.mapM fun argument => Ty.ofResult argument.result)
     let refs ← terms.mapM (lowerTerm resolve ctx)
     emit (.primitive declaration operands type) refs)
 
@@ -519,9 +670,8 @@ declared identifier, the operand types and the ordered references to the
 current live block and returns its slot. -/
 def AppendsPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
   ∀ resolve ctx type operands blocks refs (prior : Array Draft) (params : Array Ty)
-    (prefixOps : Array (Op .optimization)), annotation.reference.isNone = true →
-    Ty.ofCore annotation.type = some type →
-    terms.mapM (fun argument => Ty.ofCore argument.result.type) = some operands →
+    (prefixOps : Array (Op .optimization)), Ty.ofResult annotation = some type →
+    terms.mapM (fun argument => Ty.ofResult argument.result) = some operands →
     (terms.mapM (lowerTerm resolve ctx)).run blocks = some (refs, prior.push {params, ops := prefixOps}) →
     (lowerTerm resolve ctx (.primitive declaration terms annotation)).run blocks =
       some (⟨prior.size, params.size + prefixOps.size⟩,
@@ -529,29 +679,28 @@ def AppendsPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (an
 
 theorem appends_primitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) :
     AppendsPrimitive declaration terms annotation := by
-  intro resolve ctx type operands blocks refs prior params prefixOps unindexed result inputs args
+  intro resolve ctx type operands blocks refs prior params prefixOps result inputs args
   rw [lowers_primitive declaration terms annotation resolve ctx]
-  simp only [unindexed, result, inputs, StateT.run, bind, StateT.bind, liftM, monadLift,
-    MonadLift.monadLift, StateT.lift, Option.bind_some, guard, pure, StateT.pure,
-    ↓reduceIte] at *
+  simp only [result, inputs, StateT.run, bind, StateT.bind, liftM, monadLift,
+    MonadLift.monadLift, StateT.lift, Option.bind_some, pure] at *
   rw [args]
   exact emit_live _ _ _ _ _
 
-/-- An indexed result and a type without a MidIR type, such as an object or an
-existential package, reject at the call site before lowering any argument. -/
+/-- A result or an argument whose reference does not fit its type rejects at
+the call site before lowering any argument. Checked Core has no such term
+(`Ty.ofResult_valid`). -/
 def RejectsPrimitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) : Prop :=
-  ∀ resolve ctx blocks, (annotation.reference.isNone = false ∨ Ty.ofCore annotation.type = none ∨
-    terms.mapM (fun argument => Ty.ofCore argument.result.type) = none) →
+  ∀ resolve ctx blocks, (Ty.ofResult annotation = none ∨
+    terms.mapM (fun argument => Ty.ofResult argument.result) = none) →
     (lowerTerm resolve ctx (.primitive declaration terms annotation)).run blocks = none
 
 theorem rejects_primitive (declaration : Indexed.DeclId) (terms : List Core.Term) (annotation : Core.Result) :
     RejectsPrimitive declaration terms annotation := by
   intro resolve ctx blocks invalid
   rw [lowers_primitive declaration terms annotation resolve ctx]
-  cases unindexed : annotation.reference.isNone <;> cases result : Ty.ofCore annotation.type <;>
-    cases inputs : terms.mapM (fun argument => Ty.ofCore argument.result.type) <;>
-    simp_all [StateT.run, bind, StateT.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift, guard, failure,
-      StateT.failure]
+  cases result : Ty.ofResult annotation <;>
+    cases inputs : terms.mapM (fun argument => Ty.ofResult argument.result) <;>
+    simp_all [StateT.run, bind, StateT.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift]
 
 def primitiveRegistryRow : Lean.Name × String := (``Core.Term.primitive, "indexed.primitive.v1")
 
@@ -574,17 +723,22 @@ def ForwardsScope (body : Core.Term) : Prop :=
 
 theorem forwards_scope (body : Core.Term) : ForwardsScope body := fun _ _ => rfl
 
-/-- Ascription checks the exact Core type before forwarding the child. -/
+/-- Ascription forwards a child of the exact Core type. An object can have a
+wider implementation domain instead, which one view adds to the lowered child.
+Every other pair of types rejects before the child. -/
 def ChecksAscription (annotation : Core.DataType) (body : Core.Term) : Prop :=
   ∀ resolve ctx blocks, (lowerTerm resolve ctx (.ascribe annotation body)).run blocks =
-    if annotation = body.result.type then (lowerTerm resolve ctx body).run blocks else none
+    if annotation = body.result.type then (lowerTerm resolve ctx body).run blocks
+    else (widenCode body.result annotation).bind fun code =>
+      (do emit code [← lowerTerm resolve ctx body]).run blocks
 
 theorem checks_ascription (annotation : Core.DataType) (body : Core.Term) :
     ChecksAscription annotation body := by
   intro resolve ctx blocks
-  by_cases h : annotation = body.result.type <;>
-    simp [lowerTerm, h, guard, bind, StateT.run, StateT.bind, pure, StateT.pure,
-      failure, Alternative.failure, StateT.failure]
+  by_cases h : annotation = body.result.type
+  · simp [lowerTerm, h]
+  · cases wide : widenCode (phase := .optimization) body.result annotation <;>
+      simp [lowerTerm, h, wide, liftM, monadLift, MonadLift.monadLift, StateT.lift, StateT.run, bind, StateT.bind]
 
 /-- Lower the initializer once and pass its returned SSA reference and updated
 blocks to the body. Failure of either action propagates. -/
@@ -598,11 +752,12 @@ theorem binds_let (symbol : Nat) (rhs body : Core.Term) : BindsLet symbol rhs bo
 
 /-- Each child may end in a different block from the one where it started.
 The branch uses those actual exits as predecessors and forwards their result
-references to the single typed join parameter. -/
+references to the single typed join parameter. Both arms of a plain type, and
+two arms with the same object, have equal references. -/
 def JoinsBranches (condition yes no : Core.Term) (result : Core.Result) : Prop :=
   ∀ resolve ctx blocks type choice y n
       (cPrefix yPrefix nPrefix : Array Draft) (cLast yLast nLast : Draft),
-    Ty.ofCore result.type = some type →
+    yes.result.reference = no.result.reference → Ty.ofResult result = some type →
     (lowerTerm resolve ctx condition).run blocks = some (choice, cPrefix.push cLast) →
     (lowerTerm resolve ctx yes).run ((cPrefix.push cLast).push {params := #[]}) = some (y, yPrefix.push yLast) →
     (lowerTerm resolve ctx no).run ((yPrefix.push yLast).push {params := #[]}) = some (n, nPrefix.push nLast) →
@@ -625,28 +780,34 @@ private theorem runBind {α β : Type} (a : Builder α) (b : α → Builder β) 
 private theorem runNew (params : Array Ty) (blocks : Array Draft) :
     (newBlock params).run blocks = some (blocks.size, blocks.push {params}) := rfl
 
+private theorem runPure {α : Type} (a : α) (blocks : Array Draft) :
+    (pure a : Builder α).run blocks = some (a, blocks) := rfl
+
 private theorem runLift {α : Type} (x : Option α) (blocks : Array Draft) :
     (liftM x : Builder α).run blocks = x.map (fun v => (v, blocks)) := by cases x <;> rfl
 
 theorem joins_branches (condition yes no : Core.Term) (result : Core.Result) :
     JoinsBranches condition yes no result := by
-  intro resolve ctx blocks type choice y n cp yp np cl yl nl htype hc hy hn
+  intro resolve ctx blocks type choice y n cp yp np cl yl nl same htype hc hy hn
   dsimp only
   rw [lowerTerm]
-  simp only [runBind, runLift, htype, Option.map_some, Option.bind_some, hc, hy, hn,
+  simp only [same, ↓reduceIte, runBind, runLift, runPure, htype, Option.map_some, Option.bind_some, hc, hy, hn,
     active_push, runNew, Array.size_push]
 
 /-- Both arm actions must compile even for a statically known condition. A
-failure before the join is propagated without a partial function. -/
+failure before the join is propagated without a partial function. An arm with
+its own object ends with the view that hides the reference. -/
 def ChecksBothArms (condition yes no : Core.Term) (result : Core.Result) : Prop :=
   ∀ resolve ctx blocks type choice (cp : Array Draft) (cl : Draft),
-    Ty.ofCore result.type = some type →
+    (if yes.result.reference = no.result.reference then Ty.ofResult result else Ty.ofCore result.type) = some type →
     (lowerTerm resolve ctx condition).run blocks = some (choice, cp.push cl) →
     let yesBlocks := (cp.push cl).push {params := #[]}
     let whole := (lowerTerm resolve ctx (.branch condition yes no result)).run blocks
     ((lowerTerm resolve ctx yes).run yesBlocks = none → whole = none) ∧
     ∀ y (yp : Array Draft) (yl : Draft),
-      (lowerTerm resolve ctx yes).run yesBlocks = some (y, yp.push yl) →
+      (do let y ← lowerTerm resolve ctx yes
+          if yes.result.reference = no.result.reference then pure y else adapt yes.result type y : Builder Ref).run
+        yesBlocks = some (y, yp.push yl) →
       (lowerTerm resolve ctx no).run ((yp.push yl).push {params := #[]}) = none → whole = none
 
 theorem checks_both_arms (condition yes no : Core.Term) (result : Core.Result) :
@@ -659,7 +820,19 @@ theorem checks_both_arms (condition yes no : Core.Term) (result : Core.Result) :
     simp only [runBind, runLift, htype, Option.map_some, Option.bind_some, hc, active_push, runNew, hy, Option.bind_none]
   · intro y yp yl hy hn
     rw [lowerTerm]
-    simp only [runBind, runLift, htype, Option.map_some, Option.bind_some, hc, active_push, runNew, hy, hn, Option.bind_none]
+    simp only [runBind, runLift, htype, Option.map_some, Option.bind_some, hc, active_push, runNew]
+    rw [runBind] at hy
+    cases lowered : (lowerTerm resolve ctx yes).run ((cp.push cl).push {params := #[]}) with
+    | none => rfl
+    | some arm =>
+      obtain ⟨z, state⟩ := arm
+      rw [lowered] at hy
+      by_cases same : yes.result.reference = no.result.reference
+      · simp only [same, ↓reduceIte, runPure, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hy
+        obtain ⟨rfl, rfl⟩ := hy
+        simp only [same, ↓reduceIte, runBind, runPure, Option.bind_some, active_push, runNew, hn, Option.bind_none]
+      · simp only [same, ↓reduceIte, Option.bind_some] at hy
+        simp only [same, ↓reduceIte, runBind, hy, Option.bind_some, active_push, runNew, hn, Option.bind_none]
 
 /-- A region lowers its flow once. Every jump that is still open enters the
 block of the exit label, whose parameters are the values that the region
@@ -741,15 +914,16 @@ theorem repeats_loop (label : Nat) (parameters : List Core.Parameter) (initial :
 /-- Structural lowering of one exact body. Acceptance of a source module and
 its family identities belongs to the checked request adapter in MidIR.Checked. -/
 def lowerLinkedFunction (env : Environment) (origin : FunctionSource.Compiler.Key)
-    (f : Core.Function) (resolve : Nat → Option CallTarget) : Option (Function .optimization) := do
-  let params ← f.parameters.mapM fun param => Ty.ofCore param.result.type
+    (f : Core.Function) (resolve : Links) : Option (Function .optimization) := do
+  let params ← f.parameters.mapM fun param => Ty.ofResult param.result
   let result ← Ty.ofCore f.returnType
   let folded := if params.isEmpty && result == .int then ExactFold.integer f.body else none
   let blocks : Array (Block .optimization) ← match folded with
     | some ⟨n, _⟩ => pure #[(IntLiteral.integer n).block .optimization]
     | none => do
       let ctx := f.parameters.zipIdx.map fun (param, i) => (param.symbol, ⟨0, i⟩)
-      let (value, drafts) ← (lowerTerm resolve ctx f.body).run #[{ params := params.toArray }]
+      let (value, drafts) ← (do adapt f.body.result result (← lowerTerm resolve ctx f.body)).run
+        #[{ params := params.toArray }]
       let last := drafts.size - 1
       let (_, drafts) ← (finishBlock last (.ret ⟨last⟩ value)).run drafts
       drafts.mapM fun d => do return ⟨d.params, d.ops, ← d.terminator⟩
@@ -764,7 +938,7 @@ continuation whose first parameter is the initializer result. A variable
 initializer can reference an earlier block, so pass it along the checked
 edge just like a branch result. The continuation reuses this parameter. -/
 def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key)
-    (f : Core.Function) (resolve : Nat → Option CallTarget) (observations : List Core.Observation) :
+    (f : Core.Function) (resolve : Links) (observations : List Core.Observation) :
     Option (Function .optimization × Array (Nat × Option String)) := do
   guard (f.parameters.isEmpty && f.returnType == .pure .int)
   let .scope body := f.body | none
@@ -784,12 +958,21 @@ def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key
       drafts := next
       ctx := opened
       continue
+    if let .unpack witness fields package := step then
+      guard (pending.head?.all (·.statement != i))
+      let .package application := package.result.type | none
+      let action : Builder (List (Nat × Ref)) := do
+        openPackage resolve application (← lowerTerm resolve ctx package) witness fields
+      let (opened, next) ← action.run drafts
+      drafts := next
+      ctx := opened ++ ctx
+      continue
     let .letE symbol rhs := step | none
     let (value, next) ← (lowerTerm resolve ctx rhs).run drafts
     drafts := next
     if let obs :: more := pending then
       if obs.statement == i then
-        let ty ← Ty.ofCore rhs.result.type
+        let ty ← Ty.ofResult rhs.result
         let src := drafts.size - 1
         let dest := drafts.size
         guard (dest < 4096)
@@ -813,7 +996,7 @@ def lowerObservedEntry (env : Environment) (origin : FunctionSource.Compiler.Key
 The selected definition, local symbol and specialization carry through the
 ordinary function compiler and its SSA validator. -/
 theorem lower_nat_to_int_parameter (env : Environment) (key : FunctionSource.Compiler.Key)
-    (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Nat → Option CallTarget) :
+    (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Links) :
     let ann : Core.Result := ⟨.pure .nat, none⟩
     let body := Core.Term.scope (.natToInt (.variable symbol ann))
     lowerLinkedFunction env key ⟨id, owner, [⟨symbol, ann⟩], .pure .int, body, span⟩ resolve =
@@ -828,7 +1011,7 @@ theorem lower_nat_to_int_parameter (env : Environment) (key : FunctionSource.Com
     simp [ctx]
   have step := (appends_nat_to_int (.variable symbol ann) resolve ctx start).2
     ⟨0,0⟩ #[] #[.nat] #[] arg
-  simp [lowerLinkedFunction, Ty.ofCore]
+  simp [lowerLinkedFunction, Ty.ofResult, Ty.ofCore]
   rw [forwards_scope (.natToInt (.variable symbol ann)) resolve ctx, step]
   set_option maxRecDepth 8192 in
     with_unfolding_all rfl
@@ -836,7 +1019,7 @@ theorem lower_nat_to_int_parameter (env : Environment) (key : FunctionSource.Com
 /-- A method projecting a field of its pair parameter lowers to one
 instruction even when reached through an assembled specialization. -/
 theorem lower_project_parameter (env : Environment) (key : FunctionSource.Compiler.Key)
-    (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Nat → Option CallTarget)
+    (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Links)
     (e : PairElem) (first : Bool) :
     let ann : Core.Result := ⟨.pure (.pair e), none⟩
     let projection := Core.Term.project e first (.variable symbol ann)
@@ -852,7 +1035,7 @@ theorem lower_project_parameter (env : Environment) (key : FunctionSource.Compil
     simp [ctx]
   have step := (appends_projection e first (.variable symbol ann) resolve ctx start).2
     ⟨0,0⟩ #[] #[.pair e] #[] arg
-  simp [lowerLinkedFunction, Ty.ofCore]
+  simp [lowerLinkedFunction, Ty.ofResult, Ty.ofCore]
   rw [forwards_scope (.project e first (.variable symbol ann)) resolve ctx, step]
   set_option maxRecDepth 8192 in
     cases e <;> cases first <;> with_unfolding_all rfl
@@ -860,7 +1043,7 @@ theorem lower_project_parameter (env : Environment) (key : FunctionSource.Compil
 /-- A checked one-parameter Boolean or integer negation keeps its dense target
 and specialization. The operand is a parameter, so it always remains a runtime operation. -/
 theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler.Key)
-    (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Nat → Option CallTarget)
+    (id : Nat) (owner : Namespace.Owner) (symbol : Nat) (span : Span) (resolve : Links)
     (op : UnaryOp) :
     let ann := unaryParameter op
     let body := Core.Term.unary op (.variable symbol ann) ann
@@ -881,7 +1064,8 @@ theorem lower_unary_parameter (env : Environment) (key : FunctionSource.Compiler
     | not => exact lowers_unary .not (.variable symbol ann) ann
   have step := (append resolve ctx start).2 ⟨0,0⟩ #[] #[unaryType op] #[] arg
   have type : Ty.ofCore (unaryParameter op).type = some (unaryType op) := by cases op <;> rfl
-  simp [lowerLinkedFunction, type]
+  have named : Ty.ofResult (unaryParameter op) = some (unaryType op) := by cases op <;> rfl
+  simp [lowerLinkedFunction, type, named]
   rw [forwards_scope, step]
   set_option maxRecDepth 8192 in
     cases op <;> with_unfolding_all rfl
@@ -900,7 +1084,7 @@ def scopedIntParameter (symbol : Nat) : Core.Term :=
   let ann : Core.Result := ⟨.pure .int, none⟩
   .ascribe ann.type (.scope (.variable symbol ann))
 
-private theorem read_scoped_int_parameter (symbol : Nat) (resolve : Nat → Option CallTarget)
+private theorem read_scoped_int_parameter (symbol : Nat) (resolve : Links)
     (ctx : List (Nat × Ref)) (blocks : Array Draft) :
     (lowerTerm resolve ctx (scopedIntParameter symbol)).run blocks =
       (ctx.lookup symbol).map fun ref => (ref, blocks) := by
@@ -911,7 +1095,7 @@ private theorem read_scoped_int_parameter (symbol : Nat) (resolve : Nat → Opti
 
 set_option maxHeartbeats 400000 in
 theorem lower_parameter_branch (env : Environment) (key : FunctionSource.Compiler.Key)
-    (id : Nat) (owner : Namespace.Owner) (c y n : Nat) (span : Span) (resolve : Nat → Option CallTarget)
+    (id : Nat) (owner : Namespace.Owner) (c y n : Nat) (span : Span) (resolve : Links)
     (cy : c ≠ y) (cn : c ≠ n) (yn : y ≠ n) :
     let bool : Core.Result := ⟨.pure .bool, none⟩
     let int : Core.Result := ⟨.pure .int, none⟩
@@ -934,8 +1118,8 @@ theorem lower_parameter_branch (env : Environment) (key : FunctionSource.Compile
     rw [read_scoped_int_parameter n resolve ctx #[entry,arm,arm]]
     simp [ctx, List.lookup, beq_eq_false_iff_ne.mpr (Ne.symm cn), beq_eq_false_iff_ne.mpr (Ne.symm yn)]
   have step := joins_branches (.variable c bool) (scopedIntParameter y) (scopedIntParameter n) int
-    resolve ctx #[entry] .int ⟨0,0⟩ ⟨0,1⟩ ⟨0,2⟩ #[] #[entry] #[entry,arm] entry arm arm rfl choice onYes onNo
-  simp [lowerLinkedFunction, Ty.ofCore]
+    resolve ctx #[entry] .int ⟨0,0⟩ ⟨0,1⟩ ⟨0,2⟩ #[] #[entry] #[entry,arm] entry arm arm rfl rfl choice onYes onNo
+  simp [lowerLinkedFunction, Ty.ofResult, Ty.ofCore]
   rw [forwards_scope _ resolve ctx]
   let branch := Terminator.branch ⟨0,0⟩ ⟨1,⟨0⟩,[]⟩ ⟨2,⟨0⟩,[]⟩
   let left := Terminator.jump ⟨3,⟨1⟩,[⟨0,1⟩]⟩
@@ -948,7 +1132,7 @@ theorem lower_parameter_branch (env : Environment) (key : FunctionSource.Compile
     rw [step]
     rfl
   rw [ends]
-  simp only [Option.bind_some]
+  simp only [Option.bind_some, adapt_int, runPure]
   let ret := Terminator.ret ⟨3⟩ ⟨3,0⟩
   let closed := #[{entry with terminator := branch}, {arm with terminator := left},
     {arm with terminator := right}, {join with terminator := ret}]
@@ -991,9 +1175,9 @@ theorem linkPullbacks_nil {p : Phase} (f : Function p) : linkPullbacks [] f = f 
 /-- Full modules keep the original dense Core symbol numbers. -/
 def lowerFunction (env : Environment) (origin : FunctionSource.Compiler.Key)
     (f : Core.Function) (targets : Array CallTarget := #[]) : Option (Function .optimization) :=
-  lowerLinkedFunction env origin f fun id => do
+  lowerLinkedFunction env origin f { call := fun id => do
     let t ← targets[id]?
     guard (t.symbol == id)
-    return t
+    return t }
 
 end VastitasKernel.MidIR

@@ -296,21 +296,26 @@ the value of their accepted Core.
    define every function that the link retains. The symbols and the calling
    convention of the public functions await review.
 
-### Programs without a MidIR module
+### Every accepted pure program has a MidIR module
 
-One emitter does not reach a program that `link` refuses. The three kinds below
-are accepted by `check` and have no MidIR module, so the conditions of part 2
-do not cover them:
+An emitter reads only the module that `link` returns, so `link` MUST return a
+module for every program that `check` accepts. It does so in these cases:
 
-| Program | Reason |
+| Program | Form in MidIR |
 | --- | --- |
-| A retained function uses an object, such as `Affine(QQ, 2)`, or a package value | `Ty.ofCore` gives these two types no MidIR type |
-| The root package declares a function without an instance, such as a function that takes a function and is never called | The link requires a retained definition for every declared function |
-| A pure `main` stands beside a resource function | The link leaves every program with a resource function to the storage lowering |
+| A retained function uses an object, such as `Affine(QQ, 2)` | The type `object` holds the implementation domain and the reference that names the object. `object.view.v1` changes only these two, never the value |
+| A retained function uses a package value | `package.pack.v1` builds it. `package.witness.v1` and `package.field.v1` open it, and all fields of one opening read one package |
+| A call passes an object | `static.call.objects.v1` holds the substitution of the callee's references |
+| The root package declares a function without an instance, such as a function that takes a function and is never called | The link lists the declaration in `Linked.omitted` |
+| A pure `main` stands beside a resource function that it does not call | The link lists the resource function in the same place |
 
-Part 5 removes the third reason. No part removes the first two. Of the 19
-programs of the repository with a compiled reverse site, 9 also have a function
-that returns a package value. Condition 2 alone does not make those 9 build.
+A value of an opened package keeps the identity of its witness. The validator
+rejects a module where two values introduce one brand, where a loop repeats the
+operation that introduces a brand, or where the result type of a function names
+an object of its body.
+
+These programs reach the conditions of part 2, so `build` still refuses those
+that no emitter of the table prints.
 
 ### Values and cells
 

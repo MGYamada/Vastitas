@@ -44,7 +44,7 @@ private def program : Option (MidIR.Module .optimization) := do
   let g1 ← MidIR.lowerFunction [] ⟨1, []⟩ f1
   let g2 ← MidIR.lowerFunction [] ⟨2, []⟩ f2
   let g3 ← MidIR.lowerFunction [] ⟨3, []⟩ f3 #[g0.target, g1.target, g2.target]
-  return ⟨.null, [], #[g0, g1, g2, g3], some 3, []⟩
+  return ⟨.null, [], #[g0, g1, g2, g3], some 3, [], []⟩
 
 /-- `inc` over Nat, checked and lowered on its own. -/
 private def natInc : Option (MidIR.Function .optimization) := do

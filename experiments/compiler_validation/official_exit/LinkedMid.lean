@@ -11,7 +11,7 @@ set_option maxHeartbeats 8000000
 
 def literal : MidIR.IntLiteral := .negated 340282366920938463463374607431768211457
 def midMain (p : Phase) : MidIR.Function p := ⟨⟨owner⟩,0,⟨0,[]⟩,#[],.int,#[literal.block p]⟩
-def middle (p : Phase) : MidIR.Module p := ⟨revision,accumulated.indexed,#[midMain p],some 0,accumulated.primitives⟩
+def middle (p : Phase) : MidIR.Module p := ⟨revision,accumulated.indexed,#[midMain p],some 0,accumulated.primitives,accumulated.packages⟩
 
 private theorem mapSize {α β : Type} [BEq α] [Hashable α] [EquivBEq α] [LawfulHashable α] (a : α) (b : β) (n : Nat) :
     ((Std.HashMap.emptyWithCapacity n).insert a b).size = 1 := by simp [Std.HashMap.size_insert]
@@ -33,6 +33,7 @@ def linked (a receipt) : PackageLink.Linked (request a receipt) := {
   entered := by cbv
   accounted := by cbv
   allRoots := by cbv
+  omitted := []
   rootSources := by cbv
   rootMethods := by cbv
   allSiblings := by cbv
@@ -64,6 +65,6 @@ attribute [local cbv_eval] edges closureMain
 theorem kept (a receipt) : PackageLink.retained (request a receipt) false = some #[0] := by cbv
 
 theorem link (a receipt) : PackageLink.link (request a receipt) = some (linked a receipt) :=
-  VastitasOracle.PackageLink.link_complete (linked a receipt) false (kept a receipt) boundedDerivedRevision (by cbv) rfl
+  VastitasOracle.PackageLink.link_complete (linked a receipt) false (kept a receipt) boundedDerivedRevision (by cbv) rfl rfl
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.link

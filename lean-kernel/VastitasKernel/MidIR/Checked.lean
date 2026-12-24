@@ -13,8 +13,9 @@ def exactCalls (functions : List (Function .optimization))
   for f in functions do
     for b in f.blocks do
       for op in b.ops do
-        if let .call target := op.code then
-          actual := (f.specialization, target.symbol, target.key) :: actual
+        match op.code with
+        | .call target | .callWith target _ => actual := (f.specialization, target.symbol, target.key) :: actual
+        | _ => pure ()
   return recorded.all (fun e => e.key == e.origin) &&
     Finite.sameCounts actual (recorded.map fun e => (e.caller, e.id, e.origin))
 

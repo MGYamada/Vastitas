@@ -173,7 +173,7 @@ class CoverageError(ValueError):
 # registry and the reviewed copy must agree entry by entry.
 REGISTRY_FAMILIES = {"pure", "control", "memory", "tensor", "numerical", "reverse", "indexed"}
 REGISTRY_EFFECTS = {"value", "ordered", "transfer"}
-REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "edges", "words", "receipt"}
+REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "instance", "nominal", "edges", "words", "receipt"}
 REGISTRY_LOWERINGS = {"same", "resolve", "plan", "image"}
 REGISTRY_PHASES = ("optimization", "execution")
 REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")

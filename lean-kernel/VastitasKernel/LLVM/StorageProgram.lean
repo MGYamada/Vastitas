@@ -127,7 +127,8 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
   optimized : MidIR.Module .optimization
   optimizedFrom : optimized = ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
     #[StorageFunction.optimization identity effectsOf result], some 0,
-    req.checked.values.compiled.core.module.declarations.primitives⟩
+    req.checked.values.compiled.core.module.declarations.primitives,
+    req.checked.values.compiled.core.module.declarations.packages⟩
   executed : MidIR.Module .execution
   phase : StorageFunction.Module.execute optimized = some executed
   readBack : StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result)
@@ -170,7 +171,8 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
     (StorageNominal.group exec.statements (StorageNominal.ofContext exec.context))
   let optimized : MidIR.Module .optimization := ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
     #[StorageFunction.optimization identity effectsOf result], some 0,
-    req.checked.values.compiled.core.module.declarations.primitives⟩
+    req.checked.values.compiled.core.module.declarations.primitives,
+    req.checked.values.compiled.core.module.declarations.packages⟩
   let ⟨executed, phase⟩ ← getChecked (StorageFunction.Module.execute optimized)
   let ⟨readBack⟩ ← confirm (StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result))
   return ⟨entry, selected, owner, ownerAt, namedMain, resultSlot, fragment, whole, returned,

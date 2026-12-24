@@ -27,7 +27,7 @@ private def stages (yes : Bool) :
   let [f] := checked.module.functions | none
   let opt ← MidIR.lowerFunction [] ⟨0, []⟩ f
   let exe ← opt.execute []
-  return ({ checked.module with main := some 0 }, ⟨.null, [], #[opt], some 0, []⟩, ⟨.null, [], #[exe], some 0, []⟩)
+  return ({ checked.module with main := some 0 }, ⟨.null, [], #[opt], some 0, [], []⟩, ⟨.null, [], #[exe], some 0, [], []⟩)
 
 private def witness (core after : Nat) (n : Int) : Witness Value := ⟨core, after, .integer n⟩
 
@@ -60,7 +60,7 @@ private def lowered (no : Int) : Option (Core.Module × Core.Function × MidIR.M
   let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [choose no], none⟩ false | none
   let [f] := checked.module.functions | none
   let opt ← MidIR.lowerFunction [] ⟨0, []⟩ f
-  return (checked.module, f, ⟨.null, [], #[opt], none, []⟩)
+  return (checked.module, f, ⟨.null, [], #[opt], none, [], []⟩)
 
 #eval VastitasKernel.RegressionSupport.check "stage validation regression"
     "a Bool function passes at both inputs; a wrong output, swapped values and a missing point fail" (Id.run do
@@ -123,7 +123,7 @@ private def plan : List Storage.Statement :=
 
 private def storageOpt : MidIR.Module .optimization :=
   ⟨.null, [], #[MidIR.StorageFunction.optimization ⟨⟨owner "main"⟩, 0, ⟨0, []⟩⟩ (plan.map ([·], [])) 42],
-    some 0, []⟩
+    some 0, [], []⟩
 
 private def header : LLVM.TargetHeader :=
   ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩

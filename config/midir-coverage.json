@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "64ef1686ea7eda7aa329b8ec8251001df2f35cfa",
-    "schema_sha256": "9f14674654c1a0b255a150df1b4c3cf214a1d60edb326126838211dcd16db974"
+    "base_commit": "7465c18b1c7e74b0dfe18d8fd9a86c5dd118e112",
+    "schema_sha256": "9fd7406fe3fcddabdd8ae2b3acc74505d416f740702cbfe169a840b6b7664fd8"
   },
   "schema": {
     "sources": [
@@ -1432,7 +1432,7 @@
         "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
         "kind": "structure",
         "header": "structure Module ( p : Phase )",
-        "fields": "revision : Lean . Json env : Environment functions : Array ( Function p ) entry : Option Nat primitives : List Core . NamedPrimitive : = [ ]"
+        "fields": "revision : Lean . Json env : Environment functions : Array ( Function p ) entry : Option Nat primitives : List Core . NamedPrimitive : = [ ] packages : List Core . NamedPackage : = [ ]"
       },
       {
         "id": "VastitasKernel.MidIR.Op",
@@ -1522,6 +1522,26 @@
           {
             "id": "VastitasKernel.MidIR.Opcode.pullback",
             "signature": "pullback { p } ( entry : Core . Reverse . Entry ) ( target : CallTarget ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.view",
+            "signature": "view { p } ( source : ObjectType ) ( before : Option Indexed . ObjectRef ) ( type : ObjectType ) ( after : Option Indexed . ObjectRef ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.callWith",
+            "signature": "callWith { p } ( target : CallTarget ) ( substitution : List ( Indexed . ObjectRef × Indexed . ObjectRef ) ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.pack",
+            "signature": "pack { p } ( application : Application ) ( type : ObjectType ) ( witness : Indexed . ObjectRef ) ( fields : List Application ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.packageWitness",
+            "signature": "packageWitness { p } ( application : Application ) ( type : ObjectType ) ( brand : Nat ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.packageField",
+            "signature": "packageField { p } ( application : Application ) ( type : ObjectType ) ( brand index : Nat ) ( field : Application ) : Opcode p"
           }
         ]
       },
@@ -1803,6 +1823,14 @@
           {
             "id": "VastitasKernel.MidIR.Ty.indexed",
             "signature": "indexed ( application : Application )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.object",
+            "signature": "object ( type : ObjectType ) ( reference : Option Indexed . ObjectRef )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.package",
+            "signature": "package ( application : Application )"
           }
         ]
       },
@@ -5077,7 +5105,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "2dce84ce582994c782b098ac85318cd261b12fe525d068f892dddba942aa7bca"
+          "sha256": "2e758baf3c4812072247a82c8307043ade08f5fedd458dd88f536be23f7a6621"
         },
         {
           "source": "lean-kernel/native/diagonal.c",
@@ -5734,7 +5762,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.package",
@@ -5748,7 +5776,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.pure",
@@ -6106,7 +6134,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pair",
@@ -6255,7 +6283,7 @@
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowers to MidIR, and no emitter prints objects and packages."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.variable",
@@ -7908,6 +7936,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.callWith",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.compare",
       "disposition": "registry",
       "owner": "#751",
@@ -8004,6 +8044,42 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.pack",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.packageField",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.packageWitness",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.primitive",
       "disposition": "registry",
       "owner": "#751",
@@ -8065,6 +8141,18 @@
     },
     {
       "origin": "VastitasKernel.MidIR.Opcode.unit",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.view",
       "disposition": "registry",
       "owner": "#751",
       "opcode": null,
@@ -8619,6 +8707,30 @@
       "origin": "VastitasKernel.MidIR.Ty.nat",
       "disposition": "registry",
       "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.object",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.package",
+      "disposition": "registry",
+      "owner": "#750",
       "opcode": null,
       "evidence": [
         "VastitasKernel.MidIR.Registry.Opcode.entry_signature"

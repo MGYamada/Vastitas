@@ -233,7 +233,7 @@ private theorem taken {α : Type} {x : Option α} {v : α} (h : x = some v) : ta
 private theorem certified {P : Prop} [Decidable P] (h : P) : certify P = some ⟨h⟩ := dite_eq_left h
 
 /-- `link` returns every `Linked` value that keeps the retained functions, the
-local entry and the declared primitives, when the revision has its bound. The
+local entry and the declared primitives and packages, when the revision has its bound. The
 other fields leave no choice. A certificate can thus give the modules and
 check each part alone. -/
 theorem link_complete {json main} {req : Request json main} (l : Linked req) (allowOutput : Bool)
@@ -241,15 +241,16 @@ theorem link_complete {json main} {req : Request json main} (l : Linked req) (al
     (bound : ResourceSource.FunctionRevision.boundedDerived
       (ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked) = true)
     (entry : l.opt.entry = localEntry req l.originals)
-    (primitives : l.opt.primitives = (core req).declarations.primitives) :
+    (primitives : l.opt.primitives = (core req).declarations.primitives)
+    (packages : l.opt.packages = (core req).declarations.packages) :
     link req allowOutput = some l := by
-  obtain ⟨ids, rows, ⟨rev, env, functions, start, prims⟩, exe, outputs, entered, accounted, allRoots, rootSources,
+  obtain ⟨ids, rows, ⟨rev, env, functions, start, prims, pkgs⟩, exe, outputs, entered, accounted, allRoots, omitted, rootSources,
     rootMethods, allSiblings, staticTargets, allCalls, bodies, lowering, pulled, revision, environment, executed⟩ := l
-  dsimp only at kept entry primitives bodies revision environment
-  subst revision environment entry primitives
+  dsimp only at kept entry primitives packages bodies revision environment
+  subst revision environment entry primitives packages rootSources
   unfold link
   simp only [kept, bound, bind, Option.bind_some, guard, ite_true, pure, taken bodies, certified entered,
-    certified allRoots, certified rootSources, certified rootMethods, certified allSiblings,
+    certified allRoots, certified rootMethods, certified allSiblings,
     certified staticTargets, certified allCalls, certified lowering, certified pulled]
   split
   next h1 h2 =>

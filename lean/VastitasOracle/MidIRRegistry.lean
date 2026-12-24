@@ -9,6 +9,7 @@ import VastitasOracle.UnaryCoverage
 import VastitasOracle.BranchCoverage
 import VastitasOracle.BinaryCoverage
 import VastitasOracle.StaticCallCoverage
+import VastitasOracle.ObjectCoverage
 import VastitasOracle.PrimitiveCall
 import VastitasOracle.ExactFlow
 import VastitasOracle.StorageProgram
@@ -98,7 +99,13 @@ def evidence : List (String × List Name) :=
       ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.ExactFlow.translated_primitive,
       ``VastitasOracle.ExactFlow.primitive_call]),
    ("reverse.pullback.v1", [``VastitasOracle.SmoothReverseCompiled.EntryWellFormed.saved_pullback,
-      ``VastitasOracle.MidIR.execute_denote_with])] ++
+      ``VastitasOracle.MidIR.execute_denote_with]),
+   ("object.view.v1", [``VastitasOracle.MidIR.view_value, ``VastitasOracle.MidIR.ascription_constructor_coverage]),
+   ("static.call.objects.v1", [``VastitasOracle.MidIR.object_call_constructor_coverage,
+      ``VastitasOracle.MidIR.static_call_constructor_coverage]),
+   ("package.pack.v1", [``VastitasOracle.MidIR.pack_constructor_coverage]),
+   ("package.witness.v1", [``VastitasOracle.MidIR.package_projections, ``VastitasOracle.MidIR.unpack_constructor_coverage]),
+   ("package.field.v1", [``VastitasOracle.MidIR.package_projections, ``VastitasOracle.MidIR.unpack_constructor_coverage])] ++
   [("f32.const.v1", realLiteral), ("f64.const.v1", realLiteral)] ++
   Registry.realOps.map (fun (f, op) => (op.name f ++ ".v1", real op)) ++
   [("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),

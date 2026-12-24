@@ -1,4 +1,5 @@
 import VastitasKernel.IndexedCore
+import VastitasKernel.IndexedTyping
 import VastitasKernel.FunctionId
 import VastitasKernel.IndexedFunctionState
 import VastitasKernel.IndexedReverse
@@ -15,9 +16,10 @@ checked logical storage statement, or the slice of one numerical operation, as
 an ordered effect with its nominal operations; the execution phase replaces
 them with physical calls, each ending its block in an `invoke` whose normal and
 failure edges carry the token. Values of an indexed family keep the family and
-its nominal object indices. A primitive operation names its declaration, and a
-reverse site keeps its compiled site with the selected generated backward
-function. -/
+its nominal object indices. A value of a type `Scheme` or `CInfScheme` keeps
+the reference that names it, and an existential package keeps its family and
+declared case. A primitive operation names its declaration, and a reverse site
+keeps its compiled site with the selected generated backward function. -/
 namespace VastitasKernel.MidIR
 
 open Indexed
@@ -39,13 +41,25 @@ inductive Ty where
   its family and nominal object indices. Equal dimensions never make two
   applications equal. -/
   | indexed (application : Application)
+  /-- An object of an admitted implementation domain. The reference names the
+  object for the types that depend on it. An object without a reference, such
+  as the result of a call, needs a `view` that names it before a type can
+  mention it. -/
+  | object (type : ObjectType) (reference : Option Indexed.ObjectRef)
+  /-- An existential package: one declared case of a package family. -/
+  | package (application : Application)
   deriving BEq, ReflBEq, LawfulBEq, DecidableEq, Repr
 
+/-- The module checks that a package type names a declared case. -/
 def Ty.valid (env : Environment) : Ty → Bool
   | .unit | .bool | .nat | .int | .pair _ | .real _ => true
   | .finite c => (FiniteSort.tags env c).isSome
   | .indexed application => validApplication env application
+  | .object type none => decide (type.Valid env)
+  | .object type (some reference) => decide (WitnessFits env type reference)
+  | .package application => application.indices.all fun index => decide (index.Valid env)
 
+/-- The type of a value without a reference. Every Core type has one. -/
 def Ty.ofCore : Core.DataType → Option Ty
   | .pure .unit => some .unit
   | .pure .bool => some .bool
@@ -55,16 +69,60 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure (.real f) => some (.real f)
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
+  | .object type => some (.object type none)
+  | .package application => some (.package application)
+
+/-- The type of a Core value. A reference belongs to an object, and only an
+object has one, as `Core.Result.Valid` requires. -/
+def Ty.ofResult (result : Core.Result) : Option Ty :=
+  match result.type, result.reference with
+  | .object type, some reference => some (.object type (some reference))
+  | .object _, none => none
+  | type, none => Ty.ofCore type
+  | _, some _ => none
+
+/-- A plain result has the type of its data. -/
+theorem Ty.ofResult_plain (type : Core.DataType) (plain : ∀ object, type ≠ .object object) :
+    Ty.ofResult ⟨type, none⟩ = Ty.ofCore type := by
+  cases type <;> first | rfl | exact absurd rfl (plain _)
+
+/-- Every value of checked Core has a type. -/
+theorem Ty.ofResult_valid {env : Core.Declarations} {result : Core.Result} (valid : result.Valid env) :
+    ∃ type, Ty.ofResult result = some type := by
+  obtain ⟨type, reference⟩ := result
+  obtain ⟨_, named⟩ := valid
+  cases type with
+  | pure type => cases reference with
+    | some _ => exact named.elim
+    | none => cases type <;> exact ⟨_, rfl⟩
+  | _ => cases reference <;> first | exact named.elim | exact ⟨_, rfl⟩
+
+/-- The same type after a call replaces the callee's object references. -/
+def Ty.rename (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef)) : Ty → Ty
+  | .indexed application => .indexed (application.rename substitution)
+  | .package application => .package (application.rename substitution)
+  | .object type reference => .object type (reference.map (Indexed.renameRef substitution))
+  | other => other
+
+/-- The reference that a value of the type has. -/
+def Ty.reference? : Ty → Option Indexed.ObjectRef
+  | .object _ reference => reference
   | _ => none
 
-/-- The operand type of a primitive call. Object values, which carry a local
-reference, have no MidIR type. -/
+/-- The object references that a type mentions. -/
+def Ty.refs : Ty → List Indexed.ObjectRef
+  | .indexed application | .package application => application.refs
+  | .object _ reference => reference.toList
+  | _ => []
+
+/-- The operand type of a primitive call. -/
 def Ty.valueType? : Ty → Option ValueType
   | .nat => some .natural
   | .bool => some .boolean
   | .int => some .integer
   | .pair .int => some .integerPair
   | .indexed application => some (.indexed application)
+  | .object type (some reference) => some (.object type reference)
   | _ => none
 
 /-- Only these same-kind arithmetic operations have an exact runtime ABI.
@@ -185,9 +243,7 @@ structure CallTarget where
   deriving DecidableEq
 
 def CallTarget.ofCore (f : Core.Function) (key : FunctionSource.Compiler.Key) : Option CallTarget := do
-  let params ← f.parameters.mapM fun p => do
-    guard p.result.reference.isNone
-    Ty.ofCore p.result.type
+  let params ← f.parameters.mapM fun p => Ty.ofResult p.result
   return ⟨⟨f.definition⟩, f.id, key, params, ← Ty.ofCore f.returnType⟩
 
 /-- The target fits the generated backward function of a compiled reverse
@@ -197,9 +253,7 @@ the seed). -/
 def CallTarget.pullsBack (target : CallTarget) (entry : Core.Reverse.Entry) : Bool :=
   target.symbol == entry.function &&
     target.family == ⟨Core.Reverse.functionOwner entry.scope entry.index⟩ &&
-    (Core.Reverse.functionParameters entry.site).mapM (fun p => do
-      guard p.result.reference.isNone
-      Ty.ofCore p.result.type) == some target.params &&
+    (Core.Reverse.functionParameters entry.site).mapM (fun p => Ty.ofResult p.result) == some target.params &&
     target.result == .indexed ⟨entry.site.cotangent, [.object (.global entry.site.input)]⟩
 
 /-- A negative source literal is elaborated as a negation of an Int literal.
@@ -232,7 +286,16 @@ slot holds Unit, and its position is its place in the effect order. A
 `primitive` operation applies a declared primitive of the module; the module
 checks the call against the declaration. A `pullback` is the call of the
 generated backward function that reverse compilation selected for one site,
-with the site: its maps, objects, residual policy and seed. -/
+with the site: its maps, objects, residual policy and seed.
+
+A `view` returns its object with a wider implementation domain, without its
+reference or, for an object without one, with a local reference that the view
+introduces. A `callWith` is the call of a function with object parameters: the
+substitution replaces the callee's references in its types. `pack` builds an
+existential package from a witness and the fields over it. `packageWitness`
+opens a package: its result introduces the brand of the witness.
+`packageField` reads one field and takes the package with the opened witness
+that the field's type names. -/
 inductive Opcode : Phase → Type where
   | unit {p} : Opcode p
   | boolean {p} (value : Bool) : Opcode p
@@ -253,6 +316,11 @@ inductive Opcode : Phase → Type where
   | storage (statements : List Storage.Statement) (meanings : List StorageNominal.Placed) : Opcode .optimization
   | primitive {p} (declaration : DeclId) (operands : List Ty) (result : Ty) : Opcode p
   | pullback {p} (entry : Core.Reverse.Entry) (target : CallTarget) : Opcode p
+  | view {p} (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef) : Opcode p
+  | callWith {p} (target : CallTarget) (substitution : List (Indexed.ObjectRef × Indexed.ObjectRef)) : Opcode p
+  | pack {p} (application : Application) (type : ObjectType) (witness : Indexed.ObjectRef) (fields : List Application) : Opcode p
+  | packageWitness {p} (application : Application) (type : ObjectType) (brand : Nat) : Opcode p
+  | packageField {p} (application : Application) (type : ObjectType) (brand index : Nat) (field : Application) : Opcode p
   deriving DecidableEq
 
 namespace Opcode
@@ -279,6 +347,11 @@ def tag : Opcode p → String
   | .storage .. => "storage.statement.v1"
   | .primitive .. => "indexed.primitive.v1"
   | .pullback .. => "reverse.pullback.v1"
+  | .view .. => "object.view.v1"
+  | .callWith .. => "static.call.objects.v1"
+  | .pack .. => "package.pack.v1"
+  | .packageWitness .. => "package.witness.v1"
+  | .packageField .. => "package.field.v1"
 
 def operands : Opcode p → List Ty
   | .lookupTag s | .lookupOrdinal s => s.inputs.map Ty.finite
@@ -289,6 +362,11 @@ def operands : Opcode p → List Ty
   | .realOp f op => List.replicate op.arity (.real f)
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
+  | .view source before _ _ => [.object source before]
+  | .callWith t substitution => t.params.map (·.rename substitution)
+  | .pack _ type witness fields => .object type (some witness) :: fields.map .indexed
+  | .packageWitness application _ _ => [.package application]
+  | .packageField application type brand _ _ => [.package application, .object type (some (.local type brand))]
   | _ => []
 
 def result : Opcode p → Ty
@@ -303,6 +381,19 @@ def result : Opcode p → Ty
   | .call t | .pullback _ t => t.result
   | .storage .. => .unit
   | .primitive _ _ result => result
+  | .view _ _ type after => .object type after
+  | .callWith t substitution => t.result.rename substitution
+  | .pack application _ _ _ => .package application
+  | .packageWitness _ type brand => .object type (some (.local type brand))
+  | .packageField _ _ _ _ field => .indexed field
+
+/-- The brand of the local object that an operation introduces: the fresh
+object of a primitive, the opened witness of a package and an object that a
+view names. -/
+def brand? : Opcode p → Option Nat
+  | .primitive _ _ (.object _ (some (.local _ brand))) | .packageWitness _ _ brand
+  | .view _ none _ (some (.local _ brand)) => some brand
+  | _ => none
 
 def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .realOp .. | .boolAnd | .boolOr | .boolNot => true
@@ -311,7 +402,7 @@ def valid (env : Environment) : Opcode p → Bool
   | .finiteOrdinal c n => (FiniteSort.tags env c).any (n < ·.length)
   | .lookupTag s | .lookupOrdinal s => (s.plan? env).isSome
   | .compare _ .nat | .compare _ .int | .compare _ (.real _) => true
-  | .compare _ (.pair _) => false
+  | .compare _ (.pair _) | .compare _ (.object ..) | .compare _ (.package _) => false
   | .compare .eq t | .compare .ne t => t.valid env
   | .compare _ _ => false
   | .call t => t.params.all (·.valid env) && t.result.valid env
@@ -320,6 +411,23 @@ def valid (env : Environment) : Opcode p → Bool
   | .storage statements meanings => StorageNominal.valid statements meanings
   | .primitive _ operands result => operands.all (·.valid env) && result.valid env
   | .pullback entry t => t.params.all (·.valid env) && t.result.valid env && t.pullsBack entry
+  | .view source before type after =>
+    (Ty.object source before).valid env && (Ty.object type after).valid env && decide (source.Refines env type) &&
+      (after.isNone || after == before ||
+        before.isNone && source == type && after.any fun | .local named _ => named == type | .global _ => false)
+  -- The substitution has exactly the object parameters, the last one first,
+  -- as `Core.Typing.ArgumentsMatch` collects them.
+  | .callWith t substitution =>
+    t.params.all (·.valid env) && t.result.valid env && !substitution.isEmpty &&
+      substitution.map Prod.fst == (t.params.filterMap Ty.reference?).reverse &&
+      decide (Core.Typing.CallSubstitution ⟨env, [], []⟩ substitution) &&
+      t.params.all (fun ty => (ty.rename substitution).valid env) && (t.result.rename substitution).valid env
+  | .pack application type witness fields =>
+    (Ty.package application).valid env && (Ty.object type (some witness)).valid env &&
+      fields.all (validApplication env)
+  | .packageWitness application type _ => (Ty.package application).valid env && (Ty.object type none).valid env
+  | .packageField application type _ _ field =>
+    (Ty.package application).valid env && (Ty.object type none).valid env && validApplication env field
 
 /-- Resolve the ordinal from the exact carrier declaration, in declared order.
 A storage statement has no per-operation execution form: only the checked
@@ -345,6 +453,11 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
   | .storage .. => none
   | .primitive declaration operands result => some (.primitive declaration operands result)
   | .pullback entry t => some (.pullback entry t)
+  | .view source before type after => some (.view source before type after)
+  | .callWith t substitution => some (.callWith t substitution)
+  | .pack application type witness fields => some (.pack application type witness fields)
+  | .packageWitness application type brand => some (.packageWitness application type brand)
+  | .packageField application type brand index field => some (.packageField application type brand index field)
 
 end Opcode
 
@@ -421,5 +534,11 @@ structure Module (p : Phase) where
   /-- The declared primitives of the checked Core module. Each primitive
   operation names one of them. -/
   primitives : List Core.NamedPrimitive := []
+  /-- The declared package families of the checked Core module. Each package
+  type names one case of them. -/
+  packages : List Core.NamedPackage := []
+
+/-- The declarations of the checked Core module. -/
+def Module.declarations {p : Phase} (m : Module p) : Core.Declarations := ⟨m.env, m.packages, m.primitives⟩
 
 end VastitasKernel.MidIR

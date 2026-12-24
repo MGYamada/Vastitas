@@ -720,7 +720,7 @@ class RegistryTests(unittest.TestCase):
         return next(e for e in registry["entries"] if e["tag"] == tag)
 
     def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
-        self.assertEqual(self.check(), 77)
+        self.assertEqual(self.check(), 82)
         tags = {e["tag"] for e in self.registry["entries"]}
         self.assertTrue({"nat_add.v1", "int_nat_div.v1", "exact.ge.v1", "finite.tag.v1", "finite.ordinal.v1",
                          "storage.statement.v1", "indexed.primitive.v1", "reverse.pullback.v1",

@@ -46,15 +46,39 @@ def Function.latches (f : Function p) : Option (Array (Option Nat)) := do
     if enclosing.head? == some i then enclosing := enclosing.tail
   return latches
 
+/-- The brands of the object parameters, each with one parameter. The types of
+the parameters and the result mention no other local object. -/
+def Function.brands (f : Function p) : Option (List Nat) := do
+  let references := f.params.toList.filterMap Ty.reference?
+  guard ((f.result :: f.params.toList).all fun ty => ty.refs.all fun ref => decide (ref.Scoped references))
+  let brands := references.filterMap Indexed.Core.Typing.localSerial
+  guard brands.Nodup
+  return brands
+
+/-- The field of a package has the brand of a witness that was opened from the
+same package value. -/
+def Function.opens (f : Function p) (args : List Ref) : Bool :=
+  match args with
+  | [package, witness] => ((do
+      let block ← f.blocks[witness.block]?
+      guard (block.params.size ≤ witness.slot)
+      block.ops[witness.slot - block.params.size]?) : Option (Op p)).any fun op =>
+        op.code matches .packageWitness .. && op.args == [package]
+  | _ => false
+
 /-- Control flow is structured. Block order is topological except for the
 jump from the latch of a loop to its header. Each incoming forward edge
 contributes its dominators; intersection prevents a definition on only one arm
 from reaching a join. A header dominates every block up to its latch, so the
-jump back changes no dominator. -/
+jump back changes no dominator. At most one parameter or operation introduces
+the brand of a local object, and no loop repeats that operation, so two values
+whose types name one object belong to it. -/
 def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run do
   let some entry := f.blocks[0]? | return false
   unless entry.params == f.params && f.result.valid env do return false
   let some latches := f.latches | return false
+  let some parameters := f.brands | return false
+  let mut brands := parameters
   let mut enclosing : List (Nat × Nat) := []
   let mut incoming : Array (Option (Std.HashSet Nat)) := Array.replicate f.blocks.size none
   incoming := incoming.set! 0 (some {})
@@ -72,6 +96,11 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run 
       let some op := block.ops[j]? | return false
       unless op.code.valid env && op.args.mapM (lookup (block.params.size + j)) == some op.code.operands do
         return false
+      if op.code matches .packageField .. then
+        unless f.opens op.args do return false
+      if let some brand := op.code.brand? then
+        if !enclosing.isEmpty || brands.contains brand then return false
+        brands := brand :: brands
     let read := lookup (block.params.size + block.ops.size)
     let edges ← match block.term with
       | .ret token value =>
@@ -103,24 +132,46 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := Id.run 
 function without forming a cycle. -/
 def Function.leaf (f : Function p) : Bool :=
   f.blocks.all fun b => b.ops.all fun op => match op.code with
-    | .call _ | .pullback .. => false
+    | .call _ | .callWith .. | .pullback .. => false
     | _ => true
 
 /-- A primitive operation applies a declaration of the module, and its operand
-and result types form a call of that declaration. -/
+and result types form a call of that declaration. `validFunction` checks that
+the brand of a fresh result is new. -/
 def Module.validPrimitive (m : Module p) (declaration : Indexed.DeclId) (operands : List Ty) (result : Ty) :
     Bool := Id.run do
   let some named := m.primitives.find? (·.id == declaration) | return false
   let some arguments := operands.mapM Ty.valueType? | return false
   let some output := result.valueType? | return false
-  return Indexed.validPrimitiveCall m.env named.binding [] 0 arguments output
+  let brand := (result.reference?.bind Indexed.Core.Typing.localSerial).getD 0
+  return Indexed.validPrimitiveCall m.env named.binding [] brand arguments output
+
+/-- A package type names a declared case of its family. -/
+def Module.declaresType (m : Module p) : Ty → Bool
+  | .package application => (m.declarations.package? application).isSome
+  | _ => true
+
+/-- A package operation follows the declared case that its package type names:
+a new package has the witness and the fields of the case, and an opened one
+has their types over the opened witness. -/
+def Module.validPackage (m : Module p) : Opcode p → Bool
+  | .pack application type witness fields =>
+    decide (Indexed.Core.Typing.PackageTyping m.declarations application ⟨.object type, some witness⟩
+      (fields.map fun field => ⟨.indexed field, none⟩))
+  | .packageWitness application type _ =>
+    (m.declarations.package? application).any (·.witnessType == type)
+  | .packageField application type brand index field =>
+    (m.declarations.package? application).any fun shape => shape.witnessType == type &&
+      (shape.instantiate (.local type brand))[index]? == some field
+  | _ => true
 
 /-- Every Core symbol and specialization is unique. Distinct checked methods
 can share the family FunctionId. Calls must match the full target, including
 that family, its specialization key, and ABI. The generated backward function
 of a reverse site is reached only through the pullback of that site, in the
 function that holds it. It takes that function's specialization and runs no
-call. Every primitive operation is a call of a declared primitive. -/
+call. Every primitive operation is a call of a declared primitive, and every
+package has a declared case. -/
 def validSymbols (m : Module p) : Bool := Id.run do
   if let some id := m.entry then
     let some main := m.functions[id]? | return false
@@ -138,7 +189,8 @@ def validSymbols (m : Module p) : Bool := Id.run do
           generated := generated.insert target.symbol f.specialization
   let mut keys : Std.HashSet Indexed.FunctionSource.Compiler.Key := {}
   for (f, i) in m.functions.toList.zipIdx do
-    unless f.coreId == i && (f.specialization.targets.all fun t => !t.isProbe) do return false
+    unless f.coreId == i && (f.specialization.targets.all fun t => !t.isProbe) &&
+        m.declaresType f.result && f.params.all m.declaresType do return false
     match generated[i]? with
     | some key => unless f.specialization == key do return false
     | none =>
@@ -147,12 +199,13 @@ def validSymbols (m : Module p) : Bool := Id.run do
     for block in f.blocks do
       for op in block.ops do
         match op.code with
-        | .call target =>
+        | .call target | .callWith target _ =>
           let some callee := m.functions[target.symbol]? | return false
           unless target.symbol < i && decide (callee.target = target) &&
               !generated.contains target.symbol do return false
         | .primitive declaration operands result =>
           unless m.validPrimitive declaration operands result do return false
+        | .pack .. | .packageWitness .. | .packageField .. => unless m.validPackage op.code do return false
         | _ => pure ()
   return true
 

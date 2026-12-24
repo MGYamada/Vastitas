@@ -59,6 +59,11 @@ inductive Signature where
   | target
   /-- The operands and result of a declared primitive of the module. -/
   | declared
+  /-- The parameters and result of the static call target, with the caller's
+  objects in place of the callee's. -/
+  | instance
+  /-- The object, package and field types that the payload names. -/
+  | nominal
   /-- Edge arguments match the parameters of their target blocks. -/
   | edges
   /-- The fixed word signature of a storage call at the C boundary. -/
@@ -70,6 +75,7 @@ inductive Signature where
 def Signature.name : Signature → String
   | .fixed .. => "fixed" | .carrier => "carrier" | .lookup => "lookup"
   | .comparison => "comparison" | .target => "target" | .declared => "declared"
+  | .instance => "instance" | .nominal => "nominal"
   | .edges => "edges" | .words => "words" | .receipt => "receipt"
 
 /-- How the execution phase realizes an optimization-phase entry. -/
@@ -146,7 +152,12 @@ def opcodes : List Entry :=
   [both "static.call.v1" .pure .target,
    ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩,
    both "indexed.primitive.v1" .indexed .declared,
-   both "reverse.pullback.v1" .reverse .target] ++
+   both "reverse.pullback.v1" .reverse .target,
+   both "object.view.v1" .indexed .nominal,
+   both "static.call.objects.v1" .indexed .instance,
+   both "package.pack.v1" .indexed .nominal,
+   both "package.witness.v1" .indexed .nominal,
+   both "package.field.v1" .indexed .nominal] ++
   [both "f32.const.v1" .pure (.fixed [] (.real .binary32)),
    both "f64.const.v1" .pure (.fixed [] (.real .binary64))] ++
   realOps.map (fun (f, op) => both (op.name f ++ ".v1") .pure (.fixed (List.replicate op.arity (.real f)) (.real f)))
@@ -173,6 +184,16 @@ def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
   | .storage .. => ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩
   | .primitive .. => both "indexed.primitive.v1" .indexed .declared
   | .pullback .. => both "reverse.pullback.v1" .reverse .target
+  | .view .. => both "object.view.v1" .indexed .nominal
+  | .callWith .. => both "static.call.objects.v1" .indexed .instance
+  | .pack .. => both "package.pack.v1" .indexed .nominal
+  | .packageWitness .. => both "package.witness.v1" .indexed .nominal
+  | .packageField .. => both "package.field.v1" .indexed .nominal
+
+/-- The types of objects, packages and values of an indexed family. -/
+def nominalType : Ty → Bool
+  | .object .. | .package _ | .indexed _ => true
+  | _ => false
 
 /-- Does an opcode satisfy a typing rule? -/
 def Signature.admits {p : Phase} : Signature → Opcode p → Bool
@@ -190,6 +211,11 @@ def Signature.admits {p : Phase} : Signature → Opcode p → Bool
   | .declared, op => match op with
     | .primitive _ operands result => op.operands == operands && op.result == result
     | _ => false
+  | .instance, op => match op with
+    | .callWith t substitution =>
+      op.operands == t.params.map (·.rename substitution) && op.result == t.result.rename substitution
+    | _ => false
+  | .nominal, op => op.operands.all nominalType && nominalType op.result
   | .edges, _ | .words, _ | .receipt, _ => false
 
 namespace Opcode
@@ -220,7 +246,7 @@ theorem entry_phase (op : Opcode p) : p ∈ op.entry.phases := by
 theorem entry_signature (op : Opcode p) : op.entry.signature.admits op = true := by
   cases op with
   | real f _ => cases f <;> simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result]
-  | _ => simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result]
+  | _ => simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result, nominalType]
 
 /-- Phase conversion follows the lowering of the entry: the same tag, or the
 registered execution tag of a resolved declaration. A storage statement has

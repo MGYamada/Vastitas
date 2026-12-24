@@ -66,6 +66,13 @@ theorem lookup_from_core (env : Environment) (site : FiniteLookup) (values : Val
 
 abbrev Resolver := Evaluation.Resolver
 
+/-- The fields of a package value, in order. Only a value of an indexed family
+is a field. -/
+def packageFields : List Value → Option (List IndexedValue)
+  | [] => some []
+  | .indexed value :: rest => (packageFields rest).map (value :: ·)
+  | _ => none
+
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
   match op with
@@ -99,6 +106,21 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .primitive declaration .. => resolve.primitive declaration args
   -- A pullback calls the generated backward function of its site.
   | .pullback _ target => resolve target args
+  -- A view changes the static type and the static name of an object only.
+  | .view .. => match args with
+    | [.object value] => some (.object value)
+    | _ => none
+  -- A substitution of static objects has no run-time meaning.
+  | .callWith target _ => resolve target args
+  | .pack .. => match args with
+    | .object witness :: fields => (packageFields fields).map (.package witness)
+    | _ => none
+  | .packageWitness .. => match args with
+    | [.package witness _] => some (.object witness)
+    | _ => none
+  | .packageField _ _ _ index _ => match args with
+    | [.package _ fields, .object _] => fields[index]?.map .indexed
+    | _ => none
 
 /-- Resolving a tag to an ordinal in its checked nominal sort preserves its
 logical value, including the endpoints of a Hom sort. Covers every operand
@@ -120,6 +142,7 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | storage s m => cases h
   | primitive declaration operands result => cases h; rfl
   | pullback entry target => cases h; rfl
+  | view | callWith | pack | packageWitness | packageField => cases h; rfl
   | finiteTag c t =>
     cases hc : FiniteSort.tags env c with
     | none => simp [Opcode.execute, hc] at h
@@ -236,9 +259,24 @@ private theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value
     | nil => rfl
     | cons v vs => cases v <;> simp only [Evaluation.lookupKey, lookupKey, ih]
 
+private theorem checked_packageFields (values : List Value) :
+    values.mapM Evaluation.indexedValue = packageFields values := by
+  induction values with
+  | nil => rfl
+  | cons v vs ih =>
+    cases v <;> simp [List.mapM_cons, Evaluation.indexedValue, packageFields, ih]
+    cases packageFields vs <;> rfl
+
 private theorem checked_denote {p : Phase} (env : Environment) (op : Opcode p)
     (args : List Value) (resolve : Resolver) : Evaluation.denote env op args resolve = denote env op args resolve := by
-  cases op <;> first | rfl | simp [Evaluation.denote, denote, Evaluation.lookupValue, lookupValue, checked_lookupKey]
+  cases op with
+  | pack application type witness fields =>
+    cases args with
+    | nil => rfl
+    | cons value values =>
+      cases value <;> first | rfl | (simp only [Evaluation.denote, denote, checked_packageFields]
+                                     cases packageFields values <;> rfl)
+  | _ => first | rfl | simp [Evaluation.denote, denote, Evaluation.lookupValue, lookupValue, checked_lookupKey]
 
 private theorem checked_observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) :
     Evaluation.observeOp resolve env op = observeOp resolve env op := by

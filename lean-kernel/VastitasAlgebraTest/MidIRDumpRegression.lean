@@ -95,7 +95,7 @@ private def maps : Storage.Numerical.Product :=
     output := mapView 33 (basis 1 2) (basis 3 2) }
 private def storageModule (statements : List (List Storage.Statement × List StorageNominal.Placed)) :
     Module .optimization :=
-  ⟨.null, [], #[StorageFunction.optimization storageMain statements 42], some 0, []⟩
+  ⟨.null, [], #[StorageFunction.optimization storageMain statements 42], some 0, [], []⟩
 
 #eval do
   let planned := storageModule (plan.map ([·], []))

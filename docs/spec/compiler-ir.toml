@@ -627,7 +627,7 @@ A constructor of the 43 declarations of the checked storage path is admitted wit
 That theorem holds for every storage program that the LLVM preview accepts: the program's optimization-phase effects are the checked statements of its entry.
 The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 236 do. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
 The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted storage program holds none. No dump of an admitted fixture contains it or uses its opcode.
-A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. The indexed primitive call is admitted: it lowers when its operands and its result have a MidIR type.
+A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. They lower to MidIR, and no emitter prints them.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
 An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
 An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
@@ -723,8 +723,7 @@ argument-to-SSA value correspondence still need their own preservation proofs.
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.primitive_constructor_coverage", "VastitasOracle.ExactFlow.translated_primitive",
             "VastitasOracle.ExactFlow.primitive_call", "VastitasOracle.ExactFlow.represent_scalar"]
-premises = ["the operands and the result of the call have MidIR types, so none of them is an object or a package",
-            "the two MidIR phases hold the declarations of the checked Core",
+premises = ["the two MidIR phases hold the declarations of the checked Core",
             "the slots of the LLVM model hold values with the erasure of the logical operands"]
 note = """
 The production builder lowers the arguments in source order and appends one instruction that names the
@@ -735,6 +734,25 @@ call returns the erased value of the Core call. A `Nat`, `Bool`, `Int` or fracti
 value itself. The theorems do not cover the C adapter, the compiled Lean definitions or the linked Lean
 runtime.
 """
+
+[property."compiler-ir.coverage".claim.object-lowering]
+status = "proved-oracle"
+evidence = ["VastitasOracle.MidIR.view_value", "VastitasOracle.MidIR.object_call_constructor_coverage",
+            "VastitasOracle.MidIR.pack_constructor_coverage", "VastitasOracle.MidIR.package_projections",
+            "VastitasOracle.MidIR.unpack_constructor_coverage"]
+premises = ["the slots that an unpack opens hold the witness and the fields of the package's Core value",
+            "the symbols that an unpack binds are distinct, as in every checked body"]
+note = """
+A view returns the object that it reads. A call with object arguments has the value of the call without its
+substitution. A package operation has the value of the Core package for every witness and every list of
+fields, including every failure. An unpack lowers the package once, and its body reads the witness and the
+fields that the Core evaluator binds. The theorems do not cover an emitter: none prints these operations.
+"""
+
+[property."compiler-ir.coverage".claim.object-links]
+status = "tested"
+evidence = ["VastitasPublicTest.MidIR.ObjectRegression"]
+note = "Checked Core modules with constructed, joined, returned and opened objects give the Core value in both MidIR phases. A second value under one brand, a field of another package, a brand that a loop repeats, a local object in the result type and a changed substitution fail validation."
 
 [property."compiler-ir.coverage".claim.primitive-calls]
 status = "tested"
@@ -2484,7 +2502,8 @@ evidence = [
   "tests/llvm_preview.rs::only_a_root_main_selects_the_executable_checker",
   "tests/llvm_preview.rs::llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing",
   "tests/llvm_preview.rs::target_choice_and_output_form_are_explicit",
-  "tests/llvm_preview.rs::every_declared_function_must_belong_to_the_preview_module",
+  "tests/llvm_preview.rs::every_declared_function_of_a_library_must_belong_to_the_preview_module",
+  "tests/llvm_preview.rs::a_declaration_without_an_instance_adds_no_function",
   "tests/llvm_preview.rs::sealed_library_revision_is_checked_on_the_complete_module",
   "tests/llvm_preview.rs::closed_exact_operators_retain_method_keys_and_unbounded_values",
   "tests/llvm_preview.rs::closed_constant_folding_limits_expansion_through_bindings",

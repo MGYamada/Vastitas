@@ -58,7 +58,7 @@ private theorem denote_extends {p : Phase} (env : Environment) (op : Opcode p) (
     Extends (Evaluation.denote env op args r) (Evaluation.denote env op args s) := by
   intro v hv
   cases op with
-  | call t => exact h.call _ _ _ hv
+  | call t | callWith t _ => exact h.call _ _ _ hv
   | pullback _ t => exact h.call _ _ _ hv
   | primitive d _ _ => exact h.primitive _ _ _ hv
   | _ => exact hv

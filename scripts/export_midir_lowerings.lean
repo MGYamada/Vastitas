@@ -172,6 +172,7 @@ private def phaseName : Phase → String
 private def tyName : Ty → String
   | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .int => "Int"
   | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
+  | .object .. => "object" | .package _ => "package"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/
 private def entryJson (e : Registry.Entry) (evidence : List Name) : Json :=

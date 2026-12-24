@@ -311,8 +311,12 @@ Rust に判断処理を持たせない。
 
 **完了条件。** 実数・複素数の単精度と倍精度で、転置と随伴、上書きと累積、ゼロ次元、重複領域、作業領域の再利用を試す。
 不適合なライブラリや不正な配置を拒否したとき、出力と作業領域は不変とする。
-[NativeFast の規則](../spec/compiler-ir.md#nativefast-preserves-calls-and-reports-unavailable-flags)を維持し、
-公開 LLVM モジュールに浮動小数演算や `fast-math` を追加しない。下記の C 比較を両 OS で実施する。
+[NativeFast の規則](../spec/compiler-ir.md#nativefast-preserves-calls-and-reports-unavailable-flags)のうち、
+フラグを取得不能とすること、演算の順序、NaN の符号とペイロードを定めないことを維持する。
+公開 LLVM モジュールの浮動小数演算は `fadd`、`fsub`、`fmul`、`fdiv` の4命令に限る。
+4命令に `contract` を含む `fast-math` フラグを付けず、積和の融合が両 OS の機械語にないことを検査する。
+ほかの浮動小数命令、組み込み関数、制約付き演算を含むモジュールはカーネルが拒否する。
+条件の根拠は [ADR 0003](../adr/0003-scalar-float-execution.md) に示す。下記の C 比較を両 OS で実施する。
 
 ### v0.1.9　独立した再構築と配布の確認
 

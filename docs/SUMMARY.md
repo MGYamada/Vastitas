@@ -120,5 +120,6 @@
     - [Standard-library admission and trust](adr/0001-mathematics-first-stdlib.md)
     - [Review standard-library issues and pull requests](std-issue-governance.md)
     - [Physical-dimension admission](adr/0002-nature-dimension.md)
+    - [Scalar floating-point execution](adr/0003-scalar-float-execution.md)
   - [G: Glossary](appendix/glossary.md)
   - [H: Grammar summary](appendix/grammar.md)

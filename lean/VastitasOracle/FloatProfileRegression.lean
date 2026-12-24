@@ -1,4 +1,4 @@
-import VastitasOracle.FloatProfile
+import VastitasOracle.ReaderWriter
 import VastitasKernel.RegressionSupport
 
 set_option autoImplicit false
@@ -62,5 +62,45 @@ private def runRound (p : Profile) (q : Coordinate p.model) := (round p q).run (
   check "exact real and complex zero divisors"
     (sameReal (Coordinate.div rr third (0 : Rat)) 0 &&
       sameComplex (Coordinate.div cc ⟨1,2⟩ ⟨0,0⟩) ⟨0,0⟩)
+
+-- Two NaNs agree and the two zeros do not, although the coarser observation joins both pairs.
+private def quiet := fromBits .binary64 0x7ff8000000000000
+private def signaling := fromBits .binary64 0xfff0000000000001
+example : Agree quiet signaling := .inr (by decide)
+example : ¬ Agree (zero .binary64) (zero .binary64 true) := by unfold Agree; decide
+example : BinaryFloat.observe (zero .binary64) = BinaryFloat.observe (zero .binary64 true) := by decide
+
+-- Flags stay outside the relations, and raw division is not closed under the coarser one.
+example : (add quiet (one _)).flags ≠ (add signaling (one _)).flags := by decide
+example : ¬ ∀ a b b' : Scalar .binary64, BinaryFloat.observe b = BinaryFloat.observe b' →
+    BinaryFloat.observe (ieeeDiv a b).value = BinaryFloat.observe (ieeeDiv a b').value := by
+  intro h
+  exact absurd (h (one _) (zero _) (zero _ true) (by decide)) (by decide)
+
+#eval show IO Unit from do
+  let check := VastitasKernel.RegressionSupport.check "Float relations"
+  let inf := infinity .binary64
+  -- Each operation keeps the class of a NaN from either operand.
+  for op in [add, sub, mul, ieeeDiv, realDiv] do
+    for x in [quiet, signaling] do
+      for y in [zero _, one _, inf, infinity _ true] do
+        check "a NaN operand gives a NaN" (isNaN (op x y).value && isNaN (op y x).value)
+  check "infinity over zero is a NaN with either sign"
+    (isNaN (realDiv inf (zero _)).value && isNaN (realDiv inf (zero _ true)).value)
+  check "a NaN compares as unordered and unequal"
+    (!eqIEEE quiet quiet && !ltIEEE signaling inf && !ltIEEE inf signaling)
+  -- The Writer collects both flags in order, and the native profile reports neither.
+  let twice := bind (round r32 (Rat.divInt 1 3)) fun a => arithmetic r32 .mul a (infinity _)
+  let zeroTimes := bind twice fun b => arithmetic r32 .mul (zero _) b
+  let ran := ReaderWriter.ofProfile zeroTimes ()
+  check "the Writer keeps inexact and adds invalid"
+    (isNaN (f := .binary32) ran.1 && ran.2 == { inexact := true, invalid := true })
+  let hidden := ReaderWriter.toNative zeroTimes ()
+  check "forgetting the flags keeps the value"
+    ((show Scalar .binary32 from hidden.1) == (show Scalar .binary32 from ran.1))
+
+-- An output of one profile does not merge with an output of another.
+#check_failure fun (x : ReaderWriter.Computation Unit ReaderWriter.Native Bool) =>
+  ReaderWriter.bind ReaderWriter.flags x (ReaderWriter.unit ReaderWriter.flags)
 
 end VastitasOracle.FloatProfile.Regression

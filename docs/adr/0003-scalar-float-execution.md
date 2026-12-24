@@ -15,8 +15,13 @@ proofs hold of it:
   [`FloatProfile.lean`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/FloatProfile.lean),
   and the rounding of the reference operations in
   [`BinaryFloat.lean`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/BinaryFloat.lean).
-- Planned: every other requirement below, including the propositions of §3
-  and §4.
+- Proved (oracle): the closure of the two relations of §3 and the monad laws
+  of §4. The claims `closure` of
+  [Floating observation](../spec/compiler-ir.md#compiler-ir.numeric-order) and
+  `reader-writer` of
+  [the float carrier](../spec/compiler-ir.md#compiler-ir.float-carrier) list
+  the theorems.
+- Planned: every other requirement below.
 
 ## Record
 
@@ -111,7 +116,7 @@ that class.
    reference.
 3. The same MUST be proved for the coarser relation of #318, section 4.1, which
    also identifies the two zeros. It is closed under `+`, `-`, `*` and totalized
-   `/` when a NaN is one observed value. The section leaves this closure open.
+   `/` when a NaN is one observed value.
 4. Neither relation permits the compiler to rewrite a program.
    [Floating observation does not permit a compiler quotient](../spec/compiler-ir.md#compiler-ir.numeric-order)
    stays in force.

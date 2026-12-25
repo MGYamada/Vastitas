@@ -254,6 +254,15 @@ stdout = "7\n10\n"
 stderr = ""
 
 [[case]]
+id = "book.statements.loops-that-end"
+kind = "source"
+path = "book/statements/loops-that-end.vast"
+expect = "accept"
+exit_code = 0
+stdout = "21\n1414\n"
+stderr = ""
+
+[[case]]
 id = "book.statements.loops"
 kind = "source"
 path = "book/statements/loops.vast"
@@ -1476,13 +1485,6 @@ expect = "reject"
 diagnostic = "E_MANIFEST"
 
 [[case]]
-id = "reject.statements.euclid"
-kind = "source"
-path = "reject/statements/euclid.vast"
-expect = "reject"
-diagnostic = "E_TERMINATION"
-
-[[case]]
 id = "reject.statements.immutable-assignment"
 kind = "source"
 path = "reject/statements/immutable-assignment.vast"
@@ -1500,6 +1502,13 @@ diagnostic = "E_DUPLICATE"
 id = "reject.statements.no-progress"
 kind = "source"
 path = "reject/statements/no-progress.vast"
+expect = "reject"
+diagnostic = "E_TERMINATION"
+
+[[case]]
+id = "reject.statements.square-root"
+kind = "source"
+path = "reject/statements/square-root.vast"
 expect = "reject"
 diagnostic = "E_TERMINATION"
 

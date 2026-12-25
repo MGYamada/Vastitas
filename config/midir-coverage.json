@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "5c3e75b79362cf412bef7084cdadb2b6bbdea799",
-    "schema_sha256": "bf456555ab53a94fa115fde3b6629e59b05995b72d25f5d9250f499f300adcfa"
+    "base_commit": "ca0a8a5d056e73b840f53c13a7a9456fbf056340",
+    "schema_sha256": "8a772fb902e2a0dc55a04ec7d19eed6e2e758a6c41eeeae2ebaa526ae2fb6596"
   },
   "schema": {
     "sources": [
@@ -348,26 +348,6 @@
         ]
       },
       {
-        "id": "VastitasKernel.Indexed.Core.Bound",
-        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
-        "kind": "inductive",
-        "header": "inductive Bound",
-        "constructors": [
-          {
-            "id": "VastitasKernel.Indexed.Core.Bound.symbol",
-            "signature": "symbol ( id : Nat )"
-          },
-          {
-            "id": "VastitasKernel.Indexed.Core.Bound.natural",
-            "signature": "natural ( value : Nat )"
-          },
-          {
-            "id": "VastitasKernel.Indexed.Core.Bound.integer",
-            "signature": "integer ( value : Int )"
-          }
-        ]
-      },
-      {
         "id": "VastitasKernel.Indexed.Core.DataType",
         "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
         "kind": "inductive",
@@ -433,7 +413,7 @@
           },
           {
             "id": "VastitasKernel.Indexed.Core.Flow.loop",
-            "signature": "loop ( label : Nat ) ( parameters : List Parameter ) ( initial : List Term ) ( rank : Option Rank ) ( body : Flow )"
+            "signature": "loop ( label : Nat ) ( parameters : List Parameter ) ( initial : List Term ) ( rank : List Measure ) ( body : Flow )"
           }
         ]
       },
@@ -443,6 +423,13 @@
         "kind": "structure",
         "header": "structure Function",
         "fields": "id : Nat definition : Namespace . Owner parameters : List Parameter returnType : DataType body : Term span : Span : = { }"
+      },
+      {
+        "id": "VastitasKernel.Indexed.Core.Measure",
+        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
+        "kind": "structure",
+        "header": "structure Measure",
+        "fields": "constant : Int terms : List ( Nat × Int )"
       },
       {
         "id": "VastitasKernel.Indexed.Core.Module",
@@ -503,13 +490,6 @@
             "signature": "real ( format : BinaryFloat . Format )"
           }
         ]
-      },
-      {
-        "id": "VastitasKernel.Indexed.Core.Rank",
-        "source": "lean-kernel/VastitasKernel/IndexedCore.lean",
-        "kind": "structure",
-        "header": "structure Rank",
-        "fields": "counter : Nat increasing : Bool inclusive : Bool bound : Bound"
       },
       {
         "id": "VastitasKernel.Indexed.Core.Result",
@@ -5753,36 +5733,6 @@
       "carrier": "VastitasKernel.MidIR.Module.env",
       "fixtures": [],
       "reason": "Checked declaration data. Every MidIR module of the LLVM preview holds the checked environment verbatim; MidIR types, finite tags, lookups and primitive calls refer to it by declaration, and no instruction lowers it."
-    },
-    {
-      "origin": "VastitasKernel.Indexed.Core.Bound.integer",
-      "disposition": "erased",
-      "owner": "#751",
-      "opcode": null,
-      "evidence": [],
-      "carrier": null,
-      "fixtures": [],
-      "reason": "The fixed bound in the rank of a loop. The type audit of the checked Core reads it as evidence that the loop ends; the lowering ignores the rank, and MidIR has no place for it."
-    },
-    {
-      "origin": "VastitasKernel.Indexed.Core.Bound.natural",
-      "disposition": "erased",
-      "owner": "#751",
-      "opcode": null,
-      "evidence": [],
-      "carrier": null,
-      "fixtures": [],
-      "reason": "The fixed bound in the rank of a loop. The type audit of the checked Core reads it as evidence that the loop ends; the lowering ignores the rank, and MidIR has no place for it."
-    },
-    {
-      "origin": "VastitasKernel.Indexed.Core.Bound.symbol",
-      "disposition": "erased",
-      "owner": "#751",
-      "opcode": null,
-      "evidence": [],
-      "carrier": null,
-      "fixtures": [],
-      "reason": "The fixed bound in the rank of a loop. The type audit of the checked Core reads it as evidence that the loop ends; the lowering ignores the rank, and MidIR has no place for it."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.finite",

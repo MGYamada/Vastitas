@@ -124,7 +124,7 @@ the specialized instances.
 | `generatedLets` | 4096 | The bindings that the compiler generates for a body, in all its branches and nested expressions together | The body of a function, of a method or of a lambda, in each specialized instance | `E_LIMIT` |
 | `specializations` | 4096 | The specialized instances. Each lambda is one. Each higher-order function is one for its check on its own and one more for each combination of function values that the program passes to it. Lambdas and instances of higher-order functions count together | A program | `E_LIMIT` |
 | `elaborationWork` | 1,000,000 | The units of the bodies that the checker elaborates: one for each function and for each of its parameters, and one for each block, statement and expression of its body. A method counts at each key at which it applies, and a lambda or a higher-order function for each specialized instance. A `value` block of a resource function counts with the scalar bindings that it names, which are its parameters. Loops cost more, as the third list below the table says | A program | `E_LIMIT` |
-| `loopProposals` | 32 | The combinations of a loop variable, a bound and a direction that the compiler tries as the evidence that the loop [ends](../language/statements.md#loops-that-end) | A `while` or `loop` without evidence among the first 32 | `E_LIMIT` |
+| `loopProposals` | 32 | The measures that the compiler takes from the conditions of a loop as the evidence that the loop [ends](../language/statements.md#loops-that-end) | A `while` or `loop` without evidence among the first 32 | `E_LIMIT` |
 
 The compiler generates these bindings for a body:
 
@@ -184,14 +184,17 @@ Control statements also take these units of `elaborationWork`:
   a block of an `if` statement, the end of the body of a loop, `break` and
   `continue` are jumps, and a jump carries the variables that its `if`
   statement or its loop assigns;
-- for each `while` and `loop` that can repeat, (1 + *p*) × (1 + *v*) × *s*. Here
-  *p* is the number of combinations of `loopProposals` that the compiler tries,
-  *v* the number of variables that the loop assigns, and *s* the number of
-  bindings, branches, jumps and loops that the body has in the Core.
+- for each loop that can repeat, *s* for the check that it ends. Here *s* counts
+  the bindings, branches, jumps and loops that the body has in the Core, the
+  variables that the jumps carry, and the operations of the integer
+  expressions. A `while` or `loop` without evidence in this first reading takes
+  32 × *s* more for a second one, which tells its paths apart;
+- for each path to the next iteration, 100 and one more for each inequality
+  that its conditions and its integer operations give, once for each reading
+  and once for each measure of `loopProposals` that the compiler tries.
 
-A `while` statement with 30 variables and 200 `if` statements in its body can
-therefore be beyond the limit, and the same body in a `for` statement is within
-it.
+An `if` statement that ends in `continue` adds a path. A loop with 100 such
+statements and 32 measures can therefore take 600,000 units.
 
 `check` and `build` apply the same limits. The compilation of reverse passes
 also measures `generatedLets`, without rejecting a program, as

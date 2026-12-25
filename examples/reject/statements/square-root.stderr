@@ -1,0 +1,2 @@
+examples/reject/statements/square-root.vast:6:5: E_TERMINATION: termination could not be established: the next iteration starts here without evidence that `r` got smaller; every path must make it smaller
+examples/reject/statements/square-root.vast:3:5: note: help: when you know an upper bound for the number of steps, write `for _ in 0..bound { if done { break; } … }`

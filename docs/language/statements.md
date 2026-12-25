@@ -311,29 +311,64 @@ function that has them. A function with finite binders calls no function.
 ## Loops that end
 
 The compiler accepts a loop only when it finds evidence that the loop ends. A
-`for` statement always ends, because its index moves through a fixed range. A
-`while` or `loop` statement needs a counter and a fixed bound:
+`for` statement always ends, because its index moves through a fixed range.
+The evidence for a `while` or `loop` statement is a *measure*, a number that
+every iteration makes smaller and that is not negative when the iteration
+starts:
 
-- The counter is a mutable variable of type `Nat` or `Int`.
-- The bound is an integer literal, with or without `-`, or a variable that a
-  statement before the loop declares and the loop does not assign.
+- A measure is a sum of variables with integer factors and of an integer, such
+  as `n - i`, `high - low` or `b`. Its variables have the type `Nat` or `Int`.
+  They are variables that the loop assigns and variables that a statement
+  before the loop declares.
+- The measures come from the conditions of the loop. The condition `i < n`
+  gives `n - i`, and `b != 0` gives `b` for a `Nat` and both `b` and `-b` for
+  an `Int`.
 - Every path from the start of an iteration to the next iteration must pass a
-  condition that compares the counter with the bound: `i < n`, `i <= n`,
-  `i > n` or `i >= n`, or the same comparison with its sides exchanged or
-  negated. For a counter of type `Nat`, `i != 0` counts as `i > 0`.
-- The path must pass this condition before it changes the counter. The loop
-  `loop { i = i + 1; if i >= 5 { break; } }` has the condition too late.
-- On each such path the counter must move one step towards the bound:
-  `i = i + 1;` when the condition keeps it below the bound, and
-  `i = i - 1;` when the condition keeps it above. `1 + i` and an immutable
-  binding of the changed value count too. A path that moves the counter forth
-  and back is no evidence, even when it ends one step further.
-- A counter of type `Nat` that moves down needs the condition `i > n`, not
-  `i >= n`, because a `Nat` stays at zero.
-- The compiler tries each comparison of a mutable variable with a fixed bound
-  as evidence, in the order of the source, up to the limit
-  [`loopProposals`](../appendix/limits.md#functions). A loop whose evidence
-  comes after the limit is an error (`E_LIMIT`).
+  condition that keeps the measure from being negative, and the values that
+  the path assigns must make the measure smaller. The step can have any size,
+  and the condition can stand before or after the assignment.
+- A loop can have up to four measures in a fixed order. Each path must make one
+  of them smaller and must not make one before it larger. In a loop over the
+  cells of a table, the rows that are left come before the cells that are left
+  in the row.
+
+The compiler knows this of the numbers on a path:
+
+- the comparisons of integers in its conditions, also under `!`, `&&` and `||`.
+  A `Nat` is not negative, so `i != 0` counts as `i > 0` for a `Nat`;
+- the values of `+`, `-`, `int` and of a product with a constant. The
+  difference of two `Nat` values is zero when the second one is larger;
+- the bounds of a quotient by a positive constant. For `x` and `y` that are not
+  negative, `x / y` is at most `x`, and at most the half of `x` when `y` is at
+  least 2;
+- the bounds of a remainder `x - x / y * y`, which is not negative and smaller
+  than the absolute value of `y`;
+- that a square `x * x` is not smaller than `x` and `-x`.
+
+It knows nothing of other values, such as a product of two variables or the
+result of a function. Compute a bound like `f(n)` with `let` before the loop.
+Of a variable from outside the loop, the compiler knows the type and no more.
+Neither a condition nor the value of a `let` statement before the loop is
+evidence. A loop with a variable step `k` needs `k > 0` in a condition of its
+own, and a loop that halves a `Nat` declares its divisor `let two: Nat = 2;` in
+its block.
+
+Up to 32 paths of one iteration count one by one. Where more of them meet, the
+compiler keeps what they have in common. It tries the first measures that the
+conditions give, up to the limit
+[`loopProposals`](../appendix/limits.md#functions), and a loop that needs a
+later one is an error (`E_LIMIT`).
+
+Both loops of
+[`examples/book/statements/loops-that-end.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/statements/loops-that-end.vast)
+have a measure. In Euclid's algorithm it is `b`, which becomes a remainder of a
+division by `b`. In the bisection it is `high - low`:
+
+```vast
+{{#include ../../examples/book/statements/loops-that-end.vast:gcd}}
+
+{{#include ../../examples/book/statements/loops-that-end.vast:root}}
+```
 
 A loop without this evidence is an error (`E_TERMINATION`). The diagnostic
 names the path that lacks a part of it. The loop may still end; the compiler
@@ -349,15 +384,16 @@ This loop repeats without progress when `i` is 3:
 {{#include ../../examples/reject/statements/no-progress.stderr}}
 ```
 
-Euclid's algorithm ends, but its variable does not move by one, so the
-compiler rejects it:
+Newton's method for a square root ends, but the reason is that `n / r` is
+smaller than `r` when `r * r` is larger than `n`. That is no relation of the
+list above, so the compiler rejects it:
 
 ```vast
-{{#include ../../examples/reject/statements/euclid.vast}}
+{{#include ../../examples/reject/statements/square-root.vast}}
 ```
 
 ```text
-{{#include ../../examples/reject/statements/euclid.stderr}}
+{{#include ../../examples/reject/statements/square-root.stderr}}
 ```
 
 The rule covers every function, including one that `main` never calls.
@@ -365,7 +401,7 @@ The rule covers every function, including one that `main` never calls.
 
 > **Implementation note.** The kernel changes a loop into a form of its
 > [Core](../appendix/glossary.md#core) in which each assignment binds a fresh
-> name. It proposes a counter and a bound for each loop. A separate check
+> name. It proposes the measures of each loop. A separate check
 > follows every path through the body and trusts no part of the proposal.
 
 ## `unpack` statements

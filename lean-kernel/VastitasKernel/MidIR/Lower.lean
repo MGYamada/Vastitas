@@ -957,7 +957,7 @@ variables of the loop. The body is lowered once. Its jumps to the label return
 to the header through one latch, and the others leave the loop. The rank is
 evidence for the type audit and does not reach the lowering. -/
 def RepeatsLoop (label : Nat) (parameters : List Core.Parameter) (initial : List Core.Term)
-    (rank : Option Core.Rank) (body : Core.Flow) : Prop :=
+    (rank : List Core.Measure) (body : Core.Flow) : Prop :=
   ∀ resolve ctx, lowerFlow resolve ctx (.loop label parameters initial rank body) =
     (do let types ← carriedTypes parameters
         let refs ← lowerArguments resolve ctx initial
@@ -969,7 +969,7 @@ def RepeatsLoop (label : Nat) (parameters : List Core.Parameter) (initial : List
         return others)
 
 theorem repeats_loop (label : Nat) (parameters : List Core.Parameter) (initial : List Core.Term)
-    (rank : Option Core.Rank) (body : Core.Flow) : RepeatsLoop label parameters initial rank body :=
+    (rank : List Core.Measure) (body : Core.Flow) : RepeatsLoop label parameters initial rank body :=
   fun _ _ => rfl
 
 /-- Structural lowering of one exact body. Acceptance of a source module and

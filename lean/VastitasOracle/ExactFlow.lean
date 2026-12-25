@@ -79,7 +79,7 @@ theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInpu
     by simp [run.modeled, exitStatus_exact]⟩
 
 /-- A checked `main` returns one integer in Core, at every sufficient fuel.
-Every loop that it runs terminates (`Termination.no_repeat`). -/
+Every loop that it runs terminates (`Termination.repeat_decreases`). -/
 theorem core_entry_total {required : Bool} (checked : Indexed.Core.Typing.CheckedModule required)
     (same : required = true) : ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
       FiniteCost.coreEntry checked.module fuel = some (.integer value) := by

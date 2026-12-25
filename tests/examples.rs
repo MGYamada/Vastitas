@@ -98,6 +98,7 @@ const BOOK_PROGRAMS: &[(&str, &[&str], &[&str])] = &[
         &["first + second - base = 42"],
     ),
     ("examples/book/statements/leaving-loops.vast", &[], &[]),
+    ("examples/book/statements/loops-that-end.vast", &[], &[]),
     ("examples/book/statements/loops.vast", &[], &[]),
     ("examples/book/statements/mutable-variables.vast", &[], &[]),
     (
@@ -363,10 +364,10 @@ const BOOK_REJECTIONS: &[(&str, &[&str])] = &[
     ("examples/reject/names/unresolved-function.vast", &[]),
     ("examples/reject/types/bool-result.vast", &[]),
     ("examples/reject/functions/mutual-recursion.vast", &[]),
-    ("examples/reject/statements/euclid.vast", &[]),
     ("examples/reject/statements/immutable-assignment.vast", &[]),
     ("examples/reject/statements/nested-rebinding.vast", &[]),
     ("examples/reject/statements/no-progress.vast", &[]),
+    ("examples/reject/statements/square-root.vast", &[]),
     ("examples/reject/expressions/chained-comparison.vast", &[]),
     ("examples/reject/expressions/mixed-integers.vast", &[]),
     ("examples/reject/expressions/if-without-else.vast", &[]),
@@ -494,6 +495,7 @@ fn book_programs_print_their_output() {
             "2\n3\n5\n7\n11\n13\n17\n19\n",
         ),
         ("examples/book/statements/leaving-loops.vast", "7\n10\n"),
+        ("examples/book/statements/loops-that-end.vast", "21\n1414\n"),
         ("examples/book/statements/loops.vast", "385\n5\n"),
         (
             "examples/book/statements/mutable-variables.vast",

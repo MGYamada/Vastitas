@@ -251,13 +251,16 @@ private def forceProducer (input : Input) (value : Value) (span : Span) : M Valu
     unless (← get).audit do error span "E_INTERNAL_FUNCTION" "executable finite forwarding contains a probe"
     return ⟨← probeVariable input (← producerType value span) span, none, none⟩
 
+/-- Charge a part of the program-wide elaboration budget. -/
+private def charge (units : Nat) (span : Span) : M Unit := do
+  let work ← result (WorkBudget.charge (← get).elaborationWork units span)
+  modify fun state => { state with elaborationWork := work }
+
 private def invokeFinite (input : Input) (scope : Namespace.Scope) (path : Source.Path)
     (target : Namespace.Target) (template : FiniteTemplate) (indices : Option StaticArguments)
     (args : List Expr) (visit : Expr → M Value) : M Value := do
   unless target.kind == .function do error path.span "E_TYPE" "expected a named finite function"
-  let work ← result (WorkBudget.charge (← get).elaborationWork
-    (1 + template.binders.length + template.inputs.length) path.span)
-  modify fun s => {s with elaborationWork := work}
+  charge (1 + template.binders.length + template.inputs.length) path.span
   let values ← args.mapM visit
   let targets := values.map (·.target)
   let mask := targets.map Option.isSome
@@ -426,8 +429,7 @@ private def Context.current : Context → Context → List Core.Term
 
 /-- Every jump carries all its variables, so each one costs their number. -/
 private def jump (label : Nat) (values : List Core.Term) (span : Span) : M Core.Flow := do
-  let work ← result (WorkBudget.charge (← get).elaborationWork (1 + values.length) span)
-  modify fun state => { state with elaborationWork := work }
+  charge (1 + values.length) span
   return .jump label values
 
 /-- New symbols for variables whose values meet or repeat. -/
@@ -502,60 +504,61 @@ private def misplaced (word : String) (span : Span) : M α :=
   error span "E_UNSUPPORTED"
     s!"`{word}` is allowed only among the statements of a loop body, not inside an expression or outside a loop"
 
-/-- The proposal for the rank of a loop, or the first repeat path without
+/-- Charge the check that a loop ends, for the paths that it reads at `width`. -/
+private def loopPaths (width : Nat) (labels : Std.HashSet Nat) (parameters : List Core.Parameter)
+    (start : Core.Termination.State) (body : Core.Flow) (span : Span) : M (List Loops.Path) := do
+  charge (width * (parameters.length + Loops.reading body)) span
+  let paths := Loops.paths width labels start body
+  charge (Loops.comparing paths) span
+  return paths
+
+/-- The proposal for the measures of a loop, or the first repeat path without
 evidence. Nothing here is trusted: the type audit checks the finished loop. -/
 private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
-    (repeats : List (Nat × Span)) (body : Core.Flow) (span : Span) : M (Option Core.Rank) := do
-  if repeats.isEmpty then return none
-  let unknown := "termination could not be established: "
-  let (candidates, others) := Loops.candidates Limits.loopProposals parameters body
-  let proposals := candidates.take Limits.loopProposals
-  let work ← result (WorkBudget.charge (← get).elaborationWork
-    ((1 + proposals.length) * (1 + parameters.length) * body.nodes) span)
-  modify fun state => { state with elaborationWork := work }
+    (repeats : List (Nat × Span)) (body : Core.Flow) (span : Span) : M (List Core.Measure) := do
+  if repeats.isEmpty then return []
   let labels := Std.HashSet.ofList (repeats.map Prod.fst)
-  let uncovered? (rank : Core.Rank) := Loops.uncovered? rank labels parameters body
-  let moves (rank : Core.Rank) := Loops.moves rank labels parameters body
-  if let some rank := proposals.find? fun rank => (uncovered? rank).isNone then return some rank
-  if candidates.length > Limits.loopProposals then
-    error span "E_LIMIT" (s!"the compiler tries at most {Limits.loopProposals} combinations of a loop variable, a bound " ++
-      "and a direction to show that this loop ends; make the comparison that ends the loop its first one")
-  let failures := (proposals ++ others).map fun rank => (rank, uncovered? rank)
-  let bounded : DiagnosticNote := { span, message := "help: when you know an upper bound for the number of steps, " ++
-    "write `for _ in 0..bound { if done { break; } … }`" }
-  -- A counter that every path compares is the one that the source means. A
-  -- natural counter covers every path under `n >= k` and is still no evidence.
-  -- Without such a comparison, a counter is a variable that some path moves.
-  let some (rank, path) := (failures.find? (·.2.isNone)) <|> (failures.find? fun (_, path) => path.any (·.guarded)) <|>
-      (failures.find? fun (rank, _) => moves rank) <|>
-      ((proposals.filterMap Loops.raised?).find? moves).map (fun rank => (rank, uncovered? rank))
-    | Compiler.body <| Source.Bodies.fail span "E_TERMINATION" (unknown ++
-        "this loop has no counter; before an iteration changes a `let mut` variable " ++
-        "by one, a condition must compare it with a number or with a variable that the loop does not assign") [bounded]
-  let name (symbol : Nat) (bindings : Context) := match bindings.find? (·.source.parameter.symbol == symbol) with
-    | some binding => binding.source.name
-    | none => "the bound"
-  let counter := match (variables.zip parameters).find? (·.2.symbol == rank.counter) with
-    | some (binding, _) => binding.source.name
-    | none => "the counter"
-  let bound := match rank.bound with
-    | .symbol symbol => name symbol ctx
-    | .natural value => toString value
-    | .integer value => toString value
-  let op := if rank.increasing then (if rank.inclusive then "<=" else "<") else (if rank.inclusive then ">=" else ">")
-  let step := if rank.increasing then "+" else "-"
-  let some path := path
-    | let least := match rank.bound with | .natural (k + 1) => toString k | _ => bound
-      error span "E_TERMINATION" (unknown ++ s!"a `Nat` stays at zero, so `{counter} >= {bound}` can hold forever; " ++
-        s!"the loop must continue only while `{counter} > {least}`")
-  let place := ((repeats.find? (·.1 == path.label)).map Prod.snd).getD span
-  if path.guarded then
-    Compiler.body <| Source.Bodies.fail place "E_TERMINATION" (unknown ++
-      s!"the next iteration starts here without `{counter} = {counter} {step} 1;`; every path must move `{counter}` by exactly one towards `{bound}`")
-      (if moves rank then [] else [bounded])
-  else
-    error place "E_TERMINATION" (unknown ++
-      s!"the next iteration starts here without the check `{counter} {op} {bound}`; every path must make it before it changes `{counter}`")
+  let start := Core.Termination.header (Core.Termination.variables ctx.parameters parameters body)
+  let mut failure : Option ((Loops.Path × Loops.Lack) × Bool) := none
+  for width in [1, Core.Termination.limit] do
+    let paths ← loopPaths width labels parameters start body span
+    let candidates := Loops.candidates Limits.loopProposals start parameters paths
+    let mut table := []
+    for measure in candidates.take Limits.loopProposals do
+      charge (Loops.comparing paths) span
+      let effects := paths.map (Loops.effect parameters · measure)
+      if effects.all (· == .less) then return [measure]
+      table := table ++ [(measure, effects)]
+    let rank := Loops.cover Loops.measures table
+    let some lack := Loops.lack start parameters paths rank table | return rank
+    failure := some (lack, decide (candidates.length > Limits.loopProposals))
+  let some ((path, lack), limited) := failure | return []
+  if limited then
+    error span "E_LIMIT" (s!"the compiler tries at most {Limits.loopProposals} bounds from the conditions of a loop " ++
+      "to show that it ends; make the comparison that ends the loop its first one")
+  let place := ((repeats.find? (·.1 == path.exit.label)).map Prod.snd).getD span
+  let name (symbol : Nat) : Option String :=
+    (((variables.zip parameters).find? (·.2.symbol == symbol)).map (·.1.source.name)) <|>
+      ((ctx.find? (·.source.parameter.symbol == symbol)).map (·.source.name))
+  let fail (place : Span) (message : String) (help : Bool) : M (List Core.Measure) :=
+    Compiler.body <| Source.Bodies.fail place "E_TERMINATION" ("termination could not be established: " ++ message)
+      (if help then [{ span, message := "help: when you know an upper bound for the number of steps, " ++
+        "write `for _ in 0..bound { if done { break; } … }`" }] else [])
+  match lack with
+  | .check measure =>
+    let check := (Loops.comparison name measure).getD "a bound"
+    fail place s!"the next iteration starts here without the check `{check}`; every path must make it" false
+  | .zero symbol =>
+    let counter := (name symbol).getD "the variable"
+    fail place (s!"a `Nat` stays at zero, so this path can repeat forever when `{counter}` is 0; " ++
+      s!"it must continue only while `{counter} > 0`") false
+  | .step measure elsewhere =>
+    let expression := (Loops.expression name measure).getD "the bound"
+    fail place (s!"the next iteration starts here without evidence that `{expression}` got smaller; " ++
+      "every path must make it smaller") !elsewhere
+  | .counter =>
+    fail span ("this loop has no condition that bounds a number that it changes; compare a `let mut` variable " ++
+      "with a number or with a variable that the loop does not assign") true
 
 mutual
   def expression : Nat → Input → Namespace.Scope → Context → Expr → Option Core.DataType → M Value
@@ -1092,9 +1095,13 @@ mutual
             jump header (.binary .add index one plain :: ctx.current variables) place
           let steps ← flow fuel input scope inner { after := again, next := some again, leave := some leave } body_
           let guard := Core.Term.binary (if inclusive then .le else .lt) index (.variable high plain) ⟨.pure .bool, none⟩
-          return .letE low first (.letE high last (.loop header (⟨counter, plain⟩ :: parameters)
-            (.variable low plain :: initial) (some ⟨counter, true, inclusive, .symbol high⟩)
-            (.branch guard steps (← jump label (inner.current kept) span))))
+          let steps := Core.Flow.branch guard steps (← jump label (inner.current kept) span)
+          let parameters := ⟨counter, plain⟩ :: parameters
+          let start := Core.Termination.header (Core.Termination.variables
+            (⟨high, plain⟩ :: ctx.parameters) parameters steps)
+          discard <| loopPaths 1 (.ofList [header]) parameters start steps span
+          return .letE low first (.letE high last (.loop header parameters
+            (.variable low plain :: initial) [⟨0, [(high, 1), (counter, -1)]⟩] steps))
       | .whileE _ body_ _ | .loopE body_ _ => do
           let outer := (← get).repeats
           modify fun state => { state with repeats := [] }

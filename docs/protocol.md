@@ -1406,7 +1406,7 @@ Statements use a `kind` tag and always include `span`:
 A `Block` of a statement has the result `unit` when its source text ends in
 a statement. The checker reads each statement again from the bytes of its
 file and reports a difference as `E_FUNCTION_SOURCE`. The request holds no
-counter and no bound of a loop. Lean finds them and checks them.
+measure of a loop. Lean finds the measures and checks them.
 
 Builtins are `Affine(K, n)`, `Base(K)`, `origin(X)`, `id(X)`,
 `compose(g, f)`, `apply(f, p)`, `dim(X)`, `int(n)` (Nat to Int),

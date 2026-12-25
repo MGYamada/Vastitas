@@ -2223,14 +2223,20 @@ a typed callee environment and the required reference correspondence. The
 declared return scope transports the result back to the caller; object results
 receive the caller's fresh audited slot.
 
-A loop of the Core carries an optional rank: a counter, its direction and a
-bound. The type audit follows every path of the body to the next iteration
-and accepts the loop only if each path passes the comparison of the counter
-with the bound and then moves the counter by one towards it.
-`IndexedEvaluationSafety.safe_loop` proves by induction on the distance to the
-bound that an audited loop has a typed, finite evaluation for every initial
-state. The elaborator proposes the rank, and no theorem assumes that the
-proposal is right.
+A loop of the Core carries a list of measures, which are linear forms of the
+variables at its header. The type audit follows every path of the body to the
+next iteration. It writes each number of the path as a linear form of the
+values at the header and collects the linear inequalities that the conditions
+and the integer operations give. It accepts the loop only if each path makes
+the measures smaller in lexicographic order and the measure that shrinks was
+not negative, or if the inequalities of the path contradict each other. An
+inequality follows from the others only by a sum with natural weights that the
+audit computes, so the search for the weights is not trusted.
+`Termination.repeat_decreases` proves the decrease for the evaluator of the
+Core, and `IndexedEvaluationSafety.safe_loop` proves by well-founded induction
+that an audited loop has a typed, finite evaluation for every initial state.
+The elaborator proposes the measures, and no theorem assumes that the proposal
+is right.
 
 `IndexedProgramSafety.checked_functions_total_and_typed` discharges every
 `CallReturns` premise by induction over the actual `Dependency.OrderedFrom`

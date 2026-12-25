@@ -5,7 +5,7 @@ set_option autoImplicit false
 
 /-! Loops written directly in Core. Each program passes the type audit, runs in
 Core and in both MidIR phases, and prints the LLVM text that the boxed reader
-accepts. The rejected variants change one rank, jump, argument or capture. -/
+accepts. The rejected variants change one measure, jump, argument or capture. -/
 namespace LoopRegression
 open VastitasKernel (BinaryOp UnaryOp)
 open VastitasKernel.Indexed VastitasKernel.Indexed.Core
@@ -26,7 +26,7 @@ private def program (body : Term) (before : List Core.Function := []) : Module :
   ⟨⟨[], [], []⟩, before ++ [function before.length "main" [] (.pure .int) body], some before.length⟩
 
 /-- `for i in from..=to { sum = sum + i; }` -/
-private def sum (first last : Int) (rank : Option Rank := some ⟨3, true, true, .symbol 2⟩)
+private def sum (first last : Int) (rank : List Measure := [⟨0, [(2, 1), (3, -1)]⟩])
     (next : Term := bin .add (v 3) (.integer 1)) (guarded : Term := test .le (v 3) (v 2)) : Term :=
   .letE 0 (.integer 0) (.letE 1 (.integer first) (.letE 2 (.integer last)
     (.region 7 [⟨9, int⟩]
@@ -39,7 +39,7 @@ private def sum (first last : Int) (rank : Option Rank := some ⟨3, true, true,
 /-- `while i < n && i * i < n { i = i + 1; }` -/
 private def root : Core.Function := function 0 "ceil_sqrt" [⟨0, nat⟩] (.pure .nat)
   (.letE 1 (.natural 0) (.region 7 [⟨9, nat⟩]
-    (.loop 8 [⟨3, nat⟩] [v 1 nat] (some ⟨3, true, false, .symbol 0⟩)
+    (.loop 8 [⟨3, nat⟩] [v 1 nat] [⟨-1, [(0, 1), (3, -1)]⟩]
       (.branch (bin .and (test .lt (v 3 nat) (v 0 nat)) (test .lt (bin .mul (v 3 nat) (v 3 nat) nat) (v 0 nat)) bool)
         (.jump 8 [bin .add (v 3 nat) (.natural 1) nat])
         (.jump 7 [v 3 nat])))
@@ -50,14 +50,14 @@ private def rootOf (n : Nat) : Module := program (.natToInt (.call 0 [.natural n
 `for i in 0..rows { if i == 2 { continue; } let j = columns; while j != 0 { if j == i { break; } n = n + 1; j = j - 1; } }` -/
 private def nested (rows columns : Nat) : Term :=
   .region 100 [⟨50, nat⟩]
-    (.loop 10 [⟨1, nat⟩, ⟨2, nat⟩] [.natural 0, .natural 0] (some ⟨1, true, false, .natural rows⟩)
+    (.loop 10 [⟨1, nat⟩, ⟨2, nat⟩] [.natural 0, .natural 0] [⟨rows - 1, [(1, -1)]⟩]
       (.branch (test .lt (v 1 nat) (.natural rows))
         (.join 11 [⟨3, nat⟩]
           (.jump 10 [bin .add (v 1 nat) (.natural 1) nat, v 3 nat])
           (.branch (test .eq (v 1 nat) (.natural 2))
             (.jump 11 [v 2 nat])
             (.join 12 [⟨4, nat⟩] (.jump 11 [v 4 nat])
-              (.loop 13 [⟨5, nat⟩, ⟨6, nat⟩] [.natural columns, v 2 nat] (some ⟨5, false, false, .natural 0⟩)
+              (.loop 13 [⟨5, nat⟩, ⟨6, nat⟩] [.natural columns, v 2 nat] [⟨0, [(5, 1)]⟩]
                 (.branch (test .ne (v 5 nat) (.natural 0))
                   (.branch (test .eq (v 5 nat) (v 1 nat))
                     (.jump 12 [v 6 nat])
@@ -116,41 +116,80 @@ private def unfinished (m : Module) : Bool :=
 private def refused (body : Term) : Bool := match Typing.checkModule (program body) true with
   | .error _ => true
   | .ok _ => false
-private def up (bound : Bound) (inclusive := true) : Option Rank := some ⟨3, true, inclusive, bound⟩
+private def accepted (body : Term) : Bool := !refused body
 
-#eval check "a repeat path needs a rank" (refused (sum 1 10 none))
-#eval check "the counter must move" (refused (sum 1 10 (next := v 3)))
+#eval check "a repeat path needs a measure" (refused (sum 1 10 []))
+#eval check "the measure must shrink" (refused (sum 1 10 (next := v 3)))
 #eval check "the counter must not be reset" (refused (sum 1 10 (next := .integer 1)))
-#eval check "the counter must move by one" (refused (sum 1 10 (next := bin .add (v 3) (.integer 2))))
+#eval check "the counter can take larger steps" (accepted (sum 1 10 (next := bin .add (v 3) (.integer 2))))
 #eval check "the counter must not move away" (refused (sum 1 10 (next := bin .sub (v 3) (.integer 1))))
-#eval check "the guard must name the counter" (refused (sum 1 10 (guarded := test .le (v 4) (v 2))))
-#eval check "the guard must name the bound" (refused (sum 1 10 (guarded := test .le (v 3) (v 0))))
-#eval check "the guard must have the polarity of the direction" (refused (sum 1 10 (guarded := test .ge (v 3) (v 2))))
+#eval check "the guard must bound the counter" (refused (sum 1 10 (guarded := test .le (v 4) (v 2))))
+#eval check "the guard must bound the measure" (refused (sum 1 10 (guarded := test .le (v 3) (v 0))))
+#eval check "the guard must have the polarity of the measure" (refused (sum 1 10 (guarded := test .ge (v 3) (v 2))))
 #eval check "a disjunction needs both sides" (refused (sum 1 10
   (guarded := bin .or (test .le (v 3) (v 2)) (test .lt (v 4) (v 2)) bool)))
-#eval check "an inclusive guard needs an inclusive rank" (refused (sum 1 10 (up (.symbol 2) false)) &&
-  !refused (sum 1 10 (guarded := test .lt (v 3) (v 2))))
+#eval check "the measure must not be negative" (refused (sum 1 10 [⟨-1, [(2, 1), (3, -1)]⟩]) &&
+  accepted (sum 1 10 [⟨-1, [(2, 1), (3, -1)]⟩] (guarded := test .lt (v 3) (v 2))) &&
+  accepted (sum 1 10 (guarded := test .lt (v 3) (v 2))))
 #eval check "a negated guard and exchanged operands" (
-  !refused (sum 1 10 (guarded := .unary .not (test .gt (v 3) (v 2)) bool)) &&
-  !refused (sum 1 10 (guarded := test .ge (v 2) (v 3))))
-#eval check "a loop variable is no bound" (refused (sum 1 10 (up (.symbol 4)) (guarded := test .le (v 3) (v 4))))
-#eval check "a literal bound must be the compared literal" (
-  !refused (sum 1 10 (up (.integer 10)) (guarded := test .le (v 3) (.integer 10))) &&
-  refused (sum 1 10 (up (.integer 9)) (guarded := test .le (v 3) (.integer 10))))
+  accepted (sum 1 10 (guarded := .unary .not (test .gt (v 3) (v 2)) bool)) &&
+  accepted (sum 1 10 (guarded := test .ge (v 2) (v 3))))
+#eval check "a bound that moves with the counter" (refused (sum 1 10 [⟨0, [(4, 1), (3, -1)]⟩] (guarded := test .le (v 3) (v 4))))
+#eval check "a constant bound must follow from the guard" (
+  accepted (sum 1 10 [⟨10, [(3, -1)]⟩] (guarded := test .le (v 3) (.integer 10))) &&
+  accepted (sum 1 10 [⟨11, [(3, -1)]⟩] (guarded := test .le (v 3) (.integer 10))) &&
+  refused (sum 1 10 [⟨9, [(3, -1)]⟩] (guarded := test .le (v 3) (.integer 10))))
+#eval check "a measure reads no value of the body" (refused (sum 1 10 [⟨0, [(5, 1)]⟩]) && refused (sum 1 10 [⟨0, [(77, 1)]⟩]))
 
-private def down (type : Result) (zero one start : Term) (rank : Rank) (guarded : Term) : Term :=
-  .region 7 [⟨9, type⟩] (.loop 8 [⟨3, type⟩] [start] (some rank)
+private def down (type : Result) (zero one start : Term) (measure : Measure) (guarded : Term) : Term :=
+  .region 7 [⟨9, type⟩] (.loop 8 [⟨3, type⟩] [start] [measure]
     (.branch guarded (.jump 8 [bin .sub (v 3 type) one type]) (.jump 7 [zero]))) (.integer 0)
-private def downNat (rank : Rank) (guarded : Term) := down nat (.natural 0) (.natural 1) (.natural 5) rank guarded
-private def downInt (rank : Rank) (guarded : Term) := down int (.integer 0) (.integer 1) (.integer 5) rank guarded
+private def downNat (guarded : Term) := down nat (.natural 0) (.natural 1) (.natural 5) ⟨0, [(3, 1)]⟩ guarded
+private def downInt (guarded : Term) := down int (.integer 0) (.integer 1) (.integer 5) ⟨0, [(3, 1)]⟩ guarded
 #eval check "a natural counter saturates at zero" (
-  !refused (downNat ⟨3, false, false, .natural 0⟩ (test .gt (v 3 nat) (.natural 0))) &&
-  !refused (downNat ⟨3, false, false, .natural 0⟩ (test .ne (v 3 nat) (.natural 0))) &&
-  refused (downNat ⟨3, false, true, .natural 0⟩ (test .ge (v 3 nat) (.natural 0))))
+  accepted (downNat (test .gt (v 3 nat) (.natural 0))) && accepted (downNat (test .ne (v 3 nat) (.natural 0))) &&
+  refused (downNat (test .ge (v 3 nat) (.natural 0))))
 #eval check "an integer counter passes zero" (
-  !refused (downInt ⟨3, false, true, .integer 0⟩ (test .ge (v 3) (.integer 0))) &&
-  !refused (downInt ⟨3, false, false, .integer 0⟩ (test .gt (v 3) (.integer 0))) &&
-  refused (downInt ⟨3, false, false, .integer 0⟩ (test .ne (v 3) (.integer 0))))
+  accepted (downInt (test .ge (v 3) (.integer 0))) && accepted (downInt (test .gt (v 3) (.integer 0))) &&
+  refused (downInt (test .ne (v 3) (.integer 0))))
+
+/-- `while guarded { (a, b) = next }` from `(48, 18)` with the symbols 3 and 4; the result is `a`. -/
+private def two (type : Result) (measures : List Measure) (guarded : Term) (steps : Flow) : Term :=
+  let start (n : Nat) : Term := if type = nat then .natural n else .integer n
+  let last : Term := if type = nat then .natToInt (v 9 nat) else v 9
+  .region 7 [⟨9, type⟩] (.loop 8 [⟨3, type⟩, ⟨4, type⟩] [start 48, start 18] measures
+    (.branch guarded steps (.jump 7 [v 3 type]))) last
+
+/-- `let r = a - a / b * b; a = b; b = r;` -/
+private def remainder (type : Result) : Flow :=
+  .letE 5 (bin .sub (v 3 type) (bin .mul (bin .div (v 3 type) (v 4 type) type) (v 4 type) type) type) (.jump 8 [v 4 type, v 5 type])
+private def euclid (type : Result) (measures : List Measure) : Term :=
+  two type measures (test .ne (v 4 type) (if type = nat then .natural 0 else .integer 0)) (remainder type)
+#eval check "Euclid's algorithm on natural numbers" (accepted (euclid nat [⟨0, [(4, 1)]⟩]) && agrees (program (euclid nat [⟨0, [(4, 1)]⟩])) 6)
+-- A measure that reaches zero from below has grown, so the first one is `-b - 1`.
+#eval check "Euclid's algorithm on integers needs both signs" (
+  refused (euclid int [⟨0, [(4, -1)]⟩, ⟨0, [(4, 1)]⟩]) &&
+  accepted (euclid int [⟨-1, [(4, -1)]⟩, ⟨0, [(4, 1)]⟩]) && refused (euclid int [⟨0, [(4, 1)]⟩]))
+
+/-- `while b - a > 1 { let m = (a + b) / 2; if a < 5 { a = m; } else { b = m; } }` -/
+private def bisection (type : Result) (distance : Nat) : Term :=
+  let number (n : Nat) : Term := if type = nat then .natural n else .integer n
+  two type [⟨0, [(4, 1), (3, -1)]⟩] (test .gt (bin .sub (v 4 type) (v 3 type) type) (number distance))
+    (.letE 5 (bin .div (bin .add (v 3 type) (v 4 type) type) (number 2) type)
+      (.join 6 [⟨10, type⟩, ⟨11, type⟩] (.jump 8 [v 10 type, v 11 type])
+        (.branch (test .lt (v 3 type) (number 5)) (.jump 6 [v 5 type, v 4 type]) (.jump 6 [v 3 type, v 5 type]))))
+#eval check "bisection stops one apart" (
+  accepted (bisection nat 1) && accepted (bisection int 1) && refused (bisection nat 0) && refused (bisection int 0))
+
+/-- `while a < 50 { if b < 20 { b = b + 1; } else { a = a + step; b = 0; } }` -/
+private def table (measures : List Measure) (step : Int := 1) : Term :=
+  two int measures (test .lt (v 3) (.integer 50))
+    (.branch (test .lt (v 4) (.integer 20)) (.jump 8 [v 3, bin .add (v 4) (.integer 1)])
+      (.jump 8 [bin .add (v 3) (.integer step), .integer 0]))
+#eval check "two measures shrink in lexicographic order" (
+  accepted (table [⟨50, [(3, -1)]⟩, ⟨20, [(4, -1)]⟩]) && agrees (program (table [⟨50, [(3, -1)]⟩, ⟨20, [(4, -1)]⟩])) 50 &&
+  refused (table [⟨20, [(4, -1)]⟩, ⟨50, [(3, -1)]⟩]) && refused (table [⟨50, [(3, -1)]⟩]) &&
+  refused (table [⟨50, [(3, -1)]⟩, ⟨20, [(4, -1)]⟩] 0))
 
 /-! ## Labels and state -/
 
@@ -171,7 +210,7 @@ private def region (parameters : List Core.Parameter) (flow : Flow) (body : Term
 private def shape : Term := sum 1 10
 #eval check "every traversal enters a region" (
   Source.Bodies.generatedLets shape == 7 && Reverse.maxSymbol shape == 9 &&
-  Reverse.termEq shape shape && !Reverse.termEq shape (sum 1 11) && !Reverse.termEq shape (sum 1 10 none) &&
+  Reverse.termEq shape shape && !Reverse.termEq shape (sum 1 11) && !Reverse.termEq shape (sum 1 10 []) &&
   !Reverse.termEq shape (sum 1 10 (next := bin .add (v 3) (.integer 2))) &&
   (Term.region 1 [] (.letE 2 (.call 4 [] [] int) (.jump 1 [.call 5 [] [] int])) (.call 6 [] [] int)).callIds == [4,5,6] &&
   (ExactOperators.collect shape).length == 2)

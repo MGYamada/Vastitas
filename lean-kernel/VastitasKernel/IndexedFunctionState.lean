@@ -64,6 +64,8 @@ abbrev Context := List Binding
 
 def Context.data (ctx : Context) : Source.TypeContext := ctx.map (·.source)
 
+def Context.parameters (ctx : Context) : List Core.Parameter := ctx.map (·.source.parameter)
+
 /-- The context of an expression inside a statement. -/
 def Context.closed (ctx : Context) : Context :=
   if ctx.any (·.access == .mutable) then

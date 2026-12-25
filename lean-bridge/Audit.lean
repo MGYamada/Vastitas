@@ -439,6 +439,7 @@ run_cmd do
       `VastitasBridge.Differential.posDef_gram_in_frame,
       -- Accepted frame bindings (#759).
       `VastitasBridge.Differential.declared_frame_inverse,
+      `VastitasBridge.Differential.declared_frame_columns,
       `VastitasBridge.Differential.accepted_frame_matrix_operands,
       `VastitasBridge.Differential.checked_frame_matrix_fderiv,
       `VastitasBridge.Differential.checked_frame_arrays_same_map,

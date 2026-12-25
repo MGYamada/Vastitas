@@ -204,7 +204,7 @@ The bridge proves what the frame runtime means in mathlib:
   `transition_eq_basis_toMatrix`, `pairing_in_frame`, `flat_in_frame_bilin`,
   `gram_transport_frame` and `posDef_gram_in_frame`.
 - **Accepted Core.** `AcceptedFrames.lean`: `declared_frame_inverse`,
-  `accepted_frame_matrix_operands`, `checked_frame_matrix_fderiv`,
+  `declared_frame_columns`, `accepted_frame_matrix_operands`, `checked_frame_matrix_fderiv`,
   `checked_frame_arrays_same_map`, `checked_frame_chain_rule`,
   `checked_frame_encode_repr`, `checked_frame_encode_dual_repr` and
   `checked_gram_in_frame`; see [premises](#premises-of-the-accepted-program-theorems).
@@ -271,9 +271,10 @@ F(x, y) = (x + y, x y) has the Jacobian [[1, 1], [2, 1]] at p = (1, 2).
 
 The theorems of `FrameAcceptance.lean` and of `AcceptedFrames.lean` are about
 one accepted node or a small accepted term. The exceptions are the rows C13
-and C16–C19, which are about declarations (see below), and two bridge
+and C16–C19, which are about declarations (see below), and three bridge
 theorems for valid environments, which name no Core node:
-`declared_frame_inverse` (a declared frame is invertible at every point) and
+`declared_frame_inverse` (a declared frame is invertible at every point),
+`declared_frame_columns` (its vectors at p are the columns of P(p)) and
 `checked_gram_in_frame` (the Gram matrix of Riemannian evidence in each
 frame of its object). *Accepted* means that the Core term type-checks
 against the module's declarations (`Typing.HasType`, which for a primitive

@@ -165,7 +165,7 @@ Claims:
     - for `frame_arrays_same_map`: F is well typed from n to m coordinates, the point has n coordinates, and the four frames are invertible at p or at F(p)
     - for `checked_frame_arrays_same_map`: the declaration environment of the module is valid, and the map and point operands evaluate to values of their checked types
   - Assumes: [mathlib](assumptions.md#assumption.mathlib), [Source parsing](assumptions.md#assumption.rust-frontend)
-  - Note: The two map arrays in (b, c) and (b′, c′) decode, with `Matrix.toLin` in their frames, to one linear map: the Fréchet derivative `fderiv ℝ` of the real map of F at p. The second array is the first between the transitions `Q_c′·P_c` and `Q_b·P_b′`. The proofs read the reverse pass through `reverse_covector_eq_comp_fderiv` and use no chain-rule theorem; `lean-bridge/Audit.lean` checks this.
+  - Note: The two map arrays in (b, c) and (b′, c′) decode, with `Matrix.toLin` in their frames, to one linear map: the Fréchet derivative `fderiv ℝ` of the real map of F at p. `checked_frame_arrays_same_map` also states that the vectors of the four frames are the columns of the declared matrices at p and at F(p). The second array is the first between the transitions `Q_c′·P_c` and `Q_b·P_b′`. The proofs read the reverse pass through `reverse_covector_eq_comp_fderiv` and use no chain-rule theorem; `lean-bridge/Audit.lean` checks this.
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `frames_from_the_library_check_build_and_run_from_a_path_package` in [`tests/stdlib_frames.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/stdlib_frames.rs)

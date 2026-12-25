@@ -17,6 +17,8 @@ Core node with its binding and its operand and result types, and the values of i
 
 * `declared_frame_inverse`: for valid environments, a declared frame is invertible at every point
   in the dimension of its object. It names no Core node.
+* `declared_frame_columns`: so vector `j` of the basis `frameAt` of a declared frame at `p` is
+  column `j` of its matrix `P(p)`. Each `checked_*` theorem below states this fact for its frames.
 * `accepted_frame_matrix_operands`: an accepted `frame_matrix(F, p)` node has a map checked as
   `ℝⁿ → ℝᵐ`, a point with `n` coordinates, a source frame invertible at every point in dimension
   `n` and a target frame invertible at every point in dimension `m`.
@@ -78,6 +80,17 @@ theorem declared_frame_inverse {env : Indexed.Environment} (envValid : env.Valid
   rw [dimension, Option.some.injEq] at hn
   subst hn
   exact inverse
+
+/-- **The vectors of a declared frame are the columns of its matrix.** In a valid environment, the
+basis `frameAt` of a declared frame at the point `p`, in the dimension of its object, has column
+`j` of `P(p)` as vector `j`. `frameAt` is the standard basis when the matrices are not inverse;
+this theorem excludes that case for declared frames. -/
+theorem declared_frame_columns {env : Indexed.Environment} (envValid : env.Valid)
+    {frame : FrameRef} (declared : DeclaredFrame env frame) {n : ℕ}
+    (dimension : smoothDimension? env frame.object = some n) (p : List ℚ) (j : Fin n) :
+    frameAt n frame.matrix frame.inverse p j = (realAt n frame.matrix p).col j :=
+  frameAt_apply (declared_frame_inverse envValid declared dimension p).1
+    (declared_frame_inverse envValid declared dimension p).2 j
 
 section Accepted
 
@@ -145,7 +158,8 @@ valid environment, evaluates its operands to a program `F` checked as `ℝⁿ �
 value that checked Core builds, and a point `p`, and evaluates to a frame matrix over `p` and
 `F(p)` whose entries, cast to `ℝ`, are `LinearMap.toMatrix` of
 `fderiv ℝ (realProgram F n) (realPoint n p)` from the declared frame `b` at `p` to the declared
-frame `c` at `F(p)`. -/
+frame `c` at `F(p)`. The vectors of these two bases are the columns of the declared matrices,
+`P_b(p)` and `P_c(F(p))`. -/
 theorem checked_frame_matrix_fderiv {map point : Core.Term} {smooth mapFamily : DeclId}
     {source target : FrameRef} {mapValue pointValue : Value}
     (envValid : module.declarations.indexed.Valid)
@@ -162,6 +176,10 @@ theorem checked_frame_matrix_fderiv {map point : Core.Term} {smooth mapFamily : 
       eval module (fuel + 1) values (.primitive id [map, point] result) =
         some (.indexed (.frameMatrix (some M))) ∧
       M.source = coordinates x ∧ M.target = F.eval (coordinates x) ∧
+      (∀ j, frameAt n source.matrix source.inverse (coordinates x) j =
+        (realAt n source.matrix (coordinates x)).col j) ∧
+      (∀ j, frameAt F.outputArity target.matrix target.inverse (F.eval (coordinates x)) j =
+        (realAt F.outputArity target.matrix (F.eval (coordinates x))).col j) ∧
       realMatrix F.outputArity n M.entries =
         LinearMap.toMatrix (frameAt n source.matrix source.inverse (coordinates x))
           (frameAt F.outputArity target.matrix target.inverse (F.eval (coordinates x)))
@@ -171,14 +189,17 @@ theorem checked_frame_matrix_fderiv {map point : Core.Term} {smooth mapFamily : 
     accepted_frame_matrix_operands envValid found input outputType accepted mapEval pointEval typed
   obtain ⟨M, hM, hsource, htarget, hMeq⟩ :=
     frameMatrix_eq_toMatrix_fderiv hF hx (hb _).1 (hb _).2 (hc _).1 (hc _).2
-  exact ⟨F, x, n, m, M, rfl, rfl, hF, hx, by rw [evaluated, hM], hsource, htarget, hMeq⟩
+  rw [← VastitasOracle.SmoothRuntime.wellTyped_outputArity hF] at hc
+  exact ⟨F, x, n, m, M, rfl, rfl, hF, hx, by rw [evaluated, hM], hsource, htarget,
+    frameAt_apply (hb _).1 (hb _).2, frameAt_apply (hc _).1 (hc _).2, hMeq⟩
 
 /-- **Two accepted lowerings decode to the same map (C7).** Two accepted `frame_matrix` nodes on
 the same map and point terms, in the frame pairs `(b, c)` and `(b′, c′)`, evaluate to two frame
 matrices `M` and `M′` of one program `F` at one point `p`. Both decode, with `Matrix.toLin` in
 their declared frames, to the Fréchet derivative of the real program at `p`; decoded into the
 coordinate frame, `P_c M Q_b` and `P_{c′} M′ Q_{b′}` are both its standard matrix; and
-`M′ = T_{c→c′} M T_{b′→b}` with the declared matrices. -/
+`M′ = T_{c→c′} M T_{b′→b}` with the declared matrices. The vectors of the four bases are the
+columns of the declared matrices at `p` and at `F(p)`. -/
 theorem checked_frame_arrays_same_map {first second : DeclId} {map point : Core.Term}
     {firstResult secondResult : Result} {firstOutput secondOutput : ValueType}
     {smooth smooth' mapFamily mapFamily' : DeclId} {source target source' target' : FrameRef}
@@ -204,6 +225,14 @@ theorem checked_frame_arrays_same_map {first second : DeclId} {map point : Core.
         some (.indexed (.frameMatrix (some M))) ∧
       eval module (fuel + 1) values (.primitive second [map, point] secondResult) =
         some (.indexed (.frameMatrix (some M'))) ∧
+      (∀ j, frameAt n source.matrix source.inverse (coordinates x) j =
+        (realAt n source.matrix (coordinates x)).col j) ∧
+      (∀ j, frameAt F.outputArity target.matrix target.inverse (F.eval (coordinates x)) j =
+        (realAt F.outputArity target.matrix (F.eval (coordinates x))).col j) ∧
+      (∀ j, frameAt n source'.matrix source'.inverse (coordinates x) j =
+        (realAt n source'.matrix (coordinates x)).col j) ∧
+      (∀ j, frameAt F.outputArity target'.matrix target'.inverse (F.eval (coordinates x)) j =
+        (realAt F.outputArity target'.matrix (F.eval (coordinates x))).col j) ∧
       Matrix.toLin (frameAt n source.matrix source.inverse (coordinates x))
           (frameAt F.outputArity target.matrix target.inverse (F.eval (coordinates x)))
           (realMatrix F.outputArity n M.entries) =
@@ -244,8 +273,10 @@ theorem checked_frame_arrays_same_map {first second : DeclId} {map point : Core.
   obtain ⟨M, M', hM, hM', hlin, hlin', hdecode, hdecode', hchange⟩ :=
     frame_arrays_same_map hF hx (hb _).1 (hb _).2 (hb' _).1 (hb' _).2 (hc _).1 (hc _).2
       (hc' _).1 (hc' _).2
+  rw [← VastitasOracle.SmoothRuntime.wellTyped_outputArity hF] at hc hc'
   exact ⟨F, x, n, m, M, M', rfl, rfl, hF, hx, by rw [firstEval, hM], by rw [secondEval, hM'],
-    hlin, hlin', hdecode, hdecode', hchange⟩
+    frameAt_apply (hb _).1 (hb _).2, frameAt_apply (hc _).1 (hc _).2,
+    frameAt_apply (hb' _).1 (hb' _).2, frameAt_apply (hc' _).1 (hc' _).2, hlin, hlin', hdecode, hdecode', hchange⟩
 
 /-- **The chain rule in frames on the accepted node (C8).** For an accepted, typed
 `frame_matrix(compose(g, f), p)` node with source frame `b` and target frame `d`, in a valid
@@ -253,7 +284,8 @@ environment, where `g` and `f` evaluate to the programs `G` and `F`: the map ope
 program node `Program.compose G F`, `F` is checked as `ℝⁿ → ℝᵏ` and `G` as `ℝᵏ → ℝᵐ`, and the
 node evaluates to a frame matrix whose real entries are, for every basis `c` of the middle space
 `ℝᵏ`, the product of `LinearMap.toMatrix` of `DG(F(p))` from `c` to the declared frame `d` at
-`G(F(p))` and of `DF(p)` from the declared frame `b` at `p` to `c`. -/
+`G(F(p))` and of `DF(p)` from the declared frame `b` at `p` to `c`. The vectors of the declared
+frames are the columns of `P_b(p)` and `P_d(G(F(p)))`. -/
 theorem checked_frame_chain_rule {point g f : Core.Term} {composeId : DeclId} {composeResult : Result}
     {composeFamily smooth mapFamily : DeclId} {source target : FrameRef} {G F : Program}
     {pointValue : Value} (envValid : module.declarations.indexed.Valid)
@@ -275,6 +307,10 @@ theorem checked_frame_chain_rule {point g f : Core.Term} {composeId : DeclId} {c
       eval module (fuel + 2) values
           (.primitive id [.primitive composeId [g, f] composeResult, point] result) =
         some (.indexed (.frameMatrix (some M))) ∧
+      (∀ j, frameAt n source.matrix source.inverse (coordinates x) j =
+        (realAt n source.matrix (coordinates x)).col j) ∧
+      (∀ j, frameAt G.outputArity target.matrix target.inverse (G.eval (F.eval (coordinates x))) j =
+        (realAt G.outputArity target.matrix (G.eval (F.eval (coordinates x)))).col j) ∧
       ∀ c : Module.Basis (Fin F.outputArity) ℝ (Fin F.outputArity → ℝ),
         realMatrix G.outputArity n M.entries =
           LinearMap.toMatrix c
@@ -286,14 +322,15 @@ theorem checked_frame_chain_rule {point g f : Core.Term} {composeId : DeclId} {c
                 (Fin n → ℝ) →ₗ[ℝ] (Fin F.outputArity → ℝ)) := by
   have composed := VastitasOracle.SmoothDeclarations.core_compose_reifies (result := composeResult)
     composeFound gEval fEval
-  obtain ⟨F₀, x, n, m, M, mapEq, rfl, hGF, hx, evaluated, -, -, hMeq⟩ :=
+  obtain ⟨F₀, x, n, m, M, mapEq, rfl, hGF, hx, evaluated, -, -, hsource, htarget,
+      hMeq⟩ :=
     checked_frame_matrix_fderiv envValid found input outputType accepted composed pointEval typed
   simp only [Value.indexed.injEq, IndexedValue.smooth.injEq] at mapEq
   subst mapEq
   simp only [Program.wellTyped, Bool.and_eq_true] at hGF
   obtain ⟨hF, hG⟩ := hGF
   obtain rfl := VastitasOracle.SmoothRuntime.wellTyped_outputArity hG
-  refine ⟨x, n, M, rfl, hF, hG, hx, evaluated, fun c => ?_⟩
+  refine ⟨x, n, M, rfl, hF, hG, hx, evaluated, hsource, htarget, fun c => ?_⟩
   have hD : fderiv ℝ (realProgram (.compose G F) n) (realPoint n (coordinates x)) =
       (fderiv ℝ (realProgram G F.outputArity)
           (realPoint F.outputArity (F.eval (coordinates x)))).comp
@@ -309,7 +346,8 @@ theorem checked_frame_chain_rule {point g f : Core.Term} {composeId : DeclId} {c
 accepted, typed `frame_encode(v)` of a vector in the frame `b`, in a valid environment, evaluates
 its operand to a vector value over the frame's object, of dimension `n`, and to the array whose
 components, cast to `ℝ`, are the coordinates `repr` of the vector in the declared frame at its
-point. The failure value encodes to the failure value. -/
+point, the basis of the columns of the declared matrix there. The failure value encodes to the
+failure value. -/
 theorem checked_frame_encode_repr {vector : Core.Term} {fiber coords : DeclId} {frame : FrameRef}
     {vectorValue : Value} (envValid : module.declarations.indexed.Valid)
     (found : module.declarations.primitive? id = some (.frameEncode .tangent fiber coords frame))
@@ -322,7 +360,9 @@ theorem checked_frame_encode_repr {vector : Core.Term} {fiber coords : DeclId} {
       vectorValue = .indexed (.fiber .tangent η) ∧
       eval module (fuel + 1) values (.primitive id [vector] result) =
         some (.indexed (.frameArray .tangent (encodeTangent frame.inverse η))) ∧
-      ∀ v ∈ η, ∃ a : List ℚ, encodeTangent frame.inverse η = some ⟨v.point, a⟩ ∧ a.length = n ∧
+      ∀ v ∈ η, (∀ j, frameAt n frame.matrix frame.inverse v.point j =
+          (realAt n frame.matrix v.point).col j) ∧
+        ∃ a : List ℚ, encodeTangent frame.inverse η = some ⟨v.point, a⟩ ∧ a.length = n ∧
         ⇑((frameAt n frame.matrix frame.inverse v.point).repr (realVec n v.components)) =
           realVec n a := by
   have rule := VastitasOracle.IndexedCore.typed_primitive_contract module.declarations functions
@@ -345,13 +385,14 @@ theorem checked_frame_encode_repr {vector : Core.Term} {fiber coords : DeclId} {
   subst hv
   obtain ⟨hpoint, hcomponents⟩ := fiberTyped
   have hinv := declared_frame_inverse envValid declared dimension v.point
-  exact encodeTangent_repr hinv.1 hinv.2
-    ((VastitasOracle.FrameRuntime.fits_iff n v).mpr ⟨hpoint, hcomponents⟩)
+  exact ⟨frameAt_apply hinv.1 hinv.2, encodeTangent_repr hinv.1 hinv.2
+    ((VastitasOracle.FrameRuntime.fits_iff n v).mpr ⟨hpoint, hcomponents⟩)⟩
 
 /-- **Accepted encoding of a covector gives its coordinates in the dual basis (C4).** An
 accepted, typed `frame_encode(α)` of a covector in the frame `b`, in a valid environment,
 evaluates to the array whose components, cast to `ℝ`, are the coordinates of the functional
-`w ↦ α ⬝ᵥ w` in the dual basis of the declared frame at its point. -/
+`w ↦ α ⬝ᵥ w` in the dual basis of the declared frame at its point, the basis of the columns of
+the declared matrix there. -/
 theorem checked_frame_encode_dual_repr {covector : Core.Term} {fiber coords : DeclId}
     {frame : FrameRef} {covectorValue : Value} (envValid : module.declarations.indexed.Valid)
     (found : module.declarations.primitive? id = some (.frameEncode .cotangent fiber coords frame))
@@ -364,7 +405,9 @@ theorem checked_frame_encode_dual_repr {covector : Core.Term} {fiber coords : De
       covectorValue = .indexed (.fiber .cotangent η) ∧
       eval module (fuel + 1) values (.primitive id [covector] result) =
         some (.indexed (.frameArray .cotangent (encodeCotangent frame.matrix η))) ∧
-      ∀ α ∈ η, ∃ a : List ℚ, encodeCotangent frame.matrix η = some ⟨α.point, a⟩ ∧ a.length = n ∧
+      ∀ α ∈ η, (∀ j, frameAt n frame.matrix frame.inverse α.point j =
+          (realAt n frame.matrix α.point).col j) ∧
+        ∃ a : List ℚ, encodeCotangent frame.matrix η = some ⟨α.point, a⟩ ∧ a.length = n ∧
         ⇑((frameAt n frame.matrix frame.inverse α.point).dualBasis.repr
           (dotProductEquiv ℝ (Fin n) (realVec n α.components))) = realVec n a := by
   have rule := VastitasOracle.IndexedCore.typed_primitive_contract module.declarations functions
@@ -387,8 +430,8 @@ theorem checked_frame_encode_dual_repr {covector : Core.Term} {fiber coords : De
   subst hα
   obtain ⟨hpoint, hcomponents⟩ := fiberTyped
   have hinv := declared_frame_inverse envValid declared dimension α.point
-  exact encodeCotangent_repr hinv.1 hinv.2
-    ((VastitasOracle.FrameRuntime.fits_iff n α).mpr ⟨hpoint, hcomponents⟩)
+  exact ⟨frameAt_apply hinv.1 hinv.2, encodeCotangent_repr hinv.1 hinv.2
+    ((VastitasOracle.FrameRuntime.fits_iff n α).mpr ⟨hpoint, hcomponents⟩)⟩
 
 end Accepted
 
@@ -396,10 +439,11 @@ end Accepted
 
 /-- **A Riemannian metric in a declared frame (C12).** In a valid environment, accepted
 Riemannian evidence for `metric` names a metric with Gram matrix `G` on an object with `n`
-coordinates, and for every frame declared on that object and every point `p`: the Gram matrix in
-the frame, `LinearMap.BilinForm.toMatrix` of `g(v, w) = vᵀ G w`, is positive definite, and
-decoding an array in the frame, lowering with `G` and encoding in the frame multiplies the array
-by that Gram matrix. -/
+coordinates, and for every frame declared on that object and every point `p`: the vectors of the
+frame at `p` are the columns of its matrix `P(p)`; the Gram matrix in the frame,
+`LinearMap.BilinForm.toMatrix` of `g(v, w) = vᵀ G w`, is positive definite; and decoding an array
+in the frame, lowering with `G` and encoding in the frame multiplies the array by that Gram
+matrix. -/
 theorem checked_gram_in_frame {env : Indexed.Environment} (envValid : env.Valid)
     {id metric : DeclId} {lower lowerInverse : SmoothRuntime.Matrix} {pivots : List ℚ}
     (found : lookup env id = some (.metricEvidence metric (.riemannian lower pivots lowerInverse))) :
@@ -407,6 +451,7 @@ theorem checked_gram_in_frame {env : Indexed.Environment} (envValid : env.Valid)
       lookup env metric = some (.metric family object gram) ∧ smoothDimension? env object = some n ∧
       ∀ (frameId frameFamily : DeclId) (P Q : PolyMatrix),
         lookup env frameId = some (.frame frameFamily object P Q) → ∀ p : List ℚ,
+          (∀ j, frameAt n P Q p j = (realAt n P p).col j) ∧
           (LinearMap.BilinForm.toMatrix (frameAt n P Q p)
             (Matrix.toBilin' (realMatrix n n gram))).PosDef ∧
           ∀ f : Fiber, f.point = p → fits n f = true →
@@ -427,7 +472,7 @@ theorem checked_gram_in_frame {env : Indexed.Environment} (envValid : env.Valid)
     exact Option.some.inj h
   subst hn
   obtain ⟨hPQ, hQP, -, -⟩ := hinv p
-  refine ⟨posDef_gram_in_frame checked hPQ hQP, fun f hp hf => ?_⟩
+  refine ⟨frameAt_apply hPQ hQP, posDef_gram_in_frame checked hPQ hQP, fun f hp hf => ?_⟩
   subst hp
   exact flat_in_frame_bilin hG hPQ hQP hf
 

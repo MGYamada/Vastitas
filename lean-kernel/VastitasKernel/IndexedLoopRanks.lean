@@ -32,6 +32,27 @@ mutual
     | _ => []
 end
 
+/- Does a statement of the entry point write a line by `println!`? The loops and
+conditionals that are statements, or that end a block, belong to that block. The
+elaborator refuses a `println!` in any other place. -/
+mutual
+  def printsBlock : Block → Bool
+    | .mk statements result _ => (statements.map printsStatement).any id || printsResult result
+  def printsStatement : Stmt → Bool
+    | .letE name annotation value span => printBinding name annotation span || printsLoop value
+    | .mutE _ _ value _ | .assign _ value _ => printsLoop value
+    | .ifE _ yes no _ => printsBlock yes || (match no with | some body => printsBlock body | none => false)
+    | .forE _ _ _ _ body _ | .whileE _ body _ | .loopE body _ => printsBlock body
+    | .unpack .. | .breakE .. | .continueE _ => false
+  def printsLoop : Expr → Bool
+    | .loopE body _ => printsBlock body
+    | _ => false
+  def printsResult : Expr → Bool
+    | .branch _ yes no _ => printsBlock yes || printsBlock no
+    | .block body _ | .loopE body _ => printsBlock body
+    | _ => false
+end
+
 /- Can control reach the end of a block? A loop is taken to end: the rank check
 decides that. -/
 mutual

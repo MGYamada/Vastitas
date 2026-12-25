@@ -246,8 +246,18 @@ def storage_words(values, spell=storage_word):
     return ", ".join(map(spell, values))
 
 
-def storage_call(name, arguments, tables):
-    """A storage call: its words, and its coefficient tables by position."""
+def source_place(value):
+    """A place of the source in the report of an `expect`."""
+    match value:
+        case [line, column, [_, *_] as path]:
+            names = ", ".join(map(official.lean_string, path))
+            return f"⟨{natural(line)}, {natural(column)}, [{names}]⟩"
+        case _:
+            raise ValueError("invalid source place")
+
+
+def storage_call(name, arguments, tables, places):
+    """A storage call: its words, its coefficient tables by position, and the places of its source."""
     require(type(name) is str and name in STORAGE_CALLEES, "unknown storage callee")
     terms = []
     for table in tables:
@@ -256,7 +266,7 @@ def storage_call(name, arguments, tables):
                 terms.append(f"({natural(index)}, {str(uniform).lower()})")
             case _:
                 raise ValueError("invalid storage coefficient table")
-    return f"⟨{STORAGE_CALLEES[name]}, [{storage_words(arguments, storage_argument)}], [{', '.join(terms)}]⟩"
+    return f"⟨{STORAGE_CALLEES[name]}, [{storage_words(arguments, storage_argument)}], [{', '.join(terms)}], [{', '.join(map(source_place, places))}]⟩"
 
 
 def flow_edge(e):
@@ -272,8 +282,8 @@ def flow_block(b):
             end = ".jump " + flow_edge(e)
         case ["branch", r, yes, no]:
             end = f".branch {natural(r)} {flow_edge(yes)} {flow_edge(no)}"
-        case ["invoke", name, arguments, tables, normal, failed]:
-            end = f".invoke {storage_call(name, arguments, tables)} {flow_edge(normal)} {flow_edge(failed)}"
+        case ["invoke", name, arguments, tables, places, normal, failed]:
+            end = f".invoke {storage_call(name, arguments, tables, places)} {flow_edge(normal)} {flow_edge(failed)}"
         case ["fail"]:
             end = ".fail"
         case ["fail", "extent" | "guard" as reason]:

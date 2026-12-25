@@ -344,12 +344,6 @@ pushforward), #417 (MidIR and LLVM validation), #222 (performance).
   declarations is not proved, because its passes are private to the kernel's
   `Indexed` module; so the validity of a whole environment under weakening is
   not stated.
-- **The message of `frame_equal`.** A mismatch of the operands of
-  `frame_equal` is reported with the generic `E_ENDPOINT` text of its
-  relation `sameApplication`, which names both types but not the role of the
-  frame: `primitive capability, endpoint or coefficient contract failed:
-  Coords<b>, Coords<b2>` (the rejected package `frame-other-frame`). The
-  other frame bindings name the frames by role.
 - **Completeness of `invert?`** for constant frames is tested, not proved.
   Soundness does not depend on it, because the kernel checks every inverse
   again; an incomplete search would reject a valid frame with `E_FRAME`.

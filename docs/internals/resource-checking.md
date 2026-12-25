@@ -121,18 +121,20 @@ and returns status 1. Earlier completed writes remain visible. See the
 
 A failing `expect` raises `E_NATIVE_EXPECT` with its view-relative cell and
 both payloads, for example
-`E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f64(0x1.4p1) = 2.5 [bits 4612811918334230528]; expected f64(0x1.cp1) = 3.5 [bits 4615063718147915776]`.
+`E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f64(0x1.4p1) = 2.5 [bits 4612811918334230528]; expected f64(0x1.cp1) = 3.5 [bits 4615063718147915776]; at 7:5 in main`.
 Finite nonzero components use the exact `f64(hex)` spelling followed by their
-decimal value and their decimal bits; zeros, infinities and NaNs use
-`f64_bits(bits)`, so signed zeros and NaN payloads stay visible. A `F64<CC>` cell
+decimal value and their decimal bits. Zeros, infinities and NaNs use
+`f64_bits(bits)`, so signed zeros and NaN payloads stay visible; `= 0`, `= -0`,
+`= inf` or `= -inf` follows, and nothing follows a NaN. A `F64<CC>` cell
 shows both components as `complex(real, imaginary)`. A binary32 cell shows
-`f32_bits(bits)` or `complex32_bits(real, imaginary)`, followed by the decimal value
-when it is finite. An integer below 10¹⁵ is written in full. Another value has
+`f32_bits(bits)` or `complex32_bits(real, imaginary)`, followed by the value
+when no component is a NaN. An integer below 10¹⁵ is written in full. Another value has
 the least number of digits for which the correctly rounded text reads back as
 the same value. The hexadecimal spelling uses no host float conversion. The
 decimal value uses `snprintf` and `strtod`, which round correctly on the
-supported hosts, so the ASCII message is identical there. It has at most 469 bytes.
-It is built only after the bit comparison fails. Handle, scalar, layout and bounds
+supported hosts, so the ASCII message is identical there. The part before
+`; at` has at most 469 bytes. The rest names the statement and up to eight
+calls that led to it. The message is built only after the bit comparison fails. Handle, scalar, layout and bounds
 errors keep their precedence and fixed messages, and cleanup is unchanged.
 
 The optional `lean-kernel/native` package is linked only for a resource entry

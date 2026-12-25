@@ -1,6 +1,9 @@
 """The loop timing program: its expected results, its judgement and its committed records (#411)."""
 import json
+from pathlib import Path
 import re
+import shutil
+import tempfile
 import unittest
 
 import harness
@@ -44,6 +47,18 @@ class LoopTests(unittest.TestCase):
         self.assertAlmostEqual(judged["median_ratio"], 3, places=3)
         self.assertAlmostEqual(judged["reference"]["median_ratio"], 15, places=3)
         self.assertNotIn("verdict", judged["reference"])
+
+    @unittest.skipUnless(shutil.which("cc") and shutil.which("true"), "needs a C compiler")
+    def test_the_peak_memory_is_that_of_the_program(self):
+        # The memory of this process would show in a child that Python forks on Linux (#1210).
+        ballast = bytearray(b"x") * (64 << 20)
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = harness.peak_launcher("cc", [], Path(directory))
+            peak = harness.peak_bytes(launcher, [shutil.which("true")])
+            self.assertTrue(0 < peak < 16 << 20, peak)
+            with self.assertRaisesRegex(ValueError, "exit 1"):
+                harness.peak_bytes(launcher, [shutil.which("false")])
+        self.assertEqual(len(ballast), 64 << 20)
 
     def test_every_committed_record_follows_from_its_times(self):
         budgets = verdict.load()

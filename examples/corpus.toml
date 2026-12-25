@@ -227,6 +227,15 @@ stdout = "42\n"
 stderr = "40 + 2 = 42\n"
 
 [[case]]
+id = "book.programs.lines-in-loops"
+kind = "source"
+path = "book/programs/lines-in-loops.vast"
+expect = "accept"
+exit_code = 0
+stdout = "2\n3\n5\n7\n11\n13\n17\n19\n"
+stderr = "count = 8\n"
+
+[[case]]
 id = "book.statements.bindings"
 kind = "source"
 path = "book/statements/bindings.vast"

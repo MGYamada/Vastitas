@@ -389,7 +389,7 @@ theorem aligned_calls {json main} {req : Request json main} (plain : reverseSite
   next => contradiction
 
 def lowerBody (env : Environment) (key : FunctionSource.Compiler.Key) (orig : Core.Function)
-    (resolve : Links) (observations : List Core.Observation) :
+    (resolve : Links) (observations : List Core.Output) :
     Option (Function .optimization × Array (Nat × Option String)) :=
   if orig.parameters.isEmpty && !observations.isEmpty then
     lowerObservedEntry env key orig resolve observations
@@ -421,7 +421,7 @@ def lowerFunctions {json main} (req : Request json main) (originals : Array Nat)
     return (linkPullbacks (reverseSites req) f, outputs)
   let functions := bodies.map Prod.fst
   let outputs := bodies.flatMap Prod.snd
-  guard (outputs.toList.map Prod.snd == req.checked.observations.map (·.label))
+  guard (outputs.size == req.checked.observations.length)
   let keys := Std.HashSet.ofList (functions.toList.map (·.specialization))
   let recorded ← (src.executable.lowered.emittedCalls.filter (fun e => keys.contains e.caller)).mapM fun e => do
     return {e with id := ← locals[e.id]?}

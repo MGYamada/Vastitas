@@ -191,18 +191,18 @@ def shapeSite (frame : Shapes.Frame) (action : Shapes.Action) : Option (Option (
     | some (.loan _) => none
   match action with
   | .allocate _ scalar elements _ =>
-    return some ⟨.allocate, [.constant frame.nextAllocation, .constant (NativeText.scalar scalar), word elements], []⟩
-  | .drop name => return some ⟨.drop, [.constant (← frame.owner? name).identity], []⟩
-  | .fill name value => return some ⟨.fill, (← view name true) ++ constants (literal value), []⟩
+    return some ⟨.allocate, [.constant frame.nextAllocation, .constant (NativeText.scalar scalar), word elements], [], []⟩
+  | .drop name => return some ⟨.drop, [.constant (← frame.owner? name).identity], [], []⟩
+  | .fill name value => return some ⟨.fill, (← view name true) ++ constants (literal value), [], []⟩
   | .expect name row column value =>
-    return some ⟨.expect, (← view name false) ++ constants ([row, column] ++ literal value), []⟩
+    return some ⟨.expect, (← view name false) ++ constants ([row, column] ++ literal value), [], []⟩
   | .gemm request => do
     guard (request.policy == .nativeFast)
     let (_, output) ← (Shapes.usable frame request.output true).toOption
     return some ⟨.gemm, [.constant (NativeText.scalar output.scalar)] ++ (← view request.left false) ++
       [.constant request.conjugateLeft.toNat] ++ (← view request.right false) ++
       [.constant request.conjugateRight.toNat] ++ viewOf output ++ [.constant (NativeText.gemmMode request.mode)] ++
-      (← factor request.alpha) ++ (← factor request.beta), []⟩
+      (← factor request.alpha) ++ (← factor request.beta), [], []⟩
   | .move .. | .borrow .. | .release _ => return none
 
 /-- One step of a lowered schedule: an instruction with constant extents, or the

@@ -6,8 +6,9 @@ declare void @vstorage_delete(ptr)
 declare i32 @vq_storage_allocate(ptr, i64, i64, i64)
 declare i32 @vq_storage_drop(ptr, i64)
 declare i32 @vq_storage_fill(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64)
-declare i32 @vq_storage_expect(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)
+declare i32 @vq_storage_expect(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, ptr)
 ; flow -> Status
+@vq_at14 = private constant [13 x i8] c"15:5 in main\00"
 define internal i32 @vq_f0(ptr %arena) {
 ; block ()
 b0:
@@ -121,7 +122,7 @@ e13_14:
   br label %b14
 ; block ()
 b14:
-  %status14 = call i32 @vq_storage_expect(ptr %arena, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 0, i64 0, i64 2, i64 42, i64 0)
+  %status14 = call i32 @vq_storage_expect(ptr %arena, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 0, i64 0, i64 2, i64 42, i64 0, ptr @vq_at14)
   %done14 = icmp eq i32 %status14, 0
   br i1 %done14, label %e14_15, label %e14_17
 e14_15:

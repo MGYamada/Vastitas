@@ -630,7 +630,7 @@ fn assignments_and_exits_outside_their_rules_are_refused() {
         ),
         ("for i in 0..3 { };", "E_PARSE", "remove this `;`"),
         (
-            "for i in 0..3 { println!(i); }",
+            "for i in 0..3 { let x = show!(i); }",
             "E_UNSUPPORTED",
             "top level of `fn main`",
         ),

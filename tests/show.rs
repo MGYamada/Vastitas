@@ -662,7 +662,6 @@ fn println_is_a_standalone_entry_statement_with_one_displayable_argument() {
         "fn helper() -> Int { println!(1); 0 } fn main() -> Int { helper() }",
         "fn main() -> Int { let x = println!(1); 0 }",
         "fn main() -> Int { println!(println!(1)); 0 }",
-        "fn main() -> Int { if true { println!(1); 0 } else { 1 } }",
         "fn main() -> Int { println!(\"hello\"); 0 }",
     ] {
         reject(source, "E_UNSUPPORTED");
@@ -679,6 +678,188 @@ fn println_is_a_standalone_entry_statement_with_one_displayable_argument() {
         "fn main() -> Int { println!(Affine(QQ, 1)); 0 }",
     ] {
         assert!(reject(source, "E_TYPE").contains("`println!` cannot display"));
+    }
+}
+
+/// #1224: a statement in a loop writes a line each time that it runs, and the
+/// blocks of an `if` belong to the statement.
+#[test]
+fn println_writes_a_line_each_time_that_its_statement_runs() {
+    let source = "fn square(n: Int) -> Int { n * n }
+fn main() -> Int {
+    for i in 0..4 { println!(square(i)); }
+    let total = show!(square(5));
+    let mut n: Nat = 6;
+    while n > 0 {
+        if n == 4 { n = n - 1; continue; }
+        println!(n);
+        if n == 2 { println!(true); } else if n == 3 { println!(pair(n, n)); }
+        n = n - 1;
+    }
+    let mut big = 1;
+    for i in 0..3 {
+        for j in i..3 {
+            if j == 2 { break; }
+            println!(pair(i, j));
+        }
+        big = big * 1000000000000;
+        println!(big);
+    }
+    let found = loop { if n >= 2 { break n; } n = n + 1; println!(n); };
+    if total == 25 { println!(found); println!(()); }
+    if total == 0 { println!(0); 1 } else { println!(-1); total }
+}";
+    let expected = || Run {
+        status: 25,
+        stdout: concat!(
+            "0\n1\n4\n9\n6\n5\n3\n(3, 3)\n2\ntrue\n1\n",
+            "(0, 0)\n(0, 1)\n1000000000000\n(1, 1)\n1000000000000000000000000\n",
+            "1000000000000000000000000000000000000\n1\n2\n2\n()\n-1\n"
+        )
+        .into(),
+        stderr: "square(5) = 25\n".into(),
+    };
+    run(source, expected());
+    let scratch = Scratch::empty("lines in loops");
+    scratch.write_package("app", source, "");
+    assert_eq!(scratch.check_build_and_run("app/Vastitas.toml"), expected());
+}
+
+/// The buffer of standard output keeps every line, its order with the lines of
+/// standard error, and the exit status.
+#[test]
+fn many_lines_keep_their_order_with_the_lines_of_show() {
+    let scratch = Scratch::empty("many lines");
+    let source = scratch.write(
+        FILE,
+        "fn main() -> Int {
+    for i in 0..30000 { println!(i); }
+    let a = show!(1);
+    for i in 0..3 { println!(i); }
+    let b = show!(2);
+    println!(b);
+    a
+}",
+    );
+    let program = scratch.0.join("program");
+    success(
+        &cli()
+            .arg("build")
+            .arg(source)
+            .arg("-o")
+            .arg(&program)
+            .output()
+            .unwrap(),
+    );
+    let both = scratch.0.join("both");
+    let file = std::fs::File::create(&both).unwrap();
+    let status = std::process::Command::new(&program)
+        .stdout(file.try_clone().unwrap())
+        .stderr(file)
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(1));
+    let lines: String = (0..30000).map(|i| format!("{i}\n")).collect();
+    assert_eq!(
+        std::fs::read_to_string(both).unwrap(),
+        lines + "1 = 1\n0\n1\n2\n2 = 2\n2\n"
+    );
+}
+
+#[test]
+fn println_stands_only_in_the_loops_and_conditionals_of_main_that_are_statements() {
+    for source in [
+        "fn main() -> Int { let x = if true { println!(1); 2 } else { 3 }; x }",
+        "fn main() -> Int { let x = { println!(1); 2 }; x }",
+        "fn main() -> Int { if true { println!(1); 2 } else { 3 } + 1 }",
+        "fn main() -> Int { let f = fn(a: Int) -> Int { println!(a); a }; f(1) }",
+        "fn main() -> Int { let f = fn(a: Int) -> Int { for i in 0..a { println!(i); } a }; f(1) }",
+        "fn f(n: Int) -> Int { for i in 0..n { println!(i); } n } fn main() -> Int { f(1) }",
+        "fn main() -> Int { for i in 0..3 { let x = if i == 1 { println!(i); 2 } else { 3 }; } 0 }",
+        "fn main() -> Int { for i in 0..3 { let x = show!(i); } 0 }",
+    ] {
+        let message = reject(source, "E_UNSUPPORTED");
+        assert!(message.contains("is allowed only as"), "{message}");
+    }
+    let message = reject(
+        "fn main() -> Int { for i in 0..3 { println!(fn(x: Int) -> Int { x }); } 0 }",
+        "E_TYPE",
+    );
+    assert!(message.contains("`println!` cannot display"), "{message}");
+    let scratch = Scratch::empty("lines in packages");
+    for source in [
+        "mod inner { fn main() -> Int { for i in 0..3 { println!(i); } 0 } }\nfn main() -> Int { 0 }",
+        "resource fn main() -> Int { value { for i in 0..3 { println!(i); } 0 } }",
+    ] {
+        scratch.write_package("app", source, "");
+        let output = scratch.check_manifest("app/Vastitas.toml");
+        expect_code(&output, "E_UNSUPPORTED");
+    }
+}
+
+/// One record names each top-level statement with a `println!`, and the number
+/// of the statements names the result.
+#[test]
+fn the_kernel_binds_every_line_to_the_record_of_its_statement() {
+    let source = "fn mail() -> Int { 0 }
+fn main() -> Int { for i in 0..3 { println!(i); println!(7); } let x = 1; if x == 1 { println!(x); 0 } else { 1 } }";
+    let wire = flat_wire(source, common::CURRENT_PROTOCOL);
+    let records = json!([{"statement":0,"label":null}, {"statement":2,"label":null}]);
+    assert_eq!(function(&mut wire.clone(), "main")["observations"], records);
+    assert_eq!(kernel(&wire, "check-entry")["ok"], true);
+    for (name, records, code) in [
+        (
+            "a missing record",
+            json!([{"statement":0,"label":null}]),
+            "E_PROTOCOL",
+        ),
+        ("no list", json!(null), "E_PROTOCOL"),
+        (
+            "a record without a line",
+            json!([{"statement":0,"label":null}, {"statement":1,"label":null}, {"statement":2,"label":null}]),
+            "E_PROTOCOL",
+        ),
+        (
+            "a label on a loop",
+            json!([{"statement":0,"label":"i"}, {"statement":2,"label":null}]),
+            "E_UNSUPPORTED",
+        ),
+        (
+            "a position after the result",
+            json!([{"statement":0,"label":null}, {"statement":3,"label":null}]),
+            "E_PROTOCOL",
+        ),
+    ] {
+        let mut changed = wire.clone();
+        let main = function(&mut changed, "main");
+        if records.is_null() {
+            main.as_object_mut().unwrap().remove("observations");
+        } else {
+            main["observations"] = records;
+        }
+        let response = kernel(&changed, "check-entry");
+        assert_eq!(
+            response["diagnostics"][0]["code"], code,
+            "{name}: {response}"
+        );
+    }
+    // The names of the two functions change places in the text and in the
+    // request, so the lines belong to a function that is not the entry point.
+    let text = wire["root_source"]["text"].as_str().unwrap();
+    let text = text
+        .replace("fn mail", "fn none")
+        .replace("fn main", "fn mail")
+        .replace("fn none", "fn main");
+    for keep in [true, false] {
+        let mut moved = wire.clone();
+        moved["root_source"]["text"] = json!(text);
+        for f in functions(&mut moved) {
+            f["name"] = json!(if f["name"] == "main" { "mail" } else { "main" });
+            if !keep {
+                f.as_object_mut().unwrap().remove("observations");
+            }
+        }
+        common::assert_wire_rejected(&kernel(&moved, "check-entry"), "E_UNSUPPORTED");
     }
 }
 
@@ -702,7 +883,7 @@ fn kernel_checks_print_statement_and_stream_against_physical_source() {
     changed["root_source"]["text"] = json!(source.replace("println!(41)", "println!(42)"));
     common::assert_wire_rejected(&kernel(&changed, "check-entry"), "E_FUNCTION_SOURCE");
     function(&mut wire, "main")["observations"] = json!([{"statement":1,"label":"42"}]);
-    common::assert_wire_rejected(&kernel(&wire, "check-entry"), "E_FUNCTION_SOURCE");
+    common::assert_wire_rejected(&kernel(&wire, "check-entry"), "E_PROTOCOL");
 }
 
 #[test]

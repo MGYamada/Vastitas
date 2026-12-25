@@ -343,14 +343,22 @@ static void append_decimal(Text *text, uint64_t value) {
     do *--at = (char)('0' + value % 10); while (value /= 10);
     append(text, at);
 }
-static int finite_bits(uint8_t bytes, uint64_t bits) {
-    const uint64_t exponent = bytes == 4 ? UINT64_C(0x7f800000) : UINT64_C(0x7ff0000000000000);
-    return (bits & exponent) != exponent;
+typedef enum { FINITE, INFINITE, NOT_A_NUMBER } FloatClass;
+static FloatClass float_class(uint8_t bytes, uint64_t bits) {
+    const uint64_t infinite = bytes == 4 ? UINT64_C(0x7f800000) : UINT64_C(0x7ff0000000000000);
+    const uint64_t magnitude = bits & (bytes == 4 ? UINT64_C(0x7fffffff) : UINT64_C(0x7fffffffffffffff));
+    return magnitude < infinite ? FINITE : magnitude == infinite ? INFINITE : NOT_A_NUMBER;
 }
-/* A finite value in decimal: an integer below 10^15 in full, else the least
- * precision whose text reads back as the same value. The host's snprintf and
- * strtod round correctly in the C locale, which the programs never leave. */
+/* A value that is not a NaN: an infinity by its name, and a finite value in
+ * decimal. An integer below 10^15 is in full, a zero has its sign, and another
+ * value has the least precision whose text reads back as the same value. The
+ * host's snprintf and strtod round correctly in the C locale, which the programs
+ * never leave. */
 static void append_value(Text *text, uint8_t bytes, uint64_t bits) {
+    if (float_class(bytes, bits) == INFINITE) {
+        append(text, bits >> (8 * bytes - 1) ? "-inf" : "inf");
+        return;
+    }
     float single;
     double value;
     if (bytes == 4) {
@@ -373,15 +381,17 @@ static void append_value(Text *text, uint8_t bytes, uint64_t bits) {
     append(text, digits);
 }
 /* The frontend's exact spelling: f64(<hex>) for finite nonzero values, with the
- * least normal binade for subnormals, else f64_bits(<bits>). The decimal value
- * and the bits follow a hexadecimal spelling. NaN payloads and signed zeros stay
- * visible. Never uses host printf %a, whose leading digit differs by host. */
+ * least normal binade for subnormals, else f64_bits(<bits>). The value follows
+ * each spelling but that of a NaN, and the bits follow a hexadecimal spelling.
+ * NaN payloads and signed zeros stay visible. Never uses host printf %a, whose
+ * leading digit differs by host. */
 static void append_component(Text *text, uint64_t bits) {
     const uint64_t magnitude = bits & ~(UINT64_C(1) << 63), power = magnitude >> 52;
     if (magnitude == 0 || power == 2047) {
         append(text, "f64_bits(");
         append_decimal(text, bits);
         append(text, ")");
+        if (float_class(8, bits) != NOT_A_NUMBER) { append(text, " = "); append_value(text, 8, bits); }
         return;
     }
     char fraction[14];
@@ -409,8 +419,9 @@ static void append_payload(Text *text, uint8_t scalar, const uint64_t value[2]) 
         append_decimal(text, value[0]);
         if (vstorage_is_complex(scalar)) { append(text, ", "); append_decimal(text, value[1]); }
         append(text, ")");
-        /* These spellings hold only bits, so every finite payload has its value. */
-        if (!finite_bits(4, value[0]) || (vstorage_is_complex(scalar) && !finite_bits(4, value[1]))) return;
+        /* These spellings hold only bits, so every payload without a NaN has its value. */
+        if (float_class(4, value[0]) == NOT_A_NUMBER ||
+            (vstorage_is_complex(scalar) && float_class(4, value[1]) == NOT_A_NUMBER)) return;
         append(text, vstorage_is_complex(scalar) ? " = (" : " = ");
         append_value(text, 4, value[0]);
         if (vstorage_is_complex(scalar)) {
@@ -433,7 +444,8 @@ size_t vstorage_expect_message(char *buffer, size_t capacity, uint64_t row, uint
     /* Longest: 53 + 2*20 + 2 + 9 + 11 + 2*177 = 469 bytes before the NUL. A
      * component is at most 83 bytes: a 24-byte negative subnormal spelling has
      * 19-digit bits, 20-digit bits imply a spelling of at most 23 bytes, and
-     * the decimal value is at most 24 bytes after " = ". */
+     * the decimal value is at most 24 bytes after " = ". The spelling of a zero
+     * or of an infinity has at most 37 bytes with its value. */
     if (!buffer || !capacity || !observed || !expected || !vstorage_element_bytes(scalar)) return 0;
     Text text = {buffer, capacity, 0, 0};
     append(&text, "E_NATIVE_EXPECT: stored bit pattern differs at cell (");

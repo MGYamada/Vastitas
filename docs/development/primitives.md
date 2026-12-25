@@ -198,7 +198,6 @@ A shape is written in the language of `IndexedPrimitiveShapes.lean`:
 | `Shape.tail` | `none`, or `some count` for a variadic tail of integers whose count depends on the environment |
 | `Relation` | `sameRef`; `sameApplication`; `fixedFrom`; `pointDimension`; `refines`; `freshBrand`; `sameFrame`; `frameObject`; `frameBound` |
 | `ResultTemplate` | `natural`; `boolean`; `integerPair`; `freshObject implementation`; `globalObject id`; `indexed family slots`; `application operand`; `constant application`; `uncallable` |
-| `Shape.families` | `shaped`, the default, or `early`: when the role table reports the operands' families |
 
 A frame index has slots of its own. `frameVar` admits any frame and
 `fixedFrame` exactly one; an object slot never matches a frame index, and a

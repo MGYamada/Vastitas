@@ -165,6 +165,11 @@ The LLVM workflow builds the C programs with the pinned Clang 23.1.4 of its LLVM
 SDK in every run, and runs every program once to check its result. It times the
 loops when the pull request body contains `[measure-loops]`.
 `loop-results/HOST.json` holds the records, and `test_loops.py` recomputes
-every ratio and verdict from their raw times. In the Linux record,
-`peak_rss_bytes` is no measurement of the programs: Linux counts the memory of
-the Python process that starts them. #1210 owns the correction.
+every ratio and verdict from their raw times.
+
+`peak_rss_bytes` comes from one more run of each program under
+`PeakMemory.c`. On Linux, the peak of a process starts with the memory of the
+process that forked it, so the Python program cannot take this number itself
+(#1210). `harness.py` uses the same launcher. The committed Linux records of
+v0.1.0 are older, and their `peak_rss_bytes` is the memory of Python. No
+verdict reads the field.

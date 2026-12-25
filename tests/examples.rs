@@ -60,6 +60,11 @@ const BOOK_PROGRAMS: &[(&str, &[&str], &[&str])] = &[
     ),
     ("examples/book/programs/hello.vast", &[], &["40 + 2 = 42"]),
     (
+        "examples/book/programs/lines-in-loops.vast",
+        &[],
+        &["count = 8"],
+    ),
+    (
         "examples/book/programs/flat-library.vast",
         &[INT],
         &["int_abs(int_sub(8, 50)) = 42"],
@@ -484,6 +489,10 @@ fn book_programs_print_their_output() {
     // Keep the two streams separate, including in examples that use both.
     let mut stdout = BTreeMap::from([
         ("examples/book/programs/hello.vast", "42\n"),
+        (
+            "examples/book/programs/lines-in-loops.vast",
+            "2\n3\n5\n7\n11\n13\n17\n19\n",
+        ),
         ("examples/book/statements/leaving-loops.vast", "7\n10\n"),
         ("examples/book/statements/loops.vast", "385\n5\n"),
         (

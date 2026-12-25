@@ -1,6 +1,7 @@
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasKernel.LLVM.ExactFlowExecution
 import VastitasKernel.MidIR.StorageEffects
+import VastitasKernel.MidIR.StoragePlaces
 import VastitasKernel.RegressionSupport
 
 set_option autoImplicit false
@@ -87,7 +88,7 @@ private def header : TargetHeader :=
   ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩,
    ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
 
-private def stored (call : Call) (tables : List (Nat × Bool) := []) : StorageCall := ⟨call.target, call.arguments.map .constant, tables⟩
+private def stored (call : Call) (tables : List (Nat × Bool) := []) : StorageCall := ⟨call.target, call.arguments.map .constant, tables, []⟩
 private def to (dest : Nat) : Edge := ⟨dest, []⟩
 
 /-- An entry that performs `calls` in order and returns the status `value`. -/
@@ -130,7 +131,8 @@ private def model : Code := linear [stored alloc, stored drop] 42
   let call := stored alloc
   -- A failure edge that continues, one block for both results, and a call that no block follows.
   for exit in [Exit.invoke call (to 1) (to 1), .invoke call (to 3) (to 3), .invoke call (to 2) (to 1),
-      .invoke call (to 0) (to 3), .invoke ⟨.allocate, [.constant 0, .constant 4, .constant 1], []⟩ (to 1) (to 3), .invoke ⟨.allocate, [.constant 0, .constant 2], []⟩ (to 1) (to 3)] do
+      .invoke call (to 0) (to 3), .invoke ⟨.allocate, [.constant 0, .constant 4, .constant 1], [], []⟩ (to 1) (to 3),
+      .invoke ⟨.allocate, [.constant 0, .constant 2], [], []⟩ (to 1) (to 3)] do
     unless !(withExit 0 exit).valid do return false
   -- A library has no arena, and neither has a function that the entry calls.
   unless !{ model with entry := none }.valid do return false
@@ -150,6 +152,33 @@ private def adjoints : Code := linear [adjointCall, adjointCall] 0 #[weights.ent
   unless (read ((text adjoints).replace "\\C0" "\\40")).any (· != adjoints) do return false
   return refuses adjoints [("ptr @vq_diag1", "ptr @vq_diag2"), ("ptr @vq_diag1, i64 8", "ptr @vq_diag1, i64 4"),
     ("i64 8, i64 1)", "i64 8, i64 2)"), ("\\C0", "\\c0"), ("private constant", "private global")])
+
+private def expected (places : List SourcePlace) : Code :=
+  linear [stored alloc, { stored ⟨.expect, [0,0,1,2,1,0,0,0,0,0,0], []⟩ with places }, stored drop] 0
+
+#eval RegressionSupport.check "storage report" "a failed expect names its source" (Id.run do
+  let code := expected [⟨3, 17, ["checks", "inner"]⟩, ⟨7, 5, ["main"]⟩]
+  unless parse code.print == some code do return false
+  let line := "@vq_at1 = private constant [45 x i8] c\"3:17 in checks::inner, called at 7:5 in main\\00\"\n"
+  unless ((text code).splitOn line).length == 2 && ((text code).splitOn "i64 0, ptr @vq_at1)").length == 2 do return false
+  -- A call without a report passes a null pointer, and another report is another module.
+  unless ((text (expected [])).splitOn "i64 0, ptr null)").length == 2 && parse (expected []).print == some (expected []) do
+    return false
+  unless (read ((text code).replace "7:5 in" "7:6 in")).any (· != code) do return false
+  return refuses code [(line, ""), ("[45 x i8]", "[44 x i8]"), ("ptr @vq_at1)", "ptr @vq_at2)"), ("ptr @vq_at1)", "ptr null)"),
+    ("ptr @vq_at1)", "i64 0)"), (", ptr @vq_at1)", ")"), ("@vq_at1 = ", "@vq_at0 = "), ("3:17 in", "03:17 in"),
+    ("checks::inner", "checks::"), ("checks::inner", "checks\\22inner"), (", called at", ", called by"),
+    ("main\\00\"", "main\"")])
+
+#eval RegressionSupport.check "storage report limits" "names and calls of a bounded length" (Id.run do
+  let name (n : Nat) := String.ofList (List.replicate n 'a')
+  let valid (places : List SourcePlace) := (expected places).valid
+  let place : SourcePlace := ⟨1, 1, ["main"]⟩
+  return valid (List.replicate 9 place) && !valid (List.replicate 10 place) && valid [⟨1, 1, [name 128]⟩] &&
+    !valid [⟨1, 1, [name 129]⟩] && !valid [⟨1, 1, []⟩] && !valid [⟨1, 1, ["é"]⟩] && !valid [⟨2 ^ 32, 1, ["main"]⟩] &&
+    !(linear [{ stored alloc with places := [place] }, stored drop] 0).valid &&
+    MidIR.StoragePlaces.cut (name 128) == name 128 &&
+    MidIR.StoragePlaces.cut (name 129) == name 125 ++ "...")
 
 /-- Two allocations in the arms of a branch over a computed value. -/
 private def branching (bit : Bool) : Code :=
@@ -175,7 +204,7 @@ test of its range. -/
 private def sized (size : Int) (refusal : MidIR.Refusal := .extent) : Code :=
   ⟨header, #[⟨.status, #[
     ⟨[], [.exact (.int size), .exact (.int 8), .exact (.compare .int .le 0 1)], .branch 2 ⟨1, [0]⟩ (to 2)⟩,
-    ⟨[.int], [], .invoke ⟨.allocate, [.constant 0, .constant 2, .extent 0], []⟩ (to 3) (to 5)⟩,
+    ⟨[.int], [], .invoke ⟨.allocate, [.constant 0, .constant 2, .extent 0], [], []⟩ (to 3) (to 5)⟩,
     ⟨[], [], .fail (some refusal)⟩,
     ⟨[], [], .invoke (stored drop) (to 4) (to 5)⟩,
     ⟨[], [.status 42], .ret 0⟩,
@@ -198,7 +227,7 @@ private def sized (size : Int) (refusal : MidIR.Refusal := .extent) : Code :=
     { c with functions := #[{ f with blocks := f.blocks.modify 1 fun b => { b with exit := .invoke call (to 3) (to 5) } }] }
   for arguments in [[.constant 0, .constant 2, .extent 1],
       [.extent 0, .constant 2, .constant 3], [.constant 0, .extent 0, .constant 3]] do
-    unless !(withCall ⟨.allocate, arguments, []⟩).valid do return false
-  return (withCall ⟨.allocate, [.constant 0, .constant 2, .constant 3], []⟩).valid)
+    unless !(withCall ⟨.allocate, arguments, [], []⟩).valid do return false
+  return (withCall ⟨.allocate, [.constant 0, .constant 2, .constant 3], [], []⟩).valid)
 
 end VastitasKernel.LLVM.StorageRegression

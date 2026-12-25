@@ -694,7 +694,7 @@ changes which programs the compiler accepts.
 | Bound | Value | What it bounds |
 | --- | --- | --- |
 | Live bytes | 2⁶³ − 1 | The bytes of the live allocations of an executable, with one count for the static allocations and one for the allocations with runtime extents. An allocation that would bring a count above the bound stops the executable (`E_NATIVE_ALLOCATION`) |
-| Message of a failed `expect` | 469 bytes | The text of the run-time diagnostic of a failed `expect` or `runtime_expect`, from the code `E_NATIVE_EXPECT` to the end of the line |
+| Message of a failed `expect` | 1947 bytes | The text of the run-time diagnostic of a failed `expect` or `runtime_expect`, from the code `E_NATIVE_EXPECT` to the end of the line |
 
 [Limits at run time](../language/limits.md#limits-at-run-time) describes the
 count of live bytes, and

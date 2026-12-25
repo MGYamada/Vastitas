@@ -650,8 +650,8 @@ static void expect_failures(void) {
     assert(observed[0] == negative_zero && observed[1] == nan);
     expect_message(1, 1, 0, observed, expected_complex,
         "E_NATIVE_EXPECT: stored bit pattern differs at cell (1, 0): holds complex("
-        "f64_bits(9223372036854775808), f64_bits(9221120237041090561)); expected complex("
-        "f64_bits(0), f64_bits(9221120237041090561))");
+        "f64_bits(9223372036854775808) = -0, f64_bits(9221120237041090561)); expected complex("
+        "f64_bits(0) = 0, f64_bits(9221120237041090561))");
     assert(vstorage_expect_observed(a,1,complex,1,0,1,negative_zero,UINT64_C(0x7ff8000000000000),observed) == VS_EXPECT);
     assert(vstorage_expect(a,1,complex,1,0,1,negative_zero,nan) == VS_OK);
     /* Subnormal, infinity, negative exponent and the bounded worst case. */
@@ -661,7 +661,7 @@ static void expect_failures(void) {
         "E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 1): holds complex("
         "f64(-0x0.fffffffffffffp-1022) = -2.225073858507201e-308 [bits 9227875636482146303], "
         "f64(0x0.0000000000001p-1022) = 5e-324 [bits 1]); "
-        "expected complex(f64_bits(18442240474082181120), f64(0x1p-1) = 0.5 [bits 4602678819172646912])");
+        "expected complex(f64_bits(18442240474082181120) = -inf, f64(0x1p-1) = 0.5 [bits 4602678819172646912])");
     /* Decimals: 0.1, its successor, the largest value, 2^53 and 10^14. */
     const struct { uint64_t bits; const char *text; } decimals[] = {
         {UINT64_C(0x3fb999999999999a), "f64(0x1.999999999999ap-4) = 0.1 [bits 4591870180066957722]"},
@@ -674,7 +674,7 @@ static void expect_failures(void) {
         const uint64_t one[2] = {decimals[i].bits, 0}, zero[2] = {0, 0};
         char message[VSTORAGE_EXPECT_MESSAGE_BYTES];
         snprintf(message, sizeof(message), "E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): "
-                 "holds %s; expected f64_bits(0)", decimals[i].text);
+                 "holds %s; expected f64_bits(0) = 0", decimals[i].text);
         expect_message(0, 0, 0, one, zero, message);
     }
     /* Binary32 spellings hold bits only: 1.625 and 0.1f, 1e+20f and a NaN. */
@@ -685,6 +685,18 @@ static void expect_failures(void) {
     expect_message(3, 0, 0, single, not_finite,
         "E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds complex32_bits(1070596096, 1036831949) = (1.625, 0.1); "
         "expected complex32_bits(1621981420, 2143289344)");
+    /* A zero has its sign and an infinity its name in both widths. */
+    const uint64_t zeros[2] = {UINT64_C(0x8000000000000000), 0}, infinity[2] = {UINT64_C(0x7ff0000000000000), 0};
+    expect_message(0, 0, 0, zeros, infinity,
+        "E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f64_bits(9223372036854775808) = -0; "
+        "expected f64_bits(9218868437227405312) = inf");
+    const uint64_t single_zeros[2] = {UINT64_C(0x80000000), 0}, single_infinities[2] = {UINT64_C(0x7f800000), UINT64_C(0xff800000)};
+    expect_message(2, 0, 0, single_zeros, single_infinities,
+        "E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f32_bits(2147483648) = -0; "
+        "expected f32_bits(2139095040) = inf");
+    expect_message(3, 0, 0, single_zeros, single_infinities,
+        "E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds complex32_bits(2147483648, 0) = (-0, 0); "
+        "expected complex32_bits(2139095040, 4286578688) = (inf, -inf)");
     const uint64_t widest[2] = {UINT64_C(0x800ffffffffffffe), UINT64_C(0x800ffffffffffffe)};
     char buffer[VSTORAGE_EXPECT_MESSAGE_BYTES];
     size_t length = vstorage_expect_message(buffer, sizeof(buffer), UINT64_MAX, UINT64_MAX, 1, widest, widest);

@@ -275,56 +275,57 @@ def display : DataType → String → Option String
 
 /-- The entry point of the native program for the checked function `main` of
 `module`. It returns the exit status of the result of `main` and writes
-nothing else (#836). With observations, it binds the top-level statements of
+nothing else (#836). With outputs, it binds the top-level statements of
 the body of `main` in order, up to the last observed one, and writes each
 observed value once, after binding it, as `label = value` with a line feed on
 standard error, so that standard output stays the program's own (#840); then it
 returns the exit status of the rest of the body. The
 values are those of the pure library's terms: the entry point renders them
 with the same context, inside the generated namespace. -/
-def entryPoint (module : Module) (main : Nat) : List Observation → Except String String
+def entryPoint (module : Module) (main : Nat) : List Output → Except String String
   | [] => .ok ("\ndef main : IO UInt32 :=\n  pure " ++ exitStatus (functionReference main) ++ "\n")
-  | observations@(_ :: _) => do
+  | outputs@(_ :: _) => do
     let some function := module.functions.find? (·.id == main)
       | throw "observed entry point has no checked function"
     let .scope body := function.body | throw "observed entry point is not a block"
-    let some (steps, rest) := Observation.statements (Observation.extent observations) body
-      | throw "an observation names no top-level statement of main"
+    let some (steps, rest) := Observation.statements (Output.extent (outputs.map (·.symbol)) body) body
+      | throw "an output names no top-level statement of main"
+    unless outputs.all fun output => steps.any fun step =>
+        (match step with | .letE symbol _ => symbol == output.symbol | _ => false) do
+      throw "an output inside a loop or an `if` has no generated Lean text"
     let env := module.declarations
     let emitted := reachableFunctions module [main]
     let ctx := libraryContext module emitted
     let lookups := lookupNames emitted
     let mut lines := ""
-    for (step, position) in steps.zipIdx do
-      let observed := observations.find? (·.statement == position)
-      match step, observed with
-      | .letE symbol value, _ =>
+    for step in steps do
+      match step with
+      | .letE symbol value =>
         lines := lines ++ s!"  let {variableName symbol} := ({← renderTerm env ctx lookups value})\n"
-        if let some observation := observed then
+        if let some output := outputs.find? (·.symbol == symbol) then
           let some text := display value.result.type (variableName symbol)
             | throw "an observed value cannot be displayed"
-          if let some label := observation.label then
+          if let some label := output.label then
             lines := lines ++ s!"  IO.eprintln ({label.quote} ++ \" = \" ++ {text})\n"
           else
             lines := lines ++ s!"  IO.println {text}\n"
-      | .unpack witness fields package, none =>
+      | .unpack witness fields package =>
         let name := s!"packed_{witness}"
         lines := lines ++ s!"  let {name} := ({← renderTerm env ctx lookups package})\n" ++
           s!"  let {variableName witness} := {name}.witness\n" ++
           String.join (fields.zipIdx.map fun (symbol, index) =>
             s!"  let {variableName symbol} := {name}.field_{index}\n")
-      | .unpack .., some _ => throw "an observation names an unpack statement"
-      | .region .., _ => throw "a control-flow region has no generated Lean text"
+      | .region .. => throw "a control-flow region has no generated Lean text"
     let result ← renderTerm env ctx lookups rest
     return "\nopen VastitasGenerated in\ndef main : IO UInt32 := do\n" ++ lines ++
       "  pure " ++ exitStatus ("(" ++ result ++ ")") ++ "\n"
 
 /-- The native program of a checked module with an entry point: the library of
-`main`, then the entry point with the observations `observations`. -/
-def generate (checked : Typing.CheckedModule true) (observations : List Observation := []) :
+`main`, then the entry point with the outputs `outputs`. -/
+def generate (checked : Typing.CheckedModule true) (outputs : List Output := []) :
     Except String String := do
   let some main := checked.module.main | throw "native compilation requires an entrypoint"
   let source ← generateLibrary checked [main]
-  return source ++ (← entryPoint checked.module main observations)
+  return source ++ (← entryPoint checked.module main outputs)
 
 end VastitasKernel.Indexed.Core.Codegen

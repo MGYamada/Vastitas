@@ -60,7 +60,8 @@ that explain each one's failure, in the order the shape lists them. -/
 inductive Relation where
   /-- The reference at `second` is the reference at `first`. -/
   | sameRef (first second : Position)
-  /-- The applications at the two operands are equal; `fields` name their indices. -/
+  /-- The applications at the two operands are equal; `fields` name their
+  indices. Without names, the indices are the frames of an array or a map. -/
   | sameApplication (first second : Nat) (fields : List String)
   /-- The reference at `position` is the one the environment gives. -/
   | fixedFrom (position : Position) (lookup : Environment → Option ObjectRef) (reason : String)
@@ -105,24 +106,12 @@ inductive ResultTemplate where
   | uncallable
   deriving Repr, Inhabited, DecidableEq
 
-/-- When the role table reports the operands' families: `shaped`, once every
-operand has the shape's index pattern, so that a wrongly shaped operand is a
-shape mismatch and not a role failure; `early`, as soon as every operand is of
-the expected kind, before its index pattern is checked. An `application`
-operand has no index pattern, so the two agree on it. -/
-inductive FamilyPrecedence where
-  | shaped
-  | early
-  deriving Repr, Inhabited, DecidableEq
-
 structure Shape where
   operands : List Operand
   /-- A variadic tail of integers, with its count. -/
   tail : Option (Environment → Nat) := none
   relations : List Relation := []
   result : ResultTemplate
-  /-- When the role table reports the operands' families. -/
-  families : FamilyPrecedence := .shaped
 
 /-- The shape of an evidence binding, which no call can use. -/
 def Shape.uncallable : Shape := { operands := [], result := .uncallable }

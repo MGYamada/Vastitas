@@ -406,8 +406,11 @@ errors with the same codes.
 | `E_NATIVE_OPERATION` | unsupported numerical operation or layout | A numerical operation has a view or a mode that the runtime does not support |
 | `E_NATIVE_STATUS` | unknown status | The runtime returns a status that it does not define |
 
-The message of a failed `expect` continues with the cell and both payloads:
-`E_NATIVE_EXPECT: stored bit pattern differs at cell (ROW, COLUMN): holds …; expected …`.
+The message of a failed `expect` continues with the cell, both payloads and the
+place of the statement:
+`E_NATIVE_EXPECT: stored bit pattern differs at cell (ROW, COLUMN): holds …; expected …; at LINE:COLUMN in FUNCTION`.
+A statement of a called function also has the place of each call, as in
+`at 2:5 in check, called at 17:5 in main`.
 
 A generated program reports two further codes for runtime extents:
 

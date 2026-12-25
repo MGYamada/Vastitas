@@ -544,7 +544,7 @@ private def resolvedDescriptor : Option PrimitiveDescriptor :=
       -- Relations hold functions, so they are compared through the role table
       -- of a rejected call and the association decision, which read them.
       descriptor.shape.operands == demo.shape.operands && descriptor.shape.result == demo.shape.result &&
-        descriptor.shape.tail.isNone && descriptor.shape.families == demo.shape.families &&
+        descriptor.shape.tail.isNone &&
         Shape.roles env descriptor.shape wrongObject == Shape.roles env demo.shape wrongObject &&
         decide (Shape.Association env descriptor.shape [] 0 operands .integerPair) &&
         !decide (Shape.Association env descriptor.shape [] 0 wrongObject .integerPair) && descriptor.validBool env &&

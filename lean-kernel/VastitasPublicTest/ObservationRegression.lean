@@ -7,9 +7,10 @@ import VastitasKernel.RegressionRequest
 /-! The observations of `show!` on the wire and the historical Lean renderer
 model (#836). The public decoder and checker accept observations
 only on the entry point `main`, only on its
-top-level `let` statements in order, and only of values that `show!` writes.
-The entry point returns the exit status of `main` and writes each observed
-value once, in the order of the statements. -/
+top-level statements in order, and only of values that `show!` writes. A
+`println!` can stand in a loop or an `if` there, and nowhere else.
+The entry point returns the exit status of `main` and writes each value each
+time that it binds it. -/
 namespace VastitasKernel.ResourceSource.Wire.ObservationRegression
 open Lean
 
@@ -61,6 +62,18 @@ private def shown : List Json := [observation 0 "20 + 22", observation 1 "7",
 private def observed (observations : Option (List Json) := some shown) : Json :=
   fn "main" statements (binary "-" (var "a") (integer "342")) observations
 private def helper : Json := fn "helper" [] (integer "1")
+private def print (value : Json) : Json := letE "$println_0" value
+private def printed (statement : Nat) : Json := Json.mkObj [("statement", toJson statement), ("label", Json.null)]
+private def block (statements : List Json) (result : Json := Json.mkObj [("kind", toJson "unit"), ("span", span)]) :
+    Json := Json.mkObj [("statements", toJson statements), ("result", result), ("span", span)]
+private def conditional (yes no : Json) : Json := Json.mkObj [("kind", toJson "if"),
+  ("condition", binary "==" (integer "0") (integer "0")), ("then_branch", yes), ("else_branch", no), ("span", span)]
+/-- `for name in 0..3 { … }` -/
+private def range (name : String) (body : Json) : Json := Json.mkObj [("kind", toJson "for"), ("name", toJson name),
+  ("first", integer "0"), ("last", integer "3"), ("inclusive", toJson false), ("body", body), ("span", span)]
+/-- `for i in 0..3 { if 0 == 0 { println!(i); } else { } }` -/
+private def loop : Json := range "i" (block [conditional (block [print (var "i")]) (block [])])
+private def value (statements : List Json) : Json := conditional (block statements (integer "1")) (block [] (integer "2"))
 
 private def code {α : Type} (result : Except Diagnostic α) : String :=
   match result with | .ok _ => "ok" | .error diagnostic => diagnostic.code
@@ -88,7 +101,18 @@ private def inOrder (text : String) (parts : List String) : Bool :=
     ("a foreign observation field", input [mod [observed (some [withField (observation 0 "a") "type" (toJson "Int")])]],
       "E_PROTOCOL"),
     ("a function value", input [mod [helper, fn "main" [letE "f" (var "helper")] (integer "0")
-      (some [observation 0 "helper"])]], "E_TYPE")]
+      (some [observation 0 "helper"])]], "E_TYPE"),
+    ("a line outside main", input [mod [observed none, fn "helper" [loop] (integer "0")]], "E_UNSUPPORTED"),
+    ("a line in a value", input [mod [fn "main" [letE "x" (value [print (integer "1")])] (var "x")]], "E_UNSUPPORTED"),
+    ("a line in an operand of the result", input [mod [fn "main" []
+      (binary "+" (value [print (integer "1")]) (integer "1")) (some [printed 0])]], "E_UNSUPPORTED"),
+    ("a line without a record", input [mod [fn "main" [loop] (integer "0")]], "E_PROTOCOL"),
+    ("a line in the result without a record", input [mod [fn "main" [] (value [print (integer "1")])]], "E_PROTOCOL"),
+    ("a record of a loop that writes nothing", input [mod [fn "main" [range "i" (block [])] (integer "0")
+      (some [printed 0])]], "E_PROTOCOL"),
+    ("a label on a loop", input [mod [fn "main" [loop] (integer "0") (some [observation 0 "i"])]], "E_UNSUPPORTED"),
+    ("a function value in a loop", input [mod [helper, fn "main" [range "i" (block [print (var "helper")])]
+      (integer "0") (some [printed 0])]], "E_TYPE")]
   for (name, json, expected) in rejected do
     for requireMain in [false, true] do
       let actual := code (check json requireMain)
@@ -109,8 +133,19 @@ private def inOrder (text : String) (parts : List String) : Bool :=
       throw (IO.userError "observation regression: LLVM output mutation was not rejected")
   let .ok accepted := check (RegressionRequest.physical "observed") false
     | throw (IO.userError "observation regression: the observed program is rejected")
-  unless accepted.checked.observations.map (·.statement) == [0, 1, 2, 3, 4] do
+  unless accepted.checked.observations.map (·.label) == [some "20 + 22", some "7", some "a < 50", some "()",
+      some "pair(a, -3)"] do
     throw (IO.userError "observation regression: the checked observations differ from the wire")
+  -- Each line of a loop, of an `if` and of the result has its own block.
+  match check (RegressionRequest.physical "lines") true with
+  | .error diagnostic => throw (IO.userError s!"observation regression: lines in loops: {diagnostic.message}")
+  | .ok accepted =>
+    unless accepted.checked.observations.map (·.label) == some "3" :: List.replicate 5 none do
+      throw (IO.userError "observation regression: a line has no output")
+  let .ok (.program artifact _ _) := LLVM.Emission.check (RegressionRequest.physical "lines") header true
+    | throw (IO.userError "observation regression: missing LLVM flow with loops")
+  unless (artifact.model.outputs.toList.map Prod.snd).countP (·.isNone) == 5 do
+    throw (IO.userError "observation regression: a line has no block")
   let .ok generated := renderModel (RegressionRequest.physical "observed")
     | throw (IO.userError "observation regression: the observed program is not generated")
   let text := generated.source

@@ -638,6 +638,14 @@ fn realization_paths_keep_argument_diagnostics_and_reject_misplaced_spans() {
 
 const COMPLEX: &str = include_str!("../examples/packages/float-complex-identity/src/main.vast");
 
+/// The module without the source places that a failed `expect` reports. The
+/// retained modules come from sources with other line numbers.
+fn without_places(module: &[u8]) -> String {
+    let text = std::str::from_utf8(module).unwrap();
+    let lines = text.lines().filter(|line| !line.starts_with("@vq_at"));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 #[test]
 fn affine_wrappers_run_the_same_identity_bytes_at_all_four_representations() {
     let s = fixture(MAIN);
@@ -659,8 +667,10 @@ fn affine_wrappers_run_the_same_identity_bytes_at_all_four_representations() {
         };
         s.write("app/main.vast", &canonical);
         let bytes = preview_bytes(&s, "x86_64-unknown-linux-gnu", "e-p:64:64");
-        let resource = canonical.split_once("resource fn main").unwrap().1;
-        let wrapper = format!("use monad::float;\nresource fn main{resource}")
+        let (before, resource) = canonical.split_once("resource fn main").unwrap();
+        // The report of a failed `expect` names its line, so `main` keeps it.
+        let lines = "\n".repeat(before.matches('\n').count());
+        let wrapper = format!("use monad::float;{lines}resource fn main{resource}")
             .replace(
                 &format!("float::realize::<{repr}>(Plane, Plane::standard_chart)"),
                 &format!("Affine({repr}, 2)"),
@@ -676,7 +686,11 @@ fn affine_wrappers_run_the_same_identity_bytes_at_all_four_representations() {
             include_bytes!("../llvm/src/float32-complex-identity.ll").as_slice(),
         ];
         let emitted = preview_bytes(&s, common::LLVM_TRIPLE, common::LLVM_LAYOUT);
-        assert_eq!(emitted, retained[usize::from(scalar)], "{repr}");
+        assert_eq!(
+            without_places(&emitted),
+            without_places(retained[usize::from(scalar)]),
+            "{repr}"
+        );
         let mut wire = s.captured(MANIFEST, CURRENT_PROTOCOL);
         let response = kernel(&wire, "function-revision");
         let rev = &response["function_revision"];

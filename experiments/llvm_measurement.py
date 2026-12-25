@@ -131,12 +131,13 @@ def boundaries(ir, family):
         raise ValueError("unexpected final blocks")
     for i, (op, first) in enumerate(calls):
         call = lines[9 * i + 2]
+        report = rf", ptr @vq_at{i}" if op == "expect" else ""
         rest = (f"  %done{i} = icmp eq i32 %status{i}, 0\n"
                 f"  br i1 %done{i}, label %e{i}_{i + 1}, label %e{i}_{n + 1}\n"
                 f"e{i}_{i + 1}:\n  br label %b{i + 1}\ne{i}_{n + 1}:\n  br label %b{n + 1}\n")
         if (lines[9 * i:9 * i + 2] != ["; block ()\n", f"b{i}:\n"] or "".join(lines[9 * i + 3:9 * i + 9]) != rest
                 or not re.fullmatch(rf"  %status{i} = call i32 @vq_storage_{op}"
-                                    rf"\(ptr %arena, i64 {first}(?:, i64 [0-9]+)*\)\n", call)):
+                                    rf"\(ptr %arena, i64 {first}(?:, i64 [0-9]+)*{report}\)\n", call)):
             raise ValueError(f"unexpected LLVM storage block {i}")
     end = n - count - checks
     start = end - len(operations)

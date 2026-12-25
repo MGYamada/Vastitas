@@ -154,7 +154,7 @@ def functionDecl (isPublic := true) : Parser Decl := do
     let stop ← expect ";"
     let span := start.through stop
     return .contract { name, params, result, requires, domain, span, isPublic }
-  let body ← block entry
+  let body ← block (if entry then .entry else .none)
   let observations := (← get).observations
   modify fun c => { c with observations := #[] }
   let span := start.through body.span

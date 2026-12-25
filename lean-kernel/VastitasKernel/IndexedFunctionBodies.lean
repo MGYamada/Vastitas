@@ -1,5 +1,6 @@
 import VastitasKernel.FiniteFunctionCall
 import VastitasKernel.IndexedLoopRanks
+import VastitasKernel.IndexedObservation
 import VastitasKernel.FloatLiteral
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
@@ -481,6 +482,22 @@ private def annotationNote (ctx : Context) (expr : Expr) (expected : Option Core
     | _ => []
   | _, _ => []
 
+/-- Where a `println!` can stand. -/
+private def misplacedPrint : String :=
+  "`println!` is allowed only as a statement of `fn main`: at its top level, or in a loop or an `if` there that is not a part of a larger expression"
+
+/-- Record that the program writes the value of `symbol` each time that it
+binds it. -/
+private def print (input : Input) (value : Value) (symbol : Nat) (span : Span) : M Unit := do
+  let label := Source.Diagnostics.typeLabel input.body.declarations input.body.geometry {}
+  let refused := match value.target, value.family with
+    | some selected, _ => some (selected.signature.formatAt label Limits.typeNesting)
+    | _, some ref => some s!"fn family {ref.target.owner.qualified}"
+    | _, _ => if Core.Observation.displayable value.term.result.type then none else some (label value.term.result.type)
+  if let some label := refused then
+    error span "E_TYPE" s!"`println!` cannot display a value of type {label}; it displays Int, Nat, Bool, Unit and Pair values"
+  modify fun state => { state with printed := symbol :: state.printed }
+
 private def misplaced (word : String) (span : Span) : M α :=
   error span "E_UNSUPPORTED"
     s!"`{word}` is allowed only among the statements of a loop body, not inside an expression or outside a loop"
@@ -813,6 +830,7 @@ mutual
     | 0, _, _, _, .mk _ _ span, _ => checkingBudgetExceeded span
     | fuel + 1, input, scope, ctx, .mk statements result span, expected => do
         let ctx := if input.tail then ctx else ctx.closed
+        let input := if input.tail || !input.prints then input else { input with prints := false }
         let value ← statementsThen fuel input.last scope ctx statements result expected span
         body (Source.Bodies.checkEscape input.body ctx.data value.term.result.type span)
         return { value with term := .scope value.term }
@@ -830,7 +848,8 @@ mutual
         -- MethodBodyText independently replays the header and each slash.
         -- A print uses a synthetic binding that never enters the lexical context.
         let printing := printBinding name type span
-        if printing then pure ()
+        if printing then
+          unless input.prints do error span "E_UNSUPPORTED" misplacedPrint
         else if (divisionPolicyKey? name type source span).isSome then
           if input.native then error span "E_UNSUPPORTED" mixedDivision
           if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
@@ -846,6 +865,7 @@ mutual
           modify fun state => { state with functionLets := (symbol, label) :: state.functionLets }
         if let some ref := value.family then
           modify fun state => { state with functionLets := (symbol, s!"fn family {ref.target.owner.qualified}") :: state.functionLets }
+        if printing then print input ⟨term, value.target, value.family⟩ symbol span
         body (Source.Bodies.nameObject term.result.reference name)
         let inner := if printing then ctx else ctx ++
           [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, bound type source⟩]
@@ -917,12 +937,18 @@ mutual
           if access == .mutable then changing name result.result.type
           return (piece, after ++ [⟨⟨name, result, span⟩, none, none, access⟩])
       | .letE name type source _ => do
-          let resolved ← declared name type
+          let printing := printBinding name type span
+          if printing then
+            unless input.prints do error span "E_UNSUPPORTED" misplacedPrint
+          let resolved ← if printing then pure none else declared name type
           let hint := resolved.bind Signature.dataHint
           let value ← expression fuel input scope ctx source hint
           let value ← match resolved with | some t => coerceAnnotation input t value span | none => pure value
           let term ← kept (match hint with | some type => Core.Term.ascribe type value.term | none => value.term)
           let symbol ← fresh
+          if printing then
+            print input ⟨term, value.target, value.family⟩ symbol span
+            return (.binding symbol term, ctx)
           return (.binding symbol term, ctx ++
             [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, bound type source⟩])
       | .mutE name type value _ => do

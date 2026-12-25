@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "6a9b94ba628638d77851ed9b4bd7679c384033f2",
-    "schema_sha256": "fb5027556676e9d3ce931cca1a2ea5d6399592de9aaaa99e5afac0667eb8a8d2"
+    "base_commit": "5c3e75b79362cf412bef7084cdadb2b6bbdea799",
+    "schema_sha256": "bf456555ab53a94fa115fde3b6629e59b05995b72d25f5d9250f499f300adcfa"
   },
   "schema": {
     "sources": [
@@ -1729,7 +1729,14 @@
         "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
         "kind": "structure",
         "header": "structure Site ( α : Type )",
-        "fields": "target : Callee arguments : List ( Argument α ) diagonals : List Diagonal : = [ ]"
+        "fields": "target : Callee arguments : List ( Argument α ) diagonals : List Diagonal : = [ ] places : List SourcePlace : = [ ]"
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageEffects.SourcePlace",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "structure",
+        "header": "structure SourcePlace",
+        "fields": "line : Nat column : Nat function : List String"
       },
       {
         "id": "VastitasKernel.MidIR.StorageNominal.Meaning",
@@ -2166,7 +2173,7 @@
         "source": "lean-kernel/VastitasKernel/ResourceSource.lean",
         "kind": "structure",
         "header": "structure Checked ( program : Program ) ( requireMain : Bool )",
-        "fields": "envelope : envelope program = . ok ( ) pureProgram : Indexed . AuthoritySource . CheckedProgram program . pureProgram ( requireMain & & program . entry . isNone ) pureAccepted : Indexed . AuthoritySource . checkProgram program . pureProgram ( requireMain & & program . entry . isNone ) = . ok pureProgram observations : List Indexed . Core . Observation observed : checkObservations program pureProgram = . ok observations values : ResourcePure . Checked program . pureProgram pureProgram program . pureFragments targets : ResourcePure . Targets values lowered : Lowered reconstructed : lower program = . ok lowered provenance : lowered . Valid program realizations : validRealizations program pureProgram . authority . headers . declarations . resolved . declarations lowered . realizationSites = true library : Functions . CheckedLibrary lowered . functions ( numericalEnvironment pureProgram ) targets . signatures libraryAccepted : Functions . checkLibrary lowered . functions ( numericalEnvironment pureProgram ) targets . signatures = . ok library execution : ( entry : Nat ) → program . entry = some entry → Execution lowered . functions entry ( numericalEnvironment pureProgram ) targets . signatures runSources : ∀ id ( same : program . entry = some id ) , RunSources lowered ( execution id same ) . checked . context . realizationRuns . toList"
+        "fields": "envelope : envelope program = . ok ( ) pureProgram : Indexed . AuthoritySource . CheckedProgram program . pureProgram ( requireMain & & program . entry . isNone ) pureAccepted : Indexed . AuthoritySource . checkProgram program . pureProgram ( requireMain & & program . entry . isNone ) = . ok pureProgram observations : List Indexed . Core . Output observed : checkObservations program pureProgram = . ok observations values : ResourcePure . Checked program . pureProgram pureProgram program . pureFragments targets : ResourcePure . Targets values lowered : Lowered reconstructed : lower program = . ok lowered provenance : lowered . Valid program realizations : validRealizations program pureProgram . authority . headers . declarations . resolved . declarations lowered . realizationSites = true library : Functions . CheckedLibrary lowered . functions ( numericalEnvironment pureProgram ) targets . signatures libraryAccepted : Functions . checkLibrary lowered . functions ( numericalEnvironment pureProgram ) targets . signatures = . ok library execution : ( entry : Nat ) → program . entry = some entry → Execution lowered . functions entry ( numericalEnvironment pureProgram ) targets . signatures runSources : ∀ id ( same : program . entry = some id ) , RunSources lowered ( execution id same ) . checked . context . realizationRuns . toList"
       },
       {
         "id": "VastitasKernel.ResourceSource.Coefficient",
@@ -5192,7 +5199,7 @@
         },
         {
           "source": "lean-kernel/native/storage.c",
-          "sha256": "0bdcd36efe3bd4ed172b90d9cf35fcef8c6e34e08cb210516388f7f3011d0cd1"
+          "sha256": "3795b513017b466df8091d24cb168c4d83c7591f56e80ab938e1691b73686f7a"
         },
         {
           "source": "lean-kernel/native/storage.h",

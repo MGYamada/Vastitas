@@ -203,13 +203,36 @@ private def executed : Option (Function .execution) := do Function.perform env (
 private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution → Block .execution) :=
   { f with blocks := f.blocks.modify i g }
 
-#eval check "a schedule keeps each action, value and branch in order" (Id.run do
+#eval check "a schedule keeps the order of its actions, and a value stands before its first use" (Id.run do
   let some opt := built | return false
   return validFunction env opt && opt.blocks.size == 4 &&
     opt.blocks.toList.map (·.ops.toList.map (·.code.tag)) ==
-      [["int.const.v1", "bool.const.v1", "storage.statement.v1"], ["storage.statement.v1", "storage.statement.v1"],
-       ["storage.statement.v1", "storage.statement.v1"], ["storage.statement.v1"]] &&
+      [["storage.statement.v1", "bool.const.v1"], ["storage.statement.v1", "storage.statement.v1"],
+       ["storage.statement.v1", "storage.statement.v1"], ["storage.statement.v1", "int.const.v1"]] &&
     (opt.blocks[0]?.any fun b => b.term matches .branch ⟨0, 1⟩ ⟨1, _, []⟩ ⟨2, _, []⟩))
+
+#eval check "a value waits for the first statement that reads it" (
+  let value (name : Nat) (arguments : List Nat := []) : Storage.ValueFlow.Statement := .value name 0 arguments
+  let action (name : Nat) : Storage.ValueFlow.Statement := .action (.drop name)
+  let event (name : Nat) : Storage.ValueFlow.Statement := .runtime (.guard [.equal (.slot name) (.literal 3)])
+  let choose (name : Nat) (yes no : List Storage.ValueFlow.Statement) : Storage.ValueFlow.Statement :=
+    .branch (.slot name) yes no
+  -- An unread value stays at the end, and arguments come before the value that reads them.
+  sink [] [value 1, value 2, value 3 [1], action 7, event 3, action 8, event 1] ==
+      [action 7, value 1, value 3 [1], event 3, action 8, event 1, value 2] &&
+    sink [] [value 1, value 2 [1], event 2, event 1] == [value 1, value 2 [1], event 2, event 1] &&
+    -- A value that an arm reads stands before the branch, and a value of an arm stays in it.
+    sink [] [value 1, value 2, value 3, choose 1 [value 4, action 7, event 4] [event 2], event 3] ==
+      [value 1, value 2, choose 1 [action 7, value 4, event 4] [event 2], value 3, event 3])
+
+#eval check "the blocks grow in proportion to values that are defined together" (
+  let program (n : Nat) : List Storage.ValueFlow.Statement :=
+    (List.range n).map (.value · 0 []) ++ (List.range n).flatMap fun i =>
+      [.runtime (.guard [.equal (.slot i) (.literal 3)]), .action (.allocate i .f64 1), .action (.drop i)]
+  -- No value passes from the block of its definition through a call that another value precedes.
+  [1, 8, 64, 512].all fun n => match blocks constants [] [] (program n ++ [.value n 0 []]) n with
+    | some built => (built.foldl (fun most b => max most b.ops.size) 0) ≤ 9 && built.size == 4 * n + 1
+    | none => false)
 
 #eval check "each physical call ends a block, and all failure edges share one exit" (Id.run do
   let some f := executed | return false
@@ -257,7 +280,9 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
   let some (Terminator.invoke call normal failure) := f.blocks[0]?.map (·.term) | return false
   let failedAt := f.blocks.size - 1
   let bad (term : Terminator) := !validFunction env (withBlock f 0 fun b => { b with term })
-  return bad (.invoke ⟨call.target, call.arguments ++ [.constant 0], call.diagonals⟩ normal failure) &&
+  return bad (.invoke {call with arguments := call.arguments ++ [.constant 0]} normal failure) &&
+    -- Only an `expect` reports its source.
+    bad (.invoke {call with places := [⟨1, 1, ["main"]⟩]} normal failure) &&
     bad (.invoke call normal normal) &&
     bad (.invoke call normal { failure with token := ⟨1⟩ }) &&
     bad (.invoke call { normal with token := ⟨1⟩ } failure) &&
@@ -333,7 +358,7 @@ private def shapedRun (size : Int) : Option (Evaluation.Trace × Evaluation.Trac
   -- The boolean of the first test stands where the extent does.
   let some place := opt.blocks.findIdx? (·.ops.any (·.code matches .shaped _)) | return false
   let boolean := edit fun b => { b with ops := b.ops.map fun op => match op.code with
-    | .shaped _ => { op with args := op.args.map fun _ => ⟨0, 3⟩ }
+    | .shaped _ => { op with args := op.args.map fun _ => ⟨0, 2⟩ }
     | _ => op }
   let reasoned := validFunction env { exe with blocks := exe.blocks.map fun b => match b.term with
     | .fail token none => { b with term := .fail token (some .guard) }

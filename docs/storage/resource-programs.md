@@ -449,7 +449,10 @@ Rules:
 
 - A failing `expect` or `runtime_expect` stops the program with an
   `E_NATIVE_EXPECT` message on standard error and an unsuccessful exit status.
-  The message names the cell and shows the stored and the expected payload.
+  The message names the cell and shows the stored and the expected payload. It
+  ends with the line and the column of the statement and the name of its
+  function, and then with the same of each `call` that led there, from the
+  innermost to the one in the entry point.
 - A failing condition on [runtime extents](#runtime-extents) stops the program
   in the same way with an `E_RUNTIME_GUARD` message. An extent that is
   negative or above 2⁶³ − 1 stops it with an `E_RUNTIME_EXTENT` message.
@@ -462,8 +465,13 @@ Rules:
 > have run. A call without `let` does not evaluate that block: the executable
 > runs the statements of the callee only. The text of a failed `expect`, from
 > the code `E_NATIVE_EXPECT` to the end of the line, is ASCII text of at most
-> 469 bytes, and the executable builds it only after the comparison of the
-> bits has failed. The generated program frees its allocations in a cleanup
+> 1947 bytes: 469 for the cell and the payloads, and 1478 for the places. The
+> executable builds the first part only after the comparison of the bits has
+> failed. The places are a constant of the module, which names the statement and
+> at most the eight innermost calls. A function of a module has its path there,
+> as in `checks::same`, and a function of another package also the name of the
+> package. When this path has more than 128 characters, only the name of the
+> function stays, cut to 128 characters. The generated program frees its allocations in a cleanup
 > step that also runs after a failed statement. When that step fails too, the
 > executable reports the failure of the cleanup and not the failure of the
 > statement.

@@ -52,18 +52,18 @@ def main : IO Unit := do
     VastitasStorageNative.expect second 0 0 1 1 1 false 0 0 0 4611686018427387904 0
     failsWith (VastitasStorageNative.expect first 0 0 1 1 1 false 0 0 0 0 0)
       ("E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 0): holds f64(0x1p0) = 1 " ++
-        "[bits 4607182418800017408]; expected f64_bits(0)")
+        "[bits 4607182418800017408]; expected f64_bits(0) = 0")
     -- Complex: signed zero and a NaN payload in a padded transposed view.
     VastitasStorageNative.store third 0 16 2 1 3 true 0 1 1 9223372036854775808 9221120237041090561
     VastitasStorageNative.expect third 0 16 2 1 3 true 0 1 1 9223372036854775808 9221120237041090561
     failsWith (VastitasStorageNative.expect third 0 16 2 1 3 true 0 1 1 0 9221120237041090561)
       ("E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 1): holds complex(" ++
-        "f64_bits(9223372036854775808), f64_bits(9221120237041090561)); expected complex(" ++
-        "f64_bits(0), f64_bits(9221120237041090561))")
+        "f64_bits(9223372036854775808) = -0, f64_bits(9221120237041090561)); expected complex(" ++
+        "f64_bits(0) = 0, f64_bits(9221120237041090561))")
     failsWith (VastitasStorageNative.expect third 0 16 2 1 3 true 0 1 1 9223372036854775808 4602678819172646912)
       ("E_NATIVE_EXPECT: stored bit pattern differs at cell (0, 1): holds complex(" ++
-        "f64_bits(9223372036854775808), f64_bits(9221120237041090561)); expected complex(" ++
-        "f64_bits(9223372036854775808), f64(0x1p-1) = 0.5 [bits 4602678819172646912])")
+        "f64_bits(9223372036854775808) = -0, f64_bits(9221120237041090561)); expected complex(" ++
+        "f64_bits(9223372036854775808) = -0, f64(0x1p-1) = 0.5 [bits 4602678819172646912])")
     -- Other statuses keep their fixed messages and precedence.
     failsWith (VastitasStorageNative.expect third 0 16 2 1 3 true 1 0 1 0 0)
       "E_NATIVE_BOUNDS: cell index is outside the view"

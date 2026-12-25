@@ -5,8 +5,8 @@ A **statement** occurs at the beginning of a
 `let` and `unpack` bind names. An assignment changes a mutable variable, and
 `if`, `for`, `while` and `loop` choose and repeat other statements. At the
 top level of `fn main`, a `let` can
-show its value with `show!` and a standalone `println!(e);` can print a
-value without binding a name. See the
+show its value with `show!`. A standalone `println!(e);` can print a
+value without binding a name, also in the loops of `fn main`. See the
 [output rules](programs.md#showing-values-with-show). There are no general
 expression statements. The body of a resource function consists of other
 statements, the
@@ -297,9 +297,10 @@ statement:
   `unpack`. Both are errors (`E_UNSUPPORTED`). The condition of an `if`
   statement or of a `while` statement and the bounds of a range must not create
   a geometric object either.
-- `show!` and `println!` belong to the
-  [top level of `fn main`](programs.md#showing-values-with-show), so a body
-  must not contain them (`E_UNSUPPORTED`).
+- `println!` can stand only in a loop or an `if` of
+  [`fn main`](programs.md#showing-values-with-show), where it writes a line
+  each time that it runs. `show!` belongs to the top level of `fn main`, so a
+  body must not contain it (`E_UNSUPPORTED`).
 
 A function with [finite binders](functions.md) and the body of a
 [resource function](../storage/resource-programs.md) must not contain a

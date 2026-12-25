@@ -939,8 +939,9 @@ fn a_composite_with_more_than_a_hundred_thousand_terms_checks_and_a_small_one_ru
 #[test]
 fn cotangent_operations_reject_wrong_objects_variances_and_points() {
     // When no operand role is at fault, the endpoint error lists the operand
-    // types. Role failures are covered by smooth_endpoint_errors_name_the_failing_role.
-    for (label, body, types) in [
+    // types. The family of an operand comes before the number of its indices.
+    // Other role failures are covered by smooth_endpoint_errors_name_the_failing_role.
+    for (label, body, message) in [
         (
             "a point whose source object is 1-dimensional",
             "fn bad() -> Bool { lies_over(pullback(sq(), sq(), dline(line_at(9), 1)), line_at(3)) }",
@@ -949,11 +950,11 @@ fn cotangent_operations_reject_wrong_objects_variances_and_points() {
         (
             "a covector in the point slot",
             "fn bad() -> Bool { lies_over(pullback(sq(), dline(line_at(3), 1), dline(line_at(9), 1)), line_at(3)) }",
-            "Smooth<Line, Line>, Cotangent<Line>, Cotangent<Line>",
+            "pullback requires a point of family Smooth, but the supplied point has family Cotangent",
         ),
     ] {
         let stderr = rejects_cotangent(&with_cotangent(body), "E_ENDPOINT");
-        assert!(stderr.contains(types), "{label}: {stderr}");
+        assert!(stderr.contains(message), "{label}: {stderr}");
     }
     // An operand with one index in a slot from which the checker reads the
     // result's objects (the map of a pullback, the tape of a backward pass) is

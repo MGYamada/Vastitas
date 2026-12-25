@@ -658,7 +658,9 @@ fn frame_mismatches_are_rejected_statically() {
         "E_ENDPOINT",
     );
     assert!(
-        stderr.contains("Coords<b>") && stderr.contains("Coords<b2>"),
+        stderr.contains(
+            "same_coords requires a second operand with frame b (the first operand's frame), but the supplied second operand has frame b2"
+        ),
         "{stderr}"
     );
     let stderr = rejects(

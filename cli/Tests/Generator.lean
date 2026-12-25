@@ -344,20 +344,26 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   ("diagonal_scale", "diagonalScale"), ("diagonal_adjoint", "diagonalAdjoint"),
   ("diagonal_pair", "diagonalPair")].all fun (name,term) =>
     spells flowBlock ("{\"params\": [], \"ops\": [], \"exit\": " ++
-        s!"[\"invoke\", \"{name}\", [1, 18446744073709551615], [[7, true], [0, false]], [2, []], [3, [1]]]}")
-      s!"⟨[], [], .invoke ⟨.{term}, [.constant 1, .constant 18446744073709551615], [(7, true), (0, false)]⟩ ⟨2, []⟩ ⟨3, [1]⟩⟩"
+        s!"[\"invoke\", \"{name}\", [1, 18446744073709551615], [[7, true], [0, false]], [], [2, []], [3, [1]]]}")
+      s!"⟨[], [], .invoke ⟨.{term}, [.constant 1, .constant 18446744073709551615], [(7, true), (0, false)], []⟩ ⟨2, []⟩ ⟨3, [1]⟩⟩"
 #guard spells flowBlock
-  r#"{"params": ["Int"], "ops": [], "exit": ["invoke", "allocate", [4, 0, ["extent", 0]], [], [2, []], [3, []]]}"#
-  "⟨[.int], [], .invoke ⟨.allocate, [.constant 4, .constant 0, .extent 0], []⟩ ⟨2, []⟩ ⟨3, []⟩⟩"
+  r#"{"params": ["Int"], "ops": [], "exit": ["invoke", "allocate", [4, 0, ["extent", 0]], [], [], [2, []], [3, []]]}"#
+  "⟨[.int], [], .invoke ⟨.allocate, [.constant 4, .constant 0, .extent 0], [], []⟩ ⟨2, []⟩ ⟨3, []⟩⟩"
+#guard spells flowBlock
+  r#"{"params": [], "ops": [], "exit": ["invoke", "expect", [], [], [[2, 5, ["check"]], [17, 1, ["a", "main"]]], [2, []], [3, []]]}"#
+  "⟨[], [], .invoke ⟨.expect, [], [], [⟨2, 5, [\"check\"]⟩, ⟨17, 1, [\"a\", \"main\"]⟩]⟩ ⟨2, []⟩ ⟨3, []⟩⟩"
 #guard ["extent", "guard"].all fun reason =>
   spells flowBlock ("{\"params\": [], \"ops\": [], \"exit\": [\"fail\", \"" ++ reason ++ "\"]}")
     s!"⟨[], [], .fail (some .{reason})⟩"
 #guard spells flowBlock r#"{"params": ["Int"], "ops": [], "exit": ["fail"]}"# "⟨[.int], [], .fail⟩"
-#guard rejects flowBlock (["[\"invoke\", \"free\", [], [], [1, []], [2, []]]",
-  "[\"invoke\", \"drop\", [18446744073709551616], [], [1, []], [2, []]]",
-  "[\"invoke\", \"drop\", [], [[true, 1]], [1, []], [2, []]]", "[\"invoke\", \"drop\", [], [], [1, []]]",
-  "[\"invoke\", \"drop\", [[\"extent\", -1]], [], [1, []], [2, []]]",
-  "[\"invoke\", \"drop\", [[\"slot\", 0]], [], [1, []], [2, []]]",
+#guard rejects flowBlock (["[\"invoke\", \"free\", [], [], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [18446744073709551616], [], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [], [[true, 1]], [], [1, []], [2, []]]", "[\"invoke\", \"drop\", [], [], [], [1, []]]",
+  "[\"invoke\", \"drop\", [[\"extent\", -1]], [], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [[\"slot\", 0]], [], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [], [], [1, []], [2, []]]", "[\"invoke\", \"expect\", [], [], [[1, 2, \"f\"]], [1, []], [2, []]]",
+  "[\"invoke\", \"expect\", [], [], [[1, -2, [\"f\"]]], [1, []], [2, []]]",
+  "[\"invoke\", \"expect\", [], [], [[1, 2, [3]]], [1, []], [2, []]]",
   "[\"fail\", 0]", "[\"fail\", \"range\"]", "[\"fail\", \"guard\", 0]"].map fun exit => "{\"params\": [], \"ops\": [], \"exit\": " ++ exit ++ "}")
 #guard rejects flowOp [r#"["compare", "Int", "exact.cmp.v1", 1, 2]"#,
   r#"["compare", "Bool", "exact.eq.v1", 1, 2]"#, r#"["bool", 1]"#, r#"["xor", 1, 2]"#,

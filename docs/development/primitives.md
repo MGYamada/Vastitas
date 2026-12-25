@@ -469,8 +469,8 @@ Five proofs case on every binding and close the other arms by automation:
 `DeclarationExtension.lean`, `validPrimitiveBinding_of_metricOrNature` in
 `SmoothMetricWeakening.lean` and `validPrimitiveBinding_of_extension` in
 `FrameWeakening.lean`. `validPrimitiveBinding_of_extension` in
-`SpectralWeakening.lean` cases on every binding too. `validPrimitiveBinding_of_extension` in
-`NatureWeakening.lean` names `metricFlat` and `metricSharp` and passes every
+`SpectralWeakening.lean` and in `GluingWeakening.lean` cases on every binding too.
+`validPrimitiveBinding_of_extension` in `NatureWeakening.lean` names `metricFlat` and `metricSharp` and passes every
 other binding to `validPrimitiveBinding_of_metricOrNature`. An entry that
 matches on its own data before it builds its shape, as `cotangentJacobian`
 matches on the indices of its map type, needs a named case in `allocates_iff`.

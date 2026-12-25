@@ -313,12 +313,12 @@ reads, and the mathlib bridge proves that an accepted cover spans the unit
 ideal and that an accepted witness gives a surjective ring map. The glued
 scheme, its isomorphism with Proj, and the closed graph, the Hausdorff
 property and the smooth manifold of a manifold claim stay Planned in
-Mathlib (#879), and so does the proof that the declarations change no other
-validity (#883). A standard library module of the two projective lines is
-#882. Its continuous integration and its independent whole-stage review are
-recorded in the [acceptance map](../stage7-acceptance.md). The proof
-follow-up #883 carries the label `0.2.0 TODO`, and #879 and #882 carry
-`0.3.0 TODO`.
+Mathlib (#879). The oracle proves that the declarations change the validity
+of no other declaration (#883). A standard library module of the two
+projective lines is #882. Its continuous integration and its independent
+whole-stage review are recorded in the
+[acceptance map](../stage7-acceptance.md). The follow-ups #879 and #882 carry
+the label `0.3.0 TODO`.
 
 ## Release gates and performance
 

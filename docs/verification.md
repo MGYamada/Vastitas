@@ -3561,6 +3561,7 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `Gluing` | `openData_zariski`, `openData_smooth`, `chartData_zariski`, `chartData_smooth`, `open_some`, `open_zariski`, `open_smooth`, `glued_site` | An open of the Zariski site is a declared principal open of a presented object, both of the implementation of the gluing, and an open of the smooth site is a declared smooth open of a smooth object of that implementation, whose presentation is the free presentation of its coordinates. The opens of an accepted gluing are opens of the site of its implementation. No check reads an open of the other site |
 | `Gluing` | `glued_sound`, `cover_sound`, `separated_sound`, `manifold_sound`, `projective_sound` | An accepted glued object has two opens of different charts in the site of its implementation and a chart transition that satisfies `TransitionValid`. An accepted cover has distinct opens of its object in the site of the object and the identity of `checkCover_sound`. An accepted separation claim names a glued object of the Zariski site, and an accepted manifold claim one of the smooth site whose charts have the stated dimension; both satisfy the identity of the witness. An accepted projective claim has two distinct homogeneous coordinates, names a glued object of the Zariski site, gives one entry for each chart in the order of the opens, each satisfying `ChartValid`, and dehomogenizes at different coordinates |
 | `GluingWeakening` | `evalPrimitive_gluing_free`, `views_gluing_free`, `checkSmoothOpen_append`, `checkGlued_append`, `checkCover_append`, `checkSeparated_append`, `checkManifold_append`, `checkProjective_append` | Gluing declarations added to an environment change the value of no primitive, and they leave the presented objects, the smooth objects and the markers of the implementations that every other check reads unchanged. Declarations that no gluing check reads, such as metrics, frames, physical dimensions, spectral and physical-model declarations, change no check of a gluing declaration; the weakening theorems of the frames, the physical models and the spectral observations cover the gluing declarations with them |
+| `GluingWeakening` | `entryValid_gluing_insertion`, `validEntry_gluing_insertion`, `validPrimitiveBinding_gluing_insertion`, `primitiveBindingValid_gluing_insertion`, `entryValid_gluing_insertion_of_valid`, `validPrimitiveBinding_gluing_insertion_of_valid`, `flat_sharp_gluing_free`, `entryValid_gluing_weakening`, `validEntry_gluing_weakening`, `validPrimitiveBinding_gluing_weakening` | Gluing declarations, valid or not, at any position of an environment with unique ids change the validity of no declaration that is not a gluing declaration, for every table of class ranks, and the validity of no binding, `flat` and `sharp` included; at the end of an environment the same holds with no hypothesis on ids |
 
 ### Bridge theorems of gluing
 
@@ -3576,10 +3577,11 @@ These are Proved (bridge). `lean-bridge/Audit.lean` requires each name.
 - The premises of each theorem are an accepted check, or an accepted action
   with its budget. The theorems state identities of kernel polynomials, and
   the bridge reads them in Mathlib.
-- That gluing declarations change the validity of no declaration of another
-  kind is not proved; the proof is Planned. It is Tested: the program of
-  `tests/gluing.rs` without its gluing declarations is accepted and
-  generates the same code, byte for byte.
+- The weakening theorems do not say that gluing declarations leave one
+  another unchanged: a cover names its opens, and a claim names its glued
+  object. That the program of `tests/gluing.rs` without its gluing
+  declarations is accepted and generates the same code, byte for byte, is
+  Tested.
 - The weakening theorems state the checks of each entry for every fixed
   table of class ranks, as for the earlier profiles, not the validity of a
   whole program.
@@ -3698,8 +3700,8 @@ each comes from.
   the closed graph and the Hausdorff property of a manifold claim and the
   real projective line as a smooth manifold are
   [#879](https://github.com/MGYamada/Vastitas/issues/879). The proof that
-  gluing declarations change the validity of no other declaration is
-  [#883](https://github.com/MGYamada/Vastitas/issues/883), and a standard
+  gluing declarations change the validity of no other declaration was
+  [#883](https://github.com/MGYamada/Vastitas/issues/883). A standard
   library module of the projective line and the real projective line is
   [#882](https://github.com/MGYamada/Vastitas/issues/882). Three or more
   charts with their cocycles are

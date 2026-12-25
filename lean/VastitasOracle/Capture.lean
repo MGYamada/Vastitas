@@ -1,9 +1,5 @@
 import VastitasOracle.FlowCertificate
 import VastitasOracle.StorageCertificate
-import VastitasOracle.LibraryCertificate
-import VastitasOracle.ForwardCertificate
-import VastitasOracle.LookupCertificate
-import VastitasOracle.BinaryCertificate
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
 import VastitasOracle.SourceIdentity
@@ -301,8 +297,10 @@ private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
     | .jump e => Json.arr #[toJson "jump",edge e]
     | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n])]
 
-private def flowFunction (f : ExactFlow.Func) := Json.mkObj [
-  ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))]
+/-- An exported function also has the name of its source function. -/
+private def flowFunction (f : ExactFlow.Func) := Json.mkObj ([
+  ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))] ++
+    (f.exported.map fun name => ("exported",toJson name)).toList)
 
 section StorageModel
 open VastitasKernel.MidIR.StorageEffects
@@ -325,49 +323,27 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   let wire ← IO.ofExcept (rev.getObjVal? "input")
   let some t := checkTargetText .triple triple.toUTF8.data.toList | throw (IO.userError "invalid target")
   let some l := checkTargetText .dataLayout layout.toUTF8.data.toList | throw (IO.userError "invalid layout")
+  let flow := fun requireMain => do
+    let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ requireMain
+      | throw (IO.userError s!"expected a checked {kind}")
+    -- A program returns an integer, and a library has no entry.
+    unless s.value.isSome == requireMain do throw (IO.userError s!"expected a checked {kind}")
+    return (s.revision,s.bytes,toJson s.code.entry,s.value,s.code.functions.map flowFunction,
+      some (Json.mkObj [("outputs", toJson s.code.outputs),
+        ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows]))]))
   let (revision,bytes,entry,value,functions,extra) ← match kind with
-    | "program" => do
-      let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked program")
-      pure (s.revision,s.bytes,s.code.entry,some s.value,s.code.functions.map flowFunction,
-        some (Json.mkObj [("outputs", toJson s.code.outputs),
-          ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows]))]))
+    | "program" => flow true
+    | "library" => flow false
     | "storage" => do
       let some ⟨s,_⟩ := VastitasOracle.StorageCertificate.capture wire ⟨t,l⟩ true
         | throw (IO.userError "expected a checked storage program")
-      pure (s.revision,s.bytes,0,some s.value,#[],
+      pure (s.revision,s.bytes,toJson (0 : Nat),some s.value,#[],
         some (Json.mkObj [("steps", Json.arr (s.code.steps.map storageStep).toArray),
           ("status", toJson s.code.status.toNat)]))
-    | "library" => do
-      -- A library has no entry and no integer result.
-      let some ⟨s,_⟩ := VastitasOracle.LibraryCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked boxed exact library")
-      let c := s.code
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_exact"],
-        some (Json.mkObj [("params", toJson (c.params.map ExactLibrary.Kind.name)),
-          ("result", toJson c.resultType.name), ("steps", toJson (c.steps.map (step))),
-          ("slot", toJson c.result)]))
-    | "forward" => do
-      let some ⟨s,_⟩ := VastitasOracle.ForwardCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked static forwarding call")
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_lookup", toJson "vq_forward"],
-        some (Json.mkObj [("outputs", toJson (s.code.lookup.outputs.map (·.val)))]))
-    | "lookup" => do
-      let some ⟨s,_⟩ := VastitasOracle.LookupCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked unary table lookup")
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_lookup"],
-        some (Json.mkObj [("outputs", toJson (s.code.outputs.map (·.val)))]))
-    | "binary" => do
-      let some ⟨s,_⟩ := VastitasOracle.BinaryCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked binary table lookup")
-      let c := s.code
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_lookup2"],
-        some (Json.mkObj [("height", toJson c.height.val), ("width", toJson c.width.val),
-          ("outputs", toJson (c.outputs.map (·.val))), ("swapped", toJson c.swapped)]))
     | _ => throw (IO.userError "unknown graph kind")
   unless revision.compress == rev.compress do throw (IO.userError "different complete function revision")
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")
-  let fields := [("oracle",toJson oracle_source_digest%), ("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
+  let fields := [("oracle",toJson oracle_source_digest%), ("kind",toJson kind), ("ir",toJson text), ("entry",entry),
     ("value",match value with | some v => toJson (toString v) | none => Json.null),
     ("functions",toJson functions)]
   IO.println (Json.mkObj (fields ++ match extra with

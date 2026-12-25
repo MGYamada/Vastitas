@@ -33,17 +33,13 @@ theorem revision_input {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
       simp [ResourceSource.FunctionRevision.artifact, h] <;> rfl
   cases o with
   | storage a _ _ => exact field _ a.revisionFrom
-  | program a _ _ | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _ => exact field _ a.linked.executedRevision
+  | program a _ _ | library a _ _ => exact field _ a.linked.executedRevision
 
 /-- Print the model carried by the public artifact. -/
 def canonicalBytes {wire : Lean.Json} {header : TargetHeader} :
     LLVM.Emission.Output wire header → List UInt8
   | .storage a .. => a.model.print
-  | .program a .. => a.model.print
-  | .exactLibrary a .. => a.model.print
-  | .lookup a .. => TableSwitch.print a.image.toModule
-  | .binary a .. => BinaryTable.print a.image.code
-  | .forwarding a .. => ForwardCall.print ⟨a.image.toModule⟩
+  | .program a .. | .library a .. => a.model.print
 
 /-- Each public artifact binds its request, the complete canonical print and
 the unique byte sequence that decodes to its model. -/
@@ -55,11 +51,7 @@ theorem publication_binding {wire : Lean.Json} {header : TargetHeader}
   have printed : o.text.toUTF8.data.toList = canonicalBytes o := by
     match o with
     | .storage _ _ parsed => exact StorageModule.parse_sound parsed
-    | .program _ _ parsed => exact (ExactFlow.parse_sound parsed).2
-    | .exactLibrary _ _ parsed => exact (ExactLibrary.parse_sound parsed).2
-    | .lookup _ _ parsed => exact (TableSwitch.parse_iff _ _).mp parsed
-    | .binary _ _ parsed => exact (BinaryTable.parse_iff _ _).mp parsed
-    | .forwarding _ _ parsed => exact (ForwardCall.parse_iff _ _).mp parsed
+    | .program _ _ parsed | .library _ _ parsed => exact (ExactFlow.parse_sound parsed).2
   exact ⟨revision_input o, printed, printed ▸ o.decodes_iff candidate⟩
 
 /-- Every non-input field of the live proof bundle has exactly the lookup

@@ -24,7 +24,7 @@ structure FiniteTable where
   rows : List Nat
   deriving DecidableEq
 
-/-- The bounds of `LookupFunction.table`, which defines the function of a table. -/
+/-- The limits of a table. An index and every ordinal of its rows fit in an `i32`. -/
 def FiniteTable.valid (t : FiniteTable) : Bool :=
   t.rows.length == t.dims.prod && t.rows.length ≤ 4096 && t.dims.all (· ≤ 4096) && t.rows.all (· < 4096) &&
     t.dims.length ≤ Indexed.FiniteTables.maxInputs
@@ -78,6 +78,8 @@ structure Block where
 structure Func where
   result : Kind
   blocks : Array Block
+  /-- The source name of a function that a library exports. -/
+  exported : Option String := none
   deriving DecidableEq
 
 def Func.params (f : Func) := (f.blocks[0]?).map Block.params
@@ -102,7 +104,8 @@ def Func.looping (f : Func) : Bool :=
 structure Code where
   header : TargetHeader
   functions : Array Func
-  entry : Nat
+  /-- The function that the process calls. A library has none. -/
+  entry : Option Nat
   /-- The first phi of each listed entry block is borrowed by its output call.
   A string is a stderr label. No label selects stdout. -/
   outputs : Array (Nat × Option String)
@@ -251,11 +254,14 @@ def Code.validTables (c : Code) : Bool :=
   c.tables.size ≤ maxSlots && c.tables.toList.all (·.valid) &&
     c.tables.toList.foldl (fun total t => total + t.rows.length) 0 ≤ maxRows
 
-/-- The checks of a module without the bodies of its functions. -/
-def Code.validFrame (c : Code) : Bool := c.validTables && Id.run do
-  let some start := c.functions[c.entry]? | return false
-  unless c.functions.size ≤ maxSlots && start.params == some [] && [.int, .status].contains start.result do
-    return false
+/-- The name of an exported function is one line of a comment. -/
+def validName (name : String) : Bool := name.toList.all fun c => 32 ≤ c.val
+
+/-- The entry takes no argument, returns the process status and observes
+bindings of its own blocks. -/
+private def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
+  let some start := c.functions[entry]? | return false
+  unless start.params == some [] && [.int, .status].contains start.result do return false
   let mut prior := 0
   let mut bytes := 0
   for (i,label) in c.outputs do
@@ -265,10 +271,18 @@ def Code.validFrame (c : Code) : Bool := c.validTables && Id.run do
         bytes ≤ maxLabelBytes do
       return false
     prior := i
-  -- The program reads its calls back from the module at run time.
-  unless c.primitives.size ≤ maxSlots && c.primitives.toList.all fun call => PrimitiveCall.decode call.encode == some call do
-    return false
-  return c.callsEnd
+  return true
+
+/-- The checks of a module without the bodies of its functions. A program has
+an entry and exports no function. A library has no entry and no output. The
+runtime reads the calls of the primitives back from the module. -/
+def Code.validFrame (c : Code) : Bool :=
+  c.validTables && c.functions.size ≤ maxSlots &&
+  (match c.entry with
+    | some entry => c.validEntry entry && c.functions.toList.all (·.exported.isNone)
+    | none => c.outputs.isEmpty && c.functions.toList.all (·.exported.all validName)) &&
+  c.primitives.size ≤ maxSlots &&
+  (c.primitives.toList.all fun call => PrimitiveCall.decode call.encode == some call) && c.callsEnd
 
 def Code.valid (c : Code) : Bool :=
   c.validFrame && validFunctions c.signatures c.primitives.size c.tables c.functions.toList
@@ -406,13 +420,13 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     | .invoke .. | .fail _ => none
   return ⟨params, ops, ← term⟩
 
-def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) (table : Table := {}) :
-    Option Func := do
+def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) (table : Table := {})
+    (exported : Option String := none) : Option Func := do
   guard (validFunction env f && pureTerminators f)
   let extra ← captures f
   guard (extra[0]? == some [])
   let blocks ← f.blocks.zipIdx.mapM fun (b,i) => translateBlock f extra b i table
-  return ⟨← table.kind f.result, blocks⟩
+  return ⟨← table.kind f.result, blocks, exported⟩
 
 /-- The declared primitives that the functions of a module apply. -/
 def usedPrimitives (m : MidIR.Module .execution) : List Indexed.Core.NamedPrimitive :=
@@ -476,15 +490,17 @@ def Table.for (table : Table) (m : MidIR.Module .execution) (outputs : Array (Na
   {table with status := m.entry == some f.coreId && statusOnly f outputs &&
     m.functions.all fun g => g.blocks.all fun b => b.ops.all fun op => op.code.callee?.all (·.symbol != f.target.symbol)}
 
+/-- Translate a module. `names` has the source name of each function that a
+library exports, at the index of the function. -/
 def translate (m : MidIR.Module .execution) (header : TargetHeader)
-    (outputs : Array (Nat × Option String) := #[]) : Option Code := do
+    (outputs : Array (Nat × Option String) := #[]) (names : Array (Option String) := #[]) : Option Code := do
   guard (m.functions.size ≤ maxSlots && validSymbols m)
   guard (lookupFailure? m).isNone
   let calls ← (usedPrimitives m).mapM (·.binding.erasedCall?)
   let tables ← (lookupSites m).mapM (finiteTable? m.env)
   let table := Table.of m
-  let c := Code.mk header (← m.functions.mapM fun f => translateFn m.env f (table.for m outputs f)) (← m.entry) outputs
-    (calls ++ packageCalls m).toArray tables.toArray
+  let functions ← m.functions.mapM fun f => translateFn m.env f (table.for m outputs f) names[f.coreId]?.join
+  let c := Code.mk header functions m.entry outputs (calls ++ packageCalls m).toArray tables.toArray
   guard c.valid
   return c
 

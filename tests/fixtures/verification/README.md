@@ -124,15 +124,12 @@ The source-program fixtures cover these cases:
   method, keeps one constant sibling and joins two literals as statuses.
 - `boxed-library` is the flat library `lib.vast`: a comment line and the
   function of `llvm/fixtures/BoxedArithmetic.vast` without `pub`. It has no
-  `main`, and its certificate has the library printing module, which
-  compares the printed body lines.
+  `main`.
 - `unary-lookup` is one package whose entry is a comment line and the unary
   table and `pick` of `experiments/compiler_validation/llvm/CallComparison.vast`,
-  without `forward`. Its certificate has the lookup printing module.
+  without `forward`.
 - `binary-lookup` is one package whose entry is
-  `llvm/fixtures/S3Composition.vast`, a binary table of 36 entries. Its
-  certificate has the binary printing module.
+  `llvm/fixtures/S3Composition.vast`, a binary table of 36 entries.
 - `static-call` is one package whose entry is
   `experiments/compiler_validation/llvm/CallComparison.vast`, a static call
-  that forwards to a unary table lookup. Its certificate has the forwarding
-  printing module.
+  that forwards to a unary table lookup.

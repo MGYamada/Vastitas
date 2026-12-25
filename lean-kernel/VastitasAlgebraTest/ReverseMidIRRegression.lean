@@ -65,7 +65,7 @@ private def renamed (id : DeclId) (name : String) : DeclId := { id with name }
   check "a site records Core symbols, so the link keeps every function at its symbol"
     (linked.originals == Array.range source.compiled.core.module.functions.length &&
       linked.dispositions.all fun d => d.localId == some d.original)
-  check "a program link has no reverse site" (PackageLink.compile accepted).isNone
+  check "`compile` refuses a request with a reverse site" (PackageLink.compile accepted).isNone
   let pulled := pullbacks m
   check "the five compiled sites" (entries.length == 5)
   check "each site keeps one pullback in the function that holds it, to its generated function"

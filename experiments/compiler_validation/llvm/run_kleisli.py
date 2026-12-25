@@ -11,9 +11,8 @@ import tempfile
 import time
 
 from run import HERE, ROOT, LEAN_COMMIT, capture, digest
-from run_call import compare_emitter
 from run_exit import dependencies
-from run_table import check_changed_handoff
+from run_library import check_changed_handoff, compare_emitter
 
 
 FIXTURE = ROOT / "examples/packages/finite-kleisli"
@@ -99,18 +98,23 @@ def extension_evidence(module, linkage):
     if component["operands"] or sites != [("closeArr", "M", [[0, 0]]), ("comp", "C", [[0, 1], [0, 2]])]:
         raise ValueError("extension uses different maps or operand order")
     source = module.read_text("ascii")
-    calls = re.search(rf"^define internal i32 @vq_f{symbol}\(i32 %b0v0\) \{{\n; block \(Finite\)\nb0:\n"
-                      r"  %b0v1 = sub i32 0, 0\n  %b0v2 = call i32 @(vq_t\d+)\(i32 %b0v0\)\n"
-                      r"  %b0v3 = call i32 @(vq_t\d+)\(i32 %b0v1, i32 %b0v2\)\n  ret i32 %b0v3\n\}$", source, re.M)
-    if not calls:
-        raise ValueError("actual LLVM calls do not implement the checked MidIR extension")
-    body, action_fn, compose_fn = calls[0], calls[1], calls[2]
-    for name in (action_fn, compose_fn):
-        helper = re.search(rf"^define internal i32 @{name}\([^{{]+\) \{{\n(.*?)^\}}$", source, re.M | re.S)
-        if not helper or "switch i32" not in helper[1] or "ret i32 4294967295" not in helper[1]:
-            raise ValueError("missing finite-table helper or miss sentinel")
+    body = re.search(rf"^define internal i32 @vq_f{symbol}\(i32 %b0v0\) \{{\n; block \(Finite\)\nb0:\n"
+                     r"  %b0v1 = sub i32 0, 0\n(.*?)^\}$", source, re.M | re.S)
+    reads = re.findall(r"getelementptr i32, ptr @(vq_t\d+), i32 %row0_(\d)\n  %b0v(\d) = load i32, ptr %cell0_(\d)\n",
+                       body[1]) if body else []
+    bounds = re.findall(r"  %ok0_(\d)_(\d) = icmp ult i32 %b0v(\d), ", body[1]) if body else []
+    # The action reads the argument. The composition reads the component and the result of the action.
+    if ([slots for _, *slots in reads] != [["2"] * 3, ["3"] * 3]
+            or bounds != [("2", "0", "0"), ("3", "0", "1"), ("3", "1", "2")]
+            or not body[1].endswith("  ret i32 %b0v3\n") or " call " in body[1]):
+        raise ValueError("actual LLVM reads do not implement the checked MidIR extension")
+    action_table, compose_table = (name for name, *_ in reads)
+    for name in (action_table, compose_table):
+        if not re.search(rf"^@{name} = private unnamed_addr constant \[\d+ x i32\] \[(i32 \d+, )+i32 4294967295\]$",
+                         source, re.M):
+            raise ValueError("missing finite table or its last cell")
     return {"specialization": selection, "function": focused, "entry_calls": edges,
-            "action_helper": action_fn, "composition_helper": compose_fn, "llvm_body": body.splitlines()}
+            "action_table": action_table, "composition_table": compose_table, "llvm_body": body[0].splitlines()}
 
 
 def emitter(lean, llvm, work):
@@ -184,11 +188,11 @@ def qualify(frontend, backend, lean, llvm, cc):
             raise ValueError("different source comparisons yielded identical modules")
         instructions = {name: len(re.findall(pattern, original, re.M)) for name, pattern in {
             "specializations": rb"^define internal i32 @vq_f\d+\(",
-            "lookup_helpers": rb"^define internal i32 @vq_t\d+\(",
+            "tables": rb"^@vq_t\d+ = private unnamed_addr constant ",
             "calls_to_specializations_including_main_wrapper": rb" = call i32 @vq_f\d+\(",
-            "lookup_calls": rb" = call i32 @vq_t",
-            "equality": rb" = icmp eq ", "and_including_table_guards": rb" = and i1 ", "phi": rb" = phi ",
-            "switches": rb"^  switch ", "branches": rb"^  br i1 ",
+            "table_loads": rb" = load i32, ptr %cell",
+            "equality": rb" = icmp eq ", "table_bounds": rb" = icmp ult ", "phi": rb" = phi ",
+            "selects": rb" = select i1 ", "branches": rb"^  br i1 ",
         }.items()}
         if instructions["specializations"] != 6 or not all(instructions.values()):
             raise ValueError("package lowered without its complete call and control-flow structure")

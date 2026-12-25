@@ -71,17 +71,14 @@ def certifiedAxioms (output : String) : Bool :=
         name.isEmpty || Toolchain.axioms.contains name
 
 /-- The endpoint of a certificate and the runtime interface that it assumes. A
-program without a boxed value calls no runtime. -/
+module without a boxed value calls no runtime. -/
 def Kind.claims (runtime : Array Json) : Kind → String × String
   | .program => ("execution model and complete LLVM bytes",
       if runtime.contains (.str "exact") then "boxed integer shim v1" else "hosted i32 exit status")
-  | .library => ("boxed execution model and complete LLVM bytes", "boxed integer shim v1")
+  | .library => ("execution model and complete LLVM bytes",
+      if runtime.contains (.str "exact") then "boxed integer shim v1" else "no runtime calls")
   | .storage => ("checked storage call schedule and complete LLVM bytes",
       "hosted storage runtime calls and i32 exit status")
-  | .forward | .lookup => ("unary table lookup model and complete LLVM bytes",
-      "i32 carrier tags with the 0xFFFFFFFF sentinel")
-  | .binary => ("binary table lookup model and complete LLVM bytes",
-      "i32 carrier tags with the 0xFFFFFFFF sentinel")
 
 /-- Only a module that calls indexed primitives has this declaration. The proof
 that a certificate states would evaluate the calls in the Lean kernel. -/

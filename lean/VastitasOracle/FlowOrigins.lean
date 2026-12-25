@@ -1,7 +1,7 @@
 import VastitasOracle.FlowCertificate
 import VastitasOracle.FiniteLookupOrigin
 import VastitasOracle.FlowRefinement
-import VastitasOracle.LookupFunction
+import VastitasOracle.TableLoad
 
 set_option autoImplicit false
 
@@ -215,25 +215,27 @@ theorem published_finite_declaration {s : Subject} (valid : Valid s) {requireMai
 open VastitasKernel.Indexed in
 /-- A finite lookup of any published function, called or not, reads one table
 of the module at the same position. The table is the function of all nominal
-rows of the lookup, whose owner is a physical declaration. Each input tuple of
-the domain selects the block that returns the ordinal of its row. -/
+rows of the lookup, whose owner is a physical declaration. For each input tuple
+of the domain the printed instructions load the ordinal of its row. For any
+words they compute the model of the lookup. -/
 theorem published_lookup {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain)
     {i pc place : Nat} {f : MidIR.Function .execution} {b : MidIR.Block .execution} {op : MidIR.Op .execution}
     {site : FiniteLookup} (atFunction : p.artifact.linked.exe.functions[i]? = some f)
     (atBlock : f.blocks[pc]? = some b) (atOp : b.ops[place]? = some op) (is : op.code = .lookupOrdinal site) :
-    ∃ body blk index args table fn, ∃ plan : FiniteLookup.Plan p.artifact.linked.exe.env site,
+    ∃ body blk index args table, ∃ plan : FiniteLookup.Plan p.artifact.linked.exe.env site,
       s.code.functions[i]? = some body ∧ body.blocks[pc]? = some blk ∧
       blk.ops[place]? = some (.lookup index args) ∧ s.code.tables[index]? = some table ∧
       table.dims = plan.domains.map List.length ∧ plan.dense? = some table.rows ∧
-      LLVM.LookupFunction.table table.dims table.rows = some fn ∧
       p.artifact.linked.exe.env = (MidIR.PackageLink.core p.req).declarations.indexed ∧
       (∃ d, lookup p.artifact.linked.exe.env (site.category.getD site.table) = some d ∧
         FiniteLookupOrigin.OwnerMatches site plan.rows d ∧
         ResourceSource.PhysicalFiniteOrigin p.req ⟨site.category.getD site.table, d⟩) ∧
       (∀ digits key tag out, FiniteLookup.decodeKey plan.domains digits = some key →
         plan.atKey key = some tag → plan.range.idxOf? tag = some out →
-        ∃ addr, (FiniteLookup.Layout.ofWidths table.dims).address digits = some addr ∧
-          LookupFunction.CaseReturns fn addr out) ∧
+        LLVM.TableLoad.run table.dims table.rows (digits.map Nat.toUInt32) = some out.toUInt32) ∧
+      (∀ words : List UInt32, words.length = table.dims.length →
+        ∃ n : UInt32, LLVM.TableLoad.run table.dims table.rows words = some n ∧
+          table.lookup (words.map fun w => .natural w.toNat) = some (.natural n.toNat)) ∧
       p.artifact.linked.exe.revision = s.revision ∧ p.text.toUTF8.data.toList = s.bytes := by
   obtain ⟨-, data, -, functions⟩ := FlowRefinement.translate_module p.artifact.lowered
   rw [p.graph] at data functions
@@ -256,12 +258,12 @@ theorem published_lookup {s : Subject} (valid : Valid s) {requireMain : Bool} (p
   have typed := valid.typed
   simp only [LLVM.ExactFlow.Code.valid, LLVM.ExactFlow.Code.validFrame, LLVM.ExactFlow.Code.validTables,
     Bool.and_eq_true, List.all_eq_true] at typed
-  obtain ⟨fn, function⟩ := LookupFunction.table_total
-    (typed.1.1.1.2 _ (Array.mem_toList_iff.mpr (Array.mem_of_getElem? atTable)))
+  have checked := typed.1.1.1.1.1.1.1.2 _ (Array.mem_toList_iff.mpr (Array.mem_of_getElem? atTable))
   have core := (MidIR.execute_identity _ _ p.artifact.linked.executed).1.trans p.artifact.linked.environment
-  exact ⟨_, _, index, args, _, fn, plan, by simpa using atBody, by simpa using atBlk, atOut, atTable, rfl, dense,
-    function, core, FiniteLookupOrigin.physical_authority p.req core plan,
-    fun digits _ _ _ input row ordinal => LookupFunction.lookup_case plan dense function digits input row ordinal,
+  exact ⟨_, _, index, args, _, plan, by simpa using atBody, by simpa using atBlk, atOut, atTable, rfl, dense,
+    core, FiniteLookupOrigin.physical_authority p.req core plan,
+    fun _ _ _ _ input row ordinal => TableLoad.lookup_loads plan dense checked input row ordinal,
+    fun _ arity => TableLoad.lookup_exact checked arity,
     p.revision, (corresponds valid p).1⟩
 
 end VastitasOracle.FlowCertificate

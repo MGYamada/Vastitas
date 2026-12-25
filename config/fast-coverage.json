@@ -42,9 +42,6 @@
     "program": "VastitasOracle.FlowCertificate",
     "storage-program": "VastitasOracle.StorageCertificate",
     "storage-gemm-program": "VastitasOracle.StorageCertificate",
-    "boxed-exact-library": "VastitasOracle.LibraryCertificate",
-    "unary-lookup": "VastitasOracle.LookupCertificate",
-    "binary-lookup": "VastitasOracle.BinaryCertificate",
-    "static-call": "VastitasOracle.ForwardCertificate"
+    "library": "VastitasOracle.FlowCertificate"
   }
 }

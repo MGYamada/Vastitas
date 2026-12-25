@@ -10,8 +10,6 @@ import VastitasOracle.ExactOperators
 import VastitasOracle.ExactComplex
 import VastitasOracle.ExactComplexField
 import VastitasOracle.ExactAffine
-import VastitasOracle.BinaryFunction
-import VastitasOracle.CallFunction
 import VastitasOracle.Emission
 import VastitasOracle.StorageProgram
 import VastitasOracle.AlgebraBasis
@@ -76,7 +74,6 @@ import VastitasOracle.IndexedCallTransport
 import VastitasOracle.IndexedArgumentSafety
 import VastitasOracle.IndexedProgramSafety
 import VastitasOracle.IndexedSource
-import VastitasOracle.ExactLibrary
 import VastitasOracle.ManifestCursor
 import VastitasOracle.ScanSegments
 import VastitasOracle.ScanRequests
@@ -88,10 +85,6 @@ import VastitasOracle.FlowCertificate
 import VastitasOracle.FlowOrigins
 import VastitasOracle.FlowRefinement
 import VastitasOracle.StorageCertificate
-import VastitasOracle.LibraryCertificate
-import VastitasOracle.ForwardCertificate
-import VastitasOracle.LookupCertificate
-import VastitasOracle.BinaryCertificate
 import VastitasOracle.Capture
 import VastitasOracle.MidIRRegression
 import VastitasOracle.MidIRRegistry
@@ -156,12 +149,15 @@ import VastitasOracle.NumericalCoverage
 import VastitasOracle.UniverseAdmission
 import VastitasOracle.StageValidation
 import VastitasOracle.StageValidationEntry
-import VastitasOracle.StageValidationDomain
-import VastitasOracle.StageValidationLibrary
+import VastitasOracle.StageValidationFunction
+import VastitasOracle.StageValidationStraight
 import VastitasOracle.StageValidationStorage
 import VastitasOracle.StageValidationRegression
 import VastitasOracle.Composition
 import VastitasOracle.CompositionStraight
+import VastitasOracle.TableLoad
+import VastitasOracle.TableFunction
+import VastitasOracle.BinaryTable
 import VastitasOracle.CompositionAcceptance
 import VastitasOracle.CompositionRegression
 import VastitasOracle.Constitution

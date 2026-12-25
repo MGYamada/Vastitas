@@ -47,6 +47,7 @@ HERE = Path(__file__).resolve().parent
 LLVM = HERE.parent / "llvm"
 sys.path.insert(0, str(LLVM))
 from run import ROOT, LEAN_COMMIT, LLVM_VERSION, capture, digest, linux_runtime_libraries  # noqa: E402
+from run_library import exports  # noqa: E402
 import storage_gemm  # noqa: E402
 import storage_reuse  # noqa: E402
 import storage_tree  # noqa: E402
@@ -64,7 +65,9 @@ SCOPES = ("prepared", "full")
 class Workload:
     rows: tuple
     package: str
-    kind: str
+    # The public function, and its name in the C sources.
+    function: str
+    c_name: str
     fixture: str
     corpus: str
     probe: str
@@ -77,13 +80,13 @@ class Workload:
 
 WORKLOADS = {
     "boxed-arithmetic": Workload(
-        rows=("functions", "scalar-indexed"), package="boxed_arithmetic", kind="boxed-exact-library",
+        rows=("functions", "scalar-indexed"), package="boxed_arithmetic", function="quotient", c_name="vq_exact",
         fixture="llvm/fixtures/BoxedArithmetic.vast", corpus="llvm/src/boxed-arithmetic.ll",
         probe="experiments/compiler_validation/llvm/ExactArithmeticProbe.c",
         control="experiments/compiler_validation/llvm/ExactArithmetic.c",
         runtime="llvm/runtime/exact.c", counter="heap_results", sizes=((64, 4096), (1 << 18, 1))),
     "s3-composition": Workload(
-        rows=("category",), package="s3_composition", kind="binary-lookup",
+        rows=("category",), package="s3_composition", function="composeArrow", c_name="vq_lookup2",
         fixture="llvm/fixtures/S3Composition.vast", corpus="llvm/src/s3-composition.ll",
         probe="experiments/compiler_validation/llvm/S3LookupProbe.c",
         control="experiments/compiler_validation/llvm/S3Lookup.c",
@@ -272,7 +275,7 @@ def measure(name, work, args, budgets):
     publication = json.loads(phase("check_and_emission", [
         args.frontend, "check", "--manifest-path", manifest, "--llvm-proof-input", *header]))
     module = publication["llvm"]
-    if (module["kind"], module["triple"], module["layout"]) != (load.kind, target["triple"], target["layout"]):
+    if (module["kind"], module["triple"], module["layout"]) != ("library", target["triple"], target["layout"]):
         raise ValueError("unexpected LLVM profile or target")
     checked = work / "checked.ll"
     checked.write_bytes(module["ir"].encode("ascii"))
@@ -288,8 +291,10 @@ def measure(name, work, args, budgets):
     sdk = ["-isysroot", capture(["xcrun", "--show-sdk-path"])] if sys.platform == "darwin" else []
     include = ["-isystem", str(lean / "include")] if load.runtime else []
     objects = [("probe", load.probe), ("plain_c", load.control)] + ([("runtime", load.runtime)] if load.runtime else [])
+    # Both arms define and call the symbol of the public module under the name in the C sources.
+    rename = f"-D{load.c_name}={exports(checked)[load.function]}"
     for label, source in objects:
-        phase("compile_" + label, [args.clang, *sdk, *flags, *include, "-c", ROOT / source, "-o", label + ".o"])
+        phase("compile_" + label, [args.clang, *sdk, *flags, *include, rename, "-c", ROOT / source, "-o", label + ".o"])
     programs = {arm: work / (arm + "-probe") for arm in ARMS}
     env, libraries = None, []
     if load.runtime and sys.platform.startswith("linux"):
@@ -303,7 +308,7 @@ def measure(name, work, args, budgets):
         else:
             phase("link_" + arm, [args.clang, *sdk, "-target", target["triple"], "-fno-lto", *linked, "-o", program])
         output = phase("verify_" + arm, [program])
-        if load.kind == "binary-lookup" and list(map(int, output.split())) != s3_expected():
+        if load.counter == "checksum" and list(map(int, output.split())) != s3_expected():
             raise ValueError(f"{arm} disagrees with independent permutation composition")
     largest = max(load.sizes)
     for arm, program in programs.items():

@@ -11,12 +11,13 @@ open VastitasKernel VastitasKernel.LLVM
 /-- The published bytes are the print of one valid module, translated from the
 execution phase of the request's checked Core. -/
 theorem published {json main header} {req : ResourceSource.Wire.CheckedInput json main}
-    (a : LLVM.ExactFlow.Program req header) (bytes : List UInt8)
+    (a : LLVM.ExactFlow.Artifact req header) (bytes : List UInt8)
     (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
     bytes = a.model.print ∧ a.model.valid = true ∧ a.model.header = header ∧
     a.linked.exe.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput json) req.checked ∧
-    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model :=
+    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs (LLVM.ExactFlow.exportNames req a.linked.exe) =
+      some a.model :=
   have checked := LLVM.ExactFlow.parse_sound parsed
   ⟨checked.2, checked.1, a.target, a.linked.executedRevision, a.lowered⟩
 
@@ -126,7 +127,7 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     let instr := LLVM.ExactFlow.Op.exact (.apply selected [a,b])
     binaryCode (phase := .execution) op x.type y.type = some (.exactOp selected) ∧
     LLVM.ExactFlow.translateOp (.exactOp selected) [a,b] = some instr ∧
-    (LLVM.ExactFlow.opLines fs kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       ["  " ++ (LLVM.ExactFlow.reg block dst).text ++ " = call ptr " ++ ExactLibrary.symbol selected.name ++
         "(ptr " ++ (LLVM.ExactFlow.reg block a).text ++ ", ptr " ++ (LLVM.ExactFlow.reg block b).text ++ ")"] ∧
     (LLVM.ExactFlow.evalOp call values instr table tables).run fuel =
@@ -160,9 +161,9 @@ theorem real_arithmetic (op : BinaryOp) (arithmetic : Arithmetic) (f : BinaryFlo
       (LLVM.ExactFlow.reg block b).text
     binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.realOp f (.binary arithmetic)) ∧
     LLVM.ExactFlow.translateOp (.realOp f (.binary arithmetic)) [a,b] = some instr ∧
-    (arithmetic ≠ .div → (LLVM.ExactFlow.opLines fs kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (arithmetic ≠ .div → (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       [assign ++ "f" ++ arithmetic.name ++ " " ++ operands]) ∧
-    (arithmetic = .div → (LLVM.ExactFlow.opLines fs kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (arithmetic = .div → (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       let place := s!"{block}_{dst}"
       ["  %zero" ++ place ++ " = fcmp oeq " ++ LLVM.ExactFlow.realType f ++ " " ++ (LLVM.ExactFlow.reg block b).text ++ ", 0.0",
        "  %product" ++ place ++ " = fmul " ++ operands, "  %quotient" ++ place ++ " = fdiv " ++ operands,
@@ -195,7 +196,7 @@ theorem real_comparison (op : BinaryOp) (k : Comparison) (f : BinaryFloat.Format
     let instr := LLVM.ExactFlow.Op.realCompare f k a b
     binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.compare k (.real f)) ∧
     LLVM.ExactFlow.translateOp (.compare k (.real f)) [a,b] = some instr ∧
-    (LLVM.ExactFlow.opLines fs kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       ["  " ++ (LLVM.ExactFlow.cmpReg block dst).text ++ " = fcmp " ++ LLVM.ExactFlow.realPredicate k ++ " " ++
         LLVM.ExactFlow.realType f ++ " " ++ (LLVM.ExactFlow.reg block a).text ++ ", " ++ (LLVM.ExactFlow.reg block b).text,
        "  " ++ (LLVM.ExactFlow.reg block dst).text ++ " = " ++ "zext i1 " ++ (LLVM.ExactFlow.cmpReg block dst).text ++
@@ -279,7 +280,7 @@ private theorem translate_block_calls {f extra b i table result}
   exact translate_op_calls op lowered
 
 open VastitasKernel.MidIR in
-theorem translate_calls {env f table g} (h : LLVM.ExactFlow.translateFn env f table = some g) :
+theorem translate_calls {env f table exported g} (h : LLVM.ExactFlow.translateFn env f table exported = some g) :
     VastitasKernel.MidIR.PackageLink.callIds f = callIds g := by
   simp only [LLVM.ExactFlow.translateFn, bind, Option.bind_eq_some_iff] at h
   obtain ⟨_, _, extra, _, _, _, blocks, mapped, _, _, final⟩ := h

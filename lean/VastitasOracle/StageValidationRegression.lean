@@ -1,6 +1,6 @@
 import VastitasOracle.StageValidation
 import VastitasOracle.StageValidationStorage
-import VastitasOracle.StageValidationLibrary
+import VastitasOracle.StageValidationFunction
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.IndexedTypeAudit
@@ -96,8 +96,9 @@ private def library : Option (Core.Module × Core.Function × MidIR.Function .op
 #eval VastitasKernel.RegressionSupport.check "straight-line validation regression"
     "a let-bound product passes with the kernel's witness and has the Core value; a wrong let slot, swapped operands, a missing instruction and a wrong parameter type fail" (Id.run do
   let some (m, f, g) := library | return false
-  let accepts := VastitasKernel.MidIR.StraightLine.validate f
-  let w := VastitasKernel.MidIR.StraightLine.witness f g
+  let accepts := fun (g : MidIR.Function .optimization) w =>
+    MidIR.StraightLine.validateWith (fun _ => none) f g w && MidIR.StraightLine.shaped (fun _ => false) g
+  let w := MidIR.StraightLine.witnessWith (fun _ => none) f g
   unless w == [2] && accepts g w do return false
   if accepts g [3] || accepts g [] then return false
   let some b := g.blocks[0]? | return false
@@ -170,27 +171,44 @@ private def failAt (k : Nat) (n : Nat) (_ : MidIR.StorageEffects.Call) : Nat × 
     unless expected.1.length == min (k + 1) 2 do return false
   return true)
 
+/-- `(x, y) ↦ product(y, x)`: a second function that calls the first. -/
+private def twisted : Core.Function :=
+  { id := 1, definition := owner "twisted", parameters := [⟨1, int⟩, ⟨2, int⟩], returnType := .pure .int,
+    body := .call 0 [.variable 2 int, .variable 1 int] [] int }
+
+/-- The optimization module of a library with `product` and `twisted`. -/
+private def twoFunctions : Option (MidIR.Module .optimization) := do
+  let .ok checked := Typing.checkModule ⟨⟨[], [], []⟩, [product, twisted], none⟩ false | none
+  let [f, h] := checked.module.functions | none
+  let g ← MidIR.lowerFunction [] ⟨0, []⟩ f
+  return ⟨.null, [], #[g, ← MidIR.lowerFunction [] ⟨1, []⟩ h #[g.target]], none, [], []⟩
+
 #eval VastitasKernel.RegressionSupport.check "library stage validation regression"
-    "the execution function, model and bytes of the let-bound product pass their stages and compute the Core value; another function, a changed instruction, another target and other bytes fail" (Id.run do
-  let some (_, _, g) := library | return false
-  let some exe := g.execute [] | return false
-  let some model := LLVM.ExactLibrary.translate header exe | return false
+    "the execution functions, model and bytes of a library pass their stages and compute the Core values; a changed function, other exported names, another target and other bytes fail" (Id.run do
+  let some x := twoFunctions | return false
+  let some y := x.execute | return false
+  let names := #[some "product", some "twisted"]
+  let some model := LLVM.ExactFlow.translate y header #[] names | return false
   let bytes := model.print
-  unless libraryOptToExec ([], g) ([], exe) () && libraryExecToModel ([], exe) model () &&
-      libraryModelToBytes model bytes () do
+  unless Composition.validate Composition.optToExec x y [(), ()] && execToCode y model names &&
+      codeToBytes model bytes () do
     return false
-  -- The execution function of another optimization function.
+  -- The execution module of another optimization module.
+  let some g := x.functions[0]? | return false
   let some b := g.blocks[0]? | return false
   let some add := b.ops[1]? | return false
   let swapped : MidIR.Function .optimization :=
     { g with blocks := #[{ b with ops := b.ops.set! 1 ⟨add.code, add.args.reverse⟩ }] }
-  let some other := swapped.execute [] | return false
-  if libraryOptToExec ([], g) ([], other) () || libraryExecToModel ([], other) model () then return false
-  -- Another target header and bytes of another model.
-  let some foreign := LLVM.ExactLibrary.translate
-    ⟨⟨"aarch64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, header.dataLayout⟩ exe | return false
-  if libraryModelToBytes model foreign.print () || libraryModelToBytes foreign bytes () then return false
-  -- The execution function computes 3 * 4 + 3.
-  return VastitasOracle.MidIR.run [] exe [.integer 3, .integer 4] == some (.integer 15))
+  let some other := ({ x with functions := x.functions.set! 0 swapped } : MidIR.Module .optimization).execute | return false
+  if Composition.validate Composition.optToExec x other [(), ()] || execToCode other model names then return false
+  -- Other exported names, another target header and the bytes of another model.
+  if execToCode y model #[] || execToCode y model #[some "product", none] then return false
+  let target : LLVM.TargetHeader := ⟨⟨"aarch64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, header.dataLayout⟩
+  let some foreign := LLVM.ExactFlow.translate y target #[] names | return false
+  if codeToBytes model foreign.print () || codeToBytes foreign bytes () then return false
+  -- `product` computes 3 * 4 + 3, and `twisted` computes 4 * 3 + 4 through its call.
+  let args := [Value.integer 3, .integer 4]
+  return (modelCall 0 args).run model 1 == some (.integer 15) && (modelCall 1 args).run model 2 == some (.integer 16) &&
+    (parsed LLVM.ExactFlow.parse (modelCall 1 args)).run bytes 2 == some (.integer 16))
 
 end VastitasOracle.StageValidation.Regression

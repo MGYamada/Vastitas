@@ -1,39 +1,10 @@
 target triple = "\78\38\36\5F\36\34\2D\75\6E\6B\6E\6F\77\6E\2D\6C\69\6E\75\78\2D\67\6E\75"
 target datalayout = "\65\2D\6D\3A\65\2D\70\32\37\30\3A\33\32\3A\33\32\2D\70\32\37\31\3A\33\32\3A\33\32\2D\70\32\37\32\3A\36\34\3A\36\34\2D\69\36\34\3A\36\34\2D\69\31\32\38\3A\31\32\38\2D\66\38\30\3A\31\32\38\2D\6E\38\3A\31\36\3A\33\32\3A\36\34\2D\53\31\32\38"
 
-; table 2 : 0 1
-define internal i32 @vq_t0(i32 %x) {
-start:
-  switch i32 %x, label %miss [ i32 0, label %case0 i32 1, label %case1 ]
-case0:
-  ret i32 0
-case1:
-  ret i32 1
-miss:
-  ret i32 4294967295
-}
-; table 2 2 : 0 1 1 0
-define internal i32 @vq_t1(i32 %x, i32 %y) {
-start:
-  %rowOK = icmp ult i32 %x, 2
-  %colOK = icmp ult i32 %y, 2
-  %both = and i1 %rowOK, %colOK
-  br i1 %both, label %lookup, label %miss
-lookup:
-  %base = mul i32 %x, 2
-  %index = add i32 %base, %y
-  switch i32 %index, label %miss [ i32 0, label %case0 i32 1, label %case1 i32 2, label %case2 i32 3, label %case3 ]
-case0:
-  ret i32 0
-case1:
-  ret i32 1
-case2:
-  ret i32 1
-case3:
-  ret i32 0
-miss:
-  ret i32 4294967295
-}
+; table 2
+@vq_t0 = private unnamed_addr constant [3 x i32] [i32 0, i32 1, i32 4294967295]
+; table 2 2
+@vq_t1 = private unnamed_addr constant [5 x i32] [i32 0, i32 1, i32 1, i32 0, i32 4294967295]
 ; flow -> Finite
 define internal i32 @vq_f0() {
 ; block ()
@@ -45,10 +16,27 @@ b0:
 define internal i32 @vq_f1(i32 %b0v0, i32 %b0v1) {
 ; block (Finite, Finite)
 b0:
-  %b0v2 = call i32 @vq_t0(i32 %b0v1)
+  %ok0_2_0 = icmp ult i32 %b0v1, 2
+  %row0_2 = select i1 %ok0_2_0, i32 %b0v1, i32 2
+  %cell0_2 = getelementptr i32, ptr @vq_t0, i32 %row0_2
+  %b0v2 = load i32, ptr %cell0_2
   %b0v3 = sub i32 1, 0
-  %b0v4 = call i32 @vq_t1(i32 %b0v3, i32 %b0v2)
-  %b0v5 = call i32 @vq_t1(i32 %b0v4, i32 %b0v0)
+  %ok0_4_0 = icmp ult i32 %b0v3, 2
+  %ok0_4_1 = icmp ult i32 %b0v2, 2
+  %in0_4_1 = and i1 %ok0_4_0, %ok0_4_1
+  %base0_4_1 = mul i32 %b0v3, 2
+  %index0_4_1 = add i32 %base0_4_1, %b0v2
+  %row0_4 = select i1 %in0_4_1, i32 %index0_4_1, i32 4
+  %cell0_4 = getelementptr i32, ptr @vq_t1, i32 %row0_4
+  %b0v4 = load i32, ptr %cell0_4
+  %ok0_5_0 = icmp ult i32 %b0v4, 2
+  %ok0_5_1 = icmp ult i32 %b0v0, 2
+  %in0_5_1 = and i1 %ok0_5_0, %ok0_5_1
+  %base0_5_1 = mul i32 %b0v4, 2
+  %index0_5_1 = add i32 %base0_5_1, %b0v0
+  %row0_5 = select i1 %in0_5_1, i32 %index0_5_1, i32 4
+  %cell0_5 = getelementptr i32, ptr @vq_t1, i32 %row0_5
+  %b0v5 = load i32, ptr %cell0_5
   ret i32 %b0v5
 }
 ; flow -> Finite

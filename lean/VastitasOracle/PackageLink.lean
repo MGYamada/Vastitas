@@ -168,21 +168,27 @@ theorem retained_static_use {json main} {req : Request json main} (a : Artifact 
     (fun missing => missing f member omitted owner)
 
 /-- The original main remains the entry, independently of how many
-dependency-owned functions were excluded or where the local address lies. -/
-theorem entry_all_fuel {json main} {req : Request json main} (a : Executable req) (fuel : Nat) :
+dependency-owned functions were excluded or where the local address lies. A
+request without `main` has no entry on either side. -/
+theorem entry_all_fuel {json main} {req : Request json main} (a : Linked req) (fuel : Nat) :
     LLVM.FiniteCost.coreEntry (selected (core req) a.originals) fuel =
       LLVM.FiniteCost.coreEntry (core req) fuel := by
-  have keep : a.originals.contains a.sourceEntry = true := by
-    simpa using Array.mem_of_getElem? a.entryMap
-  have found := lookup_retained (core req) a.originals a.sourceEntry keep
-  simp only [LLVM.FiniteCost.coreEntry, show (selected (core req) a.originals).main = _ from a.originalEntry,
-    a.originalEntry, Option.bind_some, bind]
-  rw [← found]
-  cases hit : (selected (core req) a.originals).functions.find? (·.id == a.sourceEntry) with
-  | none => rfl
-  | some f =>
-    have body := retained_body a.toLinked f (List.mem_of_find?_eq_some hit) fuel
-    simp only [Option.bind_some, body]
+  cases started : (core req).main with
+  | none => simp [LLVM.FiniteCost.coreEntry, show (selected (core req) a.originals).main = _ from started, started]
+  | some sourceEntry =>
+    have mapped := a.entered.1.symm.trans started
+    obtain ⟨_, _, atEntry⟩ := Option.bind_eq_some_iff.mp mapped
+    have keep : a.originals.contains sourceEntry = true := by
+      simpa using Array.mem_of_getElem? atEntry
+    have found := lookup_retained (core req) a.originals sourceEntry keep
+    simp only [LLVM.FiniteCost.coreEntry, show (selected (core req) a.originals).main = _ from started,
+      started, Option.bind_some, bind]
+    rw [← found]
+    cases hit : (selected (core req) a.originals).functions.find? (·.id == sourceEntry) with
+    | none => rfl
+    | some f =>
+      have body := retained_body a f (List.mem_of_find?_eq_some hit) fuel
+      simp only [Option.bind_some, body]
 
 def entry {p : VastitasKernel.MidIR.Phase} (m : VastitasKernel.MidIR.Module p)
     (depth : Nat) : Option Value := do

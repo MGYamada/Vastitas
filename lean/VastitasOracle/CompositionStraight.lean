@@ -1,15 +1,14 @@
 import VastitasOracle.Composition
-import VastitasOracle.StageValidationLibrary
-import VastitasOracle.FlowRefinement
+import VastitasOracle.StageValidationStraight
 import VastitasKernel.LLVM.ExactFlowProgram
 
 set_option autoImplicit false
 
-/-! Core to LLVM for the straight functions of a program (#752).
+/-! Core to LLVM for the straight functions of a module (#752).
 
 A Core function is straight when its body lies in the fragment that the
 straight-line validator follows and each callee is straight (`Straight`). The
-kernel gives each straight function of a program a level above the levels of
+kernel gives each straight function of a module a level above the levels of
 its callees, and the validator accepts it (`StraightLine.leveled`). Induction
 on call depth shows that each answer of the optimization module at a straight
 function is a value of the Core call. Induction on the level shows that such a
@@ -19,8 +18,8 @@ returns that value at every large call depth, and no other value at any. -/
 namespace VastitasOracle.Composition
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.MidIR
 open VastitasKernel.Indexed.Core.Semantics
-open VastitasOracle.StageValidation (CoreCall CallsSound Extends HasTy Typed readSlot straightWith run_block
-  validateWith_sound reads_typed total_progress)
+open VastitasOracle.StageValidation (CoreCall CallsSound Declared Extends HasTy Shared Typed readSlot straightWith
+  run_block declared_of_valid validateWith_sound reads_typed total_progress typed_represented)
 open StraightLine (levelOf levelAt leveled shaped callsFrom simple)
 
 /-- A Core symbol whose function lies in the straight fragment with every
@@ -88,25 +87,32 @@ theorem straight_congr (env : Environment) {r s : Evaluation.Resolver} {callee :
 /-- Instructions whose accepted calls return values of their results run on
 every list of values of the types. -/
 theorem straight_progress (env : Environment) {r : Evaluation.Resolver} {callee : CallTarget → Bool}
-    (answers : ∀ t, callee t = true → ∀ xs, Typed t.params xs → ∃ v, r.call t xs = some v ∧ HasTy t.result v) :
+    (answers : ∀ t, callee t = true → ∀ xs, Typed env t.params xs → ∃ v, r.call t xs = some v ∧ HasTy env t.result v) :
     ∀ (ops : List (Op .optimization)) (types : List VastitasKernel.MidIR.Ty) (vals : List Value),
-      callsFrom callee types ops = true → Typed types vals →
-        ∃ vals', straightWith env r ops vals = some vals' ∧ Typed (types ++ ops.map (·.code.result)) vals'
-  | [], types, vals, _, typed => ⟨vals, rfl, by simpa using typed⟩
-  | op :: rest, types, vals, h, typed => by
+      (∀ op ∈ ops, Declared env op.code) → callsFrom callee types ops = true → Typed env types vals →
+        ∃ vals', straightWith env r ops vals = some vals' ∧ Typed env (types ++ ops.map (·.code.result)) vals'
+  | [], types, vals, _, _, typed => ⟨vals, rfl, by simpa using typed⟩
+  | op :: rest, types, vals, declared, h, typed => by
     simp only [callsFrom, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨⟨total, blocks⟩, kinds⟩, restTyped⟩ := h
     obtain ⟨xs, reads, hxs⟩ := reads_typed types vals typed op.args op.code.operands blocks kinds
-    have one : ∃ v, Evaluation.denote env op.code xs r = some v ∧ HasTy op.code.result v := by
-      generalize op.code = code at total hxs
+    have one : ∃ v, Evaluation.denote env op.code xs r = some v ∧ HasTy env op.code.result v := by
+      have here := declared op List.mem_cons_self
+      generalize op.code = code at total hxs here
       cases code
       case call t => exact answers t total xs hxs
       all_goals first
-        | (obtain ⟨v, value, hv⟩ := total_progress env total hxs; exact ⟨v, value, hv⟩)
+        | (obtain ⟨v, value, hv⟩ := total_progress total here hxs; exact ⟨v, value, hv⟩)
         | simp [StraightLine.total] at total
     obtain ⟨v, value, hv⟩ := one
-    obtain ⟨vals', run, out⟩ := straight_progress env answers rest _ _ restTyped (typed.snoc hv)
+    obtain ⟨vals', run, out⟩ := straight_progress env answers rest _ _
+      (fun op mem => declared op (List.mem_cons_of_mem _ mem)) restTyped (typed.snoc hv)
     exact ⟨vals', by simp [straightWith, reads, value, run], by simpa using out⟩
+
+/-- An environment shares its own tables. -/
+theorem shared_of_eq {env : Environment} {m : Core.Module} (same : env = m.declarations.indexed)
+    (code : Opcode .optimization) : Shared env m code := by
+  cases code <;> first | trivial | exact congrArg (VastitasOracle.MidIR.lookupValue · _) same
 
 /-! ## Levels -/
 
@@ -165,6 +171,7 @@ theorem level_spec (h : leveled fs skip originals opt levels = true) {i id : Nat
 /-- Each answer of the optimization module at a function with a level is a
 value of the Core call of its original symbol. -/
 theorem level_calls (h : leveled fs skip originals opt levels = true)
+    (tables : opt.env = m.declarations.indexed)
     (find : ∀ (id : Nat) (f : Core.Function), fs[id]? = some f → m.functions.find? (fun f => f.id == id) = some f)
     (symbols : ∀ (i : Nat) (g : MidIR.Function .optimization), opt.functions[i]? = some g → g.target.symbol = i) :
     ∀ (d i id : Nat) (g : MidIR.Function .optimization), opt.functions[i]? = some g → originals[i]? = some id →
@@ -199,17 +206,19 @@ theorem level_calls (h : leveled fs skip originals opt levels = true)
         · simp [s, ok] at hu
       simp only [s, ok, ↓reduceIte] at hu
       simp only [leveledCall, symbols j g' hg', hid, Option.any_some, bne_iff_ne, ne_eq] at ok
-      exact level_calls h find symbols d j id' g' hg' hid ok ys u hu
-    obtain ⟨values, bound, e⟩ := validateWith_sound opt.env m sound valid xs same
+      exact level_calls h tables find symbols d j id' g' hg' hid ok ys u hu
+    obtain ⟨values, bound, e⟩ := validateWith_sound opt.env m sound valid
+      (fun _ _ op _ => shared_of_eq tables op.code) xs same
     exact ⟨f, values, find id f found, bound, e⟩
 
 /-- A function with a level returns a value of its result type on every
 argument list of its parameter types, at each call depth from its level on. -/
 theorem level_progress (h : leveled fs skip originals opt levels = true) (linked : opt.linked = true)
+    (declared : ∀ g ∈ opt.functions, ∀ b ∈ g.blocks, ∀ op ∈ b.ops, Declared opt.env op.code)
     (symbols : ∀ (i : Nat) (g : MidIR.Function .optimization), opt.functions[i]? = some g → g.target.symbol = i) :
     ∀ (d i id : Nat) (g : MidIR.Function .optimization), opt.functions[i]? = some g → originals[i]? = some id →
-      levelOf levels id ≠ 0 → levelOf levels id ≤ d → ∀ (xs : List Value), Typed g.params.toList xs →
-        ∃ v, MidIR.invoke opt d g.target xs = some v ∧ HasTy g.result v
+      levelOf levels id ≠ 0 → levelOf levels id ≤ d → ∀ (xs : List Value), Typed opt.env g.params.toList xs →
+        ∃ v, MidIR.invoke opt d g.target xs = some v ∧ HasTy opt.env g.result v
   | 0, _, _, _, _, _, positive, low, _, _ => absurd (Nat.le_zero.mp low) positive
   | d + 1, i, id, g, hg, atId, positive, low, xs, typed => by
     obtain ⟨f, w, found, valid, shape⟩ := level_spec h hg atId positive
@@ -224,7 +233,7 @@ theorem level_progress (h : leveled fs skip originals opt levels = true) (linked
       have link := linked g (Array.mem_of_getElem? hg) b (by simp [blocks]) op (by simpa using mem)
       simpa [called, MidIR.Opcode.callee?, Option.any_eq_true] using link
     have ran : ∃ vals', straightWith opt.env (MidIR.resolver opt d) b.ops.toList xs = some vals' ∧
-        Typed (g.params.toList ++ b.ops.toList.map (·.code.result)) vals' := by
+        Typed opt.env (g.params.toList ++ b.ops.toList.map (·.code.result)) vals' := by
       -- Accept a target only when the module holds it.
       let held (t : CallTarget) : Bool := callee t && (opt.functions[t.symbol]?).any fun g' => decide (g'.target = t)
       have narrow : ∀ (ops : List (Op .optimization)) (types : List VastitasKernel.MidIR.Ty),
@@ -247,6 +256,7 @@ theorem level_progress (h : leveled fs skip originals opt levels = true) (linked
             exact ⟨here, by simp [at_, same]⟩
           all_goals exact here
       refine straight_progress opt.env (callee := held) (fun t ok ys ht => ?_) b.ops.toList _ xs
+        (fun op mem => declared g (Array.mem_of_getElem? hg) b (by simp [blocks]) op (by simpa using mem))
         (narrow _ _ present calls) typed
       simp only [held, callee, Bool.and_eq_true] at ok
       obtain ⟨g', hg', same⟩ := (Option.any_eq_true ..).mp ok.2
@@ -254,7 +264,7 @@ theorem level_progress (h : leveled fs skip originals opt levels = true) (linked
       have same := of_decide_eq_true same
       subst same
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at below
-      exact level_progress h linked symbols d _ c g' hg' hc below.1 (by omega) ys ht
+      exact level_progress h linked declared symbols d _ c g' hg' hc below.1 (by omega) ys ht
     obtain ⟨vals', ran, out⟩ := ran
     obtain ⟨v, read, hv⟩ := out.get result
     refine ⟨v, ?_, hv⟩
@@ -266,7 +276,7 @@ theorem level_progress (h : leveled fs skip originals opt levels = true) (linked
 
 end Levels
 
-/-! ## The functions of a linked program -/
+/-! ## The functions of a linked module -/
 
 section Linked
 variable {json : Lean.Json} {main : Bool} {req : PackageLink.Request json main}
@@ -277,7 +287,7 @@ private theorem map_some {α : Type} {x : Option (List α)} {ds : Array α} (h :
   | none => cases h
   | some l => exact ⟨l, rfl⟩
 
-/-- The Core functions of a linked program sit at their symbols. -/
+/-- The Core functions of a linked module sit at their symbols. -/
 theorem ledger_dense {originals : Array Nat} {ds : Array PackageLink.Disposition}
     (h : PackageLink.ledger req originals = some ds) :
     ∀ (j : Nat) (fn : Core.Function), (PackageLink.functions req)[j]? = some fn → fn.id = j := by
@@ -325,7 +335,7 @@ theorem functions_find {originals : Array Nat} {ds : Array PackageLink.Dispositi
     subst this
     exact hj.symm.trans found
 
-/-- Each straight function of a linked program has a level. -/
+/-- Each straight function of a linked module has a level. -/
 theorem linked_level (linked : PackageLink.Linked req) {skip : Option Nat}
     (levels : StraightLine.Levels (PackageLink.functions req) skip linked.originals linked.opt) {i id : Nat}
     (atId : linked.originals[i]? = some id) (straight : Straight (PackageLink.functions req) skip id) :
@@ -403,88 +413,154 @@ end Depth
 
 /-! ## Core to the model -/
 
+/-- A type whose model value is the value itself. -/
+def Scalar : VastitasKernel.MidIR.Ty → Bool
+  | .nat | .int | .bool | .pair _ => true
+  | _ => false
+
 /-- A value of a scalar type represents itself alone. -/
-private theorem represents_scalar {env : Environment} : ∀ {t : VastitasKernel.MidIR.Ty} {v w : Value},
-    HasTy t v → (FlowRefinement.Represents env t v w ↔ w = v) := by
-  intro t v w typed
+theorem represents_scalar {env : Environment} : ∀ {t : VastitasKernel.MidIR.Ty} {v w : Value},
+    Scalar t = true → HasTy env t v → (FlowRefinement.Represents env t v w ↔ w = v) := by
+  intro t v w scalar typed
   cases t
   case nat | int | bool =>
     cases v <;> first | exact typed.elim | simp [FlowRefinement.Represents, FlowRefinement.Opaque, eq_comm]
   case pair e =>
     cases e <;> cases v <;>
       first | exact typed.elim | simp [FlowRefinement.Represents, FlowRefinement.Opaque, eq_comm]
-  all_goals exact typed.elim
+  all_goals cases scalar
 
-private theorem represents_typed {env : Environment} : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value},
-    Typed ts vs → FlowRefinement.Values env ts vs vs
-  | [], [], _ => .nil
-  | _ :: _, _ :: _, h => .cons ((represents_scalar h.1).mpr rfl) (represents_typed h.2)
-  | [], _ :: _, h | _ :: _, [], h => h.elim
+/-- A value of an admitted type has one representation. -/
+theorem represents_unique {env : Environment} {t : VastitasKernel.MidIR.Ty} {v w u : Value} (typed : HasTy env t v)
+    (hw : FlowRefinement.Represents env t v w) (hu : FlowRefinement.Represents env t v u) : w = u := by
+  by_cases scalar : Scalar t = true
+  · exact ((represents_scalar scalar typed).mp hw).trans ((represents_scalar scalar typed).mp hu).symm
+  · cases t
+    case finite sort =>
+      obtain ⟨tags, tag, n, known, rfl, position, rfl⟩ := hw
+      obtain ⟨tags', tag', n', known', same, position', rfl⟩ := hu
+      cases same
+      cases Option.some.inj (known.symm.trans known')
+      cases Option.some.inj (position.symm.trans position')
+      rfl
+    all_goals first | exact absurd rfl scalar | exact typed.elim
 
-/-- The straight functions of a program across calls. Let the Core symbol `id`
-of the function at `i` be straight.
+/-- What a straight function of a module computes across calls. `id` is its
+Core symbol, `i` its index and `f` its execution function.
 
 For all argument lists that represent each other, each answer of a model
 without runtime calls, at any call depth, represents a value of the Core call.
 
 For each argument list of the parameter types, which hold unbounded integers,
-pairs of them and Booleans, the Core call has a value. The model returns that
-value at every large call depth, and no other value at any depth. -/
+pairs of them, Booleans and declared tags of finite sorts, the Core call has a
+value. Both MidIR phases return that value at every large call depth. The model
+returns its representation at every large call depth, and no other value at
+any depth. -/
+def Computed {json : Lean.Json} {main : Bool} {header : LLVM.TargetHeader} {req : PackageLink.Request json main}
+    (a : LLVM.ExactFlow.Artifact req header) (i id : Nat) (f : MidIR.Function .execution) : Prop :=
+  let env := a.linked.exe.env
+  (a.model.primitives = #[] → ∀ xs ws, FlowRefinement.Values env f.params.toList xs ws →
+    ∀ d w, FlowRefinement.invoke a.model d i ws = some w →
+      ∃ v, CoreCall (PackageLink.core req) id xs v ∧ FlowRefinement.Represents env f.result v w) ∧
+  ∀ xs, Typed env f.params.toList xs →
+    (∃ ws, FlowRefinement.Values env f.params.toList xs ws) ∧
+    ∃ v, CoreCall (PackageLink.core req) id xs v ∧ HasTy env f.result v ∧
+      (∃ bound, ∀ d ≥ bound, MidIR.invoke a.linked.opt d f.target xs = some v ∧
+        MidIR.invoke a.linked.exe d f.target xs = some v) ∧
+      ∀ ws, FlowRefinement.Values env f.params.toList xs ws →
+        ∃ w, FlowRefinement.Represents env f.result v w ∧
+          (∃ bound, ∀ d ≥ bound, FlowRefinement.invoke a.model d i ws = some w) ∧
+          ∀ d u, FlowRefinement.invoke a.model d i ws = some u → u = w
+
+/-- The optimization function behind an execution function of a linked module. -/
+theorem linked_function {json : Lean.Json} {main : Bool} {req : PackageLink.Request json main}
+    (linked : PackageLink.Linked req) {i : Nat} {f : MidIR.Function .execution}
+    (atSlot : linked.exe.functions[i]? = some f) :
+    ∃ g, linked.opt.functions[i]? = some g ∧ g.execute linked.opt.env = some f ∧ g.target = f.target ∧
+      g.params = f.params ∧ g.target.symbol = i := by
+  have executed := linked.executed
+  simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at executed
+  obtain ⟨_, _, fs, mapped, out⟩ := executed
+  have step := (Support.mapM_some_index (Support.array_list_mapM mapped)).2 i
+  rw [← Option.some.inj out] at atSlot
+  simp only [Array.getElem?_toList, atSlot] at step
+  obtain ⟨g, hg, step⟩ := Option.bind_eq_some_iff.mp step
+  have whole := step
+  simp only [MidIR.Function.execute, bind, Option.bind_eq_some_iff] at step
+  obtain ⟨_, _, _, _, _, _, final⟩ := step
+  cases Option.some.inj final
+  exact ⟨g, hg, whole, rfl, rfl, (PackageLink.aligned_symbol linked.lowering hg).1⟩
+
+/-- The checks of the optimization module that its phase translation repeats. -/
+theorem linked_opt {json : Lean.Json} {main : Bool} {req : PackageLink.Request json main}
+    (linked : PackageLink.Linked req) : linked.opt.linked = true ∧
+      ∀ g ∈ linked.opt.functions, ∀ b ∈ g.blocks, ∀ op ∈ b.ops, Declared linked.opt.env op.code := by
+  have executed := linked.executed
+  simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff, guard] at executed
+  obtain ⟨_, checks, fs, mapped, -⟩ := executed
+  constructor
+  · split at checks
+    next ok => simp only [validSymbols, Bool.and_eq_true] at ok; exact ok.1
+    next => cases checks
+  · intro g mem b hb op hop
+    obtain ⟨i, hi⟩ := Array.mem_iff_getElem?.mp mem
+    obtain ⟨f, -, step⟩ := Support.mapM_some_getElem? (Support.array_list_mapM mapped)
+      (index := i) (by simpa using hi)
+    simp only [MidIR.Function.execute, bind, Option.bind_eq_some_iff, guard] at step
+    obtain ⟨_, valid, -⟩ := step
+    split at valid
+    next ok =>
+      simp only [validFunction, Bool.and_eq_true] at ok
+      have typed := ok.1
+      simp only [MidIR.Function.typed, Bool.and_eq_true, List.all_eq_true] at typed
+      obtain ⟨pc, hpc⟩ := Array.mem_iff_getElem?.mp hb
+      obtain ⟨j, hj⟩ := Array.mem_iff_getElem?.mp hop
+      have block := typed.2 (b, pc) (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using hpc))
+      have one := block.1.2 (op, j) (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using hj))
+      exact declared_of_valid one.1.1
+    next => cases valid
+
+/-- The straight functions of a module compute their Core functions. -/
 theorem straight_computes {json : Lean.Json} {main : Bool} {header : LLVM.TargetHeader}
-    {req : PackageLink.Request json main} (a : LLVM.ExactFlow.Program req header) {i id : Nat}
+    {req : PackageLink.Request json main} (a : LLVM.ExactFlow.Artifact req header) {i id : Nat}
     {f : MidIR.Function .execution} (atId : a.linked.originals[i]? = some id)
     (atSlot : a.linked.exe.functions[i]? = some f)
     (straight : Straight (PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id) :
-    (a.model.primitives = #[] → ∀ xs ws, FlowRefinement.Values a.linked.exe.env f.params.toList xs ws →
-      ∀ d w, FlowRefinement.invoke a.model d i ws = some w →
-        ∃ v, CoreCall (PackageLink.core req) id xs v ∧ FlowRefinement.Represents a.linked.exe.env f.result v w) ∧
-    ∀ xs, Typed f.params.toList xs → ∃ v, CoreCall (PackageLink.core req) id xs v ∧
-      (∃ bound, ∀ d ≥ bound, FlowRefinement.invoke a.model d i xs = some v) ∧
-      ∀ d w, FlowRefinement.invoke a.model d i xs = some w → w = v := by
-  have positive := linked_level a.linked.toLinked a.straight atId straight
-  obtain ⟨g, atOpt, same, params⟩ : ∃ g, a.linked.opt.functions[i]? = some g ∧ g.target = f.target ∧
-      g.params = f.params := by
-    obtain ⟨g, hg, same, -⟩ := at_index (linked_validated a.linked.toLinked).1 atSlot
-    have executed := a.linked.executed
-    simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at executed
-    obtain ⟨_, _, fs, mapped, out⟩ := executed
-    have step := (Support.mapM_some_index (Support.array_list_mapM mapped)).2 i
-    rw [← Option.some.inj out] at atSlot
-    simp only [Array.getElem?_toList, hg, Option.bind_some, atSlot] at step
-    simp only [MidIR.Function.execute, bind, Option.bind_eq_some_iff] at step
-    obtain ⟨_, _, _, _, _, _, final⟩ := step
-    cases Option.some.inj final
-    exact ⟨g, hg, same, rfl⟩
+    Computed a i id f := by
+  have positive := linked_level a.linked a.straight atId straight
+  obtain ⟨g, atOpt, -, same, params, symbol'⟩ := linked_function a.linked atSlot
   have symbols (j : Nat) (g : MidIR.Function .optimization) (hg : a.linked.opt.functions[j]? = some g) :
       g.target.symbol = j := (PackageLink.aligned_symbol a.linked.lowering hg).1
-  have symbol : f.target.symbol = i := same ▸ symbols i g atOpt
+  have symbol : f.target.symbol = i := same ▸ symbol'
+  have env : a.linked.exe.env = a.linked.opt.env :=
+    (VastitasOracle.MidIR.execute_module a.linked.opt a.linked.exe a.linked.executed).2.1
+  have tables : a.linked.opt.env = (PackageLink.core req).declarations.indexed :=
+    env.symm.trans a.linked.executedEnvironment
   have phases (d : Nat) (xs : List Value) : MidIR.invoke a.linked.opt d g.target xs =
       Evaluation.invoke a.linked.exe d f.target xs := by
     rw [MidIR.checked_invoke, MidIR.execute_invoke _ _ a.linked.executed, same]
   have computes := FlowRefinement.translate_computes a.lowered f.target f (by rw [symbol]; exact atSlot) rfl
   have sound (d : Nat) (xs : List Value) (v : Value)
       (run : Evaluation.invoke a.linked.exe d f.target xs = some v) : CoreCall (PackageLink.core req) id xs v :=
-    level_calls a.straight.checked (fun _ _ found => functions_find a.linked.accounted found) symbols d i id g
+    level_calls a.straight.checked tables (fun _ _ found => functions_find a.linked.accounted found) symbols d i id g
       atOpt atId positive xs v ((phases d xs).trans run)
-  refine ⟨fun plain xs ws rel d w run => ?_, fun xs typed => ?_⟩
+  refine ⟨fun plain xs ws rel d w run => ?_, fun xs typed => ⟨typed_represented typed, ?_⟩⟩
   · obtain ⟨v, exe, rep⟩ := (computes xs ws rel d).2.1 plain w (by rw [symbol]; exact run)
     exact ⟨v, sound d xs v exe, rep⟩
-  · have linked : a.linked.opt.linked = true := by
-      have executed := a.linked.executed
-      simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff, guard] at executed
-      obtain ⟨_, checks, -⟩ := executed
-      split at checks
-      next ok => simp only [validSymbols, Bool.and_eq_true] at ok; exact ok.1
-      next => cases checks
+  · obtain ⟨linked, declared⟩ := linked_opt a.linked
     let bound := levelOf a.straight.of id
-    obtain ⟨v, run, hv⟩ := level_progress a.straight.checked linked symbols bound i id g atOpt atId positive
-      (Nat.le_refl _) xs (params ▸ typed)
+    obtain ⟨v, run, hv⟩ := level_progress a.straight.checked linked declared symbols bound i id g atOpt atId positive
+      (Nat.le_refl _) xs (env ▸ params ▸ typed)
     have exe := (phases bound xs).symm.trans run
-    obtain ⟨w, model, rep⟩ := (computes xs xs (represents_typed typed) bound).1 v exe
+    have hv : HasTy a.linked.exe.env f.target.result v := by rw [← same, env]; exact hv
+    obtain ⟨depth, stays⟩ := StageValidation.Observer.persists (StageValidation.midCall .optimization g.target xs) run
+    refine ⟨v, sound bound xs v exe, hv, ⟨depth, fun d enough => ?_⟩, fun ws rel => ?_⟩
+    · have opt : MidIR.invoke a.linked.opt d g.target xs = some v := stays d enough
+      rw [MidIR.execute_invoke _ _ a.linked.executed, ← same]
+      exact ⟨opt, opt⟩
+    obtain ⟨w, model, rep⟩ := (computes xs ws rel bound).1 v exe
     rw [symbol] at model
-    have hv : HasTy f.target.result v := by rw [← same]; exact hv
-    obtain rfl := (represents_scalar hv).mp rep
-    refine ⟨w, sound bound xs w exe, ⟨bound, model_mono a.model model⟩, fun d u other => ?_⟩
+    refine ⟨w, rep, ⟨bound, model_mono a.model model⟩, fun d u other => ?_⟩
     have left := model_mono a.model other (max d bound) (Nat.le_max_left ..)
     have right := model_mono a.model model (max d bound) (Nat.le_max_right ..)
     exact Option.some.inj (left.symm.trans right)

@@ -141,8 +141,8 @@ class AdmissionTests(unittest.TestCase):
             ('duplicate', LEDGER.replace('"version": 1,', '"version": 1,\n  "version": 1,', 1), False),
             ('stale policy', LEDGER.replace(policy, '0' * 64, 1), False),
             ('null certificates', ledger_with(dict.fromkeys(every)), False),
-            ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'binary-lookup'}), False),
-            ('another certificate', ledger_with({**every, 'binary-lookup': 'VastitasOracle.LookupCertificate'}),
+            ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'library'}), False),
+            ('another certificate', ledger_with({**every, 'library': 'VastitasOracle.StorageCertificate'}),
              False),
         ):
             with self.subTest(label=label):

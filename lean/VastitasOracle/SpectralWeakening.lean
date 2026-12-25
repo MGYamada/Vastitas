@@ -53,8 +53,10 @@ view treats a spectral declaration exactly like a missing one, except
 reaches only through the declarations it names. A spectral declaration is not a family, so no family representation,
 and no application, changes.
 
-Not proved here, as in `FrameWeakening`: the class ranks of the two
-environments are equal; the entry theorem is stated for every rank table. -/
+The entry theorem is stated for every rank table, as in `FrameWeakening`.
+`ClassRanks` proves that the class ranks of the two environments are equal,
+and `EnvironmentWeakening` states the weakening of whole environments
+(#770). -/
 namespace VastitasOracle.SpectralWeakening
 
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.Indexed.Core

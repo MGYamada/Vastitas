@@ -10,7 +10,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
 | [Scalar floating-point instructions](#assumption.scalar-float-instructions) | 1 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
-| [mathlib](#assumption.mathlib) | 19 |
+| [mathlib](#assumption.mathlib) | 20 |
 | [Promotion fixture reflection](#assumption.promotion-reflection) | 7 |
 
 <a id="assumption.rust-frontend"></a>
@@ -164,6 +164,7 @@ Cited by:
 - [`reverse-core.meaning`](reverse-core.md#reverse-core.meaning) (`bridge`)
 - [`reverse-core.sites`](reverse-core.md#reverse-core.sites) (`bridge`)
 - [`reverse-core.validation`](reverse-core.md#reverse-core.validation) (`bridge`)
+- [`differential.pullback.linear`](std-differential.md#differential.pullback.linear) (`bridge`)
 - [`differential.pullback.composition`](std-differential.md#differential.pullback.composition) (`bridge`)
 - [`frame.change-of-frame`](std-geometry-frame.md#frame.change-of-frame) (`bridge`)
 - [`frame.pairing`](std-geometry-frame.md#frame.pairing) (`bridge`)

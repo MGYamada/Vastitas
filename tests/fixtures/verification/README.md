@@ -107,9 +107,9 @@ The source-program fixtures cover these cases:
   the first one pushes the module `helpers`. The scan of `helpers` pushes
   `helpers::b`, whose names are longer than its text of 7 bytes.
 - `finite-lookup` is one package whose entry is
-  `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
-  functions with arithmetic, comparisons, branches, switches, calls and a phi
-  node. Its certificate has the three finite helper modules. The entry
+  `llvm/fixtures/StructuredLookup.vast`. Its LLVM module has two tables and
+  four functions with comparisons, Boolean operations, a branch, calls and a
+  phi node. Its certificate has the table and line modules. The entry
   contains a scan trigger, and its scan has two segments. Its reader has one
   node above two chunks.
 - `storage-payloads` is the package `examples/packages/storage/payloads`.
@@ -118,12 +118,10 @@ The source-program fixtures cover these cases:
   `resource` function, so its text contains a scan trigger; the scan is one
   segment.
 - `entry-status` is the flat file `llvm/fixtures/FoldedArithmetic.vast`. Its
-  entry folds to the exit status 10, and its certificate has the entry
-  printing module.
+  entry folds to the literal 10, so its module holds the exit status alone.
 - `assembled-bool` is one package whose entry is
   `llvm/fixtures/AssembledBool.vast`. Its module calls the selected Bool
-  method and keeps one constant sibling, and its certificate has the dispatch
-  printing module.
+  method, keeps one constant sibling and joins two literals as statuses.
 - `boxed-library` is the flat library `lib.vast`: a comment line and the
   function of `llvm/fixtures/BoxedArithmetic.vast` without `pub`. It has no
   `main`, and its certificate has the library printing module, which

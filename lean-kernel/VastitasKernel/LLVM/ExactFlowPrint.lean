@@ -1,6 +1,6 @@
 import VastitasKernel.LLVM.ExactFlow
-import VastitasKernel.LLVM.FiniteModule
-import VastitasKernel.LLVM.ExitMain
+import VastitasKernel.LLVM.LookupFunction
+import VastitasKernel.LLVM.ExitStatus
 
 set_option autoImplicit false
 
@@ -107,7 +107,7 @@ def opLines (fs : Array Signature) (kinds : Array Kind) (f b dst : Nat) (op : Op
   | .boolEq a c => comparison "eq" a c
   | .boolNe a c => comparison "ne" a c
   | .finite ordinal => [assign ++ ["sub i32 ", toString ordinal, ", 0"]]
-  | .status value => [assign ++ ["sub i32 ", toString (ExitMain.statusOf value).toNat, ", 0 ; status ", toString value]]
+  | .status value => [assign ++ ["sub i32 ", toString (exitStatus value).toNat, ", 0 ; status ", toString value]]
   | .finiteEq a c => comparison "eq" a c [" ; finite"]
   | .finiteNe a c => comparison "ne" a c [" ; finite"]
   | .lookup table args =>
@@ -129,8 +129,28 @@ own the reference passed on the taken edge. Every boxed instruction result owns 
 def ownedSlots (block arity : Nat) (kinds : Array Kind) : List Nat :=
   ((kinds.toList.zipIdx.filter fun (k,i) => (block != 0 || arity ≤ i) && k.abi == "ptr").map (·.2)).reverse
 
-def retainedSlots (args : List Nat) (kinds : Array Kind) :=
-  args.filter fun i => kinds[i]?.any (·.abi == "ptr")
+/-- The slots whose reference the block holds, as one flag for each slot. One
+pass gives all flags, because the kernel reads an array as a list. -/
+def heldSlots (block arity : Nat) (kinds : Array Kind) : Array Bool :=
+  (kinds.toList.zipIdx.map fun (k,i) => (block != 0 || arity ≤ i) && k.abi == "ptr").toArray
+
+/-- Pass the arguments of an exit in order. The first occurrence of a held slot
+takes the reference of the block, and every other boxed occurrence needs one of
+its own. Return the slots to retain and the references that the block still
+holds. -/
+def passSlots (kinds : Array Kind) : Array Bool → List Nat → List Nat × Array Bool
+  | held, [] => ([], held)
+  | held, a :: rest =>
+    if held[a]? == some true then passSlots kinds (held.setIfInBounds a false) rest
+    else
+      let (retained, left) := passSlots kinds held rest
+      (if kinds[a]?.any (·.abi == "ptr") then a :: retained else retained, left)
+
+/-- The slots that an exit retains and those that it then releases, so that the
+references of the block become those of the arguments. -/
+def exitSlots (block arity : Nat) (kinds : Array Kind) (args : List Nat) : List Nat × List Nat :=
+  let (retained, left) := passSlots kinds (heldSlots block arity kinds) args
+  (retained, ((left.toList.zipIdx.filter (·.1)).map (·.2)).reverse)
 
 private def rc (name : String) (b i : Nat) : Line := "  call void " :: runtime name ++ "(ptr " :: reg b i ++ [")"]
 
@@ -170,8 +190,9 @@ private def blockLines (fs : Array Signature) (fn i : Nat) (b : Block)
     | some label, k :: _ => [outputCall i k label]
     | _, _ => []
   let ops := (b.ops.zipIdx b.params.length).flatMap fun (op,dst) => opLines fs kinds fn i dst op
-  let drops := (ownedSlots i b.params.length kinds).map (rc "release" i)
-  let transfer (args : List Nat) := (retainedSlots args kinds).map (rc "retain" i) ++ drops
+  let transfer (args : List Nat) :=
+    let (retained, released) := exitSlots i b.params.length kinds args
+    retained.map (rc "retain" i) ++ released.map (rc "release" i)
   let gotoEdge (e : Edge) : Line := "label %" :: edgeLabel i e.dest
   let control : List Line := match b.exit with
     | .ret r => transfer [r] ++ ["  ret " :: typedArg kinds i r]
@@ -238,26 +259,22 @@ private def primitiveLines (c : Code) : List Line :=
     ["@p", toString i, " = private constant [", toString (text.length + 1), " x i8] c\"", text, "\\00\""]) ++
   results.eraseDups.map fun result => ["declare ", result.abi, " "] ++ primitiveSymbol result ++ ["(ptr, i32, ...)"]
 
-private def tableOperand : FiniteModule.Operand → Line
+private def tableOperand : LookupFunction.Operand → Line
   | .reg name => ["%", name]
   | .literal n => [toString n.toNat]
 
-private def tableWidth : FiniteModule.Width → String
+private def tableWidth : LookupFunction.Width → String
   | .bit => "i1" | .word => "i32"
 
-private def tableInstr : FiniteModule.Instr → Line
+private def tableInstr : LookupFunction.Instr → Line
   | .binary dst op width a b =>
-    let name := match op with | .band => "and" | .bor => "or" | .add => "add" | .mul => "mul"
+    let name := match op with | .band => "and" | .add => "add" | .mul => "mul"
     ["  %", dst, " = ", name, " ", tableWidth width, " "] ++ tableOperand a ++ ", " :: tableOperand b
-  | .compare dst op width a b =>
-    let name := match op with | .eq => "eq" | .ne => "ne" | .ult => "ult"
-    ["  %", dst, " = icmp ", name, " ", tableWidth width, " "] ++ tableOperand a ++ ", " :: tableOperand b
-  -- `FiniteModule.table` has neither.
-  | .call .. | .phi .. => []
+  | .below dst width a b =>
+    ["  %", dst, " = icmp ult ", tableWidth width, " "] ++ tableOperand a ++ ", " :: tableOperand b
 
-private def tableExit : FiniteModule.Exit → Line
+private def tableExit : LookupFunction.Exit → Line
   | .ret arg => ["  ret ", tableWidth arg.ty, " "] ++ tableOperand arg.value
-  | .jump label => ["  br label %", label]
   | .branch cond yes no => "  br i1 " :: tableOperand cond ++ [", label %", yes, ", label %", no]
   | .switch value miss cases =>
     let arms := cases.map fun (n,label) => ["i32 ", toString n.toNat, ", label %", label]
@@ -267,7 +284,7 @@ private def tableExit : FiniteModule.Exit → Line
 hold before the address is computed. -/
 def tableLines (id : Nat) (t : FiniteTable) : List Line :=
   let numbers (values : List Nat) : Line := separated " " (values.map fun n => [toString n])
-  match FiniteModule.table "" t.dims t.rows with
+  match LookupFunction.table t.dims t.rows with
   | none => []
   | some f =>
     let params := f.params.map fun (width,name) => [tableWidth width, " %", name]

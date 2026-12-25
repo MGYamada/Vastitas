@@ -526,7 +526,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.Capture VastitasOracle.ExitFunction
+            lake -d lean build VastitasOracle.Capture
           else
             lake -d lean build VastitasOracle
           fi
@@ -589,7 +589,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.Capture VastitasOracle.ExitFunction
+            lake -d lean build VastitasOracle.Capture
           else
             lake -d lean build VastitasOracle
           fi
@@ -651,13 +651,15 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.Capture VastitasOracle.ExitFunction
+            lake -d lean build VastitasOracle.Capture
           else
             lake -d lean build VastitasOracle
           fi
           cargo build --locked --bin vastitas
       - name: Prove the finite S3 and closure Monad programs in both modes
         run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Prove a finite table at the declaration bound in both modes
+        run: cargo test --locked --test verification_modes finite_tables_prove_up_to_the_declaration_bound -- --ignored --exact --nocapture
       - name: Reject forged finite subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite finite --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-finite.log"
@@ -704,7 +706,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.Capture VastitasOracle.ExitFunction
+            lake -d lean build VastitasOracle.Capture
           else
             lake -d lean build VastitasOracle
           fi
@@ -742,7 +744,7 @@ jobs:
         run: |
           lake -d lean-kernel build vastitas-kernel
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            lake -d lean build VastitasOracle.Capture VastitasOracle.ExitFunction
+            lake -d lean build VastitasOracle.Capture
           else
             lake -d lean build VastitasOracle
           fi

@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6a9b94ba628638d77851ed9b4bd7679c384033f2",
-    "schema_sha256": "74c265cc2cca8cc6d16d66e529a51d6f3b34a1f3fa9cd0adf0b5ddc9d1fc4932"
+    "schema_sha256": "ccf1189619a97e07ef05afcabb4064e980153237367e90f8524f3c701f039057"
   },
   "schema": {
     "sources": [
@@ -5105,7 +5105,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "69f839f521e5cfd22e7e6f56eb1e53825dc671f6a0c1315513b10cf21a57b425"
+          "sha256": "1e579e30311c86cb92d19326545553c2fb37d253613a68e32168300f2e1d7554"
         },
         {
           "source": "lean-kernel/native/diagonal.c",

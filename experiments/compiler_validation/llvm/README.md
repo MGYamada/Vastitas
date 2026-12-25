@@ -368,8 +368,9 @@ python3 experiments/compiler_validation/llvm/run_exit.py \
   --llvm-prefix /path/to/llvm-23.1.4 --lean-prefix /path/to/lean-4.35.0
 ```
 
-Use `--case exit-status` for the signed literal. On macOS arm64 each case
-matched all 374 bytes of its retained file and produced a 512-byte object.
+Use `--case exit-status` for the signed literal. The recorded macOS arm64 runs
+read the 374 bytes that an earlier emitter gave for each case and produced a
+512-byte object.
 The installed arithmetic program returned 10 and the literal program returned
 255. The generated Lean/C executable, the separately linked object and a Lean
 reference expression all agreed. Each report records the source, revision
@@ -384,7 +385,7 @@ In the pinned Lean 4.35.0 emitter, `emitNumLit` chooses the Lean Nat runtime
 constructor for an object literal and an LLVM constant for a scalar.
 `emitFullApp` resolves the function and constructs its typed call from the
 Lean IR operands. Vastitas' arithmetic fixture folds the checked mixed
-Nat/Int division and addition to a single LLVM return with value 10. The
+Nat/Int division and addition to a single status with value 10. The
 pinned Lean binary reported no LLVM feature, so the upstream comparison
 uses the implementation source. [emitNumLit](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L626) ·
 [emitFullApp](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L755)
@@ -403,14 +404,14 @@ including the unselected method. Both builds and the preview check use the
 complete captured revision. The retained revision digest includes the
 temporary manifest's canonical path, so it can differ on a later run.
 
-On macOS arm64 the preview matched all 688 retained bytes and emitted a
+The recorded macOS arm64 run read the 688 bytes of an earlier emitter and gave a
 912-byte object. The installed executable, the separately linked object,
 the default Lean/C build and the independent Lean reference each returned 42.
 [Host qualification report](results/macos-arm64/assembled-bool.json)
 
 Lean 4.35.0's `emitFullApp` builds a typed call, `emitCase` widens the tag and
 emits a switch, and `emitJmp` stores join arguments before branching.
-The Vastitas module calls the selected Bool method, branches on the i1
+The Vastitas module calls the selected Bool method, branches on its i32
 result and uses an i32 phi at the join. A separate Lean program calls a
 `@[noinline]` Boolean identity function with `true` and returns the status
 from the same conditional.
@@ -443,7 +444,7 @@ inputs of the final phi. A third source calls
 
 For each source, the package probe reads the exact input from the revision,
 compares the root source bytes, checks protocol 10 again, and rebuilds the
-finite program. It requires the full revision, parsed LLVM model and complete
+program. It requires the full revision, parsed LLVM model and complete
 assembly to match. The portable report lists local and original addresses,
 callee edges and the selected Monad and object arguments. For the extension
 it also records the actual execution MidIR operations and LLVM function

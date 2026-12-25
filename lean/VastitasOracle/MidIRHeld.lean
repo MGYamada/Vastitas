@@ -47,10 +47,8 @@ Core that the resource checker compiled for a storage program and the pure
 Core otherwise. -/
 def environment {json : Json} {header : TargetHeader} : Output json header → Indexed.Environment
   | .storage (req := req) .. => req.checked.values.compiled.core.module.declarations.indexed
-  | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLoop (req := req) .. | .exactLibrary (req := req) ..
-  | .lookup (req := req) .. | .binary (req := req) .. | .forwarding (req := req) ..
-  | .executable (req := req) .. | .folded (req := req) .. | .dispatch (req := req) ..
-  | .finite (req := req) .. => req.checked.pureProgram.compiled.core.module.declarations.indexed
+  | .program (req := req) .. | .exactLibrary (req := req) .. | .lookup (req := req) .. | .binary (req := req) ..
+  | .forwarding (req := req) .. => req.checked.pureProgram.compiled.core.module.declarations.indexed
 
 /-- The execution phase of a storage module keeps the environment. -/
 theorem storage_execute_env (m : MidIR.Module .optimization) (out : MidIR.Module .execution)
@@ -73,8 +71,7 @@ theorem environment_held {json : Json} {header : TargetHeader} (o : Output json 
     have h := storage_execute_env _ _ a.phase
     have e : a.optimized.env = environment (.storage a text parsed) := by rw [a.optimizedFrom]; rfl
     exact ⟨e, h.trans e⟩
-  | exactProgram a | exactFlow a | exactLoop a | finite a | exactLibrary a | lookup a | binary a
-  | forwarding a | executable a | folded a | dispatch a =>
+  | program a | exactLibrary a | lookup a | binary a | forwarding a =>
     exact ⟨a.linked.environment, a.linked.executedEnvironment⟩
 
 /-- Each MidIR place that holds checked data verbatim: the place, the type of

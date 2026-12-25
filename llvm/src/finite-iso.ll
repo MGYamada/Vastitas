@@ -1,112 +1,145 @@
 target triple = "\61\72\6D\36\34\2D\61\70\70\6C\65\2D\64\61\72\77\69\6E\32\37\2E\32\2E\30"
 target datalayout = "\65\2D\6D\3A\6F\2D\70\32\37\30\3A\33\32\3A\33\32\2D\70\32\37\31\3A\33\32\3A\33\32\2D\70\32\37\32\3A\36\34\3A\36\34\2D\69\36\34\3A\36\34\2D\69\31\32\38\3A\31\32\38\2D\6E\33\32\3A\36\34\2D\53\31\32\38\2D\46\6E\33\32"
 
-define internal i32 @t0_0_0 ( ) {
+; table  : 0
+define internal i32 @vq_t0() {
 start:
-  switch i32 0 , label %miss [ i32 0 , label %case0 ]
+  switch i32 0, label %miss [ i32 0, label %case0 ]
 case0:
   ret i32 0
 miss:
   ret i32 4294967295
 }
-
-define internal i32 @f0 ( ) {
-b0:
-  %v0_0 = call i32 @t0_0_0 ( )
-  ret i32 %v0_0
-}
-
-define internal i32 @t1_0_0 ( ) {
+; table  : 0
+define internal i32 @vq_t1() {
 start:
-  switch i32 0 , label %miss [ i32 0 , label %case0 ]
+  switch i32 0, label %miss [ i32 0, label %case0 ]
 case0:
   ret i32 0
 miss:
   ret i32 4294967295
 }
-
-define internal i32 @f1 ( ) {
-b0:
-  %v0_0 = call i32 @t1_0_0 ( )
-  ret i32 %v0_0
-}
-
-define internal i32 @t2_0_2 ( i32 %x , i32 %y ) {
+; table 1 1 : 0
+define internal i32 @vq_t2(i32 %x, i32 %y) {
 start:
-  %rowOK = icmp ult i32 %x , 1
-  %colOK = icmp ult i32 %y , 1
-  %both = and i1 %rowOK , %colOK
-  br i1 %both , label %lookup , label %miss
+  %rowOK = icmp ult i32 %x, 1
+  %colOK = icmp ult i32 %y, 1
+  %both = and i1 %rowOK, %colOK
+  br i1 %both, label %lookup, label %miss
 lookup:
-  %base = mul i32 %x , 1
-  %index = add i32 %base , %y
-  switch i32 %index , label %miss [ i32 0 , label %case0 ]
+  %base = mul i32 %x, 1
+  %index = add i32 %base, %y
+  switch i32 %index, label %miss [ i32 0, label %case0 ]
 case0:
   ret i32 0
 miss:
   ret i32 4294967295
 }
-
-define internal i32 @f2 ( i32 %v0_0 , i32 %v0_1 ) {
-b0:
-  %v0_2 = call i32 @t2_0_2 ( i32 %v0_0 , i32 %v0_1 )
-  ret i32 %v0_2
-}
-
-define internal i32 @t3_0_2 ( i32 %x , i32 %y ) {
+; table 1 1 : 0
+define internal i32 @vq_t3(i32 %x, i32 %y) {
 start:
-  %rowOK = icmp ult i32 %x , 1
-  %colOK = icmp ult i32 %y , 1
-  %both = and i1 %rowOK , %colOK
-  br i1 %both , label %lookup , label %miss
+  %rowOK = icmp ult i32 %x, 1
+  %colOK = icmp ult i32 %y, 1
+  %both = and i1 %rowOK, %colOK
+  br i1 %both, label %lookup, label %miss
 lookup:
-  %base = mul i32 %x , 1
-  %index = add i32 %base , %y
-  switch i32 %index , label %miss [ i32 0 , label %case0 ]
+  %base = mul i32 %x, 1
+  %index = add i32 %base, %y
+  switch i32 %index, label %miss [ i32 0, label %case0 ]
 case0:
   ret i32 0
 miss:
   ret i32 4294967295
 }
-
-define internal i32 @f3 ( i32 %v0_0 , i32 %v0_1 ) {
+; flow -> Finite
+define internal i32 @vq_f0() {
+; block ()
 b0:
-  %v0_2 = call i32 @t3_0_2 ( i32 %v0_0 , i32 %v0_1 )
-  ret i32 %v0_2
+  %b0v0 = call i32 @vq_t0()
+  ret i32 %b0v0
 }
-
-define internal i32 @f4 ( ) {
+; flow -> Finite
+define internal i32 @vq_f1() {
+; block ()
 b0:
-  %v0_0 = call i32 @f0 ( )
-  %v0_1 = call i32 @f1 ( )
-  %v0_2 = call i32 @f2 ( i32 %v0_1 , i32 %v0_0 )
-  %v0_3 = add i32 0 , 0
-  %v0_4 = icmp eq i32 %v0_2 , %v0_3
-  br i1 %v0_4 , label %b1 , label %b5
+  %b0v0 = call i32 @vq_t1()
+  ret i32 %b0v0
+}
+; flow -> Finite
+define internal i32 @vq_f2(i32 %b0v0, i32 %b0v1) {
+; block (Finite, Finite)
+b0:
+  %b0v2 = call i32 @vq_t2(i32 %b0v0, i32 %b0v1)
+  ret i32 %b0v2
+}
+; flow -> Finite
+define internal i32 @vq_f3(i32 %b0v0, i32 %b0v1) {
+; block (Finite, Finite)
+b0:
+  %b0v2 = call i32 @vq_t3(i32 %b0v0, i32 %b0v1)
+  ret i32 %b0v2
+}
+; flow -> Status
+define internal i32 @vq_f4() {
+; block ()
+b0:
+  %b0v0 = call i32 @vq_f0()
+  %b0v1 = call i32 @vq_f1()
+  %b0v2 = call i32 @vq_f2(i32 %b0v1, i32 %b0v0)
+  %b0v3 = sub i32 0, 0
+  %cmp0_4 = icmp eq i32 %b0v2, %b0v3 ; finite
+  %b0v4 = zext i1 %cmp0_4 to i32
+  %cond0 = icmp ne i32 %b0v4, 0
+  br i1 %cond0, label %e0_1, label %e0_5
+e0_1:
+  br label %b1
+e0_5:
+  br label %b5
+; block (Finite, Finite)
 b1:
-  %v1_0 = call i32 @f3 ( i32 %v0_0 , i32 %v0_1 )
-  %v1_1 = add i32 0 , 0
-  %v1_2 = icmp eq i32 %v1_0 , %v1_1
-  br i1 %v1_2 , label %b2 , label %b3
+  %b1v0 = phi i32 [ %b0v0, %e0_1 ]
+  %b1v1 = phi i32 [ %b0v1, %e0_1 ]
+  %b1v2 = call i32 @vq_f3(i32 %b1v0, i32 %b1v1)
+  %b1v3 = sub i32 0, 0
+  %cmp1_4 = icmp eq i32 %b1v2, %b1v3 ; finite
+  %b1v4 = zext i1 %cmp1_4 to i32
+  %cond1 = icmp ne i32 %b1v4, 0
+  br i1 %cond1, label %e1_2, label %e1_3
+e1_2:
+  br label %b2
+e1_3:
+  br label %b3
+; block ()
 b2:
-  %v2_0 = add i32 0 , 42
+  %b2v0 = sub i32 42, 0 ; status 42
+  br label %e2_4
+e2_4:
   br label %b4
+; block ()
 b3:
-  %v3_0 = add i32 0 , 7
+  %b3v0 = sub i32 7, 0 ; status 7
+  br label %e3_4
+e3_4:
   br label %b4
+; block (Status)
 b4:
-  %v4_0 = phi i32 [ %v2_0 , %b2 ] , [ %v3_0 , %b3 ]
+  %b4v0 = phi i32 [ %b2v0, %e2_4 ], [ %b3v0, %e3_4 ]
+  br label %e4_6
+e4_6:
   br label %b6
+; block ()
 b5:
-  %v5_0 = add i32 0 , 9
+  %b5v0 = sub i32 9, 0 ; status 9
+  br label %e5_6
+e5_6:
   br label %b6
+; block (Status)
 b6:
-  %v6_0 = phi i32 [ %v4_0 , %b4 ] , [ %v5_0 , %b5 ]
-  ret i32 %v6_0
+  %b6v0 = phi i32 [ %b4v0, %e4_6 ], [ %b5v0, %e5_6 ]
+  ret i32 %b6v0
 }
-
-define i32 @main ( ) {
-start:
-  %result = call i32 @f4 ( )
-  ret i32 %result
+define i32 @main() {
+entry:
+  %status = call i32 @vq_f4()
+  ret i32 %status
 }

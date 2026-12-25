@@ -86,7 +86,9 @@ def proofInputs (work : Path) (publication : Json) (kind : Kind) (package : Bool
     IO ProofInputs := do
   let sources ← IO.ofExcept do
     kind.checkSize (← (← publication.field "llvm").strField "ir").utf8ByteSize
-    sourcesOf publication package
+    let sources ← sourcesOf publication package
+    checkDeclarations (← (← publication.field "revision").field "input")
+    return sources
   let mut traced := #[]
   for (file,i) in sources.files.zipIdx do
     let row := i + 1

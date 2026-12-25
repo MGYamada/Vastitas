@@ -235,9 +235,9 @@ and one emitter instead of an addition to each. Step 3 has six parts:
 1. One entry lowers the pure functions of a checked request to MidIR. It serves
    an executable and a library, with or without compiled reverse sites, and
    gives the same LLVM bytes as before for every program of the corpus.
-2. One emitter serves every pure program. It replaces the forms of the
-   [table below](#the-forms-of-a-pure-program), and it is complete under
-   [three conditions](#what-completes-part-2).
+2. One emitter serves every pure program. `ExactFlow` writes every executable.
+   It replaces the [forms of a library](#the-forms-of-a-pure-program) when it
+   meets the last of [three conditions](#what-completes-part-2).
 3. A resource entry links the pure functions that it calls, instead of
    requiring that there are none.
 4. Values cross between cells and pure expressions, as
@@ -249,30 +249,31 @@ and one emitter instead of an addition to each. Step 3 has six parts:
 
 ### The forms of a pure program
 
-Part 1 leaves one MidIR module for each request, and nine emitters that read
-it. Each emitter has its own model of an LLVM module, with a printer, a parser
-and an execution theorem:
+Part 1 leaves one MidIR module for each request, and the emitters read that
+module. Each emitter has its own model of an LLVM module, with a printer, a
+parser and an execution theorem:
 
 | Model | Programs |
 | --- | --- |
-| `ExitMain` | A `main` that is a literal or folds to one |
-| `DispatchBool` | A `main` with a finite dispatch family |
-| `FiniteModule` | Finite values and nothing else |
-| `ExactProgram` | Unbounded integers, without a branch |
-| `ExactFlow` | Every other program with a `main` |
+| `ExactFlow` | Every program with a pure `main` |
 | `ExactLibrary` | A library with one function that returns a number, a Boolean or a pair |
 | `TableSwitch`, `BinaryTable` | A library with one finite lookup |
 | `ForwardCall` | A library with one function that calls another |
 
-Every program with a pure `main` has a row. A library outside its rows is
-refused: `check` accepts it, and the preview returns `E_UNSUPPORTED`. Part 2
+A `main` that returns only integer literals keeps a small executable. When the
+program computes with no other `Nat` or `Int`, `ExactFlow` prints each literal
+as its exit status in an `i32`, and the build links no Lean runtime. The module
+decides this and not a separate form.
+
+A library outside its rows is refused: `check` accepts it, and the preview returns `E_UNSUPPORTED`. Part 2
 MUST keep the result of every program that a row accepts, but it may change the
 text of the module.
 
 ### What completes part 2
 
 Part 2 is complete when `ExactFlow` translates the three kinds of program below
-and the other emitters are gone. `ExactFlow` meets the first two conditions.
+and the emitters of the libraries are gone. `ExactFlow` meets the first two
+conditions.
 Each condition MUST have programs in the regression tests that build, run and
 return the value of their accepted Core.
 

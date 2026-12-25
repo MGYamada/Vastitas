@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.ExactLibrary
-import VastitasKernel.LLVM.ExitFunction
+import VastitasKernel.LLVM.UnaryFunction
+import VastitasKernel.MidIR.OperatorSites
 import VastitasKernel.MidIR.StraightLine
 
 set_option autoImplicit false
@@ -10,7 +11,7 @@ open Indexed MidIR ResourceSource UnaryFunction
 /-- A foreign caller follows the checked export signature for boxed integers,
 pairs and canonical 32-bit Booleans. Every operator site is selected in that same function revision. -/
 structure Artifact {json : Lean.Json} (req : Wire.CheckedInput json false) (header : TargetHeader)
-    extends ExitFunction.CheckedSites req where
+    extends OperatorSites.CheckedSites req where
   source : Core.Function
   soleSource : (checkedCore req).functions = [source]
   complete : coversSourceFunctions req [source.definition] = true
@@ -47,7 +48,7 @@ def compile {json : Lean.Json} (req : Wire.CheckedInput json false) (header : Ta
   let ⟨validated⟩ ← confirm (StraightLine.validate source optFn (StraightLine.witness source optFn) = true)
   let ⟨model,lowered⟩ ← getChecked (ExactLibrary.translate header exeFn)
   return {
-    toCheckedSites := ← ExitFunction.checkSites req, source, soleSource, complete, publicExport,
+    toCheckedSites := ← OperatorSites.check req, source, soleSource, complete, publicExport,
     origin, selected, sourceTarget, signature, linked, optFn, exeFn,
     soleOpt := Array.toList_inj.mp soleOpt, soleExe := Array.toList_inj.mp soleExe, optTarget, exeTarget, validated,
     model, lowered }

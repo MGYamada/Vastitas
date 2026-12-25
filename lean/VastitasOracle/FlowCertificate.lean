@@ -11,14 +11,17 @@ set_option autoImplicit false
 namespace VastitasOracle.FlowCertificate
 open VastitasKernel VastitasKernel.LLVM
 
-/-- Witnesses that this particular subject came from the exact public result. -/
+/-- Witnesses that this particular subject came from the exact public result,
+for a program that runs within the limits of one compilation. -/
 structure Publication (s : Subject) (requireMain : Bool) where
   main : Bool
   req : ResourceSource.Wire.CheckedInput s.wire main
-  artifact : LLVM.ExactFlow.Artifact req s.header
+  artifact : LLVM.ExactFlow.Program req s.header
   text : String
+  run : LLVM.ExactFlow.Evaluated artifact.linked artifact.model
   parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some artifact.model
-  returned : Emission.check s.wire s.header requireMain = .ok (.exactFlow artifact text parsed)
+  returned : Emission.check s.wire s.header requireMain = .ok (.program artifact text parsed)
+  ran : artifact.run = .evaluated run
   revision : artifact.linked.exe.revision = s.revision
   graph : artifact.model = s.code
   /-- No certificate covers a generated reverse function. -/
@@ -35,34 +38,42 @@ publication equation stays available to the composition theorem. -/
 def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
     Option ((s : Subject) × Publication s requireMain) :=
   match h : Emission.check wire header requireMain with
-  | .ok (.exactFlow (main := m) (req := req) a text parsed) =>
-    if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input, header, a.model, text.toUTF8.data.toList, a.value⟩
-      ⟨s, ⟨m, req, a, text, parsed, h, rfl, rfl, plain⟩⟩
-    else none
+  | .ok (.program (main := m) (req := req) a text parsed) =>
+    match ran : a.run with
+    | .evaluated run =>
+      if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then (PhysicalSources.layout wire).toOption.map fun sources =>
+        let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input, header, a.model, text.toUTF8.data.toList, run.value⟩
+        ⟨s, ⟨m, req, a, text, run, parsed, h, ran, rfl, rfl, plain⟩⟩
+      else none
+    | .exhausted _ => none
   | _ => none
 
+/-- A valid subject with a publication has the published bytes and module. Its
+integer is the value of the Core entry at every sufficient fuel and of both
+MidIR phases, and the process status is its low byte. -/
 theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
     p.text.toUTF8.data.toList = s.bytes ∧
     LLVM.ExactFlow.parse s.bytes = some s.code ∧
     p.artifact.linked.exe.revision = s.revision ∧
-    FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core p.req) p.artifact.fuel = some (.integer s.value) ∧
-    PackageLink.entry p.artifact.linked.opt p.artifact.fuel = some (.integer s.value) ∧
-    PackageLink.entry p.artifact.linked.exe p.artifact.fuel = some (.integer s.value) ∧
-    (ExitMain.statusOf p.artifact.value).toNat = (s.value % 256).toNat ∧
+    (∀ n ≥ p.run.fuel,
+      FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core p.req) n = some (.integer s.value)) ∧
+    PackageLink.entry p.artifact.linked.opt p.run.fuel = some (.integer s.value) ∧
+    PackageLink.entry p.artifact.linked.exe p.run.fuel = some (.integer s.value) ∧
+    s.code.entryValue.map (fun n => (exitStatus n).toNat) = some ((s.value % 256).toNat) ∧
     PhysicalSources.layout s.wire = .ok s.sources ∧
     s.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput s.wire) p.req.checked := by
-  have obs := ExactFlow.correspondence p.artifact _ p.parsed
+  have obs := ExactFlow.published p.artifact _ p.parsed
+  obtain ⟨core, opt, exe, _⟩ := ExactFlow.correspondence p.artifact p.run
   have bytes := obs.1.trans ((congrArg LLVM.ExactFlow.Code.print p.graph).trans valid.printed)
-  have value : p.artifact.value = s.value := Option.some.inj
-    (p.artifact.modeled.symm.trans ((congrArg LLVM.ExactFlow.Code.entryValue p.graph).trans valid.evaluated))
+  have value : p.run.value = s.value := Option.some.inj
+    (p.run.modeled.symm.trans ((congrArg LLVM.ExactFlow.Code.entryValue p.graph).trans valid.evaluated))
   refine ⟨bytes, bytes ▸ p.graph ▸ p.parsed, p.revision, ?_, ?_, ?_, ?_, valid.physical,
     p.revision.symm.trans obs.2.2.2.1⟩
-  · exact value ▸ p.artifact.core
-  · exact value ▸ obs.2.2.2.2.2.1
-  · exact value ▸ obs.2.2.2.2.2.2.1
-  · simp [value, ExitMain.statusOf_exact]
+  · exact value ▸ core
+  · exact value ▸ opt
+  · exact value ▸ exe
+  · simp [valid.evaluated, exitStatus_exact]
 
 /-- The physical file of each package root belongs to the source layout of
 this published graph and its complete LLVM bytes. -/

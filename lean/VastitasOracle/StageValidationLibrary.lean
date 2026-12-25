@@ -22,7 +22,7 @@ The walk also matches a call as the call of the target that a resolver
 selects for the callee's Core symbol. Its soundness holds relative to callee
 contracts: the resolver of the block answers only with values of the Core
 call. The library validator has no call targets, so its contracts hold
-trivially; `VastitasOracle.CompositionCore` discharges them for programs. -/
+trivially; `VastitasOracle.CompositionStraight` discharges them for programs. -/
 namespace VastitasOracle.StageValidation
 open VastitasKernel VastitasKernel.MidIR VastitasKernel.Indexed
 open VastitasKernel.Indexed.Core.Semantics
@@ -699,20 +699,20 @@ theorem Typed.length : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}
   | _ :: _, _ :: _, h => by simp [h.2.length]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-private theorem Typed.get : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value} {i : Nat}
+theorem Typed.get : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value} {i : Nat}
     {t : VastitasKernel.MidIR.Ty}, Typed ts vs → ts[i]? = some t → ∃ v, vs[i]? = some v ∧ HasTy t v
   | [], _, _, _, _, h => by simp at h
   | _ :: _, [], _, _, h, _ => h.elim
   | _ :: _, v :: _, 0, _, h, e => by simp at e; subst e; exact ⟨v, rfl, h.1⟩
   | _ :: _, _ :: _, i + 1, _, h, e => by simpa using Typed.get h.2 (by simpa using e)
 
-private theorem Typed.snoc : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}
+theorem Typed.snoc : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}
     {t : VastitasKernel.MidIR.Ty} {v : Value}, Typed ts vs → HasTy t v → Typed (ts ++ [t]) (vs ++ [v])
   | [], [], _, _, _, h => ⟨h, trivial⟩
   | _ :: _, _ :: _, _, _, h, ht => ⟨h.1, Typed.snoc h.2 ht⟩
   | [], _ :: _, _, _, h, _ | _ :: _, [], _, _, h, _ => h.elim
 
-private theorem reads_typed (tys : List VastitasKernel.MidIR.Ty) (vals : List Value) (typed : Typed tys vals) :
+theorem reads_typed (tys : List VastitasKernel.MidIR.Ty) (vals : List Value) (typed : Typed tys vals) :
     ∀ (refs : List Ref) (ts : List VastitasKernel.MidIR.Ty), refs.all (·.block == 0) = true →
       refs.map (fun r => tys[r.slot]?) = ts.map some → ∃ xs, refs.mapM (readSlot vals) = some xs ∧ Typed ts xs
   | [], [], _, _ => ⟨[], rfl, trivial⟩
@@ -725,7 +725,7 @@ private theorem reads_typed (tys : List VastitasKernel.MidIR.Ty) (vals : List Va
     refine ⟨x :: xs, ?_, hx, rest⟩
     simp [List.mapM_cons, readSlot, blocks.1, read, reads]
 
-private theorem typed_nil {xs : List Value} (h : Typed [] xs) : xs = [] := by
+theorem typed_nil {xs : List Value} (h : Typed [] xs) : xs = [] := by
   cases xs with | nil => rfl | cons => exact h.elim
 
 private theorem typed_one {t : VastitasKernel.MidIR.Ty} {xs : List Value} (h : Typed [t] xs) :

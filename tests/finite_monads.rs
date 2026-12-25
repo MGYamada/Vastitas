@@ -916,15 +916,15 @@ fn kleisli_bind_and_compose_preserve_noncommuting_s3_order() {
     assert_eq!(linked.len(), 7);
     let id = |name| linked.iter().position(|(_, n)| *n == name).unwrap();
     let (_, main) = ll
-        .split_once(&format!("define internal i32 @f{} ( ) {{\n", id("main")))
+        .split_once(&format!("define internal i32 @vq_f{}() {{\n", id("main")))
         .unwrap();
     let calls: Vec<usize> = main
         .split_once("\n}")
         .unwrap()
         .0
         .lines()
-        .filter_map(|line| line.split_once(" @f"))
-        .map(|(_, callee)| callee.split_once(" (").unwrap().0.parse().unwrap())
+        .filter_map(|line| line.split_once(" @vq_f"))
+        .map(|(_, callee)| callee.split_once('(').unwrap().0.parse().unwrap())
         .collect();
     assert!(
         calls.ends_with(
@@ -1072,7 +1072,7 @@ fn main() -> Int {{
     assert_eq!(selected.len(), 4);
     let linked = |name| {
         format!(
-            "f{}",
+            "vq_f{}",
             selected.iter().position(|(_, n)| *n == name).unwrap()
         )
     };
@@ -1089,11 +1089,14 @@ fn main() -> Int {{
         .unwrap();
     common::success(&preview);
     let ll = std::str::from_utf8(&preview.stdout).unwrap();
-    assert_eq!(ll.matches("define internal i32 @f").count(), selected.len());
+    assert_eq!(
+        ll.matches("define internal i32 @vq_f").count(),
+        selected.len()
+    );
     let main = linked("main");
-    assert!(ll.contains(&format!("%result = call i32 @{main} ( )")));
+    assert!(ll.contains(&format!("%status = call i32 @{main}()")));
     let (_, body) = ll
-        .split_once(&format!("define internal i32 @{main} ( ) {{\n"))
+        .split_once(&format!("define internal i32 @{main}() {{\n"))
         .unwrap();
     let (body, _) = body.split_once("\n}").unwrap();
     let calls: Vec<_> = body
@@ -1101,7 +1104,7 @@ fn main() -> Int {{
         .filter(|line| line.contains("call "))
         .map(|line| {
             let (result, call) = line.trim().split_once(" = call i32 @").unwrap();
-            let (callee, arguments) = call.split_once(" (").unwrap();
+            let (callee, arguments) = call.split_once('(').unwrap();
             let args: Vec<_> = arguments
                 .strip_suffix(')')
                 .unwrap()

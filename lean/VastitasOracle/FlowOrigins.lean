@@ -1,73 +1,15 @@
-import VastitasOracle.BoxedLines
-import VastitasOracle.CertificatePackages
-import VastitasOracle.ExactProgram
-import VastitasOracle.IndexedReverseCore
-import VastitasKernel.LLVM.Emission
+import VastitasOracle.FlowCertificate
+import VastitasOracle.FiniteLookupOrigin
+import VastitasOracle.FlowRefinement
+import VastitasOracle.LookupFunction
 
 set_option autoImplicit false
 
-/-! The concrete proof subject for the boxed execution-to-bytes stage. Its
-wire, revision, target, complete module and mathematical value are explicit
-data. The compiled checker supplies the linked source artifact separately. -/
-namespace VastitasOracle.BoxedCertificate
+/-! The physical sources behind a published program. The manifests, indexed
+declarations, packages, primitives, finite declarations and finite lookups of
+the source files belong to the revision and to the bytes of one certificate. -/
+namespace VastitasOracle.FlowCertificate
 open VastitasKernel VastitasKernel.LLVM
-
-structure Subject where
-  wire : Lean.Json
-  revision : Lean.Json
-  sources : PhysicalSources.Layout
-  packages : CertificatePackages.Graph
-  header : TargetHeader
-  code : ExactProgram.Code
-  bytes : List UInt8
-  value : Int
-
-/-- A stage certificate never turns an unchecked wire into an accepted program. -/
-structure Valid (s : Subject) : Prop where
-  input : s.revision.getObjVal? "input" = .ok s.wire
-  physical : PhysicalSources.layout s.wire = .ok s.sources
-  owners : CertificatePackages.read s.wire = .ok s.packages
-  decoded : (ResourceSource.Wire.sourceCandidate s.wire).isOk = true
-  target : s.code.header = s.header
-  typed : s.code.valid = true
-  evaluated : s.code.entryValue = some s.value
-  printed : s.code.print = s.bytes
-
-/-- Check the two printed header lines and the remaining text separately,
-then recover equality of every octet, including both terminal newlines. -/
-theorem printedLines (c : LLVM.ExactProgram.Code) (header : List UInt8) (lines : List String)
-    (h : c.header.print = header) (l : c.bodyLines = lines) :
-    c.print = header ++ ("\n" ++ String.intercalate "\n" lines ++ "\n").toUTF8.data.toList := by
-  unfold LLVM.ExactProgram.Code.print
-  rw [h, l]
-
-/-- The body lines of a module whose functions `fs` print as `body` in other
-declarations (#1061). -/
-theorem bodyLines_of_parts {c : LLVM.ExactProgram.Code} {fs : List LLVM.ExactProgram.Function}
-    {prelude body closing : List String} (functions : c.functions.toList = fs)
-    (first : c.preludeLines = prelude) (printed : LLVM.ExactProgram.functionsLines fs 0 = body)
-    (last : c.mainLines = closing) : c.bodyLines = prelude ++ body ++ closing := by
-  unfold LLVM.ExactProgram.Code.bodyLines
-  rw [first, functions, printed, last]
-
-/-- Functions printed in two separate declarations print their concatenation. -/
-theorem lines_append {xs ys : List LLVM.ExactProgram.Function} {start next : Nat}
-    {firstLines restLines : List String}
-    (first : LLVM.ExactProgram.functionsLines xs start = firstLines)
-    (count : start + xs.length = next) (rest : LLVM.ExactProgram.functionsLines ys next = restLines) :
-    LLVM.ExactProgram.functionsLines (xs ++ ys) start = firstLines ++ restLines := by
-  rw [LLVM.ExactProgram.functionsLines_append, first, count, rest]
-
-/-- Witnesses that this particular subject came from the exact public result. -/
-structure Publication (s : Subject) (requireMain : Bool) where
-  main : Bool
-  req : ResourceSource.Wire.CheckedInput s.wire main
-  artifact : LLVM.ExactProgram.Artifact req s.header
-  text : String
-  parsed : LLVM.ExactProgram.parse text.toUTF8.data.toList = some artifact.model
-  returned : Emission.check s.wire s.header requireMain = .ok (.exactProgram artifact text parsed)
-  revision : artifact.linked.exe.revision = s.revision
-  graph : artifact.model = s.code
 
 /-- The manifest of each package in this published module occurs in the
 physical files bound to the stage certificate, with the same nominal owner. -/
@@ -92,46 +34,7 @@ theorem published_manifest_bindings {s : Subject} (valid : Valid s) {requireMain
   have same := Except.ok.inj (physical.symm.trans valid.physical)
   exact same ▸ bindings pkg member
 
-/-- The closed certificate and the public checker recover the same package
-identities, root and ordered dependency targets before method selection. -/
-theorem published_packages {s : Subject} (v : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
-    CertificatePackages.ofProgram p.req.input = s.packages :=
-  Except.ok.inj ((CertificatePackages.of_decoded p.req.decoded).symm.trans v.owners)
-
-/-- Capture all fields in one execution of the real public emitter. The typed
-publication equation stays available to the composition theorem. -/
-def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
-    Option ((s : Subject) × Publication s requireMain) :=
-  match h : Emission.check wire header requireMain with
-  | .ok (.exactProgram (main := m) (req := req) a text parsed) =>
-    (PhysicalSources.layout wire).toOption.map fun sources =>
-      let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input, header, a.model, text.toUTF8.data.toList, a.value⟩
-      ⟨s, ⟨m, req, a, text, parsed, h, rfl, rfl⟩⟩
-  | _ => none
-
-theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
-    p.text.toUTF8.data.toList = s.bytes ∧
-    LLVM.ExactProgram.parse s.bytes = some s.code ∧
-    p.artifact.linked.exe.revision = s.revision ∧
-    FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core p.req) p.artifact.fuel = some (.integer s.value) ∧
-    PackageLink.entry p.artifact.linked.opt p.artifact.fuel = some (.integer s.value) ∧
-    PackageLink.entry p.artifact.linked.exe p.artifact.fuel = some (.integer s.value) ∧
-    (ExitMain.statusOf p.artifact.value).toNat = (s.value % 256).toNat ∧
-    PhysicalSources.layout s.wire = .ok s.sources ∧
-    s.revision = ResourceSource.FunctionRevision.artifact
-      (ResourceSource.Wire.revisionInput s.wire) p.req.checked := by
-  have obs := ExactProgram.correspondence p.artifact _ p.parsed
-  have bytes := obs.1.trans ((congrArg LLVM.ExactProgram.Code.print p.graph).trans valid.printed)
-  have value : p.artifact.value = s.value := Option.some.inj
-    (p.artifact.modeled.symm.trans ((congrArg LLVM.ExactProgram.Code.entryValue p.graph).trans valid.evaluated))
-  refine ⟨bytes, bytes ▸ p.graph ▸ p.parsed, p.revision, ?_, ?_, ?_, ?_, valid.physical,
-    p.revision.symm.trans obs.2.2.2.1⟩
-  · exact value ▸ p.artifact.core
-  · exact value ▸ obs.2.2.2.2.2.1
-  · exact value ▸ obs.2.2.2.2.2.2.1
-  · simp [value, ExitMain.statusOf_exact]
-
-/-- A physical implementation, classification or indexed family in a published boxed program
+/-- A physical implementation, classification or indexed family in a published program
 resolves to the same entry in Core and both MidIR environments. Its source
 layout, function revision and complete LLVM bytes belong to this certificate. -/
 theorem published_indexed_definition {s : Subject} (valid : Valid s) {requireMain : Bool}
@@ -160,7 +63,7 @@ theorem published_indexed_definition {s : Subject} (valid : Valid s) {requireMai
   exact ⟨⟨expected, checked, collected, scan, site⟩, ⟨entry, resolved, member, optMember, env.symm ▸ optMember⟩,
     rev.symm.trans p.revision, p.revision, (corresponds valid p).1⟩
 
-/-- A published integer program retains the ordered, resolved package cases in
+/-- A published program retains the ordered, resolved package cases in
 its Core declaration table. Its source layout, function revision and emitted
 bytes all belong to that same publication. -/
 theorem published_indexed_package {s : Subject} (valid : Valid s) {requireMain : Bool}
@@ -274,4 +177,91 @@ theorem published_metric_or_frame {s : Subject} (valid : Valid s) {requireMain :
   have shape := FiniteSourceFiles.metricOrFrame_syntax d selected
   simpa only [shape.1] using published_indexed_value valid p hp hm hd shape.2
 
-end VastitasOracle.BoxedCertificate
+/-- A published program retains every physically written finite declaration in
+both SSA environments, even when the entry never calls the declaration. -/
+theorem published_finite_declaration {s : Subject} (valid : Valid s) {requireMain : Bool}
+    (p : Publication s requireMain)
+    {pkg : VastitasKernel.ResourceSource.Package} (hp : pkg ∈ p.req.input.packages)
+    {m : VastitasKernel.ResourceSource.Module} (hm : m ∈ pkg.modules)
+    {d : Indexed.Source.Declaration} (hd : d ∈ m.pureModule.declarations)
+    (finite : (FiniteSourceFiles.form d).isSome = true) :
+    let owner : Indexed.DeclId := ⟨⟨pkg.id, m.pureModule.module.path⟩, d.name⟩
+    let decls := ResourceSource.Wire.finiteDeclarations p.req.input
+    let index := p.req.checked.pureProgram.compiler.input.body.index
+    let graphs := Indexed.Source.graphSources decls
+    (∃ expected checked, EditSourceFiles.collect p.req.input = .ok expected ∧
+      ExactModelSource.scanFiles s.sources p.req.input EditSourceFiles.relevant {edits := some expected} = .ok checked ∧
+      FiniteSourceFiles.Corresponds s.sources checked.finiteSites
+        ⟨pkg.id.source, owner.scope.path, d.span, d.isPublic, FiniteSourceFiles.indexedSyntax d⟩) ∧
+    ResourceSource.Wire.resolveFiniteEntries index decls =
+      .ok (ResourceSource.Wire.coreFiniteEntries p.artifact.linked.exe.env) ∧
+    (∃ cache entry, (Indexed.Source.buildProjectionCache index graphs decls).run' [] = .ok cache ∧
+      ResourceSource.Wire.resolveFiniteEntry index graphs cache (owner, d) = .ok entry ∧
+      entry ∈ (VastitasKernel.MidIR.PackageLink.core p.req).declarations.indexed ∧
+      entry ∈ p.artifact.linked.opt.env ∧ entry ∈ p.artifact.linked.exe.env) ∧
+    p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
+    p.text.toUTF8.data.toList = s.bytes := by
+  obtain ⟨⟨expected, layout, checked, collected, physical, scan, site⟩, cache, entry, built, resolved, member⟩ :=
+    ResourceSource.physical_finite_entry p.req hp hm hd finite
+  have same := Except.ok.inj (physical.symm.trans valid.physical)
+  subst layout
+  obtain ⟨env, rev⟩ := VastitasKernel.MidIR.execute_identity _ _ p.artifact.linked.executed
+  have opt : entry ∈ p.artifact.linked.opt.env := p.artifact.linked.environment.symm ▸ member
+  exact ⟨⟨expected, checked, collected, scan, site⟩,
+    by rw [env, p.artifact.linked.environment]; exact ResourceSource.finite_inventory p.req,
+    ⟨cache, entry, built, resolved, member, opt, env.symm ▸ opt⟩,
+    rev.symm.trans p.revision, p.revision, (corresponds valid p).1⟩
+
+open VastitasKernel.Indexed in
+/-- A finite lookup of any published function, called or not, reads one table
+of the module at the same position. The table is the function of all nominal
+rows of the lookup, whose owner is a physical declaration. Each input tuple of
+the domain selects the block that returns the ordinal of its row. -/
+theorem published_lookup {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain)
+    {i pc place : Nat} {f : MidIR.Function .execution} {b : MidIR.Block .execution} {op : MidIR.Op .execution}
+    {site : FiniteLookup} (atFunction : p.artifact.linked.exe.functions[i]? = some f)
+    (atBlock : f.blocks[pc]? = some b) (atOp : b.ops[place]? = some op) (is : op.code = .lookupOrdinal site) :
+    ∃ body blk index args table fn, ∃ plan : FiniteLookup.Plan p.artifact.linked.exe.env site,
+      s.code.functions[i]? = some body ∧ body.blocks[pc]? = some blk ∧
+      blk.ops[place]? = some (.lookup index args) ∧ s.code.tables[index]? = some table ∧
+      table.dims = plan.domains.map List.length ∧ plan.dense? = some table.rows ∧
+      LLVM.LookupFunction.table table.dims table.rows = some fn ∧
+      p.artifact.linked.exe.env = (MidIR.PackageLink.core p.req).declarations.indexed ∧
+      (∃ d, lookup p.artifact.linked.exe.env (site.category.getD site.table) = some d ∧
+        FiniteLookupOrigin.OwnerMatches site plan.rows d ∧
+        ResourceSource.PhysicalFiniteOrigin p.req ⟨site.category.getD site.table, d⟩) ∧
+      (∀ digits key tag out, FiniteLookup.decodeKey plan.domains digits = some key →
+        plan.atKey key = some tag → plan.range.idxOf? tag = some out →
+        ∃ addr, (FiniteLookup.Layout.ofWidths table.dims).address digits = some addr ∧
+          LookupFunction.CaseReturns fn addr out) ∧
+      p.artifact.linked.exe.revision = s.revision ∧ p.text.toUTF8.data.toList = s.bytes := by
+  obtain ⟨-, data, -, functions⟩ := FlowRefinement.translate_module p.artifact.lowered
+  rw [p.graph] at data functions
+  obtain ⟨body, atBody, lowered⟩ := Support.mapM_some_getElem? (Support.array_list_mapM functions)
+    (index := i) (by simpa using atFunction)
+  simp only [LLVM.ExactFlow.translateFn, bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at lowered
+  obtain ⟨_, _, extra, _, _, _, blocks, mapped, _, _, rfl⟩ := lowered
+  obtain ⟨blk, atBlk, made⟩ := Support.mapM_some_getElem? (Support.array_list_mapM mapped)
+    (index := pc) (a := (b, pc)) (by simp [atBlock])
+  simp only [LLVM.ExactFlow.translateBlock, bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at made
+  obtain ⟨_, _, _, _, _, _, ops, opsMade, _, _, rfl⟩ := made
+  obtain ⟨out, atOut, step⟩ := Support.mapM_some_getElem? opsMade (index := place) (by simpa using atOp)
+  simp only [Option.bind_eq_some_iff] at step
+  obtain ⟨args, _, step⟩ := step
+  simp only [is, LLVM.ExactFlow.translateOp, bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at step
+  obtain ⟨index, found, rfl⟩ := step
+  obtain ⟨table, made, atTable⟩ := (data f).lookups found
+  simp only [LLVM.ExactFlow.finiteTable?, bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at made
+  obtain ⟨plan, _, rows, dense, rfl⟩ := made
+  have typed := valid.typed
+  simp only [LLVM.ExactFlow.Code.valid, LLVM.ExactFlow.Code.validFrame, LLVM.ExactFlow.Code.validTables,
+    Bool.and_eq_true, List.all_eq_true] at typed
+  obtain ⟨fn, function⟩ := LookupFunction.table_total
+    (typed.1.1.1.2 _ (Array.mem_toList_iff.mpr (Array.mem_of_getElem? atTable)))
+  have core := (MidIR.execute_identity _ _ p.artifact.linked.executed).1.trans p.artifact.linked.environment
+  exact ⟨_, _, index, args, _, fn, plan, by simpa using atBody, by simpa using atBlk, atOut, atTable, rfl, dense,
+    function, core, FiniteLookupOrigin.physical_authority p.req core plan,
+    fun digits _ _ _ input row ordinal => LookupFunction.lookup_case plan dense function digits input row ordinal,
+    p.revision, (corresponds valid p).1⟩
+
+end VastitasOracle.FlowCertificate

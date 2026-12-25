@@ -8,18 +8,14 @@ namespace Vastitas.Host.Verification
 
 /-- The certificate that covers a model. -/
 inductive Kind where
-  | boxed | flow | finite | storage | entry | dispatch | library | forward | lookup | binary
+  | program | storage | library | forward | lookup | binary
   deriving BEq
 
 /-- The certificate of a kind of LLVM publication. No certificate covers the
 other kinds. -/
 def Kind.published : String → Option Kind
-  | "boxed-exact-program" => some .boxed
-  | "boxed-control-flow" => some .flow
-  | "finite-program" => some .finite
+  | "program" => some .program
   | "storage-program" | "storage-gemm-program" => some .storage
-  | "entry-status" => some .entry
-  | "assembled-bool" => some .dispatch
   | "boxed-exact-library" => some .library
   | "static-call" => some .forward
   | "unary-lookup" => some .lookup
@@ -28,40 +24,28 @@ def Kind.published : String → Option Kind
 
 /-- The name of the model for the capture worker. -/
 def Kind.name : Kind → String
-  | .boxed => "program"
-  | .flow => "flow"
-  | .finite => "finite"
+  | .program => "program"
   | .storage => "storage"
-  | .entry => "entry"
-  | .dispatch => "dispatch"
   | .library => "library"
   | .forward => "forward"
   | .lookup => "lookup"
   | .binary => "binary"
 
 def Kind.named : String → Kind
-  | "flow" => .flow
-  | "finite" => .finite
   | "storage" => .storage
-  | "entry" => .entry
-  | "dispatch" => .dispatch
   | "library" => .library
   | "forward" => .forward
   | "lookup" => .lookup
   | "binary" => .binary
-  | _ => .boxed
+  | _ => .program
 
 /-- The kind of a captured model. -/
-def Kind.of (model : Json) : Kind := (model.get "kind").str?.elim .boxed Kind.named
+def Kind.of (model : Json) : Kind := (model.get "kind").str?.elim .program Kind.named
 
 /-- The Oracle namespace of the certificate. -/
 def Kind.namespace : Kind → String
-  | .boxed => "BoxedCertificate"
-  | .flow => "FlowCertificate"
-  | .finite => "FiniteCertificate"
+  | .program => "FlowCertificate"
   | .storage => "StorageCertificate"
-  | .entry => "EntryCertificate"
-  | .dispatch => "DispatchCertificate"
   | .library => "LibraryCertificate"
   | .forward => "ForwardCertificate"
   | .lookup => "LookupCertificate"
@@ -140,26 +124,6 @@ private def naturals (refs : Json) : Gen String := do
   let .arr refs := refs | throw "invalid SSA index"
   mapped refs natural
 
-/-- An instruction of a straight-line function without its constructor, and
-whether it is a primitive. -/
-private def operation : Json → Gen (Bool × String)
-  | .arr #[.str "nat", value] => do
-    let literal ← decimal value
-    require (!literal.startsWith "-") "negative natural literal"
-    return (true, s!"(.nat ({literal}))")
-  | .arr #[.str "int", value] => return (true, s!"(.int ({← decimal value}))")
-  | .arr #[.str "invoke", callee, refs] =>
-    return (false, s!".invoke {← natural callee} [{← naturals refs}]")
-  | .arr #[.str "apply", op, refs] => do
-    let some op := op.str?.bind operator | throw "unknown boxed operator"
-    return (true, s!"(.apply {op} [{← naturals refs}])")
-  | _ => throw "unsupported boxed instruction"
-
-/-- An instruction of a straight-line boxed function. -/
-def instruction (step : Json) : Gen String := do
-  let (primitive,term) ← operation step
-  return if primitive then ".primitive " ++ term else term
-
 private def comparison : String → Option String
   | "exact.eq.v1" => some ".eq"
   | "exact.ne.v1" => some ".ne"
@@ -175,8 +139,18 @@ private def flowOperation (step : Json) : Gen (Bool × String) := do
   let binary := fun name (a b : Json) =>
     return (false, s!".bool{name} {← natural a} {← natural b}")
   match step with
+  | .arr #[.str "nat", value] => do
+    let literal ← decimal value
+    require (!literal.startsWith "-") "negative natural literal"
+    return (true, s!"(.nat ({literal}))")
+  | .arr #[.str "int", value] => return (true, s!"(.int ({← decimal value}))")
+  | .arr #[.str "invoke", callee, refs] =>
+    return (false, s!".invoke {← natural callee} [{← naturals refs}]")
+  | .arr #[.str "apply", op, refs] => do
+    let some op := op.str?.bind operator | throw "unknown operator"
+    return (true, s!"(.apply {op} [{← naturals refs}])")
   | .arr #[.str "compare", .str sort, op, a, b] =>
-    unless sort == "Nat" || sort == "Int" do throw "unsupported boxed instruction"
+    unless sort == "Nat" || sort == "Int" do throw "unsupported instruction"
     let some op := op.str?.bind comparison | throw "unknown comparison"
     return (true, s!"(.compare {← valueKind (.str sort)} {op} {← natural a} {← natural b})")
   | .arr #[.str "unit"] => return (false, ".unit")
@@ -202,7 +176,7 @@ private def flowOperation (step : Json) : Gen (Bool × String) := do
   | .arr #[.str "real_compare", kind, op, a, b] => do
     let some op := op.str?.bind comparison | throw "unknown comparison"
     return (false, s!".realCompare {(← format kind).1} {op} {← natural a} {← natural b}")
-  | _ => operation step
+  | _ => throw "unsupported instruction"
 
 /-- An operation of a control-flow block. -/
 def flowOp (step : Json) : Gen String := do
@@ -233,11 +207,6 @@ def flowFunction (f : Json) : Gen String :=
 def flowSignature (f : Json) : Gen String := do
   let some entry := (← f.arrField "blocks")[0]? | throw "empty control-flow function"
   return s!"⟨[{← mapped (← entry.arrField "params") valueKind}], {← valueKind (← f.field "result")}⟩"
-
-/-- A function of a straight-line model. -/
-def boxedFunction (f : Json) : Gen String :=
-  return s!"⟨[{← mapped (← f.arrField "params") valueKind}], {← valueKind (← f.field "result")}, " ++
-    s!"[{← mapped (← f.arrField "ops") instruction}], {← natural (← f.field "slot")}⟩"
 
 /-- The blocks and labels of the printed values. -/
 def outputSites (model : Json) : Gen String := do
@@ -272,34 +241,12 @@ def libraryFields (model : Json) : Gen String := do
     return term
   return s!"[{params}], {result}, [{steps}], {← natural (← model.field "slot")}"
 
-/-! ## Exit statuses, dispatches and tables -/
+/-! ## Tables -/
 
 private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do
   let some n := j.nat? | throw message
   require (n < bound) message
   return n
-
-/-- An exit status or a phi value as a `UInt8` literal. -/
-def statusByte (j : Json) : Gen String :=
-  return toString (← below 256 j "invalid exit status")
-
-private def dispatchBody : Json → Gen String
-  | .str "argument" => return "DispatchBool.Body.argument"
-  | .bool value => return s!"(DispatchBool.Body.constant {value})"
-  | _ => throw "invalid dispatch method body"
-
-/-- The fields of a Bool dispatch after its header, with the kernel's proof
-that it has at most 4096 sibling methods. -/
-def dispatchFields (model : Json) : Gen String := do
-  let flag := fun key => do
-    let .bool value := model.get key | throw s!"invalid dispatch field {key}"
-    return toString value
-  let siblings ← model.arrField "siblings"
-  let bodies ← mapped siblings dispatchBody
-  require (siblings.size ≤ 4096) "a dispatch has at most 4096 sibling methods"
-  return s!"{← flag "public"}, {← dispatchBody (← model.field "selected")}, [{bodies}], " ++
-    s!"by decide, {← flag "argument"}, {← statusByte (← model.field "yes")}, " ++
-    s!"{← statusByte (← model.field "no")}"
 
 private def outputTags (model : Json) : Gen (Array String) := do
   (← model.arrField "outputs").mapM fun tag => return toString (← below 4096 tag "invalid output tag")
@@ -322,88 +269,6 @@ def binaryFields (model : Json) : Gen String := do
     "a binary table has height times width entries, at most 4096"
   let .bool swapped := model.get "swapped" | throw "invalid table orientation"
   return s!"header, {height}, {width}, [{commas outputs}], by decide, by decide, {swapped}"
-
-/-! ## Finite programs -/
-
-/-- An identifier of the finite LLVM reader: an ASCII letter, and then at most
-63 ASCII letters, digits or underscores. -/
-private def finiteName (j : Json) : Gen String := do
-  let .str text := j | throw "invalid finite LLVM identifier"
-  let chars := text.toList
-  unless text.utf8ByteSize ≤ 64 && chars.head?.any Char.isAlpha &&
-      chars.all (fun c => c.isAlphanum || c == '_') do
-    throw "invalid finite LLVM identifier"
-  return leanString text
-
-private def finiteWord (j : Json) : Gen Nat := below (2 ^ 32) j "invalid finite LLVM literal"
-
-private def finiteWidth : Json → Gen String
-  | .str "bit" => return ".bit"
-  | .str "word" => return ".word"
-  | _ => throw "unsupported finite LLVM width"
-
-private def finiteOperand : Json → Gen String
-  | .arr #[.str "reg", name] => return s!"(.reg {← finiteName name})"
-  | .arr #[.str "lit", value] => return s!"(.literal {← finiteWord value})"
-  | _ => throw "unsupported finite LLVM operand"
-
-private def finiteList (items : Json) (term : Json → Gen String) : Gen String := do
-  let .arr items := items | throw "invalid finite LLVM list"
-  mapped items term
-
-private def finiteOperator : String → String → Option String
-  | "binary", "and" => some ".band"
-  | "binary", "or" => some ".bor"
-  | "binary", "add" => some ".add"
-  | "binary", "mul" => some ".mul"
-  | "compare", "eq" => some ".eq"
-  | "compare", "ne" => some ".ne"
-  | "compare", "ult" => some ".ult"
-  | _, _ => none
-
-/-- An instruction of a finite LLVM block. -/
-def finiteInstr : Json → Gen String
-  | .arr #[.str "call", dst, width, callee, args] => do
-    let args ← finiteList args fun
-      | .arr #[width, value] => return s!"⟨{← finiteWidth width}, {← finiteOperand value}⟩"
-      | _ => throw "unsupported finite LLVM instruction"
-    return s!".call {← finiteName dst} {← finiteWidth width} {← finiteName callee} [{args}]"
-  | .arr #[.str "phi", dst, width, incoming] => do
-    let pairs ← finiteList incoming fun
-      | .arr #[value, label] => return s!"({← finiteOperand value}, {← finiteName label})"
-      | _ => throw "unsupported finite LLVM instruction"
-    return s!".phi {← finiteName dst} {← finiteWidth width} [{pairs}]"
-  | .arr #[.str tag, dst, .str op, width, a, b] => do
-    let some op := finiteOperator tag op | throw "unsupported finite LLVM instruction"
-    return s!".{tag} {← finiteName dst} {op} {← finiteWidth width} " ++
-      s!"{← finiteOperand a} {← finiteOperand b}"
-  | _ => throw "unsupported finite LLVM instruction"
-
-/-- The terminator of a finite LLVM block. -/
-def finiteExit : Json → Gen String
-  | .arr #[.str "ret", width, value] =>
-    return s!".ret ⟨{← finiteWidth width}, {← finiteOperand value}⟩"
-  | .arr #[.str "jump", label] => return s!".jump {← finiteName label}"
-  | .arr #[.str "branch", condition, yes, no] =>
-    return s!".branch {← finiteOperand condition} {← finiteName yes} {← finiteName no}"
-  | .arr #[.str "switch", value, miss, cases] => do
-    let arms ← finiteList cases fun
-      | .arr #[key, label] => return s!"({← finiteWord key}, {← finiteName label})"
-      | _ => throw "unsupported finite LLVM terminator"
-    return s!".switch {← finiteOperand value} {← finiteName miss} [{arms}]"
-  | _ => throw "unsupported finite LLVM terminator"
-
-/-- A function of a finite LLVM module. -/
-def finiteFunction (f : Json) : Gen String := do
-  let .bool internal ← f.field "internal" | throw "invalid finite LLVM linkage"
-  let params ← finiteList (← f.field "params") fun
-    | .arr #[width, name] => return s!"({← finiteWidth width}, {← finiteName name})"
-    | _ => throw "invalid finite LLVM parameter"
-  let blocks ← mapped (← f.arrField "blocks") fun block =>
-    return s!"⟨{← finiteName (← block.field "label")}, " ++
-      s!"[{← mapped (← block.arrField "ops") finiteInstr}], {← finiteExit (← block.field "exit")}⟩"
-  return s!"⟨{← finiteName (← f.field "name")}, {internal}, {← finiteWidth (← f.field "result")}, " ++
-    s!"[{params}], [{blocks}]⟩"
 
 /-! ## Storage programs -/
 

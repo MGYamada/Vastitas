@@ -1,7 +1,7 @@
 import VastitasOracle.MidIR
 import VastitasOracle.PackageLink
 import VastitasOracle.FiniteEntryEvaluation
-import VastitasKernel.LLVM.ExitMain
+import VastitasKernel.LLVM.ExitStatus
 
 set_option autoImplicit false
 
@@ -250,7 +250,7 @@ def mid (p : Phase) : Observer (MidIR.Module p) Value where
 
 /-- The process status of a returned Int: its residue modulo 256. -/
 def status : Value → Option UInt32
-  | .integer n => some (LLVM.ExitMain.statusOf n).toUInt32
+  | .integer n => some (LLVM.exitStatus n).toUInt32
   | _ => none
 
 /-- An observer that ignores its budget, for an artifact evaluated in full. -/

@@ -98,7 +98,7 @@ private def inOrder (text : String) (parts : List String) : Bool :=
   let header : LLVM.TargetHeader :=
     { triple := ⟨"aarch64-apple-darwin".toUTF8.data.toList, by decide⟩
       dataLayout := ⟨"e-m:o-i64:64-n32:64-S128".toUTF8.data.toList, by decide⟩ }
-  let .ok (.exactFlow artifact ir _) := LLVM.Emission.check (RegressionRequest.physical "observed") header true
+  let .ok (.program artifact ir _) := LLVM.Emission.check (RegressionRequest.physical "observed") header true
     | throw (IO.userError "observation regression: missing LLVM flow")
   unless artifact.model.outputs.toList.map Prod.snd == [some "20 + 22", some "7", some "a < 50",
       some "()", some "pair(a, -3)"] do

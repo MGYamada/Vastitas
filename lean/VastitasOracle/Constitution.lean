@@ -293,7 +293,7 @@ structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput 
     a.model.steps.isEmpty = true →
     storageSource.Behaves (sourceOf a) ([], a.result) ∧
     ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      a.model.run (some state) invoke = ([], .immediate (LLVM.ExitMain.statusOf a.result))
+      a.model.run (some state) invoke = ([], .immediate (LLVM.exitStatus a.result))
 
 /-- **MS_fin.** Every request accepted by the public check satisfies
 `StorageSafe`. -/

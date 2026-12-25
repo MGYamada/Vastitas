@@ -276,6 +276,11 @@ def IntLiteral.inspect : (term : Core.Term) → Option { l : IntLiteral // term 
     if h : r = ⟨.pure .int, none⟩ then some ⟨.negated n, by subst r; rfl⟩ else none
   | _ => none
 
+/-- The scoped literal that a function body holds. -/
+def IntLiteral.body : (term : Core.Term) → Option { l : IntLiteral // term = .scope l.term }
+  | .scope t => (IntLiteral.inspect t).map fun ⟨lit, same⟩ => ⟨lit, congrArg Core.Term.scope same⟩
+  | _ => none
+
 /-- The opcode constructor fixes its legal phases. All operations except
 `storage` are pure. Exact arithmetic has a boxed runtime ABI at the LLVM
 boundary. Equality compares values of one nominal type. A `storage` operation

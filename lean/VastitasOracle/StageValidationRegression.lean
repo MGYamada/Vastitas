@@ -135,12 +135,12 @@ private def failAt (k : Nat) (n : Nat) (_ : MidIR.StorageEffects.Call) : Nat × 
     "each stage accepts the checked call trace and returned Int; a witness that keeps the result and drops a call, or claims another result, fails; under each runtime the execution blocks, the model and the bytes stop at the same failed call" (Id.run do
   let some exe := MidIR.StorageFunction.Module.execute storageOpt | return false
   let some (steps, 42) := MidIR.StorageFunction.mainSteps exe | return false
-  let model : LLVM.StorageModule.Code := ⟨header, steps, LLVM.ExitMain.statusOf 42⟩
+  let model : LLVM.StorageModule.Code := ⟨header, steps, LLVM.exitStatus 42⟩
   let bytes := model.print
   let src : StorageSource := ⟨default, .integer 42, plan⟩
   let some trace := planTrace plan | return false
   let depth := steps.length + 1
-  let status := LLVM.ExitMain.statusOf 42
+  let status := LLVM.exitStatus 42
   -- The two selected calls allocate and drop handle 0; the branch skips its arm.
   unless trace.length == 2 do return false
   unless sourceToLogical src storageOpt ⟨2, 0, (trace, 42)⟩ &&

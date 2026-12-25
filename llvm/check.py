@@ -221,20 +221,20 @@ def check_structured_targets(command, targets, work):
         expected = (HERE / "src" / f"{name}.ll").read_bytes()
         if subprocess.check_output(replay, cwd=ROOT) != expected:
             raise ValueError(f"{target}: the same function revision did not reproduce the retained bytes")
-        # This root-only fixture retains every Core slot. Table helpers introduce
-        # extra LLVM definitions before those slots, including the chosen method.
-        if expected.count(f"call i1 @f{chosen['core']} (".encode()) != 2:
+        # This root-only fixture retains every Core slot under its own number.
+        if expected.count(f"call i32 @vq_f{chosen['core']}(".encode()) != 2:
             raise ValueError(f"{target}: LLVM calls differ from the two checked method targets")
         forged = subprocess.run([*preview, "--expect-function-revision", wrong], cwd=ROOT, capture_output=True)
         if forged.returncode == 0 or forged.stdout or b"E_FUNCTION_REVISION" not in forged.stderr:
             raise ValueError(f"{target}: a call was redirected to its same-signature sibling")
         old_row, new_row = "(lo, right, on) => d5", "(lo, right, on) => d6"
-        old_return = b"case5:\n  ret i32 5\n"
-        if original.count(old_row) != 1 or expected.count(old_return) != 1:
+        old_return, new_return = b"case5:\n  ret i32 5\n", b"case5:\n  ret i32 6\n"
+        old_table, new_table = b"; table 2 3 2 : 0 1 2 3 4 5 6 7", b"; table 2 3 2 : 0 1 2 3 4 6 6 7"
+        if original.count(old_row) != 1 or expected.count(old_return) != 1 or expected.count(old_table) != 1:
             raise ValueError(f"{target}: expected one table row for (lo, right, on)")
         source.write_text(original.replace(old_row, new_row), encoding="utf-8")
         revised = subprocess.check_output(preview, cwd=ROOT)
-        if revised != expected.replace(old_return, b"case5:\n  ret i32 6\n"):
+        if revised != expected.replace(old_return, new_return).replace(old_table, new_table):
             raise ValueError(f"{target}: changing the unused table row did not change its exact return")
         stale = subprocess.run(replay, cwd=ROOT, capture_output=True)
         if stale.returncode == 0 or stale.stdout or b"E_FUNCTION_REVISION" not in stale.stderr:
@@ -347,11 +347,10 @@ def main():
     }
     subprocess.run([sys.executable, ROOT / "scripts/build_stdlib_package.py"], cwd=ROOT, check=True)
     run_proof_worker(["lake", "-d", "lean-kernel", "build", "vastitas-kernel"], cwd=ROOT, check=True)
-    run_proof_worker(["lake", "-d", "lean", "build", "VastitasOracle.CallFunction", "VastitasOracle.ExitFunction",
-                    "VastitasOracle.DispatchFunction", "VastitasOracle.BinaryFunction",
-                    "VastitasKernel.LLVM.FiniteExecution", "VastitasOracle.StorageProgram",
-                    "VastitasOracle.BranchCoverage", "VastitasOracle.BinaryCoverage",
-                    "VastitasOracle.FlowCertificate.Subject"], cwd=ROOT, check=True)
+    run_proof_worker(["lake", "-d", "lean", "build", "VastitasOracle.CallFunction", "VastitasOracle.BinaryFunction",
+                    "VastitasOracle.StorageProgram", "VastitasOracle.BranchCoverage",
+                    "VastitasOracle.BinaryCoverage", "VastitasOracle.FlowCertificate.Subject",
+                    "VastitasOracle.FlowLines"], cwd=ROOT, check=True)
     # The closed equalities reduce large terms. Elaborating one declaration
     # at a time avoids holding several kernel reductions in memory at once.
     print(f"Checking closed Lean proofs for {len(registered)} LLVM files", flush=True)

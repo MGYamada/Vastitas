@@ -1,11 +1,15 @@
 import VastitasKernel.LLVM.StorageProgram
-import VastitasOracle.ExitFunction
+import VastitasOracle.ExactFold
 
 set_option autoImplicit false
 
 namespace VastitasOracle.StorageProgram
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
 open StorageModule MidIR.StorageEffects
+
+private theorem literal_evaluates (m : Core.Module) (lit : MidIR.IntLiteral) (fuel : Nat) :
+    Core.Semantics.eval m (fuel + 3) (fun _ => none) (.scope lit.term) = some (.integer lit.value) := by
+  cases lit <;> rfl
 
 theorem terminal_evaluates {json main body n} {req : ResourceSource.Wire.CheckedInput json main}
     (terminal : LLVM.StorageProgram.Terminal req body n) :
@@ -16,15 +20,15 @@ theorem terminal_evaluates {json main body n} {req : ResourceSource.Wire.Checked
     subst body
     refine ⟨3, fun fuel enough => ?_⟩
     obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le enough
-    simpa [Nat.add_comm] using ExitFunction.coreLiteral req.checked.values.compiled.core.module l k
+    simpa [Nat.add_comm] using literal_evaluates req.checked.values.compiled.core.module l k
   | folded derivation _ _ => exact ExactFold.evaluates _ derivation
 
 /-- A folded resource return uses the protected method printed in the resource
 value pass, including its ordinal, result type and position among repeated sites. -/
 theorem folded_operator_revision {json main} {req : ResourceSource.Wire.CheckedInput json main}
     (fragments : req.input.pureFragments.isEmpty = false)
-    (operators : LLVM.ExitFunction.ModuleSites req.checked.values.compiled.core.module
-      req.checked.values.executable.core.module) (site : LLVM.ExitFunction.Site) (member : site ∈ operators.sites) :
+    (operators : MidIR.OperatorSites.ModuleSites req.checked.values.compiled.core.module
+      req.checked.values.executable.core.module) (site : MidIR.OperatorSites.Site) (member : site ∈ operators.sites) :
     let typed := req.checked.values.executable.core.typed
     let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
     (revision.getObjVal? "resource_values").bind (·.getObjVal? "operator_sites") =
@@ -32,7 +36,7 @@ theorem folded_operator_revision {json main} {req : ResourceSource.Wire.CheckedI
     ∃ atSite : site.key ∈ Indexed.ExactOperators.selections req.checked.values.executable.core.module,
       Indexed.ExactOperators.methodAt typed site.key atSite = (site.method.ordinal, site.method.result) := by
   refine ⟨ResourceSource.FunctionRevision.artifact_resource_operators _ req.checked fragments, ?_⟩
-  have atSite := operators.revisionSites ▸ List.mem_map_of_mem (f := LLVM.ExitFunction.Site.key) member
+  have atSite := operators.revisionSites ▸ List.mem_map_of_mem (f := MidIR.OperatorSites.Site.key) member
   refine ⟨atSite, ?_⟩
   have sole := Indexed.ExactOperators.methodAt_sole req.checked.values.executable.core.typed site.key atSite
   exact List.cons.inj (sole.symm.trans site.method.sole) |>.1
@@ -59,7 +63,7 @@ theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInpu
   refine ⟨StorageModule.parse_sound parsed,rfl,a.revisionFrom,same,a.effects.checked.logicalOrder,
     a.effects.checked.physicalOrder,?_,a.effects.checked.physicalGraph,
     a.effects.checked.abi,a.effects.checked.fromInstructions,a.effects.checked.fromGraph,
-    terminal_evaluates a.terminal,ExitMain.statusOf_exact _⟩
+    terminal_evaluates a.terminal,exitStatus_exact _⟩
   exact (congrArg (Storage.Native.lower 4096 {}) same).trans a.effects.checked.lowered
 
 /-- Each edge of an accepted block carries the producer's output to the

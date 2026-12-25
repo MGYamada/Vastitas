@@ -1,3 +1,4 @@
+import VastitasKernel.LLVM.FiniteCost
 import VastitasKernel.MidIR.PackageObservation
 import VastitasOracle.IndexedFunctions
 import VastitasOracle.MidIR
@@ -131,7 +132,7 @@ theorem eval_selected (m : Core.Module) (ids : Array Nat) (hclosed : closed m id
       erw [fieldsEq]
       rfl
 
-theorem retained_body {json main} {req : Request json main} (a : Artifact req)
+theorem retained_body {json main} {req : Request json main} (a : Linked req)
     (f : Core.Function) (member : f ∈ (selected (core req) a.originals).functions)
     (fuel : Nat) (values : Values) :
     eval (selected (core req) a.originals) fuel values f.body = eval (core req) fuel values f.body :=
@@ -168,7 +169,7 @@ theorem retained_static_use {json main} {req : Request json main} (a : Artifact 
 
 /-- The original main remains the entry, independently of how many
 dependency-owned functions were excluded or where the local address lies. -/
-theorem entry_all_fuel {json main} {req : Request json main} (a : Artifact req) (fuel : Nat) :
+theorem entry_all_fuel {json main} {req : Request json main} (a : Executable req) (fuel : Nat) :
     LLVM.FiniteCost.coreEntry (selected (core req) a.originals) fuel =
       LLVM.FiniteCost.coreEntry (core req) fuel := by
   have keep : a.originals.contains a.sourceEntry = true := by
@@ -180,7 +181,7 @@ theorem entry_all_fuel {json main} {req : Request json main} (a : Artifact req) 
   cases hit : (selected (core req) a.originals).functions.find? (·.id == a.sourceEntry) with
   | none => rfl
   | some f =>
-    have body := retained_body a f (List.mem_of_find?_eq_some hit) fuel
+    have body := retained_body a.toLinked f (List.mem_of_find?_eq_some hit) fuel
     simp only [Option.bind_some, body]
 
 def entry {p : VastitasKernel.MidIR.Phase} (m : VastitasKernel.MidIR.Module p)
@@ -215,17 +216,6 @@ theorem executed_origin {json main} {req : Request json main} (a : Artifact req)
   obtain ⟨id, orig, key, target, atId, atCore, symbol, atKey, valid, signature, relocated⟩ :=
     aligned_target req a.noReverse _ _ a.lowering i opt atOpt
   exact ⟨id, orig, key, target, opt, atId, atCore, symbol, atKey, valid, signature, atOpt, relocated, same⟩
-
-/-- Package acceptance links the actual full Core and selected submodule to
-both MidIR phases at the observed closed entry; all use the same entire Int. -/
-theorem observed_entry {json main} {req : Request json main} (a : Artifact req)
-    (w : LLVM.FiniteCost.Observation (core req)) (checked : Observation a w) :
-    LLVM.FiniteCost.coreEntry (core req) w.fuel = some (.integer w.value) ∧
-    LLVM.FiniteCost.coreEntry (selected (core req) a.originals) w.fuel = some (.integer w.value) ∧
-    entry a.opt w.fuel = some (.integer w.value) ∧ entry a.exe w.fuel = some (.integer w.value) := by
-  refine ⟨w.evaluated, (entry_all_fuel a w.fuel).trans w.evaluated, ?_, ?_⟩
-  · simpa only [runEntry, entry, MidIR.checked_invoke] using checked.optimization
-  · simpa only [runEntry, entry, MidIR.checked_invoke] using checked.execution
 
 private theorem taken {α : Type} {x : Option α} {v : α} (h : x = some v) : takeChecked x = some ⟨v,h⟩ := by
   subst x; rfl

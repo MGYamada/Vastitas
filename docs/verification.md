@@ -248,20 +248,21 @@ MidIR phases accept a backward edge only when it is the one edge back to a
 header that dominates its source, the blocks of the loop follow the header
 without a gap and no other edge enters them. The check of the LLVM model
 requires only that each header has one backward edge. The other rules hold for
-the module because it is the translation of the checked MidIR. An executable
-whose module has a backward edge has the publication kind `boxed-loop-flow`,
-and its evidence depends on the run of its entry:
+the module because it is the translation of the checked MidIR. The kernel
+reports whether the module of an executable has a backward edge, and the
+evidence depends on the run of its entry:
 
-- A run within the [limits of the boxed execution](language/limits.md#limits-of-llvm-builds)
+- A run within the [limits of the execution](language/limits.md#limits-of-llvm-builds)
   has the same evidence as a program without a loop. The kernel evaluates the
   entry in Core, both MidIR phases and the LLVM model and compares the
   integers.
 - For a longer run, the kernel compares no value.
-  `VastitasOracle.ExactFlow.loop_correspondence` states the structural
-  evidence. Its premise is an artifact whose MidIR phases both pass their
-  checks. It concludes that the module is the translation of the lowered
-  checked Core, that the complete bytes parse to the module and that the Core
-  entry returns an integer. No theorem states that the module computes the
+  `VastitasOracle.ExactFlow.published` states the structural evidence. Its
+  premise is an artifact whose MidIR phases both pass their checks. It
+  concludes that the module is the translation of the lowered checked Core and
+  that the complete bytes parse to the module.
+  `VastitasOracle.ExactFlow.core_entry_total` adds that the Core entry returns
+  an integer. No theorem states that the module computes the
   same integer. Native tests compare such programs with known values.
 
 For exact control flow, the LLVM reader checks the output calls and label
@@ -283,8 +284,16 @@ Without calls of indexed primitives, the converse holds too: each value of the
 model is a value of the execution function. A runtime call reads erased values,
 so with such calls the theorem states only the first direction. The limits of
 the evaluator turn a value into an error and never into another value. The
-theorem does not relate the functions to Core. Core and both MidIR phases are
-compared only at the entry.
+theorem does not relate the functions to Core.
+
+`VastitasOracle.Composition.straight_computes` relates the straight functions
+of a program to Core. The Core body of a straight function has only literals,
+bindings, operators, conversions, pairs and calls over `Nat`, `Int`, pairs of
+them and `Bool`, without a branch, and each function that it calls is straight.
+Before the kernel publishes a program, it checks each such function against
+its Core body. For every list of arguments the Core call has a value, and the
+function of the model returns that value at every large call depth. For another
+function, Core and both MidIR phases are compared only at the entry.
 
 When every integer of the entry function is a literal that `main` returns, the
 module holds each one as its exit status in an `i32` and calls no runtime
@@ -314,11 +323,12 @@ semicolon. `VastitasOracle.ResourceSource.physical_module` binds each named
 child module to its declaration in the parent file. The loader supplies the
 manifest dependency mapping and the file contents.
 
-`VastitasOracle.FiniteProgram.correspondence` applies to the public
-checker route when it returns a finite executable artifact and the complete
-input bytes parse to its modeled module. The theorem identifies those bytes
-with the canonical printer, the target header with the requested header, and
-the execution revision with that of the checked protocol 10 request.
+`VastitasOracle.ExactFlow.published` and `VastitasOracle.ExactFlow.correspondence`
+apply to the public checker route when it returns the artifact of a program and
+the complete input bytes parse to its modeled module. The first identifies those
+bytes with the canonical printer, the target header with the requested header,
+and the execution revision with that of the checked protocol 10 request. The
+second is about a program that runs within the limits of one compilation.
 
 The original Core entry evaluates to the same mathematical integer at every
 fuel at or above its certified bound. Both MidIR phases evaluate to that
@@ -687,10 +697,9 @@ This section states no theorem. It describes the route of `--mode=fast` and
 specifies.
 
 Both modes build, inside the driver, the stage certificate of the LLVM
-module's publication kind: the boxed stage certificate of
-[Closed finite LLVM executables](#closed-finite-llvm-executables) for a boxed
-integer or boxed control-flow program, and the matching certificate for each
-other kind that [Verification modes](guide/cli.md#verification-modes) lists.
+module's publication kind: `VastitasOracle.FlowCertificate` for a program, and
+the matching certificate for each other kind that
+[Verification modes](guide/cli.md#verification-modes) lists.
 The certificate binds the physical files, the function revision, every LLVM
 byte and, for a program with `main`, the integer result. It does not state
 the checker's acceptance, the selected Core or either MidIR stage. The driver adds the proof that the public wire program decoder
@@ -710,17 +719,17 @@ decodes the function rows of a package in chunks of at most 48 KiB of row
 text, then decodes each module around the decoded functions. It compares the
 printed LLVM lines of consecutive functions in chunks of at most 16 KiB.
 Lemmas of `VastitasOracle.CertificatePackages` and
-`VastitasOracle.BoxedCertificate` join the chunks. For a module split across
+`VastitasOracle.FlowCertificate` join the chunks. For a module split across
 chunks without output statements, the proof checks the absence of observations
 in each chunk. One lemma proves that encoding a list of JSON rows preserves
 every row in order. Replay can then check the module's array directly.
 The JSON decoder walks the keys of each object in order without copying
-them to an array. For the LLVM lines of a group of boxed functions,
-`boxed_lines%` splits a captured line into string literals at the points
-where the printer concatenates its strings. It uses the pieces only if
-they join to the original line. Otherwise it keeps the whole literal.
-The kernel still checks equality with every line of
-`ExactProgram.functionsLines`. The boxed regression changes an operand
+them to an array. The printer of a program gives each line as a list of
+pieces. For the lines of a group of functions or finite tables, `flow_lines%`
+splits a captured line at the ends of these pieces. It uses the split only if
+the pieces join to the original line. Otherwise it keeps the whole literal.
+The kernel checks equality with every piece, and it checks the operands and
+the edges of the functions of the same group. The regression changes an operand
 and, separately, one byte in a constant's terminator. Both changes must
 fail that equation.
 The certificate's wire names the package rows of the decoder instead of
@@ -3147,9 +3156,9 @@ cost of one interpreted reverse run per row, are a recorded gap of the
 For the flat `ExitStatus.vast` fixture, `VastitasQualification.ExitAdmission.observesArtifact` proves
 that public `Emission.check` accepts its protocol 10 input and returns the
 specified executable artifact. The theorem relates the Core result, both
-MidIR phase results and the actual function revision to the 374 output bytes
+MidIR phase results and the actual function revision to the 562 output bytes
 and exit status 255. The retained macOS arm64 run elaborated and officially
-replayed 32 named modules. The release gate also requires general per-input
+replayed 32 named modules for the 374 bytes of an earlier emitter. The release gate also requires general per-input
 verification and authentication of the exported declaration environment.
 [Fixture proof](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/PublicArtifact.lean) · [Replay measurements](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/official_exit/results/macos-arm64-artifact.json)
 

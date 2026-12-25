@@ -1077,6 +1077,7 @@ status = "tested"
 evidence = [
   "tests/scalar_float.rs::operators_need_the_block_and_operands_of_one_type",
   "tests/scalar_float.rs::a_changed_literal_operator_or_block_does_not_match_its_source",
+  "tests/scalar_float.rs::an_integer_of_the_source_is_no_floating_point_literal",
   "VastitasPublicTest.ScalarFloatRegression",
 ]
 note = "Functions compute with F32<RR> and F64<RR> inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only."

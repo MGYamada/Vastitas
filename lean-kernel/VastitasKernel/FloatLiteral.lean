@@ -40,6 +40,8 @@ private def parse? (text : String) : Option (Nat × Nat × Int) := do
     return (digitsValue 16 digits, 2, (← exponent (← power)) - 4 * places)
   | text =>
     let (head, power) := cut text (fun c => c == 'e' || c == 'E')
+    -- A text without a point or an exponent spells an integer.
+    guard (head.contains '.' || power.isSome)
     let (digits, places) ← significand head Char.isDigit
     let power ← match power with | some power => exponent power | none => some 0
     return (digitsValue 10 digits, 10, power - places)
@@ -93,6 +95,7 @@ private def bits (format : Format) (text : String) : Option Nat := (round format
 #guard bits .binary64 ("0x" ++ "".pushn 'f' 4000 ++ "p-8000") == none
 #guard bits .binary64 ("0x1" ++ "".pushn '0' 4000 ++ "p-16000") == some 0x3ff0000000000000
 #guard bits .binary64 "1." == some 0x3ff0000000000000
-#guard ["", ".5", "1.5f64", "1e", "0x1.8", "-1.0", "1.5.0", "nan", "inf", "1_0.0"].all (bits .binary64 · == none)
+#guard bits .binary64 "1e3" == bits .binary64 "1000." && (bits .binary64 "1e3").isSome
+#guard ["", "0", "9007199254740993", ".5", "1.5f64", "1e", "0x1.8", "-1.0", "1.5.0", "nan", "inf", "1_0.0"].all (bits .binary64 · == none)
 
 end VastitasKernel.FloatLiteral

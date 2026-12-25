@@ -2862,6 +2862,7 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `SmoothMetrics` | `checkNondegenerate_spec`, `checkGram_sound`, `certifyNondegenerate_sound`, `checkRiemannian_spec`, `certifyRiemannian_sound`, `zero_row_not_nondegenerate`, `diag_one_zero_rejected` | An accepted certificate is an exact two-sided inverse, or an exact `L D Lᵀ` factorization with positive pivots and an inverse of `L`, whatever search produced it; diag(1, 0) has no nondegenerate evidence |
 | `SmoothMetricForms` | `metric_sound`, `metric_bounded`, `nondegenerate_evidence_sound`, `riemannian_evidence_sound`, `flat_uses_declared_gram`, `sharp_requires_nondegenerate`, `sharp_rejects_riemannian`, `sharp_inverse_certified`, `flat_fiberAt`, `sharp_fiberAt`, `metricFlat_total`, `metricSharp_total`, `flat_sharp_erasure`, `metricFlat_sound`, `metricSharp_sound` | In a valid environment, metrics and evidence satisfy their checks, and the Gram matrix of a metric is within the entry bound and the matrix bound; `flat` embeds its metric's Gram matrix and `sharp` the certified inverse of nondegenerate evidence for its metric; both keep the basepoint and have their `Sound` instance |
 | `SmoothMetricWeakening` | `validPrimitiveBinding_metric_insertion_of_valid`, `evalPrimitive_metric_insertion_of_valid`, `validPrimitiveBinding_metric_weakening`, `evalPrimitive_metric_weakening`, `differential_metric_free`, `cotangentPullback_metric_free` | Metric declarations at any position of a valid environment change neither the validity nor the value of any binding other than `flat` and `sharp` |
+| `MetricWeakening` | `entryValid_metric_insertion`, `validEntry_metric_insertion`, `entryValid_metric_mono`, `entryValid_metric_weakening` | Metric declarations at any position of an environment with unique ids, valid or not, change the validity of no declaration other than a metric, metric evidence or a physical metric, for every table of class ranks; and every valid declaration, these included, stays valid. `EnvironmentWeakening`, under [Oracle theorems of frames and dimensions](#oracle-theorems-of-frames-and-dimensions), states the whole environment |
 
 The compiled declaration audit checks equal evidence declarations once. The
 kernel theorem `Indexed.validEnvironment_eq_once` proves that it computes
@@ -3061,6 +3062,8 @@ All of these are Proved (oracle). Names are relative to `VastitasOracle`.
 | `FrameWeakening` | `frame_weakening_binding`, `frame_weakening_entry`, `frame_weakening_binding_of_valid`, `frame_weakening_entry_of_valid`, `stage3_bindings_frame_free`, `metric_bindings_frame_free`, `frame_bindings_metric_free` | Frame declarations at any position of an environment with unique ids change the validity of no binding that names none of them, the value of no binding, and the validity of no declaration, for every table of class ranks. No frame binding reads a metric declaration, so the metric-free statements of `SmoothMetricWeakening` hold with the frame bindings |
 | `NatureDimension` | `sameDimension_iff`, `checkBaseDimension_iff`, `checkQuantity_iff`, `checkReading_iff`, `checkScale_iff`, `valid_quantity`, `valid_reading`, `valid_scale`, `scaleMonomialValue_sound`, `entryValues_euclidean`, `entryValues_gram`, `entryValues_normalized`, `physicalMetric_sound`, `valid_physicalMetric`, `euclidean_sound`, `euclidean_rejected`, `normalized_rejected_of_kind`, `consistentValue_bounded`, and the `Roadmap` instances `euclidean_check_rejected`, `euclidean_invalid`, `scaled_accepted`, `interpreted_valid`, `mismatch_rejected`, `wrong_dimension_rejected`, `minkowski_accepted`, `normalized_accepted`, `wavelength_rejected`, `wavelength_rows_accepted` | A dimension is an element of the free abelian group on the base dimensions. Each declaration check means what ADR 0002 §3 states. An accepted physical metric evaluates, with the magnitudes of its scales, to the Gram matrix of its metric, and every term with a nonzero entry has one dimension. The Euclidean metric under a coordinate of dimension L and one of dimension T is rejected, whatever its declared value. `normalized` needs scales of exactly the kinds of the coordinates. The common dimension of an accepted metric has every exponent within `dimensionExponent`. The kernel evaluates the roadmap example (`decide +kernel`) |
 | `NatureWeakening` | `entryValid_nature_insertion`, `validEntry_nature_insertion`, `validPrimitiveBinding_nature_insertion`, `evalPrimitive_nature_insertion`, their `_of_valid` forms, `entryValid_nature_weakening`, `validPrimitiveBinding_nature_weakening`, `evalPrimitive_nature_weakening`, `metric_nature_free`, `metric_valid_with_reading`, `flat_sharp_nature_free` | Nature declarations at any position of an environment with unique ids, and at its end without that premise, valid or not, change the validity of no non-nature declaration, for every table of class ranks, and the validity and the value of no binding, `flat` and `sharp` included. A non-nature declaration is one that `NatureCheck` leaves out: every declaration but a base dimension, a quantity, a reading, a scale, a physical metric and the conventions, models, calibrations, datasets and comparisons of physical models, whose checks read readings, fields and averages. Nature declarations can change each other's validity: a 17th base dimension makes every base dimension invalid, because a program declares at most 16 (`dimensionBases`). A std metric with its evidence is valid with and without any reading of its object and any interpretation of it |
+| `ClassRanks` | `classRanks_insert_nonclassification`, `classRanks_append_nonclassification`, `classRanks_eq`, `rankLoop_stable` | Entries that are no classifications, at any position of an environment, leave its table of class ranks unchanged, as a list, with no hypothesis on ids. A rank pass skips them, and a loop with more fuel ends in the same table |
+| `EnvironmentWeakening` | `environment_frame_insertion`, `environment_nature_insertion`, `environment_metric_insertion`, `environment_spectral_insertion`, `environment_gluing_insertion`, `environment_nature_mono`, `environment_metric_mono`, `entryValid_frame_ranks`, `entryValid_nature_ranks`, `entryValid_metric_ranks`, `entryValid_spectral_ranks`, `entryValid_gluing_ranks` | A whole environment with added declarations of one profile, at any position, is valid exactly when the environment without them is valid, each added declaration is valid, the ids are unique and there are at most 4096 entries. For frames this has no premise; for nature, metric, spectral and gluing declarations the premise is that no other declaration reads the profile. Without that premise, valid nature declarations and valid metric declarations keep a valid environment valid. An entry that does not read the profile is as valid with the class ranks of the one environment in that environment as with those of the other in the other |
 | `FrameAcceptance` | `declared_invertible`, `c4_adequacy`, `c5_transitions`, `c6_pairing`, `c7_two_frame_pairs`, `c8_same_accepted_core`, `c9_point_dependent`, `c10_contraction`, `c11_degenerate`, `c12_gram`, `c13_weakening`, `c16_nature_declarations`, `c17_dx2_dt2_rejected`, `c18_scaled_metric`, `c19_kinds` | One theorem per acceptance condition that the oracle states, about accepted programs: each composes a theorem of `FrameCore`, which names the value that an accepted node computes, with a theorem of `FrameRuntime`, which says what that value is. A valid environment makes every embedded frame invertible at the dimension of its object (`declared_invertible`). The rows of dimensions are about the declarations of a valid environment and about the roadmap environment |
 
 `SmoothMetricWeakening` excludes no frame binding from `MetricFree`: each
@@ -3129,11 +3132,11 @@ the proofs use, not the imports.
   frame, the statement says which: `frame_encode(frame_decode(a))` in C4 and
   the Gram composites of C12 encode in the frame they decoded from, and the
   two terms of C8 name the same outer frames.
-- **Class ranks.** `frame_weakening_entry` and the declaration theorems of
-  `NatureWeakening` hold for every table of class ranks. That `classRanks`
-  computes the same table with and without the added declarations is not
-  proved: its passes are private to the kernel's `Indexed` module. So the
-  validity of a whole environment under weakening is not stated.
+- **Whole environments.** `environment_nature_insertion` and
+  `environment_metric_insertion` state both directions for an environment
+  whose other declarations read none of the added ones. In general only one
+  direction holds (`environment_nature_mono`, `environment_metric_mono`): a
+  declaration that names a removed one is invalid without it.
 - **Not stated for evaluated terms.** C13 and the rows of dimensions are
   about declarations and bindings; C12's transport law is stated for the
   value of a transition node, not between two evaluated composites.
@@ -3338,9 +3341,10 @@ of constants, which fails if one reaches a chain-rule theorem of
   fields, spectra and branches, not the four families of
   `std::linalg::spectral`, while the weakening theorems of the metric and
   physical-dimension profiles include their own families.
-- **Class ranks.** `spectral_weakening_entry` holds for every table of class
-  ranks; that `classRanks` computes the same table with and without the
-  added declarations is not proved, as for frames.
+- **Whole environments.** `environment_spectral_insertion` needs that every
+  other declaration names no spectral declaration (`NamesNoSpectral`). No
+  theorem states that valid spectral declarations keep an environment valid
+  that has others.
 - **Daleckii–Krein steps 3 to 5.** The C∞ comparison, the general
   correspondence of accepted Core and pass preservation stay open; see
   [Daleckii–Krein mathematical bridge](daleckii-krein.md).
@@ -3455,11 +3459,9 @@ name.
 - That the generated code is byte identical without the model and its data
   is Tested; the weakening theorems state validity and values.
 - The weakening theorems state the validity of each entry for every fixed
-  table of class ranks. That the kernel computes the same table with and
-  without the added declarations is not proved, so they are not stated for
-  the validity of a whole program, as for the earlier profiles. That a whole
-  program without its `nature` declarations is accepted is Tested
-  (`tests/two_level.rs`).
+  table of class ranks, and `EnvironmentWeakening` states the validity of the
+  whole environment. That the kernel accepts a whole program without its
+  `nature` declarations is Tested (`tests/two_level.rs`).
 - No theorem composes `accepted_average_at`, whose value is a rational, with
   the real sum of the bridge. `accepted_average_at` gives the declared pair
   and the spectral, gap and closed-form certificates that the bridge takes;
@@ -3582,9 +3584,8 @@ These are Proved (bridge). `lean-bridge/Audit.lean` requires each name.
   object. That the program of `tests/gluing.rs` without its gluing
   declarations is accepted and generates the same code, byte for byte, is
   Tested.
-- The weakening theorems state the checks of each entry for every fixed
-  table of class ranks, as for the earlier profiles, not the validity of a
-  whole program.
+- `environment_gluing_insertion` states the validity of a whole environment
+  whose other declarations are no gluing declarations.
 - No theorem constructs the scheme glued from the charts in Mathlib, states
   that an accepted separation claim makes it separated, that an accepted
   projective claim makes it isomorphic to $\operatorname{Proj} \mathbb{Q}[s, t]$,
@@ -3674,7 +3675,9 @@ each comes from.
   Gram transport of [#264](https://github.com/MGYamada/Vastitas/issues/264)
   and the minimal `nature::dimension` of
   [#300](https://github.com/MGYamada/Vastitas/issues/300) are the parts of
-  those issues that the section's theorems cover.
+  those issues that the section's theorems cover. The weakening of whole
+  environments, with the class ranks, is
+  [#770](https://github.com/MGYamada/Vastitas/issues/770).
 - **Spectral observations.** The tracker of Stage 5's finite profile of
   exact spectral observations is
   [#806](https://github.com/MGYamada/Vastitas/issues/806). Its bridge

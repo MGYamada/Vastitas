@@ -270,9 +270,13 @@ Also Proved, for gluing: a smooth open, a glued object, a cover or a claim
 about a glued object changes neither the validity of a declaration of another
 kind nor the validity or the value of a primitive.
 The statements on the validity of declarations hold for every table of
-class ranks. That the table of class ranks stays the same is not proved, so
-they are not stated for the validity of a whole program. That the generated code stays the
-same is Tested. [What is outside these claims](../verification.md#what-is-outside-these-claims),
+class ranks. Also Proved: the table of class ranks stays the same. So the
+declarations of a program with frames are all valid exactly when those of the
+program without the frames are and each frame is, if the names are distinct
+and the number of declarations is within its limit. The same holds for
+metrics, nature declarations, spectral declarations and gluing declarations,
+when no other declaration reads them.
+That the generated code stays the same is Tested. [What is outside these claims](../verification.md#what-is-outside-these-claims),
 [Smooth affine geometry and reverse pullbacks](../verification.md#smooth-affine-geometry-and-reverse-pullbacks),
 [Frames and physical dimensions](../verification.md#frames-and-physical-dimensions),
 [Spectral observations](../verification.md#spectral-observations),

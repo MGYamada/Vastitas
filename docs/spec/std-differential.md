@@ -8,7 +8,7 @@ The example tests also evaluate the checked Core before and after reverse compil
 
 | Property | Claims |
 | --- | --- |
-| [Linearity in the seed](#differential.pullback.linear) | Planned |
+| [Linearity in the seed](#differential.pullback.linear) | Proved (oracle), Proved (bridge), Not claimed |
 | [Identity](#differential.pullback.identity) | Proved (oracle), Tested, Not claimed |
 | [Composition](#differential.pullback.composition) | Proved (oracle), Proved (bridge), Tested, Not claimed |
 
@@ -27,9 +27,22 @@ Let f be a smooth map, x a point, η and η' seeds over f(x), and a and b ration
 
 Claims:
 
-- `proof`: [Planned](../specifications.md#planned)
-  - Issue: [#649](https://github.com/MGYamada/Vastitas/issues/649)
-  - Note: `VastitasBridge.Differential.pullback_getD_eq_fderiv_adjoint` gives component j of the result as Σᵢ ηᵢ (Df(x) eⱼ)ᵢ, which is linear in η, but no theorem states linearity. The Python reference checks the homogeneity of its own pullback in `scripts/test_metric_reference.py`; that test does not run the kernel.
+- `oracle`: [Proved (oracle)](../specifications.md#proved-oracle)
+  - Evidence:
+    - [`VastitasOracle.SmoothCalculus`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/SmoothCalculus.lean): `VastitasOracle.SmoothCalculus.pullback_linear`, `VastitasOracle.SmoothCalculus.pullback_add`, `VastitasOracle.SmoothCalculus.pullback_scale`, `VastitasOracle.SmoothCalculus.reverse_add`, `VastitasOracle.SmoothCalculus.reverse_scale`
+  - Premises:
+    - for `pullback_linear`: the program is well typed, and both seeds lie over the image of the point and have one component per target coordinate
+    - for `reverse_add`: both seeds have the same number of components
+  - Note: `pullback_linear` states the property in both modes. `pullback_add` and `pullback_scale` hold for every program, point and seed, where the sum of two fibers over different points, or with different component counts, is the failure value ⊥. `reverse_add` and `reverse_scale` are the same laws for the components that the reverse pass returns. The Python reference checks the homogeneity of its own pullback in `scripts/test_metric_reference.py`; that test does not run the kernel.
+- `bridge`: [Proved (bridge)](../specifications.md#proved-bridge)
+  - Evidence:
+    - [`VastitasBridge.Differential.Frechet`](https://github.com/MGYamada/Vastitas/blob/main/lean-bridge/VastitasBridge/Differential/Frechet.lean): `VastitasBridge.Differential.reverse_covector_linear`
+  - Premises:
+    - the program is well typed, the point has one coordinate per source coordinate, and both seeds have the same number of components
+  - Assumes: [mathlib](assumptions.md#assumption.mathlib)
+  - Note: The proof reads the reverse pass as η ∘ Df(x), with mathlib's Fréchet derivative, through `reverse_covector_eq_comp_fderiv`. It uses no theorem of the oracle claim above.
+- `native`: [Not claimed](../specifications.md#not-claimed)
+  - Reason: The theorems concern the Lean runtime definitions that the checker shares with the generated programs, which call them for opaque steps and for reverse passes that the compilation keeps. A compiled reverse pass runs generated Core, whose agreement with these definitions is proved per site under premises and tested on whole programs ([compiled reverse Core](reverse-core.md)). No claim states that the compiled native code refines them. Tests run the native code.
 
 <a id="differential.pullback.identity"></a>
 

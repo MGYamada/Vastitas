@@ -24,6 +24,9 @@ generated programs share. They use only Lean core: `Lean.Grind.CommRing`, and
 - `cot_compose`, `eval_denote`, `backward_eq_cot` and `pullback_composite` are
   the chain rule for maps and programs. They need no hypothesis on the point or
   the seed.
+- `pullback_linear` is the linearity of the pullback in the seed (ADR 0001 §10),
+  from `reverse_add` and `reverse_scale`. It uses no derivative: `cot` is a
+  matrix applied to the seed.
 - `Cov` ports the typed cotangent fragment of PR #377 to the kernel's maps,
   with named spaces, typed points and `Cov.pullback_comp`.
 
@@ -829,6 +832,161 @@ theorem pullback_eq_composite (mode : PullbackMode) {F : Program} {n m : Nat}
     (hF : F.wellTyped n m = true) (point : Program) (seed : FiberValue) :
     pullback mode F point seed = pullback mode (composite F) point seed :=
   pullback_composite mode hF point seed
+
+/-! ## Linearity in the seed
+
+The first law of ADR 0001 §10: the pullback is linear in the seed. It needs no
+calculus. `dot` is linear in its first argument, component `j` of `cot` is a
+`dot` with the seed, and the reverse pass of a program iterates `cot`. The law
+holds for every program and every point, so typing is no premise. Two seeds
+must have equally many components: `zipWith` would drop the extra ones.
+
+`addFiber` and `scaleFiber` are the vector operations of one cotangent space on
+fiber values. Covectors over different points, or with different component
+counts, have no sum: `addFiber` returns the failure value. With this reading
+`pullback_add` and `pullback_scale` hold for all seeds, the failure value and
+seeds over other points included. `pullback_linear` states the law of the ADR
+for two seeds over `F(x)`, where all three pullbacks are covectors. -/
+
+/-- The componentwise sum of two component lists. -/
+def addComponents (a b : List Rat) : List Rat := List.zipWith (· + ·) a b
+
+/-- The componentwise multiple of a component list. -/
+def scaleComponents (c : Rat) (a : List Rat) : List Rat := a.map (c * ·)
+
+theorem addComponents_length {a b : List Rat} (h : a.length = b.length) :
+    (addComponents a b).length = a.length := by
+  simp [addComponents, h]
+
+theorem scaleComponents_length (c : Rat) (a : List Rat) : (scaleComponents c a).length = a.length := by
+  simp [scaleComponents]
+
+theorem dot_addComponents : ∀ (a b w : List Rat), a.length = b.length →
+    dot (addComponents a b) w = dot a w + dot b w
+  | [], [], w, _ => by simp only [addComponents, List.zipWith_nil_left, dot_nil_left]; grind
+  | [], _ :: _, _, h => by simp at h
+  | _ :: _, [], _, h => by simp at h
+  | _ :: _, _ :: _, [], _ => by simp only [dot_nil_right]; grind
+  | x :: a, y :: b, z :: w, h => by
+    have ih := dot_addComponents a b w (by simpa using h)
+    simp only [addComponents, List.zipWith_cons_cons, dot_cons] at ih ⊢
+    rw [ih]
+    grind
+
+theorem dot_scaleComponents (c : Rat) (a w : List Rat) : dot (scaleComponents c a) w = c * dot a w := by
+  have := dot_map_mul_left a c (fun x => x) w
+  simpa [scaleComponents] using this
+
+/-- The cotangent pullback along one map is additive in the seed. -/
+theorem cot_add (map : Map) (x : List Rat) {η η' : List Rat} (h : η.length = η'.length) :
+    cot map x (addComponents η η') = addComponents (cot map x η) (cot map x η') := by
+  simp only [cot, dot_addComponents _ _ _ h]
+  simp only [addComponents, List.zipWith_map, List.zipWith_self]
+
+/-- The cotangent pullback along one map is homogeneous in the seed. -/
+theorem cot_scale (map : Map) (x : List Rat) (c : Rat) (η : List Rat) :
+    cot map x (scaleComponents c η) = scaleComponents c (cot map x η) := by
+  simp only [cot, dot_scaleComponents]
+  simp [scaleComponents]
+
+/-- **The reverse pass is additive in the seed**, for every program, every
+point and two seeds with equally many components. -/
+theorem reverse_add (F : Program) (x : List Rat) {η η' : List Rat} (h : η.length = η'.length) :
+    F.reverse x (addComponents η η') = addComponents (F.reverse x η) (F.reverse x η') := by
+  induction F generalizing x η η' with
+  | primitive map => exact cot_add map x h
+  | compose after before ihAfter ihBefore =>
+    simp only [Program.reverse]
+    rw [ihAfter _ h, ihBefore _ (by simp only [VastitasOracle.SmoothRuntime.reverse_length])]
+
+/-- **The reverse pass is homogeneous in the seed**, for every program, point
+and seed. -/
+theorem reverse_scale (F : Program) (x : List Rat) (c : Rat) (η : List Rat) :
+    F.reverse x (scaleComponents c η) = scaleComponents c (F.reverse x η) := by
+  induction F generalizing x η with
+  | primitive map => exact cot_scale map x c η
+  | compose after before ihAfter ihBefore =>
+    simp only [Program.reverse]
+    rw [ihAfter, ihBefore]
+
+/-- The sum of two covectors over one point. Fibers over different points, or
+with different component counts, and failure values have no sum: the result is
+the failure value. -/
+def addFiber : FiberValue → FiberValue → FiberValue
+  | some a, some b =>
+    if a.point = b.point ∧ a.components.length = b.components.length then
+      some ⟨a.point, addComponents a.components b.components⟩
+    else none
+  | _, _ => none
+
+/-- The multiple of a covector, over the same point. -/
+def scaleFiber (c : Rat) (value : FiberValue) : FiberValue :=
+  value.map fun fiber => ⟨fiber.point, scaleComponents c fiber.components⟩
+
+/-- **The checked pullback is additive in the seed**, in both modes, for every
+program, point and pair of seeds. -/
+theorem pullback_add (mode : PullbackMode) (F point : Program) (seed seed' : FiberValue) :
+    pullback mode F point (addFiber seed seed') =
+      addFiber (pullback mode F point seed) (pullback mode F point seed') := by
+  open VastitasOracle.SmoothRuntime in
+  cases seed with
+  | none => simp only [addFiber, pullback_none]
+  | some η =>
+    cases seed' with
+    | none =>
+      simp only [addFiber, pullback_none]
+      cases pullback mode F point (some η) <;> rfl
+    | some η' =>
+      rw [pullback_spec, pullback_spec]
+      by_cases same : η.point = η'.point ∧ η.components.length = η'.components.length
+      · rw [addFiber, ite_eq_left same, pullback_spec, addComponents_length same.2, ← same.1, ← same.2]
+        by_cases over : η.point = F.eval (coordinates point) ∧ η.components.length = F.outputArity
+        · simp only [ite_eq_left over, addFiber, reverse_length, and_self, ↓reduceIte,
+            reverse_add F _ same.2]
+        · simp only [ite_eq_right over, addFiber]
+      · rw [addFiber, ite_eq_right same, pullback_none]
+        by_cases over : η.point = F.eval (coordinates point) ∧ η.components.length = F.outputArity
+        · have other : ¬(η'.point = F.eval (coordinates point) ∧ η'.components.length = F.outputArity) :=
+            fun over' => same ⟨over.1.trans over'.1.symm, over.2.trans over'.2.symm⟩
+          simp only [ite_eq_right other, ite_eq_left over, addFiber]
+        · simp only [ite_eq_right over, addFiber]
+
+/-- **The checked pullback is homogeneous in the seed**, in both modes, for
+every program, point, rational and seed. -/
+theorem pullback_scale (mode : PullbackMode) (F point : Program) (c : Rat) (seed : FiberValue) :
+    pullback mode F point (scaleFiber c seed) = scaleFiber c (pullback mode F point seed) := by
+  open VastitasOracle.SmoothRuntime in
+  cases seed with
+  | none => simp only [scaleFiber, Option.map_none, pullback_none]
+  | some η =>
+    simp only [scaleFiber, Option.map_some, pullback_spec, scaleComponents_length, reverse_scale]
+    split <;> rfl
+
+/-- **Linearity in the seed (ADR 0001 §10).** Let `F` be a well-typed program
+from `n` to `m` coordinates, `η` and `η'` seeds over `F(x)` with `m` components
+and `a` and `b` rationals. In both modes the pullbacks of `η`, `η'` and
+`aη + bη'` are covectors over `x` with `n` components, and the last one is `a`
+times the first plus `b` times the second. -/
+theorem pullback_linear (mode : PullbackMode) {F : Program} {n m : Nat} (hF : F.wellTyped n m = true)
+    (point : Program) (a b : Rat) {η η' : List Rat} (hη : η.length = m) (hη' : η'.length = m) :
+    ∃ α α' : List Rat, α.length = n ∧ α'.length = n ∧
+      pullback mode F point (some ⟨F.eval (coordinates point), η⟩) = some ⟨coordinates point, α⟩ ∧
+      pullback mode F point (some ⟨F.eval (coordinates point), η'⟩) = some ⟨coordinates point, α'⟩ ∧
+      pullback mode F point (some ⟨F.eval (coordinates point),
+          addComponents (scaleComponents a η) (scaleComponents b η')⟩) =
+        some ⟨coordinates point, addComponents (scaleComponents a α) (scaleComponents b α')⟩ := by
+  open VastitasOracle.SmoothRuntime in
+  have hm := wellTyped_outputArity hF
+  have hn := wellTyped_inputArity hF
+  have lengths : (scaleComponents a η).length = (scaleComponents b η').length := by
+    simp only [scaleComponents_length, hη, hη']
+  refine ⟨F.reverse (coordinates point) η, F.reverse (coordinates point) η',
+    (reverse_length ..).trans hn, (reverse_length ..).trans hn, ?_, ?_, ?_⟩
+  · rw [pullback_spec, ite_eq_left ⟨rfl, hη.trans hm.symm⟩]
+  · rw [pullback_spec, ite_eq_left ⟨rfl, hη'.trans hm.symm⟩]
+  · rw [pullback_spec, ite_eq_left ⟨rfl, by
+      rw [addComponents_length lengths, scaleComponents_length, hη, hm]⟩]
+    simp only [reverse_add F _ lengths, reverse_scale]
 
 /-! ## Covectors typed by object and basepoint
 

@@ -315,6 +315,7 @@ run_cmd do
       `VastitasBridge.Differential.pullback_eq_fderiv_adjoint,
       `VastitasBridge.Differential.pullback_covector_eq_comp_fderiv,
       `VastitasBridge.Differential.pullback_getD_eq_fderiv_adjoint,
+      `VastitasBridge.Differential.reverse_covector_linear,
       `VastitasBridge.Differential.kaehlerD_aeval,
       `VastitasBridge.Differential.repr_D,
       `VastitasBridge.Differential.repr_pullbackForm,

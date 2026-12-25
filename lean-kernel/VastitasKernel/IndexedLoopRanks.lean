@@ -106,6 +106,16 @@ def candidates (limit : Nat) (parameters : List Core.Parameter) (body : Flow) : 
   ((guards body).flatMap (ranks parameters)).foldl (init := ([], [])) fun (usable, others) rank =>
     if Termination.countable rank parameters then (add usable rank, others) else (usable, add others rank)
 
+/-- `i != n` and `i == n` propose only a counter that goes down, because no other
+one gets evidence from them. The advice for a counter that goes up needs it. -/
+def raised? (rank : Rank) : Option Rank :=
+  if rank.increasing || rank.inclusive then none else some { rank with increasing := true }
+
+/-- Does some repeat path move the counter by one in the direction of `rank`? -/
+def moves (rank : Rank) (labels : Std.HashSet Nat) (parameters : List Core.Parameter) (body : Flow) : Bool :=
+  (Termination.exits rank (Termination.header rank parameters) false body).any fun exit =>
+    labels.contains exit.label && exit.marks[Termination.position rank parameters]? == some (some .next)
+
 /-- The first repeat path that `rank` does not cover. -/
 def uncovered? (rank : Rank) (labels : Std.HashSet Nat) (parameters : List Core.Parameter) (body : Flow) : Option Termination.Exit :=
   (Termination.exits rank (Termination.header rank parameters) false body).find? fun exit =>

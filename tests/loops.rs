@@ -228,6 +228,28 @@ fn an_if_statement_changes_variables_and_keeps_its_old_meaning_as_a_value() {
         ("let mut s = 5; if s == 5 { s = -3; } else { s = 4; } -s", 3),
         ("let mut s = 5; if s == 4 { s = 3; } (s)", 5),
         ("let mut s = 5; if s == 5 { if s == 6 { s = 1; } } s", 5),
+        // An arm that ends in a conditional or a `loop` without a value has none.
+        (
+            "let mut s = 5; if s == 4 { s = 1; } else { loop { s = s + 1; break; } } (s + 1)",
+            7,
+        ),
+        (
+            "let mut s = 5; if s == 4 { s = 1; } else { if s < 0 { s = 2; } else { s = -3; } } -s",
+            3,
+        ),
+        (
+            "let mut s = 5; if s == 5 { if s < 0 { s = 2; } else { loop { if s >= 5 { break; } s = s + 1; } } } else { } (s)",
+            5,
+        ),
+        // One value in an arm or at a `break` is enough.
+        (
+            "let s = 5; if s == 4 { 1 } else { if s < 0 { 2 } else { 9 } } - s",
+            4,
+        ),
+        (
+            "let s = 5; if s == 4 { 1 } else { loop { break 9; } } - s",
+            4,
+        ),
     ] {
         native(
             &format!("fn main() -> Int {{ {body} }}"),
@@ -266,6 +288,44 @@ fn main() -> Int {
     0
 }";
     native(source, &[], prints(&["15", "9"]), "println.vast");
+}
+
+#[test]
+fn a_parameter_that_should_change_needs_a_copy() {
+    let source = |parameter: &str, first: &str, name: &str| {
+        format!(
+            "fn sum({parameter}: Int) -> Int {{ {first}let mut s = 0; while {name} > 0 {{ s = s + {name}; {name} = {name} - 1; }} s }}
+fn main() -> Int {{ sum(10) }}"
+        )
+    };
+    let advice = "a parameter does not change; copy it to a variable of another name, such as";
+    for (parameter, name, code, repair) in [
+        ("mut n", "n", "E_UNSUPPORTED", "`let mut m = n;`"),
+        ("n", "n", "E_TYPE", "`let mut m = n;`"),
+        ("mut m", "m", "E_UNSUPPORTED", "`let mut k = m;`"),
+        ("m", "m", "E_TYPE", "`let mut k = m;`"),
+    ] {
+        let message = reject(&source(parameter, "", name), code, "parameter.vast");
+        assert!(
+            message.contains(&format!("{advice} {repair}")),
+            "{parameter}: {message}"
+        );
+    }
+    native(
+        &source("n", "let mut m = n; ", "m"),
+        &[],
+        exits(55),
+        "parameter.vast",
+    );
+    // A function value has parameters too, and `mut` is no name for one.
+    let source = "fn main() -> Int { let f = fn(mut x: Int) -> Int { x }; f(3) }";
+    let message = reject(source, "E_UNSUPPORTED", "parameter.vast");
+    assert!(message.contains(advice), "{message}");
+    reject(
+        "fn f(mut: Int) -> Int { 1 } fn main() -> Int { f(3) }",
+        "E_RESERVED",
+        "parameter.vast",
+    );
 }
 
 /// The work of the compiler does not follow the number of iterations, and a
@@ -388,6 +448,23 @@ fn a_loop_without_evidence_names_the_path_that_does_not_progress() {
             "this loop has no counter",
         ),
         ("let x = loop { };", "loop", "this loop has no counter"),
+        // A counter that goes up needs `i < n`, whatever test the loop has.
+        (
+            "while i != n { i = i + 1; }",
+            "}",
+            "without the check `i < n`",
+        ),
+        (
+            "let last = 7; let mut j = 0; loop { if last == j { break; } j = j + 1; }",
+            "}",
+            "without the check `j < last`",
+        ),
+        // No path moves the variable of the comparison by one.
+        (
+            "let mut j = 27; while j != 1 { j = j / 2; }",
+            "while",
+            "this loop has no counter",
+        ),
         // The integer below zero passes the test `j != 0`.
         (
             "let mut j = 5; while j != 0 { j = j - 1; }",
@@ -403,6 +480,15 @@ fn a_loop_without_evidence_names_the_path_that_does_not_progress() {
         );
         let column: usize = message.split(':').nth(2).unwrap().parse().unwrap();
         assert!(source[column - 1..].starts_with(place), "{body}: {message}");
+        // A loop with no variable that moves by one needs another form.
+        let other = "help: when you know an upper bound for the number of steps, write `for _ in 0..bound { if done { break; } … }`";
+        let steps = body.contains("i = i + 1") || body.contains("n = n - 1");
+        let counted = steps || body.contains("j = j + 1") || body.contains("j = j - 1");
+        if !counted || message.contains("no counter") {
+            assert!(message.contains(other), "{body}: {message}");
+        } else if !expected.contains("move `i` by exactly one") {
+            assert!(!message.contains(other), "{body}: {message}");
+        }
     }
     // The compiler tries the first comparisons, each in two directions.
     let compared = |count: usize| {
@@ -516,6 +602,32 @@ fn assignments_and_exits_outside_their_rules_are_refused() {
             "both be Nat or both be Int",
         ),
         ("for i in 5 { }", "E_UNSUPPORTED", "runs over a range"),
+        (
+            "for i in (0..3).rev() { }",
+            "E_UNSUPPORTED",
+            "write `for i in a..b`, use `n - 1 - i` for the reversed order",
+        ),
+        (
+            "for i in (0..=3) { }",
+            "E_UNSUPPORTED",
+            "takes no parentheses and no methods",
+        ),
+        (
+            "'outer: for i in 0..3 { break 'outer; }",
+            "E_UNSUPPORTED",
+            "loop labels are not supported; leave the inner loop with `break;`",
+        ),
+        // In a loop, the words of control begin no assignment and no result.
+        (
+            "let mut break = 0; for _ in 0..2 { break = break + 1; }",
+            "E_PARSE",
+            "expected an expression, found `=`",
+        ),
+        (
+            "let mut continue = 0; for _ in 0..2 { continue = continue + 1; }",
+            "E_PARSE",
+            "expected `;`, found `=`",
+        ),
         ("for i in 0..3 { };", "E_PARSE", "remove this `;`"),
         (
             "for i in 0..3 { println!(i); }",
@@ -589,9 +701,7 @@ resource fn main() -> Int {{ let total: Int = value {{ sum(5) }}; value {{ {valu
     };
     let scratch = Scratch::empty("resource loop");
     scratch.write_package("app", &source("total + 1"), "");
-    // The static storage translation takes no call of a pure function, with or
-    // without a loop, so this program is checked and not built.
-    common::success(&scratch.check_manifest("app/Vastitas.toml"));
+    assert_eq!(scratch.build_and_run("app/Vastitas.toml"), exits(11));
     scratch.write_package("app", &source("let mut t = total; t = t + 1; t"), "");
     let output = scratch.check_manifest("app/Vastitas.toml");
     let message = common::expect_code(&output, "E_UNSUPPORTED");
@@ -602,7 +712,8 @@ resource fn main() -> Int {{ let total: Int = value {{ sum(5) }}; value {{ {valu
 }
 
 /// The LLVM module decides whether the modes cover a program. A loop that never
-/// repeats, and one that `main` does not reach, leave no backward edge in it.
+/// repeats leaves no backward edge in it. The module keeps each function of the
+/// root package, and a function of a dependency only when another one calls it.
 #[test]
 fn only_a_loop_that_can_repeat_is_published_as_a_loop() {
     let loops = |scratch: &Scratch, input: &[&str]| {
@@ -623,6 +734,12 @@ fn only_a_loop_that_can_repeat_is_published_as_a_loop() {
     scratch.write("again.vast", &main("for i in 0..3 { }"));
     assert!(!loops(&scratch, &["once.vast"]));
     assert!(loops(&scratch, &["again.vast"]));
+    let uncalled = format!(
+        "fn uncalled() -> Int {{ for i in 0..3 {{ }} 0 }} {}",
+        main("")
+    );
+    scratch.write("uncalled.vast", &uncalled);
+    assert!(loops(&scratch, &["uncalled.vast"]));
     let library = "pub fn plain(n: Int) -> Int { n + 1 }
 pub fn sum(n: Nat) -> Int { let mut s = 0; for k in 0..n { s = s + int(k); } s }";
     scratch.write_package("library", library, "");
@@ -690,6 +807,41 @@ fn a_changed_loop_in_the_request_does_not_match_its_source() {
         common::flat_module(&mut raw)["functions"][0]["body"] = changed;
         let response = common::kernel(&raw, "check");
         assert_eq!(response["ok"], false, "{path}: {response}");
+    }
+    // In a loop, the words of control are the names of no assignment and no
+    // result, as in the frontend. Outside a loop they are ordinary names.
+    for (source, name, word, ok) in [
+        (
+            "let mut abcde = 0; for _ in 0..2 { abcde = 1; } 0",
+            "abcde",
+            "break",
+            false,
+        ),
+        (
+            "let mut abcdefgh = 0; loop { abcdefgh = 1; break; } 0",
+            "abcdefgh",
+            "continue",
+            false,
+        ),
+        (
+            "let mut abcde = 0; for _ in 0..2 { let x = { abcde }; } 0",
+            "abcde",
+            "break",
+            false,
+        ),
+        (
+            "let mut abcde = 0; for _ in 0..2 { let x = 1 + abcde; } abcde = 2; abcde",
+            "abcde",
+            "break",
+            true,
+        ),
+    ] {
+        let source = format!("fn main() -> Int {{ {source} }}");
+        let request = common::request(&source, "words.vast").to_string();
+        let changed: serde_json::Value =
+            serde_json::from_str(&request.replace(name, word)).unwrap();
+        let response = common::kernel(&changed, "check");
+        assert_eq!(response["ok"], ok, "{source}: {response}");
     }
 }
 

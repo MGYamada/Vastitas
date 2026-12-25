@@ -275,6 +275,56 @@ fn pair_literal_arguments_explain_independent_inference_without_changing_it() {
     );
 }
 
+/// A literal is an `Int` without an annotation. No conversion from `Int` to
+/// `Nat` exists, so only the binding of a natural literal gets advice.
+#[test]
+fn a_binding_of_a_natural_literal_gets_advice_to_annotate_it() {
+    let source = |binding: &str| {
+        format!(
+            "fn next(n: Nat) -> Nat {{ n + 1 }}\nfn main() -> Int {{\n    {binding}\n    int(next(k))\n}}"
+        )
+    };
+    let help = "help: annotate the binding: `let k: Nat = 10;`";
+    for binding in ["let k = 10;", "let j = 3; let k = (0010);"] {
+        let message = reject(&source(binding), "E_TYPE");
+        assert!(
+            message.contains("expected Nat, found Int")
+                && message.contains(&format!(
+                    ":3:{}: note: {help}",
+                    binding.find("let k").unwrap() + 5
+                )),
+            "{message}"
+        );
+    }
+    // A block, an operand and the body of a loop look the binding up as well.
+    for body in [
+        "let k = 10; int(next({ k }))",
+        "let n: Nat = 2; let k = 10; if n < k { 1 } else { 0 }",
+        "let k = 10; let mut s: Nat = 0; for i in 0..3 { s = s + next(k); } int(s)",
+    ] {
+        let source = format!("fn next(n: Nat) -> Nat {{ n + 1 }} fn main() -> Int {{ {body} }}");
+        let message = reject(&source, "E_TYPE");
+        assert!(message.contains(help), "{body}: {message}");
+    }
+    for binding in [
+        "let k = -10;",
+        "let k = 9 + 1;",
+        "let k: Int = 10;",
+        "let j = 10; let k = j;",
+        "let mut k = 10;",
+    ] {
+        let message = reject(&source(binding), "E_TYPE");
+        assert!(
+            message.contains("expected Nat, found Int") && !message.contains("help:"),
+            "{binding}: {message}"
+        );
+    }
+    let parameter =
+        "fn next(n: Nat) -> Nat { n + 1 } fn main() -> Int { 0 } fn f(k: Int) -> Nat { next(k) }";
+    assert!(!reject(parameter, "E_TYPE").contains("help:"));
+    native(&source("let k: Nat = 10;"), exits(11));
+}
+
 #[test]
 fn conditional_literal_typing_is_symmetric_and_branch_order_is_preserved() {
     native(

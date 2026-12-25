@@ -173,8 +173,13 @@ has one.
 
 An `if` at the beginning of a statement is the result of the block when the
 block ends after it. An `if` with `else` is also an expression when a binary
-operator or `(` follows it, unless the token is `-` or `(` and no branch ends
-in an expression other than `()`. In every other case it is a statement.
+operator or `(` follows it, unless the token is `-` or `(` and no branch has a
+value. In every other case it is a statement. For this rule, a branch has no
+value when it ends in one of these forms:
+
+- a statement or `()`;
+- a block without a value, or an `if` whose branches have none;
+- a `loop` that no `break` with an expression leaves.
 
 Rules:
 
@@ -206,6 +211,9 @@ Rules:
 - Both bounds must have type `Nat`, or both type `Int`. Other types are an
   error (`E_TYPE`). The index has the type of the bounds.
 - A `for` statement over anything but a range is an error (`E_UNSUPPORTED`).
+  So is a range in parentheses, with or without a method after it. In the body
+  of a loop over `0..n`, `n - 1 - i` gives the reversed order, and `k * i` gives
+  steps of `k`.
 
 ```vast
 {{#include ../../examples/book/statements/loops.vast:sum}}
@@ -273,6 +281,7 @@ Rules:
   one takes, is an error (`E_TYPE`).
 - A statement that no path reaches, because every path before it ends in
   `break` or `continue`, is an error (`E_UNSUPPORTED`).
+- A loop has no label. A name with `'` before it is an error (`E_UNSUPPORTED`).
 
 ```vast
 {{#include ../../examples/book/statements/leaving-loops.vast:primes}}

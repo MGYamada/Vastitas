@@ -903,6 +903,54 @@ fn work_limits_name_the_expensive_call_and_the_amount() {
         "; this statement needs the most, 6291411",
         &[],
     );
+    // A loop counts once, so it does not lift the limit on expanded work. Each
+    // call pays for the table of functions, which the second program extends.
+    for (unused, first, units) in [
+        ("", "for _ in 0..0 { }", 3_145_684),
+        (
+            "fn unused() -> Int { for _ in 0..9 { } 0 }\n",
+            "",
+            3_276_754,
+        ),
+    ] {
+        let source = format!(
+            "{}{unused}fn main() -> Int {{\n    {first}\n    s65536(0)\n}}",
+            doubled(65_536)
+        );
+        rejected(
+            &source,
+            "s65536(0)",
+            &format!("; the call of `s65536` in this expression needs {units}"),
+            &[],
+        );
+    }
+}
+
+/// A function of a dependency that nothing calls has no place in the module. It
+/// comes before the root package in the checked program (#1222).
+#[test]
+fn a_work_limit_keeps_its_place_with_an_unused_dependency() {
+    let s = Scratch::empty("work limit dependency");
+    let source = format!(
+        "{}fn main() -> Int {{\n    let last = show!(s8192(0));\n    0\n}}",
+        doubled(8192)
+    );
+    s.write_package("app", &source, "dep = { path = \"../dep\" }");
+    let rejected = |dependency: &str| {
+        s.write_package("dep", dependency, "");
+        let output = s
+            .command("check", "app/Vastitas.toml")
+            .args(TARGET)
+            .output()
+            .unwrap();
+        expect_code(&output, "E_LIMIT")
+    };
+    let plain = rejected("");
+    assert!(
+        plain.contains("this program needs 65538; the limit is reached in the call of `s1`"),
+        "{plain}"
+    );
+    assert_eq!(rejected("pub fn unused(x: Int) -> Int { x }"), plain);
 }
 
 #[test]
@@ -1132,7 +1180,6 @@ fn an_extent_of_the_run_records_the_separate_extent_shim() {
 }
 
 /// The affine example with its `main` replaced by `body`.
-#[cfg(feature = "llvm-native")]
 fn affine_program(prefix: &str, body: &str) -> Scratch {
     let source = include_str!("../examples/packages/geometry/affine-geometry/src/main.vast");
     let (declarations, _) = source.split_once("fn main() -> Int {").unwrap();
@@ -1231,6 +1278,69 @@ fn the_work_of_primitive_calls_is_bounded_before_the_build() {
         "E_LIMIT",
     );
     assert!(message.contains("the work of primitive calls"), "{message}");
+}
+
+/// `main` has no call in the source, so a loop that it runs itself is the place
+/// of the limit. A loop of another function keeps the call as its place (#1216).
+#[test]
+fn a_work_limit_in_main_points_to_its_loop() {
+    let compose = "println!(value(compose(sq(), at(-7)))); 0";
+    let rejected = |body: &str, functions: &str| {
+        let s = affine_program("work limit in main", body);
+        let path = s.0.join("src/main.vast");
+        let source = std::fs::read_to_string(&path).unwrap() + functions;
+        std::fs::write(&path, &source).unwrap();
+        let output = s
+            .command("check", "Vastitas.toml")
+            .args(TARGET)
+            .output()
+            .unwrap();
+        (source, expect_code(&output, "E_LIMIT"))
+    };
+    let place = |source: &str, marker: &str| {
+        let before = &source[..source.rfind(marker).unwrap()];
+        let line = before.matches('\n').count() + 1;
+        let column = before.len() - before.rfind('\n').map_or(0, |i| i + 1) + 1;
+        format!("main.vast:{line}:{column}: E_LIMIT: ")
+    };
+    let (source, message) = rejected(
+        &format!(
+            "let mut x = 0;\nfor i in 0..3 {{ x = x + i; }}\nfor i in 0..150000 {{ x = x + i; }}\nprintln!(x);\n{compose}"
+        ),
+        "",
+    );
+    assert!(
+        message.contains(&place(&source, "for i in 0..150000"))
+            && message.contains(
+                "; the limit is reached in `main` itself, in or after the loop of this statement"
+            ),
+        "{message}"
+    );
+    let (source, message) = rejected(
+        &format!("println!(sum(150000));\n{compose}"),
+        "fn sum(n: Int) -> Int { let mut x = 0; for i in 0..n { x = x + i; } x }\n",
+    );
+    assert!(
+        message.contains(&place(&source, "println!(sum(150000))"))
+            && message.contains("; the limit is reached in the call of `sum` in this statement"),
+        "{message}"
+    );
+    // The compiler never runs the work past the limit to find its place: the
+    // exponent of this map is 2^61. A loop before it is the last known place.
+    let steps: String = (0..60)
+        .map(|i| format!("let m{} = compose(sq(), m{i});\n", i + 1))
+        .collect();
+    let power = format!("let m0 = sq();\n{steps}println!(value(compose(m60, at(1)))); 0");
+    let (_, message) = rejected(&power, "");
+    assert!(!message.contains("is reached in"), "{message}");
+    let (source, message) = rejected(
+        &format!("let mut x = 0;\nfor i in 0..3 {{ x = x + i; }}\nprintln!(x);\n{power}"),
+        "",
+    );
+    assert!(
+        message.contains(&place(&source, "for i in 0..3")),
+        "{message}"
+    );
 }
 
 /// The exponent of the composite map is 2^61. Its value at zero needs no

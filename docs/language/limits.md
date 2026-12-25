@@ -173,15 +173,17 @@ these limits are the only reason to refuse a build of it.
 | Execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
 | Finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
 | LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
-| Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, and both arms of a branch count |
+| Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, both arms of a branch count, and the body of a loop counts once. This limit holds for a program with a loop too |
 
 The number of calls alone does not determine the cost. For example, take
 `s1(x) = x + 1` and define each `s2k(x)` by applying `sk` twice. The entry
 `s4096(0)` uses 32,767 execution units. `s4096(s1(0))` exceeds 32,768,
 although ordinary `check` accepts both. The error `E_LIMIT` for the execution
-units points to the call that reaches the limit, and the error for the
-expanded work points to the call that needs the most. Both give the units that
-the program needs where the compiler counts them.
+units points to the call that reaches the limit. When `main` itself reaches it,
+the error points to the last loop of `main` that began another iteration, and to
+the manifest or the source file when there is none. The error for the expanded
+work points to the call that needs the most. Both give the units that the
+program needs where the compiler counts them.
 
 A program with a loop that exceeds a limit of the execution still
 builds, unless it calls an indexed primitive. The build then compares no value

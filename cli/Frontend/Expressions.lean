@@ -128,8 +128,8 @@ private def beginsStatement (observing : Bool) : Parser Bool := do
   -- Without `!(` after it, `println` is a name.
   | "println" => (observing && ·) <$> macroInvocation <||> assigns
   | "break" | "continue" =>
-    if ← assigns then return true
     if (← get).inLoop then return true
+    if ← assigns then return true
     -- Outside a loop the words are names. No expression continues with one of
     -- these tokens after a name, so the text means the statement.
     let after ← lookahead
@@ -145,10 +145,34 @@ private def Conditional.complete : Conditional → Bool
   | .link _ _ _ no => no.complete
   | .last no => no.isSome
 
-/-- No arm ends in an expression that could be an operand. -/
-private def Conditional.valueless : Conditional → Bool
-  | .link _ _ yes no => (yes.result.kind matches .unit) && no.valueless
-  | .last no => no.all (·.result.kind matches .unit)
+/- Does a `break` with an expression leave the loop with this body? The `break`
+of an inner loop leaves only that loop. -/
+mutual
+  private partial def leaves (b : Block) : Bool :=
+    b.statements.any leavesStatement || match b.result.kind with
+      | .conditional _ yes no => leaves yes || leaves no
+      | .block body => leaves body
+      | _ => false
+  private partial def leavesStatement (s : Statement) : Bool :=
+    match s.kind with
+    | .leave value => value.isSome
+    | .choose _ yes no => leaves yes || no.any leaves
+    | _ => false
+end
+
+/-- Does a block end in an expression that could be an operand? A conditional or
+a `loop` at its end is one only when an arm or a `break` gives a value. -/
+private partial def valued (b : Block) : Bool :=
+  match b.result.kind with
+  | .unit => false
+  | .conditional _ yes no => valued yes || valued no
+  | .block body => valued body
+  | .loop body => leaves body
+  | _ => true
+
+private def Conditional.valued : Conditional → Bool
+  | .link _ _ yes no => Parser.valued yes || no.valued
+  | .last no => no.any Parser.valued
 
 private def Conditional.expression : Conditional → Parser Expr
   | .last _ => throw ⟨"E_PARSE", "expected `else`", {}⟩
@@ -242,7 +266,9 @@ mutual
         else if observing && !isMutable then initializer position else expression 0
       let stop ← expect ";"
       return ⟨.bind (.localName name annotation isMutable) value, start.through stop⟩
-    if ← atToken "=" then
+    -- In a loop, the words of control are never the target of an assignment.
+    let control := (← get).inLoop && (t.value == "break" || t.value == "continue")
+    if !control && (← atToken "=") then
       ofExcept (checkAssigned t.value t.span)
       discard advance
       let value ← if ← atToken "loop" then loopValue else expression 0
@@ -334,7 +360,7 @@ mutual
     let next := (← peek).value
     if conditional.complete then
       let taken := power next > 0 || next == "("
-      if next == "}" || (taken && !(conditional.valueless && (next == "-" || next == "("))) ||
+      if next == "}" || (taken && ((next != "-" && next != "(") || conditional.valued)) ||
           next == ";" || next == "as" then
         return .inr (← operators (← conditional.expression) 0)
     if next == ";" then
@@ -569,6 +595,10 @@ private partial def reference (t : Token) : Parser Expr := do
         let inner ← expression 0
         if ← atToken "," then
           throw ⟨"E_UNSUPPORTED", "tuples are not supported; `pair(a, b)` holds two values that are both Nat or both Int", start.through (← peek).span⟩
+        let next ← peek
+        if next.value == ".." || next.value == "..=" then
+          throw ⟨"E_UNSUPPORTED", "a range is a part of a `for` loop and takes no parentheses and no methods; write " ++
+            "`for i in a..b`, use `n - 1 - i` for the reversed order of `0..n`, and `k * i` for steps of `k`", next.span⟩
         let stop ← expect ")"
         return { inner with span := start.through stop }
       if t.value == "[" then

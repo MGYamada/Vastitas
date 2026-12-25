@@ -313,7 +313,7 @@ literal.
 {{#include ../../examples/packages/storage/runtime-extents/main.vast:main}}
 ```
 
-This example also passes `check` but has no LLVM translation yet.
+The executable writes no line and exits with status 0.
 [Runtime extents](../storage/resource-programs.md#runtime-extents) gives the
 conditions and the restrictions of these statements. One of them is that a
 `runtime_` statement cannot stand in a branch.

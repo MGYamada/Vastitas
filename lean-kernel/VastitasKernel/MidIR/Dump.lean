@@ -139,6 +139,15 @@ deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Product
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Gram
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Involution
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Numerical.Metric
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Extent
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Layout
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Action
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Loan
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Numerical.Space
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Numerical.Basis
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Numerical.Map
+deriving instance ToJson, FromJson for VastitasKernel.Storage.Shapes.Numerical.Product
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageShaped.Effect
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageNominal.TreeStep
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageNominal.Meaning
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.FiniteLookup
@@ -163,6 +172,7 @@ inductive OpcodeData where
   | compare (kind : Comparison) (type : Ty)
   | call (target : CallTarget)
   | storage (actions : List Storage.Action) (meaning : Option StorageNominal.Meaning)
+  | shaped (effect : StorageShaped.Effect)
   | primitive (declaration : DeclId) (operands : List Ty) (result : Ty)
   | pullback (entry : Core.Reverse.Entry) (target : CallTarget)
   | real (format : BinaryFloat.Format) (bits : Nat)
@@ -190,6 +200,7 @@ def data {p : Phase} : Opcode p → OpcodeData
   | .compare k t => .compare k t
   | .call t => .call t
   | .storage s m => .storage s m
+  | .shaped e => .shaped e
   | .primitive d o r => .primitive d o r
   | .pullback e t => .pullback e t
   | .real f bits => .real f bits
@@ -217,6 +228,7 @@ def opcode : (p : Phase) → OpcodeData → Option (Opcode p)
   | _, .compare k t => some (.compare k t)
   | _, .call t => some (.call t)
   | .optimization, .storage s m => some (.storage s m)
+  | .optimization, .shaped e => some (.shaped e)
   | _, .primitive d o r => some (.primitive d o r)
   | _, .pullback e t => some (.pullback e t)
   | _, .real f bits => some (.real f bits)
@@ -241,7 +253,18 @@ instance {p : Phase} : FromJson (Opcode p) := ⟨fun json => do
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Op
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Token
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageEffects.Callee
-deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageEffects.Call
+
+/-- A constant word is a plain number. -/
+instance {α : Type} [ToJson α] : ToJson (StorageEffects.Argument α) := ⟨fun
+  | .constant n => toJson n
+  | .extent x => Json.mkObj [("extent", toJson x)]⟩
+instance {α : Type} [FromJson α] : FromJson (StorageEffects.Argument α) := ⟨fun json =>
+  match json with
+  | .num _ => return .constant (← fromJson? json)
+  | _ => return .extent (← json.getObjValAs? α "extent")⟩
+
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.StorageEffects.Site
+deriving instance ToJson, FromJson for VastitasKernel.MidIR.Refusal
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Edge
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Terminator
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Block

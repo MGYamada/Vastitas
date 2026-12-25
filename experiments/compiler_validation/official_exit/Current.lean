@@ -52,7 +52,7 @@ def witness (wire : Json) (target : TargetHeader) (bytes : List UInt8) :
       if same : request.input.entry = none ∧ run.fuel ≤ 3 ∧ text.toUTF8.data.toList = bytes then
         some ⟨mode, request, artifact, run, text, parsed, returned, ran, same.1, same.2.1, same.2.2⟩
       else none
-    | .exhausted _ => none
+    | .stopped _ | .exhausted _ => none
   | _ => none
 
 /-- This statement names the exact successful public operation as well as its

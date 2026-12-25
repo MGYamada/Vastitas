@@ -90,8 +90,8 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
     return ← readReal i rhs
   return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i).text)
 
-/-- Read a call of the storage runtime. -/
-private def readStorageCall (line : String) : Option StorageCall := do
+/-- Read the call of the storage runtime of block `i`. -/
+private def readStorageCall (i : Nat) (line : String) : Option StorageCall := do
   let [_,call] := line.splitOn " = call i32 @vq_storage_" | none
   let [name,args] := call.splitOn "(ptr %arena" | none
   let callee ← StorageEffects.Callee.all.find? (·.name == name)
@@ -99,8 +99,9 @@ private def readStorageCall (line : String) : Option StorageCall := do
   guard (tokens.length == callee.arity + 3 * callee.diagonalCount)
   let arguments ← (tokens.take callee.arity).mapM fun arg => do
     let word ← strip arg "i64 " ""
+    if word.startsWith "%extent" then return .extent (← indexOf word s!"%extent{i}_")
     guard (word.utf8ByteSize ≤ 20)
-    word.toNat?
+    return .constant (← word.toNat?)
   let mut rest := tokens.drop callee.arity
   let mut diagonals := []
   for _ in [:callee.diagonalCount] do
@@ -122,6 +123,7 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
   let mut table : Option Nat := none
   let mut cond := none
   let mut call : Option StorageCall := none
+  let mut refusal : Option Refusal := none
   let mut inputs := inputs
   let dest := fun str => indexOf str (s!"label %e{i}_")
   for line in lines do
@@ -185,15 +187,17 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
     else if line.startsWith "  %cond" then
       cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
     else if line.startsWith "  %status" then
-      call := some (← readStorageCall line)
-    else if line.startsWith "  %done" then
-      -- The canonical text of the call decides this line.
+      call := some (← readStorageCall i line)
+    else if line.startsWith "  %done" || line.startsWith "  %extent" then
+      -- The canonical text of the call decides these lines.
       continue
+    else if line.startsWith "  call void @vq_storage_refuse(" then
+      refusal := some (← [Refusal.extent, .guard].find? fun r => (refusalLine r).text == line)
     else if line.startsWith "  br i1 %done" then
       let [yes,no] := (← strip line (s!"  br i1 %done{i}, ") "").splitOn ", " | none
       return (⟨params,ops.toList,.invoke (← call) ⟨← dest yes,[]⟩ ⟨← dest no,[]⟩⟩, inputs)
     else if line == "  ret ptr null" || line == "  ret i32 1" then
-      return (⟨params,ops.toList,.fail⟩, inputs)
+      return (⟨params,ops.toList,.fail refusal⟩, inputs)
     else if line.startsWith "  br label " then
       return (⟨params,ops.toList,.jump ⟨← dest (← strip line "  br " ""),[]⟩⟩, inputs)
     else if line.startsWith "  br i1 " then
@@ -227,7 +231,7 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
     let attach (e : Edge) := { e with args := (wires.getD (i,e.dest) #[]).toList }
     { b with exit := match b.exit with
       | .ret r => .ret r | .jump e => .jump (attach e) | .branch r y n => .branch r (attach y) (attach n)
-      | .invoke call y n => .invoke call (attach y) (attach n) | .fail => .fail }
+      | .invoke call y n => .invoke call (attach y) (attach n) | .fail refusal => .fail refusal }
   return ⟨result,connected,exported⟩
 
 /-- Read the output descriptors in order. The final canonical byte check

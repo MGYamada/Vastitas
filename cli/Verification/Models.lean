@@ -174,9 +174,16 @@ private def storageCallee : Json → Gen String
   | .str "diagonal_pair" => return ".diagonalPair"
   | _ => throw "unknown storage callee"
 
+private def storageWord (word : Json) : Gen String := do
+  return toString (← below (2 ^ 64) word "invalid storage word")
+
+/-- The words of a storage call. Each is a constant or the slot of an extent of
+the run. -/
 private def storageWords (values : Json) : Gen String := do
   let .arr values := values | throw "invalid storage words"
-  mapped values fun word => return toString (← below (2 ^ 64) word "invalid storage word")
+  mapped values fun
+    | .arr #[.str "extent", slot] => return s!".extent {← natural slot}"
+    | word => return s!".constant {← storageWord word}"
 
 /-- A storage call: its words, and its coefficient tables by position. -/
 private def storageCall (name arguments tables : Json) : Gen String := do
@@ -200,6 +207,8 @@ def flowBlock (block : Json) : Gen String := do
     | .arr #[.str "invoke", name, arguments, tables, normal, failed] =>
       pure s!".invoke {← storageCall name arguments tables} {← flowEdge normal} {← flowEdge failed}"
     | .arr #[.str "fail"] => pure ".fail"
+    | .arr #[.str "fail", .str "extent"] => pure ".fail (some .extent)"
+    | .arr #[.str "fail", .str "guard"] => pure ".fail (some .guard)"
     | _ => throw "unsupported control-flow terminator"
   return s!"⟨[{← mapped (← block.arrField "params") valueKind}], " ++
     s!"[{← mapped (← block.arrField "ops") flowOp}], {exit}⟩"
@@ -246,7 +255,9 @@ def flowTables (model : Json) : Gen (Array String) := do
 def flowDiagonals (model : Json) : Gen String := do
   match model.get? "diagonals" with
   | none => return "#[]"
-  | some (.arr tables) => return s!"#[{← mapped tables fun words => return s!"[{← storageWords words}]"}]"
+  | some (.arr tables) => return s!"#[{← mapped tables fun
+      | .arr words => return s!"[{← mapped words storageWord}]"
+      | _ => throw "invalid coefficient table"}]"
   | _ => throw "invalid coefficient tables"
 
 /-- The entry of a control-flow model. A library has none. -/

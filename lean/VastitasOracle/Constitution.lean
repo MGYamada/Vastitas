@@ -269,15 +269,23 @@ def PlanSafe (plan : List Storage.Statement) : Prop :=
   ∀ actions, Path plan actions → OwnersLinear actions
 
 open StageValidation (Refines parsed sourceRun modelRun sourceOf storageSource Effects) in
-/-- What acceptance must guarantee about the storage of one request. The last
-four fields hold for each published program with a resource entry. Its entry has
-storage calls when `Effects` holds. -/
+/-- What acceptance must guarantee about the storage of one request. The fields
+after `entry` hold for each published program with a resource entry. Its entry has
+storage calls or guards when `Effects` holds. -/
 structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) : Prop where
   /-- Every resource body's plan is memory safe. -/
   bodies : ∀ result ∈ req.checked.library.bodies, PlanSafe result.statements
-  /-- The entry's plan is memory safe. -/
+  /-- The entry's plan of the storage with constant extents is memory safe. -/
   entry : ∀ (entry : Nat) (found : req.input.entry = some entry),
     PlanSafe (req.checked.execution entry found).checked.statements
+  /-- The plan of each run that the compilation checked is memory safe. It has
+  the arms and the extents of the run. After a false guard, the owners that are
+  left belong to the arena. -/
+  runs : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked) (fuel : Nat) (value : Option Int)
+    (r : MidIR.StorageEntry.Performed s fuel value),
+      (∀ visited, Visits 4096 {} r.plan visited → SafeState visited) ∧
+      (value.isSome = true → ∀ actions, Path r.plan actions → OwnersLinear actions)
   /-- Each run of a program with storage calls that ends has released its arena,
   for any foreign responses. -/
   released : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
@@ -299,12 +307,21 @@ structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput 
     ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
       Refines (sourceRun state host).Behaves
         (parsed LLVM.ExactFlow.parse (modelRun state host)).Behaves (sourceOf s) bytes
+  /-- A program that stops at a false guard performs the calls of the source before
+  the guard, up to the first failure. It releases its arena and exits with
+  status 1. -/
+  stopped : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s →
+    ∀ run : LLVM.ExactFlow.Stopped a.assembled a.model, Effects a.toArtifact ∧
+      ∃ calls, storageSource.Behaves (sourceOf s) (calls, none) ∧
+        ∀ (σ : Type) (state : σ) (host : HostRun.Host σ), ∃ performed, performed <+: calls ∧
+          ResourceProgram.process a.model (run.fuel - 1) host (some state) = some (performed, .failed)
   /-- A program without storage calls acquires no arena: the source performs no
   call, and the module returns the source's exit value. -/
   immediate : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
     (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → ¬ Effects a.toArtifact →
     ∀ run : LLVM.ExactFlow.Evaluated a.assembled a.model,
-      storageSource.Behaves (sourceOf s) ([], run.value) ∧
+      storageSource.Behaves (sourceOf s) ([], some run.value) ∧
       ∀ (σ : Type) (arena : Option σ) (host : HostRun.Host σ),
         ResourceProgram.process a.model (run.fuel - 1) host arena = some ([], .immediate (LLVM.exitStatus run.value))
 

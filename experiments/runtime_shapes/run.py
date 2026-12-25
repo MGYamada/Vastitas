@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Public dynamic-shape refusals, static LLVM controls and standalone arena checks."""
+"""Public dynamic-shape programs, static LLVM controls and standalone arena checks."""
 import argparse
 import datetime as dt
 import importlib.util
@@ -61,29 +61,17 @@ def native(runner, path, scalar, transpose, prefix, cc, sanitize, no_lsan):
     return dict(scalar=scalar, transpose=transpose, sanitizer=sanitize, rows=rows)
 
 
-def check_dynamic(runner, args, work, scalar, transpose, twice, target):
+def check_dynamic(runner, args, work, scalar, transpose, twice):
     package = work / ("two-calls" if twice else "one-call")
     write_package(package, scalar, transpose, twice=twice)
     wire = capture_wire(runner, args.frontend, package)
-    inputs = ["--manifest-path", package / "Vastitas.toml"]
-    runner.run([args.frontend, "check", *inputs], phase="public_check")
-    result = runner.run([args.kernel, "llvm-build", *target], input=wire, required=False,
-                        phase="independent_dynamic_refusal")
-    response = json.loads(result["stdout"])
-    dump(package / "response.json", response)
-    if (result["returncode"] != 1 or response["version"] != _module.PROTOCOL
-            or response["ok"] is not False or "llvm" in response
-            or response["diagnostics"][0]["code"] != "E_UNSUPPORTED"):
-        raise ValueError("unexpected dynamic shape translation result")
-    previous = package / "program"
-    previous.write_bytes(b"previous")
-    result = runner.run([args.frontend, "build", *inputs, "--openblas-prefix", args.prefix,
-                         "--native-cc", args.cc, "-o", previous],
-                        required=False, phase="public_dynamic_refusal")
-    first = re.search(r"\bE_[A-Z0-9_]+:", result["stderr"])
-    if (result["returncode"] != 1 or result["stdout"] or not first
-            or first[0] != "E_UNSUPPORTED:" or previous.read_bytes() != b"previous"):
-        raise ValueError("dynamic shape build changed the executable or the diagnostic")
+    ir = measurement.checked_build(runner, package, package, args.frontend, args.kernel,
+                                   args.prefix, args.cc, wire, _module.PROTOCOL)
+    calls = 1 + int(twice)
+    if (ir.count("call i32 @vq_storage_gemm(") != 2 * calls
+            or ir.count("call i32 @vq_storage_allocate(") != 3 * calls
+            or "call i64 @vastitas_extent_v1(" not in ir):
+        raise ValueError("a dynamic program lost a GEMM, an allocation or its extents")
 
 
 def check_static(runner, args, work, scalar, transpose, shape):
@@ -96,7 +84,6 @@ def check_static(runner, args, work, scalar, transpose, shape):
                                    args.prefix, args.cc, wire, _module.PROTOCOL)
     if ir.count("call i32 @vq_storage_gemm(") != 2 or ir.count("call i32 @vq_storage_expect(") != m * n:
         raise ValueError("fixed-layout control lost a GEMM or result check")
-    return measurement.target_header(ir)
 
 
 def main():
@@ -143,17 +130,17 @@ def main():
                     validation.append(native(runner,work / ("sanitized" if sanitize else "native-test"),scalar,transpose,args.prefix,args.cc,sanitize,args.no_leak_sanitizer))
                     dump(args.output / "native-validation.json",validation)
                 for shape in shapes():
-                    target = check_static(runner, args, work, scalar, transpose, shape)
+                    check_static(runner, args, work, scalar, transpose, shape)
                     records.append(dict(profile=name, shape=shape, result="static-llvm"))
                 for twice in (False, True):
-                    check_dynamic(runner, args, work, scalar, transpose, twice, target)
-                    records.append(dict(profile=name, calls=1 + int(twice), result="E_UNSUPPORTED"))
+                    check_dynamic(runner, args, work, scalar, transpose, twice)
+                    records.append(dict(profile=name, calls=1 + int(twice), result="dynamic-llvm"))
                 dump(args.output / "records.json", records)
-                print(f"{name}: {len(shapes())} static LLVM controls, two dynamic refusals and C probes passed",
+                print(f"{name}: {len(shapes())} static LLVM controls, two dynamic programs and C probes passed",
                       flush=True)
         verify_inputs(info["source_sha256"])
         info["inputs_unchanged"] = True
-        dump(args.output / "status.json", dict(schema="llvm-static-controls-v1", status="passed",
+        dump(args.output / "status.json", dict(schema="llvm-runtime-shapes-v1", status="passed",
              records=len(records), native=len(validation), performance="not measured"))
     except Exception as error:
         dump(args.output / "status.json",dict(status="failed",reason=str(error),performance="not measured"));raise

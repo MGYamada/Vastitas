@@ -67,6 +67,28 @@ SHAPED = """    let n: Nat = value { 2 + 1 };
     runtime_release(target);
     runtime_drop(dynamic);
 """
+# Only the run knows that this extent is negative, and that this cell lies
+# outside the matrix. The program stops there and releases what it holds.
+NEGATIVE = """    let n: Int = value { 1 - 2 };
+    runtime_allocate dynamic: F64<RR>[n] runtime_layout(n, 1, n, false);
+    runtime_drop(dynamic);
+"""
+OUTSIDE = SHAPED.replace("    runtime_drop(dynamic);\n", """    runtime_borrow source = read(dynamic);
+    runtime_expect(source, 3, 0, f64_bits(4607182418800017408));
+    runtime_release(source);
+    runtime_drop(dynamic);
+""")
+EXTENT_LINE = "E_RUNTIME_EXTENT: extent is negative or exceeds the signed native size range"
+GUARD_LINE = "E_RUNTIME_GUARD: extent, layout or shape preflight failed"
+BUFFER = ["allocate", "fill", "drop"]
+# Each program with the storage calls of its run and the line of its refusal.
+PROGRAMS = [
+    ("static", STATIC, ["new", *BUFFER], None),
+    ("shape", SHAPED, ["new", *BUFFER], None),
+    ("nested", STATIC + SHAPED, ["new", *BUFFER, *BUFFER], None),
+    ("negative", STATIC + NEGATIVE, ["new", *BUFFER], EXTENT_LINE),
+    ("outside", STATIC + OUTSIDE, ["new", *BUFFER, "allocate", "fill"], GUARD_LINE),
+]
 
 
 def once(source, before, after):
@@ -80,7 +102,15 @@ def instrument(work):
     native = ROOT / "lean-kernel/native"
     adapter = ROOT / "llvm/runtime"
     body = (adapter / "storage.c").read_text()
-    body = '#include <stdlib.h>\n#include <string.h>\n' + body
+    # The call with the number FAIL_AT fails. The calls count from one.
+    body = """#include <stdio.h>
+#include <stdlib.h>
+static int fails(const char *operation) {
+    static int calls;
+    fprintf(stderr, "%s\\n", operation);
+    return ++calls == atoi(getenv("FAIL_AT"));
+}
+""" + body
     for operation, original, failure in [
         ("new", "    VStorageArena *arena = vstorage_new(", "NULL"),
         ("allocate", "    return checked(vstorage_allocate(", "1"),
@@ -88,9 +118,7 @@ def instrument(work):
         ("drop", "    return checked(vstorage_drop(", "1"),
     ]:
         body = once(body, original,
-                    f'    fprintf(stderr, "{operation}\\n");\n'
-                    f'    if (strcmp(getenv("FAIL_AT"), "{operation}") == 0) return {failure};\n'
-                    + original)
+                    f'    if (fails("{operation}")) return {failure};\n' + original)
     (work / "calls.c").write_text(body)
     storage = (native / "storage.c").read_text()
     storage = once(storage, "    vstorage_close(arena);", r'''    vstorage_close(arena);
@@ -121,7 +149,8 @@ def main():
     runner = Runner(dict(os.environ, VASTITAS_KERNEL=str(kernel)))
     with tempfile.TemporaryDirectory(prefix="vastitas-resource-cleanup-") as directory:
         work = Path(directory)
-        for name, body in (("static", STATIC), ("shape", SHAPED), ("nested", STATIC + SHAPED)):
+        executions = 0
+        for name, body, operations, refusal in PROGRAMS:
             package = work / name
             package.mkdir()
             manifest = package / "Vastitas.toml"
@@ -133,23 +162,22 @@ def main():
             runner.run([frontend, "check", "--manifest-path", manifest])
             binary = package / "program"
             build = [frontend, "build", "--manifest-path", manifest, "-o", binary]
-            if name != "static":
-                result = runner.run(build, required=False)
-                assert result["returncode"] == 1 and "E_UNSUPPORTED:" in result["stderr"], result
-                assert not binary.exists() and not result["stdout"]
-                continue
             runner.run(build)
+            status, lines = (1, [refusal]) if refusal else (42, [])
             canonical = runner.run([binary], required=False)
-            assert canonical["returncode"] == 42 and not (canonical["stdout"] or canonical["stderr"]), canonical
+            assert canonical["returncode"] == status and not canonical["stdout"], canonical
+            assert canonical["stderr"].splitlines() == lines, canonical
             runner.run([*build, "--native-cc", instrument(work)])
-            operations = ["new", "allocate", "fill", "drop"]
-            for fail_at in ["none", *operations]:
-                observed = runner.run([binary], env=dict(runner.env, FAIL_AT=fail_at), required=False)
-                calls = operations if fail_at == "none" else operations[:operations.index(fail_at) + 1]
-                expected = calls + ([] if fail_at == "new" else ["delete"])
+            for fail_at in range(len(operations) + 1):
+                observed = runner.run([binary], env=dict(runner.env, FAIL_AT=str(fail_at)), required=False)
+                calls = operations[:fail_at] if fail_at else operations + lines
+                expected = calls + ([] if fail_at == 1 else ["delete"])
                 assert observed["stderr"].splitlines() == expected, observed
-                assert not observed["stdout"] and observed["returncode"] == (42 if fail_at == "none" else 1), observed
-        print("LLVM storage cleanup passed 5 executions and 2 explicit runtime-shape refusals")
+                assert not observed["stdout"] and observed["returncode"] == (1 if fail_at else status), observed
+                executions += 1
+        refusals = sum(refusal is not None for *_, refusal in PROGRAMS)
+        print(f"LLVM storage cleanup passed {executions} executions of {len(PROGRAMS)} programs, "
+              f"{refusals} of which stop at a run-time test")
 
 
 if __name__ == "__main__":

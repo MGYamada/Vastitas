@@ -335,6 +335,10 @@ private def forProgram {bytes : List UInt8} {code : Code}
 
 open VastitasKernel.MidIR.StorageEffects (Call)
 
+/-- A storage call whose words are constants. -/
+private def call (target : VastitasKernel.MidIR.StorageEffects.Callee) (words : List Nat)
+    (tables : List (Nat × Bool) := []) : ExactFlow.StorageCall := ⟨target, words.map .constant, tables⟩
+
 /-- An entry that performs `calls` in order and returns the status `value`.
 Each call stops the program at a failure. -/
 private def performing (calls : List ExactFlow.StorageCall) (value : Int := 0)
@@ -356,10 +360,10 @@ def affineIdentity (scalar : VastitasKernel.Storage.Scalar) : Code :=
   let view := [0,2,1,2,0]
   let first := [tag,negativeZero,if complex then 1 else 0]
   let second := if complex then [tag,0,nan] else [tag,nan,0]
-  performing [⟨.allocate,[0,tag,2], []⟩, ⟨.allocate,[1,tag,2], []⟩,
-    ⟨.store,[0] ++ view ++ [0,0] ++ first, []⟩, ⟨.store,[0] ++ view ++ [1,0] ++ second, []⟩,
-    ⟨.copy,[0] ++ view ++ [1] ++ view, []⟩, ⟨.expect,[1] ++ view ++ [0,0] ++ first, []⟩,
-    ⟨.expect,[1] ++ view ++ [1,0] ++ second, []⟩, ⟨.drop,[1], []⟩, ⟨.drop,[0], []⟩]
+  performing [call .allocate [0,tag,2], call .allocate [1,tag,2],
+    call .store ([0] ++ view ++ [0,0] ++ first), call .store ([0] ++ view ++ [1,0] ++ second),
+    call .copy ([0] ++ view ++ [1] ++ view), call .expect ([1] ++ view ++ [0,0] ++ first),
+    call .expect ([1] ++ view ++ [1,0] ++ second), call .drop [1], call .drop [0]]
 
 def realIdentity : Code := affineIdentity .f64
 def complexIdentity : Code := affineIdentity .complexF64
@@ -376,19 +380,19 @@ retained complex32Identity := "src/float32-complex-identity.ll"
 allocation 3 and computes 4 * 2 * 3 + 2 * 3 = 30. -/
 def gemmCoefficients : Code :=
   let atCell := fun (id : Nat) => [id, 0, 1, 1, 1, 0]
-  let fill := fun id bits => ExactFlow.StorageCall.mk .fill (atCell id ++ [0, bits, 0]) []
-  let expect := fun bits => ExactFlow.StorageCall.mk .expect (atCell 2 ++ [0, 0, 0, bits, 0]) []
+  let fill := fun id bits => call .fill (atCell id ++ [0, bits, 0])
+  let expect := fun bits => call .expect (atCell 2 ++ [0, 0, 0, bits, 0])
   let matrices := [0] ++ atCell 0 ++ [0] ++ atCell 1 ++ [0] ++ atCell 2
   let unit := 2^52
   let two := 1024 * unit
   let three := two + 2^51
   let half := 1022 * unit
   let thirty := 1027 * unit + 7 * 2^49
-  performing (([0,1,2,3].map fun id => ⟨.allocate, [id,0,1], []⟩) ++
+  performing (([0,1,2,3].map fun id => call .allocate [id,0,1]) ++
     [fill 0 two, fill 1 three, fill 3 (1025 * unit),
-     ⟨.gemm, matrices ++ [0, 1,0,half,0,0,0, 0,0,0,0,0,0], []⟩, expect three,
-     ⟨.gemm, matrices ++ [1, 2,0,0,0,3,0, 1,0,two,0,0,0], []⟩, expect thirty] ++
-    ([3,2,1,0].map fun id => ⟨.drop, [id], []⟩))
+     call .gemm (matrices ++ [0, 1,0,half,0,0,0, 0,0,0,0,0,0]), expect three,
+     call .gemm (matrices ++ [1, 2,0,0,0,3,0, 1,0,two,0,0,0]), expect thirty] ++
+    ([3,2,1,0].map fun id => call .drop [id]))
 
 retained gemmCoefficients := "src/gemm-coefficients.ll"
 
@@ -403,11 +407,11 @@ def tensorColumn : Code :=
   let minusFour := 2^31 + 129 * unit
   let thirtyThree := 132 * unit + 2^18
   let six := 129 * unit + 2^22
-  let expect := fun row => ExactFlow.StorageCall.mk .expect (output ++ [row,0,3,thirtyThree,six]) []
-  performing [⟨.allocate,[0,3,6], []⟩, ⟨.allocate,[1,3,3], []⟩, ⟨.allocate,[2,3,2], []⟩,
-    ⟨.fill,matrix ++ [3,127 * unit,128 * unit], []⟩, ⟨.fill,column ++ [3,three,minusFour], []⟩,
-    ⟨.gemm,[3] ++ matrix ++ [0] ++ column ++ [0] ++ output ++ List.replicate 13 0, []⟩,
-    expect 0, expect 1, ⟨.drop,[2], []⟩, ⟨.drop,[1], []⟩, ⟨.drop,[0], []⟩]
+  let expect := fun row => call .expect (output ++ [row,0,3,thirtyThree,six])
+  performing [call .allocate [0,3,6], call .allocate [1,3,3], call .allocate [2,3,2],
+    call .fill (matrix ++ [3,127 * unit,128 * unit]), call .fill (column ++ [3,three,minusFour]),
+    call .gemm ([3] ++ matrix ++ [0] ++ column ++ [0] ++ output ++ List.replicate 13 0),
+    expect 0, expect 1, call .drop [2], call .drop [1], call .drop [0]]
 
 retained tensorColumn := "src/tensor-column.ll"
 
@@ -416,16 +420,16 @@ and divides by the explicit source weight −2. Weights use binary64 bits. -/
 def diagonalAdjoint : Code :=
   let cell := fun (id : Nat) => [id,0,1,1,1,0]
   performing (diagonals := #[[0xc000000000000000], [0x4008000000000000]])
-    [⟨.allocate,[0,2,1],[]⟩, ⟨.allocate,[1,2,1],[]⟩, ⟨.fill,cell 0 ++ [2,0x40800000,0],[]⟩,
-     ⟨.diagonalAdjoint,[2] ++ cell 0 ++ cell 1 ++ [1],[(0,false),(1,true)]⟩,
-     ⟨.expect,cell 1 ++ [0,0,2,0xc0c00000,0],[]⟩, ⟨.drop,[0],[]⟩, ⟨.drop,[1],[]⟩]
+    [call .allocate [0,2,1], call .allocate [1,2,1], call .fill (cell 0 ++ [2,0x40800000,0]),
+     call .diagonalAdjoint ([2] ++ cell 0 ++ cell 1 ++ [1]) [(0,false),(1,true)],
+     call .expect (cell 1 ++ [0,0,2,0xc0c00000,0]), call .drop [0], call .drop [1]]
 
 retained diagonalAdjoint := "src/diagonal-adjoint.ll"
 
-private def branchAlloc (id tag : Nat) : ExactFlow.StorageCall := ⟨.allocate,[id,tag,1],[]⟩
-private def branchDrop (id : Nat) : ExactFlow.StorageCall := ⟨.drop,[id],[]⟩
-private def branchFill (bits : Nat) : ExactFlow.StorageCall := ⟨.fill,[0,0,1,1,1,0,2,bits,0],[]⟩
-private def branchExpect : ExactFlow.StorageCall := ⟨.expect,[0,0,1,1,1,0,0,0,2,42,0],[]⟩
+private def branchAlloc (id tag : Nat) : ExactFlow.StorageCall := call .allocate [id,tag,1]
+private def branchDrop (id : Nat) : ExactFlow.StorageCall := call .drop [id]
+private def branchFill (bits : Nat) : ExactFlow.StorageCall := call .fill [0,0,1,1,1,0,2,bits,0]
+private def branchExpect : ExactFlow.StorageCall := call .expect [0,0,1,1,1,0,0,0,2,42,0]
 
 /-- Both arms of each branch keep their calls. Every failure edge leads to the
 last block. -/
@@ -442,6 +446,32 @@ def storageBranch : Code :=
 def branchSelected := [branchAlloc 0 2,branchAlloc 1 2,branchDrop 1,branchFill 42,branchExpect,branchDrop 0]
 
 retained storageBranch := "src/storage-branch.ll"
+
+/-- A matrix with room for four elements whose number of rows is a value of the
+entry. The tests give the range of that extent, the layout of the allocation and
+the element of the read, each before the call that needs it. -/
+def storageExtent : Code :=
+  let test := fun (kind : VastitasKernel.MidIR.Comparison) (a b : Nat) => Op.exact (.compare .int kind a b)
+  let matrix : List (VastitasKernel.MidIR.StorageEffects.Argument Nat) :=
+    [.constant 0, .constant 0, .extent 0, .constant 2, .constant 2, .constant 0]
+  let one := [0, 0x3ff0000000000000, 0].map VastitasKernel.MidIR.StorageEffects.Argument.constant
+  program #[⟨.int, #[
+    ⟨[], [nat 2, apply .natToInt [0], int 0, test .le 2 1, int (2^63 - 1), test .le 1 4, .boolAnd 3 5],
+      .branch 6 ⟨2,[1]⟩ ⟨1,[]⟩⟩,
+    ⟨[], [], .fail (some .extent)⟩,
+    ⟨[.int], [int (2^31 - 1), test .le 0 1, int 2, test .le 0 3, int 0, test .eq 0 5, int 2, int 1,
+      apply (.int .sub) [7,8], int 2, apply (.int .mul) [9,10], apply (.int .add) [11,0], int 4, test .le 12 13,
+      .boolOr 6 14, .boolAnd 4 15, .boolAnd 2 16], .branch 17 ⟨4,[0]⟩ ⟨3,[]⟩⟩,
+    ⟨[], [], .fail (some .guard)⟩,
+    ⟨[.int], [], .invoke (call .allocate [0,0,4]) ⟨5,[0]⟩ ⟨11,[]⟩⟩,
+    ⟨[.int], [], .invoke ⟨.fill, matrix ++ one, []⟩ ⟨6,[0]⟩ ⟨11,[]⟩⟩,
+    ⟨[.int], [int 2, test .le 1 0], .branch 2 ⟨8,[0]⟩ ⟨7,[]⟩⟩,
+    ⟨[], [], .fail (some .guard)⟩,
+    ⟨[.int], [], .invoke ⟨.expect, matrix ++ [.constant 1, .constant 1] ++ one, []⟩ ⟨9,[]⟩ ⟨11,[]⟩⟩,
+    ⟨[], [], .invoke (call .drop [0]) ⟨10,[]⟩ ⟨11,[]⟩⟩,
+    ⟨[], [int 0], .ret 0⟩, ⟨[], [], .fail⟩], none⟩] 0
+
+retained storageExtent := "src/storage-extent.ll"
 
 /-- Each registry entry obtains its bytes from its own closed proof. -/
 def checkedFiles : List (String × ByteArray) :=
@@ -466,6 +496,7 @@ def checkedFiles : List (String × ByteArray) :=
    ("closure-unit.ll", forProgram closureUnit.verified),
    ("gemm-coefficients.ll", forProgram gemmCoefficients.verified),
    ("storage-branch.ll", forProgram storageBranch.verified),
+   ("storage-extent.ll", forProgram storageExtent.verified),
    ("diagonal-adjoint.ll", forProgram diagonalAdjoint.verified),
    ("tensor-column.ll", forProgram tensorColumn.verified),
    ("float-identity.ll", forProgram realIdentity.verified),
@@ -541,6 +572,7 @@ exit status. The entry of a run that starts and accepts every call gives them. -
 private def storagePrograms : List (String × List UInt8 × ExactFlow.Code × List ExactFlow.StorageCall × UInt8) :=
   let whole := fun (code : ExactFlow.Code) => (code, code.storageCalls, (0 : UInt8))
   [("storage-branch.ll", storageBranch.bytes, storageBranch, branchSelected, 42),
+   ("storage-extent.ll", storageExtent.bytes, whole storageExtent),
    ("float-identity.ll", realIdentity.bytes, whole realIdentity),
    ("float-complex-identity.ll", complexIdentity.bytes, whole complexIdentity),
    ("float32-identity.ll", real32Identity.bytes, whole real32Identity),
@@ -580,6 +612,9 @@ ignored failure, another table and an attribute. -/
 private def storageDamages : List (String × List (String × String)) := [
   ("storage-branch.ll", [("  call void @vstorage_delete(ptr %arena)\n", ""), ("%e0_1, label %e0_17", "%e0_1, label %e0_1"),
     ("e1_10:\n  br label %b10", "e1_10:\n  br label %b2"), ("ret i32 1\n}\ndefine i32 @main", "ret i32 0\n}\ndefine i32 @main")]),
+  ("storage-extent.ll", [("refuse(i32 0)\n  ret ptr null", "refuse(i32 0)\n  ret ptr %b0v1"), ("@vq_storage_refuse(i32 0)", "@vq_storage_refuse(i32 2)"),
+    ("i64 %extent5_0, i64 2, i64 2, i64 0", "i64 2, i64 2, i64 2, i64 %extent5_0"), ("@vastitas_extent_v1(ptr %b5v0)", "@vastitas_extent_v1(ptr %b4v0)"),
+    ("br i1 %cond2, label %e2_4, label %e2_3", "br i1 %cond2, label %e2_4, label %e2_4")]),
   ("diagonal-adjoint.ll", [("ptr @vq_diag1,", "ptr @vq_diag2,"), ("private constant [8", "private global [8"),
     ("\\C0\"", "\\c0\"")]),
   ("tensor-column.ll", [("call i32 @vq_storage_gemm(", "tail call i32 @vq_storage_gemm("),
@@ -613,7 +648,9 @@ def main (args : List String) : IO Unit := do
   unless mutated != Vastitas.LLVMCorpus.boolComparison && mutated.entryValue == some (2^128+7) do
     throw (IO.userError "bool-comparison.ll: predicate change did not change the observed full integer")
   let storageTexts ← storagePrograms.mapM fun (name,bytes,code,calls,status) => do
-    let some calls := calls.mapM (·.resolve code.diagonals) | throw (IO.userError s!"{name}: a call without its tables")
+    -- The one extent of these programs is 2 in the run.
+    let some calls := calls.mapM (fun call => (call.site code.diagonals).bind (·.call fun _ => some 2))
+      | throw (IO.userError s!"{name}: a call without its tables")
     let some parsed := VastitasKernel.LLVM.ExactFlow.parse bytes | throw (IO.userError s!"{name}: cannot parse the module")
     -- The host fails at the call with the given index.
     let run := fun (failing : Option Nat) (arena : Option Nat) =>

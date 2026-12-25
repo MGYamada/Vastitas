@@ -314,8 +314,8 @@ runtime are premises, and native tests cover them. The
 the definitions and none for the adapter, because no registered claim uses it.
 Three calls of the same table build a package, read its witness and read a
 field. A pullback of the reverse mode is a call of the function that the kernel
-generated for its site. The proof modes refuse the programs with runtime calls,
-because no certificate covers those calls.
+generated for its site. The proof modes refuse the programs with calls of
+primitives, because no certificate covers those calls.
 
 `VastitasOracle.ResourceSource.physical_import` binds each import in the
 accepted input to its lexical owner, visibility, path, alias and terminating
@@ -342,7 +342,7 @@ compilations in Fast or Official mode have separate evidence.
 
 ## Resource entries in LLVM
 
-A checked `resource fn main` with fixed layouts is one more function of the
+A checked `resource fn main` is one more function of the
 module of the pure functions that it calls. The rules of that module hold for
 it. `VastitasOracle.ResourceProgram` states what its storage calls add.
 
@@ -363,8 +363,20 @@ a NativeFast GEMM, the first call operand identifies the common live
 representation of both inputs and the output. Literal coefficients retain their
 component bits. A view coefficient names its allocation and offset. Native LLVM
 regressions exercise real and complex identity copies and matrix products at
-both widths. Dynamic shapes and a proof of the external C implementation remain
-open.
+both widths. A proof of the external C implementation remains open.
+
+An extent can be a `Nat` or `Int` value of the entry. The symbolic storage
+checker leaves a guard for each fact that depends on it, and the entry computes
+that guard with unbounded integers before the operation that needs it.
+`VastitasOracle.StorageShaped.range_tests` and `guard_tests` show that a test
+gives the value of the narrowing or of the guard at every valuation of the
+extents. `effect_action` shows that the operation at the extents of a run is the
+action of the checker. `source_run` then gives the calls of the plan with the
+extents and arms of the run. `VastitasOracle.Constitution.storage_safe` adds
+that this plan is memory safe, and that a run that stops at a false guard
+performs a prefix of the calls of the source, releases the arena and returns 1.
+The conversion of an extent to a 64-bit word and the message of a false guard
+are C code of the storage runtime, which native tests cover.
 
 ## Independent mathematical bridge
 
@@ -432,7 +444,7 @@ audit of Core.
 Plain `vastitas check` uses the kernel action `check`. The `check-entry`
 action also requires an entry, without generating code. Since v0.1.1,
 `vastitas build` requests `llvm-build` with the host triple and layout.
-An unsupported translation produces `E_UNSUPPORTED` and no executable.
+A failed translation produces a diagnostic and no executable.
 `lean-kernel/Main.lean` reads the version of the request
 first and rejects every version other than the schema epoch 10
 ([Other versions](protocol.md#other-versions)). It calls these entry points:

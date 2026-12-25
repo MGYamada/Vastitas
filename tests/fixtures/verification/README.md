@@ -40,6 +40,7 @@ python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-dec
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/chunked-program.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-payloads.json
+python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-extents.json
 python3 $D --source <dir>/main.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/entry-status.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/assembled-bool.json
 python3 $D --source <dir>/lib.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/boxed-library.json
@@ -113,6 +114,8 @@ The source-program fixtures cover these cases:
   contains a scan trigger, and its scan has two segments. Its reader has one
   node above two chunks.
 - `storage-payloads` is the package `examples/packages/storage/payloads`.
+- `storage-extents` is `llvm/fixtures/RuntimeMove.vast` as the root module of a
+  package. Its storage calls read an extent of the run.
   Its storage LLVM module has ten calls in one chunk of printed step lines,
   and its certificate has the storage graph helper module. Its entry is a
   `resource` function, so its text contains a scan trigger; the scan is one

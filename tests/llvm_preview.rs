@@ -1046,6 +1046,41 @@ fn boxed_output_records_the_separate_output_shim() {
     assert!(run.stderr.is_empty());
 }
 
+/// An extent of the run needs storage and boxed integers, so only such a program links the shim.
+#[cfg(feature = "llvm-native")]
+#[test]
+fn an_extent_of_the_run_records_the_separate_extent_shim() {
+    use sha2::{Digest, Sha256};
+    let s = Scratch::empty("runtime extent");
+    s.write_package(
+        "app",
+        "resource fn main() -> Int {
+    let n: Int = value { 2 + 1 };
+    runtime_allocate data: F64<RR>[n] runtime_layout(n, 1, n, false);
+    runtime_drop(data);
+    value { n }
+}",
+        "",
+    );
+    success(
+        &s.command("build", "app/Vastitas.toml")
+            .args(["-o", "program"])
+            .output()
+            .unwrap(),
+    );
+    let path = s.0.join("program");
+    let record = common::native_build_record(&path);
+    assert_eq!(
+        record["link_inputs"]["sha256"]["extent.c"],
+        format!(
+            "{:x}",
+            Sha256::digest(include_bytes!("../llvm/runtime/extent.c"))
+        )
+    );
+    let run = std::process::Command::new(path).output().unwrap();
+    assert_eq!(run.status.code(), Some(3));
+}
+
 /// The affine example with its `main` replaced by `body`.
 #[cfg(feature = "llvm-native")]
 fn affine_program(prefix: &str, body: &str) -> Scratch {
@@ -1204,6 +1239,7 @@ fn boxed_program_links_the_integer_runtime_and_returns_the_checked_status() {
         );
         assert_eq!(inputs["sha256"]["exact.c"].as_str().unwrap().len(), 64);
         assert!(inputs["sha256"].get("output.c").is_none());
+        assert!(inputs["sha256"].get("extent.c").is_none());
         let prefix = std::process::Command::new("lean")
             .arg("--print-prefix")
             .output()

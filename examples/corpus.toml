@@ -1,7 +1,6 @@
 # Stable case IDs and expected results for the examples/ conformance corpus.
-# build_diagnostic pins LLVM refusals. The exit code and both streams come
-# from the matching v0.1.0 example, compiler and libraries. Removing only the
-# diagnostic switches a migrated case to exact executable comparison.
+# The exit code and both streams of an accepted case are those of its built
+# program. A package that needs OpenBLAS has none; tests/examples.rs runs it.
 # Rejection codes come from the pinned diagnostics beside the examples.
 schema_version = 1
 
@@ -699,7 +698,6 @@ id = "package.storage.runtime-extents"
 kind = "package"
 path = "packages/storage/runtime-extents/Vastitas.toml"
 expect = "accept"
-build_diagnostic = "E_UNSUPPORTED"
 exit_code = 0
 stdout = ""
 stderr = ""
@@ -709,10 +707,6 @@ id = "package.storage.runtime-shapes"
 kind = "package"
 path = "packages/storage/runtime-shapes/Vastitas.toml"
 expect = "accept"
-build_diagnostic = "E_UNSUPPORTED"
-exit_code = 0
-stdout = ""
-stderr = ""
 
 [[case]]
 id = "package.storage.storage.app"

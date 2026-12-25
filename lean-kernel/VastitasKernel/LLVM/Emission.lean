@@ -35,7 +35,7 @@ private def runtimeOf (c : ExactFlow.Code) : List String :=
   let calls := c.storageCalls.map (·.target)
   (if c.boxed || !c.outputs.isEmpty then ["exact"] else []) ++
     (if c.outputs.isEmpty then [] else ["output"]) ++ (if c.primitives.isEmpty then [] else ["primitive"]) ++
-    (if calls.isEmpty then [] else ["storage"]) ++
+    (if c.effects then ["storage"] else []) ++
     if calls.any (fun callee => callee == .gemm || callee == .diagonalPair) then ["gemm"] else []
 
 /-- The runtime sources whose symbols the module calls. -/
@@ -47,6 +47,14 @@ def Output.runtime {json header} : Output json header → List String
 def Output.loops {json header} : Output json header → Bool
   | .program a .. => a.model.looping
   | .library a .. => a.model.looping
+
+/-- Whether the entry of the module stops at a guard of storage with run-time
+extents. Such a program has no value. -/
+def Output.stops {json header} : Output json header → Bool
+  | .program a .. => match a.run with
+    | .stopped _ => true
+    | .evaluated _ | .exhausted _ => false
+  | .library .. => false
 
 /-- Reparse a candidate buffer as the specific model in the public output. -/
 def Output.Decodes {json header} (o : Output json header) (bytes : List UInt8) : Prop :=
@@ -142,7 +150,7 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
       (limit s!"at most {ExactFlow.maxBits} bits per executed integer or pair component")
   | .ok _ =>
     if model.print.length > ExactLibrary.maxBytes then return sizeLimit
-  | .error .invalid => pure ()
+  | .error .invalid | .error .stopped => pure ()
   return unsupported "the exact entry failed validation"
 
 /-- Diagnose a request without a library. -/

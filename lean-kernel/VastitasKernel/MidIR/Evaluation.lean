@@ -70,6 +70,11 @@ def realResult (f : BinaryFloat.Format) : RealOp → List Value → Option Value
       | .mul => BinaryFloat.mul a b | .div => BinaryFloat.realDiv a b)
   | _, _ => none
 
+/-- A nonnegative integer as an extent. -/
+def extent? : Value → Option Nat
+  | .integer n => if 0 ≤ n then some n.toNat else none
+  | _ => none
+
 /-- The payload of a value of an indexed family. -/
 def indexedValue : Value → Option IndexedValue
   | .indexed value => some value
@@ -106,6 +111,9 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     compareValues k t a b
   -- The value of an effect is Unit. The visited blocks give the effects of a run.
   | .storage .. => if args.isEmpty then some .unit else none
+  | .shaped effect => do
+    guard (args.length == effect.slots.length && args.all fun v => (extent? v).isSome)
+    return .unit
   | .primitive declaration .. => resolve.primitive declaration args
   -- A pullback calls its generated backward function.
   | .pullback _ target => resolve target args
@@ -132,6 +140,9 @@ structure SemanticBlock where
   params : Array VastitasKernel.MidIR.Ty
   ops : Array SemanticOp
   term : Terminator
+  /-- The extents that the effects of the block read, by their names in the
+  schedule. -/
+  extents : List (Storage.Symbol × Ref) := []
 
 /-- Blocks that an observation of a function with a loop can enter. The boxed
 evaluator takes the same number. It pays at least one unit of
@@ -145,14 +156,39 @@ def graphSteps (blocks : Array SemanticBlock) : Nat :=
 
 private abbrev Frame := Std.HashMap Ref Value
 
-/-- The value of a graph and the blocks that its run enters, in order. The SSA
-environment records a value only after its instruction ran. A later iteration of
-a loop replaces it. A storage call succeeds here, and the first-error exit has
-no value. -/
-def traceGraph (blocks : Array SemanticBlock) (args : List Value) : Option (Value × List Nat) :=
-  let rec go : Nat → Nat → Frame → List Value → List Nat → Option (Value × List Nat)
+/-- What a run of a graph leaves. A run that stopped at a first-error exit has
+no value. The lists are in the order of the run. -/
+structure Trace where
+  value : Option Value := none
+  /-- The blocks that the run entered. -/
+  path : List Nat := []
+  /-- The extents that the effects of these blocks read. -/
+  extents : List (Storage.Symbol × Nat) := []
+  /-- The storage calls that ended these blocks. -/
+  calls : List StorageEffects.Call := []
+
+/-- The value of an extent in a frame. -/
+def readExtent (frame : Std.HashMap Ref Value) (r : Ref) : Option Nat := frame[r]?.bind extent?
+
+/-- Add a block to a trace that has its last block first. -/
+def Trace.enter (t : Trace) (pc : Nat) (block : SemanticBlock) (frame : Std.HashMap Ref Value) : Trace :=
+  {t with
+    path := pc :: t.path
+    extents := (block.extents.filterMap fun (name, r) => (readExtent frame r).map (name, ·)).reverse ++ t.extents}
+
+def Trace.perform (t : Trace) (call : StorageEffects.Call) : Trace := {t with calls := call :: t.calls}
+
+/-- The trace of a run that ends, in the order of the run. -/
+def Trace.close (t : Trace) (value : Option Value) : Trace :=
+  ⟨value, t.path.reverse, t.extents.reverse, t.calls.reverse⟩
+
+/-- The run of a graph. The SSA environment records a value only after its
+instruction ran. A later iteration of a loop replaces it. A storage call
+succeeds here. -/
+def traceGraph (blocks : Array SemanticBlock) (args : List Value) : Option Trace :=
+  let rec go : Nat → Nat → Frame → List Value → Trace → Option Trace
     | 0, _, _, _, _ => none
-    | fuel + 1, pc, frame, args, visited => do
+    | fuel + 1, pc, frame, args, seen => do
       let block ← blocks[pc]?
       guard (args.length == block.params.size)
       let mut values := frame
@@ -162,32 +198,40 @@ def traceGraph (blocks : Array SemanticBlock) (args : List Value) : Option (Valu
         let vals ← op.args.mapM (values[·]?)
         let value ← op.eval vals
         values := values.insert ⟨pc, block.params.size + i⟩ value
-      let edge ← match block.term with
-        | .ret _ ref => return (← values[ref]?, (pc :: visited).reverse)
-        | .jump edge | .invoke _ edge _ => pure edge
+      let seen := seen.enter pc block values
+      let (edge, seen) ← match block.term with
+        | .ret _ ref => return seen.close (some (← values[ref]?))
+        | .jump edge => pure (edge, seen)
+        | .invoke site edge _ => do pure (edge, seen.perform (← site.call (readExtent values)))
         | .branch choice yes no => do
           let .boolean b ← values[choice]? | none
-          pure (if b then yes else no)
-        | .fail _ => none
-      go fuel edge.dest values (← edge.args.mapM (values[·]?)) (pc :: visited)
-  go (graphSteps blocks) 0 {} args []
+          pure (if b then yes else no, seen)
+        | .fail .. => return seen.close none
+      go fuel edge.dest values (← edge.args.mapM (values[·]?)) seen
+  go (graphSteps blocks) 0 {} args {}
 
 def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :=
-  (traceGraph blocks args).map Prod.fst
+  (traceGraph blocks args).bind Trace.value
 
 def observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) : SemanticOp :=
   ⟨op.args, fun vs => denote env op.code vs resolve⟩
 
+/-- The extents that an operation reads. -/
+def opExtents {p : Phase} (op : Op p) : List (Storage.Symbol × Ref) :=
+  match op.code with
+  | .shaped effect => effect.slots.zip op.args
+  | _ => []
+
 def observeBlock {p : Phase} (resolve : Resolver) (env : Environment) (b : Block p) : SemanticBlock :=
-  ⟨b.params, b.ops.map (observeOp resolve env), b.term⟩
+  ⟨b.params, b.ops.map (observeOp resolve env), b.term, b.ops.toList.flatMap opExtents⟩
 
 def runWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
     (args : List Value) : Option Value :=
   runGraph (f.blocks.map (observeBlock resolve env)) args
 
-/-- The value of a function and the blocks that its run enters. -/
+/-- The run of a function. -/
 def traceWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
-    (args : List Value) : Option (Value × List Nat) :=
+    (args : List Value) : Option Trace :=
   traceGraph (f.blocks.map (observeBlock resolve env)) args
 
 /-- The evaluator that the registry entry of a declared primitive gives, as in

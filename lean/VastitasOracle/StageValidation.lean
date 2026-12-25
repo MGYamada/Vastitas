@@ -110,18 +110,17 @@ theorem go_extends {p : Phase} {σ : Type} (host : HostRun.Host σ) (env : Envir
         split
         · exact next _ _
         · exact Extends.none _
-      | invoke call normal failed => exact map_extends _ (next _ _)
+      | invoke site normal failed => exact Extends.bind (Extends.refl _) fun _ => map_extends _ (next _ _)
       | fail => exact Extends.refl _
 
-/-- The value of a run and the blocks that it enters stay when its operations may
-resolve more. -/
+/-- What a run leaves stays when its operations may resolve more. -/
 theorem trace_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Block p)) {r s : Evaluation.Resolver}
     (h : ResolverExtends r s) :
-    ∀ (fuel pc : Nat) (frame : HostRun.Frame) (args : List Value) (visited : List Nat),
-      Extends (Evaluation.traceGraph.go (bs.map (Evaluation.observeBlock r env)) fuel pc frame args visited)
-        (Evaluation.traceGraph.go (bs.map (Evaluation.observeBlock s env)) fuel pc frame args visited)
+    ∀ (fuel pc : Nat) (frame : HostRun.Frame) (args : List Value) (seen : Evaluation.Trace),
+      Extends (Evaluation.traceGraph.go (bs.map (Evaluation.observeBlock r env)) fuel pc frame args seen)
+        (Evaluation.traceGraph.go (bs.map (Evaluation.observeBlock s env)) fuel pc frame args seen)
   | 0, _, _, _, _ => Extends.none _
-  | fuel + 1, pc, frame, args, visited => by
+  | fuel + 1, pc, frame, args, seen => by
     rw [HostRun.trace_step, HostRun.trace_step]
     simp only [Array.getElem?_map]
     cases bs[pc]? with
@@ -129,16 +128,18 @@ theorem trace_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Block p
     | some b =>
       simp only [Option.map_some, Option.bind_some]
       refine Extends.bind (blockValues_extends env b h pc frame args) fun values => ?_
-      have next (edge : Edge) := Extends.bind (Extends.refl (edge.args.mapM (values[·]?))) fun args =>
-        trace_extends env bs h fuel edge.dest values args (pc :: visited)
+      have next (edge : Edge) (seen : Evaluation.Trace) :=
+        Extends.bind (Extends.refl (edge.args.mapM (values[·]?))) fun args =>
+          trace_extends env bs h fuel edge.dest values args seen
       simp only [Evaluation.observeBlock]
       cases b.term with
       | ret _ _ => exact Extends.refl _
-      | jump edge | invoke _ edge _ => exact next edge
+      | jump edge => exact next edge _
+      | invoke _ edge _ => exact Extends.bind (Extends.refl _) fun _ => next edge _
       | branch choice yes no =>
         dsimp only
         split
-        · exact next _
+        · exact next _ _
         · exact Extends.none _
       | fail => exact Extends.refl _
 
@@ -175,8 +176,7 @@ private theorem resolver_extends {p : Phase} (m : MidIR.Module p) (depth : Nat) 
     rw [MidIR.checked_invoke, MidIR.checked_invoke]
     exact invoke_extends m depth t a, fun _ _ => Extends.refl _⟩
 
-/-- The run of the entry of a module and the blocks that it enters stay at every
-larger call depth. -/
+/-- The run of the entry of a module stays at every larger call depth. -/
 theorem traceEntry_extends {p : Phase} (m : MidIR.Module p) : ∀ depth,
     Extends (StorageEntry.traceEntry m depth) (StorageEntry.traceEntry m (depth + 1))
   | 0 => Extends.none _

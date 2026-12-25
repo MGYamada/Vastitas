@@ -61,7 +61,6 @@ the two matrices agree.
   the saved, recomputed and tape pullbacks, gives the failure value for a
   seed at 17, and computes the differential `(2, 1)` and the gradient `(1, 0)`.
   The test reads exit value 0 on both sides of reverse compilation.
-  `build` reports `E_UNSUPPORTED` for differentials, pullbacks and tapes.
 - [`examples/packages/stdlib/stdlib-frames/`](../../examples/packages/stdlib/stdlib-frames)
   and [`examples/packages/nature/physical-dimensions/`](../../examples/packages/nature/physical-dimensions)
   (`tests/examples.rs`) compute gradients under their metrics from

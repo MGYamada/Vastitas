@@ -22,18 +22,22 @@ private def checkCase (file expected which : String) : IO Unit := do
   let wire ← IO.ofExcept (revision.getObjVal? "input")
   let header : LLVM.TargetHeader := ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩,
       ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
-  let .ok (.exactFlow (req := req) a text _) := LLVM.Emission.check wire header true
-    | throw (IO.userError "expected boxed lowering of the retained conditional method")
+  let .ok (.program (req := req) a text _) := LLVM.Emission.check wire header true
+    | throw (IO.userError "expected the lowering of the retained conditional method")
   let linked := a.linked
   unless linked.opt.revision.compress == revision.compress && linked.exe.revision.compress == revision.compress do
     throw (IO.userError "linked revision differs from the public CLI")
-  let some core := LLVM.FiniteCost.observe (PackageLink.core req) | throw (IO.userError "no Core observation")
-  unless core.value == value && (PackageLink.observe linked core).isSome do
+  let core := PackageLink.core req
+  let some depth := LLVM.FiniteCost.entryWith true core | throw (IO.userError "no source budget")
+  let returned := some (Indexed.Core.Semantics.Value.integer value)
+  unless LLVM.FiniteCost.coreEntry core depth == returned && PackageLink.runEntry linked.opt depth == returned &&
+      PackageLink.runEntry linked.exe depth == returned do
     throw (IO.userError "Core and MidIR entry results differ")
   let selected := which == "selected"
   unless entryCallsSelected linked.opt selected && entryCallsSelected linked.exe selected do
     throw (IO.userError "the entry call did not resolve to the expected conditional method")
-  unless a.value == value && a.model.entryValue == some value && (text.contains "phi ptr") == selected do
+  let .evaluated run := a.run | throw (IO.userError "expected an evaluated program")
+  unless run.value == value && a.model.entryValue == some value && (text.contains "phi ptr") == selected do
     throw (IO.userError "the boxed result or the selected method’s join differs")
   IO.println s!"{which} method: Core, both MidIR entries and the LLVM model returned {value}"
 

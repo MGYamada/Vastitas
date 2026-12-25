@@ -1,6 +1,6 @@
 #include <lean/lean.h>
 
-extern lean_obj_res vq_exact(b_lean_obj_arg pair);
+extern lean_obj_res vq_f0(b_lean_obj_arg pair);
 
 /* The generated export swaps the fields of its borrowed pair. The caller
    holds each heap integer independently of both the argument and the result. */
@@ -14,7 +14,7 @@ static int check_swap(b_lean_obj_arg left, b_lean_obj_arg right) {
     lean_inc(right);
     lean_ctor_set(input, 1, right);
 
-    lean_obj_res output = vq_exact(input);
+    lean_obj_res output = vq_f0(input);
     int ok = lean_internal_get_rc(input) == 1 && lean_ctor_get(input, 0) == left &&
         lean_ctor_get(input, 1) == right && lean_ctor_get(output, 0) == right &&
         lean_ctor_get(output, 1) == left && lean_internal_get_rc(left) == left_rc + 2 * copies &&

@@ -143,13 +143,12 @@ core syntax of the previous chapter.
 ```sh
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/indexed/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/indexed/Vastitas.toml -o target/indexed-demo
+./target/indexed-demo
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
-
-`make(41)` hides an object of dimension 41, and `main` adds 1 to
-the dimension.
+The executable writes `increment(int(geo::dim(Y))) = 42` and exits with
+status 0. `make(41)` hides an object of dimension 41, and `main` adds 1 to the
+dimension.
 
 ## Capabilities and object types
 

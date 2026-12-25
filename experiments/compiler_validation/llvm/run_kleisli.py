@@ -11,9 +11,8 @@ import tempfile
 import time
 
 from run import HERE, ROOT, LEAN_COMMIT, capture, digest
-from run_call import compare_emitter
 from run_exit import dependencies
-from run_table import check_changed_handoff
+from run_library import check_changed_handoff, compare_emitter
 
 
 FIXTURE = ROOT / "examples/packages/finite-kleisli"
@@ -45,17 +44,19 @@ def once(text, old, new):
 
 def changes(original):
     # Mutate concrete instruction operands, without depending on source/core symbol numbering.
-    phi = re.search(rb"^  %\w+ = phi i32 \[ %\w+ , (%\w+) \] , \[ %\w+ , (%\w+) \]$", original, re.M)
-    branch = re.search(rb"^  br i1 %v\w+ , label (%b\d+) , label (%b\d+)$", original, re.M)
-    comparison = re.search(rb"^  %v\w+ = icmp eq i32 [^\n]+$", original, re.M)
+    phi = re.search(rb"^  %\w+ = phi i32 \[ %\w+, (%\w+) \], \[ %\w+, (%\w+) \]$", original, re.M)
+    # The branch and the blocks of its two edges, which stand in the same order.
+    branch = re.search(rb"^(  br i1 %cond\w+, label) %(e\w+), label %(e\w+)\n"
+                       rb"(\2:\n  br label %b\d+\n)(\3:\n  br label %b\d+\n)", original, re.M)
+    comparison = re.search(rb"^  %cmp\w+ = icmp eq i32 [^\n]+ ; finite$", original, re.M)
     if not phi or not branch or not comparison:
         raise ValueError("expected the entry comparison, conditional branch, and exit phi")
     return {
         "truncated": ("rejected", original[:-1]),
         "duplicate-phi-predecessor": ("rejected", once(original, phi[0], phi[0].replace(phi[2], phi[1]))),
         "comparison-reversed": ("different", once(original, comparison[0], comparison[0].replace(b" eq ", b" ne "))),
-        "branch-reversed": ("different", once(original, branch[0], branch[0][:branch.start(1)-branch.start()]
-            + branch[2] + b" , label " + branch[1])),
+        "branch-reversed": ("different", once(original, branch[0], b"%s %%%s, label %%%s\n%s%s" % (
+            branch[1], branch[3], branch[2], branch[5], branch[4]))),
     }
 
 
@@ -97,22 +98,23 @@ def extension_evidence(module, linkage):
     if component["operands"] or sites != [("closeArr", "M", [[0, 0]]), ("comp", "C", [[0, 1], [0, 2]])]:
         raise ValueError("extension uses different maps or operand order")
     source = module.read_text("ascii")
-    action_fn, compose_fn = f"t{symbol}_0_2", f"t{symbol}_0_3"
-    body = f"""define internal i32 @f{symbol} ( i32 %v0_0 ) {{
-b0:
-  %v0_1 = add i32 0 , 0
-  %v0_2 = call i32 @{action_fn} ( i32 %v0_0 )
-  %v0_3 = call i32 @{compose_fn} ( i32 %v0_1 , i32 %v0_2 )
-  ret i32 %v0_3
-}}"""
-    if source.count(body) != 1:
-        raise ValueError("actual LLVM calls do not implement the checked MidIR extension")
-    for name in (action_fn, compose_fn):
-        helper = re.search(rf"^define internal i32 @{name} \([^{{]+\) \{{\n(.*?)^\}}$", source, re.M | re.S)
-        if not helper or "switch i32" not in helper[1] or "ret i32 4294967295" not in helper[1]:
-            raise ValueError("missing finite-table helper or miss sentinel")
+    body = re.search(rf"^define internal i32 @vq_f{symbol}\(i32 %b0v0\) \{{\n; block \(Finite\)\nb0:\n"
+                     r"  %b0v1 = sub i32 0, 0\n(.*?)^\}$", source, re.M | re.S)
+    reads = re.findall(r"getelementptr i32, ptr @(vq_t\d+), i32 %row0_(\d)\n  %b0v(\d) = load i32, ptr %cell0_(\d)\n",
+                       body[1]) if body else []
+    bounds = re.findall(r"  %ok0_(\d)_(\d) = icmp ult i32 %b0v(\d), ", body[1]) if body else []
+    # The action reads the argument. The composition reads the component and the result of the action.
+    if ([slots for _, *slots in reads] != [["2"] * 3, ["3"] * 3]
+            or bounds != [("2", "0", "0"), ("3", "0", "1"), ("3", "1", "2")]
+            or not body[1].endswith("  ret i32 %b0v3\n") or " call " in body[1]):
+        raise ValueError("actual LLVM reads do not implement the checked MidIR extension")
+    action_table, compose_table = (name for name, *_ in reads)
+    for name in (action_table, compose_table):
+        if not re.search(rf"^@{name} = private unnamed_addr constant \[\d+ x i32\] \[(i32 \d+, )+i32 4294967295\]$",
+                         source, re.M):
+            raise ValueError("missing finite table or its last cell")
     return {"specialization": selection, "function": focused, "entry_calls": edges,
-            "action_helper": action_fn, "composition_helper": compose_fn, "llvm_body": body.splitlines()}
+            "action_table": action_table, "composition_table": compose_table, "llvm_body": body[0].splitlines()}
 
 
 def emitter(lean, llvm, work):
@@ -185,12 +187,12 @@ def qualify(frontend, backend, lean, llvm, cc):
         if original == alt.read_bytes():
             raise ValueError("different source comparisons yielded identical modules")
         instructions = {name: len(re.findall(pattern, original, re.M)) for name, pattern in {
-            "specializations": rb"^define internal i(?:1|32) @f\d+ ",
-            "lookup_helpers": rb"^define internal i32 @t\d+_\d+_\d+ ",
-            "calls_to_specializations_including_main_wrapper": rb" = call i(?:1|32) @f\d+ ",
-            "lookup_calls": rb" = call i32 @t",
-            "equality": rb" = icmp eq ", "and_including_table_guards": rb" = and i1 ", "phi": rb" = phi ",
-            "switches": rb"^  switch ", "branches": rb"^  br i1 ",
+            "specializations": rb"^define internal i32 @vq_f\d+\(",
+            "tables": rb"^@vq_t\d+ = private unnamed_addr constant ",
+            "calls_to_specializations_including_main_wrapper": rb" = call i32 @vq_f\d+\(",
+            "table_loads": rb" = load i32, ptr %cell",
+            "equality": rb" = icmp eq ", "table_bounds": rb" = icmp ult ", "phi": rb" = phi ",
+            "selects": rb" = select i1 ", "branches": rb"^  br i1 ",
         }.items()}
         if instructions["specializations"] != 6 or not all(instructions.values()):
             raise ValueError("package lowered without its complete call and control-flow structure")

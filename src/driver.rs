@@ -153,6 +153,9 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
     }
     if let Some(target) = llvm_target {
         let artifact = llvm::checked_bytes(&response, &target, output.is_some())?;
+        for note in llvm::omitted(&response) {
+            eprintln!("{note}");
+        }
         // Prove the publication of an emission and print the receipt.
         let verify = |selected: &str, llvm: &Value, revision: Option<String>| {
             let (head, tail) = revision::proof_input(llvm, revision)?;

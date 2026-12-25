@@ -35,7 +35,7 @@ built target/hello
 
 The shell prints the exit status. The executable writes nothing.
 The kernel checks every function. A file without `main` can pass `check`,
-but `build` needs an entry point and a supported LLVM translation.
+but `build` needs an entry point.
 A failed build leaves an existing output in place.
 
 ## Printing a value
@@ -97,10 +97,11 @@ is a preview of the geometry that later chapters teach:
 ```
 
 ```sh
-target/lake/release/vastitas check examples/book/geometry/pointed.vast
+target/lake/release/vastitas build examples/book/geometry/pointed.vast -o target/pointed
+./target/pointed
 ```
 
-LLVM cannot yet build this example. The program builds an
+The executable writes no line and exits with status 0. The program builds an
 affine space of dimension 3 with its origin and passes the two around as one
 value. `main` returns 0 when the object that comes back has dimension 3, and
 1 otherwise. The type `Point<X, Base(QQ)>` of a point names the object `X`

@@ -78,7 +78,7 @@ private def lower (m : Module) : Option (VastitasKernel.MidIR.Module .optimizati
   let targets ← m.functions.zipIdx.mapM fun (f,i) => VastitasKernel.MidIR.CallTarget.ofCore f (key i)
   let functions ← m.functions.zipIdx.mapM fun (f,i) =>
     VastitasKernel.MidIR.lowerFunction m.declarations.indexed (key i) f targets.toArray
-  return .mk .null m.declarations.indexed functions.toArray m.main []
+  return .mk .null m.declarations.indexed functions.toArray m.main [] m.declarations.packages
 
 private def code (m : Module) : Option VastitasKernel.LLVM.ExactFlow.Code := do
   VastitasKernel.LLVM.ExactFlow.translate (← (← lower m).execute) header

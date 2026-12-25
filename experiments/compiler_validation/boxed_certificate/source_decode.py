@@ -1,5 +1,5 @@
 """Generate the protocol-10 declaration decoder's proofs, checked by kernel evaluation."""
-from fast_check import official
+from fast_check import official, require
 
 
 # The existing assembly fixtures have up to three packages and replay directly.
@@ -9,6 +9,9 @@ PACKAGES = "VastitasOracle.CertificatePackages"
 # The kernel decodes consecutive function rows of at most this many bytes of
 # Lean text in one declaration and module (#1061); a longer row is decoded alone.
 FUNCTION_CHUNK_BYTES = 49152
+# The kernel decodes the other declarations of a module as one row. Its
+# compiled literal takes memory that grows with this text.
+DECLARATION_ROW_BYTES = 524288
 
 
 def json_object(fields, replacements, quote=official.lean_string):
@@ -126,6 +129,8 @@ def module_definitions(index, package, modules):
     body = []
     for m, (module_row, (names, own, unobserved)) in enumerate(zip(package["modules"], modules)):
         row = f"moduleRow{index}_{m}"
+        size = len(json_object(module_row, {"functions": ".arr #[]"}).encode())
+        require(size <= DECLARATION_ROW_BYTES, f"the declarations of one module exceed {DECLARATION_ROW_BYTES} bytes")
         functions = ".arr #[" + ", ".join(names) + "]"
         body.append(f"def {row} : Json := {json_object(module_row, {'functions': functions})}")
         if own:

@@ -13,8 +13,9 @@
 //! with its mutations.
 mod common;
 use common::{
-    Scratch, assert_wire_rejected, captured_wire, checked_replace, generated_reverse_functions,
-    kernel, lean_definitions, lean_function_id, lean_shared_literal, regenerate_fixture, root,
+    Run, Scratch, assert_wire_rejected, captured_wire, checked_replace, exits,
+    generated_reverse_functions, kernel, lean_definitions, lean_function_id, lean_shared_literal,
+    regenerate_fixture, root,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -170,8 +171,8 @@ fn package(manifest: &str, main: &str) -> Scratch {
 }
 
 /// `check`, `build` and run a package; what the program did.
-fn unsupported(s: &Scratch) {
-    s.unsupported_manifest("Vastitas.toml");
+fn run(s: &Scratch) -> Run {
+    s.check_build_and_run("Vastitas.toml")
 }
 
 #[test]
@@ -488,11 +489,20 @@ fn the_wire_cannot_name_the_compiled_declarations() {
 fn a_branch_chooses_the_map_of_a_reverse_pass() {
     // Both branches are observed: g after f and h send 3 to 18 with
     // derivatives 12 and 6, and every observation has its own power of two.
-    unsupported(&package(BRANCH_MANIFEST, BRANCH_MAIN));
+    assert_eq!(
+        run(&package(BRANCH_MANIFEST, BRANCH_MAIN)),
+        common::shows(&["failures = 0"])
+    );
+    // The program shows its failures and exits with status 1 when one fails.
+    let failed = |failures: i32| Run {
+        status: 1,
+        stdout: String::new(),
+        stderr: format!("failures = {failures}\n"),
+    };
     // h(t) = 5t + 3 has h(3) = 18 and derivative 5: the observations of the
     // else branch fail (2 + 8 + 32 + 128).
     let main = checked_replace(BRANCH_MAIN, "pullback(t -> 6*t)", "pullback(t -> 5*t + 3)");
-    unsupported(&package(BRANCH_MANIFEST, &main));
+    assert_eq!(run(&package(BRANCH_MANIFEST, &main)), failed(170));
     // g(x, y) = x + y + 6 has g(f(3)) = 18 and (g after f)'(3) = 7: the
     // observations of the then branch fail (1 + 4 + 16 + 64).
     let main = checked_replace(
@@ -500,7 +510,7 @@ fn a_branch_chooses_the_map_of_a_reverse_pass() {
         "pullback(t -> x^2 + y)",
         "pullback(t -> x + y + 6)",
     );
-    unsupported(&package(BRANCH_MANIFEST, &main));
+    assert_eq!(run(&package(BRANCH_MANIFEST, &main)), failed(85));
     // Each of the four sites is compiled. The branch stays in the function
     // that holds the site and is one step, pulled back by the runtime reverse
     // pass in the site's policy; in `squared` the declared sq after it is a
@@ -557,7 +567,7 @@ fn a_branch_chooses_the_map_of_a_reverse_pass() {
 
 #[test]
 fn a_tape_bound_by_let_compiles_and_a_tape_passed_to_a_function_keeps_its_routine() {
-    unsupported(&package(TAPE_MANIFEST, TAPE_MAIN));
+    assert_eq!(run(&package(TAPE_MANIFEST, TAPE_MAIN)), exits(42));
     // g(x, y) = x + y + 6: (g after f)'(3) = 7. The compiled passes of the
     // let-bound tape and the pass in `through` both read the new map, so
     // codes 1, 2 and 8 fail, and the comparisons still hold.
@@ -566,7 +576,7 @@ fn a_tape_bound_by_let_compiles_and_a_tape_passed_to_a_function_keeps_its_routin
         "pullback(t -> x^2 + y)",
         "pullback(t -> x + y + 6)",
     );
-    unsupported(&package(TAPE_MANIFEST, &main));
+    assert_eq!(run(&package(TAPE_MANIFEST, &main)), exits(53));
     // The four passes in `main` (three on the tape, one pullback) are
     // compiled; the tape's `let` stays, and `through` runs the Stage 3
     // routine on the tape it receives.
@@ -608,11 +618,11 @@ fn a_reverse_pass_through_an_object_outside_the_cotangent_domain_keeps_the_runti
     // psi after phi passes through `Out`, which the cotangent family does not
     // cover; the two sites through it keep the runtime reverse pass, and the
     // site along `twice` is compiled.
-    unsupported(&package(DOMAIN_MANIFEST, DOMAIN_MAIN));
+    assert_eq!(run(&package(DOMAIN_MANIFEST, DOMAIN_MAIN)), exits(42));
     // phi(t) = t^3 makes psi after phi 3t^3, which is 24 at 2, so both
     // observations through `Out` fail (2 + 4).
     let main = checked_replace(DOMAIN_MAIN, "pullback(u -> t^2)", "pullback(u -> t^3)");
-    unsupported(&package(DOMAIN_MANIFEST, &main));
+    assert_eq!(run(&package(DOMAIN_MANIFEST, &main)), exits(48));
     let request = wire(&root().join("tests/emit_corpus/reverse-domain/Vastitas.toml"));
     let source = emitted(&request);
     let generated = generated_reverse_functions(&source, functions(&request).len());
@@ -660,7 +670,7 @@ fn the_midir_pullback_wire_fixture_is_current_and_its_program_passes() {
     );
     // Every site compiles, and the native program reads every expected covector.
     assert_eq!(sites(&request), 5);
-    unsupported(&package(MIDIR_MAIN_MANIFEST, MIDIR_MAIN));
+    assert_eq!(run(&package(MIDIR_MAIN_MANIFEST, MIDIR_MAIN)), exits(0));
 }
 
 /// The wire of the acceptance example. `VastitasAlgebraTest.ReverseExampleRegression`

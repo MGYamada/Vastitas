@@ -10,12 +10,42 @@ pub(super) struct Target {
     pub(super) layout: String,
 }
 
-#[cfg(feature = "llvm-native")]
-enum Runtime {
-    Pure,
-    Boxed,
-    Storage,
-    Gemm,
+/// The parts of the runtime whose symbols the checked module calls.
+#[derive(Default)]
+#[cfg_attr(not(feature = "llvm-native"), allow(dead_code))]
+struct Runtime {
+    /// Lean's boxed integers, and the printer and the primitives over them.
+    exact: bool,
+    output: bool,
+    primitive: bool,
+    /// Checked storage calls, and the fixed GEMM adapter over them. With
+    /// boxed integers, a call can take an extent that the run computed.
+    storage: bool,
+    gemm: bool,
+}
+
+impl Runtime {
+    /// Read the names that the checker publishes. An unknown name, a repeated
+    /// name or a part without the part under it is an incompatible response.
+    fn read(names: &Value) -> Option<Self> {
+        let mut runtime = Self::default();
+        for name in names.as_array()? {
+            let part = match name.as_str()? {
+                "exact" => &mut runtime.exact,
+                "output" => &mut runtime.output,
+                "primitive" => &mut runtime.primitive,
+                "storage" => &mut runtime.storage,
+                "gemm" => &mut runtime.gemm,
+                _ => return None,
+            };
+            if std::mem::replace(part, true) {
+                return None;
+            }
+        }
+        ((runtime.exact || !(runtime.output || runtime.primitive))
+            && (runtime.storage || !runtime.gemm))
+            .then_some(runtime)
+    }
 }
 
 pub(super) struct Artifact<'a> {
@@ -28,6 +58,27 @@ pub(super) struct Artifact<'a> {
     runtime: Runtime,
 }
 
+/// Report each public function of a library that has no symbol.
+pub(super) fn omitted(response: &Value) -> impl Iterator<Item = String> + '_ {
+    let names = response["llvm"]["omitted"].as_array().into_iter().flatten();
+    names.filter_map(Value::as_str).map(|name| {
+        format!(
+            "note: the library has no symbol for the public function `{name}`: \
+             it takes static arguments, and each call selects an instance"
+        )
+    })
+}
+
+/// The names of a list. A program has none.
+fn names(field: &Value, allowed: bool) -> bool {
+    field.as_array().is_some_and(|names| {
+        (allowed || names.is_empty())
+            && names
+                .iter()
+                .all(|name| name.as_str().is_some_and(|name| !name.is_empty()))
+    })
+}
+
 pub(super) fn checked_bytes<'a>(
     response: &'a Value,
     target: &'a Target,
@@ -36,22 +87,16 @@ pub(super) fn checked_bytes<'a>(
     let artifact = &response["llvm"];
     let kind = artifact["kind"].as_str();
     let supported = match kind {
-        Some(
-            "entry-status"
-            | "assembled-bool"
-            | "finite-program"
-            | "boxed-control-flow"
-            | "boxed-loop-flow"
-            | "boxed-exact-program"
-            | "storage-program"
-            | "storage-gemm-program",
-        ) => true,
-        Some("unary-lookup" | "binary-lookup" | "static-call" | "boxed-exact-library") => {
-            !executable
-        }
+        Some("program") => true,
+        Some("library") => !executable,
         _ => false,
     };
+    let runtime = Runtime::read(&artifact["runtime"]);
     if !supported
+        || runtime.is_none()
+        || !names(&artifact["omitted"], kind == Some("library"))
+        || !artifact["loops"].is_boolean()
+        || !artifact["stops"].is_boolean()
         || artifact["triple"] != target.triple.as_str()
         || artifact["layout"] != target.layout.as_str()
         || artifact["verification_endpoint"] != "modeled-llvm-bytes"
@@ -75,14 +120,7 @@ pub(super) fn checked_bytes<'a>(
         target,
         bytes: text.as_bytes(),
         #[cfg(feature = "llvm-native")]
-        runtime: match kind {
-            Some("boxed-exact-program" | "boxed-control-flow" | "boxed-loop-flow") => {
-                Runtime::Boxed
-            }
-            Some("storage-program") => Runtime::Storage,
-            Some("storage-gemm-program") => Runtime::Gemm,
-            _ => Runtime::Pure,
-        },
+        runtime: runtime.expect("checked runtime parts"),
     })
 }
 
@@ -105,27 +143,25 @@ pub(super) fn build(
     use std::os::unix::ffi::OsStrExt;
     let dir = super::PrivateDirectory::create("E_BUILD", "LLVM build directory")?;
     let mut inputs = super::native_record::Inputs::default();
-    let bundled = super::bundled_openblas(matches!(artifact.runtime, Runtime::Gemm));
-    let provider = match (&artifact.runtime, super::openblas::Provider::select(openblas, bundled.as_deref())) {
-        (Runtime::Gemm, Some(provider)) => {
+    let bundled = super::bundled_openblas(artifact.runtime.gemm);
+    let provider = match (artifact.runtime.gemm, super::openblas::Provider::select(openblas, bundled.as_deref())) {
+        (true, Some(provider)) => {
             stage_gemm_adapter(&dir.0, &mut inputs)?;
             Some(provider.snapshot(&dir.0, sources)?)
         },
-        (Runtime::Gemm, None) => return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into()),
+        (true, None) => return Err("E_BUILD: numerical program requires --openblas-prefix with pinned sequential LP64 OpenBLAS 0.3.34".into()),
         (_, Some(_)) => return Err("E_USAGE: --openblas-prefix requires a checked GEMM operation in the LLVM program".into()),
         (_, None) => None,
     };
     let ir = std::str::from_utf8(artifact.bytes).expect("checked ASCII LLVM");
-    let mut command = if matches!(artifact.runtime, Runtime::Boxed) {
-        // ExactFlow emits each declaration only for programs that need it.
-        let declares = |symbol: &str| ir.contains(&format!("\ndeclare void @{symbol}("));
-        let parts = BoxedParts {
-            output: declares("vastitas_print_v1"),
-            primitives: declares("vastitas_initialize_primitives_v1"),
-        };
-        boxed_linker(&dir.0, cc, sources, &mut inputs, &parts)?
+    // The GEMM adapter includes headers of the host, which the compiler inside
+    // the Lean toolchain does not have.
+    let host = OsStr::new("cc");
+    let mut command = if artifact.runtime.exact {
+        let cc = cc.or(artifact.runtime.gemm.then_some(host));
+        boxed_linker(&dir.0, cc, sources, &mut inputs, &artifact.runtime)?
     } else {
-        std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
+        std::process::Command::new(super::invocation_compiler(cc.unwrap_or(host))?)
     };
     sources.protect_output(output)?;
     let bytes = artifact.bytes;
@@ -141,7 +177,7 @@ pub(super) fn build(
         .object(&object)
         .map_err(|e| format!("E_BUILD: cannot identify LLVM object: {e}"))?;
     command.arg(&object);
-    if matches!(artifact.runtime, Runtime::Boxed) {
+    if artifact.runtime.exact {
         // Each archive comes before those that define its symbols.
         for name in [PRIMITIVE_ARCHIVE, "libInit.a", "libleanrt.a"] {
             let archive = dir.0.join(name);
@@ -157,7 +193,7 @@ pub(super) fn build(
             .arg(provider.prefix.join("include"))
             .arg(dir.0.join("gemm.c"));
     }
-    if matches!(artifact.runtime, Runtime::Storage | Runtime::Gemm) {
+    if artifact.runtime.storage {
         let archive = dir.0.join("libvastitas_llvm_storage.a");
         let contents = include_bytes!(concat!(env!("OUT_DIR"), "/libvastitas_llvm_storage.a"));
         inputs.bytes("libvastitas_llvm_storage.a", contents);
@@ -199,13 +235,6 @@ pub(super) fn build(
     sources.install(&program, output)
 }
 
-/// The parts of the boxed runtime that not every program links.
-#[cfg(feature = "llvm-native")]
-struct BoxedParts {
-    output: bool,
-    primitives: bool,
-}
-
 /// The compiled runtime modules of the indexed primitives (`build.rs`).
 #[cfg(feature = "llvm-native")]
 const PRIMITIVE_ARCHIVE: &str = "libvastitas_llvm_primitive.a";
@@ -220,14 +249,14 @@ fn boxed_linker(
     cc: Option<&OsStr>,
     sources: &mut Sources,
     inputs: &mut super::native_record::Inputs,
-    parts: &BoxedParts,
+    parts: &Runtime,
 ) -> Result<std::process::Command, String> {
     let pin = super::expected_kernel::TOOLCHAIN;
     std::fs::write(dir.join("lean-toolchain"), pin)
         .map_err(|e| format!("E_BUILD: cannot select boxed runtime toolchain: {e}"))?;
     super::check_lean_version(dir, pin)?;
     let prefix = super::pinned_lean_prefix(dir)?;
-    let archives: &[&'static str] = if parts.primitives {
+    let archives: &[&'static str] = if parts.primitive {
         &["libleanrt.a", "libInit.a"]
     } else {
         &["libleanrt.a"]
@@ -262,10 +291,13 @@ fn boxed_linker(
         Ok(())
     };
     add_shim("exact.c", include_bytes!("../../llvm/runtime/exact.c"))?;
+    if parts.storage {
+        add_shim("extent.c", include_bytes!("../../llvm/runtime/extent.c"))?;
+    }
     if parts.output {
         add_shim("output.c", include_bytes!("../../llvm/runtime/output.c"))?;
     }
-    if parts.primitives {
+    if parts.primitive {
         add_shim(
             "primitive.c",
             include_bytes!("../../llvm/runtime/primitive.c"),

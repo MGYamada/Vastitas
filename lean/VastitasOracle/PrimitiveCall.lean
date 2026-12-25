@@ -17,7 +17,7 @@ open VastitasKernel.Indexed.Core.Semantics
 open VastitasKernel.Indexed.Core (NamedPrimitive)
 
 private theorem table_fold (d : DeclId) (i : Nat) :
-    ∀ (used : List NamedPrimitive) (start : Nat) (table : LLVM.ExactFlow.Table),
+    ∀ (used : List NamedPrimitive) (start : Nat) (table : Std.HashMap DeclId Nat),
       ((used.zipIdx start).foldl (fun table (named, i) => table.insertIfNew named.id i) table)[d]? = some i →
       table[d]? = some i ∨ (table[d]? = none ∧ ∃ k named, i = start + k ∧ used[k]? = some named ∧
         used.find? (·.id == d) = some named)
@@ -81,7 +81,7 @@ theorem translated_primitive {m : MidIR.Module .execution} {calls : List Primiti
     {declaration : DeclId} {operands : List MidIR.Ty} {result : MidIR.Ty} {slots : List Nat}
     {op : LLVM.ExactFlow.Op}
     (lowered : LLVM.ExactFlow.translateOp (.primitive declaration operands result) slots
-      (LLVM.ExactFlow.primitiveTable (LLVM.ExactFlow.usedPrimitives m)) = some op) :
+      (LLVM.ExactFlow.Table.of m) = some op) :
     ∃ index inputs kind named call, op = .primitive index inputs kind slots ∧
       m.primitives.find? (·.id == declaration) = some named ∧
       named.binding.erasedCall? = some call ∧ calls.toArray[index]? = some call := by
@@ -121,7 +121,9 @@ theorem represent_scalar {value : Value} {output : PrimitiveRuntimeValue}
       | .natural _ | .boolean _ | .integer _ | .pairInt .. => True
       | _ => False) : output.represent = value := by
   unfold erasePrimitiveValue at erased
-  split at erased <;> cases erased <;> first | rfl | exact scalar.elim
+  split at erased <;> first
+    | (cases erased <;> first | rfl | exact scalar.elim)
+    | (obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp erased; exact scalar.elim)
 
 end VastitasOracle.ExactFlow
 
@@ -133,7 +135,7 @@ open VastitasKernel.Indexed.Core.Semantics
 Core order and appends the one registered instruction. The instruction looks
 the binding up under the declared identifier, so on equal environments and
 declarations both phases give the value of the Core term, including every
-failure. An object, a package and an indexed result reject instead. -/
+failure. An object result names the object that the call returns. -/
 theorem primitive_constructor_coverage (source : Core.Module) (declaration : DeclId) (terms : List Core.Term)
     (annotation : Core.Result) (values : Values) (fuel depth : Nat)
     (opt : Module .optimization) (exe : Module .execution) (executed : opt.execute = some exe)

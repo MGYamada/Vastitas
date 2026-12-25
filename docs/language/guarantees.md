@@ -3,10 +3,10 @@
 A **guarantee** is a property that every program that the compiler accepts
 has, or that every run of the compiler has. The compiler **accepts** a
 program when `vastitas check` reports no [diagnostic](diagnostics.md) for it.
-`vastitas build` checks the same rules, needs an
-[entry point](programs.md#the-entry-point) and requires a supported LLVM
-lowering. A checked program outside that subset fails to build with
-`E_UNSUPPORTED`. This chapter states the guarantees of the
+`vastitas build` checks the same rules and needs an
+[entry point](programs.md#the-entry-point). An accepted program with an entry
+point builds unless it exceeds one of the
+[limits of LLVM builds](limits.md#limits-of-llvm-builds). This chapter states the guarantees of the
 language as rules. Each section then says what backs its rules, with the
 status words Implemented, Tested, Proved and Planned of the
 [Introduction](../index.md#what-exists-today), and links the chapter that

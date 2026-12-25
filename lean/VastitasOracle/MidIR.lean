@@ -66,6 +66,13 @@ theorem lookup_from_core (env : Environment) (site : FiniteLookup) (values : Val
 
 abbrev Resolver := Evaluation.Resolver
 
+/-- The fields of a package value, in order. Only a value of an indexed family
+is a field. -/
+def packageFields : List Value → Option (List IndexedValue)
+  | [] => some []
+  | .indexed value :: rest => (packageFields rest).map (value :: ·)
+  | _ => none
+
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
   match op with
@@ -95,10 +102,29 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .compare k t => do
     let [a, b] := args | none
     Evaluation.compareValues k t a b
-  | .storage .. => none
+  -- An action of the storage checker has no value. `HostRun` runs its calls.
+  | .storage .. => if args.isEmpty then some .unit else none
+  -- One nonnegative integer for each extent that the action reads.
+  | .shaped effect =>
+    if args.length = effect.slots.length ∧ ∀ v ∈ args, (Evaluation.extent? v).isSome then some .unit else none
   | .primitive declaration .. => resolve.primitive declaration args
   -- A pullback calls the generated backward function of its site.
   | .pullback _ target => resolve target args
+  -- A view changes the static type and the static name of an object only.
+  | .view .. => match args with
+    | [.object value] => some (.object value)
+    | _ => none
+  -- A substitution of static objects has no run-time meaning.
+  | .callWith target _ => resolve target args
+  | .pack .. => match args with
+    | .object witness :: fields => (packageFields fields).map (.package witness)
+    | _ => none
+  | .packageWitness .. => match args with
+    | [.package witness _] => some (.object witness)
+    | _ => none
+  | .packageField _ _ _ index _ => match args with
+    | [.package _ fields, .object _] => fields[index]?.map .indexed
+    | _ => none
 
 /-- Resolving a tag to an ordinal in its checked nominal sort preserves its
 logical value, including the endpoints of a Hom sort. Covers every operand
@@ -118,8 +144,10 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | lookupTag s => cases h; rfl
   | call target => cases h; rfl
   | storage s m => cases h
+  | shaped effect => cases h
   | primitive declaration operands result => cases h; rfl
   | pullback entry target => cases h; rfl
+  | view | callWith | pack | packageWitness | packageField => cases h; rfl
   | finiteTag c t =>
     cases hc : FiniteSort.tags env c with
     | none => simp [Opcode.execute, hc] at h
@@ -196,11 +224,77 @@ private abbrev SemanticOp := Evaluation.SemanticOp
 private abbrev SemanticBlock := Evaluation.SemanticBlock
 open Evaluation (runGraph)
 
+/-- The value of a run from the block `pc`, without the rest of its trace. -/
+private def valueFrom (blocks : Array SemanticBlock) :
+    Nat → Nat → Std.HashMap Ref Value → List Value → Option Value
+  | 0, _, _, _ => none
+  | fuel + 1, pc, frame, args => do
+    let block ← blocks[pc]?
+    guard (args.length == block.params.size)
+    let mut values := frame
+    for (arg, i) in args.zipIdx do
+      values := values.insert ⟨pc, i⟩ arg
+    for (op, i) in block.ops.toList.zipIdx do
+      let vals ← op.args.mapM (values[·]?)
+      let value ← op.eval vals
+      values := values.insert ⟨pc, block.params.size + i⟩ value
+    let edge ← match block.term with
+      | .ret _ ref => return ← values[ref]?
+      | .jump edge => pure edge
+      | .invoke site edge _ => do
+        let _ ← site.call (Evaluation.readExtent values)
+        pure edge
+      | .branch choice yes no => do
+        let .boolean b ← values[choice]? | none
+        pure (if b then yes else no)
+      | .fail .. => none
+    valueFrom blocks fuel edge.dest values (← edge.args.mapM (values[·]?))
+
+private theorem trace_valueFrom (blocks : Array SemanticBlock) :
+    ∀ (fuel pc : Nat) (frame : Std.HashMap Ref Value) (args : List Value) (seen : Evaluation.Trace),
+      (Evaluation.traceGraph.go blocks fuel pc frame args seen).bind Evaluation.Trace.value =
+        valueFrom blocks fuel pc frame args
+  | 0, _, _, _, _ => rfl
+  | fuel + 1, pc, frame, args, seen => by
+    rw [Evaluation.traceGraph.go, valueFrom]
+    simp only [Option.bind_eq_bind, Option.bind_assoc, Option.pure_def, Option.bind_some]
+    refine congrArg _ (funext fun block => congrArg _ (funext fun _ => ?_))
+    congr 1
+    funext _
+    congr 1
+    funext values
+    have next (edge : Edge) (seen : Evaluation.Trace) :
+        ((edge.args.mapM (values[·]?)).bind fun args =>
+          Evaluation.traceGraph.go blocks fuel edge.dest values args seen).bind Evaluation.Trace.value =
+        (edge.args.mapM (values[·]?)).bind fun args => valueFrom blocks fuel edge.dest values args := by
+      rw [Option.bind_assoc]
+      exact congrArg _ (funext fun args => trace_valueFrom blocks fuel edge.dest values args seen)
+    cases block.term with
+    | ret _ ref => dsimp only; cases values[ref]? <;> rfl
+    | jump edge => exact next edge _
+    | invoke site edge _ =>
+      dsimp only
+      cases site.call (Evaluation.readExtent values) with
+      | none => rfl
+      | some call => exact next edge _
+    | branch choice yes no =>
+      dsimp only
+      cases values[choice]? with
+      | none => rfl
+      | some v => cases v with
+        | boolean b => exact next (if b then yes else no) _
+        | _ => rfl
+    | fail => rfl
+
+private theorem runGraph_value (blocks : Array SemanticBlock) (args : List Value) :
+    runGraph blocks args = valueFrom blocks (Evaluation.graphSteps blocks) 0 {} args :=
+  trace_valueFrom blocks _ 0 {} args {}
+
 private def observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) : SemanticOp :=
   ⟨op.args, fun vs => denote env op.code vs resolve⟩
 
 private def observeBlock {p : Phase} (resolve : Resolver) (env : Environment) (b : Block p) : SemanticBlock :=
-  ⟨b.params, b.ops.map (observeOp resolve env), b.term⟩
+  ⟨b.params, b.ops.map (observeOp resolve env), b.term, b.ops.toList.flatMap Evaluation.opExtents⟩
 
 def run {p : Phase} (env : Environment) (f : MidIR.Function p) (args : List Value) : Option Value :=
   runGraph (f.blocks.map (observeBlock ⟨fun _ _ => none, fun _ _ => none⟩ env)) args
@@ -227,7 +321,7 @@ def invoke {p : Phase} (m : Module p) : Nat → CallTarget → List Value → Op
 /-- What the operations of a function body resolve at a call depth. -/
 abbrev resolver {p : Phase} (m : Module p) (depth : Nat) : Resolver := ⟨invoke m depth, primitiveValue m⟩
 
-private theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value) :
+theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value) :
     Evaluation.lookupKey sorts values = lookupKey sorts values := by
   induction sorts generalizing values with
   | nil => cases values <;> rfl
@@ -236,9 +330,29 @@ private theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value
     | nil => rfl
     | cons v vs => cases v <;> simp only [Evaluation.lookupKey, lookupKey, ih]
 
+private theorem checked_packageFields (values : List Value) :
+    values.mapM Evaluation.indexedValue = packageFields values := by
+  induction values with
+  | nil => rfl
+  | cons v vs ih =>
+    cases v <;> simp [List.mapM_cons, Evaluation.indexedValue, packageFields, ih]
+    cases packageFields vs <;> rfl
+
 private theorem checked_denote {p : Phase} (env : Environment) (op : Opcode p)
     (args : List Value) (resolve : Resolver) : Evaluation.denote env op args resolve = denote env op args resolve := by
-  cases op <;> first | rfl | simp [Evaluation.denote, denote, Evaluation.lookupValue, lookupValue, checked_lookupKey]
+  cases op with
+  | pack application type witness fields =>
+    cases args with
+    | nil => rfl
+    | cons value values =>
+      cases value <;> first | rfl | (simp only [Evaluation.denote, denote, checked_packageFields]
+                                     cases packageFields values <;> rfl)
+  | shaped effect =>
+    simp only [Evaluation.denote, denote, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+    split
+    next h => rw [guard, ite_eq_left h]; rfl
+    next h => rw [guard, ite_eq_right h]; rfl
+  | _ => first | rfl | simp [Evaluation.denote, denote, Evaluation.lookupValue, lookupValue, checked_lookupKey]
 
 private theorem checked_observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) :
     Evaluation.observeOp resolve env op = observeOp resolve env op := by
@@ -274,7 +388,7 @@ theorem runWith_single_operand {p : Phase} (resolve : Resolver) (env : Environme
   unfold runWith
   rw [shape]
   cases h : denote env op [arg] resolve <;>
-    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, guard, h]
+    simp [runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, observeOp, guard, h]
 
 /-- The single unary lookup block reads its argument and returns the result
 of the lookup. The statement also covers a missing logical result. -/
@@ -296,7 +410,7 @@ theorem runWith_binary {p : Phase} (resolve : Resolver) (env : Environment) (f :
   unfold runWith
   rw [shape]
   cases h : denote env op [row,col] resolve <;>
-    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
+    simp [runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
 
 theorem run_binary {p : Phase} (env : Environment) (f : MidIR.Function p) (op : Opcode p)
     (a b : VastitasKernel.MidIR.Ty) (row col : Value)
@@ -312,7 +426,7 @@ theorem run_binary_swapped {p : Phase} (env : Environment) (f : MidIR.Function p
   unfold run
   rw [shape]
   cases h : denote env op [row,col] <;>
-    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
+    simp [runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, observeOp, Std.HashMap.getElem?_insert, guard, h]
 
 /-- A single unary call block invokes its exact target with the entry argument
 and returns that result, including a failed resolution. -/
@@ -323,22 +437,22 @@ theorem runWith_call {p : Phase} (env : Environment) (resolve : Resolver) (f : M
   unfold runWith
   rw [shape]
   cases found : resolve target [arg] <;>
-    simp [runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, denote, guard, found]
+    simp [runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, observeOp, denote, guard, found]
 
 theorem runWith_intLiteral {p : Phase} (env : Environment) (resolve : Resolver)
     (f : MidIR.Function p) (lit : IntLiteral) (shape : f.blocks = #[lit.block p]) :
     runWith env f resolve [] = some (.integer lit.value) := by
-  simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, IntLiteral.block, observeBlock, observeOp, denote, guard]
+  simp [runWith, shape, runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, IntLiteral.block, observeBlock, observeOp, denote, guard]
 
 theorem runWith_boolParam {p : Phase} (env : Environment) (resolve : Resolver) (f : MidIR.Function p)
     (arg : Bool) (shape : f.blocks = #[⟨#[.bool],#[],.ret ⟨0⟩ ⟨0,0⟩⟩]) :
     runWith env f resolve [.boolean arg] = some (.boolean arg) := by
-  simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, guard]
+  simp [runWith, shape, runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, guard]
 
 theorem runWith_boolConst {p : Phase} (env : Environment) (resolve : Resolver) (f : MidIR.Function p)
     (arg b : Bool) (shape : f.blocks = #[⟨#[.bool],#[⟨.boolean b,[]⟩],.ret ⟨0⟩ ⟨0,1⟩⟩]) :
     runWith env f resolve [.boolean arg] = some (.boolean b) := by
-  simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp, denote, guard]
+  simp [runWith, shape, runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, observeOp, denote, guard]
 
 /-- Both actual predecessors feed the join argument. The condition must be
 the result returned by the linked resolver for this exact target and operand. -/
@@ -351,7 +465,7 @@ theorem runWith_callBranch {p : Phase} (env : Environment) (resolve : Resolver) 
       ⟨#[], #[⟨.integer no,[]⟩], .jump ⟨3,⟨2⟩,[⟨2,0⟩]⟩⟩,
       ⟨#[.int], #[], .ret ⟨3⟩ ⟨3,0⟩⟩]) :
     runWith env f resolve [] = some (.integer (if choice then yes else no)) := by
-  cases choice <;> simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, observeOp,
+  cases choice <;> simp [runWith, shape, runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, observeOp,
     denote, guard, selected]
 
 /-- The two branch arguments occupy distinct entry slots. Their types agree,
@@ -365,7 +479,7 @@ theorem runWith_parameterBranch {p : Phase} (env : Environment) (resolve : Resol
       ⟨#[.int], #[], .ret ⟨3⟩ ⟨3,0⟩⟩]) :
     runWith env f resolve [.boolean choice,.integer y,.integer n] =
       some (.integer (if choice then y else n)) := by
-  cases choice <;> simp [runWith, shape, runGraph, Evaluation.graphSteps, Terminator.back?, Evaluation.runGraph.go, observeBlock, Std.HashMap.getElem?_insert, Std.HashMap.getElem_insert, Ref.mk.injEq, guard]
+  cases choice <;> simp [runWith, shape, runGraph_value, valueFrom, Evaluation.graphSteps, Terminator.back?, observeBlock, Std.HashMap.getElem?_insert, Std.HashMap.getElem_insert, Ref.mk.injEq, guard]
 
 /-- A successful, pointwise translation preserves the observations of the
 whole array. The same lemma applies to instruction sequences and to blocks. -/
@@ -404,6 +518,20 @@ private theorem execute_op (resolve : Resolver) (env : Environment) (x : Op .opt
     rw [show (fun vs => denote env code vs resolve) = (fun vs => denote env x.code vs resolve) from
       funext fun args => execute_denote_with resolve env _ _ args hc]
 
+/-- An operation that reads extents of storage has no execution form of its own. -/
+private theorem execute_extents (env : Environment) (x : Op .optimization) (y : Op .execution)
+    (h : x.execute env = some y) : Evaluation.opExtents y = Evaluation.opExtents x := by
+  obtain ⟨code, args⟩ := x
+  cases hc : code.execute env with
+  | none => simp [Op.execute, hc] at h
+  | some out =>
+    simp [Op.execute, hc] at h
+    subst y
+    have none (op : Opcode .execution) (args : List Ref) : Evaluation.opExtents ⟨op, args⟩ = [] := by
+      cases op <;> rfl
+    rw [none]
+    cases code <;> first | rfl | cases hc
+
 private theorem execute_block (resolve : Resolver) (env : Environment) (x : Block .optimization) (y : Block .execution)
     (h : x.execute env = some y) : observeBlock resolve env y = observeBlock resolve env x := by
   cases ho : x.ops.mapM (Op.execute env) with
@@ -411,7 +539,10 @@ private theorem execute_block (resolve : Resolver) (env : Environment) (x : Bloc
   | some ops =>
     simp [Block.execute, ho] at h
     subst y
-    simp [observeBlock, mapM_observes _ _ _ (execute_op resolve env) _ _ ho]
+    have extents := congrArg (fun rows => rows.toList.flatten)
+      (mapM_observes _ _ _ (execute_extents env) _ _ ho)
+    simp only [Array.toList_map, ← List.flatMap_def] at extents
+    simp only [observeBlock, mapM_observes _ _ _ (execute_op resolve env) _ _ ho, extents]
 
 /-- For every successfully converted finite function and all arguments, Opt
 and Exec return the same value or the same failure. This includes joins and

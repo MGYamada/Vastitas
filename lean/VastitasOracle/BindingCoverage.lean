@@ -35,7 +35,7 @@ theorem ascription_constructor_coverage (module : Core.Module) (fuel : Nat)
   rintro rfl
   rfl
 
-private theorem readBinding_cons (ctx : List (Nat × Ref)) (slots : Ref → Option Value)
+theorem readBinding_cons (ctx : List (Nat × Ref)) (slots : Ref → Option Value)
     (symbol : Nat) (ref : Ref) (value : Value) (read : slots ref = some value) :
     readBinding ((symbol,ref) :: ctx) slots = bindValue (readBinding ctx slots) symbol value := by
   funext other
@@ -65,7 +65,7 @@ theorem let_constructor_coverage (module : Core.Module) (fuel symbol : Nat)
 /-- A typed identity binding in an ordinary or assembled function produces the
 same whole MidIR function as returning the parameter directly. -/
 theorem lower_linked_typed_forwarder (env : Environment) (key : FunctionSource.Compiler.Key)
-    (f : Core.Function) (resolve : Nat → Option CallTarget) (src localId : Nat) (ann : Core.Result) :
+    (f : Core.Function) (resolve : Links) (src localId : Nat) (ann : Core.Result) :
     lowerLinkedFunction env key {f with body := .scope (.letE localId
       (.ascribe ann.type (.variable src ann)) (.variable localId ann))} resolve =
     lowerLinkedFunction env key {f with body := .scope (.variable src ann)} resolve := by
@@ -87,17 +87,21 @@ theorem lower_linked_typed_forwarder (env : Environment) (key : FunctionSource.C
   unfold ChecksAscription at ascribed
   unfold BindsLet at letBound
   unfold ReadsVariable at variableRead bound
+  have results : (Core.Term.scope binding).result = (Core.Term.scope source).result := rfl
   change lowerLinkedFunction env key {f with body := .scope binding} resolve =
     lowerLinkedFunction env key {f with body := .scope source} resolve
   unfold lowerLinkedFunction
-  simp only [foldedBinding, foldedDirect, ite_self, wrapped, direct, binding, letBound, rhs, ascribed, source, Core.Term.result,
-    ite_true, variableRead, body, bound, List.lookup_cons_self, Option.map_some]
+  simp only [foldedBinding, foldedDirect, ite_self, wrapped, direct, results, StateT.run_bind]
+  simp only [show binding = .letE localId rhs body from rfl, letBound]
+  simp only [show rhs = .ascribe ann.type source from rfl, ascribed]
+  simp only [show source = .variable src ann from rfl, show body = .variable localId ann from rfl, Core.Term.result,
+    ite_true, variableRead, bound, List.lookup_cons_self, Option.map_some]
   simp [keep]
 
 /-- The typed local preserves the original Core value and the full execution
 function, including its nominal identity, ABI and checked block graph. -/
 theorem execute_linked_typed_forwarder (env : Environment) (key : FunctionSource.Compiler.Key)
-    (f : Core.Function) (resolve : Nat → Option CallTarget) (src localId : Nat) (ann : Core.Result)
+    (f : Core.Function) (resolve : Links) (src localId : Nat) (ann : Core.Result)
     (module : Core.Module) (values : Values) (fuel : Nat) :
     let direct := Core.Term.scope (.variable src ann)
     let bound := Core.Term.scope (.letE localId (.ascribe ann.type (.variable src ann)) (.variable localId ann))

@@ -29,14 +29,24 @@ proofs hold of it:
 - Assumed: the four premises of §3, as
   [one entry](../spec/assumptions.md#assumption.scalar-float-instructions) of
   the registry of assumptions.
-- Planned: `F32<CC>` and `F64<CC>` as values, and step 4.
+- Implemented and Tested: parts 1, 2, 3, 5 and 6 of step 3.
+  `MidIR.PackageLink.link` is the one entry from a checked request to MidIR,
+  and `LLVM.ExactFlow` prints every module that it returns.
+- Proved (oracle): `link` returns every linked value that meets its conditions,
+  in `link_complete` of
+  [`PackageLink.lean`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/PackageLink.lean).
+- Planned: part 4 of step 3, and `F32<CC>` and `F64<CC>` as values.
 
 ## Record
 
-- **Status:** Accepted for steps 1 and 2 of the order of delivery. On
-  2026-12-24 the maintainer admitted the five instructions of §2, the block of
-  §5, the rejection of mixed operands and the totalized division. Steps 3
-  and 4 await review.
+- **Status:** Accepted for steps 1 and 2 of the order of delivery and for
+  parts 1, 2, 3, 5 and 6 of step 3. On 2026-12-24 the maintainer admitted the five instructions
+  of §2, the block of §5, the rejection of mixed operands and the totalized
+  division, and put the one lowering before the `CC` values. On 2026-12-25 the
+  maintainer set the conditions that
+  [complete part 2](#what-completes-part-2) and asked for one lowering without
+  an exception, which parts 3, 5 and 6 complete. Part 4 of step 3, and step 4,
+  await review.
 - **Date:** 2026-12-24.
 - **Scope:** scalar values, their arithmetic and comparisons, and the monad
   that sequences them. Buffers, GEMM and OpenBLAS keep their rules.
@@ -218,19 +228,159 @@ green.
 | --- | --- | --- |
 | 1 | The propositions of §3 and §4 in the oracle | The contract is proved before a compiler relies on it |
 | 2 | `F64<RR>` and `F32<RR>` from source to LLVM, the module, the block and the page of `monad::kleisli` | A pure function computes with real scalars |
-| 3 | `F64<CC>` and `F32<CC>` as two scalar values | All four representations |
-| 4 | One lowering for `fn` and `resource fn` | Scalars computed by a pure function can enter a buffer |
+| 3 | One lowering for `fn` and `resource fn` | Scalars computed by a pure function can enter a buffer |
+| 4 | `F64<CC>` and `F32<CC>` as two scalar values | All four representations |
 
-Step 4 has four parts:
+The unification precedes the `CC` values, so those values need one lowering
+and one emitter instead of an addition to each. Step 3 has six parts:
 
-1. `MidIR.lowerChecked` joins `MidIR.PackageLink`, with the same LLVM bytes for
-   every program of the corpus.
-2. A resource entry links the pure functions that it calls, instead of
+1. One entry lowers the pure functions of a checked request to MidIR. It serves
+   an executable and a library, with or without compiled reverse sites, and
+   gives the same LLVM bytes as before for every program of the corpus.
+2. One emitter serves every pure program and every library. `ExactFlow` meets
+   the [three conditions](#what-completes-part-2).
+3. A resource entry links the pure functions that it calls, instead of
    requiring that there are none.
-3. Storage steps and pure operations share one control-flow graph and one
+4. Values cross between cells and pure expressions, as
+   [described below](#values-and-cells).
+5. Storage steps and pure operations share one control-flow graph and one
    emitter, which replaces the separate storage module.
-4. Extents and shapes that are known at run time are lowered.
-   [#1015](https://github.com/MGYamada/Vastitas/issues/1015) owns this part.
+6. Extents and shapes that are known at run time are lowered to the same graph,
+   as [described below](#extents-of-the-run).
+
+### The module of a pure program
+
+Part 1 leaves one MidIR module for each request, and `ExactFlow` prints that
+module as LLVM. One model has the printer, the parser and the execution
+theorem of all pure programs. An entry function is optional: a module with an
+entry is an executable, and a module without one is a library. The public
+functions of the root module of a library are external functions, and every
+other function has internal linkage.
+
+A `main` that returns only integer literals keeps a small executable. When the
+program computes with no other `Nat` or `Int`, `ExactFlow` prints each literal
+as its exit status in an `i32`, and the build links no Lean runtime. The module
+decides this and not a separate form.
+
+A finite table is a constant array that a lookup reads in place. The array has
+one cell after its rows, which holds the ordinal 4294967295. Each argument is
+compared with the size of its axis, and a `select` takes the last cell when a
+comparison fails. The read has no branch and no call. A `switch` for the same
+composition table of 36 rows took 1.6 times the time of the C program.
+
+### The module of a program with a resource entry
+
+Parts 3 and 5 add the entry of a `resource fn main` to that module as one more
+function. The other functions are the pure functions that the entry calls,
+directly or through a value of a called `resource fn`. `ExactFlow` prints all of
+them, and no other emitter for storage remains.
+
+1. A scalar body, such as that of `value { … }`, is a function of the module.
+   The entry calls it and keeps the result in a register. A body that is a
+   constant needs no function.
+2. A call of a `resource fn` is expanded into the entry, because the storage
+   checker resolves its loans and owners at the call site.
+3. Each physical storage call ends its block with a test of its status. The
+   failure edge releases the integers that are live and leaves the entry.
+4. A branch on a computed `Bool` has both arms in the module, with the calls
+   that the storage checker resolves for each arm.
+5. `main` creates the arena, calls the entry and releases the arena once, on
+   success and on failure. A program without a storage call creates no arena.
+
+The entry returns its exit status or a pointer to an integer, by the rule for a
+pure `main`. The storage checker remains the only authority on ownership,
+initialization and overlap. The lowering takes the calls from its result and
+decides none of these questions.
+
+### Extents of the run
+
+Part 6 gives a storage call operands that are values of the entry. The symbolic
+storage checker accepts a plan for all extents that satisfy its guards, and it
+records each guard before the operation that needs it.
+
+1. Before the first operation that needs an extent, the entry MUST test that the
+   `Nat` or `Int` lies between 0 and 2⁶³ − 1. Before each operation it MUST test
+   the guards of that operation. The tests compute with unbounded integers, so no
+   product or sum of them can wrap.
+2. A false test MUST release the live integers and leave the entry with status 1,
+   before the operation starts. `main` releases the arena, as after a failed
+   call. The storage runtime writes the reason, `E_RUNTIME_EXTENT` or
+   `E_RUNTIME_GUARD`.
+3. A guard whose extents are all constant is decided by the compiler, and the
+   module holds no test for it.
+4. After its test an extent becomes an `i64` operand of the calls. The other
+   operands stay constants.
+5. The kernel evaluates the plan at the extents and arms of its own run and
+   compares the calls of the module with it. A run that stops at a guard builds,
+   and no certificate covers it.
+
+### What completes part 2
+
+Part 2 is complete because `ExactFlow` translates the three kinds of program
+below, and no other emitter for pure programs remains.
+Each condition MUST have programs in the regression tests that build, run and
+return the value of their accepted Core.
+
+1. **Finite values with every other value.** One program MUST be able to hold
+   finite values together with each of these:
+   - `Nat` and `Int` as parameters, results and operands, without a bound on
+     their size;
+   - a represented scalar of §1 and its operations;
+   - a loop;
+   - `println!` and `show!`.
+2. **Functions of the reverse mode.** `PackageLink.link` lowers a generated
+   backward function and the pullback that calls it. The emitter MUST define
+   each generated function, and a pullback MUST call the function of its own
+   site. Each primitive that a generated function uses MUST have a runtime
+   call, which `PrimitiveBinding.erasedCall?` gives.
+3. **Libraries with several functions.** A library MUST be able to hold any
+   number of pure functions, with calls between them. Their bodies, parameters
+   and results MUST have the same forms as in an executable. The module MUST
+   define every function that the link retains. The comment line
+   `; public <name>` stands before the definition of a public function and
+   gives its source name. Its symbol is `@vq_f<n>`. A caller lends each
+   argument and owns the result. A finite value and a Boolean are `i32`
+   ordinals, and an integer is a pointer to a Lean object. This convention is
+   part of the preview and no stable ABI.
+
+### Every accepted pure program has a MidIR module
+
+An emitter reads only the module that `link` returns, so `link` MUST return a
+module for every program that `check` accepts. It does so in these cases:
+
+| Program | Form in MidIR |
+| --- | --- |
+| A retained function uses an object, such as `Affine(QQ, 2)` | The type `object` holds the implementation domain and the reference that names the object. `object.view.v1` changes only these two, never the value |
+| A retained function uses a package value | `package.pack.v1` builds it. `package.witness.v1` and `package.field.v1` open it, and all fields of one opening read one package |
+| A call passes an object | `static.call.objects.v1` holds the substitution of the callee's references |
+| The root package declares a function without an instance, such as a function that takes a function and is never called | The link lists the declaration in `Linked.omitted`, and the module has no function for it. For a library the output names each public one, and the driver prints a note |
+| A pure `main` stands beside a resource function that it does not call | The link lists the resource function in the same place |
+
+A value of an opened package keeps the identity of its witness. The validator
+rejects a module where two values introduce one brand, where a loop repeats the
+operation that introduces a brand, or where the result type of a function names
+an object of its body.
+
+In the LLVM module a finite value is its ordinal as an `i32`, and a lookup reads
+the constant array of its table. An object and a package are values of the compiled
+Lean runtime, as an indexed value is, and three runtime calls build and open a
+package.
+
+### Values and cells
+
+`fill` and `store` take a literal payload, such as `f64_bits(…)`. No statement
+reads a cell into a value. A pure function thus cannot supply a cell or use
+one, even after part 3. Part 4 adds both directions:
+
+- `fill` and `store` MUST accept an expression of the type of a cell. The
+  literal payloads stay valid.
+- One statement MUST read an initialized cell of a loan into a value. The read
+  has the checks of `expect`: its indices are in bounds, and the cell holds a
+  value.
+- The value that a cell gives and the value that it takes are scalars of §1. A
+  read and a write MUST NOT convert between representations.
+
+The spelling of both forms awaits review.
 
 Steps 1 to 4 belong before v0.1.7 of the
 [migration plan](../appendix/lean-migration-plan.md), because that version

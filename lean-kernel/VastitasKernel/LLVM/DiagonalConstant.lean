@@ -5,17 +5,6 @@ set_option autoImplicit false
 
 namespace VastitasKernel.LLVM.DiagonalConstant
 
-/-- Number constants by their first use, independently of map traversal.
-The same bits can be used in either a uniform or an explicit descriptor. -/
-structure Pool where
-  ids : Std.TreeMap (List UInt64) Nat := {}
-  entries : Array (List UInt64) := #[]
-  words : Nat := 0
-
-def Pool.add (pool : Pool) (entries : List UInt64) : Pool :=
-  if pool.ids.contains entries then pool else
-    ⟨pool.ids.insert entries pool.entries.size, pool.entries.push entries, pool.words + entries.length⟩
-
 def name (index : Nat) := "@vq_diag" ++ toString index
 
 private def escapeWord (word : UInt64) : String :=
@@ -26,9 +15,9 @@ def line (index : Nat) (entries : List UInt64) : String :=
   name index ++ s!" = private constant [{8 * entries.length} x i8] c\"" ++
     String.join (entries.map escapeWord) ++ "\""
 
-def operands (pool : Pool) (d : Storage.Diagonal) : List String :=
-  ["ptr " ++ name (pool.ids.getD d.entries pool.entries.size),
-   "i64 " ++ toString (8 * d.entries.length), "i64 " ++ toString d.uniform.toNat]
+/-- The operands of the table `index`, which has `words` words. -/
+def operands (index words : Nat) (uniform : Bool) : List String :=
+  ["ptr " ++ name index, "i64 " ++ toString (8 * words), "i64 " ++ toString uniform.toNat]
 
 /-- Read at most 4096 words. Each word is eight little-endian bytes encoded
 as uppercase LLVM byte escapes; the host endianness is irrelevant. -/
@@ -51,13 +40,13 @@ def readLine (index : Nat) (line : String) : Option (List UInt64) := do
     words := word :: words
   return words.reverse
 
-def readOperand (pool : Array (List UInt64)) (pointer length uniform : String) : Option Storage.Diagonal := do
+/-- Read the index and the uniform flag of a table operand. The canonical text
+of the module decides its length. -/
+def readOperand (pointer uniform : String) : Option (Nat × Bool) := do
   let id ← pointer.dropPrefix? "ptr @vq_diag"
   guard (id.toString.utf8ByteSize ≤ 8)
-  let entries ← pool[← id.toString.toNat?]?
-  guard (length == "i64 " ++ toString (8 * entries.length))
-  let flag ← match uniform with
+  let uniform ← match uniform with
     | "i64 0" => some false | "i64 1" => some true | _ => none
-  return ⟨flag, entries⟩
+  return (← id.toString.toNat?, uniform)
 
 end VastitasKernel.LLVM.DiagonalConstant

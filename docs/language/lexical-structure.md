@@ -159,7 +159,7 @@ its functions through paths and calls the geometric operation `dim`:
 {{#include ../../examples/packages/core/module-names/dim.vast}}
 ```
 
-`main` returns 0. LLVM cannot yet build this example.
+`main` returns 0.
 
 In this package `units.vast` declares a module `dim`:
 

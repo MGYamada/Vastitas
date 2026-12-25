@@ -14,9 +14,22 @@ Like the other runtime modules, this one imports no compiler, oracle or
 mathlib module: a linked program initializes every module that it imports. -/
 namespace VastitasKernel.Indexed.Core.Semantics
 
+/-- A field of an existential package: a value of an indexed family. -/
+inductive PackageField where
+  | point (value : IndexedRuntime.Point)
+  | morphism (value : IndexedRuntime.Morphism)
+  | relative (value : AlgebraRuntime.Map)
+  | smooth (value : SmoothRuntime.Program)
+  | fiber (value : SmoothRuntime.FiberValue)
+  | tape (value : SmoothRuntime.Tape)
+  | frameMatrix (value : FrameRuntime.FrameMatrixValue)
+  deriving Repr, DecidableEq
+
 /-- The closed registry's erased operands/results use the actual runtime
 structures linked into generated programs. Other value shapes are not registry
-operands; this is not a dynamic fallback for unsupported indexed families. -/
+operands; this is not a dynamic fallback for unsupported indexed families. No
+registry entry takes a `package`: only `PrimitiveCall.pack` and the two calls
+that open a package do. -/
 inductive PrimitiveRuntimeValue where
   | natural (value : Nat)
   | object (value : IndexedRuntime.Object)
@@ -30,7 +43,32 @@ inductive PrimitiveRuntimeValue where
   | boolean (value : Bool)
   | integer (value : Int)
   | pairInt (first second : Int)
+  | package (witness : IndexedRuntime.Object) (fields : List PackageField)
   deriving Repr, DecidableEq
+
+/-- A field as a value of its own. -/
+def PackageField.value : PackageField → PrimitiveRuntimeValue
+  | .point value => .point value
+  | .morphism value => .morphism value
+  | .relative value => .relative value
+  | .smooth value => .smooth value
+  | .fiber value => .fiber value
+  | .tape value => .tape value
+  | .frameMatrix value => .frameMatrix value
+
+/-- Only a value of an indexed family can be a field. -/
+def PrimitiveRuntimeValue.field? : PrimitiveRuntimeValue → Option PackageField
+  | .point value => some (.point value)
+  | .morphism value => some (.morphism value)
+  | .relative value => some (.relative value)
+  | .smooth value => some (.smooth value)
+  | .fiber value => some (.fiber value)
+  | .tape value => some (.tape value)
+  | .frameMatrix value => some (.frameMatrix value)
+  | _ => none
+
+theorem PackageField.field_value (field : PackageField) : field.value.field? = some field := by
+  cases field <;> rfl
 
 def PrimitiveRuntimeValue.integer? : PrimitiveRuntimeValue → Option Int
   | .integer value => some value
@@ -65,6 +103,32 @@ inductive PrimitiveCall where
   | transform (matrix : SmoothRuntime.Matrix)
   /-- The closed form of a transition average on the chart of its branch. -/
   | averageAt (localize numerator denominator : AlgebraRuntime.Poly)
+  /-- The coordinates of a vector or covector in a frame, and back. `matrix` is
+  the one matrix of the frame that the variance reads. -/
+  | frameEncode (covector : Bool) (matrix : List (List AlgebraRuntime.Poly))
+  | frameDecode (covector : Bool) (matrix : List (List AlgebraRuntime.Poly))
+  /-- A tangent map, or a change of frames, from the frame with matrix `source`
+  to the frame with inverse `target`. -/
+  | frameMatrix (source target : List (List AlgebraRuntime.Poly))
+  | frameTransition (source target : List (List AlgebraRuntime.Poly))
+  | frameApply | frameCoapply | frameCompose
+  | frameEntry (row column : Nat)
+  /-- Equality of two arrays, or of two maps. -/
+  | frameEqual
+  /-- The module action of `element` on the endomorphism `rows`. -/
+  | annihilates (rows : List (List AlgebraRuntime.Poly)) (element : AlgebraRuntime.Poly)
+  | actionEntry (rows : List (List AlgebraRuntime.Poly)) (element : AlgebraRuntime.Poly) (row column : Nat)
+  /-- The observations of a spectral branch. -/
+  | onBranch (localize characteristic : AlgebraRuntime.Poly)
+  | branchDifferential (localize characteristic : AlgebraRuntime.Poly)
+  | branchProjector (localize characteristic : AlgebraRuntime.Poly)
+      (adjugate : List (List AlgebraRuntime.Poly)) (row column : Nat)
+  /-- One step of a compiled reverse pass, with the Jacobian table of its map. -/
+  | jacobianStep (outputs : Nat) (jacobian : List (List AlgebraRuntime.Poly))
+  /-- Build a package from its witness and fields, and read each back. A field
+  is read next to the opened witness, which its type names. -/
+  | pack | packageWitness
+  | packageField (index : Nat)
   deriving Repr, DecidableEq
 
 /-- A rational result as its numerator and denominator. -/
@@ -106,6 +170,37 @@ def PrimitiveCall.run : PrimitiveCall → List PrimitiveRuntimeValue → Option 
   | .transform matrix, [.fiber value] => some (.fiber (SmoothRuntime.transform matrix value))
   | .averageAt localize numerator denominator, [.smooth point] =>
     some (.ofFraction (SpectralRuntime.averageAt localize numerator denominator point))
+  | .frameEncode covector matrix, [.fiber value] =>
+    some (.fiber (if covector then FrameRuntime.encodeCotangent matrix value
+      else FrameRuntime.encodeTangent matrix value))
+  | .frameDecode covector matrix, [.fiber value] =>
+    some (.fiber (if covector then FrameRuntime.decodeCotangent matrix value
+      else FrameRuntime.decodeTangent matrix value))
+  | .frameMatrix source target, [.smooth map, .smooth point] =>
+    some (.frameMatrix (FrameRuntime.frameMatrix map point source target))
+  | .frameTransition source target, [.smooth point] =>
+    some (.frameMatrix (FrameRuntime.transition point source target))
+  | .frameApply, [.frameMatrix matrix, .fiber value] => some (.fiber (FrameRuntime.apply matrix value))
+  | .frameCoapply, [.frameMatrix matrix, .fiber value] => some (.fiber (FrameRuntime.coapply matrix value))
+  | .frameCompose, [.frameMatrix after, .frameMatrix before] =>
+    some (.frameMatrix (FrameRuntime.compose after before))
+  | .frameEntry row column, [.frameMatrix matrix] => some (.ofFraction (FrameRuntime.entry matrix row column))
+  | .frameEqual, [.fiber left, .fiber right] => some (.boolean (SmoothRuntime.fiberEqual left right))
+  | .frameEqual, [.frameMatrix left, .frameMatrix right] => some (.boolean (FrameRuntime.matrixEqual left right))
+  | .annihilates rows element, [.smooth point] => some (.boolean (SpectralRuntime.annihilates rows element point))
+  | .actionEntry rows element row column, [.smooth point] =>
+    some (.ofFraction (SpectralRuntime.actionEntry rows element point row column))
+  | .onBranch localize characteristic, [.smooth point, .smooth value] =>
+    some (.boolean (SpectralRuntime.onBranch localize characteristic point value))
+  | .branchDifferential localize characteristic, [.smooth point, .smooth value] =>
+    some (.fiber (SpectralRuntime.branchDifferential localize characteristic point value))
+  | .branchProjector localize characteristic adjugate row column, [.smooth point, .smooth value] =>
+    some (.ofFraction (SpectralRuntime.projectorEntry localize characteristic adjugate point value row column))
+  | .jacobianStep outputs jacobian, [.smooth input, .smooth output, .fiber seed] =>
+    some (.fiber (SmoothRuntime.jacobianStep outputs jacobian input output seed))
+  | .pack, .object witness :: fields => (fields.mapM PrimitiveRuntimeValue.field?).map (.package witness)
+  | .packageWitness, [.package witness _] => some (.object witness)
+  | .packageField index, [.package _ fields, .object _] => (fields[index]?).map (·.value)
   | _, _ => none
 
 /-! ### The constant of a call in a module
@@ -157,6 +252,9 @@ private def writeMap : Writer AlgebraRuntime.Map := fun map =>
 private def readMap : Reader AlgebraRuntime.Map :=
   return ⟨← readNat, ← readList readPoly, ← readList readPoly⟩
 
+private def writeRows : Writer (List (List AlgebraRuntime.Poly)) := writeList (writeList writePoly)
+private def readRows : Reader (List (List AlgebraRuntime.Poly)) := readList (readList readPoly)
+
 private def codes : PrimitiveCall → List Int
   | .descriptor => [0]
   | .baseObject => [1]
@@ -191,6 +289,26 @@ private def codes : PrimitiveCall → List Int
   | .transform matrix => 30 :: writeList (writeList writeRat) matrix
   | .averageAt localize numerator denominator =>
     31 :: writePoly localize ++ writePoly numerator ++ writePoly denominator
+  | .frameEncode covector matrix => (if covector then 33 else 32) :: writeRows matrix
+  | .frameDecode covector matrix => (if covector then 35 else 34) :: writeRows matrix
+  | .frameMatrix source target => 36 :: writeRows source ++ writeRows target
+  | .frameTransition source target => 37 :: writeRows source ++ writeRows target
+  | .frameApply => [38]
+  | .frameCoapply => [39]
+  | .frameCompose => [40]
+  | .frameEntry row column => 41 :: writeNat row ++ writeNat column
+  | .frameEqual => [42]
+  | .annihilates rows element => 43 :: writeRows rows ++ writePoly element
+  | .actionEntry rows element row column =>
+    44 :: writeRows rows ++ writePoly element ++ writeNat row ++ writeNat column
+  | .onBranch localize characteristic => 45 :: writePoly localize ++ writePoly characteristic
+  | .branchDifferential localize characteristic => 46 :: writePoly localize ++ writePoly characteristic
+  | .branchProjector localize characteristic adjugate row column =>
+    47 :: writePoly localize ++ writePoly characteristic ++ writeRows adjugate ++ writeNat row ++ writeNat column
+  | .jacobianStep outputs jacobian => 48 :: writeNat outputs ++ writeRows jacobian
+  | .pack => [49]
+  | .packageWitness => [50]
+  | .packageField index => 51 :: writeNat index
 
 private def readCall : Reader PrimitiveCall := do
   match ← readNat with
@@ -226,6 +344,26 @@ private def readCall : Reader PrimitiveCall := do
   | 29 => return .backward
   | 30 => return .transform (← readList (readList readRat))
   | 31 => return .averageAt (← readPoly) (← readPoly) (← readPoly)
+  | 32 => return .frameEncode false (← readRows)
+  | 33 => return .frameEncode true (← readRows)
+  | 34 => return .frameDecode false (← readRows)
+  | 35 => return .frameDecode true (← readRows)
+  | 36 => return .frameMatrix (← readRows) (← readRows)
+  | 37 => return .frameTransition (← readRows) (← readRows)
+  | 38 => return .frameApply
+  | 39 => return .frameCoapply
+  | 40 => return .frameCompose
+  | 41 => return .frameEntry (← readNat) (← readNat)
+  | 42 => return .frameEqual
+  | 43 => return .annihilates (← readRows) (← readPoly)
+  | 44 => return .actionEntry (← readRows) (← readPoly) (← readNat) (← readNat)
+  | 45 => return .onBranch (← readPoly) (← readPoly)
+  | 46 => return .branchDifferential (← readPoly) (← readPoly)
+  | 47 => return .branchProjector (← readPoly) (← readPoly) (← readRows) (← readNat) (← readNat)
+  | 48 => return .jacobianStep (← readNat) (← readRows)
+  | 49 => return .pack
+  | 50 => return .packageWitness
+  | 51 => return .packageField (← readNat)
   | _ => none
 
 /-- The text of a call. -/

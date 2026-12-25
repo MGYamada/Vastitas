@@ -537,7 +537,7 @@ fn diagonal_llvm_schedules_cover_both_precisions_and_empty_weights() {
             let mut build = command(&s, "build");
             build.args(["--llvm-preview", "-o", "llvm-program"]);
             if pairing {
-                build.args(common::numerical_build_options(None));
+                build.args(common::numerical_build_options());
             }
             success(&build.output().unwrap());
             let output = Command::new(s.0.join("llvm-program")).output().unwrap();
@@ -576,7 +576,7 @@ fn materialized_diagonal_adjoint_builds_without_openblas() {
 #[test]
 #[ignore = "requires pinned sequential LP64 OpenBLAS 0.3.34"]
 fn diagonal_pairing_builds_executes_real_complex_and_empty_forms() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     for (real, complex) in [
         (REAL.to_owned(), COMPLEX.to_owned()),
         (f32_pairing(false), f32_pairing(true)),
@@ -605,6 +605,17 @@ fn diagonal_pairing_builds_executes_real_complex_and_empty_forms() {
         );
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        common::unsupported_build(command(&s, "build").args(&options), &s.0.join("program"));
+        let output = s.0.join("program");
+        let mut build = command(&s, "build");
+        success(
+            &build
+                .arg("-o")
+                .arg(&output)
+                .args(&options)
+                .output()
+                .unwrap(),
+        );
+        let result = Command::new(output).output().unwrap();
+        assert_eq!(common::ran(&result), common::exits(0));
     }
 }

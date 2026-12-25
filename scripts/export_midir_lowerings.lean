@@ -7,7 +7,7 @@ import VastitasOracle.BindingCoverage
 import VastitasOracle.BranchCoverage
 import VastitasOracle.LoopCoverage
 import VastitasOracle.BinaryCoverage
-import VastitasOracle.StorageProgram
+import VastitasOracle.ResourceProgram
 import VastitasOracle.MidIRRegistry
 import VastitasOracle.MidIRHeld
 import Lean.Data.Json
@@ -33,18 +33,18 @@ private def row (entry : Name × String) (proof : Name) : Json :=
 operand theorem that justify its coverage row. -/
 private def storageRow (callee : StorageEffects.Callee) : Json :=
   let (origin, proof) : Name × Name := match callee with
-    | .allocate => (``VastitasKernel.Storage.Native.Instruction.allocate, ``VastitasOracle.StorageProgram.allocate_operands)
-    | .drop => (``VastitasKernel.Storage.Native.Instruction.drop, ``VastitasOracle.StorageProgram.drop_operands)
-    | .fill => (``VastitasKernel.Storage.Native.Instruction.fill, ``VastitasOracle.StorageProgram.fill_operands)
-    | .store => (``VastitasKernel.Storage.Native.Instruction.store, ``VastitasOracle.StorageProgram.store_operands)
-    | .expect => (``VastitasKernel.Storage.Native.Instruction.expect, ``VastitasOracle.StorageProgram.expect_operands)
-    | .copy => (``VastitasKernel.Storage.Native.Instruction.copy, ``VastitasOracle.StorageProgram.copy_operands)
-    | .gemm => (``VastitasKernel.Storage.Native.Instruction.gemm, ``VastitasOracle.StorageProgram.gemm_representation)
-    | .pack3 => (``VastitasKernel.Storage.Native.Instruction.pack3, ``VastitasOracle.StorageProgram.pack3_operands)
-    | .regroup3 => (``VastitasKernel.Storage.Native.Instruction.regroup3, ``VastitasOracle.StorageProgram.regroup3_operands)
-    | .diagonalScale => (``VastitasKernel.Storage.Native.Instruction.diagonalScale, ``VastitasOracle.StorageProgram.diagonal_scale_operands)
-    | .diagonalAdjoint => (``VastitasKernel.Storage.Native.Instruction.diagonalAdjoint, ``VastitasOracle.StorageProgram.diagonal_adjoint_operands)
-    | .diagonalPair => (``VastitasKernel.Storage.Native.Instruction.diagonalPair, ``VastitasOracle.StorageProgram.diagonal_pair_operands)
+    | .allocate => (``VastitasKernel.Storage.Native.Instruction.allocate, ``VastitasOracle.ResourceProgram.allocate_operands)
+    | .drop => (``VastitasKernel.Storage.Native.Instruction.drop, ``VastitasOracle.ResourceProgram.drop_operands)
+    | .fill => (``VastitasKernel.Storage.Native.Instruction.fill, ``VastitasOracle.ResourceProgram.fill_operands)
+    | .store => (``VastitasKernel.Storage.Native.Instruction.store, ``VastitasOracle.ResourceProgram.store_operands)
+    | .expect => (``VastitasKernel.Storage.Native.Instruction.expect, ``VastitasOracle.ResourceProgram.expect_operands)
+    | .copy => (``VastitasKernel.Storage.Native.Instruction.copy, ``VastitasOracle.ResourceProgram.copy_operands)
+    | .gemm => (``VastitasKernel.Storage.Native.Instruction.gemm, ``VastitasOracle.ResourceProgram.gemm_representation)
+    | .pack3 => (``VastitasKernel.Storage.Native.Instruction.pack3, ``VastitasOracle.ResourceProgram.pack3_operands)
+    | .regroup3 => (``VastitasKernel.Storage.Native.Instruction.regroup3, ``VastitasOracle.ResourceProgram.regroup3_operands)
+    | .diagonalScale => (``VastitasKernel.Storage.Native.Instruction.diagonalScale, ``VastitasOracle.ResourceProgram.diagonal_scale_operands)
+    | .diagonalAdjoint => (``VastitasKernel.Storage.Native.Instruction.diagonalAdjoint, ``VastitasOracle.ResourceProgram.diagonal_adjoint_operands)
+    | .diagonalPair => (``VastitasKernel.Storage.Native.Instruction.diagonalPair, ``VastitasOracle.ResourceProgram.diagonal_pair_operands)
   row (origin, (Registry.calleeEntry callee).tag) proof
 
 /-- Keep the constructor name and value together. The coverage checker compares
@@ -172,6 +172,7 @@ private def phaseName : Phase → String
 private def tyName : Ty → String
   | .unit => "Unit" | .bool => "Bool" | .nat => "Nat" | .int => "Int"
   | .pair .nat => "Pair<Nat>" | .pair .int => "Pair<Int>" | .real f => f.label ++ "<RR>" | .finite _ => "finite" | .indexed _ => "indexed"
+  | .object .. => "object" | .package _ => "package"
 
 /-- One registry entry with the checked theorems that the oracle names for it. -/
 private def entryJson (e : Registry.Entry) (evidence : List Name) : Json :=
@@ -192,13 +193,15 @@ def main : IO Unit := do
   let finite := row finiteTagRegistryRow ``VastitasOracle.MidIR.finite_tag_constructor_coverage
   let lookup := row lookupRegistryRow ``VastitasOracle.MidIR.finite_lookup_constructor_coverage
   let conversion := row natToIntRegistryRow ``VastitasOracle.MidIR.nat_to_int_constructor_coverage
-  let call := row staticCallRegistryRow ``VastitasOracle.MidIR.static_call_constructor_coverage
   let primitive := row primitiveRegistryRow ``VastitasOracle.MidIR.primitive_constructor_coverage
   let storageRows := StorageEffects.Callee.all.map storageRow
   let structural (origin proof : Name) := Json.mkObj [
     ("origin", toJson origin.toString), ("opcode", Json.null), ("theorem", toJson proof.toString)]
   let alternatives (origin : Name) (tags : List String) (proof : Name) := Json.mkObj [
     ("origin", toJson origin.toString), ("opcode", toJson tags), ("theorem", toJson proof.toString)]
+  let call := alternatives staticCallRegistryRow.1 [staticCallRegistryRow.2, "static.call.objects.v1"]
+    ``VastitasOracle.MidIR.static_call_constructor_coverage
+  let ascription := row (``Core.Term.ascribe, "object.view.v1") ``VastitasOracle.MidIR.ascription_constructor_coverage
   let alternativesRows := [
     alternatives ``Core.Term.real VastitasOracle.MidIR.realLiteralTags
       ``VastitasOracle.MidIR.real_literal_constructor_coverage,
@@ -206,6 +209,10 @@ def main : IO Unit := do
     alternatives ``Core.Term.unary VastitasOracle.MidIR.unaryTags ``VastitasOracle.MidIR.unary_constructor_coverage,
     alternatives ``Core.Term.pair VastitasOracle.MidIR.pairConstructionTags ``VastitasOracle.MidIR.pair_constructor_coverage,
     alternatives ``Core.Term.project VastitasOracle.MidIR.pairProjectionTags ``VastitasOracle.MidIR.projection_constructor_coverage]
+  let packageRows := [
+    row (``Core.Term.pack, "package.pack.v1") ``VastitasOracle.MidIR.pack_constructor_coverage,
+    alternatives ``Core.Term.unpack ["package.field.v1", "package.witness.v1"]
+      ``VastitasOracle.MidIR.unpack_constructor_coverage]
   let binaryRows := binaryOperators.map fun (origin, op) =>
     let proof := ``VastitasOracle.MidIR.binary_operator_coverage
     match VastitasOracle.MidIR.binaryOperatorTags op with
@@ -221,9 +228,8 @@ def main : IO Unit := do
     structural ``Core.Flow.loop ``VastitasOracle.MidIR.loop_constructor_coverage,
     structural ``Core.Term.variable ``VastitasOracle.MidIR.variable_constructor_coverage,
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
-    structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  let lowerings := literals ++ [finite, lookup, call, primitive, conversion] ++ alternativesRows ++ binaryRows ++ structureRows ++ storageRows
+  let lowerings := literals ++ [finite, lookup, call, ascription, primitive, conversion] ++ alternativesRows ++ packageRows ++ binaryRows ++ structureRows ++ storageRows
   -- `evidence_tags` proves that the evidence list follows the registry order.
   let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),
@@ -244,9 +250,16 @@ def main : IO Unit := do
       ("read", toJson loweringReads)]),
     ("excluded", toJson (VastitasOracle.MidIRHeld.exclusions.map fun (origin, proof) =>
       Json.mkObj [("origin", toJson origin.toString), ("theorem", toJson proof.toString)])),
-    ("storage", Json.mkObj [
-      ("declarations", toJson (VastitasOracle.MidIRRegistry.storageDeclarations.map Name.toString)),
-      ("opcode", toJson VastitasOracle.MidIRRegistry.storageOpcode),
-      ("theorem", toJson (``VastitasOracle.StorageProgram.correspondence).toString)]),
+    ("storage", Json.arr #[
+      Json.mkObj [
+        ("declarations", toJson (VastitasOracle.MidIRRegistry.storageDeclarations.map Name.toString)),
+        ("constructors", Json.arr #[]),
+        ("opcode", toJson VastitasOracle.MidIRRegistry.storageOpcode),
+        ("theorem", toJson (``VastitasOracle.ResourceProgram.correspondence).toString)],
+      Json.mkObj [
+        ("declarations", toJson (VastitasOracle.MidIRRegistry.shapedDeclarations.map Name.toString)),
+        ("constructors", toJson (VastitasOracle.MidIRRegistry.shapedConstructors.map Name.toString)),
+        ("opcode", toJson VastitasOracle.MidIRRegistry.shapedOpcode),
+        ("theorem", toJson (``VastitasOracle.ResourceProgram.source_run).toString)]]),
     ("runtime_symbols", toJson Registry.runtimeSymbols),
     ("storage_symbols", toJson (StorageEffects.Callee.all.map Registry.calleeSymbol))]).compress

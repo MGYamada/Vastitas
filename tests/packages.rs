@@ -448,7 +448,10 @@ fn main() -> Int {
 }",
         "",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     // Paths through `self`, `super`, `package` and a dependency, a `use` of
     // an item of the module, and a `use` of the module under another name.
     s.package(
@@ -470,7 +473,10 @@ fn main() -> Int {
 }",
         "dep = { path = '../lib' }",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
 }
 
 /// The seven names stay reserved for every other declaration and binding:
@@ -626,7 +632,10 @@ fn dimension_is_an_ordinary_name() {
 }",
         "dimension = { path = '../lib' }",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     // Modules, and a `use … as` that binds a function.
     s.package(
         "app",
@@ -645,7 +654,10 @@ fn main() -> Int {
 }",
         "",
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
     // A plain `use` of a module named `dimension`.
     s.package(
         "app",
@@ -1184,7 +1196,10 @@ fn all_manifests_and_module_sources_are_protected_from_output() {
 fn dependent_geometry_survives_namespaces_and_unpack() {
     let s = Scratch::empty("packages");
     s.package("app", "mod geometry { pub fn retain(X: Scheme, p: Point<X, Base(QQ)>) -> Pointed<Scheme, QQ> { pack { scheme: X, point: p } } } fn main() -> Int { let X = Affine(QQ, 42); let p = origin(X); let parcel = geometry::retain(X, p); unpack parcel as { scheme: Y, point: q }; int(dim(Y)) }", "");
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.check_build_and_run("app/Vastitas.toml"),
+        common::exits(42)
+    );
 }
 
 #[test]

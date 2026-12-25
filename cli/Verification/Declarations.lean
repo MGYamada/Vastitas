@@ -157,6 +157,25 @@ A label `name@version/Vastitas.toml` holds no `:`, so evaluation decides it
 (#1046). -/
 private def identityProof := "(by cbv)"
 
+/-- The kernel decodes the declarations of one module, without its functions,
+as one row. Its compiled literal takes memory that grows with its Lean text.
+On an Apple-silicon Mac a finite table of 25 × 25 rows is a row of 491,130
+bytes and took 6.0 GiB, and the one of a table of 26 × 26 rows, with 531,278
+bytes, exceeded the heap limit of the worker. The bound lies between them, so
+it refuses early only what no worker compiles. A host that needs more memory
+for each worker can reach the heap limit below the bound. -/
+def declarationRowBytes := 524288
+
+/-- Check that the row of each module is within the certified fragment. -/
+def checkDeclarations (wire : Json) : Gen Unit := do
+  for package in ← wire.arrField "packages" do
+    if splittable package then
+      for m in ← package.arrField "modules" do
+        let bytes := (← jsonLiteral m [("functions",".arr #[]")]).utf8ByteSize
+        require (bytes ≤ declarationRowBytes) <| "the program is outside the certified fragment: the " ++
+          s!"kernel decodes the declarations of one module from at most {declarationRowBytes} bytes " ++
+          s!"of Lean text, and one module has {bytes}"
+
 /-- The chunk modules of the function rows of a package, and then the package
 module. It decodes the rest of the package by kernel evaluation and assembles
 the decoder equation of the package. -/

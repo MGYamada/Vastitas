@@ -1,6 +1,7 @@
 import VastitasOracle.ResourceSource
 import VastitasOracle.IndexedAuthority
 import VastitasOracle.CompositionAcceptance
+import VastitasOracle.BinaryTable
 import VastitasOracle.StorageSafety
 import VastitasOracle.IndexedReverseCore
 
@@ -267,33 +268,68 @@ def PlanSafe (plan : List Storage.Statement) : Prop :=
   (∀ visited, Visits 4096 {} plan visited → SafeState visited) ∧
   ∀ actions, Path plan actions → OwnersLinear actions
 
-open StageValidation (Refines parsed sourceRun modelRun sourceOf storageSource) in
-/-- What acceptance must guarantee about the storage of one request. -/
+open StageValidation (Refines parsed sourceRun modelRun sourceOf storageSource Effects) in
+/-- What acceptance must guarantee about the storage of one request. The fields
+after `entry` hold for each published program with a resource entry. Its entry has
+storage calls or guards when `Effects` holds. -/
 structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) : Prop where
   /-- Every resource body's plan is memory safe. -/
   bodies : ∀ result ∈ req.checked.library.bodies, PlanSafe result.statements
-  /-- The entry's plan is memory safe. -/
+  /-- The entry's plan of the storage with constant extents is memory safe. -/
   entry : ∀ (entry : Nat) (found : req.input.entry = some entry),
     PlanSafe (req.checked.execution entry found).checked.statements
-  /-- A published storage module with steps releases its arena on every exit. -/
-  cleanup : ∀ (header : LLVM.TargetHeader) (a : LLVM.StorageProgram.Artifact req header),
-    a.model.steps.isEmpty = false →
-    ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      (a.model.run (some state) invoke).2.releases = true
-  /-- A published storage module with steps gives the source's call trace and
-  exit value for any foreign responses, with or without GEMM and diagonal calls. -/
-  refines : ∀ (header : LLVM.TargetHeader) (a : LLVM.StorageProgram.Artifact req header) (bytes : List UInt8),
-    a.model.steps.isEmpty = false → LLVM.StorageModule.parse bytes = some a.model →
-    ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      Refines (sourceRun state invoke).Behaves
-        (parsed LLVM.StorageModule.parse (modelRun state invoke)).Behaves (sourceOf a) bytes
-  /-- A published storage module without steps acquires no arena: the source
-  performs no call, and the module returns the source's exit value. -/
-  immediate : ∀ (header : LLVM.TargetHeader) (a : LLVM.StorageProgram.Artifact req header),
-    a.model.steps.isEmpty = true →
-    storageSource.Behaves (sourceOf a) ([], a.result) ∧
-    ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      a.model.run (some state) invoke = ([], .immediate (LLVM.ExitMain.statusOf a.result))
+  /-- The plan of each run that the compilation checked is memory safe. It has
+  the arms and the extents of the run. After a false guard, the owners that are
+  left belong to the arena. -/
+  runs : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked) (fuel : Nat) (value : Option Int)
+    (r : MidIR.StorageEntry.Performed s fuel value),
+      (∀ visited, Visits 4096 {} r.plan visited → SafeState visited) ∧
+      (value.isSome = true → ∀ actions, Path r.plan actions → OwnersLinear actions)
+  /-- A program without storage of run-time extents and without a loop ran within
+  the limits of its compilation, so the fields about a run apply to it. -/
+  ran : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s →
+    Storage.Shapes.Flow.contains (MidIR.StorageEntry.context req s.entry s.selected).flow.toList = false →
+    a.model.looping = false → Nonempty (LLVM.ExactFlow.Evaluated a.assembled a.model)
+  /-- Each run of a program with storage calls that ends has released its arena,
+  for any foreign responses. -/
+  released : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → Effects a.toArtifact →
+    ∀ (σ : Type) (state : σ) (host : HostRun.Host σ) (depth : Nat) calls exit,
+      ResourceProgram.process a.model depth host (some state) = some (calls, exit) → exit.releases = true
+  /-- A program with storage calls that runs within the limits of one
+  compilation ends for any foreign responses. -/
+  cleanup : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → Effects a.toArtifact →
+    ∀ (run : LLVM.ExactFlow.Evaluated a.assembled a.model) (σ : Type) (state : σ) (host : HostRun.Host σ),
+      ∃ calls exit, ResourceProgram.process a.model (run.fuel - 1) host (some state) = some (calls, exit) ∧
+        exit.releases = true
+  /-- Such a program gives the source's call trace and exit value for any foreign
+  responses, with or without GEMM and diagonal calls. -/
+  refines : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked) (bytes : List UInt8), a.assembled = .entry s → Effects a.toArtifact →
+    LLVM.ExactFlow.Evaluated a.assembled a.model → LLVM.ExactFlow.parse bytes = some a.model →
+    ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
+      Refines (sourceRun state host).Behaves
+        (parsed LLVM.ExactFlow.parse (modelRun state host)).Behaves (sourceOf s) bytes
+  /-- A program that stops at a false guard performs the calls of the source before
+  the guard, up to the first failure. It releases its arena and exits with
+  status 1. -/
+  stopped : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s →
+    ∀ run : LLVM.ExactFlow.Stopped a.assembled a.model, Effects a.toArtifact ∧
+      ∃ calls, storageSource.Behaves (sourceOf s) (calls, none) ∧
+        ∀ (σ : Type) (state : σ) (host : HostRun.Host σ), ∃ performed, performed <+: calls ∧
+          ResourceProgram.process a.model (run.fuel - 1) host (some state) = some (performed, .failed)
+  /-- A program without storage calls acquires no arena: the source performs no
+  call, and the module returns the source's exit value. -/
+  immediate : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → ¬ Effects a.toArtifact →
+    ∀ run : LLVM.ExactFlow.Evaluated a.assembled a.model,
+      storageSource.Behaves (sourceOf s) ([], some run.value) ∧
+      ∀ (σ : Type) (arena : Option σ) (host : HostRun.Host σ),
+        ResourceProgram.process a.model (run.fuel - 1) host arena = some ([], .immediate (LLVM.exitStatus run.value))
 
 /-- **MS_fin.** Every request accepted by the public check satisfies
 `StorageSafe`. -/
@@ -375,38 +411,44 @@ structure OppositeSound {json : Lean.Json} {main : Bool} (req : Wire.CheckedInpu
         (∀ x, m.objects[[nb.object x]]? = some (nd.object (F.obj x))) ∧
         ∀ {x y : B.Obj} (f : B.Hom y x), m.arrows[[nb.arrow f]]? = some (nd.arrow (F.map (C := B.op) f))
 
-/-- An emitted binary table over the composite of a named opposite gives the
-opposite composite for every pair of arrows, in its returned Core function
-and in the module that its bytes parse to: the row argument is the arrow
-applied after, the column argument the one before. -/
-def LookupSound {json : Lean.Json} {req : Wire.CheckedInput json false} {owner : Namespace.FunctionId}
-    {header : LLVM.TargetHeader} (a : LLVM.BinaryFunction.Artifact req owner header) : Prop :=
+/-- A library function whose Core body reads the composite of a named opposite
+at its two parameters gives the opposite composite for every pair of arrows, in
+its returned Core function and in the module that its bytes parse to: the row
+argument is the arrow applied after, the column argument the one before. The
+word of an argument is the position of its arrow in the sort of the parameter.
+The word of the result is the position of the composite in the sort of the
+output, at every call depth. -/
+def LookupSound {json : Lean.Json} {req : Wire.CheckedInput json false} {header : LLVM.TargetHeader}
+    (a : LLVM.ExactFlow.Library req header) : Prop :=
+  ∀ (i id : Nat) (fn : Core.Function) (site : BinaryTable.Site), a.linked.originals[i]? = some id →
+    (MidIR.PackageLink.functions req)[id]? = some fn → fn.parameters = site.params → fn.body = site.body →
   ∀ category schema base fields g,
-    a.site.category = some category →
+    site.category = some category →
     FiniteCategories.view (declarations req) category = some (.finiteOpposite schema base) →
     FiniteCategories.categoryView (FiniteCategories.view (declarations req)) base = some (fields, g) →
-    ∃ (B : Category) (nb : Names g B), ∀ (bytes : List UInt8), LLVM.BinaryTable.parse bytes = some a.image.code →
-      ∀ (row col : UInt32) {x y z : B.Obj} (h : B.Hom z y) (f : B.Hom y x) (fuel : Nat),
-      a.image.rows[row.toNat]? = some (nb.arrow h) → a.image.cols[col.toNat]? = some (nb.arrow f) →
-      ((Core.Semantics.bindArguments a.source.parameters
-          (a.site.order (.finiteTag a.site.after (nb.arrow h)) (.finiteTag a.site.before (nb.arrow f)))).bind
-        fun values => Core.Semantics.eval (LLVM.UnaryFunction.checkedCore req) (fuel + 4) values a.source.body) =
-        some (.finiteTag a.site.output (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f))) ∧
-      LLVM.BinaryTable.evaluate a.image.code (BinaryFunction.foreignArgs a.site row col).1
-        (BinaryFunction.foreignArgs a.site row col).2 =
-        ((a.plan.range.idxOf? (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f))).map Nat.toUInt32).getD 0xFFFFFFFF
+    ∃ (B : Category) (nb : Names g B), ∀ (bytes : List UInt8), LLVM.ExactFlow.parse bytes = some a.model →
+      ∀ (row col : Nat) {x y z : B.Obj} (h : B.Hom z y) (f : B.Hom y x),
+      (FiniteSort.tags (declarations req) site.after).bind (·[row]?) = some (nb.arrow h) →
+      (FiniteSort.tags (declarations req) site.before).bind (·[col]?) = some (nb.arrow f) →
+      (∀ fuel, ((Core.Semantics.bindArguments fn.parameters
+          (site.order (.finiteTag site.after (nb.arrow h)) (.finiteTag site.before (nb.arrow f)))).bind
+        fun values => Core.Semantics.eval (MidIR.PackageLink.core req) (fuel + 4) values fn.body) =
+        some (.finiteTag site.output (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f)))) ∧
+      ∃ n, (FiniteSort.tags (declarations req) site.output).bind
+          (·.idxOf? (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f))) = some n ∧
+        ∀ d, FlowRefinement.invoke a.model (d + 1) i (site.order (.natural row) (.natural col)) = some (.natural n)
 
 /-- **CF_fin.** Every accepted request's functors from named opposites are
-lawful functors out of the opposite category, and every emitted composite
-table of a named opposite returns the opposite composite. Non-vacuity: some
+lawful functors out of the opposite category, and every library function over
+the composite of a named opposite returns the opposite composite. Non-vacuity: some
 lawful category (S3 on one object) is named by a finite graph with two
 endomorphisms whose composite and opposite composite differ, and the
 opposite graph's table returns the opposite composite. -/
 def CFFin : Prop :=
   (∀ (json : Lean.Json) (main : Bool) (req : Wire.CheckedInput json main),
     Wire.check json main = .ok req → OppositeSound req) ∧
-  (∀ (json : Lean.Json) (req : Wire.CheckedInput json false) (owner : Namespace.FunctionId)
-    (header : LLVM.TargetHeader) (a : LLVM.BinaryFunction.Artifact req owner header),
+  (∀ (json : Lean.Json) (req : Wire.CheckedInput json false) (header : LLVM.TargetHeader)
+    (a : LLVM.ExactFlow.Library req header),
     Wire.check json false = .ok req → LookupSound a) ∧
   ∃ (g : FiniteCategories.Graph) (B : Category) (nb : Names g B), B.Lawful ∧
     ∃ (x : B.Obj) (h f : B.Hom x x), nb.arrow (B.comp h f) ≠ nb.arrow (B.op.comp h f) ∧

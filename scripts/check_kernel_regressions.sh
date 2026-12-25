@@ -7,17 +7,19 @@ cd "$(dirname "$0")/.."
 lake -d lean-kernel build \
   VastitasKernel.ResourceCodegen \
   VastitasPublicTest.MidIR.Regression \
+  VastitasPublicTest.MidIR.ObjectRegression \
   VastitasPublicTest.LoopRegression \
   VastitasPublicTest.ScalarFloatRegression \
-  VastitasKernel.LLVM.StorageRegression \
+  VastitasPublicTest.StatusRegression \
   VastitasPublicTest.LLVM.Regression \
+  VastitasPublicTest.LLVM.LookupRegression \
+  VastitasPublicTest.LLVM.StorageRegression \
   VastitasKernel.TypeAuditRegression \
   VastitasKernel.DispatchRegression \
   VastitasKernel.NamespaceRegression \
   VastitasKernel.PairRegression \
   VastitasKernel.OffsetTableRegression \
   VastitasKernel.OrderedDistinctRegression \
-  VastitasKernel.LLVM.FiniteKernelRegression \
   VastitasKernel.JsonDecodeRegression \
   VastitasKernel.AbstractRegression \
   VastitasKernel.AuthorityRegression \

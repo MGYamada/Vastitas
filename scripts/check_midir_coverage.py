@@ -35,8 +35,9 @@ SOURCE_NAMES = (
     "NumericalCoverage", "StorageShapeExpr", "StorageShapes",
     "StorageShapeNumerical", "StorageShapeFunctions", "StorageValueFlow",
     "TensorNumerical", "TensorNetwork", "TensorTree", "AffineRealizationProfile", "ResourceSource", "MidIR/IR",
-    # The physical storage calls of `invoke` and the nominal operations of storage effects.
-    "MidIR/StorageCall", "MidIR/StorageNominal",
+    # The physical storage calls of `invoke`, the nominal operations of storage effects
+    # and the actions on storage with run-time extents.
+    "MidIR/StorageCall", "MidIR/StorageNominal", "MidIR/StorageShaped",
 )
 SOURCES = tuple(f"lean-kernel/VastitasKernel/{name}.lean" for name in SOURCE_NAMES)
 NAME = r"(?:[A-Za-z_][A-Za-z_0-9']*|«[^»\n]+»)(?:\.(?:[A-Za-z_][A-Za-z_0-9']*|«[^»\n]+»))*"
@@ -56,7 +57,12 @@ PRIMITIVE_THEOREM = "VastitasOracle.MidIR.primitive_constructor_coverage"
 # storage effects and the whole-program correspondence of every accepted storage
 # program, once the census of an accepted fixture shows it (tests/midir_coverage.rs).
 STORAGE_OPCODE = "midir.storage.statement.v1"
-STORAGE_THEOREM = "VastitasOracle.StorageProgram.correspondence"
+STORAGE_THEOREM = "VastitasOracle.ResourceProgram.correspondence"
+# A constructor of storage with run-time extents takes the opcode of the actions
+# on it and the theorem on the run of every accepted storage program.
+SHAPED_OPCODE = "midir.storage.shaped.v1"
+SHAPED_THEOREM = "VastitasOracle.ResourceProgram.source_run"
+STORAGE_PATHS = {STORAGE_OPCODE: STORAGE_THEOREM, SHAPED_OPCODE: SHAPED_THEOREM}
 STATIC_CALL_ORIGIN = "VastitasKernel.Indexed.Core.Term.call"
 CONVERSION_ORIGIN = "VastitasKernel.Indexed.Core.Term.natToInt"
 CONVERSION_THEOREM = "VastitasOracle.MidIR.nat_to_int_constructor_coverage"
@@ -102,12 +108,21 @@ EXACT_MAPPINGS = {
         "pair projection", ["midir.nat_pair_first.v1", "midir.nat_pair_second.v1",
                             "midir.int_pair_first.v1", "midir.int_pair_second.v1"],
         "VastitasOracle.MidIR.projection_constructor_coverage"),
-    STATIC_CALL_ORIGIN: ("static call", "midir.static.call.v1", STATIC_CALL_THEOREM),
+    STATIC_CALL_ORIGIN: (
+        "static call", ["midir.static.call.v1", "midir.static.call.objects.v1"], STATIC_CALL_THEOREM),
+    # An annotation of the type of its value forwards the value and has no instruction.
+    "VastitasKernel.Indexed.Core.Term.ascribe": (
+        "ascription", "midir.object.view.v1", "VastitasOracle.MidIR.ascription_constructor_coverage"),
     PRIMITIVE_ORIGIN: ("indexed primitive", "midir.indexed.primitive.v1", PRIMITIVE_THEOREM),
+    "VastitasKernel.Indexed.Core.Term.pack": (
+        "package construction", "midir.package.pack.v1", "VastitasOracle.MidIR.pack_constructor_coverage"),
+    "VastitasKernel.Indexed.Core.Term.unpack": (
+        "package opening", ["midir.package.field.v1", "midir.package.witness.v1"],
+        "VastitasOracle.MidIR.unpack_constructor_coverage"),
     CONVERSION_ORIGIN: ("Nat-to-Int conversion", "midir.nat_to_int.v1", CONVERSION_THEOREM),
     **{
         "VastitasKernel.Storage.Native.Instruction." + constructor: (
-            constructor, "midir.storage." + symbol + ".v1", "VastitasOracle.StorageProgram." + theorem)
+            constructor, "midir.storage." + symbol + ".v1", "VastitasOracle.ResourceProgram." + theorem)
         for constructor, symbol, theorem in [
             ("allocate", "allocate", "allocate_operands"),
             ("drop", "drop", "drop_operands"),
@@ -127,7 +142,7 @@ EXACT_MAPPINGS = {
 STRUCTURAL_THEOREMS = {
     "VastitasKernel.Indexed.Core." + origin: "VastitasOracle.MidIR." + theorem + "_constructor_coverage"
     for origin, theorem in [
-        ("Term.variable", "variable"), ("Term.scope", "scope"), ("Term.ascribe", "ascription"), ("Term.letE", "let"),
+        ("Term.variable", "variable"), ("Term.scope", "scope"), ("Term.letE", "let"),
         ("Term.branch", "branch"), ("Term.region", "region"), ("Flow.jump", "jump"), ("Flow.branch", "flow_branch"),
         ("Flow.letE", "flow_let"), ("Flow.join", "join"), ("Flow.loop", "loop")]
 }
@@ -136,9 +151,7 @@ STRUCTURAL_THEOREMS = {
 # Schema 3 rows. Only an admitted row has an opcode, its fixtures and its lowering
 # theorem; a registry row cites the closure theorem of its MidIR declaration; a
 # carried row names the row whose payload carries it and the compiled theorem that
-# its carrier lowers it; a rejected row names the checked programs that the LLVM
-# preview refuses and whose census contains it, and cites the negative tests that
-# refuse it, among them the census test; a held row names the MidIR place that
+# its carrier lowers it; a held row names the MidIR place that
 # holds its declaration's values verbatim and that place's theorem; an
 # unreachable row lies outside the closure of the checked input and of MidIR and
 # cites nothing; an erased row lies inside the closure of the checked input,
@@ -146,7 +159,7 @@ STRUCTURAL_THEOREMS = {
 # excluded row keeps its compiled opcode and theorem and adds the theorem that no
 # checked public input reaches it; a pending row keeps its planned opcode.
 ROW_KEYS = {"origin", "disposition", "owner", "opcode", "evidence", "carrier", "fixtures", "reason"}
-DISPOSITIONS = ("pending", "admitted", "registry", "carried", "rejected", "held", "unreachable", "erased", "excluded")
+DISPOSITIONS = ("pending", "admitted", "registry", "carried", "held", "unreachable", "erased", "excluded")
 # The types whose closure, which the compiled export computes, holds every value
 # of a checked public request and of a MidIR module of either phase. Changing them
 # is a reviewable scope change.
@@ -156,10 +169,6 @@ REACHABILITY_ROOTS = ["VastitasKernel.ResourceSource.Wire.CheckedInput", "Vastit
 LOWERING_NAMESPACES = ["VastitasKernel.MidIR", "VastitasKernel.LLVM", "VastitasKernel.Storage.Native"]
 LOWERING_OBSERVATIONS = ["VastitasKernel.LLVM.Census"]
 FIXTURE = re.compile(r"llvm/fixtures/[A-Z][A-Za-z0-9]*\.vast\Z")
-# A source that checks and that the LLVM preview refuses.
-REFUSED = re.compile(r"llvm/refused/[A-Z][A-Za-z0-9]*\.vast\Z")
-REFUSAL_TEST = "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
-TEST_REFERENCE = re.compile(r"(tests/[a-z0-9_]+\.rs)::([a-z_][a-z0-9_]*)\Z")
 # A checked theorem of the oracle or kernel, as the compiled export names it.
 LEAN_NAME = re.compile(r"Vastitas(?:Oracle|Kernel)(?:\.[A-Za-z_][A-Za-z_0-9']*)+\Z")
 TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9']*(?:\s*\.\s*[A-Za-z_][A-Za-z_0-9']*)*")
@@ -173,7 +182,7 @@ class CoverageError(ValueError):
 # registry and the reviewed copy must agree entry by entry.
 REGISTRY_FAMILIES = {"pure", "control", "memory", "tensor", "numerical", "reverse", "indexed"}
 REGISTRY_EFFECTS = {"value", "ordered", "transfer"}
-REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "edges", "words", "receipt"}
+REGISTRY_SIGNATURES = {"fixed", "carrier", "lookup", "comparison", "target", "declared", "instance", "nominal", "edges", "words", "receipt", "extents"}
 REGISTRY_LOWERINGS = {"same", "resolve", "plan", "image"}
 REGISTRY_PHASES = ("optimization", "execution")
 REGISTRY_TAG = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\.v[1-9][0-9]*\Z")
@@ -566,11 +575,6 @@ def validate(ledger, actual, require_complete=False):
         elif status in ("unreachable", "erased"):
             if opcode is not None or fixtures or carrier is not None or evidence:
                 raise CoverageError(f"an {status} row names no opcode, fixture, carrier or evidence: {origin}")
-        elif status == "rejected":
-            if opcode is not None or carrier is not None or not fixtures:
-                raise CoverageError(f"a rejection names the refused programs that contain it and no opcode: {origin}")
-            if REFUSAL_TEST not in evidence or not all(TEST_REFERENCE.fullmatch(name) for name in evidence):
-                raise CoverageError(f"a rejection cites the negative tests that refuse it: {origin}")
         else:
             if opcode is not None or fixtures:
                 raise CoverageError(f"only an admitted row has an opcode or fixtures: {origin}")
@@ -634,9 +638,9 @@ def admitted_mapping(origin, opcode, evidence):
         if opcode is not None or origin not in STRUCTURAL_THEOREMS or evidence != [STRUCTURAL_THEOREMS[origin]]:
             raise CoverageError(f"structural lowering requires its checked binding theorem and no opcode: {origin}")
         return
-    if opcode == STORAGE_OPCODE:
-        if evidence != [STORAGE_THEOREM]:
-            raise CoverageError(f"a storage constructor cites the storage correspondence: {origin}")
+    if isinstance(opcode, str) and opcode in STORAGE_PATHS:
+        if evidence != [STORAGE_PATHS[opcode]]:
+            raise CoverageError(f"a storage constructor cites the theorem of its storage path: {origin}")
         return
     if isinstance(opcode, list):
         if origin not in EXACT_MAPPINGS or opcode != EXACT_MAPPINGS[origin][1]:
@@ -652,23 +656,14 @@ def admitted_mapping(origin, opcode, evidence):
 
 
 def validate_references(ledger, root=ROOT):
-    """Admitted fixtures exist and the LLVM preview may accept them; refused
-    programs and rejection tests exist. tests/midir_coverage.rs runs both."""
+    """Admitted fixtures exist, and tests/midir_coverage.rs lowers them."""
     cases = tomllib.loads((root / CORPUS).read_text()).get("case", [])
     packages = {case["id"] for case in cases if case["kind"] == "package" and case["expect"] == "accept"}
     for item in ledger["coverage"]:
-        rejected = item["disposition"] == "rejected"
-        pattern, directory = (REFUSED, "llvm/refused") if rejected else (FIXTURE, "llvm/fixtures")
         for fixture in item["fixtures"]:
-            if not (pattern.fullmatch(fixture) and (root / fixture).is_file()) and fixture not in packages:
-                raise CoverageError(f"unknown fixture {fixture} for {item['origin']}: use {directory}/<Name>.vast "
+            if not (FIXTURE.fullmatch(fixture) and (root / fixture).is_file()) and fixture not in packages:
+                raise CoverageError(f"unknown fixture {fixture} for {item['origin']}: use llvm/fixtures/<Name>.vast "
                                     "or an accepting package case of the corpus")
-        if item["disposition"] == "rejected":
-            for reference in item["evidence"]:
-                path, name = TEST_REFERENCE.fullmatch(reference).groups()
-                test = root / path
-                if not test.is_file() or not re.search(rf"#\[test\]\s*fn\s+{name}\s*\(", test.read_text()):
-                    raise CoverageError(f"missing negative test {reference} for {item['origin']}")
 
 
 def validate_registry(registry, ledger, root=ROOT):
@@ -727,7 +722,6 @@ def validate_registry(registry, ledger, root=ROOT):
             or len({item["declaration"] for item in closure}) != len(closure)):
         raise CoverageError("invalid registry closure")
     closing = {item["declaration"]: item["theorem"] for item in closure}
-    storage_evidence = next((e["evidence"] for e in entries if e["tag"] == STORAGE_OPCODE.removeprefix("midir.")), [])
     declarations = {ctor["id"]: decl["id"] for decl in ledger["schema"]["declarations"] for ctor in decl.get("constructors", [])}
     for item in ledger["coverage"]:
         if item["disposition"] == "admitted" and item["opcode"] is not None:
@@ -735,8 +729,9 @@ def validate_registry(registry, ledger, root=ROOT):
             unknown = [op for op in opcodes if not isinstance(op, str) or op.removeprefix("midir.") not in tags]
             if unknown:
                 raise CoverageError(f"ledger opcode is not registered: {item['origin']}: {unknown}")
-            if item["opcode"] == STORAGE_OPCODE and STORAGE_THEOREM not in storage_evidence:
-                raise CoverageError(f"the registry does not list the storage correspondence: {item['origin']}")
+            for op in opcodes:
+                if op in STORAGE_PATHS and STORAGE_PATHS[op] not in by_tag[op.removeprefix("midir.")]["evidence"]:
+                    raise CoverageError(f"the registry does not list the theorem of the storage path: {item['origin']}")
         if item["disposition"] == "registry":
             theorem = closing.get(declarations.get(item["origin"]))
             if theorem is None or item["evidence"] != [theorem]:
@@ -773,9 +768,10 @@ def check_registry(registry, report):
 def check_lowerings(ledger, rows, storage=None):
     """Resolve every local mapping against the proved registry in the built Oracle.
 
-    `storage` is the compiled storage path: its declarations, opcode and
-    correspondence theorem. An admitted constructor of one of those
-    declarations without its own compiled row takes that opcode and theorem."""
+    `storage` lists the compiled storage paths: the declarations and the further
+    constructors of each, its opcode and its theorem. An admitted constructor
+    without its own compiled row takes the opcode and the theorem of the path
+    that names it, or else of the path of its declaration."""
     expected = {}
     for row in rows:
         if (set(row) != {"origin", "opcode", "theorem"} or not isinstance(row["origin"], str)
@@ -796,20 +792,27 @@ def check_lowerings(ledger, rows, storage=None):
             raise CoverageError("invalid compiled lowering row")
         expected[origin] = (opcode, [row["theorem"]])
     if storage is not None:
-        if (not isinstance(storage, dict) or set(storage) != {"declarations", "opcode", "theorem"}
-                or not isinstance(storage["declarations"], list)
-                or not all(isinstance(name, str) for name in storage["declarations"])
-                or not isinstance(storage["opcode"], str) or not MODULE.fullmatch(storage["opcode"])
-                or not isinstance(storage["theorem"], str)):
-            raise CoverageError("invalid compiled storage path")
+        named, declared = {}, {}
+        for path in storage if isinstance(storage, list) and storage else [None]:
+            if (not isinstance(path, dict) or set(path) != {"declarations", "constructors", "opcode", "theorem"}
+                    or not all(isinstance(path[key], list) and all(isinstance(name, str) for name in path[key])
+                               for key in ("declarations", "constructors"))
+                    or not isinstance(path["opcode"], str) or not MODULE.fullmatch(path["opcode"])
+                    or not isinstance(path["theorem"], str)
+                    or not named.keys().isdisjoint(path["constructors"])
+                    or not declared.keys().isdisjoint(path["declarations"])):
+                raise CoverageError("invalid compiled storage path")
+            mapping = ("midir." + path["opcode"], [path["theorem"]])
+            named |= dict.fromkeys(path["constructors"], mapping)
+            declared |= dict.fromkeys(path["declarations"], mapping)
         owner = {ctor["id"]: decl["id"] for decl in ledger["schema"]["declarations"] for ctor in decl.get("constructors", [])}
-        census = set(storage["declarations"])
         for r in ledger["coverage"]:
-            if r["disposition"] == "admitted" and r["origin"] not in expected and owner.get(r["origin"]) in census:
-                expected[r["origin"]] = ("midir." + storage["opcode"], [storage["theorem"]])
+            mapping = named.get(r["origin"]) or declared.get(owner.get(r["origin"]))
+            if r["disposition"] == "admitted" and r["origin"] not in expected and mapping is not None:
+                expected[r["origin"]] = mapping
     # Every admitted or excluded mapping is the compiled one. A compiled mapping
-    # that no row admits or excludes yet stays pending; it is never carried,
-    # registered or rejected.
+    # that no row admits or excludes yet stays pending; it is never carried or
+    # registered.
     recorded = {r["origin"]: (r["opcode"], r["evidence"]) for r in ledger["coverage"] if r["disposition"] == "admitted"}
     recorded |= {r["origin"]: (r["opcode"], r["evidence"][:-1]) for r in ledger["coverage"]
                  if r["disposition"] == "excluded"}

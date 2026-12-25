@@ -116,7 +116,7 @@ Claims:
 - `test`: [Tested](../specifications.md#tested)
   - Evidence:
     - `metric_declarations_reject_malformed_metrics_and_evidence_with_specific_codes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
-    - `smooth_example_checks_but_needs_llvm_lowering` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
+    - `smooth_example_checks_builds_and_executes` in [`tests/smooth_differential.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/smooth_differential.rs)
     - [`VastitasKernel.MetricFormRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/MetricFormRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Enforced by: `VastitasKernel.Indexed.Source.certifyEvidence` in [`VastitasKernel.IndexedMetricSource`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/IndexedMetricSource.lean), which reports `E_METRIC`
   - Enforced by: `VastitasKernel.SmoothDeclarations.certifyRiemannian` in [`VastitasKernel.SmoothDeclarations`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/SmoothDeclarations.lean), which reports `E_METRIC`

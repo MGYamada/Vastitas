@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
-    "base_commit": "64ef1686ea7eda7aa329b8ec8251001df2f35cfa",
-    "schema_sha256": "9f14674654c1a0b255a150df1b4c3cf214a1d60edb326126838211dcd16db974"
+    "base_commit": "6a9b94ba628638d77851ed9b4bd7679c384033f2",
+    "schema_sha256": "fb5027556676e9d3ce931cca1a2ea5d6399592de9aaaa99e5afac0667eb8a8d2"
   },
   "schema": {
     "sources": [
@@ -38,7 +38,8 @@
       "lean-kernel/VastitasKernel/ResourceSource.lean",
       "lean-kernel/VastitasKernel/MidIR/IR.lean",
       "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
-      "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean"
+      "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean",
+      "lean-kernel/VastitasKernel/MidIR/StorageShaped.lean"
     ],
     "declarations": [
       {
@@ -1432,7 +1433,7 @@
         "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
         "kind": "structure",
         "header": "structure Module ( p : Phase )",
-        "fields": "revision : Lean . Json env : Environment functions : Array ( Function p ) entry : Option Nat primitives : List Core . NamedPrimitive : = [ ]"
+        "fields": "revision : Lean . Json env : Environment functions : Array ( Function p ) entry : Option Nat primitives : List Core . NamedPrimitive : = [ ] packages : List Core . NamedPackage : = [ ]"
       },
       {
         "id": "VastitasKernel.MidIR.Op",
@@ -1513,7 +1514,11 @@
           },
           {
             "id": "VastitasKernel.MidIR.Opcode.storage",
-            "signature": "storage ( statements : List Storage . Statement ) ( meanings : List StorageNominal . Placed ) : Opcode . optimization"
+            "signature": "storage ( actions : List Storage . Action ) ( meaning : Option StorageNominal . Meaning ) : Opcode . optimization"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.shaped",
+            "signature": "shaped ( effect : StorageShaped . Effect ) : Opcode . optimization"
           },
           {
             "id": "VastitasKernel.MidIR.Opcode.primitive",
@@ -1522,6 +1527,26 @@
           {
             "id": "VastitasKernel.MidIR.Opcode.pullback",
             "signature": "pullback { p } ( entry : Core . Reverse . Entry ) ( target : CallTarget ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.view",
+            "signature": "view { p } ( source : ObjectType ) ( before : Option Indexed . ObjectRef ) ( type : ObjectType ) ( after : Option Indexed . ObjectRef ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.callWith",
+            "signature": "callWith { p } ( target : CallTarget ) ( substitution : List ( Indexed . ObjectRef × Indexed . ObjectRef ) ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.pack",
+            "signature": "pack { p } ( application : Application ) ( type : ObjectType ) ( witness : Indexed . ObjectRef ) ( fields : List Application ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.packageWitness",
+            "signature": "packageWitness { p } ( application : Application ) ( type : ObjectType ) ( brand : Nat ) : Opcode p"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Opcode.packageField",
+            "signature": "packageField { p } ( application : Application ) ( type : ObjectType ) ( brand index : Nat ) ( field : Application ) : Opcode p"
           }
         ]
       },
@@ -1563,6 +1588,38 @@
         "kind": "structure",
         "header": "structure Ref",
         "fields": "block : Nat slot : Nat"
+      },
+      {
+        "id": "VastitasKernel.MidIR.Refusal",
+        "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
+        "kind": "inductive",
+        "header": "inductive Refusal",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.Refusal.extent",
+            "signature": "extent"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Refusal.guard",
+            "signature": "guard"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageEffects.Argument",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "inductive",
+        "header": "inductive Argument ( α : Type )",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Argument.constant",
+            "signature": "constant ( value : Nat )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Argument.extent",
+            "signature": "extent ( value : α )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.MidIR.StorageEffects.Call",
@@ -1668,6 +1725,13 @@
         ]
       },
       {
+        "id": "VastitasKernel.MidIR.StorageEffects.Site",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "structure",
+        "header": "structure Site ( α : Type )",
+        "fields": "target : Callee arguments : List ( Argument α ) diagonals : List Diagonal : = [ ]"
+      },
+      {
         "id": "VastitasKernel.MidIR.StorageNominal.Meaning",
         "source": "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean",
         "kind": "inductive",
@@ -1732,6 +1796,13 @@
         ]
       },
       {
+        "id": "VastitasKernel.MidIR.StorageShaped.Effect",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageShaped.lean",
+        "kind": "structure",
+        "header": "structure Effect",
+        "fields": "action : Shapes . Action views : List Shapes . Layout : = [ ] product : Option Shapes . Numerical . Product : = none"
+      },
+      {
         "id": "VastitasKernel.MidIR.Terminator",
         "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
         "kind": "inductive",
@@ -1751,11 +1822,11 @@
           },
           {
             "id": "VastitasKernel.MidIR.Terminator.invoke",
-            "signature": "invoke ( call : StorageEffects . Call ) ( normal failure : Edge )"
+            "signature": "invoke ( site : StorageEffects . Site Ref ) ( normal failure : Edge )"
           },
           {
             "id": "VastitasKernel.MidIR.Terminator.fail",
-            "signature": "fail ( token : Token )"
+            "signature": "fail ( token : Token ) ( refusal : Option Refusal : = none )"
           }
         ]
       },
@@ -1803,6 +1874,14 @@
           {
             "id": "VastitasKernel.MidIR.Ty.indexed",
             "signature": "indexed ( application : Application )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.object",
+            "signature": "object ( type : ObjectType ) ( reference : Option Indexed . ObjectRef )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Ty.package",
+            "signature": "package ( application : Application )"
           }
         ]
       },
@@ -5029,7 +5108,7 @@
             "VastitasKernel.IndexedRuntime",
             "VastitasKernel.SpectralRuntime"
           ],
-          "sha256": "664425ad83ed8b5eba5670285cf2488d7701920e5be0cd7f4900ae93e097b039"
+          "sha256": "29d36419cf1dcb0a428e8cdb2d2ae9d4174ae455766b735e6bfbce8b8ae17962"
         },
         {
           "module": "VastitasKernel.SmoothRuntime",
@@ -5077,7 +5156,7 @@
         },
         {
           "source": "lean-kernel/lakefile.toml",
-          "sha256": "2dce84ce582994c782b098ac85318cd261b12fe525d068f892dddba942aa7bca"
+          "sha256": "973e38078747c33ea42334dd8deea0e56fed71736641a8a68cdf89bad36507fd"
         },
         {
           "source": "lean-kernel/native/diagonal.c",
@@ -5724,31 +5803,27 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.object",
-      "disposition": "rejected",
-      "owner": "#1018",
+      "disposition": "carried",
+      "owner": "#751",
       "opcode": null,
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.object_type_carried"
       ],
-      "carrier": null,
-      "fixtures": [
-        "package.geometry.geometry-compat"
-      ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
+      "fixtures": [],
+      "reason": "The type lowering keeps every implementation domain of an object as a MidIR object type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.package",
-      "disposition": "rejected",
-      "owner": "#1018",
+      "disposition": "carried",
+      "owner": "#751",
       "opcode": null,
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.package_type_carried"
       ],
-      "carrier": null,
-      "fixtures": [
-        "package.geometry.geometry-compat"
-      ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "carrier": "VastitasKernel.Indexed.Core.Term.ascribe",
+      "fixtures": [],
+      "reason": "The type lowering keeps every package application as a MidIR package type."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.DataType.pure",
@@ -5908,15 +5983,16 @@
       "origin": "VastitasKernel.Indexed.Core.Term.ascribe",
       "disposition": "admitted",
       "owner": "#750",
-      "opcode": null,
+      "opcode": "midir.object.view.v1",
       "evidence": [
         "VastitasOracle.MidIR.ascription_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/fixtures/BoxedArithmetic.vast"
+        "llvm/fixtures/BoxedArithmetic.vast",
+        "package.geometry.indexed-objects"
       ],
-      "reason": "Check the exact Core type before forwarding the child action. A mismatched annotation fails."
+      "reason": "An annotation equal to the type of its value forwards the value without an instruction. An annotation that names a wider domain of an object emits one instruction, which changes the type and keeps the object. Any other annotation has no lowering, and the Core checker rejects it."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.binary",
@@ -6000,15 +6076,19 @@
       "origin": "VastitasKernel.Indexed.Core.Term.call",
       "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.static.call.v1",
+      "opcode": [
+        "midir.static.call.v1",
+        "midir.static.call.objects.v1"
+      ],
       "evidence": [
         "VastitasOracle.MidIR.static_call_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/fixtures/AssembledBool.vast"
+        "llvm/fixtures/AssembledBool.vast",
+        "package.geometry.indexed-objects"
       ],
-      "reason": "For empty substitutions and a resolved compatible result, the builder lowers actuals in order and appends the selected target. Both phase invokers agree with Core given the callee body correspondence."
+      "reason": "For a resolved compatible result, the builder lowers actuals in order and appends the selected target. A call with object arguments records its substitution, which no value depends on. Both phase invokers agree with Core given the callee body correspondence."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.finiteLookup",
@@ -6096,17 +6176,17 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pack",
-      "disposition": "rejected",
+      "disposition": "admitted",
       "owner": "#1018",
-      "opcode": null,
+      "opcode": "midir.package.pack.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.pack_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "reason": "The builder evaluates the witness and the fields in order and appends the one instruction that stores them. Its value is the Core value, including failures. The LLVM module calls the linked Lean runtime."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.pair",
@@ -6141,7 +6221,7 @@
         "package.nature.two-level",
         "package.stdlib.stdlib-affine"
       ],
-      "reason": "The actual builder checks that the operands and the result have MidIR types, evaluates the operands in order and appends the one instruction that names the declaration. Both phases look its binding up in the checked declarations and agree with Core, including failures. The LLVM module calls the linked Lean runtime with the erased call of the same binding. An object, package or other type without a MidIR type rejects, and so does a binding without an erased call: the frame and spectral bindings, relativeIso, relativeCartesian and cotangentJacobian."
+      "reason": "The actual builder evaluates the operands in order and appends the one instruction that names the declaration. Both phases look its binding up in the checked declarations and agree with Core, including failures. The LLVM module calls the linked Lean runtime with the erased call of the same binding. A binding without an erased call rejects: relativeIso, relativeCartesian and a cotangentJacobian without two object indices."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.project",
@@ -6245,17 +6325,20 @@
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.unpack",
-      "disposition": "rejected",
+      "disposition": "admitted",
       "owner": "#1018",
-      "opcode": null,
+      "opcode": [
+        "midir.package.field.v1",
+        "midir.package.witness.v1"
+      ],
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.MidIR.unpack_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
         "package.geometry.geometry-compat"
       ],
-      "reason": "It occurs in the returned Core of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The term lowering refuses packs and unpacks, and object and package types have no MidIR type."
+      "reason": "The builder evaluates the package, reads its witness and each field with one instruction and binds them for the body, which has the Core value. The LLVM module calls the linked Lean runtime."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.variable",
@@ -7908,6 +7991,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.callWith",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.compare",
       "disposition": "registry",
       "owner": "#751",
@@ -8004,6 +8099,42 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.pack",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.packageField",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.packageWitness",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.primitive",
       "disposition": "registry",
       "owner": "#751",
@@ -8052,6 +8183,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.shaped",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.storage",
       "disposition": "registry",
       "owner": "#751",
@@ -8065,6 +8208,18 @@
     },
     {
       "origin": "VastitasKernel.MidIR.Opcode.unit",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Opcode.view",
       "disposition": "registry",
       "owner": "#751",
       "opcode": null,
@@ -8118,6 +8273,54 @@
       "opcode": null,
       "evidence": [
         "VastitasKernel.MidIR.Registry.realOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Refusal.extent",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.terminator_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Refusal.guard",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.terminator_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Argument.constant",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.argument_used"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Argument.extent",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.argument_used"
       ],
       "carrier": null,
       "fixtures": [],
@@ -8628,6 +8831,30 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Ty.object",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Ty.package",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_signature"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Ty.pair",
       "disposition": "registry",
       "owner": "#751",
@@ -8913,7 +9140,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -8927,7 +9154,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -8941,7 +9168,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -8955,7 +9182,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -8969,7 +9196,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -8983,7 +9210,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -8997,7 +9224,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9011,7 +9238,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9025,7 +9252,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9039,7 +9266,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9153,7 +9380,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9167,7 +9394,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9181,7 +9408,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9195,7 +9422,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9209,7 +9436,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9223,7 +9450,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9237,7 +9464,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9251,7 +9478,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9265,7 +9492,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9279,7 +9506,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9293,7 +9520,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9307,7 +9534,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9321,7 +9548,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9335,7 +9562,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9349,7 +9576,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9363,7 +9590,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9377,7 +9604,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9391,7 +9618,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9405,7 +9632,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9419,7 +9646,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9433,7 +9660,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9447,7 +9674,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9461,7 +9688,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9475,7 +9702,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9489,7 +9716,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9503,7 +9730,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9517,7 +9744,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9531,7 +9758,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9545,7 +9772,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9559,7 +9786,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9573,7 +9800,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9587,7 +9814,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9601,7 +9828,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9611,45 +9838,45 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeBasis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeMap",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeSpace",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.space",
@@ -9657,7 +9884,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9667,17 +9894,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.value",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
-        "package.storage.runtime-shapes"
+        "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.vector",
@@ -9685,7 +9912,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9695,185 +9922,185 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.allocate",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.borrow",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.drop",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.expect",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.fill",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.move",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.release",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeExtent.literal",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeExtent.slot",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.gemm",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.action",
@@ -9881,7 +10108,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9895,7 +10122,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9909,7 +10136,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9919,17 +10146,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.branchValue",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.call",
@@ -9937,7 +10164,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9947,17 +10174,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.callValue",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.network",
@@ -9965,7 +10192,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9979,7 +10206,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -9993,7 +10220,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10003,31 +10230,31 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtime",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtimeNumerical",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.tensor",
@@ -10035,7 +10262,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10049,7 +10276,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10059,17 +10286,17 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.value",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
-        "package.storage.runtime-shapes"
+        "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Access.read",
@@ -10077,7 +10304,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10091,7 +10318,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10105,7 +10332,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10119,7 +10346,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10133,7 +10360,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10147,7 +10374,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10161,7 +10388,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10175,7 +10402,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10189,7 +10416,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10203,7 +10430,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10217,7 +10444,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10231,7 +10458,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10245,7 +10472,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10259,7 +10486,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10273,7 +10500,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10287,7 +10514,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10301,7 +10528,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10315,7 +10542,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10329,7 +10556,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10343,7 +10570,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10357,7 +10584,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10371,7 +10598,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10385,7 +10612,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10399,7 +10626,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10513,7 +10740,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10527,7 +10754,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10541,7 +10768,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10555,7 +10782,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10569,7 +10796,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10583,7 +10810,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10597,7 +10824,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10611,7 +10838,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10625,7 +10852,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10639,7 +10866,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10653,7 +10880,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10663,45 +10890,45 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeBasis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeMap",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeSpace",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.space",
@@ -10709,7 +10936,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10719,17 +10946,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.value",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
-        "package.storage.runtime-shapes"
+        "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.vector",
@@ -10737,7 +10964,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10751,7 +10978,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10765,7 +10992,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10779,7 +11006,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10793,7 +11020,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10807,7 +11034,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10831,7 +11058,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10845,7 +11072,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10859,7 +11086,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10869,17 +11096,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.callValue",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.network",
@@ -10887,7 +11114,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10901,7 +11128,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10911,31 +11138,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtime",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtimeNumerical",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.tensor",
@@ -10943,7 +11170,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10957,7 +11184,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10967,17 +11194,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.value",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
-        "package.storage.runtime-shapes"
+        "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.GemmMode.accumulate",
@@ -10985,7 +11212,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -10999,7 +11226,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11123,7 +11350,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11137,7 +11364,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11151,7 +11378,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11165,7 +11392,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11179,7 +11406,7 @@
       "owner": "#751",
       "opcode": "midir.storage.allocate.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.allocate_operands"
+        "VastitasOracle.ResourceProgram.allocate_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11193,7 +11420,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11207,7 +11434,7 @@
       "owner": "#751",
       "opcode": "midir.storage.copy.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.copy_operands"
+        "VastitasOracle.ResourceProgram.copy_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11221,7 +11448,7 @@
       "owner": "#751",
       "opcode": "midir.storage.diagonal_adjoint.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.diagonal_adjoint_operands"
+        "VastitasOracle.ResourceProgram.diagonal_adjoint_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11235,7 +11462,7 @@
       "owner": "#751",
       "opcode": "midir.storage.diagonal_pair.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.diagonal_pair_operands"
+        "VastitasOracle.ResourceProgram.diagonal_pair_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11249,7 +11476,7 @@
       "owner": "#751",
       "opcode": "midir.storage.diagonal_scale.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.diagonal_scale_operands",
+        "VastitasOracle.ResourceProgram.diagonal_scale_operands",
         "VastitasOracle.MidIRHeld.standalone_scale_excluded"
       ],
       "carrier": null,
@@ -11262,7 +11489,7 @@
       "owner": "#751",
       "opcode": "midir.storage.drop.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.drop_operands"
+        "VastitasOracle.ResourceProgram.drop_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11276,7 +11503,7 @@
       "owner": "#751",
       "opcode": "midir.storage.expect.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.expect_operands"
+        "VastitasOracle.ResourceProgram.expect_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11290,7 +11517,7 @@
       "owner": "#751",
       "opcode": "midir.storage.fill.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.fill_operands"
+        "VastitasOracle.ResourceProgram.fill_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11304,7 +11531,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11318,7 +11545,7 @@
       "owner": "#751",
       "opcode": "midir.storage.gemm.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.gemm_representation"
+        "VastitasOracle.ResourceProgram.gemm_representation"
       ],
       "carrier": null,
       "fixtures": [
@@ -11332,7 +11559,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11346,7 +11573,7 @@
       "owner": "#751",
       "opcode": "midir.storage.pack3.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.pack3_operands"
+        "VastitasOracle.ResourceProgram.pack3_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11360,7 +11587,7 @@
       "owner": "#751",
       "opcode": "midir.storage.regroup3.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.regroup3_operands"
+        "VastitasOracle.ResourceProgram.regroup3_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11374,7 +11601,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11388,7 +11615,7 @@
       "owner": "#751",
       "opcode": "midir.storage.store.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.store_operands"
+        "VastitasOracle.ResourceProgram.store_operands"
       ],
       "carrier": null,
       "fixtures": [
@@ -11402,7 +11629,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11416,7 +11643,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11430,7 +11657,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11444,7 +11671,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11458,7 +11685,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11472,7 +11699,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11486,7 +11713,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11500,7 +11727,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11514,7 +11741,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11528,7 +11755,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11542,7 +11769,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11556,7 +11783,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11570,7 +11797,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11584,7 +11811,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11598,7 +11825,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11612,7 +11839,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11626,7 +11853,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11640,7 +11867,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11654,7 +11881,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11668,7 +11895,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11682,7 +11909,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11696,7 +11923,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11710,7 +11937,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11724,7 +11951,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11738,7 +11965,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11752,7 +11979,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11766,7 +11993,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11780,7 +12007,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11794,7 +12021,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11808,7 +12035,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11822,7 +12049,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11836,7 +12063,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11850,7 +12077,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11864,7 +12091,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11878,7 +12105,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11892,7 +12119,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11906,7 +12133,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11920,7 +12147,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11934,7 +12161,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11948,7 +12175,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11962,7 +12189,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11976,7 +12203,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -11990,7 +12217,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12004,7 +12231,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12018,7 +12245,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12032,7 +12259,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12046,7 +12273,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12060,7 +12287,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12074,7 +12301,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12088,7 +12315,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12102,7 +12329,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12116,7 +12343,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12130,7 +12357,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12144,7 +12371,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12158,7 +12385,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12172,7 +12399,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12186,7 +12413,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12200,7 +12427,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12214,7 +12441,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12228,7 +12455,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12242,7 +12469,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12256,7 +12483,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12270,7 +12497,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12284,7 +12511,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12298,7 +12525,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12312,7 +12539,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12326,7 +12553,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12340,7 +12567,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12354,7 +12581,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12368,7 +12595,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12382,7 +12609,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12396,7 +12623,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12410,7 +12637,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12424,7 +12651,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12438,7 +12665,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12452,7 +12679,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12466,7 +12693,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12480,7 +12707,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12494,7 +12721,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12508,7 +12735,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12522,7 +12749,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12536,7 +12763,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12550,7 +12777,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12614,7 +12841,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12628,7 +12855,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12642,7 +12869,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12656,7 +12883,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12670,7 +12897,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12684,7 +12911,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12698,7 +12925,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12712,7 +12939,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12726,7 +12953,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12740,7 +12967,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12754,7 +12981,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12768,7 +12995,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12782,7 +13009,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12796,7 +13023,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12810,7 +13037,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -12820,395 +13047,395 @@
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.allocate",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.borrow",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.drop",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.expect",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.fill",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.gemm",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.move",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.release",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Event.action",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Event.guard",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Extent.literal",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Extent.slot",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.bound",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.cell",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.equal",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.layout",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Initialization.none",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Initialization.record",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.gemm",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Source.loan",
@@ -13216,7 +13443,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13230,7 +13457,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13244,7 +13471,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13258,7 +13485,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13272,7 +13499,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13286,7 +13513,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13300,7 +13527,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13314,7 +13541,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13328,7 +13555,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13342,7 +13569,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13356,7 +13583,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13370,7 +13597,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13384,7 +13611,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13398,7 +13625,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13412,7 +13639,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13426,7 +13653,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13440,7 +13667,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13454,7 +13681,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13468,7 +13695,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13482,7 +13709,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13496,7 +13723,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13510,7 +13737,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13520,17 +13747,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Condition.slot",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.resource-values"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted storage fixture. Every storage program that the LLVM preview accepts has the checked statements of its entry as its optimization-phase effects."
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.action",
@@ -13538,7 +13765,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13552,7 +13779,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [
@@ -13562,17 +13789,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.runtime",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. The preview lowers only static storage schedules: a runtime storage or numerical plan, a scalar resource value and a branch on a Bool binding have no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.value",
@@ -13580,7 +13807,7 @@
       "owner": "#751",
       "opcode": "midir.storage.statement.v1",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "carrier": null,
       "fixtures": [

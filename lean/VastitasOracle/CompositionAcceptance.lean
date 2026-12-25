@@ -1,262 +1,269 @@
 import VastitasOracle.Emission
-import VastitasOracle.CompositionCore
 import VastitasOracle.StageValidationEntry
-import VastitasOracle.StageValidationDomain
+import VastitasOracle.StageValidationFunction
 import VastitasOracle.StageValidationStorage
-import VastitasOracle.FiniteProgram
-import VastitasOracle.UnaryFunction
-import VastitasOracle.BinaryFunction
-import VastitasOracle.CallFunction
-import VastitasOracle.ExactLibrary
-import VastitasOracle.DispatchFunction
-import VastitasOracle.StorageProgram
+import VastitasOracle.TableFunction
+import VastitasOracle.IndexedDispatch
+import VastitasOracle.ResourceProgram
 
 set_option autoImplicit false
 
 /-! The global acceptance theorem (#752).
 
 One theorem covers every output of the public LLVM preview check, with one
-case for each of the twelve preview outputs. Each output's artifact is indexed
-by the request that the check accepted from the wire and by the target
-header. The theorem names that request's revision, both MidIR phases, the
-canonical bytes and the composed stage proofs of the kind: from the request's
-returned Core, through both phases and the model, to the published bytes. A
-boxed program composes across calls, and each of its functions follows one
-ownership convention of calls. A storage program follows its checked effect
-trace, and an assembled Boolean family names its dispatch winner. A program
-whose loop runs past the limits of one compilation has no composed value: its
-Core returns an integer, and its bytes print the checked translation. The table
-kinds also state the foreign contract of a word outside their domain. -/
+case for each preview output. Each output's artifact is indexed by the request
+that the check accepted from the wire and by the target header. The theorem
+names that request's revision, both MidIR phases, the canonical bytes and the
+composed stage proofs of the kind: from the request's checked source, through
+both phases and the model, to the published bytes.
+
+A program and a library have one module form and one set of theorems. Each
+function gives the value of its execution MidIR function for all arguments
+(`FlowRefinement.Computes`). Each straight function, called or not, gives the
+value of its Core function (`straight_computes`), and its bytes refine that
+function. A function that reads one finite table, or forwards a call, has a
+contract for every word of a foreign caller (`TableFunction`). Every function
+follows one ownership convention of calls, and every direct dispatch call names
+its winner. A program that runs within the limits of one compilation returns
+the value of the source entry, or stops at a guard of storage with run-time
+extents as the source does. A program whose loop runs past them has no composed
+value: its Core returns an integer. A library has no entry.
+
+The entry of a resource program also follows the calls of its checked schedule
+(`Scheduled`), for every storage runtime. -/
 namespace VastitasOracle.Composition
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
 open VastitasKernel.Indexed.Core.Semantics
-open VastitasOracle.StageValidation (Refines core parsed program flow exitMain dispatchBool status
-  coreFunction callInput callOutput forwardModel methodModel libraryModel sourceRun modelRun sourceOf CoreCall)
+open VastitasOracle.StageValidation (Refines source parsed flow coreFunction modelCall readBack sourceRun modelRun
+  storageSource sourceOf Typed)
+open VastitasKernel.MidIR.StorageEntry (Checked Performed)
 
 /-- The checked request whose artifact an output publishes. -/
 def request {json : Lean.Json} {header : TargetHeader} :
     LLVM.Emission.Output json header → (main : Bool) × ResourceSource.Wire.CheckedInput json main
-  | .storage (main := m) (req := r) .. => ⟨m, r⟩
-  | .exactProgram (main := m) (req := r) .. => ⟨m, r⟩
-  | .exactFlow (main := m) (req := r) .. => ⟨m, r⟩
-  | .exactLoop (main := m) (req := r) .. => ⟨m, r⟩
-  | .exactLibrary (req := r) .. => ⟨false, r⟩
-  | .lookup (req := r) .. => ⟨false, r⟩
-  | .binary (req := r) .. => ⟨false, r⟩
-  | .forwarding (req := r) .. => ⟨false, r⟩
-  | .executable (main := m) (req := r) .. => ⟨m, r⟩
-  | .folded (main := m) (req := r) .. => ⟨m, r⟩
-  | .dispatch (main := m) (req := r) .. => ⟨m, r⟩
-  | .finite (main := m) (req := r) .. => ⟨m, r⟩
+  | .program (main := m) (req := r) .. => ⟨m, r⟩
+  | .library (req := r) .. => ⟨false, r⟩
 
-/-- The ownership convention of calls in a boxed program. Each function
-borrows its parameters: it never releases one and retains one that it returns.
-It releases every other owned temporary, each call result included, exactly
-once. So a caller lends its arguments and owns what a callee returns. -/
-theorem call_ownership (f : LLVM.ExactProgram.Function) :
-    f.releases.Nodup ∧
-    (∀ i, i ∈ f.releases ↔ f.params.length ≤ i ∧ i < f.params.length + f.ops.length ∧ i ≠ f.result) ∧
-    (∀ i, i ∈ f.retains ↔ i = f.result ∧ i < f.params.length) := by
-  refine ⟨?_, fun i => ?_, fun i => ?_⟩
-  · exact List.Pairwise.filter _ (List.pairwise_reverse.mpr
-      ((List.nodup_range' (s := f.params.length) (n := f.ops.length) 1).imp Ne.symm))
-  · simp only [LLVM.ExactProgram.Function.releases, List.mem_filter, List.mem_reverse, List.mem_range'_1,
-      bne_iff_ne, ne_eq]
-    omega
-  · unfold LLVM.ExactProgram.Function.retains
-    split <;> simp_all <;> omega
+/-- The ownership convention of a module. A function borrows the parameters of
+its first block. Every other boxed slot of a block owns one reference. An exit
+turns these references into one for each boxed argument that it passes to the
+next block or returns, once for each occurrence. It retains what is missing and
+releases, at most once, what is left. So a caller lends its arguments and owns
+what a callee returns. -/
+def Owned (c : LLVM.ExactFlow.Code) : Prop :=
+  ∀ f ∈ c.functions.toList, ∀ (i : Nat) (b : LLVM.ExactFlow.Block), f.blocks[i]? = some b →
+    ∀ kinds, b.slotKinds c.signatures = some kinds →
+      let owned := LLVM.ExactFlow.ownedSlots i b.params.length kinds
+      owned.Nodup ∧
+      (∀ s, s ∈ owned ↔ s < kinds.size ∧ (i ≠ 0 ∨ b.params.length ≤ s) ∧ kinds[s]?.any (·.abi == "ptr") = true) ∧
+      ∀ args, let exit := LLVM.ExactFlow.exitSlots i b.params.length kinds args
+        exit.2.Sublist owned ∧
+        ∀ s, owned.count s + exit.1.count s =
+          (if kinds[s]?.any (·.abi == "ptr") then args.count s else 0) + exit.2.count s
+
+/-- What the run of a program at build time gives. Within the limits of one
+compilation, the bytes refine the source entry, the source returns the value at
+every larger fuel, and the process status is its low byte. An entry that stops
+at a guard has no value: its source run and both phases perform the same calls
+and stop there. Past the limits, the Core of a checked `main` still returns an
+integer. -/
+def Observed {json : Lean.Json} {main : Bool} {header : TargetHeader} {req : ResourceSource.Wire.CheckedInput json main}
+    (a : LLVM.ExactFlow.Program req header) (bytes : List UInt8) : Prop :=
+  match a.run with
+  | .evaluated r =>
+    Refines source.Behaves (parsed LLVM.ExactFlow.parse flow).Behaves ⟨a.assembled⟩ bytes ∧
+    source.Behaves ⟨a.assembled⟩ (.integer r.value) ∧
+    (∀ n ≥ r.fuel, VastitasOracle.ExactFlow.sourceEntry a.assembled n = some (.integer r.value)) ∧
+    VastitasOracle.PackageLink.entry a.opt r.fuel = some (.integer r.value) ∧
+    VastitasOracle.PackageLink.entry a.exe r.fuel = some (.integer r.value) ∧
+    a.model.entryValue.map (fun n => (exitStatus n).toNat) = some (r.value % 256).toNat ∧
+    ∀ s, a.assembled = .entry s → Nonempty (Performed s r.fuel (some r.value))
+  | .stopped r => a.model.stopped = true ∧ StageValidation.Effects a.toArtifact ∧
+    ∃ (s : Checked a.linked) (p : Performed s r.fuel none), a.assembled = .entry s ∧
+      storageSource.Behaves (sourceOf s) (p.calls, none)
+  | .exhausted _ =>
+    (main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
+      FiniteCost.coreEntry (MidIR.PackageLink.core req) fuel = some (.integer value)
+
+/-- What the entry of a resource program gives at the bytes of the module. The
+storage checker accepts the plan of the storage with constant extents and fixes
+the operands of its calls. The entry of the module has the calls of the
+schedule, with both arms of each branch, in the order of the schedule. Without
+run-time extents they are the calls of the plan. A call on storage with run-time
+extents reads each of them from a value of the entry.
+
+`runs` holds for each run of the source that the compilation checked, and for
+every storage runtime. The entry performs a prefix of the calls of the run. If
+it has a storage call or a guard on some path, `main` releases the arena once,
+and the bytes refine the checked entry: they perform its calls up to the first
+failure and exit with the status of its Int, or with status 1 at a false
+guard. -/
+structure Scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
+    {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header)
+    (s : Checked a.linked) (bytes : List UInt8) : Prop where
+  lowered : Storage.Native.lower 4096 {} (req.checked.execution s.entry s.selected).checked.statements =
+    .ok (s.physical.ownership.finalState, s.physical.instructions)
+  resolved : MidIR.StorageEffects.resolveArms s.physical.instructions = some s.physical.calls
+  placed : MidIR.StorageEffects.sites (req.checked.execution s.entry s.selected).checked.context.flow.toList
+    s.physical = some s.places
+  static : Storage.Shapes.Flow.contains
+      (req.checked.execution s.entry s.selected).checked.context.flow.toList = false →
+    s.places = s.physical.calls.map MidIR.StorageEffects.Call.site
+  schedule : ∃ f, a.model.entry = some a.linked.exe.functions.size ∧
+    a.model.functions[a.linked.exe.functions.size]? = some f ∧
+    f.storageCalls.mapM (fun call => (call.site a.model.diagonals).map (·.shape)) = some (s.places.map (·.shape)) ∧
+    ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value) {σ : Type} (host : HostRun.Host σ),
+      (f.effects = false → r.calls = [] ∧ ∃ n, value = some n ∧
+        ∀ arena, ResourceProgram.process a.model (fuel - 1) host arena = some ([], .immediate (exitStatus n))) ∧
+      (f.effects = true →
+        ResourceProgram.process a.model (fuel - 1) host none = some ([], .unavailable) ∧
+        ∀ state, ∃ calls exit, ResourceProgram.process a.model (fuel - 1) host (some state) = some (calls, exit) ∧
+          calls <+: r.calls ∧ exit.releases = true)
+  runs : ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value),
+    storageSource.Behaves (sourceOf s) (r.calls, value) ∧
+    (StageValidation.Effects a → ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
+      Refines (sourceRun state host).Behaves
+        (parsed LLVM.ExactFlow.parse (modelRun state host)).Behaves (sourceOf s) bytes)
+
+/-- Every resource program satisfies the statements of its entry at the bytes
+that parse to its model. -/
+theorem scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
+    {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header)
+    {s : Checked a.linked} (resource : a.assembled = .entry s) (bytes : List UInt8)
+    (read : LLVM.ExactFlow.parse bytes = some a.model) : Scheduled a s bytes := by
+  obtain ⟨-, -, -, lowered, resolved, placed, static, f, entry, found, calls⟩ :=
+    ResourceProgram.correspondence a s resource bytes read
+  have translated := a.lowered
+  rw [resource] at translated
+  obtain ⟨f', found', process⟩ := ResourceProgram.entry_process s translated
+  cases Option.some.inj (found'.symm.trans found)
+  refine ⟨lowered, resolved, placed, static, ⟨f, entry, found, calls, fun r σ host => ⟨(process r host).1, fun effects => ?_⟩⟩,
+    fun r => ⟨StageValidation.published_source r, fun stored σ state host => ?_⟩⟩
+  · exact ⟨((process r host).2 effects).1, ResourceProgram.selected_cleanup s translated r found effects host⟩
+  · exact ((StageValidation.published_validated resource r bytes read stored).2.2.2.2 state host).2.2.2.2.1
+
+/-- What each function of a published program or library gives, at the bytes of
+the module. The model is the translation of the execution phase, and each of
+its functions computes its MidIR function. Each straight function computes its
+Core function, and the bytes refine it at every argument list of the parameter
+types. The contracts for every foreign word hold for table and forwarding
+functions. Every function follows the ownership convention, and every direct
+dispatch call names its winner. The entry of a resource program is one more
+function of both phases, after the linked functions. -/
+structure Published {json : Lean.Json} {main : Bool} {header : TargetHeader}
+    {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header)
+    (bytes : List UInt8) : Prop where
+  target : a.model.header = header
+  valid : a.model.valid = true
+  translated : LLVM.ExactFlow.translate a.exe header a.linked.outputs
+    (LLVM.ExactFlow.exportNames req a.exe) = some a.model
+  computes : FlowRefinement.Computes a.exe a.model
+  straight : ∀ (i id : Nat) (f : MidIR.Function .execution), a.linked.originals[i]? = some id →
+    a.linked.exe.functions[i]? = some f →
+    Straight (MidIR.PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id → Computed a i id f
+  refines : ∀ (i id : Nat) (fn : Core.Function) (f : MidIR.Function .execution),
+    a.linked.originals[i]? = some id → a.linked.exe.functions[i]? = some f →
+    (MidIR.PackageLink.functions req)[id]? = some fn →
+    Straight (MidIR.PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id →
+    ∀ xs ws, Typed a.exe.env f.params.toList xs →
+      FlowRefinement.Values a.exe.env f.params.toList xs ws →
+      Refines (coreFunction fn xs).Behaves
+        ((parsed LLVM.ExactFlow.parse (modelCall i ws)).map (readBack a.exe.env f.result)).Behaves
+        (MidIR.PackageLink.core req) bytes
+  selects : ∀ (i id : Nat) (fn : Core.Function), a.linked.originals[i]? = some id →
+    (MidIR.PackageLink.functions req)[id]? = some fn → LLVM.ExactFlow.observedEntry req ≠ some id →
+    ∀ site operands, TableFunction.Fresh operands → fn.body = TableFunction.lookupBody site operands →
+      TableFunction.Selects a i fn site operands
+  forwards : ∀ (i id : Nat) (fn : Core.Function), a.linked.originals[i]? = some id →
+    (MidIR.PackageLink.functions req)[id]? = some fn →
+    Straight (MidIR.PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id →
+    ∀ callee result operands, TableFunction.Fresh operands →
+      fn.body = TableFunction.forwardBody callee result operands → TableFunction.Forwards a i callee fn operands
+  owned : Owned a.model
+  dispatch : ∀ call ∈ (MidIR.PackageLink.passes req).executable.lowered.dispatchCalls, ∃ family,
+    (MidIR.PackageLink.passes req).compiler.input.dispatch.families[call.target.owner]? = some family ∧
+    call.key ∈ family.domain ∧
+    Dispatch.Selection family.nominals.hierarchy family.checked.methods call.key (some call.method) ∧
+    (MidIR.PackageLink.passes req).compiler.input.dispatch.definitions[(call.method, call.key)]? = some call.definition
+
+/-- Every program and library satisfies the statements of its module at the
+bytes that parse to its model. -/
+theorem published {json : Lean.Json} {main : Bool} {header : TargetHeader}
+    {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header) (bytes : List UInt8)
+    (read : LLVM.ExactFlow.parse bytes = some a.model) : Published a bytes := by
+  obtain ⟨-, valid, target, -, lowered⟩ := VastitasOracle.ExactFlow.published a bytes read
+  exact {
+    target, valid, translated := lowered
+    computes := FlowRefinement.translate_computes lowered
+    straight := fun i id f atId atSlot straight => straight_computes a atId atSlot straight
+    refines := fun i id fn f atId atSlot found straight xs ws typed values =>
+      (StageValidation.function_validated a atId atSlot found straight bytes read [(xs, ws)]
+        (by simpa using ⟨typed, values⟩)).2.2.2.2 (xs, ws) List.mem_cons_self
+    selects := fun i id fn atId found plain site operands fresh body =>
+      TableFunction.lookup_words a atId found plain fresh body
+    forwards := fun i id fn atId found straight callee result operands fresh body =>
+      TableFunction.forward_words a atId found straight fresh body
+    owned := fun f _ i b _ kinds _ =>
+      ⟨(VastitasOracle.ExactFlow.edge_ownership i b.params.length kinds []).1,
+        (VastitasOracle.ExactFlow.edge_ownership i b.params.length kinds []).2.1,
+        fun args => (VastitasOracle.ExactFlow.edge_ownership i b.params.length kinds args).2.2⟩
+    dispatch := fun call recorded => (IndexedDispatch.dispatch_call_selected _ call recorded).2.2.2 }
 
 /-- The composed stage proofs of one output at its published bytes, by kind.
-Each case names the request's returned Core, the phases or the model of the
+Each case names the request's checked source, the phases or the model of the
 same artifact, and the bytes. -/
 def Composed {json : Lean.Json} {header : TargetHeader} : LLVM.Emission.Output json header → Prop
-  | .storage (req := req) a text _ =>
-    (∃ bound, ∀ fuel ≥ bound, Core.Semantics.eval req.checked.values.compiled.core.module fuel
-      (fun _ => none) a.core.body = some (.integer a.result)) ∧
-    a.model.status.toNat = (a.result % 256).toNat ∧
-    (MidIR.StorageEffects.selectedInstructions a.effects.checked.instructions).bind
-      MidIR.StorageEffects.resolveCalls = some a.effects.checked.trace ∧
-    MidIR.StorageEffects.path a.model.steps.toArray = some a.effects.checked.trace ∧
-    ((a.model.calls.any fun c => c.target == .gemm || c.target == .diagonalPair) = true →
-      ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-        Refines (sourceRun state invoke).Behaves
-          (parsed StorageModule.parse (modelRun state invoke)).Behaves (sourceOf a) text.toUTF8.data.toList)
-  | .exactProgram (req := req) a text _ =>
-    Refines core.Behaves (parsed LLVM.ExactProgram.parse program).Behaves
-      (MidIR.PackageLink.core req) text.toUTF8.data.toList ∧
-    core.Behaves (MidIR.PackageLink.core req) (.integer a.value) ∧
-    (∀ (i : Nat) (f : MidIR.Function .execution), a.linked.exe.functions[i]? = some f →
-      ∀ (xs : List Value) (v : Value), xs.length = f.params.size →
-        (∃ d s s', (LLVM.ExactProgram.evalFn a.model.functions d i xs).run s = some (v, s')) →
-        ∃ id, a.linked.originals[i]? = some id ∧ CoreCall (MidIR.PackageLink.core req) id xs v) ∧
-    ∀ f ∈ a.model.functions.toList, f.releases.Nodup ∧
-      (∀ i, i ∈ f.releases ↔ f.params.length ≤ i ∧ i < f.params.length + f.ops.length ∧ i ≠ f.result) ∧
-      (∀ i, i ∈ f.retains ↔ i = f.result ∧ i < f.params.length)
-  | .exactFlow (req := req) a text _ =>
-    Refines core.Behaves (parsed LLVM.ExactFlow.parse flow).Behaves
-      (MidIR.PackageLink.core req) text.toUTF8.data.toList ∧
-    core.Behaves (MidIR.PackageLink.core req) (.integer a.value)
-  | .exactLoop (main := main) (req := req) a _ _ =>
-    a.model.header = header ∧ a.model.valid = true ∧
-    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model ∧
-    ((main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
-      FiniteCost.coreEntry (MidIR.PackageLink.core req) fuel = some (.integer value))
-  | .exactLibrary (req := req) a text _ =>
-    (∀ (rt : VastitasOracle.ExactLibrary.Runtime), rt.Exact → ∀ (args : List Value) (v : Value),
-      (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves text.toUTF8.data.toList v →
-      (coreFunction a.source args).Behaves (LLVM.UnaryFunction.checkedCore req) v) ∧
-    a.model.releases.Nodup ∧
-    (∀ i, i ∈ a.model.releases ↔ a.model.arity ≤ i ∧ i < a.model.arity + a.model.steps.length ∧
-      i ≠ a.model.result ∧ a.model.steps.toArray[i - a.model.arity]?.any LLVM.ExactLibrary.Step.owned = true)
-  | .lookup (req := req) a _ _ =>
-    (∀ (word : UInt32) (key : String), a.image.domain[word.toNat]? = some key → ∀ fuel : Nat,
-      ∃ (tag : TableSwitch.Tag) (name : String),
-        a.image.range[tag.val]? = some name ∧ TableSwitch.evaluate a.image.toModule word = tag.val.toUInt32 ∧
-        eval (LLVM.UnaryFunction.checkedCore req) (fuel + 3)
-          (bindValue (fun _ => none) a.view.param (.finiteTag (.carrier a.view.lookup.input) key))
-          a.source.body = some (.finiteTag (.carrier a.view.lookup.output) name) ∧
-        MidIR.run a.opt.env a.optFn [.finiteTag (.carrier a.view.lookup.input) key] =
-          some (.finiteTag (.carrier a.view.lookup.output) name) ∧
-        MidIR.run a.exe.env a.exeFn [.finiteTag (.carrier a.view.lookup.input) key] =
-          some (.finiteTag (.carrier a.view.lookup.output) name)) ∧
-    ∀ word : UInt32, a.image.domain[word.toNat]? = none →
-      TableSwitch.evaluate a.image.toModule word = 0xFFFFFFFF
-  | .binary (req := req) a _ _ =>
-    (∀ (row col : UInt32) (x y : String), a.image.rows[row.toNat]? = some x →
-      a.image.cols[col.toNat]? = some y → ∀ fuel : Nat, ∃ tag ∈ a.plan.range,
-        a.plan.atKey [x,y] = some tag ∧
-        BinaryTable.evaluate a.image.code (BinaryFunction.foreignArgs a.site row col).1
-          (BinaryFunction.foreignArgs a.site row col).2 =
-            ((a.plan.range.idxOf? tag).map Nat.toUInt32).getD 0xFFFFFFFF ∧
-        ((bindArguments a.source.parameters
-          (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y))).bind
-          fun values => eval (LLVM.UnaryFunction.checkedCore req) (fuel+4) values a.source.body) =
-            some (.finiteTag a.site.output tag) ∧
-        MidIR.run a.opt.env a.optFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
-          some (.finiteTag a.site.output tag) ∧
-        MidIR.run a.exe.env a.exeFn (a.site.order (.finiteTag a.site.after x) (.finiteTag a.site.before y)) =
-          some (.finiteTag a.site.output tag)) ∧
-    ∀ row col : UInt32, a.image.rows[row.toNat]? = none ∨ a.image.cols[col.toNat]? = none →
-      BinaryTable.evaluate a.image.code (BinaryFunction.foreignArgs a.site row col).1
-        (BinaryFunction.foreignArgs a.site row col).2 = 0xFFFFFFFF
-  | .forwarding (req := req) a text _ =>
-    (∀ (word : UInt32) (key : String), a.image.domain[word.toNat]? = some key →
-      Refines (coreFunction a.caller (callInput a key)).Behaves
-        ((parsed ForwardCall.parse (forwardModel word)).map (callOutput a)).Behaves
-        (LLVM.UnaryFunction.checkedCore req) text.toUTF8.data.toList) ∧
-    ∀ word : UInt32, a.image.domain[word.toNat]? = none →
-      ForwardCall.evaluate ⟨a.image.toModule⟩ .forward word = 0xFFFFFFFF
-  | .executable (req := req) _ text _ =>
-    Refines (core.map status).Behaves (parsed ExitMain.parse exitMain).Behaves
-      (LLVM.ExitFunction.core req) text.toUTF8.data.toList
-  | .folded (req := req) _ text _ =>
-    Refines (core.map status).Behaves (parsed ExitMain.parse exitMain).Behaves
-      (LLVM.ExitFunction.core req) text.toUTF8.data.toList
-  | .dispatch (req := req) a text _ =>
-    Refines (core.map status).Behaves (parsed DispatchBool.parse dispatchBool).Behaves
-      (LLVM.ExitFunction.core req) text.toUTF8.data.toList ∧
-    a.selection.family.checked.winner a.selection.call.key = some a.selection.call.method ∧
-    ∀ (i : Nat) (v : LLVM.DispatchSource.Member req a.selection.call.target.owner),
-      (a.selection.selected :: a.selection.siblings)[i]? = some v → ∀ b : Bool,
-      Refines (coreFunction v.source [.boolean b]).Behaves (parsed DispatchBool.parse (methodModel i b)).Behaves
-        (LLVM.ExitFunction.core req) text.toUTF8.data.toList
-  | .finite (req := req) a _ _ =>
-    a.model.code.header = header ∧
-    (∀ n ≥ a.observed.fuel, FiniteCost.coreEntry (MidIR.PackageLink.core req) n =
-      some (.integer a.observed.value)) ∧
-    VastitasOracle.PackageLink.entry a.linked.opt a.observed.fuel = some (.integer a.observed.value) ∧
-    VastitasOracle.PackageLink.entry a.linked.exe a.observed.fuel = some (.integer a.observed.value) ∧
-    FiniteModule.lower a.linked.exe header = some a.model ∧
-    a.model.code.entryStatus = some (ExitMain.statusOf a.observed.value).toUInt32
+  | .program a text _ => Published a.toArtifact text.toUTF8.data.toList ∧ Observed a text.toUTF8.data.toList ∧
+    ∀ s, a.assembled = .entry s → Scheduled a.toArtifact s text.toUTF8.data.toList
+  | .library a text _ => Published a.toArtifact text.toUTF8.data.toList ∧ a.model.entry = none
+
+/-- Only the entry of a resource program stops at a guard. -/
+theorem refused_entry {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    {linked : MidIR.PackageLink.Linked req} {assembled : LLVM.ExactFlow.Assembled linked} {fuel : Nat}
+    (refused : assembled.Refused fuel) :
+    ∃ (s : Checked linked) (_ : Performed s fuel none), assembled = .entry s := by
+  cases assembled with
+  | functions => cases refused
+  | entry s => exact ⟨s, refused, rfl⟩
 
 /-- Every output satisfies the composed stage proofs of its kind. -/
 theorem composed {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.Output json header) :
     Composed o := by
   cases o with
-  | storage a text parsed =>
-    obtain ⟨-, -, -, -, -, -, -, -, -, trace, steps, value, status⟩ :=
-      VastitasOracle.StorageProgram.correspondence a _ parsed
-    refine ⟨value, status, trace, steps, fun calls σ state invoke => ?_⟩
-    obtain ⟨_, -, -, -, -, refines⟩ := StageValidation.storage_validated a _ parsed calls
-    exact (refines state invoke).2.2.2.2.1
-  | exactProgram a text parsed =>
-    obtain ⟨-, -, -, -, refines, value⟩ := StageValidation.program_validated a _ parsed
-    obtain ⟨-, calls⟩ := program_refines_core a _ parsed
-    exact ⟨refines, value, fun i f hf xs v len run => (calls i f hf xs v len run).1,
-      fun f _ => call_ownership f⟩
-  | exactFlow a text parsed =>
-    obtain ⟨-, -, -, -, refines, value⟩ := StageValidation.flow_validated a _ parsed
-    exact ⟨refines, value⟩
-  | exactLoop a text parsed =>
-    obtain ⟨-, valid, target, -, lowered, total⟩ := VastitasOracle.ExactFlow.loop_correspondence a _ parsed
-    exact ⟨target, valid, lowered, total⟩
-  | exactLibrary a text parsed =>
-    obtain ⟨-, nodup, release, -⟩ := VastitasOracle.ExactLibrary.parsed_ownership parsed
-    exact ⟨fun rt law args => (StageValidation.library_validated a _ parsed rt law args).2.1, nodup, release⟩
-  | lookup a text parsed =>
-    exact ⟨fun word key atIndex fuel =>
-        (VastitasOracle.UnaryFunction.correspondence a _ parsed word key atIndex fuel).2,
-      fun word miss => (VastitasOracle.UnaryFunction.foreign_miss a _ parsed word miss).2⟩
-  | binary a text parsed =>
-    exact ⟨fun row col x y hx hy fuel =>
-        (VastitasOracle.BinaryFunction.correspondence a _ parsed row col x y hx hy fuel).2,
-      fun row col outside => VastitasOracle.BinaryFunction.foreign_miss a.image row col outside⟩
-  | forwarding a text parsed =>
-    exact ⟨(StageValidation.call_validated a _ parsed).2.2.2.2,
-      fun word miss => VastitasOracle.CallFunction.foreign_miss a word miss⟩
-  | executable a text parsed =>
-    show Refines _ _ _ _
-    exact (StageValidation.entry_validated a _ parsed).2.2.2.2
-  | folded a text parsed =>
-    show Refines _ _ _ _
-    exact (StageValidation.fold_validated a _ parsed).2.2.2.2
-  | dispatch a text parsed =>
-    obtain ⟨-, -, -, -, refines⟩ := StageValidation.dispatch_validated a header _ parsed
-    obtain ⟨-, -, -, -, -, winner, -, -⟩ := VastitasOracle.DispatchFunction.correspondence a header _ parsed 0
-    exact ⟨refines, winner, (StageValidation.methods_validated a header _ parsed).2.2.2.2⟩
-  | finite a text parsed =>
-    obtain ⟨-, target, -, entry, opt, exe, lower, status⟩ :=
-      VastitasOracle.FiniteProgram.correspondence a _ parsed
-    exact ⟨target, entry, opt, exe, lower, status⟩
+  | program a text parsed =>
+    refine ⟨published a.toArtifact _ parsed, ?_, fun s resource => scheduled a.toArtifact resource _ parsed⟩
+    unfold Observed
+    split
+    next r _ =>
+      obtain ⟨-, -, -, -, refines, value⟩ := StageValidation.flow_validated a r _ parsed
+      obtain ⟨stable, opt, exe, -, status⟩ := VastitasOracle.ExactFlow.correspondence a r
+      refine ⟨refines, value, stable, opt, exe, status, fun s resource => ?_⟩
+      exact ⟨cast (congrArg (·.Stages r.fuel r.value) resource) r.stages⟩
+    next r _ =>
+      obtain ⟨s, performed, resource⟩ := refused_entry r.stages
+      exact ⟨r.modeled, StageValidation.effects_of_stop resource performed, s, performed, resource,
+        StageValidation.published_source performed⟩
+    next =>
+      intro closed
+      have pure := Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp closed).2
+      rw [MidIR.PackageLink.core, MidIR.PackageLink.passes_pure pure]
+      exact VastitasOracle.ExactFlow.core_entry_total _ closed
+  | library a text parsed => exact ⟨published a.toArtifact _ parsed, a.closed⟩
 
 /-- Every output's revision is the revision of its request. -/
 theorem request_revision {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.Output json header) :
     o.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json)
       (request o).2.checked := by
   cases o with
-  | storage a _ _ => exact a.revisionFrom
-  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
-    exact (MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision
-  | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
-  | executable a _ _ | folded a _ _ | dispatch a _ _ => exact a.revision
-
-private theorem storage_identity {m : MidIR.Module .optimization} {e : MidIR.Module .execution}
-    (h : MidIR.StorageFunction.Module.execute m = some e) : e.env = m.env ∧ e.revision = m.revision := by
-  unfold MidIR.StorageFunction.Module.execute at h
-  simp only [bind, Option.bind_eq_some_iff] at h
-  obtain ⟨_, _, h⟩ := h
-  split at h
-  · simp only [Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, _, _, h⟩ := h
-    cases h
-    exact ⟨rfl, rfl⟩
-  · cases h
+  | program a _ _ | library a _ _ => exact (VastitasOracle.ExactFlow.assembled_identity a.assembled).1
 
 /-- Both MidIR phases of an output carry its revision and one environment. -/
 theorem phase_identity {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.Output json header) :
     o.midir.1.revision = o.revision ∧ o.midir.2.revision = o.revision ∧ o.midir.2.env = o.midir.1.env := by
   cases o with
-  | storage a _ _ =>
-    have same := storage_identity a.phase
-    have opt : a.optimized.revision = a.revision := by rw [a.optimizedFrom]
-    exact ⟨opt, same.2.trans opt, same.1⟩
-  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
-    have same := MidIR.execute_identity _ _ a.linked.executed
-    exact ⟨same.2.symm, rfl, same.1⟩
-  | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
-  | executable a _ _ | folded a _ _ | dispatch a _ _ =>
-    have same := MidIR.execute_identity _ _ a.exeFrom
-    exact ⟨same.2.symm, rfl, same.1⟩
+  | program a _ _ | library a _ _ =>
+    obtain ⟨-, revision, exe, opt⟩ := VastitasOracle.ExactFlow.assembled_identity a.assembled
+    exact ⟨revision, rfl, exe.trans opt.symm⟩
 
 /-- The global acceptance theorem. An output of the public check, for an
 executable build or a library check, is also the output of the check action.

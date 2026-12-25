@@ -29,7 +29,7 @@ private def checkCase (file cmp ty expected direction : String) : IO Unit := do
   let wire ← IO.ofExcept (revision.getObjVal? "input")
   let header : LLVM.TargetHeader := ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩,
       ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
-  let .ok (.exactFlow (req := req) a text _) := LLVM.Emission.check wire header true
+  let .ok (.program (req := req) a text _) := LLVM.Emission.check wire header true
     | throw (IO.userError "expected the checked boxed control-flow module")
   let linked := a.linked
   unless linked.opt.revision.compress == revision.compress && linked.exe.revision.compress == revision.compress do
@@ -42,8 +42,11 @@ private def checkCase (file cmp ty expected direction : String) : IO Unit := do
     throw (IO.userError "wrong Core or MidIR value")
   unless selectedComparison linked.opt relation sort forward && selectedComparison linked.exe relation sort forward do
     throw (IO.userError "expected a call of the selected dynamic comparison")
-  unless a.value == n && a.model.entryValue == some n &&
-      text.contains "phi ptr" && text.contains "br i1" && text.contains "call i32 @vq_f" do
+  let .evaluated run := a.run | throw (IO.userError "expected an evaluated program")
+  -- An entry whose only integers are returned literals joins their exit statuses.
+  let join := if ty == "Int" then "phi ptr" else "phi i32"
+  unless run.value == n && a.model.entryValue == some n &&
+      text.contains join && text.contains "br i1" && text.contains "call i32 @vq_f" do
     throw (IO.userError "wrong boxed comparison, branch or joined result")
   IO.println s!"{ty} {cmp}: {n}"
 

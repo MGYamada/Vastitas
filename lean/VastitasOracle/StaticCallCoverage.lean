@@ -16,12 +16,12 @@ theorem static_call_package_identity {json main} {req : PackageLink.Request json
     let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
     a.opt.revision = revision ∧ a.exe.revision = revision ∧
     (∃ id orig key target, a.originals[i]? = some id ∧ (PackageLink.core req).functions.toArray[id]? = some orig ∧
-      orig.id = id ∧ req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
-      validOrigin req.checked.pureProgram orig key = true ∧ CallTarget.ofCore orig key = some target ∧
+      orig.id = id ∧ (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
+      PackageLink.ownedBy req orig key = true ∧ CallTarget.ofCore orig key = some target ∧
       f.target = {target with symbol := i}) ∧
     ∀ depth args, Evaluation.invoke a.exe depth f.target args = Evaluation.invoke a.opt depth f.target args := by
   refine ⟨a.revision, (execute_identity _ _ a.executed).2.trans a.revision,
-    PackageLink.aligned_target req _ _ a.lowering i f present, ?_⟩
+    PackageLink.aligned_target req a.noReverse _ _ a.lowering i f present, ?_⟩
   intro depth args
   rw [checked_invoke, checked_invoke, execute_invoke _ _ a.executed]
 
@@ -59,14 +59,15 @@ theorem linked_function_lowering {json main} {req : PackageLink.Request json mai
     (original : a.originals[i]? = some id) (present : a.opt.functions[i]? = some f) :
     ∃ orig key localId resolve,
       (PackageLink.core req).functions.toArray[id]? = some orig ∧
-      req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
+      (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
       (Std.HashMap.ofList a.originals.toList.zipIdx)[id]? = some localId ∧
       ∃ outputs, PackageLink.lowerBody (PackageLink.core req).declarations.indexed key
         {orig with id := localId} resolve
         (if (PackageLink.core req).main == some id then req.checked.observations else []) =
           some (f, outputs) := by
   have built := a.bodies
-  unfold PackageLink.lowerFunctions at built
+  simp only [PackageLink.lowerFunctions, PackageLink.functions_plain a.noReverse, PackageLink.origin_plain a.noReverse,
+    a.noReverse, linkPullbacks_nil] at built
   obtain ⟨fs, mapped, rest⟩ := Option.bind_eq_some_iff.mp built
   obtain ⟨_, _, fields⟩ := Option.bind_eq_some_iff.mp rest
   obtain ⟨_, _, guarded⟩ := Option.bind_eq_some_iff.mp fields
@@ -77,8 +78,9 @@ theorem linked_function_lowering {json main} {req : PackageLink.Request json mai
   obtain ⟨⟨_, outputs⟩, atBody, rfl⟩ := Option.map_eq_some_iff.mp present
   have one := mapped_at mapped original atBody
   simp only [bind, Option.bind_eq_some_iff] at one
-  obtain ⟨orig, atFn, key, atKey, localId, atLocal, lowered⟩ := one
-  exact ⟨orig, key, localId, _, atFn, atKey, atLocal, outputs, lowered⟩
+  obtain ⟨orig, atFn, key, atKey, localId, atLocal, body, lowered, same⟩ := one
+  cases Option.some.inj same
+  exact ⟨orig, key, localId, _, atFn, atKey, atLocal, _, lowered⟩
 
 /-- Only the nullary entry can carry output continuations. -/
 theorem parameter_lowering {env key orig resolve observations f outputs}

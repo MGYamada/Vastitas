@@ -81,6 +81,13 @@ private unsafe def evalSpellingImpl (e : Expr) : MetaM (Except String Expr) :=
 @[implemented_by evalSpellingImpl]
 private opaque evalSpelling (e : Expr) : MetaM (Except String Expr)
 
+/-- The interpreter's value of the closed term `e : Except String Expr`. No
+proof uses it: a spelling that it proposes needs a theorem of the kernel. -/
+def proposed (e : Expr) : MetaM Expr := do
+  match ← evalSpelling e with
+  | .ok v => return v
+  | .error message => throwError "{message}"
+
 /-- `kernel_decode% e`, for `e : Except String α`, is `⟨v, h⟩ : {p // e = .ok p}`,
 where the kernel checks `h : e = .ok v`, a theorem named `<declaration>.decoded`
 whose proof is `rfl`. -/

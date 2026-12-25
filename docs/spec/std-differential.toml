@@ -6,9 +6,6 @@ id = "differential"
 title = "std::differential"
 subject = "std::differential"
 description = """
-The public checker accepts the examples in this chapter, but LLVM
-cannot yet build them. The observations describe the reference behavior.
-The source tests check acceptance and the `E_UNSUPPORTED` build diagnostic.
 The example tests also evaluate the checked Core before and after reverse
 compilation. The library derives `gradient` by applying the certified
 inverse metric to the differential. The caller supplies the metric and
@@ -60,7 +57,7 @@ unchanged, in the `saved` and in the `recomputed` mode.
 """
 specified_in = "[ADR 0001 §10, Laws](adr/0001-mathematics-first-stdlib.md#laws)"
 example = "The identity of the plane pulls the covector (5, 7) at (1, 2) back to itself."
-example_test = "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering"
+example_test = "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes"
 
 [property."differential.pullback.identity".claim.oracle]
 status = "proved-oracle"
@@ -77,14 +74,14 @@ premises = [
 [property."differential.pullback.identity".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
-  "tests/smooth_differential.rs::mutated_observations_check_but_need_llvm_lowering",
+  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
 ]
 note = """
 Observation 15 of the [acceptance example](../stage3-acceptance.md#acceptance-conditions)
 pulls a covector back along the identity of the plane. Observation 10 pulls the
-failure value back along the identity of the line. The source mutations and original
-program check successfully. LLVM refuses both, so these tests supply no native result.
+failure value back along the identity of the line. The mutation test shows that
+a wrong result changes the native output.
 """
 
 [property."differential.pullback.identity".claim.native]
@@ -95,7 +92,7 @@ the generated programs, which call them for opaque steps and for reverse
 passes that the compilation keeps. A compiled reverse pass runs generated Core,
 whose agreement with these definitions is proved per site under premises and
 tested on whole programs ([compiled reverse Core](reverse-core.md)). No claim
-states that the compiled native code refines them.
+states that the compiled native code refines them. Tests run the native code.
 """
 
 [property."differential.pullback.composition"]
@@ -112,7 +109,7 @@ Take f(t) = (t, t²) and g(x, y) = x² + y. The seed dt at g(f(3)) = 18 pulls ba
 along g at (3, 9), then along f at 3, to 12 dt. That is its pullback along
 g ∘ f at 3.
 """
-example_test = "tests/stdlib_differential.rs::library_profile_checks_but_needs_llvm_lowering"
+example_test = "tests/stdlib_differential.rs::library_profile_checks_builds_and_runs_from_a_path_package"
 
 [property."differential.pullback.composition".claim.oracle]
 status = "proved-oracle"
@@ -161,9 +158,9 @@ Kähler differentials, independently of `cot_compose`.
 [property."differential.pullback.composition".claim.test]
 status = "tested"
 evidence = [
-  "tests/smooth_differential.rs::smooth_example_checks_but_needs_llvm_lowering",
-  "tests/smooth_differential.rs::mutated_observations_check_but_need_llvm_lowering",
-  "tests/stdlib_differential.rs::library_profile_checks_but_needs_llvm_lowering",
+  "tests/smooth_differential.rs::smooth_example_checks_builds_and_executes",
+  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/stdlib_differential.rs::library_profile_checks_builds_and_runs_from_a_path_package",
   "VastitasAlgebraTest.SmoothReferenceRegression",
 ]
 note = """
@@ -190,5 +187,5 @@ the generated programs, which call them for opaque steps and for reverse
 passes that the compilation keeps. A compiled reverse pass runs generated Core,
 whose agreement with these definitions is proved per site under premises and
 tested on whole programs ([compiled reverse Core](reverse-core.md)). No claim
-states that the compiled native code refines them.
+states that the compiled native code refines them. Tests run the native code.
 """

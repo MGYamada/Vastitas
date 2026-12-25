@@ -25,8 +25,7 @@ declaration of some kind, such as a quantity kind or a scale, concerns a
 path that names a declaration of another kind.
 
 The examples quote the tested package
-[`examples/packages/nature/physical-dimensions/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/physical-dimensions),
-which `check` accepts and LLVM cannot yet build. It depends
+[`examples/packages/nature/physical-dimensions/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/nature/physical-dimensions). It depends
 on the standard library and on the library
 [`nature::dimension`](#the-library-naturedimension). Each rejected program is
 a package on the same libraries. It appears with the diagnostic that the

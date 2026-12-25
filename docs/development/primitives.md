@@ -294,8 +294,9 @@ with its data, such as a map or a matrix. To add an operation, change four place
 - its work in `PrimitiveCost.lean`. The kernel charges each step before it
   runs, so a call that is too large ends with `E_LIMIT` before the build.
 
-A binding without a row in `erasedCall?` passes `check`, and `build` rejects
-a program that calls it (`E_UNSUPPORTED`).
+Every binding that a program can call has a row in `erasedCall?`. A relative
+isomorphism and a Cartesian square have none: they are evidence, and the checker
+rejects a call of them.
 
 The entry grants no authority. The all-body audits and the public acceptance
 path do not change.

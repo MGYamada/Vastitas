@@ -1,4 +1,5 @@
 import VastitasKernel.LLVM.Emission
+import VastitasOracle.ExactFlow
 import Std.Data.TreeMap.Raw.Lemmas
 
 set_option autoImplicit false
@@ -32,27 +33,12 @@ theorem revision_input {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
     by_cases h : c.lowered.realizationSites.isEmpty = true <;>
       simp [ResourceSource.FunctionRevision.artifact, h] <;> rfl
   cases o with
-  | storage a _ _ => exact field _ a.revisionFrom
-  | exactProgram a _ _ | exactFlow a _ _ | exactLoop a _ _ | finite a _ _ =>
-    exact field _ ((MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision)
-  | exactLibrary a _ _ | lookup a _ _ | binary a _ _ | forwarding a _ _
-  | executable a _ _ | folded a _ _ | dispatch a _ _ => exact field _ a.revision
+  | program a _ _ | library a _ _ => exact field _ (ExactFlow.assembled_identity a.assembled).1
 
 /-- Print the model carried by the public artifact. -/
 def canonicalBytes {wire : Lean.Json} {header : TargetHeader} :
     LLVM.Emission.Output wire header → List UInt8
-  | .storage a .. => a.model.print
-  | .exactProgram a .. => a.model.print
-  | .exactFlow a .. => a.model.print
-  | .exactLoop a .. => a.model.print
-  | .exactLibrary a .. => a.model.print
-  | .lookup a .. => TableSwitch.print a.image.toModule
-  | .binary a .. => BinaryTable.print a.image.code
-  | .forwarding a .. => ForwardCall.print ⟨a.image.toModule⟩
-  | .executable a .. => ExitMain.print a.toModule
-  | .folded a .. => ExitMain.print a.toModule
-  | .dispatch a .. => DispatchBool.print (a.toModule header)
-  | .finite a .. => FiniteModule.print a.model
+  | .program a .. | .library a .. => a.model.print
 
 /-- Each public artifact binds its request, the complete canonical print and
 the unique byte sequence that decodes to its model. -/
@@ -63,18 +49,7 @@ theorem publication_binding {wire : Lean.Json} {header : TargetHeader}
     (o.Decodes candidate ↔ candidate = canonicalBytes o) := by
   have printed : o.text.toUTF8.data.toList = canonicalBytes o := by
     match o with
-    | .storage _ _ parsed => exact StorageModule.parse_sound parsed
-    | .exactProgram _ _ parsed => exact (ExactProgram.parse_sound parsed).2
-    | .exactFlow _ _ parsed => exact (ExactFlow.parse_sound parsed).2
-    | .exactLoop _ _ parsed => exact (ExactFlow.parse_sound parsed).2
-    | .exactLibrary _ _ parsed => exact (ExactLibrary.parse_sound parsed).2
-    | .lookup _ _ parsed => exact (TableSwitch.parse_iff _ _).mp parsed
-    | .binary _ _ parsed => exact (BinaryTable.parse_iff _ _).mp parsed
-    | .forwarding _ _ parsed => exact (ForwardCall.parse_iff _ _).mp parsed
-    | .executable _ _ parsed => exact (ExitMain.parse_iff _ _).mp parsed
-    | .folded _ _ parsed => exact (ExitMain.parse_iff _ _).mp parsed
-    | .dispatch _ _ parsed => exact (DispatchBool.parse_iff _ _).mp parsed
-    | .finite _ _ parsed => exact (FiniteModule.parse_iff _ _).mp parsed
+    | .program _ _ parsed | .library _ _ parsed => exact (ExactFlow.parse_sound parsed).2
   exact ⟨revision_input o, printed, printed ▸ o.decodes_iff candidate⟩
 
 /-- Every non-input field of the live proof bundle has exactly the lookup

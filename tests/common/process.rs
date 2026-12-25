@@ -264,22 +264,19 @@ pub fn openblas_prefix() -> String {
     std::env::var("VASTITAS_TEST_OPENBLAS_PREFIX").expect("OpenBLAS prefix")
 }
 /// `--native-cc` with the native compiler that a numerical CI job names in
-/// `VASTITAS_TEST_NATIVE_CC`, or `default_cc` where the job names none; no
-/// option when neither names one.
-pub fn native_cc_options(default_cc: Option<&str>) -> Vec<String> {
+/// `VASTITAS_TEST_NATIVE_CC`; no option where the job names none.
+pub fn native_cc_options() -> Vec<String> {
     let cc = std::env::var("VASTITAS_TEST_NATIVE_CC")
         .ok()
-        .filter(|cc| !cc.is_empty())
-        .or_else(|| default_cc.map(str::to_owned));
+        .filter(|cc| !cc.is_empty());
     cc.map(|cc| vec!["--native-cc".to_owned(), cc])
         .unwrap_or_default()
 }
 /// The build options of a numerical package in the numerical CI jobs: the
-/// pinned OpenBLAS prefix and the native compiler. The compiler is the one
-/// that the job names, or `default_cc` where the job names none.
-pub fn numerical_build_options(default_cc: Option<&str>) -> Vec<String> {
+/// pinned OpenBLAS prefix and the native compiler that the job names.
+pub fn numerical_build_options() -> Vec<String> {
     let mut options = vec!["--openblas-prefix".to_owned(), openblas_prefix()];
-    options.extend(native_cc_options(default_cc));
+    options.extend(native_cc_options());
     options
 }
 /// What a built program did (#836): its exit status, which is the `Int`
@@ -296,6 +293,21 @@ pub fn exits(status: i32) -> Run {
         status,
         stdout: String::new(),
         stderr: String::new(),
+    }
+}
+/// A program that stops before a storage operation, at a test of a size that
+/// only the run knows. `code` is `E_RUNTIME_EXTENT` or `E_RUNTIME_GUARD`.
+#[track_caller]
+pub fn stops(code: &str) -> Run {
+    let reason = match code {
+        "E_RUNTIME_EXTENT" => "extent is negative or exceeds the signed native size range",
+        "E_RUNTIME_GUARD" => "extent, layout or shape preflight failed",
+        other => panic!("{other} is not a refusal of a running program"),
+    };
+    Run {
+        status: 1,
+        stdout: String::new(),
+        stderr: format!("{code}: {reason}\n"),
     }
 }
 /// A program that exits with 0, writes nothing on standard output and writes
@@ -344,13 +356,20 @@ pub fn native(source: &str, libraries: &[PathBuf], expected: Run, filename: &str
     let output = Command::new(output_path).output().unwrap();
     assert_eq!(ran(&output), expected, "{source}");
 }
-/// The source must remain valid even when LLVM does not support its entry.
-/// Refusal is a build outcome, never a successful execution.
-#[track_caller]
-pub fn unsupported_build(build: &mut Command, program: &Path) {
-    refused_build(build, program, "E_UNSUPPORTED");
+/// A program that the checker accepts and that the build refuses with
+/// `E_LIMIT`: one block of it needs more than 4096 SSA slots. The entry returns 0.
+pub fn beyond_the_block_slots() -> String {
+    let mut source = String::from("fn main() -> Int {\nlet x0 = 1;\n");
+    for i in 1..4090 {
+        source.push_str(&format!("let x{i} = x{} + 1;\n", i - 1));
+    }
+    source.push_str("if x4089 == 4090 { 0 } else { 1 }\n}");
+    source
 }
 
+/// A build that ends with the diagnostic `code` and leaves the file at its
+/// output path as it was. Refusal is a build outcome, never a successful
+/// execution.
 #[track_caller]
 pub fn refused_build(build: &mut Command, program: &Path, code: &str) -> String {
     fs::write(program, b"previous executable").unwrap();
@@ -359,31 +378,4 @@ pub fn refused_build(build: &mut Command, program: &Path, code: &str) -> String 
     assert!(result.stdout.is_empty());
     assert_eq!(fs::read(program).unwrap(), b"previous executable");
     diagnostic
-}
-
-impl Scratch {
-    #[track_caller]
-    pub fn unsupported_manifest(&self, manifest: &str) {
-        success(&self.check_manifest(manifest));
-        unsupported_build(
-            &mut self.command("build", manifest),
-            &self.0.join("program"),
-        );
-    }
-}
-
-#[track_caller]
-pub fn unsupported_flat(source: &str, libraries: &[PathBuf], filename: &str) {
-    let scratch = Scratch::empty("unsupported");
-    let input = scratch.write(filename, source);
-    let command = |action: &str| {
-        let mut cmd = cli();
-        cmd.arg(action).arg(&input);
-        for lib in libraries {
-            cmd.arg("--lib").arg(lib);
-        }
-        cmd
-    };
-    success(&command("check").output().unwrap());
-    unsupported_build(&mut command("build"), &scratch.0.join("program"));
 }

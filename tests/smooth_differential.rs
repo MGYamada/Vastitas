@@ -5,7 +5,9 @@
 //! wire. The last section runs the Stage 3 acceptance
 //! program, `examples/packages/geometry/smooth-differential`.
 mod common;
-use common::{Run, Scratch, assert_wire_rejected, cli, expect_code, kernel, remove_spans, success};
+use common::{
+    Run, Scratch, assert_wire_rejected, cli, exits, expect_code, kernel, remove_spans, success,
+};
 use serde_json::{Value, json};
 
 const PROFILE: &str = include_str!("../examples/packages/geometry/smooth-objects/src/profile.vast");
@@ -42,10 +44,6 @@ fn with(extra: &str) -> String {
 #[track_caller]
 fn rejects(main: &str, code: &str) -> String {
     expect_code(&check(&fixture(main)), code)
-}
-
-fn unsupported(s: &Scratch) {
-    s.unsupported_manifest("Vastitas.toml");
 }
 
 fn run(s: &Scratch) -> Run {
@@ -476,7 +474,23 @@ fn main() -> Int {
             .output()
             .unwrap(),
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    success(
+        &cli()
+            .current_dir(&s.0)
+            .args([
+                "build",
+                "--manifest-path",
+                "app/Vastitas.toml",
+                "-o",
+                "program",
+            ])
+            .output()
+            .unwrap(),
+    );
+    let result = std::process::Command::new(s.0.join("program"))
+        .output()
+        .unwrap();
+    assert_eq!(common::ran(&result), exits(42));
 }
 
 // Covectors, vectors, tapes and the reverse pass. The example
@@ -510,14 +524,14 @@ fn rejects_cotangent(main: &str, code: &str) -> String {
 }
 
 #[test]
-fn cotangent_example_checks_but_needs_llvm_lowering() {
+fn cotangent_example_checks_builds_and_executes() {
     let s = cotangent_fixture(COTANGENT_MAIN);
     success(&check(&s));
-    unsupported(&s);
+    assert_eq!(run(&s), failed(0));
 }
 
 #[test]
-fn mutated_cotangent_observations_check_but_need_llvm_lowering() {
+fn mutated_cotangent_observations_change_the_native_result() {
     // Code 1: the stepwise pullback is 12 dt, not 13 dt.
     let main = common::checked_replace(
         COTANGENT_MAIN,
@@ -538,7 +552,7 @@ fn mutated_cotangent_observations_check_but_need_llvm_lowering() {
         "dplane(plane_at(0, 0), 1, 1)), 14)",
         "dplane(plane_at(0, 0), 2, 1)), 14)",
     );
-    unsupported(&cotangent_fixture(&main));
+    assert_eq!(run(&cotangent_fixture(&main)), failed(48));
 }
 
 #[test]
@@ -550,7 +564,7 @@ fn a_right_intermediate_point_flips_the_failure_checks() {
         "compose(f(), line_at(2)), dline(line_at(8), 1)",
         "compose(f(), line_at(3)), dline(line_at(18), 1)",
     );
-    unsupported(&cotangent_fixture(&main));
+    assert_eq!(run(&cotangent_fixture(&main)), failed(30));
 }
 
 /// The lowered source of a program whose only pullback uses `binding`.
@@ -569,7 +583,7 @@ fn main() -> Int {{ if lies_over({binding}(sq(), line_at(3), dline(line_at(9), 1
 "
     );
     let s = cotangent_fixture(&main);
-    unsupported(&s);
+    assert_eq!(run(&s), exits(42));
     let emitted = common::renderer_model(request(&s));
     assert_eq!(emitted["ok"], true, "{emitted}");
     emitted["lean_source"].as_str().unwrap().to_string()
@@ -711,25 +725,41 @@ fn main() -> Int {{
     ))
 }
 
-#[test]
-fn a_chain_of_two_to_the_eighteen_nodes_runs_in_constant_native_stack() {
-    // `before18(sq())` puts 2^18 identity nodes after sq, each new node the
-    // `after` of a `compose`: the chain is deep in `before`. `after18(sq())`
-    // puts them before sq: the chain is deep in `after`. The recomputing
-    // reverse pass evaluates `before` again at every node, so it is quadratic
-    // on a chain that is deep in `before`; it runs that shape with 2^10 nodes
-    // only, and the deep-`after` chain, on which it is linear, with 2^18.
+const SHORT_DEPTH: usize = 5;
+const SHORT_POWER: u32 = 8;
+const SHORT_DEGREE: u32 = 1;
+
+/// The build of `s` stops at a size limit whose message contains `limit`, and
+/// it keeps the previous executable.
+#[track_caller]
+fn exceeds(s: &Scratch, limit: &str) {
+    let message = common::refused_build(
+        &mut s.command("build", "Vastitas.toml"),
+        &s.0.join("program"),
+        "E_LIMIT",
+    );
+    assert!(message.contains(limit), "{message}");
+}
+
+/// Two chains of `2^depth` identity nodes around sq, and every pass over them.
+/// `before<depth>(sq())` puts the nodes after sq, each new node the `after` of
+/// a `compose`: the chain is deep in `before`. `after<depth>(sq())` puts them
+/// before sq: the chain is deep in `after`. The recomputing reverse pass
+/// evaluates `before` again at every node, so it is quadratic on a chain that
+/// is deep in `before`; it runs that shape with `2^recomputed` nodes.
+fn chains(depth: usize, recomputed: usize) -> Scratch {
     let items = format!(
         "{}{}
 // A tape that reaches `backward` through a function: no reverse site reads it,
 // so the program calls the runtime `linearize` and `backward`.
 fn tape_of(map: Smooth<Line, Line>, point: Smooth<Pt, Line>) -> Tape<Line, Line> {{ linearize(map, point) }}
 fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {{ backward(tape, seed) }}",
-        doubling("before", "compose(idL(), p)", 18),
-        doubling("after", "compose(p, idL())", 18),
+        doubling("before", "compose(idL(), p)", depth),
+        doubling("after", "compose(p, idL())", depth),
     );
-    let main = "    let deepBefore: Smooth<Line, Line> = before18(sq());
-    let deepAfter: Smooth<Line, Line> = after18(sq());
+    let main = format!(
+        "    let deepBefore: Smooth<Line, Line> = before{depth}(sq());
+    let deepAfter: Smooth<Line, Line> = after{depth}(sq());
     let x: Smooth<Pt, Line> = line_at(3);
     // dt at sq(3) = 9; its pullback along either chain is 6 dt at 3.
     let seed: Cotangent<Line> = dline(line_at(9), 1);
@@ -743,7 +773,7 @@ fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {{ 
        + verdict(same_covector(pullback(deepAfter, x, seed), six), 4)
        // The recomputing mode.
        + verdict(same_covector(pullback_recomputed(deepAfter, x, seed), six), 5)
-       + verdict(same_covector(pullback_recomputed(before10(sq()), x, seed), six), 6)
+       + verdict(same_covector(pullback_recomputed(before{recomputed}(sq()), x, seed), six), 6)
        // The first-class tape and the differential.
        + verdict(same_covector(backward(linearize(deepBefore, x), seed), six), 7)
        + verdict(same_covector(through(tape_of(deepBefore, x), seed), six), 8)
@@ -753,9 +783,21 @@ fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {{ 
        + verdict(same(deepBefore, sq()), 11)
        + verdict(same(deepAfter, deepBefore), 12)
        + verdict(same(composite(deepBefore), sq()), 13)
-       + verdict(same_covector(pullback(composite(deepAfter), x, seed), six), 14)";
-    let s = stack_program(&items, main);
+       + verdict(same_covector(pullback(composite(deepAfter), x, seed), six), 14)"
+    );
+    stack_program(&items, &main)
+}
+
+/// A pass over a chain takes no native stack for a node. A long chain checks,
+/// and its build stops at the limit on the work that the kernel evaluates.
+#[test]
+fn a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs() {
+    let short = chains(SHORT_DEPTH, SHORT_DEPTH);
+    success(&check(&short));
+    assert_eq!(run(&short), exits(6));
+    let s = chains(18, 10);
     success(&check(&s));
+    exceeds(&s, "expanded Core work units");
     // The chains are function results, so every pass over them is the runtime
     // routine: no compiled reverse Core replaces it.
     let emitted = common::renderer_model(request(&s));
@@ -772,14 +814,13 @@ fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {{ 
     ] {
         assert!(source.contains(expected), "{expected}\n{source}");
     }
-    unsupported(&s);
 }
 
-#[test]
-fn a_composite_with_exponent_two_to_the_eighteen_runs_in_constant_native_stack() {
-    // sq composed 18 times is t |-> t^262144. As one map, its value and its
-    // derivative raise the coordinate to the powers 262144 and 262143.
-    let power = (1..18).fold("sq()".to_string(), |inner, _| {
+/// sq composed `count` times is `t |-> t^(2^count)`. As one map, its value and
+/// its derivative raise the coordinate to the powers `2^count` and
+/// `2^count - 1`.
+fn squarings(count: u32) -> Scratch {
+    let power = (1..count).fold("sq()".to_string(), |inner, _| {
         format!("compose(sq(), {inner})")
     });
     let main = format!(
@@ -790,16 +831,25 @@ fn a_composite_with_exponent_two_to_the_eighteen_runs_in_constant_native_stack()
     let top: Cotangent<Line> = dline(compose(power, two), 1);
     // At 1 the pullback of dt is the exponent.
     let result: Int = pair_first(dt(pullback(whole, one, dline(one, 1))))
-       // At 2 the composite agrees with the 18 squarings pulled back one at a time.
+       // At 2 the composite agrees with the squarings pulled back one at a time.
        + verdict(same_covector(pullback(whole, two, top), pullback(power, two, top)), 1)
        + verdict(same_covector(pullback_recomputed(whole, two, top), pullback(power, two, top)), 2)
        + verdict(lies_over(dline(compose(whole, two), 1), compose(power, two)), 3);
     let shown = show!(result);
     0"
     );
-    let s = stack_program("", &main);
+    stack_program("", &main)
+}
+
+#[test]
+fn a_composite_with_exponent_two_to_the_eighteen_checks_and_a_small_one_runs() {
+    let short = squarings(SHORT_POWER);
+    success(&check(&short));
+    let shown = format!("result = {}", 1 << SHORT_POWER);
+    assert_eq!(run(&short), common::shows(&[&shown]));
+    let s = squarings(18);
     success(&check(&s));
-    unsupported(&s);
+    exceeds(&s, "execution work units");
 }
 
 #[test]
@@ -850,12 +900,10 @@ fn monomials(coordinates: [&str; 3], degree: u32) -> String {
     terms.join(" + ")
 }
 
-#[test]
-fn a_composite_with_more_than_a_hundred_thousand_terms_runs_in_constant_native_stack() {
-    // The product of 286 monomials in a, b, c and 455 monomials in d, e, f has
-    // 130130 terms, one per pair. Both factors are within the 512 terms of a
-    // declared image; the composite as one map is not, and the runtime merges,
-    // evaluates and differentiates it term by term.
+/// The product of the monomials of degree at most `left` in a, b, c and those
+/// of degree at most `right` in d, e, f. It has one term per pair, and the
+/// runtime merges, evaluates and differentiates the composite term by term.
+fn products(left: u32, right: u32) -> Scratch {
     let items = format!(
         "indexed affine Space(SmoothR) = Affine(6)[a, b, c, d, e, f];
 indexed primitive space_at = smooth_int_point(Smooth, Space, Pt);
@@ -868,14 +916,24 @@ fn agrees(whole: Smooth<Space, Line>, product: Smooth<Space, Line>, p: Smooth<Pt
         && lies_over(dline(compose(whole, p), 1), compose(product, p))
         && same_covector(pullback(whole, p, top), pullback(product, p, top))
 }}",
-        monomials(["a", "b", "c"], 10),
-        monomials(["d", "e", "f"], 12),
+        monomials(["a", "b", "c"], left),
+        monomials(["d", "e", "f"], right),
     );
     let main = "    let product: Smooth<Space, Line> = compose(times(), factors());
     if agrees(composite(product), product, space_at(1, -1, 2, 1, 2, -1)) { 42 } else { 0 }";
-    let s = stack_program(&items, main);
+    stack_program(&items, main)
+}
+
+/// 286 monomials and 455 monomials are within the 512 terms of a declared
+/// image. Their product has 130130 terms and is not.
+#[test]
+fn a_composite_with_more_than_a_hundred_thousand_terms_checks_and_a_small_one_runs() {
+    let short = products(SHORT_DEGREE, SHORT_DEGREE);
+    success(&check(&short));
+    assert_eq!(run(&short), exits(42));
+    let s = products(10, 12);
     success(&check(&s));
-    unsupported(&s);
+    exceeds(&s, "execution work units");
 }
 
 #[test]
@@ -1144,14 +1202,14 @@ fn rejects_metric(main: &str, code: &str) -> String {
 }
 
 #[test]
-fn metric_example_checks_but_needs_llvm_lowering() {
+fn metric_example_checks_builds_and_executes() {
     let s = metric_fixture(METRIC_MAIN);
     success(&check(&s));
-    unsupported(&s);
+    assert_eq!(run(&s), failed(0));
 }
 
 #[test]
-fn mutated_metric_observations_check_but_need_llvm_lowering() {
+fn mutated_metric_observations_change_the_native_result() {
     // Code 3: the Skew gradient is (1, 0), not (1, 1).
     let main = common::checked_replace(
         METRIC_MAIN,
@@ -1163,7 +1221,7 @@ fn mutated_metric_observations_check_but_need_llvm_lowering() {
     let main = common::checked_replace(&main, "gram((2, 1), (1, 1))", "gram((2, 1), (1, 2))");
     // Code 4: with the Euclidean Gram matrix, Lorentz no longer flips dy.
     let main = common::checked_replace(&main, "gram((1, 0), (0, -1))", "gram((1, 0), (0, 1))");
-    unsupported(&metric_fixture(&main));
+    assert_eq!(run(&metric_fixture(&main)), failed(16));
 }
 
 #[test]
@@ -1640,14 +1698,20 @@ fn metric_selection_is_explicit_and_unambiguous() {
 fn observations() -> Int {",
         )
     };
-    unsupported(&metric_fixture_with(
-        &profile,
-        &two_metrics("use alt::Skew;\n"),
-    ));
-    unsupported(&metric_fixture_with(
-        &profile,
-        &two_metrics("use profile::Skew;\n"),
-    ));
+    assert_eq!(
+        run(&metric_fixture_with(
+            &profile,
+            &two_metrics("use alt::Skew;\n")
+        )),
+        exits(10)
+    );
+    assert_eq!(
+        run(&metric_fixture_with(
+            &profile,
+            &two_metrics("use profile::Skew;\n")
+        )),
+        exits(21)
+    );
     let stderr = expect_code(
         &check(&metric_fixture_with(
             &profile,
@@ -1991,8 +2055,8 @@ fn differential_is_unchanged_by_metric_declarations() {
         "{free_source}"
     );
     assert_eq!(free_source, generated(&metric));
-    unsupported(&free);
-    unsupported(&metric);
+    assert_eq!(run(&free), exits(42));
+    assert_eq!(run(&metric), exits(42));
 }
 
 // The Stage 3 acceptance program. Each observation has its own
@@ -2060,17 +2124,17 @@ fn mutate(source: &str, from: &str, to: &str) -> String {
 }
 
 #[test]
-fn smooth_example_checks_but_needs_llvm_lowering() {
+fn smooth_example_checks_builds_and_executes() {
     let s = acceptance_fixture(ACCEPTANCE_MAIN);
     success(&check(&s));
-    unsupported(&s);
+    assert_eq!(run(&s), failed(0));
 }
 
 /// A source mutation and the codes of the observations it falsifies.
 type Mutation = (&'static str, &'static str, &'static [u32]);
 
 #[test]
-fn mutated_observations_check_but_need_llvm_lowering() {
+fn mutated_observations_change_the_native_result() {
     // Within a group, the mutations falsify disjoint observations. Every
     // code is falsified by some group.
     let groups: [(&[Mutation], u64); 4] = [
@@ -2229,16 +2293,21 @@ fn mutated_observations_check_but_need_llvm_lowering() {
         let bits: u64 = flipped.iter().map(|code| 1u64 << (code - 1)).sum();
         assert_eq!(*expected, bits, "group {index}: {flipped:?}");
         let masked = acceptance_fixture(&common::failure_mask(&main, CODES));
-        unsupported(&masked);
         let bits = i64::try_from(bits).unwrap();
         assert_eq!(
             common::reverse_results(&request(&masked)),
             (bits, bits),
             "group {index}"
         );
+        // The masked program returns the mask, and its exit code is the low byte.
+        let result = Run {
+            status: i32::from(expected.to_le_bytes()[0]),
+            ..failed(*expected)
+        };
+        assert_eq!(run(&masked), result, "group {index}: {flipped:?}");
         if index == 0 {
             // The shipped codes add up: 1 + 6 + 11 + 12 + 16 + 19.
-            unsupported(&acceptance_fixture(&main));
+            assert_eq!(run(&acceptance_fixture(&main)), failed(65));
         }
         shown.extend(flipped);
     }

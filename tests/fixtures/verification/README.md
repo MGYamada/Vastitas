@@ -40,6 +40,7 @@ python3 $D --source <dir>/main.vast --declarations-only --output $O/observed-dec
 python3 $D --source <dir>/main.vast --target-triple $T --data-layout "$L" --output $O/chunked-program.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/finite-lookup.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-payloads.json
+python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/storage-extents.json
 python3 $D --source <dir>/main.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/entry-status.json
 python3 $D --manifest-path <dir>/Vastitas.toml --require-source-program --target-triple $T --data-layout "$L" --output $O/assembled-bool.json
 python3 $D --source <dir>/lib.vast --require-source-program --target-triple $T --data-layout "$L" --output $O/boxed-library.json
@@ -107,34 +108,31 @@ The source-program fixtures cover these cases:
   the first one pushes the module `helpers`. The scan of `helpers` pushes
   `helpers::b`, whose names are longer than its text of 7 bytes.
 - `finite-lookup` is one package whose entry is
-  `llvm/fixtures/StructuredLookup.vast`. Its finite LLVM module has seven
-  functions with arithmetic, comparisons, branches, switches, calls and a phi
-  node. Its certificate has the three finite helper modules. The entry
+  `llvm/fixtures/StructuredLookup.vast`. Its LLVM module has two tables and
+  four functions with comparisons, Boolean operations, a branch, calls and a
+  phi node. Its certificate has the table and line modules. The entry
   contains a scan trigger, and its scan has two segments. Its reader has one
   node above two chunks.
 - `storage-payloads` is the package `examples/packages/storage/payloads`.
+- `storage-extents` is `llvm/fixtures/RuntimeMove.vast` as the root module of a
+  package. Its storage calls read an extent of the run.
   Its storage LLVM module has ten calls in one chunk of printed step lines,
   and its certificate has the storage graph helper module. Its entry is a
   `resource` function, so its text contains a scan trigger; the scan is one
   segment.
 - `entry-status` is the flat file `llvm/fixtures/FoldedArithmetic.vast`. Its
-  entry folds to the exit status 10, and its certificate has the entry
-  printing module.
+  entry folds to the literal 10, so its module holds the exit status alone.
 - `assembled-bool` is one package whose entry is
   `llvm/fixtures/AssembledBool.vast`. Its module calls the selected Bool
-  method and keeps one constant sibling, and its certificate has the dispatch
-  printing module.
+  method, keeps one constant sibling and joins two literals as statuses.
 - `boxed-library` is the flat library `lib.vast`: a comment line and the
   function of `llvm/fixtures/BoxedArithmetic.vast` without `pub`. It has no
-  `main`, and its certificate has the library printing module, which
-  compares the printed body lines.
+  `main`.
 - `unary-lookup` is one package whose entry is a comment line and the unary
   table and `pick` of `experiments/compiler_validation/llvm/CallComparison.vast`,
-  without `forward`. Its certificate has the lookup printing module.
+  without `forward`.
 - `binary-lookup` is one package whose entry is
-  `llvm/fixtures/S3Composition.vast`, a binary table of 36 entries. Its
-  certificate has the binary printing module.
+  `llvm/fixtures/S3Composition.vast`, a binary table of 36 entries.
 - `static-call` is one package whose entry is
   `experiments/compiler_validation/llvm/CallComparison.vast`, a static call
-  that forwards to a unary table lookup. Its certificate has the forwarding
-  printing module.
+  that forwards to a unary table lookup.

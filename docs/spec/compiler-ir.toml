@@ -103,7 +103,7 @@ evidence = [
   "tests/reverse_core.rs::the_wire_cannot_name_the_compiled_declarations",
   "tests/reverse_core.rs::a_branch_chooses_the_map_of_a_reverse_pass",
   "tests/smooth_differential.rs::each_pullback_binding_compiles_to_its_own_residual_policy",
-  "tests/smooth_differential.rs::mutated_cotangent_observations_check_but_need_llvm_lowering",
+  "tests/smooth_differential.rs::mutated_cotangent_observations_change_the_native_result",
 ]
 note = "The public source admits saved and recomputed pullbacks and an explicit tape for selected smooth maps. Both policies retain their own residual arguments. The wire rejects names reserved for generated functions and declarations. Source regressions distinguish the chosen map, the seed's base point and the pullbacks of two compositions with the same endpoints and different order."
 
@@ -137,12 +137,12 @@ assemble, finite-indexed and numerical-realization grammar.
 [property."compiler-ir.edition".claim.manifest-source]
 status = "proved-oracle"
 evidence = ["VastitasOracle.ResourceSource.physical_manifest_metadata",
-            "VastitasOracle.BoxedCertificate.published_manifest_metadata",
+            "VastitasOracle.FlowCertificate.published_manifest_metadata",
             "VastitasOracle.ResourceSource.physical_manifest_bindings",
-            "VastitasOracle.BoxedCertificate.published_manifest_bindings"]
+            "VastitasOracle.FlowCertificate.published_manifest_bindings"]
 premises = ["the independent protocol-10 checker accepted a file-backed program"]
 assumes = ["rust-frontend"]
-note = "Each accepted package has a manifest record at its own path among the physical inputs. Reading package.name and package.version from its text yields the nominal owner recorded in the wire. Reading package.edition yields the current edition. The same manifest declares each admitted dependency alias exactly once. Its optional geometry_compat export agrees with the wire on presence and on all 21 role paths, including the separate scheme and smooth settings. This covers root and unused dependency manifests. For a boxed program, the publication witness and valid stage certificate identify the same manifest in the certificate's physical files. The loader supplies the file contents and checks the rest of the TOML manifest schema. Flat inputs carry their edition in the protected package envelope."
+note = "Each accepted package has a manifest record at its own path among the physical inputs. Reading package.name and package.version from its text yields the nominal owner recorded in the wire. Reading package.edition yields the current edition. The same manifest declares each admitted dependency alias exactly once. Its optional geometry_compat export agrees with the wire on presence and on all 21 role paths, including the separate scheme and smooth settings. This covers root and unused dependency manifests. For a program, the publication witness and valid stage certificate identify the same manifest in the certificate's physical files. The loader supplies the file contents and checks the rest of the TOML manifest schema. Flat inputs carry their edition in the protected package envelope."
 
 [property."compiler-ir.edition".claim.finite-tables]
 status = "tested"
@@ -189,21 +189,21 @@ evidence = [
   "VastitasOracle.ResourceSource.physical_indexed_package",
   "VastitasOracle.ResourceSource.physical_indexed_primitive",
   "VastitasOracle.IndexedReverseCore.elaborated_primitive",
-  "VastitasOracle.BoxedCertificate.published_indexed_primitive",
-  "VastitasOracle.BoxedCertificate.published_indexed_package",
-  "VastitasOracle.BoxedCertificate.published_indexed_definition",
+  "VastitasOracle.FlowCertificate.published_indexed_primitive",
+  "VastitasOracle.FlowCertificate.published_indexed_package",
+  "VastitasOracle.FlowCertificate.published_indexed_definition",
   "VastitasOracle.ResourceSource.physical_finite_function",
 ]
 premises = ["the public protocol-10 request passed the independent checker"]
 assumes = ["rust-frontend"]
-note = "The physical files and global offsets are supplied by the loader. Every indexed item, including an unused declaration in an external module, has its source keyword, name, visibility, owner and byte extent checked. Marker and base-dimension declarations end at the semicolon immediately following their name. Each global selects the implementation written at its original path span. Every implementation replays its marker, representation and capabilities. Each classification replays its ordered parents and domain. Each indexed family replays parameter kinds and paths, its representation and all written constraint slots. Resolving these fields in the declaring namespace yields the corresponding entries of the exact Core environment used by emission. For boxed programs, the publication witness preserves each resolved entry in optimization and execution MidIR under the certificate’s revision, physical file layout and complete LLVM bytes. A written primitive replays its operation, path spans, object types, coordinates, polynomial trees, pullback mode and indices. Its owner resolves to the same fully elaborated binding in the declaration checker and the returned Core, including after reverse compilation. The boxed publication binds both lookups to the source layout, revision and complete bytes. The module scanner rejects tokens between items, stray semicolons and dangling visibility modifiers before emitting LLVM. Every finite carrier, table, schema, instance and finite-indexed function in the decoded program has a matching declaration in its physical package and lexical module. Lean checks the declaration extent, visibility, ordered paths, tag occurrences, table row spans and written operands. For indexed functions it also checks each binder, schema reference, parameter, result type and body. The physical and decoded inventories have the same counts at every declaration start, including unused definitions. Resolving all written carriers, tables, schemas and instances with their nominal projections yields exactly the ordered finite entries of the returned Core. This includes unused definitions, row order and all structure fields."
+note = "The physical files and global offsets are supplied by the loader. Every indexed item, including an unused declaration in an external module, has its source keyword, name, visibility, owner and byte extent checked. Marker and base-dimension declarations end at the semicolon immediately following their name. Each global selects the implementation written at its original path span. Every implementation replays its marker, representation and capabilities. Each classification replays its ordered parents and domain. Each indexed family replays parameter kinds and paths, its representation and all written constraint slots. Resolving these fields in the declaring namespace yields the corresponding entries of the exact Core environment used by emission. For programs, the publication witness preserves each resolved entry in optimization and execution MidIR under the certificate’s revision, physical file layout and complete LLVM bytes. A written primitive replays its operation, path spans, object types, coordinates, polynomial trees, pullback mode and indices. Its owner resolves to the same fully elaborated binding in the declaration checker and the returned Core, including after reverse compilation. The publication of a program binds both lookups to the source layout, revision and complete bytes. The module scanner rejects tokens between items, stray semicolons and dangling visibility modifiers before emitting LLVM. Every finite carrier, table, schema, instance and finite-indexed function in the decoded program has a matching declaration in its physical package and lexical module. Lean checks the declaration extent, visibility, ordered paths, tag occurrences, table row spans and written operands. For indexed functions it also checks each binder, schema reference, parameter, result type and body. The physical and decoded inventories have the same counts at every declaration start, including unused definitions. Resolving all written carriers, tables, schemas and instances with their nominal projections yields exactly the ordered finite entries of the returned Core. This includes unused definitions, row order and all structure fields."
 
 [property."compiler-ir.edition".claim.indexed-value-source]
 status = "proved-oracle"
 evidence = ["VastitasOracle.ResourceSource.physical_indexed_value", "VastitasOracle.IndexedReverseCore.elaborated_indexed",
-            "VastitasOracle.BoxedCertificate.published_indexed_value"]
+            "VastitasOracle.FlowCertificate.published_indexed_value"]
 premises = ["the source checker accepted the file-backed declaration in the indexed-value table",
-            "the final byte equality requires an accepted boxed program"]
+            "the final byte equality requires an accepted program"]
 note = "The declaring package and module own the completed value under the same name in elaboration, returned Core and both linked MidIR environments. Each admitted indexed constructor has a physical operand grammar. The proof binds the written declaration, LLVM bytes and revision of a published program."
 
 [property."compiler-ir.edition".claim.indexed-record-replay]
@@ -223,9 +223,9 @@ status = "proved-oracle"
 evidence = [
   "VastitasOracle.ResourceSource.physical_metric_or_frame",
   "VastitasOracle.IndexedReverseCore.elaborated_indexed",
-  "VastitasOracle.BoxedCertificate.published_metric_or_frame",
+  "VastitasOracle.FlowCertificate.published_metric_or_frame",
 ]
-premises = ["the public request passed the source checker", "publication requires an accepted boxed program"]
+premises = ["the public request passed the source checker", "publication requires an accepted program"]
 note = "The file supplies the requested evidence kind and metric, each Gram row, each frame column and each optional inverse column. Paths replay at their original spans and polynomials before normalization. In a published program the same owner selects the completed declaration in the source elaborator, returned Core and both MidIR environments. Its certificate includes the full LLVM bytes and the checked function revision."
 
 [property."compiler-ir.edition".claim.metric-frame-regressions]
@@ -234,7 +234,7 @@ evidence = [
   "tests/indexed_definition_source.rs::metric_evidence_and_frame_declarations_replay_all_physical_operands",
   "tests/indexed_definition_source.rs::a_written_metric_and_frame_column_determine_the_native_gram_entry",
 ]
-note = "Each stale operand is rejected at the edited token in all five kernel modes. In the frame reference example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The checker accepts the examples. LLVM generation rejects the frame operation, so these values remain reference results."
+note = "Each stale operand is rejected at the edited token in all five kernel modes. In the executable frame example, changing the metric changes the first Gram entry from 2 to 3. Changing the first frame vector instead gives 5. The LLVM executable supplies these results."
 
 [property."compiler-ir.edition".claim.affine-source]
 status = "proved-oracle"
@@ -449,6 +449,7 @@ evidence = [
   "VastitasOracle.ResourceSource.expected_revision_selects_method",
   "VastitasOracle.FlowCertificate.published_dispatch_method",
   "VastitasOracle.FlowCertificate.published_dispatch_call",
+  "VastitasOracle.FlowCertificate.dispatch_provenance",
   "VastitasOracle.ResourceSource.structured_assembly_trace",
   "VastitasOracle.ResourceSource.physical_edit_declarations",
   "VastitasOracle.ResourceSource.contributed_method_body",
@@ -456,7 +457,7 @@ evidence = [
 ]
 premises = ["the public protocol-10 request is accepted with the expected function revision present", "For LLVM dispatch, the certificate and public emission describe the same boxed module and the invoked local target maps to a dispatch definition."]
 assumes = ["rust-frontend"]
-note = "Lean recovers the structured commands from the entry text and byte offset supplied by the loader. Their expansion equals the accepted authority trace, including grouped applies, implicit returns and single-byte closing-brace spans. The scan consumes the declared edit permissions, explicit domains, bodyless contracts and defining method signatures. An inferred family header uses the span and parameters of its first declaration. Each contributed method and each defining family method has a checked replay of its full body in the physical file, bound to its package, module, family path, contribution and declaration span. At a pinned revision the selected method has the recorded callable key and emitted Core symbol. In a published boxed graph each retained dispatch callee at its remapped address has the selected method definition, Core owner and specialization key in both MidIR phases and lowers to that exact printed function. Each direct LLVM call to a dispatch definition recovers a call record for its Core caller, the resolved source path and the selected definition at the printed target. File acquisition, non-edit source grammar and the native handoff remain separate premises."
+note = "Lean recovers the structured commands from the entry text and byte offset supplied by the loader. Their expansion equals the accepted authority trace, including grouped applies, implicit returns and single-byte closing-brace spans. The scan consumes the declared edit permissions, explicit domains, bodyless contracts and defining method signatures. An inferred family header uses the span and parameters of its first declaration. Each contributed method and each defining family method has a checked replay of its full body in the physical file, bound to its package, module, family path, contribution and declaration span. At a pinned revision the selected method has the recorded callable key and emitted Core symbol. The body of that method is the one of an ordinary method of the source, or of a contribution that the assembly applied with its authority. In a published program each retained dispatch callee at its remapped address has the selected method definition, Core owner and specialization key in both MidIR phases and lowers to that exact printed function. Each direct LLVM call to a dispatch definition recovers a call record for its Core caller, the resolved source path and the selected definition at the printed target. File acquisition, non-edit source grammar and the native handoff remain separate premises."
 
 [property."compiler-ir.families".claim.assembly]
 status = "tested"
@@ -560,19 +561,18 @@ status = "tested"
 evidence = [
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_complete_cli_rejects_a_pending_row",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_repository_ledger_matches_all_current_origins",
-  "scripts/test_check_midir_coverage.py::CoverageTests::test_rejection_is_explicit_but_does_not_make_release_complete",
+  "scripts/test_check_midir_coverage.py::CoverageTests::test_a_checked_constructor_has_no_refusal",
   "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
-  "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses",
+  "tests/midir_coverage.rs::no_row_is_refused_or_pending",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 672 constructors
+The ledger at config/midir-coverage.json gives every one of the 684 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry
 gives the family, phases, effect, typing rule and lowering, and its checked
-theorem. A rejected row names programs that check and that the LLVM preview
-refuses, and the issue that owns its lowering. The other dispositions rest on
-compiled evidence: the registry closure of MidIR's own declarations, carriers,
+theorem. No disposition refuses a constructor of a checked input. The other
+dispositions rest on compiled evidence: the registry closure of MidIR's own declarations, carriers,
 the type closures of held, unreachable and erased rows, and the exclusion
 theorem of the native diagonal scale. Whole-module acceptance of each admitted
 row remains a separate obligation.
@@ -594,15 +594,15 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_carriers_resolve_payload_names_in_their_own_namespace",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_carried_rows_need_a_compiled_carrier_and_no_recursive_payload",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_carried_rows_equal_the_compiled_carriers",
-  "scripts/test_check_midir_coverage.py::CoverageTests::test_rejection_is_explicit_but_does_not_make_release_complete",
+  "scripts/test_check_midir_coverage.py::CoverageTests::test_a_checked_constructor_has_no_refusal",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_held_and_unreachable_rows_follow_the_compiled_closures",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_erased_rows_are_checked_data_that_the_lowering_never_names",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_excluded_rows_keep_their_compiled_lowering_and_cite_the_exclusion",
   "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
   "tests/midir_coverage.rs::the_dump_reports_the_tags_of_both_phases",
   "tests/midir_coverage.rs::the_census_reports_the_constructors_of_the_checked_input",
-  "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses",
-  "tests/midir_coverage.rs::the_checked_census_needs_no_preview_acceptance",
+  "tests/midir_coverage.rs::no_row_is_refused_or_pending",
+  "tests/midir_coverage.rs::the_checked_census_needs_no_lowering",
   "tests/llvm_preview.rs::storage_coverage_fixtures_check_and_execute_their_expectations",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_storage_constructors_take_the_compiled_storage_path",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_storage_rows_need_the_registered_storage_correspondence",
@@ -615,7 +615,7 @@ Four ground literals, represented literals, finite tags, finite lookups, explici
 Variable references, scopes, typed ascriptions, let bindings, conditionals, regions and the five forms of structured control flow have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
-The storage registry also covers allocation, release, cell operations, copy, GEMM and the diagonal adjoint and pairing calls.
+The storage registry also covers allocation, release, cell operations, copy, GEMM and the diagonal adjoint and pairing calls, and the effect whose operands read extents of the run.
 CI compares each admitted origin, opcode or alternatives, and theorem with the compiled Lean registry.
 Each admitted row names LLVM preview fixtures or accepting corpus packages; the dumps of its fixtures use every opcode it names.
 The constructors of MidIR itself cite the registry theorem that closes their declaration.
@@ -623,13 +623,14 @@ A carried row names an admitted or registry row whose constructor payload holds 
 Payload names resolve in the carrier's namespace, innermost first, so a type never stands in for another of the same short name.
 A carrier of the carried constructor's own declaration is a recursive payload and carries nothing.
 Each carried row also cites the compiled theorem that its carrier's lowering accepts it, and CI compares the carried rows with the compiled list.
-A constructor of the 43 declarations of the checked storage path is admitted with `storage.statement.v1` and `StorageProgram.correspondence`.
-That theorem holds for every storage program that the LLVM preview accepts: the program's optimization-phase effects are the checked statements of its entry.
-The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 236 do. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
-The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted storage program holds none. No dump of an admitted fixture contains it or uses its opcode.
-A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 60 runtime storage and numerical plans, scalar resource values and branches on a `Bool` binding are rejected under #1015. The census includes the functions of the returned Core: `pack`, `unpack` and object and package types occur in checked geometry packages that the preview refuses, and are rejected under #1018. The indexed primitive call is admitted: it lowers when its operands and its result have a MidIR type.
+A constructor of the 43 declarations of the checked storage path is admitted with `storage.statement.v1` and `ResourceProgram.correspondence`.
+That theorem holds for every program with a resource entry that the LLVM preview accepts: the storage checker accepts its plan, and the entry of the module has the calls of the plan in order, with both arms of each branch.
+A constructor of a storage or numerical plan whose extents are values of the running program is admitted with `storage.shaped.v1` and `ResourceProgram.source_run`: the calls of a run are those of the plan with the extents and arms of that run. 52 constructors take this path.
+The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 244 occur in plans with constant extents. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
+The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted program with a resource entry holds none. No dump of an admitted fixture contains it or uses its opcode.
+The census includes the functions of the returned Core.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
-An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
+An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture contains an unreachable row.
 An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
 `Indexed.Core.DataType.indexed` is carried by ascriptions with the indexed type lowering.
 No row is pending. Whole-module acceptance remains a separate obligation
@@ -640,25 +641,25 @@ for every row. The release coverage check enforces that distinction.
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIRHeld.environment_held", "VastitasOracle.MidIRRegistry.indexed_type_carried"]
 premises = []
-note = "Both MidIR phases behind every output of the LLVM preview hold the checked Core environment of its request: the resource Core for a storage program and the pure Core otherwise. The type lowering keeps every application of an indexed family, with its family and indices, as the same MidIR type. The coverage ledger's held rows rest on these two facts; their type closures come from the compiled export."
+note = "Both MidIR phases behind every output of the LLVM preview hold the checked Core environment of its request: the resource Core for a program with a resource entry and the pure Core otherwise. The type lowering keeps every application of an indexed family, with its family and indices, as the same MidIR type. The coverage ledger's held rows rest on these two facts; their type closures come from the compiled export."
 
 [property."compiler-ir.coverage".claim.excluded-scale]
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIRHeld.standalone_scale_excluded", "VastitasOracle.NumericalCoverage.standalone_scales", "VastitasOracle.StorageCodegen.lower_scales"]
 premises = []
-note = "The numerical coverage audit of the public check refuses a schedule that holds a standalone diagonal scale in any arm; no receipt records one, and a pairing replays its scaled step only inside its compound action. The native code generator emits a diagonal-scale instruction only for that action, so the native plan of every storage program that the LLVM preview accepts holds none. The coverage ledger's excluded row rests on this theorem."
+note = "The numerical coverage audit of the public check refuses a schedule that holds a standalone diagonal scale in any arm; no receipt records one, and a pairing replays its scaled step only inside its compound action. The native code generator emits a diagonal-scale instruction only for that action, so the native plan of every program with a resource entry that the LLVM preview accepts holds none. The coverage ledger's excluded row rests on this theorem."
 
 [property."compiler-ir.coverage".claim.binary-lowering]
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.binary_constructor_coverage", "VastitasOracle.MidIR.binary_operator_coverage", "VastitasOracle.MidIR.binary_operator_tags_witnessed"]
 premises = ["the Core operator has an admitted signature and the supplied operands have its declared types"]
-note = "The actual builder folds pure literal equality and inequality. On the instruction path it evaluates the left and right operands in order and appends at the second operand's live exit. The typed selector covers Boolean operations, equality on nominal finite tags and Unit, all six comparisons of Nat, Int and each represented scalar type, arithmetic on these types and both orders of mixed Nat/Int division. In both MidIR phases the unbounded result, or the bits of the represented one, agree with Core. The compiled registry assigns the twenty-seven opcode alternatives to their twelve source operators. Only equality and inequality include a folded Boolean constant. Mixed Nat/Int signatures appear only under division. Each listed tag occurs for a well-typed scalar signature or a folded literal comparison. The LLVM byte claims `boxed-library` and `boxed-control-flow` cover the emitted predicates: the straight-line library emitter supports all six numerical predicates, and the hosted boxed graph consumes their 32-bit Boolean result in a conditional branch."
+note = "The actual builder folds pure literal equality and inequality. On the instruction path it evaluates the left and right operands in order and appends at the second operand's live exit. The typed selector covers Boolean operations, equality on nominal finite tags and Unit, all six comparisons of Nat, Int and each represented scalar type, arithmetic on these types and both orders of mixed Nat/Int division. In both MidIR phases the unbounded result, or the bits of the represented one, agree with Core. The compiled registry assigns the twenty-seven opcode alternatives to their twelve source operators. Only equality and inequality include a folded Boolean constant. Mixed Nat/Int signatures appear only under division. Each listed tag occurs for a well-typed scalar signature or a folded literal comparison. The LLVM byte claims `library` and `program` cover the emitted predicates: one emitter supports all six numerical predicates, and a branch consumes their 32-bit Boolean result."
 
 [property."compiler-ir.coverage".claim.branch-lowering]
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.branch_constructor_coverage", "VastitasOracle.MidIR.linked_branch_method"]
 premises = ["the checked package retains the method and its Core body selects one of two integer parameters with a Boolean parameter", "the three formal parameters have distinct symbols"]
-note = "The builder propagates failure from either arm. On success it uses the actual exits of the condition and both children, their effect tokens and the typed join parameter. The linked method theorem follows the source ascriptions and scopes. Core and both MidIR invokers return the selected integer for every input and call depth under one complete revision. The boxed LLVM lowering passes each incoming integer through its predecessor edge to a pointer phi."
+note = "The builder propagates failure from either arm. On success it uses the actual exits of the condition and both children, their effect tokens and the typed join parameter. The linked method theorem follows the source ascriptions and scopes. Core and both MidIR invokers return the selected integer for every input and call depth under one complete revision. The LLVM lowering passes each incoming integer through its predecessor edge to a pointer phi."
 
 [property."compiler-ir.coverage".claim.unary-lowering]
 status = "proved-oracle"
@@ -723,8 +724,7 @@ argument-to-SSA value correspondence still need their own preservation proofs.
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.primitive_constructor_coverage", "VastitasOracle.ExactFlow.translated_primitive",
             "VastitasOracle.ExactFlow.primitive_call", "VastitasOracle.ExactFlow.represent_scalar"]
-premises = ["the operands and the result of the call have MidIR types, so none of them is an object or a package",
-            "the two MidIR phases hold the declarations of the checked Core",
+premises = ["the two MidIR phases hold the declarations of the checked Core",
             "the slots of the LLVM model hold values with the erasure of the logical operands"]
 note = """
 The production builder lowers the arguments in source order and appends one instruction that names the
@@ -735,6 +735,26 @@ call returns the erased value of the Core call. A `Nat`, `Bool`, `Int` or fracti
 value itself. The theorems do not cover the C adapter, the compiled Lean definitions or the linked Lean
 runtime.
 """
+
+[property."compiler-ir.coverage".claim.object-lowering]
+status = "proved-oracle"
+evidence = ["VastitasOracle.MidIR.view_value", "VastitasOracle.MidIR.object_call_constructor_coverage",
+            "VastitasOracle.MidIR.pack_constructor_coverage", "VastitasOracle.MidIR.package_projections",
+            "VastitasOracle.MidIR.unpack_constructor_coverage"]
+premises = ["the slots that an unpack opens hold the witness and the fields of the package's Core value",
+            "the symbols that an unpack binds are distinct, as in every checked body"]
+note = """
+A view returns the object that it reads. A call with object arguments has the value of the call without its
+substitution. A package operation has the value of the Core package for every witness and every list of
+fields, including every failure. An unpack lowers the package once, and its body reads the witness and the
+fields that the Core evaluator binds. The theorems do not cover the emitter or the runtime calls for
+packages, which the kernel evaluates for each program and native tests cover.
+"""
+
+[property."compiler-ir.coverage".claim.object-links]
+status = "tested"
+evidence = ["VastitasPublicTest.MidIR.ObjectRegression"]
+note = "Checked Core modules with constructed, joined, returned and opened objects give the Core value in both MidIR phases. A second value under one brand, a field of another package, a brand that a loop repeats, a local object in the result type and a changed substitution fail validation."
 
 [property."compiler-ir.coverage".claim.primitive-calls]
 status = "tested"
@@ -863,7 +883,7 @@ note = "For a selected argument-free main, the int.const.v1 opcode keeps the com
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.binary_signature_selected", "VastitasOracle.MidIR.selected_binary"]
 premises = ["the Core signature is admitted and both supplied values have their declared types"]
-note = "Each typed binary signature selects a registered opcode in both phases. The actual Core values establish the nominal sort for a finite equality. The instruction's two ordered operands and its result type correspond to Core, and both denotations return its full value. The LLVM byte claims `boxed-library` and `boxed-control-flow` cover the ABI: the straight-line library returns each numerical predicate as 0 or 1 in an i32, and the hosted graph tests this i32 against zero before branching."
+note = "Each typed binary signature selects a registered opcode in both phases. The actual Core values establish the nominal sort for a finite equality. The instruction's two ordered operands and its result type correspond to Core, and both denotations return its full value. The LLVM byte claims `library` and `program` cover the ABI: a function returns a numerical predicate as 0 or 1 in an i32, and a branch tests this i32 against zero."
 
 [property."compiler-ir.registry".claim.exact-arithmetic]
 status = "proved-oracle"
@@ -926,7 +946,7 @@ No owner or loan may escape its checked scope.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.storage)"
 example = "Moving a release before the final read is rejected even when each function has a well-typed SSA body."
-example_not_executed = "The checker refines static plans with nested literal guards, fixed layouts and a literal entry result. Scalar-slot guards and runtime extents require additional lowering."
+example_not_executed = "The checker refines plans with constant extents and extents of the run, with computed scalar values, branches on them and a computed entry result."
 
 [property."compiler-ir.storage".claim.refinement]
 status = "planned"
@@ -935,32 +955,56 @@ issue = 752
 [property."compiler-ir.storage".claim.physical-opcodes]
 status = "proved-oracle"
 evidence = [
-  "VastitasOracle.StorageProgram.storage_callees_complete", "VastitasOracle.StorageProgram.storage_symbols_unique",
-  "VastitasOracle.StorageProgram.allocate_operands", "VastitasOracle.StorageProgram.drop_operands",
-  "VastitasOracle.StorageProgram.fill_operands", "VastitasOracle.StorageProgram.store_operands",
-  "VastitasOracle.StorageProgram.expect_operands", "VastitasOracle.StorageProgram.copy_operands",
-  "VastitasOracle.StorageProgram.pack3_operands", "VastitasOracle.StorageProgram.regroup3_operands",
+  "VastitasOracle.ResourceProgram.storage_callees_complete", "VastitasOracle.ResourceProgram.storage_symbols_unique",
+  "VastitasOracle.ResourceProgram.allocate_operands", "VastitasOracle.ResourceProgram.drop_operands",
+  "VastitasOracle.ResourceProgram.fill_operands", "VastitasOracle.ResourceProgram.store_operands",
+  "VastitasOracle.ResourceProgram.expect_operands", "VastitasOracle.ResourceProgram.copy_operands",
+  "VastitasOracle.ResourceProgram.pack3_operands", "VastitasOracle.ResourceProgram.regroup3_operands",
 ]
 premises = ["The operand equations concern the static physical instruction supplied to the resolver. The registry ranges over the storage ABI callee type."]
 note = "The twelve static storage callees have distinct ABI names and every callee occurs in the exported list. The six basic memory instructions preserve their physical operands, including both component bit patterns for literals. Separate theorems cover rank-three packing, GEMM and diagonal numerical operations."
 
 [property."compiler-ir.storage".claim.static-effects]
 status = "proved-oracle"
-evidence = ["VastitasOracle.StorageProgram.correspondence", "VastitasOracle.StorageProgram.folded_operator_revision", "VastitasOracle.StorageProgram.project_sourceFlow", "VastitasOracle.StorageProgram.lower_branch_schedule", "VastitasOracle.StorageProgram.block_transfers"]
-premises = ["The public checker accepted this wire and resource entry. Its static plan and terminal Core fragment yielded an artifact with a literal integer or a checked fold of a closed integer expression. The complete bytes parse to that artifact's model."]
+evidence = ["VastitasOracle.ResourceProgram.correspondence", "VastitasOracle.ResourceProgram.source_run", "VastitasOracle.ResourceProgram.entry_process", "VastitasOracle.ResourceProgram.folded_operator_revision", "VastitasOracle.ResourceProgram.lower_branch_schedule", "VastitasOracle.ResourceProgram.block_transfers"]
+premises = ["The public checker accepted this wire and its resource entry. The complete bytes parse to the model of the artifact. The equations of a run hold for a run that ends within the limits of one compilation."]
 assumes = ["rust-frontend"]
-note = "The optimization block retains the original statements and nested arms. Physical lowering checks their ownership join, numbers the allocations of the second arm from the counter that the first arm leaves and emits both arms. No theorem states that the identities of the two arms are disjoint. Every successor receives the current operation’s output token. The selected graph path agrees with an independent traversal of the checked physical instructions. The revision, ordered operands, target header, complete bytes and terminal Core result belong to the same artifact. Each folded operator has the protected method selected by the resource value pass."
+note = "The entry is one more function of the module of the pure functions that it calls. Its scalar bodies become operations, a branch tests its computed condition, and each storage call ends a block. Physical lowering checks the ownership join of both arms, numbers the allocations of the second arm from the counter that the first arm leaves and emits both arms. No theorem states that the identities of the two arms are disjoint. Every edge passes on the effect token of its block. The entry of the bytes has the calls of the checked physical instructions in order. In a run, the source gives each scalar body its Core value and each branch its arm. The process performs the calls that the storage checker resolves for the plan with these arms, up to the first failure, and returns the status of the source integer. The revision, ordered operands, target header, complete bytes and Core result belong to the same artifact. Each operator of a scalar body has the protected method selected by the resource value pass."
 
 [property."compiler-ir.storage".claim.static-cleanup]
 status = "proved-oracle"
-evidence = ["VastitasOracle.StorageProgram.acquired_run", "VastitasOracle.StorageProgram.stop_on_failure", "VastitasOracle.StorageProgram.selected_run", "VastitasOracle.StorageProgram.selected_cleanup"]
+evidence = ["VastitasOracle.ResourceProgram.acquired_run", "VastitasOracle.ResourceProgram.stop_on_failure", "VastitasOracle.ResourceProgram.process_releases", "VastitasOracle.ResourceProgram.selected_cleanup"]
 premises = ["The modeled entry acquired its arena. Each external storage call supplies its status and successor state."]
-note = "For every foreign response, execution follows a prefix of the calls selected from the physical schedule. The first failed call prevents later effects, releases the arena and returns 1. The normal exit also releases the arena."
+note = "For every foreign response, execution follows a prefix of the calls of the source run. The first failed call prevents later effects, releases the arena and returns 1. The normal exit also releases the arena. A program without a storage call on any path creates no arena."
+
+[property."compiler-ir.storage".claim.runtime-extents]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.StorageShaped.range_tests", "VastitasOracle.StorageShaped.guard_tests",
+  "VastitasOracle.StorageShaped.condition_eval", "VastitasOracle.StorageShaped.effect_action",
+  "VastitasOracle.ResourceProgram.source_run", "VastitasOracle.ResourceProgram.entry_process",
+  "VastitasOracle.Constitution.storage_safe",
+]
+premises = ["The public checker accepted this wire and its resource entry. The complete bytes parse to the model of the artifact. The equations of a run hold for a run that ends, or stops at a false guard, within the limits of one compilation."]
+assumes = ["rust-frontend"]
+note = "An extent is a Nat or Int value of the entry. Before the operation that first needs it, the entry tests that it lies between 0 and 2^63 - 1, and before each operation it tests the guards that the symbolic storage checker recorded: the bound of a dimension, equal extents, a cell inside its view and a layout inside its allocation. The tests compute with unbounded integers, and they give the value of the guard at every valuation of the extents. The effect of the operation at the extents of a run is the action of that checker. In a run, the calls are those that the storage checker resolves for the plan with the extents and arms of the run, and that plan is memory safe. A run that meets a false guard performs a prefix of the calls of the source, releases the arena and returns 1. The compiler decides a guard whose extents are all constant and emits no test for it."
+
+[property."compiler-ir.storage".claim.runtime-extents-native]
+status = "tested"
+evidence = [
+  "tests/runtime_shape_source.rs::an_extent_of_the_run_is_tested_before_the_operation_that_needs_it",
+  "tests/runtime_shape_source.rs::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
+  "tests/runtime_shape_source.rs::literal_runtime_guards_reject_contradictions_and_erase_true_checks",
+  "tests/runtime_shape_source.rs::proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent",
+  "tests/examples.rs::the_runtime_shapes_package_builds_and_runs",
+  "VastitasPublicTest.LLVM.StorageRegression",
+]
+note = "Native programs run at padded, empty and transposed shapes of their own values, in both domains and at both precisions, and call one resource function at two shapes. A negative extent and one above 2^63 - 1 end the program with `E_RUNTIME_EXTENT`, and a layout, dimension or cell outside its bounds with `E_RUNTIME_GUARD`, before the operation that needs it and with status 1. `scripts/check_resource_cleanup.py` fails each storage call in turn and stops at both kinds of test, and the arena is released each time. The proof modes certify a program whose run ends and refuse one whose run stops at a guard."
 
 [property."compiler-ir.storage".claim.static-native]
 status = "tested"
-evidence = ["VastitasKernel.LLVM.StorageRegression", "tests/llvm_preview.rs::storage_entry_returns_the_checked_literal_after_its_effects", "tests/llvm_preview.rs::storage_entry_folds_the_resource_value_pass_after_checked_effects", "tests/llvm_preview.rs::storage_branch_preserves_both_arms_and_executes_the_selected_path", "tests/llvm_preview.rs::storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_decision", "tests/numerical_realization.rs::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.rs::real32_identity_preserves_payloads_and_replays_its_precision", "tests/numerical_realization.rs::complex_charts_copy_both_components_and_bind_the_full_model_chain"]
-note = "Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM builds exercise the four standard-chart identity representations, nested literal resource branches, failure reporting and literal process status."
+evidence = ["VastitasPublicTest.LLVM.StorageRegression", "tests/llvm_preview.rs::storage_entry_returns_the_checked_literal_after_its_effects", "tests/llvm_preview.rs::storage_entry_folds_the_resource_value_pass_after_checked_effects", "tests/llvm_preview.rs::storage_branch_preserves_both_arms_and_executes_the_selected_path", "tests/llvm_preview.rs::storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value", "tests/numerical_realization.rs::canonical_realization_runs_into_existing_storage_and_replays_its_revision", "tests/numerical_realization.rs::real32_identity_preserves_payloads_and_replays_its_precision", "tests/numerical_realization.rs::complex_charts_copy_both_components_and_bind_the_full_model_chain"]
+note = "Checked allocation, fill, store, expect, copy and drop have a fixed external storage ABI. Native LLVM builds exercise the four standard-chart identity representations, branches on computed conditions, calls of pure functions between storage calls, failure reporting and the process status."
 
 [property."compiler-ir.storage".claim.resource-source]
 status = "tested"
@@ -979,25 +1023,25 @@ note = "The public checker validates ownership, loans and their scopes in both r
 
 [property."compiler-ir.storage".claim.gemm-abi]
 status = "proved-oracle"
-evidence = ["VastitasOracle.StorageProgram.gemm_representation"]
+evidence = ["VastitasOracle.ResourceProgram.gemm_representation"]
 premises = ["Physical lowering resolved a NativeFast GEMM instruction in the live allocation map."]
 note = "The first ABI operand selects the common physical representation of both inputs and the destination. The correspondence theorem separately binds every layout, coefficient and flag to the printed call."
 
 [property."compiler-ir.storage".claim.diagonal-abi]
 status = "proved-oracle"
-evidence = ["VastitasOracle.StorageProgram.diagonal_scale_operands", "VastitasOracle.StorageProgram.diagonal_adjoint_operands", "VastitasOracle.StorageProgram.diagonal_pair_operands"]
+evidence = ["VastitasOracle.ResourceProgram.diagonal_scale_operands", "VastitasOracle.ResourceProgram.diagonal_adjoint_operands", "VastitasOracle.ResourceProgram.diagonal_pair_operands"]
 premises = ["The checked physical schedule resolved the NativeFast diagonal instruction in the live allocation map."]
 note = "Scaling preserves the table and conjugation flag. The adjoint carries the source table followed by the target table. Fused pairing preserves the scratch allocation and the common representation of all four views. Full-module byte identity follows from static-effects under its separate parser premise."
 
 [property."compiler-ir.storage".claim.erased-unit]
 status = "proved-oracle"
-evidence = ["VastitasOracle.StorageProgram.erased_unit"]
-premises = ["The checker recognized a closed Unit return of an inlined resource callee."]
-note = "The selected Core body evaluates to Unit at every sufficient fuel. The order of its scheduled resource effects belongs to `compiler-ir.storage@static-effects`; this theorem does not state it."
+evidence = ["VastitasOracle.ResourceProgram.constant_evaluates"]
+premises = ["Lowering replaced a closed Core body of the resource entry, such as the Unit return of an inlined resource callee, by a constant."]
+note = "The Core body evaluates to that constant at every sufficient fuel. The order of its scheduled resource effects belongs to `compiler-ir.storage@static-effects`; this theorem does not state it."
 
 [property."compiler-ir.storage".claim.gemm-native]
 status = "tested"
-evidence = ["VastitasKernel.LLVM.StorageRegression", "tests/llvm_preview.rs::inlined_resource_calls_only_erase_reached_literal_unit_returns", "tests/numerical_source.rs::public_maps_check_domain_and_precision_before_emitting_gemm", "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps", "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation"]
+evidence = ["VastitasPublicTest.LLVM.StorageRegression", "tests/llvm_preview.rs::resource_values_and_calls_use_the_same_module_as_pure_functions", "tests/numerical_source.rs::public_maps_check_domain_and_precision_before_emitting_gemm", "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps", "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation"]
 note = "The public compiler emits a typed storage call from fixed-layout maps. The native suite exercises overwrite and accumulate for all four representations with the pinned OpenBLAS adapter."
 
 [property."compiler-ir.runtime"]
@@ -1527,11 +1571,11 @@ note = "A rank-one tensor shares its named basis, precision and live column loan
 status = "tested"
 evidence = [
   "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps",
-  "tests/runtime_shape_source.rs::runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents",
+  "tests/runtime_shape_source.rs::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
   "tests/tensor_source.rs::tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes",
   "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation",
 ]
-note = "The LLVM build executes static maps and tensor products at both precisions in both domains. Caller-supplied shapes pass source checking and fail generation with `E_UNSUPPORTED`. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
+note = "The LLVM build executes static maps and tensor products at both precisions in both domains, and products of maps whose dimensions are values of the run. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
 
 [property."compiler-ir.finite-models"]
 title = "Finite category models use checked tables"
@@ -1672,12 +1716,12 @@ evidence = [
   "VastitasOracle.FiniteCategoryExecution.Opposite.assoc",
   "VastitasOracle.FiniteOpposite.hom_composition",
   "VastitasOracle.FiniteOpposite.plan_reverses",
-  "VastitasOracle.FiniteModule.opposite_lookup_case",
+  "VastitasOracle.TableLoad.opposite_loads",
   "VastitasOracle.ResourceSource.public_opposite_functor",
 ]
 premises = ["The public protocol accepted the named functor. Its source is the selected opposite of a declared finite base category. A Core plan lookup uses that nominal view and returns a tag."]
 assumes = ["rust-frontend"]
-note = "Identity and associativity transport from the checked base Hom operations. The Core lookup reads the reversed base row. For every in-domain pair the emitted switch has a case returning the ordinal of the mathematical opposite composite. The covariant functor law in the returned public declaration environment gives the reversed composition diagram for each composable pair in the base graph."
+note = "Identity and associativity transport from the checked base Hom operations. The Core lookup reads the reversed base row. For every in-domain pair the emitted instructions load the ordinal of the mathematical opposite composite. The covariant functor law in the returned public declaration environment gives the reversed composition diagram for each composable pair in the base graph."
 
 [property."compiler-ir.finite-models".claim.isomorphism-source]
 status = "tested"
@@ -1867,7 +1911,7 @@ pullback must reject.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.stage-validation)"
 example = "A witness preserving a function's return value but dropping an ordered effect fails the validator."
-example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.StageValidationRegression` runs this example on a storage plan, and `dropped_effect_rejects` proves it for every published storage program."
+example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.StageValidationRegression` runs this example on a resource program, and `dropped_effect_rejects` proves it for every published one."
 
 [property."compiler-ir.stage-validation".claim.literal-comparison]
 status = "proved-oracle"
@@ -1880,23 +1924,18 @@ status = "proved-oracle"
 evidence = [
   "VastitasOracle.StageValidation.validate_sound",
   "VastitasOracle.StageValidation.validate_rejects",
-  "VastitasOracle.StageValidation.program_validated",
   "VastitasOracle.StageValidation.flow_validated",
-  "VastitasOracle.StageValidation.entry_validated",
-  "VastitasOracle.StageValidation.fold_validated",
-  "VastitasOracle.StageValidation.dispatch_validated",
-  "VastitasOracle.StageValidation.call_validated",
-  "VastitasOracle.StageValidation.methods_validated",
-  "VastitasOracle.StageValidation.library_validated",
-  "VastitasOracle.StageValidation.library_stages_validated",
-  "VastitasOracle.StageValidation.storage_validated",
+  "VastitasOracle.StageValidation.flow_rejects",
+  "VastitasOracle.StageValidation.function_validated",
+  "VastitasOracle.StageValidation.module_stages_validated",
+  "VastitasOracle.StageValidation.published_validated",
   "VastitasOracle.StageValidation.storage_rejects",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published artifact of a kind of the functions, tensor or scalar-indexed row: a boxed program, control-flow program, literal or folded entry, assembled Boolean program, boxed exact library, static call, or storage program that calls GEMM or a diagonal pair. Its bytes parse to its model.",
-  "The meaning of each modeled LLVM module is its model evaluator. A library's foreign calls are exact on their declared operand kinds and literal allocation succeeds. A storage runtime may give any sequence of responses.",
+  "An accepted protocol 10 request yields a published artifact of a kind of the functions, tensor or scalar-indexed row: a program that runs within the limits of one compilation, a library, or a program with a resource entry that calls the storage runtime. Its bytes parse to its model.",
+  "The meaning of each modeled LLVM module is its model evaluator. A runtime call is exact on its declared operand kinds and literal allocation succeeds. A storage runtime may give any sequence of responses.",
 ]
-note = "This claim composes the closed-programs, finite-domains, libraries and storage-traces claims over every publication kind of the three rows. Each stage of each kind has a validator that takes the before and after artifacts and a typed witness: Core-to-Opt, Opt-to-Exec, Exec-to-modeled LLVM and modeled LLVM to bytes. For every witness, acceptance gives refinement under the independent semantics and the stated foreign premises, for every point of a finite domain, every argument list of a library's parameter types and every sequence of storage responses. Each published artifact passes every stage with a witness read from it, so its bytes refine the checked source. For a literal, folded or assembled-Bool entry the observation at the bytes is the exit status, the result modulo 256. The source meaning of a storage program is the call trace that the storage checker's own physical lowering assigns to its checked plan, so the storage validators check the later stages against that lowering, not against a second semantics of the plan. No Opt pass is enabled. The only optimizations are exact constant folding inside lowering, which the Core-to-Opt validators check, and the erasure of a closed Unit return of a storage callee. No optimizer proposal, baseline fallback, cost prediction, receipt or cache enters a validator. The modeled LLVM subset emits no floating-point instruction, and the storage validators compare the identity and arguments of every foreign call in order, so a floating reassociation, FMA or NaN quotient cannot pass. No published kind carries a pullback. Scalar-slot storage branches, reverse observations, the other publication kinds and the module composition theorem are outside this claim."
+note = "This claim composes the closed-programs, finite-domains, libraries and storage-traces claims over every publication kind of the three rows. Each stage of each kind has a validator that takes the before and after artifacts and a typed witness: Core-to-Opt, Opt-to-Exec, Exec-to-modeled LLVM and modeled LLVM to bytes. For every witness, acceptance gives refinement under the independent semantics and the stated foreign premises, for every point of a finite domain, every argument list of the parameter types of a straight function and every sequence of storage responses. Each published artifact passes every stage with a witness read from it, so its bytes refine the checked source. The observation of a program at its bytes is the unbounded Int that its entry returns. The source meaning of a resource entry is the integer of its Core run and the call trace that the storage checker's own physical lowering assigns to its plan with the arms of that run, so the storage validators check the later stages against that lowering, not against a second semantics of the plan. No Opt pass is enabled. The only optimizations are exact constant folding inside lowering, which the Core-to-Opt validators check, and the erasure of a closed Unit return of a storage callee. No optimizer proposal, baseline fallback, cost prediction, receipt or cache enters a validator. The modeled LLVM subset has five floating-point instructions, each without a fast-math flag, and the validators compare every instruction with the MidIR operation at its place. The storage validators compare the identity and arguments of every foreign call in order. So a floating reassociation or an FMA cannot pass. The premises of the [assumption](assumptions.md#assumption.scalar-float-instructions) state what an instruction returns. A pullback is a call of the generated function of its site, and the validators treat it as such. The derivative that the function computes, a run that stops at a guard of its extents and the module composition theorem are outside this claim."
 
 [property."compiler-ir.stage-validation".claim.closed-programs]
 status = "proved-oracle"
@@ -1906,68 +1945,63 @@ evidence = [
   "VastitasOracle.StageValidation.invoke_extends",
   "VastitasOracle.StageValidation.Refines.trans",
   "VastitasOracle.StageValidation.Refines.map",
-  "VastitasOracle.StageValidation.program_validated",
-  "VastitasOracle.StageValidation.program_rejects",
   "VastitasOracle.StageValidation.flow_validated",
-  "VastitasOracle.StageValidation.entry_validated",
-  "VastitasOracle.StageValidation.fold_validated",
-  "VastitasOracle.StageValidation.dispatch_validated",
+  "VastitasOracle.StageValidation.flow_rejects",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published boxed program, control-flow program, literal or folded entry, or assembled Boolean program, and the bytes parse to its model.",
-  "The meaning of each modeled LLVM module is its model evaluator: the entry value of a boxed or control-flow program and the returned status of an entry or assembled Boolean module.",
+  "An accepted protocol 10 request yields a published program that runs within the limits of one compilation, and the bytes parse to its model.",
+  "The meaning of the modeled LLVM module is its evaluator, whose observation is the entry value.",
 ]
-note = "Each stage validator runs the before and after artifacts under the budgets of an untrusted witness and compares both results with its claimed observation. Core fuel and MidIR call depth are the budgets. A successful run keeps its value at every larger budget, so an artifact has at most one observation. For every witness, acceptance implies that the after artifact has an observation and that each of its observations is one of the before artifact. A witness that claims another observation fails. Each published closed program of these kinds passes the Core-to-Opt, Opt-to-Exec, Exec-to-model and model-to-bytes stages with a witness read from its artifact. The bytes refine the Core entry: the boxed Int for programs, and its status modulo 256 for entries and the assembled Boolean caller. Functions with arguments, libraries and storage traces are outside this claim; the finite-domains claim covers static calls and assembled Boolean methods, the libraries claim covers boxed exact libraries, and the storage-traces claim covers storage programs."
+note = "Each stage validator runs the before and after artifacts under the budgets of an untrusted witness and compares both results with its claimed observation. Core fuel and MidIR call depth are the budgets. A successful run keeps its value at every larger budget, so an artifact has at most one observation. For every witness, acceptance implies that the after artifact has an observation and that each of its observations is one of the before artifact. A witness that claims another observation fails. Each published program that runs within the limits passes the Core-to-Opt, Opt-to-Exec, Exec-to-model and model-to-bytes stages with a witness read from its artifact, whatever values it computes. The bytes refine the Core entry, and both observe its complete Int. Functions with arguments, libraries and storage traces are outside this claim; the core-calls claim covers the straight functions of a module, the finite-domains claim covers their points in a finite domain, the libraries claim covers the modules without `main`, and the storage-traces claim covers the calls of a resource entry."
 
 [property."compiler-ir.stage-validation".claim.finite-domains]
 status = "proved-oracle"
 evidence = [
   "VastitasOracle.StageValidation.validateAt_sound",
   "VastitasOracle.StageValidation.validateAt_of_forall",
-  "VastitasOracle.StageValidation.call_validated",
-  "VastitasOracle.StageValidation.methods_validated",
+  "VastitasOracle.StageValidation.function_validated",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published static call or assembled Boolean family, and the bytes parse to its model.",
-  "A modeled LLVM word denotes the tag at that ordinal of its carrier's declared tag list, and a modeled method denotes the evaluation of its Boolean body.",
+  "An accepted protocol 10 request yields a published program or library, and the bytes parse to its model.",
+  "A modeled LLVM word denotes the tag at that ordinal of its carrier's declared tag list.",
 ]
-note = "A finite-domain validator takes a list of points, each pairing an argument of the before artifact with its representation in the after artifact, and one witness per point in order. For every witness list, acceptance gives refinement at every listed point. A shorter list or a wrong value at any point fails. A published static call passes each stage at every tag of its input carrier, and for each declared tag the bytes refine the Core caller applied to that tag. A published assembled Boolean family passes each stage for the selected method and every nonwinning sibling at both Bool inputs, and the bytes refine each Core method. Words outside the input carrier have no Core counterpart and are outside this claim."
+note = "A finite-domain validator takes a list of points, each pairing an argument of the before artifact with its representation in the after artifact, and one witness per point in order. For every witness list, acceptance gives refinement at every listed point. A shorter list or a wrong value at any point fails. Each straight function of a published module passes each stage at every list of typed points, such as all tags of its input carriers, and the bytes refine its Core function there. A straight function has one block of total instructions, and it calls only straight functions. A table lookup and a function that forwards to it are straight. Words outside the input carrier have no Core counterpart and are outside this claim; the table-function and static-call claims cover them. The core-calls claim covers the Boolean methods of a program for every argument list."
 
 [property."compiler-ir.stage-validation".claim.libraries]
 status = "proved-oracle"
 evidence = [
-  "VastitasOracle.StageValidation.straight_validate_sound",
-  "VastitasOracle.StageValidation.straight_validate_total",
-  "VastitasOracle.StageValidation.straight_refines",
-  "VastitasOracle.StageValidation.library_validated",
-  "VastitasOracle.StageValidation.libraryOptToExec_sound",
-  "VastitasOracle.StageValidation.libraryExecToModel_sound",
-  "VastitasOracle.StageValidation.libraryModelToBytes_sound",
-  "VastitasOracle.StageValidation.library_stages_validated",
+  "VastitasOracle.StageValidation.walk_sound",
+  "VastitasOracle.StageValidation.validateWith_sound",
+  "VastitasOracle.StageValidation.function_validated",
+  "VastitasOracle.StageValidation.execToCode_sound",
+  "VastitasOracle.StageValidation.codeToBytes_sound",
+  "VastitasOracle.StageValidation.module_stages_validated",
+  "VastitasOracle.Composition.straight_computes",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published boxed exact library, and the bytes parse to its model.",
-  "Literal allocation succeeds, and on its declared operand kinds each modeled foreign call implements the unbounded operation, as in the boxed-library claim.",
+  "An accepted protocol 10 request yields a published library, and the bytes parse to its model.",
+  "Literal allocation succeeds, and on its declared operand kinds each modeled runtime call implements the unbounded operation, as in the library claim.",
 ]
-note = "The Core-to-Opt validator walks the Core body in evaluation order and matches each instruction of the one-block optimization function, including literal folds. Its data witness lists the SSA slot of each let binding. Every instruction must be total and read earlier slots of its declared operand types, and the block parameters must be the function's. For every witness, acceptance implies two facts. Each value of the block for an argument list is a Core value of the function, so a failing let initializer that the body does not read still blocks a value. The block has a value for every argument list of its parameter types, so it refines the function there. The kernel runs this validator with its own witness before it publishes a library. The Opt-to-Exec, Exec-to-model and model-to-bytes validators recompute the proved phase translation, the translation to the model and the parse of the bytes from the before artifact and compare them with the after artifact, so their witnesses carry no data. Each gives equal values for every argument list, under exact foreign calls for the model, and a published library passes all three. The bytes therefore refine the Core function for every argument list of the parameter types, and every value of the bytes is a Core value for every argument list."
+note = "A library holds any number of functions with calls between them. The Core-to-Opt validator walks the Core body of a straight function in evaluation order and matches each instruction of its one-block optimization function, including literal folds and calls. Its data witness lists the SSA slot of each let binding. Every instruction must be total and read earlier slots of its declared operand types, and the block parameters must be the function's. For every witness, acceptance implies that each value of the block for an argument list is a Core value of the function, so a failing let initializer that the body does not read still blocks a value. The kernel runs this validator with its own witness on every straight function before it publishes a module. Such a function has a value for every argument list of its parameter types, in Core, in both MidIR phases and in the model, and the four agree. The Opt-to-Exec, Exec-to-model and model-to-bytes validators recompute the proved phase translation, the translation to the model and the parse of the bytes from the before artifact and compare them with the after artifact, so their witnesses carry no data. A published library passes all three. For a function with branches, loops or run-time values that are not total, the library claim relates the execution function to the model, and no theorem relates its Core function to it."
 
 [property."compiler-ir.stage-validation".claim.storage-traces]
 status = "proved-oracle"
 evidence = [
-  "VastitasOracle.StageValidation.path_loop",
-  "VastitasOracle.StageValidation.succeeding_run",
-  "VastitasOracle.StageValidation.path_succeeding",
+  "VastitasOracle.HostRun.go_trace",
+  "VastitasOracle.StorageEntry.trace_host",
+  "VastitasOracle.StageValidation.sourceToLogical_sound",
   "VastitasOracle.StageValidation.logicalToPhysical_sound",
   "VastitasOracle.StageValidation.physicalToModel_sound",
-  "VastitasOracle.StageValidation.storage_validated",
+  "VastitasOracle.StageValidation.modelToBytes_sound",
+  "VastitasOracle.StageValidation.published_validated",
   "VastitasOracle.StageValidation.storage_rejects",
   "VastitasOracle.StageValidation.dropped_effect_rejects",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published storage program that calls GEMM or a diagonal pair, and the bytes parse to its model.",
-  "The meaning of a logical storage plan is the ordered calls that the storage checker resolves for it, and the meaning of the modeled LLVM module is its model evaluator with an acquired arena.",
+  "An accepted protocol 10 request yields a published program with a resource entry that calls the storage runtime and runs within the limits of one compilation, and the bytes parse to its model.",
+  "The meaning of a resource entry is its Core run and the ordered calls that the storage checker resolves for its plan with the arms of that run, and the meaning of the modeled LLVM module is its model evaluator with an acquired arena.",
 ]
-note = "A runtime is a state and a response function that returns the next state and whether a call succeeded, so it can give any sequence of responses. Each stage has a symbolic observation: the calls on the path where every call succeeds, and the returned Int or its status. The execution function is interpreted block by block: each invoke follows the normal or failure edge that the runtime selects, and the symbolic path requires every failure edge to reach a fail block. For every runtime, the symbolic observation determines the run: the calls in order up to the first failure, then the failed exit or the status of the Int. So for every witness, acceptance gives refinement under every sequence of foreign responses. A published storage program passes Core-to-Opt, Opt-to-Exec, Exec-to-model and model-to-bytes with the checked call trace and terminal Int, and its bytes refine the checked resource program for every runtime. At each stage a witness that claims another call trace fails, including one that keeps the result but drops a call. The foreign calls' effects on memory, the hosted arena and machine code have separate obligations."
+note = "A runtime is a state and a response function that returns the next state and whether a call succeeded, so it can give any sequence of responses. Each stage has a symbolic observation: the calls on the path where every call succeeds, and the returned Int or its status. The execution function is interpreted block by block: each invoke follows the normal or failure edge that the runtime selects, and the symbolic path requires every failure edge to reach a fail block. For every runtime, the symbolic observation determines the run: the calls in order up to the first failure, then the failed exit or the status of the Int. So for every witness, acceptance gives refinement under every sequence of foreign responses. Such a program passes Core-to-Opt, Opt-to-Exec, Exec-to-model and model-to-bytes with the checked call trace and returned Int, and its bytes refine the checked resource entry for every runtime. At each stage a witness that claims another call trace fails, including one that keeps the result but drops a call. The foreign calls' effects on memory, the hosted arena and machine code have separate obligations."
 
 [property."compiler-ir.stage-validation".claim.pure-cfg]
 status = "proved-oracle"
@@ -1991,24 +2025,23 @@ Ownership authority.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.composition)"
 example = "Two individually accepted functions with incompatible caller and callee ownership conventions do not produce an accepted module."
-example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.Composition.Regression` runs the ABI form of this example: a callee over Nat and a caller that passes an Int each pass their function check, and the link check rejects the module. It also runs the ownership form. Every function of a published boxed program lends its arguments and owns each call result (`VastitasOracle.Composition.call_ownership`). A callee that releases its parameter, a caller that keeps its call results, and both together each fail the parser, so no such module is accepted."
+example_not_executed = "Only kernel regressions count as example tests. The oracle regression `VastitasOracle.Composition.Regression` runs the ABI form of this example: a callee over Nat and a caller that passes an Int each pass their function check, and the link check rejects the module. It also runs the ownership form. Every function of a published program lends its arguments and owns each call result, a conjunct of `VastitasOracle.Composition.composed`. A callee that releases its parameter, a caller that keeps its call results, and both together each fail the parser, so no such module is accepted."
 
 [property."compiler-ir.composition".claim.theorem]
 status = "proved-oracle"
 evidence = [
-  "VastitasOracle.Composition.call_ownership",
   "VastitasOracle.Composition.composed",
   "VastitasOracle.Composition.request_revision",
   "VastitasOracle.Composition.phase_identity",
   "VastitasOracle.Composition.accepted",
 ]
 premises = [
-  "An output of the public LLVM preview check publishes one of the eleven preview kinds. Its artifact is indexed by the protocol 10 request that the check accepted and by the target header.",
-  "The meaning of each kind is the observer of its stage-validation or correspondence theorem: the Core evaluator of the request's returned Core, the invocation of both MidIR phases and the evaluator of the model that the bytes parse to.",
+  "An output of the public LLVM preview check publishes a program or a library. Its artifact is indexed by the protocol 10 request that the check accepted and by the target header.",
+  "The meaning of each output is the observer of its stage-validation or correspondence theorem: the Core evaluator of the request's returned Core, the invocation of both MidIR phases and the evaluator of the model that the bytes parse to.",
   "A boxed library runs on an exact runtime. Native retain and release calls follow the printed convention, and the models do not observe reference counts.",
 ]
 assumes = ["lean-to-c"]
-note = "The theorem `accepted` covers every output of the public check, for an executable build or a library check, with one case for each of the eleven preview kinds. The output is also the output of the check action. Its revision is the revision of the request that it was checked from. That revision records the request's input field and its checked program's families and passes, so evidence recorded under another revision, such as one from before a changed declaration, does not name the output. Both MidIR phases carry that revision and one environment. The published text is the canonical print of the model and the only bytes that decode to it. At those bytes the stage proofs of each kind compose. A boxed program, closed control flow, a literal or folded entry, an assembled Boolean family and a forwarding caller each refine the request's returned Core at the bytes. A boxed program also answers each call of any function only with a value of the Core call of its source function. Each of its functions borrows its parameters, retains a parameter that it returns and releases every other owned temporary, each call result included, exactly once, so callers and callees share one convention. On an exact runtime, every result that the bytes of a boxed library give is a result of its Core function, and the library releases each owned temporary once. The table kinds give each word of the domain its Core value, the values of both phases and its table word, and a word outside the domain the sentinel 0xFFFFFFFF. An assembled Boolean family names the winner of its dispatch call. A closed finite program gives its Core entry at every larger fuel, the entries of both phases, the lowering of its model and its status. A storage program gives its Core value and status and the checked effect trace that its selected native instructions and its model's steps follow. With GEMM or diagonal calls it also refines its source run at the bytes. Control-flow programs remain closed: their composition goes through the whole-module entry proof, and multi-block Core-to-Opt validation across calls is outside this claim. The oracle regression `VastitasOracle.Composition.Regression` prints a boxed program of four functions. A callee that releases its parameter, a caller that keeps its call results, and both together each fail the parser."
+note = "The theorem `accepted` covers every output of the public check, for an executable build or a library check, with one case for a program and one for a library. The output is also the output of the check action. Its revision is the revision of the request that it was checked from. That revision records the request's input field and its checked program's families and passes, so evidence recorded under another revision, such as one from before a changed declaration, does not name the output. Both MidIR phases carry that revision and one environment. The published text is the canonical print of the model and the only bytes that decode to it. At those bytes the stage proofs of each output compose. A program that runs within the limits of one compilation refines the request's returned Core at the bytes: the Core entry gives one Int at every larger fuel, both phases and the model give it, and the process status is its low byte. The Core of a program whose loop runs past the limits returns an integer, and no composed value names it. Each function of a program computes, for all arguments, the value of its execution MidIR function. Each function whose Core body and callees are straight, called or not, returns for every argument list of the parameter types the value of its Core call, and no other value. Each function borrows its parameters, retains a parameter that it returns and releases every other owned temporary, each call result included, exactly once, so callers and callees share one convention. Each dispatch call names the winner of its family. A function that reads one finite table, or forwards to such a function, gives each word of the domain its Core value, the values of both phases and its table word, and a word outside the domain the sentinel 0xFFFFFFFF. The entry of a resource program is one more function of the module. For every storage runtime it performs the calls of its checked source run up to the first failure, releases an acquired arena and returns the status of the source Int, and its bytes refine that run. Core-to-Opt validation of a function with a branch, a loop or a finite value across calls is outside this claim. The oracle regression `VastitasOracle.Composition.Regression` prints a program of four functions. A callee that releases its parameter, a caller that keeps its call results, and both together each fail the parser."
 
 [property."compiler-ir.composition".claim.calls]
 status = "proved-oracle"
@@ -2027,8 +2060,8 @@ note = "A function validator compares one function of each module and is sound f
 
 [property."compiler-ir.composition".claim.published-definitions]
 status = "proved-oracle"
-evidence = ["VastitasOracle.BoxedCertificate.published_indexed_definition", "VastitasOracle.BoxedCertificate.corresponds"]
-premises = ["A valid boxed-program stage certificate and its dependent public emission witness belong to the same subject."]
+evidence = ["VastitasOracle.FlowCertificate.published_indexed_definition", "VastitasOracle.FlowCertificate.corresponds"]
+premises = ["A valid stage certificate of a program and its dependent public emission witness belong to the same subject."]
 assumes = ["rust-frontend"]
 note = "Every selected implementation, classification or indexed family in the submitted packages replays in the certified physical layout. Its resolved entry belongs to the Core environment and both linked MidIR environments. Both phases belong to the certified revision, and the returned text has exactly the certified bytes."
 
@@ -2036,19 +2069,19 @@ note = "Every selected implementation, classification or indexed family in the s
 status = "proved-oracle"
 evidence = [
   "VastitasOracle.StageValidation.run_block",
-  "VastitasOracle.Composition.evalFn_succ",
-  "VastitasOracle.Composition.translateFn_shape",
-  "VastitasOracle.Composition.linkedCalls_spec",
-  "VastitasOracle.Composition.ops_sim",
-  "VastitasOracle.Composition.model_calls",
-  "VastitasOracle.Composition.model_entry",
-  "VastitasOracle.Composition.program_composes",
+  "VastitasOracle.FlowRefinement.translate_module",
+  "VastitasOracle.FlowRefinement.op_agrees",
+  "VastitasOracle.FlowRefinement.function_agree",
+  "VastitasOracle.FlowRefinement.module_agree",
+  "VastitasOracle.FlowRefinement.translate_computes",
+  "VastitasOracle.Composition.model_stable",
+  "VastitasOracle.Composition.model_mono",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published boxed exact program, and the bytes parse to its model.",
-  "The meaning of the boxed LLVM model is its evaluator `LLVM.ExactProgram.evalFn`, which calls a callee by its index and charges a step budget, and the meaning of a MidIR module is its linked invocation.",
+  "An accepted protocol 10 request yields a published program, and the bytes parse to its model.",
+  "The meaning of the modeled LLVM module is its evaluator `LLVM.ExactFlow.Code.invoke`, which calls a callee by its index at a call depth, and the meaning of a MidIR module is its linked invocation.",
 ]
-note = "The model translates each execution function on its own: one block over the function's parameters that returns a slot, with each literal, exact operation and call translated in place. The model calls a callee by its index alone. The link check of the translation, which the kernel runs before it publishes a boxed program, requires an entry without parameters, each function at its Core symbol, and each call naming the callee at its symbol by the whole call target with one argument per parameter. With it, induction on call depth shows that each answer of the model at any call, depth and step budget is an answer of the linked execution module at the same call and depth. With the Opt-to-Exec composition, a published boxed program's model answers each call and its entry only with observations of the same call of both linked modules, and the bytes are the model's canonical print. The oracle regression `VastitasOracle.Composition.Regression` checks a model of four functions. Swapped model callees of one kind still type-check, but they are not the translation and return 12 instead of 11. A model callee over Nat fails the model's own check, and a MidIR callee with another ABI fails the link check."
+note = "The model translates each execution function on its own: each block over its parameters, with each operation, call, table lookup and exit translated in place. The model calls a callee by its index alone. The link check of the MidIR module, which the kernel runs before it publishes a program, requires each function at its symbol and each call naming the callee at its symbol by the whole call target with one argument per parameter. With it, induction on call depth and on the steps of a graph shows that each function of the model, at every depth and for all arguments of the parameter types, gives a value that represents the value of the linked execution module at the same call. A word represents a finite tag by its ordinal and a Boolean by 0 or 1. In a module without calls of indexed primitives, each value of the model is also a value of the execution function. A value of the model stays at every larger call depth. The oracle regression `VastitasOracle.Composition.Regression` checks a model of four functions. Swapped model callees of one kind still type-check, but they are not the translation and return 12 instead of 11. A model callee over Nat fails the model's own check, and a MidIR callee with another ABI fails the link check."
 
 [property."compiler-ir.composition".claim.core-calls]
 status = "proved-oracle"
@@ -2057,16 +2090,18 @@ evidence = [
   "VastitasOracle.StageValidation.args_sound",
   "VastitasOracle.StageValidation.matchedWith_sound",
   "VastitasOracle.StageValidation.validateWith_sound",
-  "VastitasOracle.Composition.core_calls",
   "VastitasOracle.Composition.ledger_dense",
-  "VastitasOracle.Composition.program_core_calls",
-  "VastitasOracle.Composition.program_refines_core",
+  "VastitasOracle.Composition.linked_level",
+  "VastitasOracle.Composition.level_calls",
+  "VastitasOracle.Composition.level_progress",
+  "VastitasOracle.Composition.straight_computes",
 ]
 premises = [
-  "An accepted protocol 10 request yields a published boxed exact program, and the bytes parse to its model.",
+  "An accepted protocol 10 request yields a published program, and the bytes parse to its model.",
+  "A function is straight when its Core body has only literals, bindings, operators, conversions, pairs and calls over unbounded integers, pairs of them and Booleans, without a branch, and each callee is straight.",
   "The meaning of a Core call is the indexed Core evaluator `Semantics.eval` with enough fuel: the call finds its callee by symbol, binds the parameters to the argument values and evaluates the body.",
 ]
-note = "The kernel's straight-line validator walks a Core body in evaluation order. A call matches, after its arguments, the call of the target that a resolver selects for the callee's Core symbol. For a boxed program, the kernel resolves a Core symbol to the target of the optimization function whose original it is, and it validates every optimization function against its original Core function before it publishes the program. The validator is sound relative to callee contracts: when each resolved call answers only with values of the Core call of its symbol, each value of the block is a Core value of the function. Induction on call depth discharges the contracts. It uses the ledger's fact that each Core function sits at its symbol and the alignment's fact that each optimization target names its index. With the Opt-to-Exec and Exec-to-model compositions, each answer of a published boxed program's model at a call of any function, at any depth and step budget, is a value of the Core call of the function's original symbol. It is also the observation of the same call of both linked modules. The library validator is the same walk without call targets. The oracle regression `VastitasOracle.Composition.Regression` checks four functions, whose Core and optimization calls agree. A main with swapped callees of one ABI passes the Opt-to-Exec composition and returns 12 instead of 11, but it fails the program check. A call that reads another slot returns 6 and fails it too."
+note = "The kernel's straight-line validator walks a Core body in evaluation order. A call matches, after its arguments, the call of the target that a resolver selects for the callee's Core symbol. For a program, the kernel resolves a Core symbol to the target of the optimization function whose original it is, gives each straight function a level above the levels of its callees and validates it against its original Core function before it publishes the program. The validator is sound relative to callee contracts: when each resolved call answers only with values of the Core call of its symbol, each value of the block is a Core value of the function. Induction on call depth discharges the contracts, and induction on the level shows that each straight call has a value. They use the ledger's fact that each Core function sits at its symbol and the alignment's fact that each optimization target names its index. With the Opt-to-Exec and Exec-to-model compositions, the model of a published program returns, for each straight function and every argument list of the parameter types, the value of the Core call at every large call depth and no other value at any depth. An entry with observed bindings has no level. The library validator is the same walk without call targets. The oracle regression `VastitasOracle.Composition.Regression` checks four functions, whose Core and optimization calls agree. A main with swapped callees of one ABI passes the Opt-to-Exec composition and returns 12 instead of 11, but it fails the program check. A call that reads another slot returns 6 and fails it too."
 
 [property."compiler-ir.constitution"]
 title = "Finite constitutional claims need their own proofs"
@@ -2094,9 +2129,9 @@ status = "proved-oracle"
 evidence = ["VastitasOracle.Constitution.cs_fin", "VastitasOracle.Constitution.ms_fin",
             "VastitasOracle.Constitution.cf_fin"]
 premises = ["the independent protocol-10 checker accepted the wire request",
-            "foreign calls of a published storage module return arbitrary responses that the module does not model"]
+            "foreign storage calls of a published program return arbitrary responses that the module does not model"]
 assumes = ["rust-frontend"]
-note = "The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical implementation, classification or indexed family resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published storage module gives the exit value and the call trace that the storage checker's physical lowering assigns to the plan, for any foreign responses. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders."
+note = "The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical implementation, classification or indexed family resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published program with a resource entry gives the exit value and the call trace that the storage checker's physical lowering assigns to the plan of its source run, for any foreign responses. A published program without a loop and without extents of the run always has such a run. With extents of the run, that plan holds their values and is memory safe too, and a program that stops at a false guard performs a prefix of the calls of its source, releases its arena and exits with status 1. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders."
 
 [property."compiler-ir.llvm-model"]
 title = "The LLVM subset has explicit target and ABI semantics"
@@ -2106,7 +2141,8 @@ Lean defines a bounded typed LLVM module subset with target triple, data
 layout, function and global signatures, instructions and external ABI
 contracts. MidIR block parameters become phi inputs with checked types and
 predecessors. Every emitted operation has a modeled meaning. Unknown
-instructions, floating arithmetic and unsupported attributes reject.
+instructions, floating-point instructions other than the five of
+[ADR 0003](../adr/0003-scalar-float-execution.md) and unsupported attributes reject.
 Unproved poison or undefined-behavior promises are disabled, including nsw,
 nuw, exact, inbounds, nonnull, noalias, nocapture, readonly-style and fast-math
 attributes. Layout or disjointness facts must not enable such a promise
@@ -2143,7 +2179,7 @@ example_test = "VastitasPublicTest.LLVM.Regression"
 status = "proved-oracle"
 evidence = ["VastitasOracle.Emission.publication_binding"]
 premises = ["The public artifact carries its checked request, target header and successful parser witness for the published UTF-8 text."]
-note = "For every kind of public output, the revision identifies the request and the published text equals the complete canonical print of the selected model. A candidate decodes to that same model exactly when it equals the canonical bytes. Separate executable tests of the host handoff reject changed bytes, target or layout changes and invalid SSA before creating an object. The host parser and machine code have separate qualification. [Linux and macOS qualification](https://github.com/MGYamada/Vastitas/actions/runs/47511629177)."
+note = "For every kind of public output, the revision identifies the request and the published text equals the complete canonical print of the selected model. A candidate decodes to that same model exactly when it equals the canonical bytes. That the reader returns the model of a printed module is checked for each module when it is published and has no general proof: a build whose text the reader does not return fails, and publishes nothing. Separate executable tests of the host handoff reject changed bytes, target or layout changes and invalid SSA before creating an object. The host parser and machine code have separate qualification. [Linux and macOS qualification](https://github.com/MGYamada/Vastitas/actions/runs/47511629177)."
 
 [property."compiler-ir.llvm-bytes".claim.lexical]
 status = "tested"
@@ -2162,105 +2198,110 @@ The public preview uses these codecs for its target headers and complete modules
 [property."compiler-ir.llvm-bytes".claim.switch-regression]
 status = "tested"
 evidence = ["VastitasPublicTest.LLVM.Regression"]
-note = "The complete unary finite-table function round-trips. Regressions check empty and nonempty tables, mismatched return values and a trailing byte. The separate unary-switch claim states the semantics of accepted bytes."
+note = "A library with a finite table, a lookup function and a function that calls it round-trips. Regressions check empty and nonempty tables, a changed length, last cell, bound, callee, name and trailing byte, and the word outside a table. The separate table-function claim states the semantics of accepted bytes."
 
-[property."compiler-ir.llvm-bytes".claim.unary-switch]
+[property."compiler-ir.llvm-bytes".claim.table-function]
 status = "proved-oracle"
-evidence = ["VastitasOracle.LLVMTable.named_result", "VastitasOracle.LLVMTable.outside_domain"]
-premises = ["The unary table image fixes the selected declaration, both nominal carriers, their ordinal orders and target header. The bounded parser returns that module for the supplied complete bytes."]
-note = "Every in-domain i32 ordinal yields the ordinal of the actual named lookup result. Foreign inputs outside the domain return UINT32_MAX. The theorem ends at bytes and the modeled result. The separate native experiment calls the host LLVM parser and checks the object against the Lean reference."
-
-[property."compiler-ir.llvm-bytes".claim.unary-function]
-status = "proved-oracle"
-evidence = ["VastitasOracle.UnaryFunction.correspondence", "VastitasOracle.UnaryFunction.foreign_miss"]
-premises = ["A protocol 10 library is accepted and the unary-function compiler returns an artifact for its one public root function, the selected target and its canonical lookup body. The complete byte string parses to its modeled switch module."]
+evidence = ["VastitasOracle.TableFunction.lookup_words", "VastitasOracle.TableLoad.run_exact", "VastitasOracle.TableLoad.run_missing", "VastitasOracle.TableLoad.lookup_loads", "VastitasOracle.TableLoad.lookup_exact", "VastitasOracle.TableLoad.run_switch"]
+premises = ["An accepted protocol 10 request yields a published program or library. The Core body of one of its functions is a finite lookup whose operands are distinct parameters. The complete byte string parses to the published model."]
 assumes = ["rust-frontend"]
-note = "For every in-domain i32 input, the checked Core body, both MidIR functions and the LLVM switch return the same logical tag under the recorded ordinal encodings. An out-of-domain i32 yields UINT32_MAX. The separate macOS arm64 qualification tested the returned bytes with LLVM 23.1.4. Native execution is outside the theorem. General modules, native compiler correctness and proof-checking modes remain separate."
+note = "For each tuple of ordinals of the domain, the checked Core body, both MidIR functions and the function of the LLVM module give the same tag under the recorded ordinal encodings. Every other tuple of i32 words, which only a foreign caller can pass, gives UINT32_MAX. The table has one to six axes, and the operands can stand in another order than the parameters. A pointer whose index width is less than 32 bits cannot address the rows by the word, so for such a target the module reads its tables with a `switch` on the row, which gives the same cell. The theorem ends at bytes and the modeled result. Native execution is tested separately."
 
 [property."compiler-ir.llvm-bytes".claim.binary-function]
 status = "proved-oracle"
-evidence = ["VastitasOracle.BinaryFunction.correspondence", "VastitasOracle.BinaryFunction.word_result", "VastitasOracle.BinaryFunction.foreign_miss", "VastitasOracle.BinaryFunction.cell_address"]
-premises = ["A complete accepted library has one public binary lookup with distinct input parameters. Its artifact binds the source owner, frozen operands, both MidIR bodies, the validated dense table and the target header. The supplied bytes parse to this module."]
+evidence = ["VastitasOracle.BinaryTable.correspondence", "VastitasOracle.Constitution.cf_fin", "VastitasOracle.TableLoad.run_exact", "VastitasOracle.TableLoad.word_address_exact"]
+premises = ["An accepted protocol 10 request yields a published program or library. One of its functions looks up a binary table at its two parameters, in either order. The complete byte string parses to the published model."]
 assumes = ["rust-frontend"]
-note = "All in-domain pairs yield the selected named result under both nominal ordinal encodings. The two axis checks reject foreign coordinates before unsigned i32 address arithmetic. Reversing the operands in Core changes their order in SSA and the foreign signature. The x86-64 Linux and arm64 macOS data layouts use a private constant array. On the load edge, the unsigned index equals the row-major offset and the four-byte cell fits within the array. The parser rechecks the guards, stride, alignment, array length and every cell. Other layout strings use the pointer-free switch."
+note = "All in-domain pairs yield the selected named result under both nominal ordinal encodings, in Core at every sufficient fuel and in the model at every call depth. The two axis checks reject foreign coordinates before unsigned i32 address arithmetic. Reversing the operands in Core changes their order in SSA. The instructions of the read load the cell of the row-major index, or the last cell for a pair outside the table."
 
 [property."compiler-ir.llvm-bytes".claim.binary-source]
 status = "tested"
 evidence = ["tests/llvm_preview.rs::binary_lookup_preserves_nominal_axes_and_composition_order"]
-note = "The public LLVM preview checks both orders of S3 composition, a non-square total table and an empty carrier axis. The macOS LLVM 23.1.4 qualification ran 36 valid and 45 invalid ordinal pairs for each operand order. Synthetic 3 by 0, 2 by 3, 16 by 16 and 32 by 128 arrays also replayed and executed through the native adapter."
+note = "The public LLVM preview checks both orders of S3 composition, a non-square total table and an empty carrier axis. The macOS LLVM 23.1.4 qualification ran 36 valid and 45 invalid ordinal pairs for each operand order. Synthetic tables with one to six axes, without rows and with 4,096 rows, also replayed and executed through the native adapter."
 
 [property."compiler-ir.llvm-bytes".claim.finite-entry]
 status = "proved-oracle"
-evidence = ["VastitasOracle.FiniteProgram.correspondence", "VastitasOracle.FiniteProgram.physical_declaration_bytes", "VastitasOracle.FiniteProgram.function_inventory", "VastitasOracle.FiniteProgram.dispatch_method_bytes", "VastitasOracle.FiniteProgram.published_lookup_rows", "VastitasOracle.FiniteLookupOrigin.physical_authority", "VastitasOracle.PackageLink.entry_all_fuel", "VastitasOracle.FiniteModule.lookup_case", "VastitasOracle.FiniteModule.binary_control", "VastitasOracle.FiniteModule.guarded_index_exact"]
-premises = ["The accepted wire program yields a closed finite executable artifact with bounded Core and MidIR entry observations. The supplied complete bytes parse to its modeled module."]
+evidence = ["VastitasOracle.FlowCertificate.corresponds", "VastitasOracle.FlowCertificate.published_finite_declaration", "VastitasOracle.FlowCertificate.published_lookup", "VastitasOracle.FlowCertificate.published_calls", "VastitasOracle.FlowCertificate.published_dispatch_method", "VastitasOracle.FlowCertificate.published_dispatch_call", "VastitasOracle.FlowCertificate.dispatch_provenance", "VastitasOracle.FiniteLookupOrigin.physical_authority", "VastitasOracle.PackageLink.entry_all_fuel", "VastitasOracle.TableLoad.run_exact", "VastitasOracle.TableLoad.lookup_loads", "VastitasOracle.TableLoad.lookup_exact", "VastitasOracle.TableLoad.word_address_exact", "VastitasOracle.TableLoad.run_switch"]
+premises = ["The accepted wire program yields a program that runs within the limits of one compilation, and the complete module parses to its model.", "The stage certificate and the dependent publication witness describe the same subject."]
 assumes = ["rust-frontend"]
-note = "The original Core entry has the same integer at all sufficient fuel. Both MidIR phases agree on that integer at the certified bound. The actual lowered LLVM entry evaluates to its exit byte. The physical finite declarations resolve to the same entries in Core and both MidIR environments under the revision of these complete bytes. Linkage records the original symbol of each retained function and the disposition of each excluded dependency. Each execution slot contributes its table helpers followed by its function body. The public main follows the last slot. For every retained function, each parsed LLVM block preserves the execution SSA's ordered direct and lookup calls, their result registers, parameter widths and operands, and its terminator. Both MidIR phases give the same function parameters in the emitted ABI. Every other block parameter gives one leading phi of its width. In source block and successor order each incoming edge supplies its predecessor label and the register at that parameter's position. There are no other phis in the body. A retained dispatch target has the selected method and family key in both MidIR phases at the LLVM body slot recorded for its revision. Both phases identify every lookup by its block, SSA destination, nominal site and ordered operands. The helper at that ordinal and its caller occur in the parsed module. Each direct lookup uses the rows of its physical table. For a projection the physical owner is its selected isomorphism, Monad, category or Opposite. Every in-domain row selects a switch arm and return block in the corresponding helper. For two to six axes, executing the emitted guard and address instructions reaches the switch with the mathematical row-major index exactly when all coordinates are in range. The external LLVM implementation and native linker are tested separately."
+note = "The claim covers the finite values of every program, beside integers and floating-point values too. The original Core entry has the same integer at all sufficient fuel, and both MidIR phases and the model agree on it. Every physical finite declaration of the packages, called or not, resolves to the same entry in Core and both MidIR environments under the revision of these complete bytes. Each finite lookup of each published function reads the module's table at the same position with the same operands. That table is the function of all nominal rows of the lookup, and its owner is a physical declaration: for a projection, the selected isomorphism, Monad, category or Opposite. For every number of axes, the printed instructions load the cell of the mathematical row-major index when all coordinates are in range, and any other word gives UINT32_MAX. Each printed direct call of a dispatch family has a recorded Core call, and the callee is the method that assembly selects for its key. The body of that method is the one of an ordinary method of the source, or of a contribution that the assembly applied with its authority. The external LLVM implementation and native linker are tested separately."
 
 [property."compiler-ir.llvm-bytes".claim.finite-package-source]
 status = "tested"
-evidence = ["tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.rs::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.rs::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.rs::unsupported_root_contribution_or_foreign_sibling_rejects_the_closed_package", "tests/llvm_package_roots.rs::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.rs::explicit_seal_without_a_concrete_specialization_rejects_the_preview", "tests/llvm_package_roots.rs::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.rs::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
+evidence = ["tests/llvm_preview.rs::linked_closure_program_preserves_kleisli_calls_and_both_exit_edges", "tests/finite_monads.rs::kleisli_bind_and_compose_preserve_noncommuting_s3_order", "tests/llvm_preview.rs::repeated_direct_calls_pay_for_each_finite_table_lookup", "tests/llvm_package_roots.rs::uncalled_root_contribution_and_its_foreign_family_sibling_are_linked", "tests/llvm_package_roots.rs::a_unit_comparison_beside_a_pair_reaches_the_preview_from_either_side", "tests/llvm_package_roots.rs::root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation", "tests/llvm_package_roots.rs::explicit_seal_without_a_concrete_specialization_adds_no_function", "tests/llvm_package_roots.rs::assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module", "tests/llvm_package_roots.rs::all_admitted_lookup_arities_reach_llvm_in_declared_axis_order"]
 note = "The complete closure Monad program checks four named operations against its revision. Changing the compared arrow relation exercises the other exit edge. The S3 program distinguishes both operand orders using independently computed permutation products. Independent changes to a three-axis table row and its assembled predicate change the result and invalidate the saved revision. Source fixtures exercise all seven admitted arities with reversed row declarations."
+
+[property."compiler-ir.llvm-bytes".claim.mixed-values]
+status = "tested"
+evidence = [
+  "tests/mixed_values.rs::finite_values_meet_integers_in_arguments_results_and_branches",
+  "tests/mixed_values.rs::a_loop_reads_and_makes_finite_values",
+  "tests/mixed_values.rs::finite_values_select_floating_point_scalars",
+  "tests/mixed_values.rs::the_module_follows_its_checked_table",
+  "tests/mixed_values.rs::a_function_returns_a_package_and_its_caller_opens_it",
+  "tests/show.rs::output_statements_print_beside_finite_values",
+  "tests/examples.rs::book_programs_print_their_output",
+]
+note = "One module holds finite values together with unbounded integers, F64<RR> values, loops, output statements, objects and packages. Native programs print the values of their source for each combination. A changed table row changes the printed table and the result, and an altered request has no module. Each example of the book with a pure main builds and writes its documented lines."
+
+[property."compiler-ir.llvm-bytes".claim.reverse-functions]
+status = "tested"
+evidence = [
+  "tests/smooth_differential.rs::mutated_observations_change_the_native_result",
+  "tests/smooth_differential.rs::a_chain_of_two_to_the_eighteen_nodes_checks_and_a_short_chain_runs",
+  "tests/stdlib_differential.rs::a_loop_beside_a_pullback_keeps_its_variables",
+  "tests/frame_primitives.rs::frame_program_checks_builds_and_exits_with_42",
+  "tests/stdlib_spectral.rs::mutated_spectral_observations_change_the_native_result",
+]
+note = "A boxed module defines each reverse function that the kernel generated, and a pullback calls the function of its own site. Native programs of the smooth, metric, frame and spectral profiles write the recorded values, and each mutated observation changes the failure mask that they show. A chain of maps that needs more work than the build evaluates is E_LIMIT."
 
 [property."compiler-ir.llvm-bytes".claim.static-call]
 status = "proved-oracle"
-evidence = ["VastitasOracle.CallFunction.correspondence", "VastitasOracle.CallFunction.foreign_miss"]
-premises = ["A checked protocol 10 library yields the artifact for two public exports in the required order, a unary table lookup and its direct forwarding caller. The bounded parser accepts the entire supplied byte list for the artifact's target and table."]
+evidence = ["VastitasOracle.TableFunction.forward_words", "VastitasOracle.Composition.published"]
+premises = ["An accepted protocol 10 request yields a published program or library. The Core body of one of its straight functions calls another function with distinct parameters. The complete byte string parses to the published model."]
 assumes = ["rust-frontend"]
-note = "For every in-domain i32 argument, the checked caller's Core evaluation, both linked MidIR invocations and the modeled LLVM forwarder select the same result. An out-of-domain ordinal returns UINT32_MAX. The following execution checks are separate test evidence. The [macOS arm64 qualification](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/static-call.json) parsed and ran the 709-byte module with LLVM 23.1.4 and checked both exports against their expected answers. The [LLVM corpus](https://github.com/MGYamada/Vastitas/tree/main/llvm) replays these lookup and static-call bytes from their sources and checks a closed parser equation for each retained fixture. The pinned Lean EmitLLVM source uses emitFullApp and buildCall2. Its binary lacks LLVM support, so executing the upstream emitter remains a comparison gap."
-
-[property."compiler-ir.llvm-bytes".claim.entry-status]
-status = "proved-oracle"
-evidence = ["VastitasOracle.ExitFunction.correspondence"]
-premises = ["The checked wire application yields the entry artifact for one root main with no parameters and an Int literal body, including the canonical negated-literal form. The bounded parser accepts the complete supplied byte list for its target and exit status."]
-assumes = ["rust-frontend"]
-note = "The returned Core entry and both linked MidIR phases evaluate to the same unbounded integer. The modeled hosted main returns its Euclidean residue modulo 256. The proof identifies the complete LLVM bytes, including the target and its layout. This profile needs no foreign integer runtime because it computes only the exit status of the literal entry."
-
-[property."compiler-ir.llvm-bytes".claim.assembled-bool]
-status = "proved-oracle"
-evidence = ["VastitasOracle.DispatchFunction.correspondence", "VastitasOracle.DispatchFunction.method_correspondence"]
-premises = ["A checked program yields the dispatch artifact for one Bool family, an applied contribution, all executable sibling specializations and a root caller that branches to two integer results. The supplied complete bytes parse to its modeled module for the chosen header."]
-assumes = ["rust-frontend"]
-note = "The selected row, contribution and call target belong to the same checked revision. The actual Core and both MidIR invocations agree on the integer result. The LLVM module calls the selected body, branches on its i1 and joins the two exit values with an i32 phi. Every remaining specialized body has its own internal definition."
+note = "For every list of i32 words, in the domain or not, the caller has the result of the callee at the forwarded words, in both linked MidIR invocations and in the model. So a caller of a table lookup returns UINT32_MAX for a foreign ordinal. The following execution checks are separate test evidence. The [LLVM corpus](https://github.com/MGYamada/Vastitas/tree/main/llvm) replays these lookup and static-call bytes from their sources and checks a closed parser equation for each retained fixture. The pinned Lean EmitLLVM source uses emitFullApp and buildCall2. Its binary lacks LLVM support, so executing the upstream emitter remains a comparison gap."
 
 [property."compiler-ir.llvm-bytes".claim.entry-regression]
 status = "tested"
-evidence = ["VastitasPublicTest.LLVM.Regression"]
-note = "The kernel regressions check canonical exit-module bytes, negative and large exit statuses, changed values, an invalid entry ABI and a return outside the byte range."
+evidence = ["VastitasPublicTest.LLVM.Regression", "VastitasPublicTest.StatusRegression"]
+note = "The kernel regressions check the bytes of a literal entry, negative and large exit statuses, changed values, an invalid entry ABI and a status that is not the one of its literal."
 
 [property."compiler-ir.llvm-bytes".claim.folded-entry]
 status = "proved-oracle"
-evidence = ["VastitasOracle.ExactFold.evaluates", "VastitasOracle.ExitFunction.fold_correspondence"]
-premises = ["The checked module supplies a closed exact entry artifact. The complete byte string parses to its target and modeled exit module."]
+evidence = ["VastitasOracle.ExactFold.evaluates", "VastitasOracle.ExactFlow.correspondence", "VastitasOracle.ExactFlow.status_literal"]
+premises = ["The checked module has an Int function without parameters whose body folds, and the program runs within the limits of one compilation. The complete byte string parses to its model."]
 assumes = ["rust-frontend"]
-note = "The checked Core evaluates with sufficient fuel to the full integer retained by both MidIR stages. The ordered operator sites match the revision pass and each has one protected method for its argument key. The emitted main returns the Euclidean residue modulo 256. Variables must come from local closed bindings and intermediate results must meet the folding budget."
+note = "The lowering to MidIR replaces such a body by one literal. The checked Core evaluates with sufficient fuel to the full integer of that literal, unused bindings included. The ordered operator sites match the revision pass and each has one protected method for its argument key. When the function is main, the module returns the Euclidean residue of the integer modulo 256. An entry that returns only literals computes that residue in one instruction, whose operand is less than 256 and whose comment holds the whole integer. Variables must come from local closed bindings and intermediate results must meet the folding budget. A body beyond the budget keeps its operations."
 
-[property."compiler-ir.llvm-bytes".claim.boxed-library]
+[property."compiler-ir.llvm-bytes".claim.library]
 status = "proved-oracle"
-evidence = ["VastitasOracle.ExactLibrary.bytes_correspondence", "VastitasOracle.ExactLibrary.parsed_ownership"]
-premises = ["The complete checked public module is a single straight-line export over boxed integers, homogeneous pairs and Boolean scalars. Its bytes parse to its emitted model. Literal allocation succeeds. The modeled foreign call has no result on malformed argument lists. On its declared operand kinds it implements the unbounded operation on borrowed inputs, returning an owned object or a canonical Boolean scalar."]
+evidence = ["VastitasOracle.Composition.published", "VastitasOracle.Composition.accepted", "VastitasOracle.FlowRefinement.translate_computes", "VastitasOracle.ExactFlow.edge_ownership"]
+premises = ["An accepted protocol 10 request yields a published program or library, and its bytes parse to its emitted model. Literal allocation succeeds. The modeled runtime call has no result on malformed argument lists. On its declared operand kinds it implements the unbounded operation on borrowed inputs, returning an owned object or a canonical Boolean scalar."]
 assumes = ["rust-frontend"]
-note = "The model reconstructs the checked execution SSA block including every typed parameter, literal, operand and return slot. Both checked MidIR phases and the parsed model have the same return observation for every argument list under the runtime contract. The proof also identifies the target header, result sort, current revision and complete bytes. The printer releases each owned temporary other than the returned object and excludes Boolean comparison results from reference counting. Machine code and runtime memory management have separate obligations; the stage-validation libraries claim relates the Core source to the SSA block."
+note = "The emitter of programs also writes a library, a module without `main` that exports each public function under `@vq_f<n>` with its source name in a comment. For every call depth and all arguments of the parameter types, each value of an execution function is represented by the value of its function in the model, called or not. Without calls of indexed primitives, each value of the model is also a value of the execution function. The proof also identifies the target header, the current revision and the complete bytes. The model releases each owned temporary other than the returned object once on every path and excludes Boolean and finite values from reference counting. Machine code and runtime memory management have separate obligations; the stage-validation libraries claim relates the Core source of the straight functions to the module."
 
-[property."compiler-ir.llvm-bytes".claim.boxed-program]
+[property."compiler-ir.llvm-bytes".claim.program]
 status = "proved-oracle"
-evidence = ["VastitasOracle.ExactProgram.correspondence"]
-premises = ["The checker produces a linked, closed straight-line integer artifact and the complete bytes parse to its model."]
+evidence = ["VastitasOracle.ExactFlow.published", "VastitasOracle.ExactFlow.correspondence", "VastitasOracle.ExactFlow.edge_ownership", "VastitasOracle.FlowCertificate.corresponds", "VastitasOracle.FlowCertificate.published_function", "VastitasOracle.FlowCertificate.published_calls", "VastitasOracle.ExactFlow.bool_comparison", "VastitasOracle.ExactFlow.integer_comparison_branch", "VastitasOracle.ExactFlow.arithmetic_call", "VastitasOracle.FlowRefinement.translate_computes"]
+premises = ["The checked program has a linked artifact that runs within the limits of one compilation, and the complete module parses to its model.", "The stage certificate and the dependent publication witness describe the same subject."]
 assumes = ["rust-frontend"]
-note = "The original Core, the optimization and execution MidIR and the reconstructed module agree on the entire Int at the entry. The byte equation binds the target, typed direct calls, ownership instructions and hosted status projection. Runtime initialization, allocation, reference counting, object code and the host linker require native qualification."
+note = "One emitter writes every program with a pure main: literal and folded entries, assembled methods, straight-line integers, control flow and finite values. The parsed graph, both MidIR phases and Core yield the same full integer under the checked evaluation budgets, and the process status is its Euclidean residue modulo 256. The published bytes have the certified function revision, target and physical source layout. Every emitted function slot has the checked Core owner, specialization and call signature from both MidIR phases, including retained uncalled methods. The two SSA phases and the LLVM instructions have the same ordered list of direct callees in each function. Relocating those symbols back to Core preserves each callee’s occurrence count. For dynamic Bool equality and inequality, the execution opcode and modeled LLVM computation agree with comparing canonical 32-bit words and zero-extending the one-bit answer. For each Nat and Int comparison, the boxed evaluator selects the same edge and ordered edge arguments as testing the predicate’s canonical 32-bit result against zero. A missing or ill-typed operand yields no edge. For arithmetic on Nat and Int the LLVM call borrows the two SSA operands in source order. Its model agrees with Core on arbitrary input values, including saturating Nat subtraction and both orders of mixed division by zero. Each taken edge transfers one reference per boxed argument occurrence and releases each owned local once in the model. For every call depth and all arguments of the parameter types, each value of an execution function is represented by the value of its function in the model. Without calls of indexed primitives, each value of the model is also a value of the execution function. The runtime ABI and object code are checked separately."
 
-[property."compiler-ir.llvm-bytes".claim.boxed-control-flow]
-status = "proved-oracle"
-evidence = ["VastitasOracle.ExactFlow.correspondence", "VastitasOracle.ExactFlow.edge_ownership", "VastitasOracle.FlowCertificate.corresponds", "VastitasOracle.FlowCertificate.published_function", "VastitasOracle.FlowCertificate.published_calls", "VastitasOracle.ExactFlow.bool_comparison", "VastitasOracle.ExactFlow.integer_comparison_branch", "VastitasOracle.ExactFlow.arithmetic_call"]
-premises = ["The checked, closed integer entry has a linked control-flow artifact and the complete module parses to its model.", "The stage certificate and the dependent publication witness describe the same subject."]
-assumes = ["rust-frontend"]
-note = "The parsed graph, both MidIR phases and Core yield the same full integer under the checked evaluation budgets. The published bytes have the certified function revision, target and physical source layout. Every emitted function slot has the checked Core owner, specialization and call signature from both MidIR phases, including retained uncalled methods. The two SSA phases and the LLVM instructions have the same ordered list of direct callees in each function. Relocating those symbols back to Core preserves each callee’s occurrence count. For dynamic Bool equality and inequality, the execution opcode and modeled LLVM computation agree with comparing canonical 32-bit words and zero-extending the one-bit answer. For each Nat and Int comparison, the boxed evaluator selects the same edge and ordered edge arguments as testing the predicate’s canonical 32-bit result against zero. A missing or ill-typed operand yields no edge. For arithmetic on Nat and Int the LLVM call borrows the two SSA operands in source order. Its model agrees with Core on arbitrary input values, including saturating Nat subtraction and both orders of mixed division by zero. Each taken edge transfers one reference per boxed argument occurrence and releases each owned local once in the model. The runtime ABI and object code are checked separately."
+[property."compiler-ir.llvm-bytes".claim.status-literals]
+status = "tested"
+evidence = [
+  "VastitasPublicTest.StatusRegression",
+  "tests/llvm_preview.rs::a_program_that_returns_literals_links_no_runtime",
+]
+note = "When every integer of the entry function is a literal that it returns, the control-flow module holds the status of each literal in an i32 and the literal in a comment. The reader refuses a status that is not the one of its literal, and another literal gives another model. The native program links no Lean runtime. An integer that an operation or an output reads stays boxed."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-loop-structure]
 status = "proved-oracle"
-evidence = ["VastitasOracle.ExactFlow.loop_correspondence"]
+evidence = ["VastitasOracle.ExactFlow.published", "VastitasOracle.ExactFlow.core_entry_total", "VastitasOracle.FlowRefinement.translate_computes"]
 premises = ["The checked, closed integer entry has a loop, calls no indexed primitive and exceeds the execution limits of the LLVM model, and the complete module parses to its model."]
 assumes = ["rust-frontend"]
-note = "The module is the translation of the lowered checked Core. The control flow of both MidIR phases passes the check of loops, which accepts one backward edge for each header under dominance and nesting. The check of the LLVM model requires one backward edge for each header and leaves dominance and nesting to the translation. The claim compares no value. No theorem states that Core and the module compute the same integer for a run past the limits (#1199)."
+note = "The module is the translation of the lowered checked Core. The control flow of both MidIR phases passes the check of loops, which accepts one backward edge for each header under dominance and nesting. The check of the LLVM model requires one backward edge for each header and leaves dominance and nesting to the translation. Each function of the module gives the value of its execution MidIR function at every call depth. No theorem states that Core and the module compute the same integer for a run past the limits (#1199)."
 
 [property."compiler-ir.llvm-bytes".claim.boxed-loops]
 status = "tested"
@@ -2280,7 +2321,7 @@ note = "Programs with for, while and loop statements return their known values a
 [property."compiler-ir.llvm-bytes".claim.boxed-regression]
 status = "tested"
 evidence = ["VastitasPublicTest.LLVM.Regression", "tests/llvm_preview.rs::boxed_integer_exports_bind_their_argument_order_and_full_revision", "tests/llvm_preview.rs::integer_predicate_binds_operand_order_and_scalar_result_to_its_revision", "tests/llvm_preview.rs::boxed_program_preserves_call_targets_and_borrowed_returns", "tests/llvm_preview.rs::singleton_uses_boxed_runtime_when_a_closed_fold_exceeds_its_budget", "tests/llvm_preview.rs::boxed_pair_results_bind_both_methods_to_the_revision", "tests/llvm_preview.rs::typed_forwarding_preserves_the_llvm_module_for_singleton_and_assembled_methods"]
-note = "The public preview distinguishes the two mixed divisions and rejects stale revisions, private exports and additional bodies. The library parser checks operand kinds, dominance, RC calls, declarations and the last byte. The hosted program keeps its direct calls and borrowed identity return, rejects the old operator revision after a body edit and bounds repeated squaring across calls. A singleton entry uses the same checked runtime operations when its intermediate squares exceed the folding budget. Named and symbolic multiplication produce the same bytes and retain their source revisions. A linked pair-valued family retains both methods. Editing its unselected body or removing the applied contribution invalidates the saved revision."
+note = "The public preview distinguishes the two mixed divisions and rejects stale revisions. A private function of a library stays internal. The parser of a library checks operand kinds, dominance, RC calls, declarations and the last byte. The hosted program keeps its direct calls and borrowed identity return, rejects the old operator revision after a body edit and bounds repeated squaring across calls. A singleton entry uses the same checked runtime operations when its intermediate squares exceed the folding budget. Named and symbolic multiplication produce the same bytes and retain their source revisions. A linked pair-valued family retains both methods. Editing its unselected body or removing the applied contribution invalidates the saved revision."
 
 [property."compiler-ir.verification-modes"]
 title = "Fast and Official verify the same artifact obligations"
@@ -2301,7 +2342,7 @@ a third compiler mode. A failed verifier must not silently change modes.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.verification-modes)"
 example = "An export unsupported by nanoda is rejected in Fast and requires an explicit Official invocation."
-example_not_executed = "The public check --mode=fast and check --mode=official run the boxed, finite, storage, exit-status entry, assembled Bool and library verifiers with the public source-program proof in the driver and reject other programs before any proof. build --llvm-preview --mode proves the module that it links, for the host target, and installs nothing when the replay fails. Fast as the default is planned for a release after v0.1.0 (#991)."
+example_not_executed = "The public check --mode=fast and check --mode=official run the program, storage and library verifiers with the public source-program proof in the driver and reject other programs before any proof. build --llvm-preview --mode proves the module that it links, for the host target, and installs nothing when the replay fails. Fast as the default is planned for a release after v0.1.0 (#991)."
 
 [property."compiler-ir.verification-modes".claim.modes]
 status = "tested"
@@ -2318,27 +2359,26 @@ evidence = [
   "tests/verification_modes.rs::scanned_texts_prove_in_segments_up_to_the_scan_budget",
   "tests/verification_modes.rs::std_dependent_packages_scan_texts_with_triggers_in_the_kernel",
   "tests/verification_modes.rs::finite_category_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::finite_modules_beyond_the_kernel_bound_fail_before_any_proof",
+  "tests/verification_modes.rs::a_large_finite_table_proves_within_the_worker_limits",
+  "tests/verification_modes.rs::declarations_beyond_the_kernel_bound_fail_before_any_proof",
   "tests/verification_modes.rs::entry_and_dispatch_programs_prove_their_modules_in_both_modes",
   "tests/verification_modes.rs::library_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::libraries_prove_up_to_the_kernel_bound",
-  "tests/verification_modes.rs::library_modules_beyond_the_kernel_bound_fail_before_any_proof",
+  "tests/verification_modes.rs::longer_libraries_prove_within_the_worker_limits",
   "tests/verification_modes.rs::storage_programs_prove_their_modules_in_both_modes",
-  "tests/verification_modes.rs::storage_modules_beyond_the_kernel_bound_fail_before_any_proof",
   "tests/verification_modes.rs::numerical_identity_programs_prove_their_modules_in_both_modes",
   "tests/verification_modes.rs::source_requests_prove_up_to_the_scan_budget",
   "tests/verification_modes.rs::an_unbuilt_oracle_is_rejected_before_any_proof_worker",
   "tests/verification_modes.rs::packages_at_two_locations_give_one_proof_input",
   "tests/verification_modes.rs::packages_at_two_locations_seal_one_certificate",
 ]
-note = "For one boxed integer program, check --mode=fast and check --mode=official seal the same certificate for the same LLVM bytes, revision and physical input. Both modes also check a `boxed-control-flow` publication with calls to `show!` and `println!` and return the integer 42. Fast reports nanoda 0.4.19 and official_kernel_checked=false; Official reports the Lean 4.35.0 leanchecker and official_kernel_checked=true. Every LLVM module of the preview is in the certified fragment: boxed integer, boxed control-flow, finite, storage, exit-status entry and assembled Bool programs, and libraries without main. A program outside the preview fails with E_UNSUPPORTED before any proof. A finite or assembled Bool LLVM module of more than 8,192 bytes, a storage LLVM module of more than 10,240 bytes, a library LLVM module of more than 16,384 bytes or source texts with a decoder trigger of more than 24,576 bytes in all (all source texts of a program with exact declarations or realizations), and an unbuilt oracle fail with E_VERIFY before any proof, and neither mode falls back to the other. The kernel scans each source text with a trigger, such as a module of the standard library, in segments of about 1 KiB that the capture proposes. A segment spans at most 8,192 bytes with the module path at its start. A scan step reads one token with the comments and whitespace before it, so a longer step, such as a run of comment lines, fails with E_VERIFY before any proof module is checked. CI proves a flat entry and library with triggers, and texts of 6, 12 and 24 KiB, in both modes; texts up to the file limit wait for a cheaper scan (#1062). CI also proves a package that depends on the standard library in both modes, on Linux for every pull request and on macOS every week, with an entry that fills the scan budget, each proof worker within its limit. Each proof worker has 120 seconds of wall time, and the Official replay by `leanchecker` has 240 (#1073). With the standard library, both modes seal one certificate each for the S3 opposite program and the closure Monad. The Lean kernel checks, runs and prints each complete finite module; larger modules wait for a cheaper evaluation (#1050). Both modes also seal one certificate each for owned F64 and complex payloads, a nested literal branch with a shared join, a real diagonal adjoint in a `storage-program` module, the complex binary32 matrix-column contraction and the real rank-three packing and contraction of the book's packing example. The Lean kernel checks the graph of each storage call schedule and prints every byte of its module from that graph; larger storage modules wait for cheaper printing (#1071). Both modes also seal one certificate each for a signed literal exit status beyond 64 bits from a flat file, a folded entry and an assembled Bool method from packages. The Lean kernel compares each status with the integer result and prints every byte of the module. Both modes also seal one certificate each for libraries without main, which have no integer result: a flat Int function, boxed Nat and Int arithmetic, an Int predicate, a unary table lookup on an empty carrier, the binary composition table of S3 and a static call that forwards to a unary lookup. The Lean kernel compares the printed lines of each boxed library with the lines of its bytes and prints every byte of each table module. Both modes also prove a boxed library of 64 additions and the composition table of the cyclic group of order 16, each just below 16,384 bytes, with each proof worker within its limit; larger libraries wait for cheaper printing (#1077). A package with exact declarations or realizations gives `ExactModelSource.check` a nonempty request, so the kernel scans every source text of the package walk with it, and each declaration and realization statement must meet its physical source. With the standard library, both modes seal one certificate each for the four identity realizations of the numerical row, in `F32` and `F64` over `RR` and `CC`, and for a complex identity whose exact declarations fill the scan budget with the standard library. CI also requires the receipts to match the reference verifier. The LLVM native qualification workflow (`llvm-linux.yml`) runs `build --llvm-preview` in both modes on Linux x86-64 for a boxed integer program and a finite program. A request names each file of a package by the package's name and version and the file's path in the package, so the same packages in two directories give the same proof input, and CI checks that they seal the same certificate, revision and declarations (#1046). Certificates for the other profiles are separate per-row requirements."
+note = "For one program over integers, check --mode=fast and check --mode=official seal the same certificate for the same LLVM bytes, revision and physical input. Both modes also check a `program` publication with calls to `show!` and `println!` and return the integer 42. Fast reports nanoda 0.4.19 and official_kernel_checked=false; Official reports the Lean 4.35.0 leanchecker and official_kernel_checked=true. The certified fragment holds every program and library without a backward edge or a call of an indexed primitive; the other two fail with E_VERIFY before any proof (#1200, #1176). A program beyond a [limit of LLVM builds](../language/limits.md#limits-of-llvm-builds) fails with E_LIMIT before any proof. A module whose declarations without its functions need more than 524,288 bytes of Lean text, such as a finite table of 26 × 26 rows, source texts with a decoder trigger of more than 24,576 bytes in all (all source texts of a program with exact declarations or realizations), and an unbuilt oracle fail with E_VERIFY before any proof, and neither mode falls back to the other. The kernel scans each source text with a trigger, such as a module of the standard library, in segments of about 1 KiB that the capture proposes. A segment spans at most 8,192 bytes with the module path at its start. A scan step reads one token with the comments and whitespace before it, so a longer step, such as a run of comment lines, fails with E_VERIFY before any proof module is checked. CI proves a flat entry and library with triggers, and texts of 6, 12 and 24 KiB, in both modes; texts up to the file limit wait for a cheaper scan (#1062). CI also proves a package that depends on the standard library in both modes, on Linux for every pull request and on macOS every week, with an entry that fills the scan budget, each proof worker within its limit. Each proof worker has 120 seconds of wall time, and the Official replay by `leanchecker` has 240 (#1073). With the standard library, both modes seal one certificate each for the S3 opposite program and the closure Monad. The Lean kernel checks, runs and prints each complete module. Both modes also prove a program with a finite table of 22 × 22 rows, just below the bound on the declarations of a module, with each proof worker within its limit; larger tables wait for a cheaper decoder (#1050). Both modes also seal one certificate each for owned F64 and complex payloads, a nested branch with a shared join, a real diagonal adjoint, the complex binary32 matrix-column contraction and the real rank-three packing and contraction of the book's packing example. The Lean kernel checks each storage call as the exit of a block and prints its lines in the same chunks as the other blocks of a module. Both modes also seal one certificate each for a signed literal exit status beyond 64 bits from a flat file, a folded entry and an assembled Bool method from packages. The Lean kernel compares each status with the integer result and prints every byte of the module. Both modes also seal one certificate each for libraries without main, which have no integer result: a flat Int function, boxed Nat and Int arithmetic, an Int predicate, a unary table lookup on an empty carrier, the binary composition table of S3 and a function that calls a unary lookup. The Lean kernel compares the printed lines of each library with the lines of its bytes, as for a program. Both modes also prove a library of one function with 80 additions and the composition table of the cyclic group of order 20, with each proof worker within its limit. A package with exact declarations or realizations gives `ExactModelSource.check` a nonempty request, so the kernel scans every source text of the package walk with it, and each declaration and realization statement must meet its physical source. With the standard library, both modes seal one certificate each for the four identity realizations of the numerical row, in `F32` and `F64` over `RR` and `CC`, and for a complex identity whose exact declarations fill the scan budget with the standard library. CI also requires the receipts to match the reference verifier. The LLVM native qualification workflow (`llvm-linux.yml`) runs `build --llvm-preview` in both modes on Linux x86-64 for a program over integers and a finite program. A request names each file of a package by the package's name and version and the file's path in the package, so the same packages in two directories give the same proof input, and CI checks that they seal the same certificate, revision and declarations (#1046). Certificates for the other profiles are separate per-row requirements."
 
 [property."compiler-ir.verification-modes".claim.boxed-stage]
 status = "proved-oracle"
 evidence = [
   "VastitasOracle.Emission.revision_input",
   "VastitasOracle.Emission.derived_revision_lookup",
-  "VastitasOracle.BoxedCertificate.corresponds",
+  "VastitasOracle.FlowCertificate.corresponds",
   "VastitasOracle.CertificatePackages.of_decoded",
   "VastitasOracle.CertificatePackages.replayed_candidate",
   "VastitasOracle.CertificatePackages.flatLibraryStep",
@@ -2379,29 +2419,12 @@ evidence = [
   "VastitasOracle.CertificatePackages.namedPackageFileStep",
   "VastitasOracle.CertificatePackages.graph_of_header",
   "VastitasOracle.CertificatePackages.manifestIdentities",
-  "VastitasOracle.BoxedCertificate.published_packages",
   "VastitasOracle.FlowCertificate.published_packages",
-  "VastitasOracle.FiniteCertificate.corresponds",
-  "VastitasOracle.FiniteCertificate.published_packages",
-  "VastitasOracle.StorageCertificate.corresponds",
-  "VastitasOracle.StorageCertificate.published_packages",
-  "VastitasOracle.EntryCertificate.corresponds",
-  "VastitasOracle.EntryCertificate.published_packages",
-  "VastitasOracle.DispatchCertificate.corresponds",
-  "VastitasOracle.DispatchCertificate.published_packages",
-  "VastitasOracle.LibraryCertificate.printedLines",
-  "VastitasOracle.LibraryCertificate.corresponds",
-  "VastitasOracle.LibraryCertificate.published_packages",
-  "VastitasOracle.LookupCertificate.corresponds",
-  "VastitasOracle.LookupCertificate.published_packages",
-  "VastitasOracle.BinaryCertificate.corresponds",
-  "VastitasOracle.BinaryCertificate.published_packages",
-  "VastitasOracle.ForwardCertificate.corresponds",
-  "VastitasOracle.ForwardCertificate.published_packages",
+  "VastitasOracle.FlowCertificate.published_cleanup",
 ]
-premises = ["The public emitter returns the checked boxed integer, boxed control-flow, finite, storage, exit-status entry, assembled Bool, boxed library, unary or binary table lookup or static forwarding publication of this exact subject. The concrete execution-model certificate is valid."]
+premises = ["The public emitter returns the checked program or library publication of this exact subject. The concrete execution-model certificate is valid."]
 assumes = ["rust-frontend"]
-note = "The wire decodes to the certified ordered physical paths, offsets, texts and entry. For each non-entry flat library with a UTF-8 path, a shared theorem checks the three wire fields at the incoming cursor. The file proof supplies the path check, exact UTF-8 length and cumulative size bound. For a packaged entry with a UTF-8 path, the checker bounds each root module span against the same entry extent, and its row checks its path, offset and distinct manifest ownership. For a non-entry row the physical decoder checks its path, next offset and manifest set transition independently of its text. The row proof restores the exact file contents and uses their checked UTF-8 extent for both size limits. A collision-free encoding of each UTF-8 path preserves membership in the manifest set through insertions and removals. The final scan requires the remaining manifest set to be empty. Reading each package row separately preserves the result of the public manifest-owner scan, including root span errors. For a package with one empty public root module, the decoder equation binds its original source span, package ID and ordered dependencies. Both boxed certificate forms replay the public declaration decoder on the current wire, including uncalled bodies, reserved package identities and operator names. Its candidate becomes the result of the public program decoder exactly when the physical source checks on that candidate succeed. For a flat entry and its ordered libraries, a closed certificate can also prove that the public wire program decoder succeeds. A text that contains neither scan trigger skips the exact-declaration scan, and each checked text join accounts for words crossing its boundary. For any other text, the kernel runs the scan of a request without exact declarations through a reader over chunk numerals of at most 1 KiB, after it checks that the slot leaves encode the text's characters. No step of that scan changes its request or reads the external modules found so far, so an untrusted trace proposes the state after each segment without them, the kernel checks each segment from the previous state with one evaluation, and the chained segments prove the scan within its fuel. When the program has exact declarations or realizations, the kernel decodes the request of `ExactModelSource.check` from the program once and scans every source text of the package walk with it. A step that meets no declaration or realization statement keeps the rest of the request, so a trace proposes each segment's state with the declarations and realization statements erased so far and the external modules found in it. The kernel checks each segment with one evaluation, and a replay of the package walk over the per-file scans, with its pending modules, proves the whole check with both tables empty. For each package, the cursor proof checks the initial byte position, each TOML reader transition and the completed metadata. The file index checks each physical path against its proposed row. Every decoded package must select its own manifest and match its name, version and edition. The scanner can skip a trigger in a manifest only when the decoded program names its physical path. Both certificate forms identify the root, compatibility flag, package IDs and ordered dependency edges of the publicly decoded program. For a multi-package request, each physical package ID and its ordered edges must agree with the corresponding decoded package. Every LLVM emission variant carries a revision whose input is the original request. Factoring out that input preserves the lookup of every other field, including absent fields. The certified full revision equals the artifact reconstructed from the independently checked program, including dispatch winners and operator sites. The certified Int agrees with the returned Core and both MidIR stages. For a finite program, the certified module passes the kernel-evaluated checker, and its entry returns the exit status of the certified Int. For a constant exit-status entry, the literal or folded publication gives the Core and MidIR value of the entry, and the module's status is the exit status of that Int. For an assembled Bool method, the publication gives the winning method, the Core value at every fuel and the MidIR invocation of the selected call in both phases, and the module evaluates to the exit status of the Int. The parser accepts all certified bytes as the published module. Closed stage proofs and the public emitter's dependent publication witness have distinct roles. The standalone driver checks the former per input."
+note = "The wire decodes to the certified ordered physical paths, offsets, texts and entry. For each non-entry flat library with a UTF-8 path, a shared theorem checks the three wire fields at the incoming cursor. The file proof supplies the path check, exact UTF-8 length and cumulative size bound. For a packaged entry with a UTF-8 path, the checker bounds each root module span against the same entry extent, and its row checks its path, offset and distinct manifest ownership. For a non-entry row the physical decoder checks its path, next offset and manifest set transition independently of its text. The row proof restores the exact file contents and uses their checked UTF-8 extent for both size limits. A collision-free encoding of each UTF-8 path preserves membership in the manifest set through insertions and removals. The final scan requires the remaining manifest set to be empty. Reading each package row separately preserves the result of the public manifest-owner scan, including root span errors. For a package with one empty public root module, the decoder equation binds its original source span, package ID and ordered dependencies. The certificates replay the public declaration decoder on the current wire, including uncalled bodies, reserved package identities and operator names. Its candidate becomes the result of the public program decoder exactly when the physical source checks on that candidate succeed. For a flat entry and its ordered libraries, a closed certificate can also prove that the public wire program decoder succeeds. A text that contains neither scan trigger skips the exact-declaration scan, and each checked text join accounts for words crossing its boundary. For any other text, the kernel runs the scan of a request without exact declarations through a reader over chunk numerals of at most 1 KiB, after it checks that the slot leaves encode the text's characters. No step of that scan changes its request or reads the external modules found so far, so an untrusted trace proposes the state after each segment without them, the kernel checks each segment from the previous state with one evaluation, and the chained segments prove the scan within its fuel. When the program has exact declarations or realizations, the kernel decodes the request of `ExactModelSource.check` from the program once and scans every source text of the package walk with it. A step that meets no declaration or realization statement keeps the rest of the request, so a trace proposes each segment's state with the declarations and realization statements erased so far and the external modules found in it. The kernel checks each segment with one evaluation, and a replay of the package walk over the per-file scans, with its pending modules, proves the whole check with both tables empty. For each package, the cursor proof checks the initial byte position, each TOML reader transition and the completed metadata. The file index checks each physical path against its proposed row. Every decoded package must select its own manifest and match its name, version and edition. The scanner can skip a trigger in a manifest only when the decoded program names its physical path. Both certificates identify the root, compatibility flag, package IDs and ordered dependency edges of the publicly decoded program. For a multi-package request, each physical package ID and its ordered edges must agree with the corresponding decoded package. Every kind of LLVM publication carries a revision whose input is the original request. Factoring out that input preserves the lookup of every other field, including absent fields. The certified full revision equals the artifact reconstructed from the independently checked program, including dispatch winners and operator sites. The certified Int of a program agrees with the returned Core and both MidIR stages, and its process status is the exit status of that Int. One certificate covers a program and a library, whose module has no entry. For every function, called or not, it gives the statements of the library claim at the certified bytes. The certified module passes the kernel-evaluated checker, its finite tables included, and each direct call of a dispatch family has the winning method. The parser accepts all certified bytes as the published module. Closed stage proofs and the public emitter's dependent publication witness have distinct roles. The standalone driver checks the former per input."
 
 [property."compiler-ir.proof-binding"]
 title = "Proof binding authenticates statements and dependency closure"
@@ -2447,7 +2470,7 @@ evidence = [
   "scripts/test_release_admission.py::AdmissionTests::test_complete_fast_needs_a_ledger_that_covers_the_row",
   "scripts/test_release_admission.py::AdmissionTests::test_every_row_names_its_fast_kinds",
 ]
-note = "This claim covers check --mode=fast|official and build --mode=fast|official. Each build regenerates the certificate subject from the current proof input: the physical source packages and their manifests, the edition 2026 that every decoded package must name, the function revision with its protocol input, the target triple and data layout, the typed LLVM model with its integer result, and the complete LLVM bytes. The theorem's type names that subject, so a proof of another subject does not check. The theorem requires that the public decoder accepts the protocol input; it does not state the checker's acceptance, the selected Core or either MidIR stage. Those belong to the publication witness of the compiled checker, which the replayed proof does not contain. The Charter of a build is that of its edition, and the certified fragment admits no other edition. The foreign environment is the runtime ABI that the receipt names for the publication kind: the boxed integer shim or a hosted i32 exit status. Optional runtimes stay outside the oracle. The versioned Fast coverage ledger config/fast-coverage.json pins Lean 4.35.0 at its commit, nanoda_bin 0.4.19, the SHA-256 of the nanoda policy and standard axiom export, the admitted name, level, expression and declaration forms, and the Oracle certificate of each LLVM publication kind. Both modes read it before any proof worker. A ledger of another version, toolchain, policy or form set, with a duplicate or unknown field, or without the publication kind fails closed, and each receipt records its version and SHA-256. The public driver ports the reference closure audit of fast_check.py: both check the pinned standard closure byte for byte, then reject an unsupported form, an unterminated or ambiguous record, any other axiom even if unused, and a declaration after the authority other than the bound proof. Unit tests of the driver check the same rejections. The standalone audit-lean reports a conditional diagnostic without Core or constitutional acceptance. A repeated check reruns every proof phase. The release index admits a complete Fast cell only when the ledger covers each publication kind of its row."
+note = "This claim covers check --mode=fast|official and build --mode=fast|official. Each build regenerates the certificate subject from the current proof input: the physical source packages and their manifests, the edition 2026 that every decoded package must name, the function revision with its protocol input, the target triple and data layout, the typed LLVM model with its integer result, and the complete LLVM bytes. The theorem's type names that subject, so a proof of another subject does not check. The theorem requires that the public decoder accepts the protocol input; it does not state the checker's acceptance, the selected Core or either MidIR stage. Those belong to the publication witness of the compiled checker, which the replayed proof does not contain. The Charter of a build is that of its edition, and the certified fragment admits no other edition. The foreign environment is the runtime ABI that the receipt names for the publication: the exact integer shim when the module calls it, or a hosted i32 exit status alone. Optional runtimes stay outside the oracle. The versioned Fast coverage ledger config/fast-coverage.json pins Lean 4.35.0 at its commit, nanoda_bin 0.4.19, the SHA-256 of the nanoda policy and standard axiom export, the admitted name, level, expression and declaration forms, and the Oracle certificate of each LLVM publication kind. Both modes read it before any proof worker. A ledger of another version, toolchain, policy or form set, with a duplicate or unknown field, or without the publication kind fails closed, and each receipt records its version and SHA-256. The public driver ports the reference closure audit of fast_check.py: both check the pinned standard closure byte for byte, then reject an unsupported form, an unterminated or ambiguous record, any other axiom even if unused, and a declaration after the authority other than the bound proof. Unit tests of the driver check the same rejections. The standalone audit-lean reports a conditional diagnostic without Core or constitutional acceptance. A repeated check reruns every proof phase. The release index admits a complete Fast cell only when the ledger covers each publication kind of its row."
 
 [property."compiler-ir.check-build"]
 title = "Check stops after verified LLVM IR"
@@ -2482,10 +2505,11 @@ status = "tested"
 evidence = [
   "tests/llvm_preview.rs::exact_exit_status_and_library_bytes_come_from_checked_public_core",
   "tests/llvm_preview.rs::executable_actions_return_one_artifact_for_the_same_wire_and_target",
-  "tests/llvm_preview.rs::only_a_root_main_selects_the_executable_checker",
+  "tests/llvm_preview.rs::only_a_root_main_selects_a_program",
   "tests/llvm_preview.rs::llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing",
   "tests/llvm_preview.rs::target_choice_and_output_form_are_explicit",
-  "tests/llvm_preview.rs::every_declared_function_must_belong_to_the_preview_module",
+  "tests/llvm_preview.rs::a_library_contains_every_pure_function_and_no_resource_function",
+  "tests/llvm_preview.rs::a_declaration_without_an_instance_adds_no_function",
   "tests/llvm_preview.rs::sealed_library_revision_is_checked_on_the_complete_module",
   "tests/llvm_preview.rs::closed_exact_operators_retain_method_keys_and_unbounded_values",
   "tests/llvm_preview.rs::closed_constant_folding_limits_expansion_through_bindings",
@@ -2532,7 +2556,7 @@ note = "In the LLVM host run of the GEMM coefficient regression, the installed p
 [property."compiler-ir.backend".claim.native]
 status = "tested"
 evidence = ["experiments/compiler_validation/llvm/test_records.py::QualificationRecords::test_static_abi_records_bind_both_hosts_to_the_complete_fixture"]
-note = "The [literal](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/exit-status.json) and [folded arithmetic](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/folded-arithmetic.json) entries each yielded 374 checked LLVM bytes and a 512-byte object on macOS arm64 using LLVM 23.1.4 and llvm-sys 231.0.1. The installed processes returned 255 and 10. The public build preserves an earlier executable after link failure or rejected input and rejects overwriting the source. Both [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) execute LLVM objects for boxed arithmetic and selected and default assembly methods. The pair-returning comparison checks full integer results 42 and 2^128 + 43. The [closure Monad run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) also records the linked symbols, 4,463 checked bytes, its 2,760-byte object and both exit edges."
+note = "The [literal](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/exit-status.json) and [folded arithmetic](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/folded-arithmetic.json) entries each yielded 374 checked LLVM bytes and a 512-byte object on macOS arm64 using LLVM 23.1.4 and llvm-sys 231.0.1, from an emitter of literal entries that later gave way to the one of all programs. The installed processes returned 255 and 10. The public build preserves an earlier executable after link failure or rejected input and rejects overwriting the source. Both [Linux x86-64](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992122) and [macOS arm64](https://github.com/MGYamada/Vastitas/actions/runs/47511629177/job/145647992319) execute LLVM objects for boxed arithmetic and selected and default assembly methods. The pair-returning comparison checks full integer results 42 and 2^128 + 43. The [closure Monad run](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_validation/llvm/results/macos-arm64/finite-kleisli.json) also records the linked symbols, 4,785 checked bytes, its 1,872-byte object and both exit edges."
 
 [property."compiler-ir.distribution"]
 title = "Qualified distributions include the pinned components"
@@ -2663,11 +2687,14 @@ note = """
 The performance harness times library workloads of the public LLVM preview
 against matched C compiled by the pinned Clang. A committed record is admissible
 only when it was timed, not smoked, on a declared host (its operating system and architecture; the record names no CI run) with the pinned LLVM
-and Clang, its workload sources match the tree, it holds every phase, size and
+and Clang, its workload sources match their recorded hashes, it holds every phase, size and
 scope with alternating pairs, and every ratio, interval and verdict recomputes
 from its raw pairs under the current budget table. A row's verdict combines its
-records on both hosts. This claim covers the harness and the admission of its
-records, not a measured result.
+records on both hosts. A record of a library workload names the LLVM module
+that it timed. The records are those of release 0.1.0, and
+`performance/results/modules` keeps their modules, so they measure the emitter
+of that release and not the one of the tree. This claim covers the harness and
+the admission of its records, not a measured result.
 """
 
 [property."compiler-ir.performance".claim.programs]
@@ -2725,7 +2752,7 @@ evidence = [
 ]
 note = """
 The edition-verification row times public verification of one package: plain
-`check`, `check --mode=fast` and `check --mode=official` of the boxed program,
+`check`, `check --mode=fast` and `check --mode=official` of the program,
 in five rounds whose order alternates. Each phase's verdict compares the 95%
 interval of its median wall time with its absolute budget. An edition record is
 admissible only when both modes certified the expected integer result and sealed

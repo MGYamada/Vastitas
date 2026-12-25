@@ -107,24 +107,30 @@ Rules:
 ## LLVM preview
 
 From v0.1.1, `build` always generates LLVM. The preview flag remains
-available for inspecting assembly. A program can pass `check` and still
-fail to build with `E_UNSUPPORTED`. This includes some geometry programs,
-even when the only value they print is an integer. No failure triggers another backend.
+available for inspecting assembly. No failure of a build triggers another
+backend.
 
-A geometry program builds when every value of its functions is a number, a
-`Bool`, a pair of integers or a value of an indexed family, such as a morphism,
-a covector or a vector. Each call of an
+Every program that passes `check` has a translation, with a `fn main` or a
+`resource fn main`, and so has every library. The functions can hold numbers, finite values, objects, packages and values of
+indexed families, such as morphisms and covectors, in any combination. A
+differential or a cotangent pullback calls the reverse function that the kernel
+generates for it. Each call of an
 [indexed primitive](../development/primitives.md) is a call of the runtime
 library, which holds the compiled Lean definitions that the kernel evaluates.
-A function with an object or an existential package in its parameters, its
-result or its body does not build yet. Neither does a program that calls a
-primitive of a frame, a spectral branch, a relative isomorphism or a Cartesian
-square ([#1018](https://github.com/MGYamada/Vastitas/issues/1018)), or that
-computes a differential or a cotangent pullback
-([#1175](https://github.com/MGYamada/Vastitas/issues/1175)). The kernel runs
-the program once within a budget before it accepts the build, and the work of
-each primitive counts toward that budget. A program beyond it is an error
-(`E_LIMIT`).
+
+Only the preview translates a library. The module of a library holds its pure
+functions, and a `resource fn` adds no code to it.
+
+A `resource fn` can take its extents from values of the running program. The
+entry tests each such extent, and each condition on it that the checker left
+open, before the statement that needs it. A false test ends the program with an
+`E_RUNTIME_EXTENT` or `E_RUNTIME_GUARD` message and status 1.
+[Runtime extents](../storage/resource-programs.md#runtime-extents) gives the
+conditions.
+
+The kernel runs the program once within a budget before it accepts the build,
+and the work of each primitive counts toward that budget. A program beyond it,
+or beyond the size limits of a module, is an error (`E_LIMIT`).
 
 A native executable carries a JSON build record. On Linux x86-64,
 the LLVM SDK can extract the record into a file.
@@ -144,53 +150,52 @@ programs include the OpenBLAS headers and archive. The record describes
 the build under the host linker and system library assumptions.
 [Native generation](../spec/compiler-ir.md#compiler-ir.backend)
 
-With `--llvm-preview`, a library
-can export one unary finite table lookup, optionally followed by one static
-forwarding function. It can also export one binary finite lookup, including
-the composition of two arrows of a selected category. Both arguments keep
-their nominal fibers during checking. The foreign function `vq_lookup2`
-accepts two unsigned 32-bit ordinals and returns the output ordinal, or
-`UINT32_MAX` if either argument is out of range. An executable can define a single `main` returning an
-`Int` literal or a closed expression over `Nat` and `Int`. The checker can
-fold exact addition, subtraction, multiplication, division, signed negation,
-local bindings and explicit `int` conversion. It checks the selected
-operator and operand types against the compilation revision. Constant folding
-has a size bound on intermediate integers. The entry uses the residue modulo
-256 for the process exit status.
+With `--llvm-preview`, a library gives a module without `main`. The module
+contains every function of the library that has an instance, and every function
+that they call. A public function of the root module is an external function
+`@vq_f<n>`. The comment line `; public <name>` before it gives the source name.
+A function with several methods has one symbol for each method, and the kinds of
+the arguments tell them apart. A public function that takes static arguments has
+no symbol, and the command names it in a note. The comments `; flow -> …` and
+`; block (…)` give the kinds of the result and the arguments. The number of a
+symbol can change with the source, and the preview promises no stable ABI.
 
-A library may also export one straight-line function over `Nat` and `Int`.
+| Kind | Argument | Result |
+| --- | --- | --- |
+| `Bool` | `i32`, 0 or 1 | `i32`, 0 or 1 |
+| Finite value | `i32`, its ordinal in the declaration | `i32`, the ordinal |
+| `F32<RR>`, `F64<RR>` | `float`, `double` | `float`, `double` |
+| `Nat`, `Int`, a pair, an object, a package or an indexed value | A borrowed Lean object | An owned Lean object |
+
 For example, `pub fn difference(a: Nat, b: Nat) -> Nat { a - b }`
-generates a call to the saturating subtraction routine. The exported symbol
-is `vq_exact`. Pass integers and pairs as borrowed Lean objects. A returned
-object carries one owned reference. For a Boolean parameter or result, the
-foreign ABI uses a C `uint32_t` with value 0 or 1. A straight-line export
-can forward a Boolean parameter. All six comparisons on
-two `Nat` or two `Int` values call the runtime on the complete integers.
-The signature comment gives the argument and result kinds.
-The checker ties every arithmetic site to its selected method, reconstructs
-the SSA operands from the printed module and checks the retain/release calls.
-This library form supports expressions, local bindings and explicit `int`
-conversion. It requires an initialized Lean runtime and the boxed integer shim
-when a foreign caller links the resulting module.
+generates a call to the saturating subtraction routine. A finite lookup reads a
+constant array. An ordinal outside its axis gives `UINT32_MAX`, so a caller of
+another language can pass every word. A foreign caller initializes the Lean
+runtime and links the runtime objects of the calls that the module declares.
 
-A straight-line integer executable can call other checked functions with
-`Nat` and `Int` arguments. Its LLVM module keeps each direct call, borrows
-the callee's arguments, and returns one owned object per call. The hosted
+One emitter writes the module of every program whose `main` is an ordinary
+function and of every library. The functions can call other checked functions.
+The module keeps each direct call, borrows the callee's arguments, and returns
+one owned object per call that gives a `Nat`, an `Int` or a pair. The hosted
 `main` initializes the pinned Lean runtime and consumes the returned `Int`
-to obtain the exit status. The preview checks the closed entry at Core, both
-MidIR phases and the parsed module. It also validates each function against
-its Core body, with each call matched to its callee. Its evaluation budget
+to obtain the exit status. The entry uses the residue modulo 256 for the
+process exit status. The checker evaluates the entry at build time with a size
+bound on intermediate integers. The preview checks the closed entry at Core, both
+MidIR phases and the parsed module. It also validates each function without a
+branch, a loop or a finite value against its Core body, with each call matched
+to its callee. Its evaluation budget
 allows up to 4,096 bits per intermediate and 32,768 units across calls,
 parameters and operations.
 A source build of this form needs the pinned Lean toolchain to link the shim.
 
-Another executable form calls a selected method of one assembled Boolean
-family on a Boolean literal. Its `main` branches on the result and returns
-an integer literal on each path. Each method returns its argument or a
-Boolean literal. The checker retains the other specializations and checks
-the selected contribution against the current revision.
+When `main` returns only integer literals and the program computes with no other
+`Nat` or `Int`, the module holds each literal as its exit status. Such a
+program calls no Lean runtime, and the build links none. A `main` that calls
+the selected method of an assembled Boolean family and returns a literal on
+each path has this form. The checker retains the other specializations of the
+family and checks the selected contribution against the current revision.
 
-A closed executable can also call functions on finite tags and Booleans
+An executable can also call functions on finite tags and Booleans
 across packages. It can look up tables with zero to six ordered inputs, compare
 tags, combine Boolean values with `!`, `&&` and `||`, take branches and return
 an integer exit status. The compiler folds `==` and `!=` between two integer
@@ -204,9 +209,6 @@ specializations of a retained family. The linker also keeps an otherwise unused
 family explicitly sealed with `assemble` and its applied implementations,
 including methods written in a dependency.
 Repeated calls each count toward the entry's table lookup work limit.
-Unsupported root bodies, missing
-concrete root functions and observable operations outside this profile
-produce `E_UNSUPPORTED`.
 [Source fixtures and retained LLVM assembly](https://github.com/MGYamada/Vastitas/tree/main/llvm/docs)
 
 `check --llvm-preview` checks the source and prints the complete canonical
@@ -234,9 +236,10 @@ produce an object. For a boxed integer program, the pinned `leanc` links the
 object with the embedded integer shim and the Lean runtime. A program that
 calls an indexed primitive also links the embedded archive of the compiled
 primitives. Other supported
-entries link with the host `cc`. Both accept `--native-cc` and install the
+entries link with the host `cc`, and so does a boxed program with a GEMM,
+whose adapter needs the headers of the host. Both accept `--native-cc` and install the
 executable under the ordinary [output rules](#the-output-of-build).
-A fixed-layout NativeFast GEMM uses `--openblas-prefix PREFIX`. The driver
+A NativeFast GEMM uses `--openblas-prefix PREFIX`. The driver
 reads the two provider headers and the static OpenBLAS archive from that prefix,
 compiles the fixed numerical adapter, and links it with the checked object.
 Other LLVM entries reject the prefix. The host determines the build target.
@@ -261,25 +264,14 @@ The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
 byte of the LLVM module. For a program with output statements, this
 includes the calls and label bytes. Formatting in the C runtime and writes
-to the two streams are covered by native tests. For a finite program, the Lean kernel checks the
-complete module, runs its entry to the exit status of the integer result and
-prints every byte. The receipt then names the endpoint `finite execution
-model and complete LLVM bytes`. For a storage program, the Lean kernel checks
-the graph of its storage calls and prints every byte of the module from that
-graph; the receipt names the endpoint `checked storage call schedule and
-complete LLVM bytes`. For an entry that returns one constant exit status,
-and for an assembled Bool method that selects the status, the Lean kernel
-compares the status with the integer result and prints every byte of the
-module. The receipt names the endpoint `exit-status entry model and complete
-LLVM bytes`. A library without `main` has no integer result, and its receipt
-gives `integer_result` as `null`. For a library of one boxed integer function,
-the Lean kernel compares the printed lines of the module with the lines of its
-bytes, and the receipt names the endpoint `boxed execution model and complete
-LLVM bytes`. For a library of one unary table lookup, or of a static call
-that forwards to one, and for a library of one binary table lookup, the Lean
-kernel prints every byte of the table module. The receipt names the endpoint
-`unary table lookup model and complete LLVM bytes` or `binary table lookup
-model and complete LLVM bytes`. The proof also covers the source files and manifests,
+to the two streams are covered by native tests. For a program whose `main` is
+an ordinary function, the Lean kernel checks the complete module, runs its
+entry to the integer result and prints every byte. The receipt then names the
+endpoint `execution model and complete LLVM bytes`. Its field `runtime_abi`
+names the runtime interfaces that the module calls: `boxed integer shim v1`,
+`hosted storage runtime calls`, or both. For a module without such a call it is
+`hosted i32 exit status`, or `no runtime calls` for a library. A library without
+`main` has no integer result, and its receipt gives `integer_result` as `null`. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
 reader. Before the proof the command loads and parses the program a second time
@@ -295,29 +287,28 @@ The modes differ only in the checker that replays the sealed export of the proof
 
 Rules:
 
-- A mode certifies a program whose LLVM module is a boxed integer program, a
-  boxed control-flow program, a finite program, a storage program, a constant
-  exit-status entry or an assembled Bool method, and a library without `main`.
-  The rules below name the modules of the preview that no mode certifies. An assembled Bool module may have
-  at most 8,192 bytes. A library module may have at most 16,384 bytes: on a
-  16 GiB Apple-silicon Mac, the lines of a 15 KB boxed library took the kernel
-  9 seconds and 3.3 GB, and a binary table of 14.5 KB took 9 seconds and
-  2.2 GB ([#1077](https://github.com/MGYamada/Vastitas/issues/1077)). A finite program computes with finite carriers and tables, and its
-  module may have at most 8,192 bytes
-  ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). A storage
-  program allocates, borrows and fills storage, and calls numerical and
-  tensor operations on it. Its module may have at most 10,240 bytes
-  ([#1071](https://github.com/MGYamada/Vastitas/issues/1071)), and the
-  proof covers no realization statement or exact declaration in its source
-  yet. A longer finite, storage, assembled Bool or library module is an
+- A mode certifies a program and a library without `main`. The rules below name
+  the modules of the preview that no mode certifies. The declarations of one
+  module, such as its types and finite tables but not its functions, may have
+  at most 524,288 bytes in the text that the kernel decodes. A table of
+  25 × 25 rows fits: on an Apple-silicon Mac its declarations took the kernel
+  6.0 GiB, close to the limit of a worker, and a host that needs more memory
+  can fail there with `E_VERIFY`
+  ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). The kernel
+  checks the lines of a program or a library in parts, and one function is in
+  one part. The entry of a `resource fn main` is one such function, with every
+  call of a storage, numerical or tensor operation. A module beyond this bound is an
   error (`E_VERIFY`) before any proof starts. So is a program that calls an
   indexed primitive: no certificate covers those runtime calls yet
   ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program
   whose module has a backward edge
   ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
   [loop](control-flow-and-pairs.md#loops) that can repeat makes one, unless it
-  stands in a function that `main` does not reach. A program outside the LLVM
-  preview is an error (`E_UNSUPPORTED`) before any proof starts.
+  stands in a function that `main` does not reach. A program whose run stops at
+  a test of a [runtime extent](../storage/resource-programs.md#runtime-extents)
+  is an error (`E_VERIFY`) too, because no certificate covers such a run. A
+  program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any
+  proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1
   names the pinned Lean 4.35.0 and `nanoda_bin` 0.4.19, the SHA-256 of the
@@ -343,9 +334,10 @@ Rules:
   ([#1062](https://github.com/MGYamada/Vastitas/issues/1062)). The text of a
   manifest may contain either word without a scan.
 - The proof decodes groups of functions once and uses those results when
-  assembling the module. For a long boxed function the proof of its LLVM
-  text splits the instructions into groups of at most 96. It checks the
-  order of the calls and releases against the entire function. Each mode
+  assembling the module. The proof of the LLVM text compares consecutive
+  functions of at most 16,384 bytes together in one proof module, and
+  consecutive tables likewise. A longer function or table has a module of its
+  own. Each mode
   still replays the whole sealed export in a single process
   ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
 - The [capacity tests](../development/validation.md) cover flat programs
@@ -444,19 +436,13 @@ the exit status of its
 The first writes a value to standard output. The second writes the expression
 and its value to standard error. Neither changes the exit status.
 
-If the build needs the finite backend, `check` can accept both forms while
-`build` reports `E_UNSUPPORTED` at the first output statement. One function
-with a finite value, such as a call of `finite::lookup` or a parameter of a
-finite type, is enough. A build includes every function of the root package,
-called or not, and a note names the first such function. Remove the output
-statements to use the finite backend, or move the function to a library that
-the program does not call.
+Both forms work beside finite values, such as the result of a `finite::lookup`.
 The [output rules](../language/programs.md#showing-values-with-show)
 also cover finite category composition and Kleisli calls.
 
 Each output statement adds one control-flow block. The
 [LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
-4096 blocks per function and 4096 bits per executed integer. A program
+20,482 blocks per function and 4096 bits per executed integer. A program
 outside these limits can still pass source checking. For an integer beyond
 the limit, the diagnostic points to the operation that computes it, gives its
 length in bits and lists the calls that led there.
@@ -687,8 +673,7 @@ says how the compiler writes paths and names.
 
 ## Numerical builds
 
-A checked fixed-layout NativeFast GEMM needs OpenBLAS. A product outside
-the supported LLVM subset reports `E_UNSUPPORTED`. See [LLVM preview](#llvm-preview)
+A checked NativeFast GEMM needs OpenBLAS. See [LLVM preview](#llvm-preview)
 for the accepted module forms.
 
 The library is OpenBLAS 0.3.34, built as a static library without threads,

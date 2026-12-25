@@ -168,19 +168,17 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
             print(f"{label} rejected ({rejection})", flush=True)
             return report, None
         finally:
-            # The generated export is already sealed. Keep the authority module
+            # The generated export is already sealed. Keep the authority modules
             # only for the producer that elaborates the alternate proof terms.
             for result in report["phases"]:
                 if result["phase"] in {"evaluation", "printing"} or result["status"] != "passed":
                     print(f"{label} {result['phase']}: {result['status']}, {result['wall_seconds']:.2f}s, "
                           f"{result['peak_rss_bytes'] / 1024**2:.1f} MiB peak RSS", flush=True)
-            for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean",
-                         "FlowEvaluation.olean", "FlowPrinting.olean",
-                         "FiniteTyping.olean", "FiniteEvaluation.olean", "FinitePrinting.olean",
-                         "StorageGraph.olean"):
+            for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean"):
                 (private / name).unlink(missing_ok=True)
             if not keep_authority:
-                (private / "Authority.olean").unlink(missing_ok=True)
+                for name in ("Authority.olean", "FlowEvaluation.olean"):
+                    (private / name).unlink(missing_ok=True)
                 for path in private.glob("Source*.olean"):
                     path.unlink()
             if candidate is not None and not keep_snapshot:
@@ -381,9 +379,10 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
     # Keep the capture graph, revision and target identical, then change one
     # SSA operand in the independently supplied bytes used by the proof.
     preview = (producer / "preview.ll").read_bytes()
-    old = b"call ptr @vastitas_int_add_v1(ptr %v1, ptr %v0)"
+    old = b"call ptr @vastitas_int_add_v1(ptr %b0v1, ptr %b0v0)"
     require(preview.count(old) == 1, "expected one boxed addition")
-    changed = preview.replace(old, old.replace(b"%v1", b"%v0"))
+    changed_call = old.replace(b"%b0v1", b"%b0v0")
+    changed = preview.replace(old, changed_call)
     revision = published_revision(producer)
     model = json.loads((producer / "capture.stdout").read_bytes())
     sources = verify.read_sources(revision["input"], source, [source.name])
@@ -394,8 +393,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         altered = work / label
         altered.mkdir()
         modules = list(verify.authority_modules(revision, model, args.target_triple, args.data_layout, data, inputs))
-        require([name for name, _ in modules][-1] == "Authority" and
-                all(name == "Authority" or name.startswith("LLVMLines") for name, _ in modules),
+        require([name for name, _ in modules] == ["LLVMSignatures", "LLVMTables", "LLVMLines0", "Authority"],
                 "single-file mutation must use line and authority modules")
         for path in producer.glob("Source*.olean"):
             os.link(path, altered / path.name)
@@ -412,12 +410,11 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
         print(f"{label} rejected by Lean in {name}", flush=True)
 
     # The kernel compares the printed lines of each chunk of functions (#1061).
-    changed_call = old.replace(b"%v1", b"%v0")
     require(changed.count(changed_call) == 1, "expected one changed boxed addition")
     reject_obligation("one-changed-LLVM-byte", changed, sources, "printedChunk", changed_call.decode())
-    # A changed terminator must survive the literal fallback of boxed_lines%
+    # A changed terminator must survive the literal fallback of flow_lines%
     # and fail the same printer equation as a changed operand (#1069).
-    constant = b'@c3_2 = private constant [2 x i8] c"3\\00"'
+    constant = b'@c3_0_2 = private constant [2 x i8] c"3\\00"'
     require(preview.count(constant) == 1, "expected one boxed divisor")
     altered = constant.replace(b"\\00", b"\\01")
     reject_obligation("changed-constant-terminator", preview.replace(constant, altered), sources,
@@ -455,9 +452,13 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
             "changing the last source chunk must preserve the module and invalidate its certificate")
 
 
+PROGRAM_ENDPOINT = "execution model and complete LLVM bytes"
+
+
 def check_finite_program(work, args, check):
-    """Both modes replay one finite certificate. The kernel rejects a changed
-    LLVM byte, integer result or module in its helper module."""
+    """Both modes replay one certificate of a program with finite tables. The
+    kernel rejects a changed LLVM byte, table row, integer result or register,
+    each in the module that states it."""
     package = work / "finite"
     package.mkdir()
     (package / "main.vast").write_bytes((verify.ROOT / "llvm/fixtures/StructuredLookup.vast").read_bytes())
@@ -468,130 +469,146 @@ def check_finite_program(work, args, check):
     generated, _ = check("finite-fast", "fast", keep_authority=True)
     producer = work / "finite-fast"
     replay, _ = check("finite-official", "official", candidate=producer / "sealed.ndjson")
-    require(generated["integer_result"] == "42" and generated["functions"] == 7
-            and generated["endpoint"] == "finite execution model and complete LLVM bytes"
+    require(generated["integer_result"] == "42" and generated["functions"] == 4
+            and generated["endpoint"] == PROGRAM_ENDPOINT
             and replay["official_replay"] and replay["certificate"] == generated["certificate"],
             "both modes must replay the same finite certificate")
     (producer / "sealed.ndjson").unlink()
 
-    revision, model, data, reject = kernel_rejections(work, args, producer, verify.finite_helper_modules)
+    revision, model, data, reject = kernel_rejections(work, args, producer, verify.program_helper_modules)
 
-    old = b"define internal"
-    require(data.count(old) > 1, "expected internal functions")
-    reject("finite-changed-byte", data.replace(old, b"define interval", 1), model, "FinitePrinting")
-    reject("finite-changed-result", data, {**model, "value": "43"}, "FiniteEvaluation")
-    # Read a register that no instruction defines.
+    old = b"@vq_t0 = private unnamed_addr constant ["
+    require(data.count(old) == 1, "expected one definition of the first table")
+    reject("finite-changed-byte", data.replace(old, old.replace(b"private", b"privacy")), model, "LLVMTables0",
+           "printedTables0")
     changed = deepcopy(model)
-    used = next(op for f in changed["functions"] for b in f["blocks"] for op in b["ops"]
-                if op[0] in ("binary", "compare") and op[4][0] == "reg")
-    used[4] = ["reg", "undefinedRegister"]
-    reject("finite-undefined-register", data, changed, "FiniteTyping")
+    rows = changed["tables"][0][1]
+    require(rows[0] != rows[1], "expected two different rows")
+    rows[0], rows[1] = rows[1], rows[0]
+    reject("finite-changed-row", data, changed, "LLVMTables0", "printedTables0")
+    reject("finite-changed-result", data, {**model, "value": "43"}, "FlowEvaluation")
+    # Read a register that no instruction defines. The module and its bytes agree.
+    changed = deepcopy(model)
+    used, = (op for f in changed["functions"] for b in f["blocks"] for op in b["ops"] if op[0] == "or")
+    old = f"or i32 %b0v{used[1]}, %b0v{used[2]}\n".encode()
+    require(data.count(old) == 1, "expected one disjunction")
+    used[2] = 99
+    reject("finite-undefined-register", data.replace(old, f"or i32 %b0v{used[1]}, %b0v99\n".encode()), changed,
+           "LLVMLines0", "validChunk0")
 
 
 def check_entry_programs(work, args, check):
-    """Both modes replay one certificate for a folded exit status and one for
-    an assembled Bool dispatch. The kernel rejects a changed LLVM byte, integer
-    result, status or selected method in the printing module."""
-    for name, fixture, value, kind in (("folded_arithmetic", "FoldedArithmetic", "10", "entry"),
-                                       ("assembled_bool", "AssembledBool", "42", "dispatch")):
-        package = work / kind
+    """Both modes replay one certificate for a program that returns a literal
+    status and one for the call of an assembled Bool method. The kernel rejects
+    a changed LLVM byte, integer result, status or selected method. A changed
+    module that agrees with its bytes fails in the evaluation of its entry."""
+    for name, fixture, value, functions in (("folded_arithmetic", "FoldedArithmetic", "10", 1),
+                                            ("assembled_bool", "AssembledBool", "42", 3)):
+        package = work / name
         package.mkdir()
         (package / "main.vast").write_bytes((verify.ROOT / f"llvm/fixtures/{fixture}.vast").read_bytes())
         args.source = None
         args.manifest_path = package / "Vastitas.toml"
         args.manifest_path.write_text(f'[package]\nname = "{name}"\nversion = "0.1.0"\n'
                                       'edition = "2026"\nroot = "main.vast"\n')
-        generated, _ = check(f"{kind}-fast", "fast", keep_authority=True)
-        producer = work / f"{kind}-fast"
-        replay, _ = check(f"{kind}-official", "official", candidate=producer / "sealed.ndjson")
-        require(generated["integer_result"] == value
-                and generated["endpoint"] == "exit-status entry model and complete LLVM bytes"
+        generated, _ = check(f"{name}-fast", "fast", keep_authority=True)
+        producer = work / f"{name}-fast"
+        replay, _ = check(f"{name}-official", "official", candidate=producer / "sealed.ndjson")
+        require(generated["integer_result"] == value and generated["functions"] == functions
+                and generated["endpoint"] == PROGRAM_ENDPOINT
                 and replay["official_replay"] and replay["certificate"] == generated["certificate"],
-                f"both modes must replay the same {kind} certificate")
+                f"both modes must replay the same {name} certificate")
         (producer / "sealed.ndjson").unlink()
 
-        revision, model, data, reject = kernel_rejections(work, args, producer, verify.entry_helper_modules)
-        require(model["kind"] == kind, f"expected a {kind} model")
-        printing = "EntryPrinting" if kind == "entry" else "DispatchPrinting"
-        old = b"define i32 @main"
-        require(data.count(old) == 1, "expected one entry")
-        reject(f"{kind}-changed-byte", data.replace(old, b"define i32 @mainx", 1), model, printing)
-        # Valid binds the value modulo 256, like the finite and storage
-        # subjects; the publication binds the full integer.
-        reject(f"{kind}-changed-result", data, {**model, "value": str(int(value) + 1)}, printing)
-        if kind == "entry":
-            # A status printed in the bytes and stated in the module, but not
-            # the status of the value.
-            status = f"ret i32 u0x{int(value):02X}".encode()
-            require(data.count(status) == 1, "expected the folded status")
-            reject("entry-changed-status", data.replace(status, b"ret i32 u0x0B", 1), {**model, "status": 11},
-                   printing)
+        revision, model, data, reject = kernel_rejections(work, args, producer, verify.program_helper_modules)
+        entry, other = model["entry"], str(int(value) + 1)
+        old = f"call i32 @vq_f{entry}()".encode()
+        require(data.count(old) == 1, "expected one call of the entry")
+        reject(f"{name}-changed-byte", data.replace(old, f"call i32 @vq_f{entry + 1}()".encode()), model,
+               "Authority", "linesChecked")
+        reject(f"{name}-changed-result", data, {**model, "value": other}, "FlowEvaluation")
+        changed = deepcopy(model)
+        if functions == 1:
+            status, = (op for b in changed["functions"][entry]["blocks"] for op in b["ops"])
+            old = f"sub i32 {value}, 0 ; status {value}\n".encode()
+            require(status == ["status", value] and data.count(old) == 1, "expected one literal status")
+            reject(f"{name}-changed-status", data.replace(old, f"sub i32 {other}, 0 ; status {value}\n".encode()),
+                   model, "LLVMLines0", "printedChunk0")
+            status[1] = other
+            altered = data.replace(old, f"sub i32 {other}, 0 ; status {other}\n".encode())
         else:
             # The constant sibling instead of the selected method.
-            require(model["selected"] == "argument" and model["siblings"] == [False], "expected one sibling")
-            reject("dispatch-changed-selection", data, {**model, "selected": False}, printing)
+            call, = (op for b in changed["functions"][entry]["blocks"] for op in b["ops"] if op[0] == "invoke")
+            sibling, = {*range(functions)} - {entry, call[1]}
+            old = f"call i32 @vq_f{call[1]}(".encode()
+            require(data.count(old) == 1, "expected one call of the selected method")
+            altered = data.replace(old, f"call i32 @vq_f{sibling}(".encode())
+            call[1] = sibling
+            reject(f"{name}-changed-selection", data, changed, "LLVMLines0", "printedChunk0")
+        reject(f"{name}-other-program", altered, changed, "FlowEvaluation")
 
 
-# The libraries without `main` of the library suite: the package name, the
-# fixture, the model kind, its helper module and its endpoint.
+# The libraries of the library suite: the package name, the fixture, the
+# numbers of functions and tables, and the runtime interface.
 LIBRARIES = (
-    ("boxed_arithmetic", "llvm/fixtures/BoxedArithmetic.vast", "library", "LibraryPrinting",
-     "boxed execution model and complete LLVM bytes"),
-    ("closure_unit", "llvm/fixtures/ClosureUnit.vast", "lookup", "LookupPrinting",
-     "unary table lookup model and complete LLVM bytes"),
-    ("s3_composition", "llvm/fixtures/S3Composition.vast", "binary", "BinaryPrinting",
-     "binary table lookup model and complete LLVM bytes"),
-    ("call_comparison", "experiments/compiler_validation/llvm/CallComparison.vast", "forward", "ForwardPrinting",
-     "unary table lookup model and complete LLVM bytes"),
+    ("boxed_arithmetic", "llvm/fixtures/BoxedArithmetic.vast", 1, 0, "boxed integer shim v1"),
+    ("closure_unit", "llvm/fixtures/ClosureUnit.vast", 1, 1, "no runtime calls"),
+    ("s3_composition", "llvm/fixtures/S3Composition.vast", 1, 1, "no runtime calls"),
+    ("call_comparison", "experiments/compiler_validation/llvm/CallComparison.vast", 2, 1, "no runtime calls"),
 )
 
 
 def check_library_programs(work, args, check):
-    """Both modes replay one certificate for each kind of library without
-    `main`: boxed exact arithmetic, a unary and a binary table lookup, and a
-    static call to a unary lookup. A library has no integer result. The kernel
-    rejects a changed LLVM byte and a changed module in the printing module:
-    a changed boxed step or result slot, a changed output tag and a swapped
-    binary table."""
-    for name, fixture, kind, printing, endpoint in LIBRARIES:
-        package = work / kind
+    """Both modes replay one certificate for each library: boxed exact
+    arithmetic, a unary and a binary table lookup, and a call to a table
+    lookup. A library has no `main` and no integer result. The kernel rejects a
+    changed LLVM byte, step, result, exported name and table row, each in the
+    module that states it."""
+    for name, fixture, functions, tables, runtime in LIBRARIES:
+        package = work / name
         package.mkdir()
         (package / "main.vast").write_bytes((verify.ROOT / fixture).read_bytes())
         args.source = None
         args.manifest_path = package / "Vastitas.toml"
         args.manifest_path.write_text(f'[package]\nname = "{name}"\nversion = "0.1.0"\n'
                                       'edition = "2026"\nroot = "main.vast"\n')
-        generated, _ = check(f"{kind}-fast", "fast", keep_authority=True)
-        producer = work / f"{kind}-fast"
-        replay, _ = check(f"{kind}-official", "official", candidate=producer / "sealed.ndjson")
-        # verify.py sets only the endpoints other than the boxed default.
-        require(generated["integer_result"] is None
-                and generated.get("endpoint", "boxed execution model and complete LLVM bytes") == endpoint
+        generated, _ = check(f"{name}-fast", "fast", keep_authority=True)
+        producer = work / f"{name}-fast"
+        replay, _ = check(f"{name}-official", "official", candidate=producer / "sealed.ndjson")
+        require(generated["integer_result"] is None and generated["functions"] == functions
+                and generated["endpoint"] == PROGRAM_ENDPOINT and generated["runtime_abi"] == runtime
                 and replay["official_replay"] and replay["certificate"] == generated["certificate"],
-                f"both modes must replay the same {kind} certificate")
+                f"both modes must replay the same {name} certificate")
         (producer / "sealed.ndjson").unlink()
 
-        revision, model, data, reject = kernel_rejections(work, args, producer, verify.library_helper_modules)
-        require(model["kind"] == kind and model["value"] is None, f"expected a {kind} model")
-        symbol = {"library": b"@vq_exact(", "lookup": b"@vq_lookup(", "binary": b"@vq_lookup2(",
-                  "forward": b"@vq_forward("}[kind]
-        require(data.count(symbol) == 1, f"expected one {symbol.decode()}")
-        reject(f"{kind}-changed-byte", data.replace(symbol, symbol[:-1] + b"x(", 1), model, printing)
-        if kind == "library":
+        revision, model, data, reject = kernel_rejections(work, args, producer, verify.program_helper_modules)
+        require(model["kind"] == "library" and model["entry"] is None and model["value"] is None
+                and len(model["tables"]) == tables, f"expected the library {name}")
+        exported, = (i for i, f in enumerate(model["functions"]) if f.get("exported") == model["functions"][-1]["exported"])
+        old = f" @vq_f{exported}(".encode()
+        define, = (line for line in data.split(b"\n") if line.startswith(b"define ") and old in line
+                   and not line.startswith(b"define internal "))
+        reject(f"{name}-changed-byte", data.replace(define, define.replace(b"define ", b"define weak "), 1), model,
+               "LLVMLines0", "printedChunk0")
+        changed = deepcopy(model)
+        changed["functions"][exported]["exported"] += "x"
+        reject(f"{name}-changed-name", data, changed, "LLVMLines0", "printedChunk0")
+        if tables:
+            changed = deepcopy(model)
+            rows = changed["tables"][0][1]
+            rows[0] = rows[0] + 1 if rows[0] == 0 else rows[0] - 1
+            reject(f"{name}-changed-row", data, changed, "LLVMTables0", "printedTables0")
+        else:
             # A subtraction in place of the final addition, and another
             # result slot.
-            steps = model["steps"]
-            require(steps[-1] == ["apply", "int_add", [4, 4]], "expected the final addition")
-            changed = [*steps[:-1], ["apply", "int_sub", [4, 4]]]
-            reject("library-changed-step", data, {**model, "steps": changed}, printing)
-            reject("library-changed-slot", data, {**model, "slot": model["slot"] + 1}, printing)
-        else:
-            outputs = model["outputs"]
-            require(outputs, "expected a nonempty table")
-            changed = [outputs[0] + 1 if outputs[0] == 0 else outputs[0] - 1, *outputs[1:]]
-            reject(f"{kind}-changed-output", data, {**model, "outputs": changed}, printing)
-            if kind == "binary":
-                reject("binary-swapped", data, {**model, "swapped": not model["swapped"]}, printing)
+            changed = deepcopy(model)
+            block = changed["functions"][exported]["blocks"][0]
+            require(block["ops"][-1] == ["apply", "int_add", [4, 4]], "expected the final addition")
+            block["ops"][-1][1] = "int_sub"
+            reject(f"{name}-changed-step", data, changed, "LLVMLines0", "printedChunk0")
+            changed = deepcopy(model)
+            changed["functions"][exported]["blocks"][0]["exit"][1] -= 1
+            reject(f"{name}-changed-slot", data, changed, "LLVMLines0", "printedChunk0")
 
 
 def kernel_rejections(work, args, producer, helper_modules):
@@ -629,9 +646,9 @@ def kernel_rejections(work, args, producer, helper_modules):
 
 
 def check_storage_program(work, args, check):
-    """Both modes replay one storage certificate. The kernel rejects a changed
-    LLVM byte of a step, a changed integer result and a backward jump whose
-    printed lines match the changed bytes."""
+    """Both modes replay one certificate of a storage program. The kernel
+    rejects a changed LLVM byte of a call test, a changed payload, a changed
+    integer result and an ignored failure whose lines match the changed bytes."""
     package = work / "storage"
     shutil.copytree(verify.ROOT / "examples/packages/storage/payloads", package)
     args.source = None
@@ -639,27 +656,41 @@ def check_storage_program(work, args, check):
     generated, _ = check("storage-fast", "fast", keep_authority=True)
     producer = work / "storage-fast"
     replay, _ = check("storage-official", "official", candidate=producer / "sealed.ndjson")
-    require(generated["integer_result"] == "0"
-            and generated["endpoint"] == "checked storage call schedule and complete LLVM bytes"
+    require(generated["integer_result"] == "0" and generated["functions"] == 1
+            and generated["endpoint"] == PROGRAM_ENDPOINT
             and replay["official_replay"] and replay["certificate"] == generated["certificate"],
             "both modes must replay the same storage certificate")
     (producer / "sealed.ndjson").unlink()
 
-    revision, model, data, reject = kernel_rejections(
-        work, args, producer, lambda model: verify.storage_helper_modules())
-    steps = len(model["steps"])
-    require(steps > 1 and all(op[0] == "call" for op in model["steps"]), "expected a straight call schedule")
-    old = b"%ok0 = icmp eq i32 %status0, 0"
-    require(data.count(old) == 1, "expected the status test of the first call")
-    reject("storage-changed-byte", data.replace(old, b"%ok0 = icmp ne i32 %status0, 0", 1), model,
-           "StorageLines0", "(kernel)")
-    reject("storage-changed-result", data, {**model, "value": "43"}, "Authority")
-    # A final jump back to the first step prints matching lines but leaves the
-    # checked graph.
-    exit_label = f"\nnext{steps}:\n".encode()
-    require(data.count(exit_label) == 1, "expected one exit block")
-    jumped = data.replace(exit_label, f"\nnext{steps}:\n  br label %next0\nnext{steps + 1}:\n".encode(), 1)
-    reject("storage-backward-jump", jumped, {**model, "steps": [*model["steps"], ["jump", 0]]}, "StorageGraph")
+    revision, model, data, reject = kernel_rejections(work, args, producer, verify.program_helper_modules)
+    blocks = model["functions"][model["entry"]]["blocks"]
+    stop = len(blocks) - 1
+    calls = [i for i, block in enumerate(blocks) if block["exit"][0] == "invoke"]
+    require(len(calls) > 1 and blocks[stop]["exit"] == ["fail"]
+            and all(blocks[i]["exit"][4:] == [[i + 1, []], [stop, []]] for i in calls),
+            "expected a straight call schedule with one failure exit")
+
+    def edited(*pairs):
+        text = data
+        for old, new in pairs:
+            require(text.count(old) == 1, f"expected {old!r} once")
+            text = text.replace(old, new)
+        return text
+
+    reject("storage-changed-byte", edited((b"%done0 = icmp eq i32 %status0, 0", b"%done0 = icmp ne i32 %status0, 0")),
+           model, "LLVMLines0", "printedChunk0")
+    changed = deepcopy(model)
+    fill = next(b["exit"] for b in changed["functions"][model["entry"]]["blocks"] if b["exit"][:2] == ["invoke", "fill"])
+    fill[2][-2] += 1
+    reject("storage-changed-payload", data, changed, "LLVMLines0", "printedChunk0")
+    reject("storage-changed-result", data, {**model, "value": "43"}, "FlowEvaluation")
+    # The failure edge of the first call goes on to the second one. The edited
+    # bytes print this model, and its check fails.
+    changed = deepcopy(model)
+    changed["functions"][model["entry"]]["blocks"][0]["exit"][5] = [1, []]
+    ignored = edited((f"label %e0_1, label %e0_{stop}\n".encode(), b"label %e0_1, label %e0_1\n"),
+                     (f"e0_{stop}:\n  br label %b{stop}\n".encode(), b"e0_1:\n  br label %b1\n"))
+    reject("storage-ignored-failure", ignored, changed, "LLVMLines0", "validChunk0")
 
 
 def write_padded_source(path, program, size, *, comment=b"//", suffix=b"", seed=None):
@@ -1607,7 +1638,7 @@ def check_borrowed_operator(work, args, check):
             "addition recorded in a different specialization")
     bodies = json.loads((compiled / "capture.stdout").read_bytes())["functions"]
     sibling, = (s for s in pure["symbols"] if s["id"] == family["id"] and s["core"] != call["core"]
-                and bodies[s["core"]]["params"] == ["Int", "Int"])
+                and bodies[s["core"]]["blocks"][0]["params"] == ["Int", "Int"])
     call.update(core=sibling["core"], definition=sibling["specialization"]["definition"])
     wrong = work / "other-method.json"
     wrong.write_text(json.dumps(revision))

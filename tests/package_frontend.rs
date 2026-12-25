@@ -10,12 +10,12 @@
 mod common;
 
 use common::{
-    CURRENT_PROTOCOL, Scratch, assert_wire_rejected, captured_bytes, expect_code, kernel,
-    manifest_command, root, success,
+    CURRENT_PROTOCOL, Scratch, assert_wire_rejected, captured_bytes, exits, expect_code, kernel,
+    manifest_command, ran, root, success,
 };
 use serde_json::{Value, json};
 use sha2::Digest;
-use std::{fs, path::Path};
+use std::{fs, path::Path, process::Command};
 
 const REQUEST: &str = include_str!("fixtures/packages-v013/request.json");
 const REVISION: &str = include_str!("fixtures/packages-v013/revision.json");
@@ -117,10 +117,11 @@ fn the_previous_package_revision_replays_and_covers_every_package() {
         command.output().unwrap()
     };
     success(&pinned("check"));
-    // The LLVM backend has no translation for the resource entry of `app`. It
-    // refuses the package after the revision has matched.
-    expect_code(&pinned("build"), "E_UNSUPPORTED");
-    assert!(!program.exists());
+    // The build with the matching revision runs the resource entry of `app`,
+    // whose last statement is `value { 7 }`.
+    success(&pinned("build"));
+    let result = Command::new(&program).output().unwrap();
+    assert_eq!(ran(&result), exits(7));
     fs::write(&program, "installed").unwrap();
     let edits = s.0.join("edits/main.vast");
     let original = fs::read_to_string(&edits).unwrap();

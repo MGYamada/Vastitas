@@ -1,9 +1,9 @@
 # Introduction
 
-> From **v0.1.1**, Vastitas uses LLVM for all executable builds. Some examples describe
-> language behavior that you can still check but cannot compile yet. Builds
-> of those examples report `E_UNSUPPORTED`. Start with the
-> [executable example](guide/hello-vastitas.md).
+> From **v0.1.1**, Vastitas uses LLVM for all executable builds. A program that
+> `check` accepts also builds when it has an entry point and stays within the
+> [limits of LLVM builds](language/limits.md#limits-of-llvm-builds). Start with
+> the [executable example](guide/hello-vastitas.md).
 
 *A Language for Math 2.0 and Physics 2.0.*
 

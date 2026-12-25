@@ -24,36 +24,6 @@ fn documented_build(inputs: &[&str], build_options: &[&str], expected: Run) {
         .arg("build")
         .args(inputs)
         .args(build_options);
-    // These programs need operations outside the current LLVM subset.
-    let pending = [
-        "examples/book/geometric-types/pointed-origin.vast",
-        "examples/book/geometric-types/objects.vast",
-        "examples/book/geometry/pointed.vast",
-        "examples/book/geometry/smooth.vast",
-        "examples/packages/core/module-names/Vastitas.toml",
-        "examples/packages/storage/storage/app/Vastitas.toml",
-        "examples/packages/storage/runtime-extents/Vastitas.toml",
-        "examples/packages/storage/runtime-shapes/Vastitas.toml",
-        "examples/packages/storage/resource-values/Vastitas.toml",
-        "examples/packages/geometry/composed-derivative/Vastitas.toml",
-        "examples/packages/geometry/first-derivative/Vastitas.toml",
-        "examples/packages/geometry/frames/Vastitas.toml",
-        "examples/packages/geometry/geometry-compat/Vastitas.toml",
-        "examples/packages/geometry/indexed-objects/Vastitas.toml",
-        "examples/packages/geometry/indexed/Vastitas.toml",
-        "examples/packages/geometry/seed-point/Vastitas.toml",
-        "examples/packages/geometry/smooth-differential/Vastitas.toml",
-        "examples/packages/geometry/smooth-geometry/Vastitas.toml",
-        "examples/packages/geometry/spectral-observations/Vastitas.toml",
-        "examples/packages/nature/physical-dimensions/Vastitas.toml",
-        "examples/packages/stdlib/stdlib-differential/Vastitas.toml",
-        "examples/packages/stdlib/stdlib-frames/Vastitas.toml",
-        "examples/packages/stdlib/stdlib-geometry/Vastitas.toml",
-    ];
-    if inputs.iter().any(|path| pending.contains(path)) {
-        common::unsupported_build(&mut build, &program);
-        return;
-    }
     build.arg("-o").arg(&program);
     success(&build.output().unwrap());
     let output = Command::new(&program).output().unwrap();
@@ -508,7 +478,7 @@ fn with_libs<'a>(path: &'a str, libs: &[&'a str]) -> Vec<&'a str> {
 }
 
 #[test]
-fn book_programs_check_and_respect_llvm_coverage() {
+fn book_programs_print_their_output() {
     // stdlib-geometry depends on the generated standard-library package.
     common::prepare_stdlib_package();
     // Keep the two streams separate, including in examples that use both.
@@ -822,12 +792,11 @@ fn runtime_shapes_package_checks_without_blas() {
     );
 }
 
-// Even with the pinned provider, runtime shapes still need an LLVM lowering.
+// docs/guide/numerical.md: the dimensions of this package are values of the run.
 #[test]
 #[ignore = "requires pinned sequential LP64 OpenBLAS"]
-fn runtime_shapes_package_refuses_generation_even_with_openblas() {
-    // As tests/runtime_shape_source.rs builds runtime shapes: with `cc` named.
-    let options = common::numerical_build_options(Some("cc"));
+fn the_runtime_shapes_package_builds_and_runs() {
+    let options = common::numerical_build_options();
     let options: Vec<&str> = options.iter().map(String::as_str).collect();
     documented_build(
         &[
@@ -846,7 +815,7 @@ fn runtime_shapes_package_refuses_generation_even_with_openblas() {
 #[ignore = "requires pinned sequential LP64 OpenBLAS"]
 fn book_numerical_packages_print_their_output() {
     // As tests/numerical_source.rs builds the same sources.
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let options: Vec<&str> = options.iter().map(String::as_str).collect();
     for manifest in BOOK_NUMERICAL_PACKAGES {
         documented_build(&["--manifest-path", manifest], &options, common::exits(0));

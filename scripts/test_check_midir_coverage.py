@@ -141,7 +141,7 @@ class CoverageTests(unittest.TestCase):
                               guard.inventory(self.root), complete)
 
     def test_current_snapshot_is_covered_but_not_admitted(self):
-        self.assertEqual(self.check(), {"pending": 4, "admitted": 0, "registry": 0, "carried": 0, "rejected": 0,
+        self.assertEqual(self.check(), {"pending": 4, "admitted": 0, "registry": 0, "carried": 0,
                                         "held": 0, "unreachable": 0, "erased": 0, "excluded": 0})
         with self.assertRaisesRegex(guard.CoverageError, "not release acceptance"):
             self.check(complete=True)
@@ -237,24 +237,39 @@ class CoverageTests(unittest.TestCase):
                    fixtures=["package.demo"])
         self.assertEqual(self.check(ledger)["admitted"], 1)
         self.assertEqual(row["origin"], "Example.Term.call")
-        storage = {"declarations": ["Example.Term"], "opcode": "storage.statement.v1", "theorem": guard.STORAGE_THEOREM}
-        guard.check_lowerings(ledger, [], storage)
+        storage = {"declarations": ["Example.Term"], "constructors": [], "opcode": "storage.statement.v1",
+                   "theorem": guard.STORAGE_THEOREM}
+        shaped = {"declarations": ["Example.Ty"], "constructors": [], "opcode": "storage.shaped.v1",
+                  "theorem": guard.SHAPED_THEOREM}
+        guard.check_lowerings(ledger, [], [storage, shaped])
         # Only a constructor of a compiled storage declaration takes the storage
         # path, with its compiled opcode and theorem; a constructor's own
         # compiled row takes precedence.
         compiled = {"origin": row["origin"], "opcode": "unit.const.v1", "theorem": guard.LITERAL_THEOREM}
-        for rows, path in [([], None), ([], {**storage, "declarations": ["Example.Ty"]}),
-                           ([], {**storage, "theorem": guard.LITERAL_THEOREM}),
-                           ([], {**storage, "opcode": "storage.gemm.v1"}), ([compiled], storage)]:
+        for rows, path in [([], None), ([], [{**storage, "declarations": ["Example.Ty"]}]),
+                           ([], [{**storage, "theorem": guard.LITERAL_THEOREM}]),
+                           ([], [{**storage, "opcode": "storage.gemm.v1"}]), ([compiled], [storage]),
+                           # A path that names the constructor takes precedence over the path of its declaration.
+                           ([], [storage, {**shaped, "constructors": [row["origin"]]}])]:
             with self.subTest(path=path, rows=rows), self.assertRaisesRegex(guard.CoverageError, "compiled lowering differs"):
                 guard.check_lowerings(ledger, rows, path)
-        for invalid in [[], {**storage, "extra": 1}, {**storage, "declarations": "Example.Term"}, {**storage, "opcode": "*"}]:
+        for invalid in [[], storage, [{**storage, "extra": 1}], [{**storage, "declarations": "Example.Term"}],
+                        [{**storage, "opcode": "*"}], [storage, {**shaped, "declarations": ["Example.Term"]}],
+                        [{**storage, "constructors": [row["origin"]]}, {**shaped, "constructors": [row["origin"]]}]]:
             with self.subTest(invalid=invalid), self.assertRaisesRegex(guard.CoverageError, "invalid compiled storage path"):
                 guard.check_lowerings(ledger, [], invalid)
         for fields in [{"evidence": [guard.LITERAL_THEOREM]}, {"evidence": []},
                        {"evidence": [guard.STORAGE_THEOREM, guard.LITERAL_THEOREM]}]:
-            with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, "storage correspondence"):
+            with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, "theorem of its storage path"):
                 self.check({**ledger, "coverage": [{**row, **fields}, *ledger["coverage"][1:]]})
+        # A constructor of storage with run-time extents has its own opcode and theorem.
+        row.update(opcode=guard.SHAPED_OPCODE, evidence=[guard.SHAPED_THEOREM])
+        guard.check_lowerings(ledger, [], [storage, {**shaped, "constructors": [row["origin"]]}])
+        with self.assertRaisesRegex(guard.CoverageError, "compiled lowering differs"):
+            guard.check_lowerings(ledger, [], [storage, shaped])
+        row.update(evidence=[guard.STORAGE_THEOREM])
+        with self.assertRaisesRegex(guard.CoverageError, "theorem of its storage path"):
+            self.check(ledger)
 
     def test_no_json_only_admission_or_wildcard_opcode(self):
         for fields in [{"disposition": "admitted"}, {"disposition": "admitted", "fixtures": ["package.demo"]},
@@ -262,47 +277,36 @@ class CoverageTests(unittest.TestCase):
                        {"opcode": "midir.*"}, {"owner": ""}, {"reason": ""},
                        {"evidence": ["unchecked.lean"]}, {"fixtures": ["llvm/fixtures/StaticSelection.vast"]},
                        {"disposition": "registry", "opcode": None, "evidence": ["VastitasOracle.MidIR.anything"]},
-                       {"disposition": "carried", "opcode": None, "carrier": "Example.Ty.bool"},
-                       {"disposition": "rejected", "opcode": None, "evidence": []}]:
+                       {"disposition": "carried", "opcode": None, "carrier": "Example.Ty.bool"}]:
             ledger = copy.deepcopy(self.ledger)
             ledger["coverage"][0].update(fields)
             with self.subTest(fields=fields), self.assertRaises(guard.CoverageError):
                 self.check(ledger)
 
-    def test_rejection_is_explicit_but_does_not_make_release_complete(self):
+    def test_a_checked_constructor_has_no_refusal(self):
+        # The ledger has no disposition for a constructor that checks and that the
+        # lowering refuses, so a constructor without a lowering stays pending.
+        self.assertNotIn("rejected", guard.DISPOSITIONS)
         ledger = copy.deepcopy(self.ledger)
-        for row in ledger["coverage"]:
-            row.update(disposition="rejected", opcode=None, evidence=[guard.REFUSAL_TEST],
-                       fixtures=["llvm/refused/Refused.vast"],
-                       reason="Outside this finite profile; no lowering exists.")
-        self.assertEqual(self.check(ledger)["rejected"], 4)
-        with self.assertRaises(guard.CoverageError):
-            self.check(ledger, complete=True)
-        self.write("examples/corpus.toml", "")
-        self.write("llvm/refused/Refused.vast", "resource fn main() -> Int { value { 0 } }\n")
-        census = "#[test]\nfn rejected_rows_occur_in_programs_the_preview_refuses() {}\n"
-        self.write("tests/midir_coverage.rs", census)
-        guard.validate_references(ledger, self.root)
-        for test in [census.replace("refuses()", "refuses_other()"), census.replace("#[test]\n", "")]:
-            self.write("tests/midir_coverage.rs", test)
-            with self.subTest(test=test), self.assertRaisesRegex(guard.CoverageError, "missing negative test"):
-                guard.validate_references(ledger, self.root)
-        self.write("tests/midir_coverage.rs", census)
-        # A refused program is a source under llvm/refused or an accepting corpus
-        # package, never a preview fixture.
-        for fixture in ["llvm/fixtures/Refused.vast", "llvm/refused/Missing.vast", "package.unknown"]:
-            changed = copy.deepcopy(ledger)
-            changed["coverage"][0]["fixtures"] = [fixture]
+        ledger["coverage"][0].update(disposition="rejected", opcode=None, evidence=[],
+                                     fixtures=["llvm/fixtures/Refused.vast"])
+        with self.assertRaisesRegex(guard.CoverageError, "unknown disposition"):
+            self.check(ledger)
+
+    def test_an_admitted_fixture_exists(self):
+        ledger = copy.deepcopy(self.ledger)
+        row = ledger["coverage"][0]
+        row.update(disposition="admitted", opcode=guard.STORAGE_OPCODE, evidence=[guard.STORAGE_THEOREM])
+        self.write("examples/corpus.toml", '[[case]]\nid = "package.demo"\nkind = "package"\nexpect = "accept"\n'
+                                           '[[case]]\nid = "package.refused"\nkind = "package"\nexpect = "reject"\n')
+        self.write("llvm/fixtures/Known.vast", "fn main() -> Int { 0 }\n")
+        for fixture in ["package.demo", "llvm/fixtures/Known.vast"]:
+            row["fixtures"] = [fixture]
+            guard.validate_references(ledger, self.root)
+        for fixture in ["package.refused", "package.unknown", "llvm/fixtures/Missing.vast", "llvm/refused/Known.vast"]:
+            row["fixtures"] = [fixture]
             with self.subTest(fixture=fixture), self.assertRaisesRegex(guard.CoverageError, "unknown fixture"):
-                guard.validate_references(changed, self.root)
-        for fields, message in [({"evidence": ["scripts/refusal.py::refuses"]}, "negative tests"),
-                                ({"evidence": ["tests/refusal.rs::refuses"]}, "negative tests"),
-                                ({"fixtures": []}, "refused programs"),
-                                ({"carrier": "Example.Term.call"}, "refused programs")]:
-            changed = copy.deepcopy(ledger)
-            changed["coverage"][0].update(fields)
-            with self.subTest(fields=fields), self.assertRaisesRegex(guard.CoverageError, message):
-                self.check(changed)
+                guard.validate_references(ledger, self.root)
 
     def test_held_and_unreachable_rows_follow_the_compiled_closures(self):
         ledger = copy.deepcopy(self.ledger)
@@ -545,7 +549,7 @@ class RepositoryTests(unittest.TestCase):
     def test_carriers_resolve_payload_names_in_their_own_namespace(self):
         ledger = json.loads((guard.ROOT / guard.LEDGER).read_text())
         carried = [row for row in ledger["coverage"] if row["disposition"] == "carried"]
-        self.assertEqual(len(carried), 20)
+        self.assertEqual(len(carried), 22)
         guard.validate(ledger, ledger["schema"])
         # `Term` in the payload of an indexed Core constructor is the indexed
         # Core term, not the Stage-0 `VastitasKernel.Term` of the same name.
@@ -577,8 +581,8 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.CoverageError, "recursive payload"):
             guard.validate(carry("VastitasKernel.Indexed.Core.Term.pack", "VastitasKernel.Indexed.Core.Term.scope"),
                            ledger["schema"])
-        # The ascription payload holds every data type, but the type lowering
-        # refuses an object type, so no compiled row carries it.
+        # The ascription payload holds every data type. The compiled row of an
+        # object type cites the theorem of its own lowering and not this one.
         forged = carry("VastitasKernel.Indexed.Core.DataType.object", "VastitasKernel.Indexed.Core.Term.ascribe")
         guard.validate(forged, forged["schema"])
         with self.assertRaisesRegex(guard.CoverageError, "compiled carrier differs"):
@@ -633,7 +637,7 @@ class RepositoryTests(unittest.TestCase):
             rows = [{**r, **changed} if r is call else r for r in ledger["coverage"]]
             with self.subTest(changed=changed), self.assertRaisesRegex(guard.CoverageError, "static call"):
                 guard.validate({**ledger, "coverage": rows}, ledger["schema"])
-        fake = {**call, "origin": "VastitasKernel.Term.call"}
+        fake = {**call, "origin": "VastitasKernel.Term.call", "opcode": call["opcode"][0]}
         rows = [fake if r["origin"] == fake["origin"] else r for r in ledger["coverage"]]
         with self.assertRaisesRegex(guard.CoverageError, "missing checked local lowering"):
             guard.validate({**ledger, "coverage": rows}, ledger["schema"])
@@ -649,7 +653,7 @@ class RepositoryTests(unittest.TestCase):
         # The proof covers a call. It admits no package constructor.
         rows = [{**call, "origin": r["origin"]} if r["origin"].endswith("Core.Term.pack") else r
                 for r in ledger["coverage"]]
-        with self.assertRaisesRegex(guard.CoverageError, "missing checked local lowering"):
+        with self.assertRaisesRegex(guard.CoverageError, "package construction"):
             guard.validate({**ledger, "coverage": rows}, ledger["schema"])
 
     def test_conversion_rejects_an_integer_negation_or_a_static_call_proof(self):
@@ -720,10 +724,10 @@ class RegistryTests(unittest.TestCase):
         return next(e for e in registry["entries"] if e["tag"] == tag)
 
     def test_repository_registry_covers_every_construct_and_ledger_opcode(self):
-        self.assertEqual(self.check(), 77)
+        self.assertEqual(self.check(), 83)
         tags = {e["tag"] for e in self.registry["entries"]}
         self.assertTrue({"nat_add.v1", "int_nat_div.v1", "exact.ge.v1", "finite.tag.v1", "finite.ordinal.v1",
-                         "storage.statement.v1", "indexed.primitive.v1", "reverse.pullback.v1",
+                         "storage.statement.v1", "storage.shaped.v1", "indexed.primitive.v1", "reverse.pullback.v1",
                          "control.invoke.v1", "storage.gemm.v1", "nominal.tree.v1", "f64_add.v1",
                          "f32_div.v1"} <= tags)
         self.assertEqual(len(self.registry["runtime_symbols"]), 36)
@@ -732,12 +736,15 @@ class RegistryTests(unittest.TestCase):
     def test_storage_rows_need_the_registered_storage_correspondence(self):
         admitted = [row for row in self.ledger["coverage"] if row["opcode"] == guard.STORAGE_OPCODE]
         self.assertGreaterEqual(len(admitted), 168)
-        self.assertTrue(all(row["disposition"] == "admitted" and row["evidence"] == [guard.STORAGE_THEOREM]
-                            for row in admitted))
-        registry = copy.deepcopy(self.registry)
-        self.entry(registry, "storage.statement.v1")["evidence"].remove(guard.STORAGE_THEOREM)
-        with self.assertRaisesRegex(guard.CoverageError, "does not list the storage correspondence"):
-            self.check(registry)
+        shaped = [row for row in self.ledger["coverage"] if row["opcode"] == guard.SHAPED_OPCODE]
+        self.assertGreaterEqual(len(shaped), 52)
+        for rows, theorem in [(admitted, guard.STORAGE_THEOREM), (shaped, guard.SHAPED_THEOREM)]:
+            self.assertTrue(all(row["disposition"] == "admitted" and row["evidence"] == [theorem] for row in rows))
+        for tag, theorem in [("storage.statement.v1", guard.STORAGE_THEOREM), ("storage.shaped.v1", guard.SHAPED_THEOREM)]:
+            registry = copy.deepcopy(self.registry)
+            self.entry(registry, tag)["evidence"].remove(theorem)
+            with self.subTest(tag=tag), self.assertRaisesRegex(guard.CoverageError, "does not list the theorem"):
+                self.check(registry)
 
     def test_unversioned_duplicate_or_unknown_vocabulary_fails(self):
         mutations = [
@@ -768,6 +775,7 @@ class RegistryTests(unittest.TestCase):
             ("finite.tag.v1", "lowering", {"rule": "resolve", "target": "finite.lookup.tag.v1"}),
             ("finite.tag.v1", "phases", ["optimization", "execution"]),
             ("storage.statement.v1", "phases", ["optimization", "execution"]),
+            ("storage.shaped.v1", "phases", ["optimization", "execution"]),
             ("control.invoke.v1", "phases", ["optimization", "execution"]),
             ("nat_add.v1", "phases", ["execution"]),
         ]
@@ -807,7 +815,7 @@ class RegistryTests(unittest.TestCase):
                 self.check(registry)
 
     def test_compiled_registry_must_equal_the_reviewed_copy(self):
-        report = {"lowerings": [], "carried": [], "held": [], "excluded": [], "reachable": {}, "storage": {},
+        report = {"lowerings": [], "carried": [], "held": [], "excluded": [], "reachable": {}, "storage": [],
                   "registry": copy.deepcopy(self.registry["entries"]),
                   "closure": copy.deepcopy(self.registry["closure"]),
                   "runtime_symbols": list(self.registry["runtime_symbols"]),

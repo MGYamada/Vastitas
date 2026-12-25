@@ -138,4 +138,79 @@ def Call.valid (c : Call) : Bool :=
      | .pack3 | .regroup3 => validPacking c.arguments
      | _ => true)
 
+/-! A call site. The size and the layout of storage with run-time extents are
+values of the program, so a site names them where a call has a constant. -/
+
+/-- One word of a call site: a constant, or an extent that the run gives. -/
+inductive Argument (α : Type) where
+  | constant (value : Nat)
+  | extent (value : α)
+  deriving DecidableEq, BEq, Repr
+
+/-- The place of a call in a program. `α` names the values of a run. -/
+structure Site (α : Type) where
+  target : Callee
+  arguments : List (Argument α)
+  diagonals : List Diagonal := []
+  deriving DecidableEq, BEq, Repr
+
+namespace Argument
+variable {α β : Type}
+
+/-- The word that a run gives. A value outside the range of an extent has none. -/
+def word (read : α → Option Nat) : Argument α → Option Nat
+  | .constant n => some n
+  | .extent x => do
+    let n ← read x
+    guard (Operand.extent.accepts n)
+    return n
+
+def mapM (f : α → Option β) : Argument α → Option (Argument β)
+  | .constant n => some (.constant n)
+  | .extent x => (f x).map .extent
+
+/-- The value that the argument reads. -/
+def value? : Argument α → Option α
+  | .constant _ => none
+  | .extent x => some x
+
+end Argument
+
+/-- A call whose words are constants. -/
+def Call.site {α : Type} (c : Call) : Site α := ⟨c.target, c.arguments.map .constant, c.diagonals⟩
+
+namespace Site
+variable {α β : Type}
+
+/-- The call that a run performs at a site. -/
+def call (s : Site α) (read : α → Option Nat) : Option Call := do
+  return ⟨s.target, ← s.arguments.mapM (·.word read), s.diagonals⟩
+
+def mapM (f : α → Option β) (s : Site α) : Option (Site β) := do
+  return ⟨s.target, ← s.arguments.mapM (·.mapM f), s.diagonals⟩
+
+/-- The values that a site reads, in the order of its words. -/
+def reads (s : Site α) : List α := s.arguments.filterMap (·.value?)
+
+/-- The site without the names of its extents. -/
+def shape (s : Site α) : Site Unit :=
+  ⟨s.target, s.arguments.map fun | .constant n => .constant n | .extent _ => .extent (), s.diagonals⟩
+
+/-- The calls that can read an extent of the run. The other calls check a
+relation between their extents, so they need constants. -/
+def flexible : Callee → Bool
+  | .allocate | .fill | .expect | .gemm => true
+  | _ => false
+
+/-- A site is valid when it is a valid call at the extents zero, and it reads a
+value only at the place of an extent. The accepted range of an extent does not
+depend on the other words of these calls. -/
+def valid (s : Site α) : Bool :=
+  (s.call fun _ => some 0).any (·.valid) &&
+    (s.target.signature.zip s.arguments).all fun
+      | (_, .constant _) => true
+      | (kind, .extent _) => flexible s.target && (kind matches .extent)
+
+end Site
+
 end VastitasKernel.MidIR.StorageEffects

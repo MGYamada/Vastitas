@@ -101,6 +101,17 @@ def fiberVectorValue (env : Indexed.Environment) (family : DeclId) (point : Smoo
   let components ← values.mapM Value.integer?
   pure (.indexed (.fiber variance (SmoothRuntime.vector point components)))
 
+/-- The runtime value of a field. A `token` has none. -/
+def eraseField : IndexedValue → Option PackageField
+  | .token => none
+  | .relative map => some (.relative map)
+  | .point point => some (.point point.erase)
+  | .morphism map => some (.morphism map.erase)
+  | .smooth program => some (.smooth program)
+  | .fiber _ value | .frameArray _ value => some (.fiber value)
+  | .tape tape => some (.tape tape)
+  | .frameMatrix value => some (.frameMatrix value)
+
 def erasePrimitiveValue : Value → Option PrimitiveRuntimeValue
   | .natural value => some (.natural value)
   | .boolean value => some (.boolean value)
@@ -115,7 +126,27 @@ def erasePrimitiveValue : Value → Option PrimitiveRuntimeValue
   | .indexed (.tape tape) => some (.tape tape)
   | .indexed (.frameArray _ value) => some (.fiber value)
   | .indexed (.frameMatrix value) => some (.frameMatrix value)
+  | .package witness fields => (fields.mapM eraseField).map (.package witness.descriptor)
   | _ => none
+
+/-- A field erases as the same value outside a package. -/
+theorem erase_field (value : IndexedValue) :
+    erasePrimitiveValue (.indexed value) = (eraseField value).map (·.value) := by
+  cases value <;> rfl
+
+/-- A Core value of an indexed family with the given runtime value. -/
+def PackageField.represent : PackageField → IndexedValue
+  | .point ⟨target, source⟩ => .point ⟨⟨default, target⟩, ⟨default, source⟩⟩
+  | .morphism ⟨source, target⟩ => .morphism ⟨⟨default, source⟩, ⟨default, target⟩⟩
+  | .relative map => .relative map
+  | .smooth program => .smooth program
+  | .fiber value => .fiber .tangent value
+  | .tape saved => .tape saved
+  | .frameMatrix value => .frameMatrix value
+
+@[simp] theorem PackageField.erase_represent (field : PackageField) :
+    eraseField field.represent = some field := by
+  cases field <;> rfl
 
 /-- A Core value with the given runtime value. It stands for every Core value
 that erases to it: the LLVM model keeps no implementation ID and no variance. -/
@@ -132,9 +163,17 @@ def PrimitiveRuntimeValue.represent : PrimitiveRuntimeValue → Value
   | .fiber value => .indexed (.fiber .tangent value)
   | .tape saved => .indexed (.tape saved)
   | .frameMatrix value => .indexed (.frameMatrix value)
+  | .package witness fields => .package ⟨default, witness⟩ (fields.map (·.represent))
 
 @[simp] theorem PrimitiveRuntimeValue.erase_represent (value : PrimitiveRuntimeValue) :
     erasePrimitiveValue value.represent = some value := by
-  cases value <;> rfl
+  cases value with
+  | package witness fields =>
+    have fields_back : (fields.map (·.represent)).mapM eraseField = some fields := by
+      induction fields with
+      | nil => rfl
+      | cons field fields ih => simp [List.mapM_cons, ih]
+    simp [PrimitiveRuntimeValue.represent, erasePrimitiveValue, fields_back]
+  | _ => rfl
 
 end VastitasKernel.Indexed.Core.Semantics

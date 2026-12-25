@@ -51,10 +51,9 @@ ROW_OBLIGATIONS = {
                  'compiler-ir.edition@namespace-source', 'compiler-ir.families@selector-source', 'compiler-ir.operators@selected-method'),
         'midir': ('compiler-ir.midir@representation', 'compiler-ir.midir@pure-cfg', 'compiler-ir.midir@direct-call'),
         'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@static-call',
-                 'compiler-ir.llvm-bytes@assembled-bool', 'compiler-ir.llvm-bytes@boxed-control-flow',
-                 'compiler-ir.llvm-bytes@finite-entry'),
+                 'compiler-ir.llvm-bytes@program', 'compiler-ir.llvm-bytes@finite-entry'),
         'official': ('compiler-ir.stage-validation@soundness', 'compiler-ir.stage-validation@pure-cfg',
-                     'compiler-ir.llvm-bytes@static-call', 'compiler-ir.llvm-bytes@assembled-bool',
+                     'compiler-ir.llvm-bytes@static-call', 'compiler-ir.llvm-bytes@program',
                      'compiler-ir.families@static-retention'),
     },
     'category': {
@@ -73,7 +72,7 @@ ROW_OBLIGATIONS = {
                      'compiler-ir.finite-models@functor-equations', 'compiler-ir.finite-models@transformation-monad-equations',
                      'compiler-ir.finite-models@kleisli-equations',
                      'compiler-ir.finite-binders@typed-substitution',
-                     'compiler-ir.llvm-bytes@unary-function', 'compiler-ir.llvm-bytes@finite-entry'),
+                     'compiler-ir.llvm-bytes@table-function', 'compiler-ir.llvm-bytes@finite-entry'),
         'native': ('compiler-ir.finite-models@execution', 'compiler-ir.finite-models@kleisli-run'),
         'performance': ('compiler-ir.performance@measurement', 'compiler-ir.performance@s3-lookup'),
     },
@@ -110,11 +109,10 @@ ROW_OBLIGATIONS = {
                  'compiler-ir.coverage@unary-lowering', 'compiler-ir.coverage@branch-lowering', 'compiler-ir.coverage@binary-lowering', 'compiler-ir.operators@selected-method'),
         'midir': ('compiler-ir.registry@opcodes', 'compiler-ir.registry@int-literal',
                   'compiler-ir.registry@exact-arithmetic', 'compiler-ir.registry@pair-operations', 'compiler-ir.registry@binary-signatures'),
-        'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@entry-status',
+        'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@program',
                  'compiler-ir.llvm-bytes@folded-entry', 'compiler-ir.llvm-bytes@entry-regression',
-                 'compiler-ir.llvm-bytes@boxed-library', 'compiler-ir.llvm-bytes@boxed-program',
-                 'compiler-ir.llvm-bytes@boxed-regression', 'compiler-ir.llvm-bytes@boxed-control-flow'),
-        'official': ('compiler-ir.stage-validation@soundness', 'compiler-ir.llvm-bytes@entry-status',
+                 'compiler-ir.llvm-bytes@library', 'compiler-ir.llvm-bytes@boxed-regression'),
+        'official': ('compiler-ir.stage-validation@soundness', 'compiler-ir.llvm-bytes@program',
                      'compiler-ir.llvm-bytes@folded-entry', 'compiler-ir.verification-modes@boxed-stage'),
         'native': ('compiler-ir.runtime@linkage', 'compiler-ir.backend@native', 'compiler-ir.feasibility@qualification'),
     },
@@ -141,9 +139,8 @@ ROW_OBLIGATIONS = {
                  'compiler-ir.families@selector-source'),
         'midir': ('compiler-ir.midir@representation', 'compiler-ir.midir@direct-call',
                   'compiler-ir.llvm-bytes@finite-entry'),
-        'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.check-build@preview', 'compiler-ir.check-build@executable-readback',
-                 'compiler-ir.llvm-bytes@boxed-program',
-                 'compiler-ir.llvm-bytes@boxed-control-flow'),
+        'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.check-build@preview',
+                 'compiler-ir.check-build@executable-readback', 'compiler-ir.llvm-bytes@program'),
         'official': ('compiler-ir.composition@theorem', 'compiler-ir.composition@published-definitions'),
         'fast': ('compiler-ir.proof-binding@authentication',),
         'native': ('compiler-ir.distribution@packaging',),
@@ -155,35 +152,24 @@ ROW_OBLIGATIONS = {
 COVERAGE_LEDGER = 'config/fast-coverage.json'
 COVERAGE_VERSION = 1
 PREVIEW_CERTIFICATES = {
-    'boxed-exact-program': 'VastitasOracle.BoxedCertificate',
-    'boxed-control-flow': 'VastitasOracle.FlowCertificate',
-    'finite-program': 'VastitasOracle.FiniteCertificate',
-    'storage-program': 'VastitasOracle.StorageCertificate',
-    'storage-gemm-program': 'VastitasOracle.StorageCertificate',
-    'entry-status': 'VastitasOracle.EntryCertificate',
-    'assembled-bool': 'VastitasOracle.DispatchCertificate',
-    'boxed-exact-library': 'VastitasOracle.LibraryCertificate',
-    'unary-lookup': 'VastitasOracle.LookupCertificate',
-    'binary-lookup': 'VastitasOracle.BinaryCertificate',
-    'static-call': 'VastitasOracle.ForwardCertificate',
+    'program': 'VastitasOracle.FlowCertificate',
+    'library': 'VastitasOracle.FlowCertificate',
 }
 PREVIEW_KINDS = tuple(PREVIEW_CERTIFICATES)
 ROW_KINDS = {
-    'functions': ('boxed-exact-program', 'boxed-control-flow', 'entry-status', 'assembled-bool',
-                  'boxed-exact-library', 'static-call'),
-    'category': ('finite-program', 'unary-lookup', 'binary-lookup'),
-    'tensor': ('storage-gemm-program',),
-    'numerical': ('storage-program',),
-    'scalar-indexed': ('boxed-exact-program', 'boxed-control-flow', 'entry-status', 'boxed-exact-library'),
-    'resources': ('storage-program',),
+    'functions': ('program', 'library'),
+    'category': ('program', 'library'),
+    'tensor': ('program',),
+    'numerical': ('program',),
+    'scalar-indexed': ('program', 'library'),
+    'resources': ('program',),
     'edition-verification': PREVIEW_KINDS,
     'type-names': (),
 }
 NAMING_DOCUMENT = 'docs/language/types.md#public-type-names'
-LLVM_PROOFS = {'compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@static-call', 'compiler-ir.llvm-bytes@assembled-bool',
-               'compiler-ir.llvm-bytes@entry-status', 'compiler-ir.llvm-bytes@folded-entry',
-               'compiler-ir.llvm-bytes@binary-function', 'compiler-ir.llvm-bytes@finite-entry',
-               'compiler-ir.llvm-bytes@boxed-library', 'compiler-ir.llvm-bytes@boxed-program', 'compiler-ir.llvm-bytes@boxed-control-flow'}
+LLVM_PROOFS = {'compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@static-call', 'compiler-ir.llvm-bytes@program',
+               'compiler-ir.llvm-bytes@folded-entry', 'compiler-ir.llvm-bytes@binary-function',
+               'compiler-ir.llvm-bytes@finite-entry', 'compiler-ir.llvm-bytes@library'}
 
 
 def obligations(row, dimension):

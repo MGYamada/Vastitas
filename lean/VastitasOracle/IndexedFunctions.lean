@@ -47,6 +47,34 @@ theorem prepared_env {decls : Core.Declarations} {pp : PreparedProgram}
     cases h
     rfl
 
+set_option maxRecDepth 4096 in
+/-- Preparation keeps the table of dispatched methods. -/
+theorem prepared_dispatch {decls : Core.Declarations} {pp : PreparedProgram}
+    (ok : prepareProgram source decls lifted disp excluded = .ok pp) : pp.input.dispatch = disp := by
+  unfold prepareProgram at ok
+  obtain ⟨ordinary, fromOrdinary, rest⟩ := bind_ok ok
+  have initial : ordinary.input.dispatch = disp := by
+    obtain ⟨_,_,h⟩ := bind_ok fromOrdinary
+    obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
+    obtain ⟨⟨_,_⟩,_,h⟩ := bind_ok h
+    cases h
+    rfl
+  by_cases no : source.finiteFunctions.isEmpty = true
+  · simp only [no, ite_true] at rest
+    cases rest
+    exact initial
+  · simp only [no] at rest
+    obtain ⟨_,_,h⟩ := bind_ok rest
+    obtain ⟨⟨_,_,_⟩,_,h⟩ := bind_ok h
+    obtain ⟨⟨_,_,_⟩,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
+    obtain ⟨_,_,h⟩ := bind_ok h
+    obtain ⟨⟨_,_,_⟩,_,h⟩ := bind_ok h
+    cases h
+    exact initial
+
 theorem prepared_indexed {decls : Core.Declarations} {pp : PreparedProgram}
     (ok : prepareProgram source decls lifted disp excluded = .ok pp) :
     pp.input.body.declarations.indexed = decls.indexed := by

@@ -25,6 +25,11 @@ CASES = {
     "flat": ["tests/fixtures/llvm-cli/main.vast"],
     "manifest": ["--manifest-path", "tests/fixtures/llvm-cli/Vastitas.toml"],
 }
+# Programs that v0.1.0 checks and does not build. The checkout builds them.
+ADDED = [["examples/book/geometry/pointed.vast"],
+         ["--manifest-path", "examples/packages/geometry/indexed/Vastitas.toml"]]
+# Checked sources without a main. A build must refuse them and keep its output file.
+LIBRARIES = [["tests/fixtures/flat-v012/twice.vast"], ["--manifest-path", "monad/Vastitas.toml"]]
 USAGE = [
     [], ["--help"], ["-h"], ["--version"], ["check", "-h"], ["build", "--help"],
     ["audit-lean", "-h"], ["audit-lean"], ["audit-lean", "x", "y"], ["unknown"],
@@ -175,16 +180,19 @@ def compare(previous, current, previous_commit, current_commit):
                     records[label][phase] = record
                 records[label]["program_bytes"] = output.stat().st_size
                 output.unlink()
-        for inputs in (["examples/book/geometry/pointed.vast"],
-                       ["--manifest-path", "examples/packages/geometry/indexed/Vastitas.toml"]):
+        for inputs in ADDED:
+            for command in ([current, "check", *inputs], [current, "build", *inputs, "-o", output], [output]):
+                subprocess.run(command, cwd=ROOT, env=env, capture_output=True, check=True, timeout=60)
+            output.unlink()
+        for inputs in LIBRARIES:
             subprocess.run([current, "check", *inputs], cwd=ROOT, env=env, capture_output=True,
                            check=True, timeout=60)
             output.write_bytes(b"preserve")
             rejected = subprocess.run([current, "build", *inputs, "-o", output], cwd=ROOT,
                                       env=env, capture_output=True, timeout=60)
-            if (rejected.returncode != 1 or rejected.stdout or b"E_UNSUPPORTED:" not in rejected.stderr
+            if (rejected.returncode != 1 or rejected.stdout or b"E_MAIN:" not in rejected.stderr
                     or output.read_bytes() != b"preserve"):
-                raise ValueError(f"unsupported LLVM program was not rejected safely: {inputs!r}")
+                raise ValueError(f"the build of a library was not rejected safely: {inputs!r}")
     return report
 
 

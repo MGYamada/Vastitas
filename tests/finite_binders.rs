@@ -324,9 +324,9 @@ fn changing_a_finite_function_result_changes_its_ssa_operand_and_revision() {
             );
         }
     }
-    let ret = "ret i1 %v0_0";
+    let ret = "ret i32 %b0v0\n";
     assert_eq!(modules[0].matches(ret).count(), 1);
-    assert_eq!(modules[0].replace(ret, "ret i1 %v0_1"), modules[1]);
+    assert_eq!(modules[0].replace(ret, "ret i32 %b0v1\n"), modules[1]);
 }
 
 #[test]

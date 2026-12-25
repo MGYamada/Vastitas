@@ -18,13 +18,20 @@ open VastitasKernel VastitasKernel.LLVM VastitasKernel.Indexed.Core.Semantics
 private def map : AlgebraRuntime.Map :=
   ⟨2, [[⟨[2, 0], 1⟩, ⟨[0, 1], -(3 / 7 : Rat)⟩]], [[⟨[1, 1], 5 / 2⟩], []]⟩
 
+private def rows : List (List AlgebraRuntime.Poly) := [[[⟨[1], 2⟩], []], [[], [⟨[0], -(1 / 3 : Rat)⟩]]]
+
 /-- One call of every constructor. -/
 private def calls : List PrimitiveCall :=
   [.descriptor, .baseObject, .origin, .identity, .dimension, .compose, .apply, .relativeMap map, .relativeCompose,
    .relativeView, .relativeEqual, .relativePair, .relativeIntPoint, .relativeCoefficient 3 [1, 0, 2], .smoothMap map,
    .smoothCompose, .smoothEqual, .smoothIntPoint, .smoothComposite, .smoothApply, .fiberVector, .fiberAt, .fiberEqual,
    .fiberPairing, .fiberComponent 4, .pullback .saved, .pullback .recomputed, .differential, .linearize, .backward,
-   .transform [[1, -1 / 2], [0, 3]], .averageAt [⟨[1], 1⟩] [] [⟨[0], 1 / 3⟩, ⟨[2], -4⟩]]
+   .transform [[1, -1 / 2], [0, 3]], .averageAt [⟨[1], 1⟩] [] [⟨[0], 1 / 3⟩, ⟨[2], -4⟩],
+   .frameEncode false rows, .frameEncode true rows, .frameDecode false rows, .frameDecode true rows,
+   .frameMatrix rows [], .frameTransition [] rows, .frameApply, .frameCoapply, .frameCompose, .frameEntry 1 2,
+   .frameEqual, .annihilates rows [⟨[1], 1⟩], .actionEntry rows [] 0 3, .onBranch [⟨[1], 1⟩] [],
+   .branchDifferential [] [⟨[1], 1⟩], .branchProjector [⟨[0], 1⟩] [] rows 1 0, .jacobianStep 2 rows,
+   .pack, .packageWitness, .packageField 5]
 
 #guard calls.all fun call => PrimitiveCall.decode call.encode == some call
 #guard (calls.map PrimitiveCall.encode).eraseDups.length == calls.length
@@ -32,7 +39,7 @@ private def calls : List PrimitiveCall :=
 
 /- Other texts: no call, an unknown tag, integers after the call, missing data,
 a length beyond the text, and a negative tag, length or exponent. -/
-#guard ["", " ", "32", "0 0", "7 1", "7 1 99999999999 1", "-1", "13 -1 0", "13 1 -2", "24", "0x0", "30 1 1 1"].all
+#guard ["", " ", "52", "32", "38 0", "41 1", "47 0 0 0 1", "51 -1", "0 0", "7 1", "7 1 99999999999 1", "-1", "13 -1 0", "13 1 -2", "24", "0x0", "30 1 1 1"].all
   fun text => (PrimitiveCall.decode text).isNone
 /- A denominator of zero reads as the number zero, which prints another text. -/
 #guard (PrimitiveCall.decode "30 1 1 1 0").map PrimitiveCall.encode == some "30 1 1 0 1"
@@ -52,6 +59,21 @@ a length beyond the text, and a negative tag, length or exponent. -/
   fun value => nativeIndexedResult (some value) == none
 #guard nativeIndexedResult (some (.fiber none)) == some (.fiber none)
 
+/-! Packages. The witness and the fields come back as they went in. A number,
+an object or a package is no field, and no call opens another value. -/
+
+private def witness : PrimitiveRuntimeValue := .object (IndexedRuntime.descriptor 2)
+private def fields : List PrimitiveRuntimeValue := [.fiber none, .smooth (.primitive map)]
+#guard (PrimitiveCall.pack.run (witness :: fields)).any fun package =>
+  PrimitiveCall.packageWitness.run [package] == some witness &&
+  (PrimitiveCall.packageField 0).run [package, witness] == fields[0]? &&
+  (PrimitiveCall.packageField 1).run [package, witness] == fields[1]? &&
+  (PrimitiveCall.packageField 2).run [package, witness] == none &&
+  (PrimitiveCall.packageField 0).run [package] == none && nativeIndexedResult (some package) == some package
+#guard [[], [.natural 2], [witness, .natural 1], [witness, witness], [.fiber none]].all
+  fun operands => PrimitiveCall.pack.run operands == none
+#guard PrimitiveCall.packageWitness.run [witness] == none
+
 /-! A module: the dimension of `descriptor 3`, as the result of `main`. -/
 
 private def header : TargetHeader :=
@@ -59,7 +81,7 @@ private def header : TargetHeader :=
     dataLayout := ⟨"e-m:o-i64:64-n32:64-S128".toUTF8.data.toList, by decide⟩ }
 
 private def program (primitives : Array PrimitiveCall) (ops : List ExactFlow.Op) : ExactFlow.Code :=
-  { header, functions := #[⟨.int, #[⟨[], ops, .ret (ops.length - 1)⟩]⟩], entry := 0, outputs := #[], primitives }
+  { header, functions := #[{result := .int, blocks := #[⟨[], ops, .ret (ops.length - 1)⟩]}], entry := some 0, outputs := #[], primitives }
 
 private def dimension : ExactFlow.Code := program #[.descriptor, .dimension]
   [.exact (.nat 3), .primitive 0 [.nat] .indexed [0], .primitive 1 [.indexed] .nat [1], .exact (.apply .natToInt [2])]

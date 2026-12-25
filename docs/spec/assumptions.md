@@ -6,7 +6,7 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Source parsing](#assumption.rust-frontend) | 84 |
+| [Source parsing](#assumption.rust-frontend) | 82 |
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
 | [Scalar floating-point instructions](#assumption.scalar-float-instructions) | 1 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
@@ -36,6 +36,7 @@ Cited by:
 - [`compiler-ir.families`](compiler-ir.md#compiler-ir.families) (`revision-selection`)
 - [`compiler-ir.families`](compiler-ir.md#compiler-ir.families) (`static-retention`)
 - [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`static-effects`)
+- [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`runtime-extents`)
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`standard-real-chart`)
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`identity-origin`)
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`scalar-run`)
@@ -50,16 +51,13 @@ Cited by:
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`kleisli-run`)
 - [`compiler-ir.composition`](compiler-ir.md#compiler-ir.composition) (`published-definitions`)
 - [`compiler-ir.constitution`](compiler-ir.md#compiler-ir.constitution) (`finite-proofs`)
-- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`unary-function`)
+- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`table-function`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`binary-function`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`finite-entry`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`static-call`)
-- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`entry-status`)
-- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`assembled-bool`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`folded-entry`)
-- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-library`)
-- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-program`)
-- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-control-flow`)
+- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`library`)
+- [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`program`)
 - [`compiler-ir.llvm-bytes`](compiler-ir.md#compiler-ir.llvm-bytes) (`boxed-loop-structure`)
 - [`compiler-ir.verification-modes`](compiler-ir.md#compiler-ir.verification-modes) (`boxed-stage`)
 - [`compiler-ir.check-build`](compiler-ir.md#compiler-ir.check-build) (`preview`)

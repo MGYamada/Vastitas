@@ -6,7 +6,7 @@
 //! names of the package `vastitas_linalg` and its family contracts (ADR 0001
 //! §12).
 mod common;
-use common::{Scratch, expect_code};
+use common::{Run, Scratch, exits, expect_code};
 use serde_json::{Value, json};
 
 /// The plane with three fields: L = (x + y) of rank 1, whose one eigenvalue
@@ -97,8 +97,8 @@ fn check(s: &Scratch) -> std::process::Output {
     s.check_manifest("app/Vastitas.toml")
 }
 
-fn unsupported(s: &Scratch) {
-    s.unsupported_manifest("app/Vastitas.toml");
+fn run(s: &Scratch) -> Run {
+    s.check_build_and_run("app/Vastitas.toml")
 }
 
 /// `MAIN` with extra items inserted before its helpers.
@@ -140,8 +140,8 @@ fn without_spans(value: &Value) -> Value {
 /// A rank-1 field, a field of rank 4 at the limit and the zero field check,
 /// build and run from a path package (C12).
 #[test]
-fn library_spectral_families_check_but_need_llvm_lowering() {
-    unsupported(&fixture(MAIN));
+fn spectral_families_from_the_library_check_build_and_run_from_a_path_package() {
+    assert_eq!(run(&fixture(MAIN)), exits(42));
 }
 
 /// Each observation can fail, and each mutation below falsifies exactly its
@@ -151,7 +151,7 @@ fn library_spectral_families_check_but_need_llvm_lowering() {
 /// negated annihilation by s of the zero field (32). With every mutation the
 /// program exits with 42 + 63, and the bits name every code.
 #[test]
-fn mutated_spectral_observations_check_but_need_llvm_lowering() {
+fn mutated_spectral_observations_change_the_native_result() {
     let mutations = [
         ("on_l(p, line_at(3)) &&", "on_l(p, line_at(4)) &&"),
         ("dplane(p, 1, 1)), 2)", "dplane(p, 1, 2)), 2)"),
@@ -166,7 +166,7 @@ fn mutated_spectral_observations_check_but_need_llvm_lowering() {
     let main = mutations.iter().fold(MAIN.to_string(), |main, (from, to)| {
         common::checked_replace(&main, from, to)
     });
-    unsupported(&fixture(&main));
+    assert_eq!(run(&fixture(&main)), exits(42 + 63));
 }
 
 /// The package `vastitas_linalg` has the root module, which exports the
@@ -338,10 +338,13 @@ indexed spectrum SK: SP2<Q> = eigen(K, s);
 /// accepted.
 #[test]
 fn a_free_module_of_an_object_outside_cinf_affine_is_rejected() {
-    unsupported(&fixture(&with(&format!(
-        "{OTHER}indexed family BR2(object(Other)) = branch constraints(canonical(0));\n\
+    assert_eq!(
+        run(&fixture(&with(&format!(
+            "{OTHER}indexed family BR2(object(Other)) = branch constraints(canonical(0));\n\
              indexed branch BK: BR2<Q> = simple(SK, localize = 1, witness = 1, exponent = 1);"
-    ))));
+        )))),
+        exits(42)
+    );
     for (kind, family, declaration) in [
         (
             "free module",

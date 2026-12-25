@@ -27,19 +27,17 @@ fn functions(request: &mut Value) -> &mut Value {
 
 #[test]
 fn native_pointed_object_survives_return_unpack_and_dependent_call() {
-    common::unsupported_flat(
+    native(
         include_str!("../examples/book/geometry/pointed.vast"),
-        &[],
-        FILE,
+        exits(0),
     );
 }
 
 #[test]
 fn native_smooth_objects_preserve_their_setting() {
-    common::unsupported_flat(
+    native(
         include_str!("../examples/book/geometry/smooth.vast"),
-        &[],
-        FILE,
+        exits(0),
     );
 }
 
@@ -237,10 +235,9 @@ fn anonymous_outer_endpoints_remain_in_scope_for_nested_returns() {
 
 #[test]
 fn native_base_objects_pack_and_unpack_in_both_settings() {
-    common::unsupported_flat(
+    native(
         "fn main() -> Int { let X = Base(QQ); let Y = Base(CInfReal); let ordinary = pack { scheme: X, point: origin(X) }; let smooth = pack { scheme: Y, point: origin(Y) }; unpack ordinary as { scheme: A, point: a }; unpack smooth as { scheme: B, point: b }; let p: Point<A, Base(QQ)> = apply(id(A), a); let q: Point<B, Base(CInfReal)> = apply(id(B), b); if dim(A) == 0 && dim(B) == 0 { 42 } else { -1 } }",
-        &[],
-        FILE,
+        exits(42),
     );
 }
 
@@ -393,13 +390,7 @@ fn kernel_checks_twenty_thousand_functions_within_the_watchdog() {
 
 #[test]
 fn native_long_straight_line_blocks_match_checker_limits() {
-    use std::fmt::Write;
-
-    let mut source = String::from("fn main() -> Int {\nlet x0 = 1;\n");
-    for i in 1..4090 {
-        writeln!(source, "let x{i} = x{} + 1;", i - 1).unwrap();
-    }
-    source.push_str("if x4089 == 4090 { 0 } else { 1 }\n}");
+    let source = common::beyond_the_block_slots();
     assert_success(&check(&source));
     let scratch = Scratch::empty("block slot limit");
     let input = scratch.write(FILE, &source);
@@ -433,7 +424,7 @@ fn unpack_budget_source(extra_let: bool) -> String {
 fn native_unpack_expansion_at_the_generated_let_budget() {
     let source = unpack_budget_source(false);
     assert_success(&check(&source));
-    common::unsupported_flat(&source, &[], FILE);
+    native(&source, exits(2));
 }
 
 #[test]

@@ -8,9 +8,9 @@ set_option maxRecDepth 30000
 
 theorem emitted (a receipt) {requireExecutable : Bool}
     (h : ResourceSource.Wire.check wire true = .ok (request a receipt)) :
-    Emission.check wire target requireExecutable = .ok (.executable (actualArtifact a receipt) llvmText (returnedParse a receipt)) := by
-  exact Emission.check_literal h (by rfl) (actualArtifact a receipt) (actualExit a receipt)
-    (by rfl) (by rfl) (by rfl) llvmText (returnedParse a receipt)
+    Emission.check wire target requireExecutable = .ok (.program (actualArtifact a receipt) llvmText (returnedParse a receipt)) := by
+  exact Emission.check_program h (by rfl) (actualArtifact a receipt) (actualExit a receipt)
+    llvmText (returnedParse a receipt)
 
 theorem observesArtifact : Observes wire target bytes value := by
   cases h : ResourceSource.Wire.check wire true with
@@ -20,8 +20,8 @@ theorem observesArtifact : Observes wire target bytes value := by
     contradiction
   | ok req =>
     obtain ⟨a,receipt,rfl⟩ := request_data req
-    let c : Current wire target bytes := ⟨true,request a receipt,actualArtifact a receipt,llvmText,
-      returnedParse a receipt,emitted a receipt h,completeText⟩
+    let c : Current wire target bytes := ⟨true,request a receipt,actualArtifact a receipt,evaluated a receipt,llvmText,
+      returnedParse a receipt,emitted a receipt h,rfl,pure a receipt,Nat.le_refl 3,completeText⟩
     exact of_current c
 
 end VastitasQualification.ExitAdmission

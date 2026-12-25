@@ -15,9 +15,6 @@ VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["pack
 COMMAND = "target/lake/release/vastitas build "
 SHELL = re.compile(r"^```sh\n(.*?)^```[ \t]*$", re.M | re.S)
 TEXT = re.compile(r"```text\n(.*?)\n```", re.S)
-EXAMPLE = re.compile(r"examples/((?:book|packages|reject)/[\w./-]+)")
-STATUS = re.compile(r"\bexits?\s+with\s+status\b")
-VERSIONS = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+)(?![\w.]*\w)")
 # The book writes `v` before a release of Vastitas, not before a tool version.
 RELEASE = re.compile(r"(?<![\w.])v(\d+\.\d+\.\d+)(?![\w.]*\w)")
 COVERAGE = re.compile(r"E_UNSUPPORTED|LLVM\s+coverage|LLVM\s+cannot")
@@ -51,13 +48,11 @@ def inputs(command):
 
 
 def expectation(shell, output, after):
-    """Read the adjacent diagnostic, shell transcript or prose result."""
+    """Read the adjacent shell transcript or prose result. Every documented build succeeds."""
     paragraph = " ".join(after.split("\n\n", 1)[0].split())
     run = output if output.startswith("/") else "./" + output
-    if "`build` reports `E_UNSUPPORTED`" in paragraph:
-        if f"In v{VERSION}, `build` reports `E_UNSUPPORTED`" not in paragraph or run in shell or "echo $?" in shell:
-            raise ValueError("expected a versioned refusal without an invocation")
-        return None
+    if "`build` reports `E_" in paragraph:
+        raise ValueError("a documented build must succeed")
     if run not in shell.splitlines():
         raise ValueError(f"missing invocation {run}")
     stdout = []
@@ -95,47 +90,18 @@ def expectation(shell, output, after):
     return int(status[1]), stdout, lines
 
 
-def corpus_states():
-    """Whether the corpus records a refused build, for each example."""
-    cases = tomllib.loads((ROOT / "examples/corpus.toml").read_text(encoding="utf-8"))["case"]
-    states = {}
-    for case in cases:
-        path = Path(case["path"])
-        name = path.parent if path.name == "Vastitas.toml" else path
-        states[name.as_posix()] = "build_diagnostic" in case
-    return states
-
-
-def nearest_example(name, states):
-    """The corpus example that holds a file of the repository."""
-    path = Path(name.rstrip("./"))
-    return next((p.as_posix() for p in (path, *path.parents) if p.as_posix() in states), None)
-
-
-def stale_prose(source, states):
-    """Statements about builds that no shell block carries: an exit status of
-    an example that LLVM refuses, and coverage of a release that is not the
-    current one. Return the line and the reason of each."""
+def stale_prose(source):
+    """Statements of LLVM coverage for a release that is not the current one.
+    Return the line and the reason of each."""
     problems = []
-
-    def report(offset, reason):
-        problems.append((source.count("\n", 0, offset) + 1, reason))
-
-    named = [(m.start(), nearest_example(m[1], states)) for m in EXAMPLE.finditer(source)]
-    for status in STATUS.finditer(source):
-        name = next((name for start, name in reversed(named) if start < status.start() and name), None)
-        # Another release, which its section names, can build the example.
-        section = source[source.rfind("\n#", 0, status.start()) + 1:status.start()]
-        other = any(m[1] != VERSION for m in VERSIONS.finditer(section))
-        if name and states[name] and not other:
-            report(status.start(), f"gives an exit status after examples/{name}, whose build reports E_UNSUPPORTED")
     offset = 0
     # Each row of a table is a statement of its own.
     for paragraph in re.split(r"(\n[ \t]*\n|\n(?=\|))", source):
         if COVERAGE.search(paragraph):
             for release in RELEASE.finditer(paragraph):
                 if release[1] != VERSION and not SINCE.search(paragraph[:release.start(1)]):
-                    report(offset + release.start(), f"states LLVM coverage for {release[1]}, not {VERSION}")
+                    problems.append((source.count("\n", 0, offset + release.start()) + 1,
+                                     f"states LLVM coverage for {release[1]}, not {VERSION}"))
         offset += len(paragraph)
     return problems
 
@@ -175,17 +141,7 @@ def verify(cli, args, prefix, expected):
         flags = ["--openblas-prefix", prefix] if prefix else []
         if prefix and sys.platform.startswith("linux"):
             flags += ["--native-cc", "cc"]
-        if expected is None:
-            exe.write_bytes(b"preserve existing output")
-            previous = exe.stat()
         built = invoke([cli, "build", *args, *flags, "-o", exe])
-        if expected is None:
-            code = re.search(rb"\bE_[A-Z_0-9]+\b", built.stderr)
-            if (built.returncode != 1 or not code or code[0] != b"E_UNSUPPORTED"
-                    or built.stdout or exe.is_symlink() or not exe.is_file()
-                    or exe.stat().st_ino != previous.st_ino or exe.read_bytes() != b"preserve existing output"):
-                raise ValueError(f"expected E_UNSUPPORTED, got {built}")
-            return
         if built.returncode or built.stderr:
             raise ValueError(f"unexpected build result {built}")
         result = invoke([exe])
@@ -207,12 +163,11 @@ def main():
     version = invoke([opts.cli.resolve(), "--version"])
     if version.returncode or version.stdout.split()[:2] != [b"vastitas", VERSION.encode()]:
         parser.error(f"expected vastitas {VERSION}, got {version.stdout!r}")
-    states = corpus_states()
     stale = [f"{name}:{line}: {reason}" for name, source in current_pages()
-             for line, reason in stale_prose(source, states)]
+             for line, reason in stale_prose(source)]
     if stale:
         raise SystemExit("\n".join(stale))
-    count = refused = skipped = 0
+    count = skipped = 0
     for page in [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]:
         try:
             for args, blas, expected in examples(page):
@@ -222,12 +177,11 @@ def main():
                 print(page.relative_to(ROOT), *args, flush=True)
                 verify(opts.cli.resolve(), args, opts.openblas_prefix.resolve() if blas else None, expected)
                 count += 1
-                refused += expected is None
         except (ValueError, OSError, subprocess.TimeoutExpired) as error:
             raise SystemExit(f"{page.relative_to(ROOT)}: {error}") from error
     if not count:
         raise SystemExit("no matching builds")
-    print(f"{count} examples checked, {refused} documented refusals, {skipped} skipped")
+    print(f"{count} examples checked, {skipped} skipped")
 
 
 if __name__ == "__main__":

@@ -204,6 +204,125 @@ theorem check_program_of_parts {program : DispatchSource.Program} {requireMain :
           rw [reverse]
           rfl
 
+/-- Where the body of an applied method comes from: an ordinary method of the
+source, or a method of a contribution that the assembly applied. -/
+def Provenance (applied : List VastitasKernel.Authority.Applied) (source : MethodSource) : Prop :=
+  (∃ ordinal, source.origin = .ordinary ordinal) ∨
+    ∃ application ∈ applied, ∃ ordinal, source.origin = .contribution application.contribution.id ordinal
+
+theorem methods_provenance {ordinary : Array DispatchSource.ResolvedMethod} {contributions : List ResolvedContribution}
+    {applied : List VastitasKernel.Authority.Applied} {methods : Array MethodSource}
+    (made : appliedMethods ordinary contributions applied = .ok methods) :
+    ∀ source ∈ methods, Provenance applied source := by
+  unfold appliedMethods at made
+  obtain ⟨out, ran, same⟩ := Support.bind_success made
+  cases same
+  refine Support.forIn_invariant (fun methods => ∀ source ∈ methods, Provenance applied source) ?_ ?_ ran
+  · intro source member
+    obtain ⟨method, _, rfl⟩ := Array.mem_map.mp member
+    exact .inl ⟨_, rfl⟩
+  · intro application inside before step holds first
+    split at first
+    case h_2 => cases first
+    case h_1 original _ =>
+      split at first
+      case isFalse => cases first
+      case isTrue header =>
+        obtain ⟨after, loop, last⟩ := Support.bind_success first
+        cases last
+        rw [← Array.forIn_toList] at loop
+        refine Support.forIn_invariant (fun methods => ∀ source ∈ methods, Provenance applied source) holds ?_ loop
+        intro method _ rows step holds pushed
+        cases pushed
+        intro source member
+        rcases Array.mem_push.mp member with old | rfl
+        · exact holds source old
+        · exact .inr ⟨application, inside, method.ordinal, by rw [← eq_of_beq header]⟩
+
+theorem expanded_method {methods : Array DispatchSource.ResolvedMethod} {families : List DispatchChecker.Family}
+    {instances : List DispatchSource.MethodInstance}
+    (made : DispatchSource.expandMethods methods families = .ok instances) :
+    ∀ entry ∈ instances, ∃ method, methods[entry.method]? = some method ∧
+      entry.owner = method.target.owner ∧ entry.scope = method.scope := by
+  unfold DispatchSource.expandMethods at made
+  obtain ⟨out, ran, same⟩ := Support.bind_success made
+  cases same
+  let Expanded (rows : Array DispatchSource.MethodInstance) := ∀ entry ∈ rows, ∃ method,
+    methods[entry.method]? = some method ∧ entry.owner = method.target.owner ∧ entry.scope = method.scope
+  suffices Expanded out.1 by simpa [Expanded] using this
+  refine Support.forIn_invariant (fun state => Expanded state.1) (by simp [Expanded]) ?_ ran
+  intro family _ before step holds first
+  obtain ⟨after, loop, last⟩ := Support.bind_success first
+  cases last
+  refine Support.forIn_invariant (fun state => Expanded state.1) holds ?_ loop
+  rintro ⟨ordinal, key⟩ _ state step holds pushed
+  dsimp only at pushed
+  split at pushed
+  case h_2 => cases pushed
+  case h_1 method found =>
+    split at pushed
+    case isFalse => cases pushed
+    case isTrue =>
+      obtain ⟨_, _, pushed⟩ := Support.bind_success pushed
+      obtain ⟨_, _, pushed⟩ := Support.bind_success pushed
+      cases pushed
+      intro entry member
+      rcases Array.mem_push.mp member with old | rfl
+      · exact holds entry old
+      · exact ⟨method, found, rfl, rfl⟩
+
+private theorem fold_definition {start : Nat} {method : Nat} {key : Dispatch.Key} {definition : Nat} :
+    ∀ (rows : List (DispatchSource.MethodInstance × Nat)) (table : Std.HashMap (Nat × Dispatch.Key) Nat),
+      (rows.foldl (fun table (entry, ordinal) => table.insert (entry.method, entry.key) (start + ordinal))
+        table)[(method, key)]? = some definition →
+      table[(method, key)]? = some definition ∨ ∃ row ∈ rows, row.1.method = method ∧ row.1.key = key
+  | [], _, found => .inl found
+  | row :: rows, table, found => by
+    rcases fold_definition rows _ found with old | ⟨later, member, same⟩
+    · rw [Std.HashMap.getElem?_insert] at old
+      split at old
+      next same =>
+        have same := Prod.mk.inj (eq_of_beq same)
+        exact .inr ⟨row, List.mem_cons_self, same⟩
+      next => exact .inl old
+    · exact .inr ⟨later, List.mem_cons_of_mem _ member, same⟩
+
+/-- Every definition in the table of dispatched methods is an applied instance. -/
+theorem dispatcher_definition {program : DispatchSource.Program} {prepared : Prepared program}
+    {table : DispatchInput} (made : prepared.dispatcher = .ok table) {method : Nat} {key : Dispatch.Key}
+    {definition : Nat} (found : table.definitions[(method, key)]? = some definition) :
+    ∃ entry ∈ prepared.applied, entry.method = method ∧ entry.key = key := by
+  unfold Prepared.dispatcher at made
+  obtain ⟨families, _, same⟩ := Support.bind_success made
+  cases same
+  rcases fold_definition _ _ found with none | ⟨⟨entry, ordinal⟩, member, same⟩
+  · simp at none
+  · exact ⟨entry, (List.mem_zipIdx' member).2 ▸ List.getElem_mem _, same⟩
+
+/-- The body of a dispatched method in the table of a checked program is the one
+of an ordinary method or of a contribution that the assembly applied with its
+authority. -/
+theorem definition_provenance {program : DispatchSource.Program} (checked : CheckedProgram program requireMain)
+    {method : Nat} {key : Dispatch.Key} {definition : Nat}
+    (found : checked.dispatcher.definitions[(method, key)]? = some definition) :
+    ∃ entry ∈ checked.authority.applied, entry.method = method ∧ entry.key = key ∧
+      ∃ source, checked.authority.headers.methods[method]? = some source ∧
+        entry.owner = source.method.target.owner ∧ entry.scope = source.method.scope ∧
+        ((∃ ordinal, source.origin = .ordinary ordinal) ∨
+          ∃ application ∈ checked.authority.headers.assembled.state.applied,
+            VastitasKernel.Authority.AppliedAuthorized checked.authority.headers.assembled.prepared
+              checked.authority.headers.assembled.state application ∧
+            ∃ ordinal, source.origin = .contribution application.contribution.id ordinal) := by
+  obtain ⟨entry, member, atMethod, atKey⟩ := dispatcher_definition checked.dispatcherFrom found
+  obtain ⟨resolved, at_, owner, scope⟩ := expanded_method checked.authority.appliedFrom entry member
+  rw [atMethod, Array.getElem?_map, Option.map_eq_some_iff] at at_
+  obtain ⟨source, present, rfl⟩ := at_
+  refine ⟨entry, member, atMethod, atKey, source, present, owner, scope, ?_⟩
+  rcases methods_provenance checked.authority.headers.methodsFrom source (Array.mem_of_getElem? present) with
+    ordinary | ⟨application, applied, contribution⟩
+  · exact .inl ordinary
+  · exact .inr ⟨application, applied, applied_authorized checked application applied, contribution⟩
+
 theorem pipeline_reconstructed {program : DispatchSource.Program} (checked : CheckedProgram program requireMain) :
     AuthoritySource.supported program = .ok () ∧
     VastitasKernel.Authority.assemble program.source.headers.indexed = .ok checked.authority.headers.assembled ∧

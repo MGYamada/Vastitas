@@ -63,10 +63,12 @@ fn native_explicit_embedding_and_else_if_preserve_exact_arithmetic() {
             .output()
             .unwrap(),
     );
-    common::unsupported_build(
-        scratch.compiler("build").arg("--lib").arg(library),
-        &scratch.0.join("program"),
-    );
+    let program = scratch.0.join("program");
+    let mut build = scratch.compiler("build");
+    build.arg("--lib").arg(library).arg("-o").arg(&program);
+    success(&build.output().unwrap());
+    let output = Command::new(&program).output().unwrap();
+    assert_eq!(common::ran(&output), common::exits(0));
 }
 
 #[test]

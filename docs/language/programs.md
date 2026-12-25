@@ -178,16 +178,9 @@ Rules:
   statement order. A `show!` binding has the same value and type as an
   ordinary `let`. The text of its label is presentation data.
 - `vastitas check` checks both forms without running the program.
-- `vastitas build` supports both forms in programs that use exact control flow.
-  A program that needs a
-  [finite value or table lookup](../indexed-source.md#finite-carriers-and-tables)
-  in the generated code cannot use either form (`E_UNSUPPORTED`). This includes
-  finite category composition and calls through `monad::kleisli` that use a
-  finite table. The restriction also applies when the output is an unrelated
-  integer. Declaring a finite category alone does not impose it. A function of
-  the root package with a parameter, a result or a comparison of a finite type
-  imposes it, whether or not `main` calls the function, and a note of the
-  diagnostic names the first one.
+- `vastitas build` supports both forms in every program with a pure `main`,
+  also in one that uses a
+  [finite value or table lookup](../indexed-source.md#finite-carriers-and-tables).
 - A flat program that uses either macro may use the legacy geometry of flat mode,
   such as `Scheme`, `Point`, `pack` or `Affine`, as a flat program without
   it does. A value of such a type is not shown (`E_TYPE`). In manifest mode,

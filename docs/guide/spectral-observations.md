@@ -15,16 +15,16 @@ only when every observation holds.
 
 The program is the package
 [`examples/packages/geometry/spectral-observations/`](https://github.com/MGYamada/Vastitas/tree/main/examples/packages/geometry/spectral-observations).
-Check the example from the repository root.
+Check, build and run the example from the repository root.
 
 ```sh
 python3 scripts/build_stdlib_package.py
 target/lake/release/vastitas check --manifest-path examples/packages/geometry/spectral-observations/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/geometry/spectral-observations/Vastitas.toml -o target/spectral-observations
+./target/spectral-observations
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the geometric operations in this example.
+The executable writes `failures = 0` and exits with status 0.
 
 ## Two modules
 

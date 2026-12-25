@@ -23,6 +23,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("finite-kleisli", &[]),
     ("finite-monad", &[]),
     ("finite-natural-transformation", &[]),
+    ("geometry/smooth-differential", &[]),
     ("float-identity", &["run"]),
     ("float-complex-identity", &["run"]),
     ("storage/payloads", &[]),
@@ -103,17 +104,15 @@ fn constructor(value: &Value) -> String {
     }
 }
 
-/// The kind, operations, terminators and nominal storage operations of a module.
+/// The operations, terminators and nominal storage operations of a module.
 struct Shape {
-    kind: String,
     ops: BTreeSet<String>,
     terms: BTreeSet<String>,
     meanings: BTreeSet<String>,
 }
 
-fn shape(kind: &Value, module: &Value) -> Shape {
+fn shape(module: &Value) -> Shape {
     let mut shape = Shape {
-        kind: kind.as_str().unwrap().to_owned(),
         ops: BTreeSet::new(),
         terms: BTreeSet::new(),
         meanings: BTreeSet::new(),
@@ -124,10 +123,10 @@ fn shape(kind: &Value, module: &Value) -> Shape {
             for op in block["ops"].as_array().unwrap() {
                 let code = &op["code"];
                 shape.ops.insert(constructor(code));
-                if let Some(meanings) = code.get("storage").and_then(|s| s["meanings"].as_array()) {
-                    for placed in meanings {
-                        shape.meanings.insert(constructor(&placed[1]));
-                    }
+                if let Some(meaning) = code.get("storage").map(|s| &s["meaning"])
+                    && !meaning.is_null()
+                {
+                    shape.meanings.insert(constructor(meaning));
                 }
             }
         }
@@ -136,7 +135,7 @@ fn shape(kind: &Value, module: &Value) -> Shape {
 }
 
 /// Both dumps of an accepted program: canonical, versioned, bounded, of the
-/// right phase, deterministic, and carrying the same kind and module identity.
+/// right phase, deterministic, and carrying the same module identity.
 fn dumps(wire: &Value, label: &str) -> (Shape, Shape) {
     let checked = action(wire, "llvm-check");
     assert_eq!(checked["ok"], true, "{label}: {checked}");
@@ -162,32 +161,29 @@ fn dumps(wire: &Value, label: &str) -> (Shape, Shape) {
             "{label}: {phase} canonical"
         );
         assert_eq!(document["format"], "vastitas-midir", "{label}");
-        assert_eq!(document["version"], 1, "{label}");
+        assert_eq!(document["version"], 2, "{label}");
         assert_eq!(document["phase"], phase, "{label}");
-        modules.push((document["kind"].clone(), document["module"].clone()));
+        modules.push(document["module"].clone());
     }
-    let ((kind, optimization), (kind_exe, execution)) = (&modules[0], &modules[1]);
-    assert_eq!(kind, kind_exe, "{label}: kind");
+    let (optimization, execution) = (&modules[0], &modules[1]);
     for field in ["revision", "env", "entry", "primitives"] {
         assert_eq!(optimization[field], execution[field], "{label}: {field}");
     }
-    let functions = optimization["functions"].as_array().unwrap().len();
-    match kind.as_str().unwrap() {
-        "program" => assert!(functions >= 1, "{label}"),
-        "storage" => assert_eq!(functions, 1, "{label}: one storage main"),
-        other => panic!("{label}: kind {other}"),
-    }
-    (shape(kind, optimization), shape(kind, execution))
+    assert_ne!(
+        optimization["functions"].as_array().unwrap().len(),
+        0,
+        "{label}"
+    );
+    (shape(optimization), shape(execution))
 }
 
 #[test]
 fn preview_programs_dump_both_midir_phases_and_read_back() {
-    assert_eq!((PACKAGES.len(), SOURCES.len()), (22, 4));
+    assert_eq!((PACKAGES.len(), SOURCES.len()), (23, 4));
     for (package, meanings) in PACKAGES {
         let (optimization, execution) = dumps(&package_wire(package), package);
-        // A storage program is a storage module; its effects become invokes.
+        // The effects of a storage program become invokes.
         let storage = optimization.ops.contains("storage");
-        assert_eq!(optimization.kind == "storage", storage, "{package}");
         assert_eq!(execution.terms.contains("invoke"), storage, "{package}");
         // Finite tags and lookups become ordinals in the execution phase.
         for (tag, ordinal) in [
@@ -210,6 +206,10 @@ fn preview_programs_dump_both_midir_phases_and_read_back() {
         for name in ["invoke", "fail"] {
             assert!(!optimization.terms.contains(name), "{package}: {name}");
         }
+        // Each phase keeps the generated reverse functions of a pullback.
+        let reverse = *package == "geometry/smooth-differential";
+        assert_eq!(optimization.ops.contains("pullback"), reverse, "{package}");
+        assert_eq!(execution.ops.contains("pullback"), reverse, "{package}");
         let expected: BTreeSet<String> = meanings.iter().map(|m| m.to_string()).collect();
         assert_eq!(optimization.meanings, expected, "{package}");
     }
@@ -218,7 +218,6 @@ fn preview_programs_dump_both_midir_phases_and_read_back() {
         s.write_package("app", source, "");
         let (optimization, execution) =
             dumps(&s.captured("app/Vastitas.toml", CURRENT_PROTOCOL), source);
-        assert_eq!(optimization.kind, "program", "{source}");
         assert!(
             optimization.meanings.is_empty() && !execution.terms.contains("invoke"),
             "{source}"
@@ -228,22 +227,16 @@ fn preview_programs_dump_both_midir_phases_and_read_back() {
 
 #[test]
 fn a_dump_accepts_exactly_what_the_llvm_preview_accepts() {
-    // A program outside the preview has no dump, with the preview's diagnostic.
-    for manifest in [
-        "tests/emit_corpus/reverse-midir/Vastitas.toml",
-        "examples/packages/geometry/smooth-differential/Vastitas.toml",
-    ] {
-        let wire = captured_wire(
-            manifest_command("check", root().join(manifest)),
-            CURRENT_PROTOCOL,
-        );
-        let checked = action(&wire, "llvm-check");
-        let dumped = action(&wire, "midir-dump");
-        assert_eq!(checked["ok"], false, "{manifest}");
-        assert_eq!(dumped["ok"], false, "{manifest}");
-        assert_eq!(dumped["diagnostics"], checked["diagnostics"], "{manifest}");
-        assert!(dumped.get("midir").is_none(), "{manifest}");
-    }
+    // A program beyond a limit of the preview has no dump, with the preview's
+    // diagnostic.
+    let wire = common::request(&common::beyond_the_block_slots(), "main.vast");
+    let checked = action(&wire, "llvm-check");
+    let dumped = action(&wire, "midir-dump");
+    assert_eq!(checked["ok"], false);
+    assert_eq!(checked["diagnostics"][0]["code"], "E_LIMIT");
+    assert_eq!(dumped["ok"], false);
+    assert_eq!(dumped["diagnostics"], checked["diagnostics"]);
+    assert!(dumped.get("midir").is_none());
     // A dump is not a request: the kernel reads only the protocol-10 wire.
     let wire = package_wire("numerical/diagonal-metrics");
     let text = action(&wire, "midir-dump")["midir"]["optimization"]

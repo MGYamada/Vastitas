@@ -9,7 +9,7 @@ import run
 class QualificationRecords(unittest.TestCase):
     def test_s3_lookup_measurement_matches_the_public_module_and_raw_pairs(self):
         folder = run.HERE / "results/macos-arm64"
-        array = run.ROOT / "llvm/src/s3-composition.ll"
+        array = folder / "s3-array.ll"
         for report, module in [(folder / "s3-lookup-timing.json", folder / "s3-switch.ll"),
                                (folder / "s3-array-timing.json", array),
                                (folder / "s3-codegen-timing.json", array)]:
@@ -32,10 +32,13 @@ class QualificationRecords(unittest.TestCase):
             relative = (run.HERE / name).relative_to(run.ROOT)
             self.assertEqual(record["sources"][str(relative)], run.digest(run.ROOT / relative))
         runner = "experiments/compiler_validation/llvm/measure_s3.py"
+        # The runners that took the reports. Their modules named the function vq_lookup2.
         if path.name == "s3-codegen-timing.json":
             self.assertEqual(record["llvm_codegen"], "LLVMCodeGenLevelDefault")
             self.assertEqual(record["target"]["codegen"], record["llvm_codegen"])
-            for source in (runner, "src/driver/llvm_backend.rs", "experiments/compiler_validation/llvm/src/main.rs"):
+            self.assertEqual(record["sources"][runner],
+                             "af1e7e30cd29d162932ad4ad8d1e0d000d7f12383406b6272437bb30fb16f1bf")
+            for source in ("src/driver/llvm_backend.rs", "experiments/compiler_validation/llvm/src/main.rs"):
                 self.assertEqual(record["sources"][source], run.digest(run.ROOT / source))
         else:
             # The two earlier reports used the level-None runner from b38eb313.

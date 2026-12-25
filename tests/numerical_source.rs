@@ -307,7 +307,7 @@ fn owned_numerical_results_build_without_openblas() {
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn owned_numerical_results_build_execute_real_complex_transfers() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let s = fixture(&owned_result_source(false));
     s.write("src/complex/mod.vast", &owned_result_source(true));
     let mut build = command(&s, "build");
@@ -1031,7 +1031,7 @@ fn numerical_build_flags_are_explicit_and_failure_preserves_existing_output() {
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn scalar_accumulation_keeps_the_fixed_order_negative_zero_bits() {
     // The dot starts at +0. Both scaling operations produce -0 (#890).
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let negative = (-0.0_f64).to_bits();
     for expected in [negative, 0] {
         let source = format!(
@@ -1085,7 +1085,7 @@ fn scalar_accumulation_keeps_the_fixed_order_negative_zero_bits() {
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn numerical_coefficients_build_execute_computed_real_complex_scalars() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     for (real, complex) in [
         (coefficient_source(false), coefficient_source(true)),
         (
@@ -1146,7 +1146,7 @@ fn four_representations_execute_through_forwarded_public_maps() {
     let mut build = command(&s, "build");
     build
         .args(["-o", "program"])
-        .args(common::numerical_build_options(None));
+        .args(common::numerical_build_options());
     success(&build.output().unwrap());
     let reference = Command::new(s.0.join("program")).output().unwrap();
     assert_eq!(reference.status.code(), Some(0));
@@ -1164,7 +1164,7 @@ fn check_forwarded_llvm(s: &Scratch, reference: &std::process::Output) {
             .output()
             .unwrap()
     };
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     success(&build("program", &options));
     let actual = Command::new(s.0.join("program")).output().unwrap();
     assert_eq!(actual.status, reference.status);
@@ -1261,7 +1261,7 @@ fn rank_two_tensor_and_explicit_map_share_cells_without_sharing_map_authority() 
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn numerical_inputs_build_execute_nested_real_complex_products() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let s = fixture(&with_interfaces(REAL, "RealSmooth"));
     s.write(
         "src/complex/mod.vast",
@@ -1292,7 +1292,7 @@ fn public_real_complex_products_build_execute_and_keep_output_protection() {
         command
             .args(["-o", output, "--openblas-prefix"])
             .arg(&linked)
-            .args(common::native_cc_options(None));
+            .args(common::native_cc_options());
         command.output().unwrap()
     };
     success(&build("program"));
@@ -1678,7 +1678,7 @@ fn owned_transform_source() -> String {
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn typed_linear_transforms_build_execute_real_complex_and_rectangular_calls() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     // The example's entry point returns 0 (#836); the rectangular programs
     // return 42.
     let mut sources = vec![(TRANSFORMS.to_owned(), 0), (real_transforms(), 0)];
@@ -1903,7 +1903,7 @@ fn finite_network_wire_is_independently_checked_and_fails_closed() {
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn finite_network_build_execute_rectangular_complex_reuse_and_calls() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let nested = |source: &str, profile: &str| {
         with_interfaces(source, profile)
         .replace("gemm(left, right, destination, overwrite, NativeFast);", "contract(destination, NativeFast) { occurrence a = left; occurrence b = right; edge(a.input, b.output); input(b.input); output(a.output); }")
@@ -2218,7 +2218,7 @@ fn vector_evaluation_unused_helpers_need_no_blas_but_remain_checked() {
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn vector_evaluation_builds_executes_real_complex_empty_and_transposed() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let mut sources = evaluation_extra_sources().to_vec();
     for complex in [false, true] {
         for dimension in [0, 1, 3] {
@@ -2732,7 +2732,7 @@ fn vector_cell_wire_rejects_vectors_that_the_checker_refuses() {
 #[test]
 #[ignore = "requires the explicit pinned OpenBLAS prefix; both numerical CI jobs run this test"]
 fn generated_owned_packages_feed_real_complex_gemm_without_copying() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let source = |complex: bool| {
         let (source, scalar, zero, one, result) = if complex {
             (
@@ -2884,7 +2884,7 @@ fn physical_gemm_alpha_changes_the_computed_cells() {
                 &command(&package, "build")
                     .args(backend)
                     .args(["-o", "program"])
-                    .args(common::numerical_build_options(None))
+                    .args(common::numerical_build_options())
                     .output()
                     .unwrap(),
             );
@@ -3011,7 +3011,7 @@ fn mismatched_openblas_header_preserves_the_installed_executable() {
             .args(backend)
             .args(["-o", "program", "--openblas-prefix"])
             .arg(&prefix)
-            .args(common::native_cc_options(None))
+            .args(common::native_cc_options())
             .output()
             .unwrap();
         let error = common::expect_code(&output, "E_BUILD");

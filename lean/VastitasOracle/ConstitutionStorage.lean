@@ -601,11 +601,12 @@ theorem exec_linear {s e : State} {acts : List Action} (h : Exec s acts e) : Lin
     refine ⟨disj.imp_left fun live => ?_, notEnds⟩
     exact List.count_pos_iff.mp ((counts o) ▸ List.count_pos_iff.mpr live)
 
-/-- On every path of a checked plan, owners are linear. -/
-theorem owners_linear {plan : List Statement} (checked : CheckedPlan plan) {acts : List Action}
-    (path : Path plan acts) : OwnersLinear acts := by
-  have lin := exec_linear (exec_of_run checked.accepted path)
-  have final : owners checked.finalState = [] := by simp [owners, checked.closed.1]
+/-- A plan that the storage checker replays to a state without an owner has linear
+owners on every path. -/
+theorem replayed_linear {plan : List Statement} {state : State} (accepted : run 4096 {} plan = .ok state)
+    (closed : state.allocations = []) {acts : List Action} (path : Path plan acts) : OwnersLinear acts := by
+  have lin := exec_linear (exec_of_run accepted path)
+  have final : owners state = [] := by simp [owners, closed]
   intro owner
   refine ⟨?_, ?_, fun i action hi ho => ?_⟩
   · rw [List.Nodup.count lin.nodup]
@@ -615,6 +616,10 @@ theorem owners_linear {plan : List Statement} (checked : CheckedPlan plan) {acts
     simpa [owners] using this.symm
   · obtain ⟨disj, notEnds⟩ := lin.live i action owner hi ho
     exact ⟨disj.resolve_left (by simp [owners]), notEnds⟩
+
+/-- On every path of a checked plan, owners are linear. -/
+theorem owners_linear {plan : List Statement} (checked : CheckedPlan plan) {acts : List Action}
+    (path : Path plan acts) : OwnersLinear acts := replayed_linear checked.accepted checked.closed.1 path
 
 /-! ## Visited states -/
 
@@ -655,7 +660,7 @@ private theorem performed {json : Lean.Json} {main : Bool} {req : ResourceSource
     {linked : MidIR.PackageLink.Linked req} {assembled : LLVM.ExactFlow.Assembled linked} {model : LLVM.ExactFlow.Code}
     {s : MidIR.StorageEntry.Checked linked} (resource : assembled = .entry s)
     (run : LLVM.ExactFlow.Evaluated assembled model) :
-    Nonempty (MidIR.StorageEntry.Performed s run.fuel run.value) :=
+    Nonempty (MidIR.StorageEntry.Performed s run.fuel (some run.value)) :=
   ⟨cast (congrArg (·.Stages run.fuel run.value) resource) run.stages⟩
 
 open StageValidation in
@@ -664,6 +669,31 @@ theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire
     StorageSafe req where
   bodies result _ := plan_safe result.resources
   entry entry found := plan_safe (req.checked.execution entry found).checked.resources
+  runs _ _ _ _ _ r := by
+    have planned := r.planned
+    simp only [MidIR.StorageEffects.planCalls] at planned
+    split at planned
+    next lowered =>
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at planned
+      obtain ⟨_, _, _, _, rfl, _⟩ := planned
+      have accepted := StorageCodegen.lowered_state lowered
+      exact ⟨fun _ visits => visits_safe visits ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩,
+        fun returns _ path => replayed_linear accepted (r.settled returns).1 path⟩
+    next => cases planned
+  stopped _ a s resource run := by
+    have r : MidIR.StorageEntry.Performed s run.fuel none := cast (congrArg (·.Refused run.fuel) resource) run.stages
+    have stored := effects_of_stop resource r
+    obtain ⟨f, found, effects⟩ := id stored
+    have lowered := a.lowered
+    rw [resource] at lowered
+    obtain ⟨f', found', runs⟩ := ResourceProgram.entry_process s lowered
+    cases Option.some.inj (found'.symm.trans found)
+    refine ⟨stored, r.calls, published_source r, fun σ state host => ?_⟩
+    have ends := HostRun.runCalls_prefix host (none : Option UInt8) r.calls state
+    refine ⟨_, ends.1, (((runs r host).2 effects).2 state).trans ?_⟩
+    have stops : (HostRun.runCalls host (none : Option UInt8) state r.calls).2 = none := by
+      rcases ends.2 with ⟨h, _⟩ | ⟨h, _⟩ <;> exact h
+    simp [ResourceProgram.processCalls, stops]
   released _ a s resource stored _ state host depth calls exit ran := by
     obtain ⟨f, found, effects⟩ := stored
     have lowered := a.lowered
@@ -691,7 +721,10 @@ theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire
       | true => exact absurd ⟨f, found, effects⟩ plain
     have source := published_source r
     rw [((runs r HostRun.accept).1 none).1] at source
-    exact ⟨source, fun _ arena host => ((runs r host).1 none).2 arena⟩
+    refine ⟨source, fun _ arena host => ?_⟩
+    obtain ⟨_, _, same, ran⟩ := (runs r host).1 none
+    cases same
+    exact ran arena
 
 /-- **MS_fin** holds. -/
 theorem ms_fin : MSFin := fun _ _ req _ => storage_safe req

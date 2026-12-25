@@ -70,7 +70,7 @@ fn tensor_column_contraction_executes_without_implicit_conjugation() {
         COLUMN_PRODUCT,
         "pub resource fn product() -> Unit { value { () } }",
     );
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let run = |name: &str, backend: &[&str]| {
         success(
             &command(&s, "build")
@@ -130,7 +130,7 @@ fn packed_tree_preserves_axis_order_through_llvm() {
         success(
             &command(&s, "build")
                 .args(["--llvm-preview", "-o", "program"])
-                .args(common::numerical_build_options(None))
+                .args(common::numerical_build_options())
                 .output()
                 .unwrap(),
         );
@@ -1360,7 +1360,7 @@ fn raw_tree_protocol_rechecks_bounded_graph_and_plan_authority() {
 #[test]
 #[ignore = "requires explicit pinned OpenBLAS prefix; numerical CI runs this test"]
 fn tree_native_executes_multiedge_branching_and_written_operand_order() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let mut cases = vec![
         (REAL.to_owned(), COMPLEX.to_owned()),
         (

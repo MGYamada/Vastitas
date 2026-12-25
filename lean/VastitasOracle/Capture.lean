@@ -287,6 +287,11 @@ private def flowOp : ExactFlow.Op → Json
   | .lookup table args => Json.arr #[toJson "lookup",toJson table,toJson args]
   | .view a => Json.arr #[toJson "view",toJson a]
 
+/-- A word of a storage call: a constant, or the slot of an extent of the run. -/
+private def argument : MidIR.StorageEffects.Argument Nat → Json
+  | .constant n => toJson n
+  | .extent slot => Json.arr #[toJson "extent",toJson slot]
+
 private def edge (e : ExactFlow.Edge) := Json.arr #[toJson e.dest,toJson e.args]
 
 private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
@@ -295,9 +300,12 @@ private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
     | .ret r => Json.arr #[toJson "ret",toJson r]
     | .jump e => Json.arr #[toJson "jump",edge e]
     | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n]
-    | .invoke call y n => Json.arr #[toJson "invoke",toJson call.target.name,toJson call.arguments,
+    | .invoke call y n => Json.arr #[toJson "invoke",toJson call.target.name,
+        Json.arr (call.arguments.map argument).toArray,
         toJson call.diagonals,edge y,edge n]
-    | .fail => Json.arr #[toJson "fail"])]
+    | .fail none => Json.arr #[toJson "fail"]
+    | .fail (some .extent) => Json.arr #[toJson "fail",toJson "extent"]
+    | .fail (some .guard) => Json.arr #[toJson "fail",toJson "guard"])]
 
 /-- An exported function also has the name of its source function. -/
 private def flowFunction (f : ExactFlow.Func) := Json.mkObj ([

@@ -43,7 +43,7 @@ def sourceEntry {json main} {req : ResourceSource.Wire.CheckedInput json main}
     Option Indexed.Core.Semantics.Value :=
   match a with
   | .functions _ => FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) fuel
-  | .entry s => (VastitasKernel.MidIR.StorageEntry.source req s.entry s.selected s.result fuel).map Prod.fst
+  | .entry s => (VastitasKernel.MidIR.StorageEntry.source req s.entry s.selected s.result fuel).bind Prod.fst
 
 /-- For a program that runs within the limits of one compilation, the original
 source, both SSA stages and the parsed module agree on the entire return value

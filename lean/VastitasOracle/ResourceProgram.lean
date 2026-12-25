@@ -8,14 +8,14 @@ set_option autoImplicit false
 
 The entry of a resource program calls the C storage runtime. This module gives
 the run of the modeled LLVM module for any runtime: `main` creates the arena,
-the entry performs its calls in order up to the first failure, and both exits
-from an acquired arena release it (`entry_process`). The calls are those that
-the storage checker resolves for the plan of the source run
-(`correspondence`). -/
+the entry performs its calls in order up to the first failure or a false guard
+of storage with run-time extents, and both exits from an acquired arena release
+it (`entry_process`). The calls are those that the storage checker resolves for
+the plan of the source run (`source_run`). -/
 namespace VastitasOracle.ResourceProgram
 open VastitasKernel VastitasKernel.LLVM VastitasKernel.MidIR.StorageEntry
 open VastitasKernel.LLVM.ExactFlow (Code Func Edge Block)
-open VastitasKernel.MidIR.StorageEffects (Call Callee resolveInstruction diagonalCall_operands)
+open VastitasKernel.MidIR.StorageEffects (Call Callee Site resolveInstruction diagonalCall_operands)
 open VastitasKernel.MidIR.PackageLink (Request Linked)
 open VastitasKernel.Indexed.Core.Semantics
 open HostRun (Host Outcome accept runCalls runCalls_accept runCalls_prefix)
@@ -43,14 +43,14 @@ def Exit.status : Exit → UInt8
   | .failed | .unavailable => 1
 
 /-- Perform the calls of an ordered list up to the first failure, from an
-acquired arena. -/
-def processCalls {σ : Type} (host : Host σ) (status : UInt8) (state : σ) (calls : List Call) : List Call × Exit :=
+acquired arena. A program that stops at a guard has no `status` of its own. -/
+def processCalls {σ : Type} (host : Host σ) (status : Option UInt8) (state : σ) (calls : List Call) : List Call × Exit :=
   let out := runCalls host status state calls
   (out.1, match out.2 with | some status => .success status | none => .failed)
 
 /-- For every response of the foreign runtime, the performed calls form a
 prefix, and the acquired arena has one release on either possible exit. -/
-theorem acquired_run {σ : Type} (host : Host σ) (status : UInt8) (state : σ) (calls : List Call) :
+theorem acquired_run {σ : Type} (host : Host σ) (status : Option UInt8) (state : σ) (calls : List Call) :
     (processCalls host status state calls).1 <+: calls ∧
     (processCalls host status state calls).2.releases = true := by
   refine ⟨(runCalls_prefix host status calls state).1, ?_⟩
@@ -78,9 +78,10 @@ private theorem ended_cons (call : Call) (out : Outcome Value) :
   | none => rfl
   | some v => cases v <;> rfl
 
-theorem ended_runCalls {σ : Type} (host : Host σ) (n : Int) : ∀ (calls : List Call) (state : σ),
-    ended (runCalls host (Value.integer n) state calls) = some (processCalls host (exitStatus n) state calls)
-  | [], _ => rfl
+theorem ended_runCalls {σ : Type} (host : Host σ) (n : Option Int) : ∀ (calls : List Call) (state : σ),
+    ended (runCalls host (n.map Value.integer) state calls) =
+      some (processCalls host (n.map exitStatus) state calls)
+  | [], _ => by cases n <;> rfl
   | call :: rest, state => by
     simp only [runCalls, processCalls]
     split
@@ -116,24 +117,19 @@ theorem process_releases {σ : Type} {c : Code} {f : Func} (found : (do c.functi
 
 variable {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
 
-private theorem no_calls {f : Func} (plain : f.effects = false) : f.storageCalls = [] := by
-  simp only [Func.effects, List.any_eq_false] at plain
-  refine List.filterMap_eq_nil_iff.mpr fun b mem => ?_
-  have none := plain b mem
-  cases exit : b.exit <;> simp_all [LLVM.ExactFlow.Exit.call?]
-
-/-- The entry of the translated module. It has the calls of the checked plan,
+/-- The entry of the translated module. It has the calls of the checked schedule,
 with both arms of every branch, and it runs them in the order of the source
-plan under every storage runtime. -/
+plan under every storage runtime. An entry without a call and without a guard
+returns a value. -/
 theorem entry_run (s : Checked linked) {header outputs names} {c : Code}
     (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c) :
     ∃ f, c.entry = some linked.exe.functions.size ∧ c.functions[linked.exe.functions.size]? = some f ∧
-      f.storageCalls.mapM (·.resolve c.diagonals) = some s.physical.calls ∧
-      ∀ {fuel : Nat} {value : Int} (r : Performed s fuel value),
-        (f.effects = false → r.calls = []) ∧
+      f.storageCalls.mapM (fun call => (call.site c.diagonals).map Site.shape) = some (s.places.map Site.shape) ∧
+      ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value),
+        (f.effects = false → r.calls = [] ∧ value.isSome = true) ∧
         ∀ {σ : Type} (host : Host σ) (state : σ),
           hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c f f.steps 0 [] state =
-            some (runCalls host (Value.integer value) state r.calls) := by
+            some (runCalls host (value.map Value.integer) state r.calls) := by
   have at_ : s.exe.functions[linked.exe.functions.size]? = some s.performed := Array.getElem?_push_size
   obtain ⟨fn, found, runs⟩ := FlowRefinement.translate_host lowered (exact := False) False.elim at_
   obtain ⟨_, data, _, functions⟩ := FlowRefinement.translate_module lowered
@@ -142,16 +138,10 @@ theorem entry_run (s : Checked linked) {header outputs names} {c : Code}
   cases Option.some.inj ((by simpa using found' : c.functions[linked.exe.functions.size]? = some fn').symm.trans found)
   have calls := FlowRefinement.translate_storage translated
   rw [(data s.performed).diagonals, s.complete] at calls
-  refine ⟨_, (FlowRefinement.translate_frame lowered).2.1, found, calls, fun {fuel value} r => ⟨fun plain => ?_, ?_⟩⟩
-  · rw [no_calls plain] at calls
-    have none : MidIR.StorageEntry.calls s.performed = [] := s.complete.trans (Option.some.inj calls).symm
-    rw [← r.performed]
-    refine List.filterMap_eq_nil_iff.mpr fun i _ => ?_
-    cases block : s.performed.blocks[i]? with
-    | none => rfl
-    | some b =>
-      exact List.filterMap_eq_nil_iff.mp none b (Array.mem_toList_iff.mpr (Array.mem_of_getElem? block))
-  · intro σ host state
+  refine ⟨_, (FlowRefinement.translate_frame lowered).2.1, found, calls, fun {fuel value} r => ?_⟩
+  have run {σ : Type} (host : Host σ) (state : σ) :
+      hostBlocks host (FlowRefinement.invoke c (fuel - 1)) c fn fn.steps 0 [] state =
+        some (runCalls host (value.map Value.integer) state r.calls) := by
     obtain ⟨depth, rfl, source⟩ := StorageEntry.entry_host r
     have params : s.performed.params.toList = [] := by
       rw [(StorageEntry.perform_identity s.phase).2.1]; rfl
@@ -160,31 +150,45 @@ theorem entry_run (s : Checked linked) {header outputs names} {c : Code}
     rw [Nat.add_sub_cancel, ran]
     refine congrArg some (Prod.ext same.symm ?_)
     rw [result] at related
-    rcases (runCalls_prefix host (Value.integer value) r.calls state).2 with ⟨h, -⟩ | ⟨h, -⟩ <;>
-      rw [h] at related ⊢ <;> generalize out.2 = right at related ⊢ <;> cases related
-    · rename_i h
-      exact congrArg some (h.elim Eq.symm fun h => h.1.elim)
-    · rfl
+    have read {left : Option Int} {right : Option Value}
+        (related : Option.Rel (FlowRefinement.Represents s.exe.env .int) (left.map Value.integer) right) :
+        right = left.map Value.integer := by
+      cases left with
+      | none => cases related; rfl
+      | some n =>
+        cases related
+        rename_i h
+        exact congrArg some (h.elim Eq.symm fun h => h.1.elim)
+    rcases (runCalls_prefix host (value.map Value.integer) r.calls state).2 with ⟨h, -⟩ | ⟨h, -⟩ <;>
+      rw [h] at related ⊢
+    · exact read related
+    · exact read (left := none) related
+  refine ⟨fun plain => ?_, run⟩
+  have ends := FlowRefinement.hostBlocks_plain HostRun.accept _ c plain _ _ _ _ _ (run HostRun.accept ())
+  rw [HostRun.runCalls_accept] at ends
+  exact ⟨ends.1, by simpa using ends.2⟩
 
 /-- The process of a resource program under every storage runtime. The entry
-performs the calls of the source plan in order up to the first failure. A
-program without a storage call creates no arena. -/
+performs the calls of the source plan in order up to the first failure. A run
+that stops at a guard has the first-error exit after its calls. A program
+without a storage call and without a guard creates no arena. -/
 theorem entry_process (s : Checked linked) {header outputs names} {c : Code}
     (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c) :
     ∃ f, c.functions[linked.exe.functions.size]? = some f ∧
-      ∀ {fuel : Nat} {value : Int} (r : Performed s fuel value) {σ : Type} (host : Host σ),
-        (f.effects = false → r.calls = [] ∧
-          ∀ arena, process c (fuel - 1) host arena = some ([], .immediate (exitStatus value))) ∧
+      ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value) {σ : Type} (host : Host σ),
+        (f.effects = false → r.calls = [] ∧ ∃ n, value = some n ∧
+          ∀ arena, process c (fuel - 1) host arena = some ([], .immediate (exitStatus n))) ∧
         (f.effects = true → process c (fuel - 1) host none = some ([], .unavailable) ∧
           ∀ state, process c (fuel - 1) host (some state) =
-            some (processCalls host (exitStatus value) state r.calls)) := by
+            some (processCalls host (value.map exitStatus) state r.calls)) := by
   obtain ⟨f, entry, found, _, runs⟩ := entry_run s lowered
   refine ⟨f, found, fun {fuel value} r {σ} host => ⟨fun plain => ?_, fun effects => ?_⟩⟩
-  · have none := (runs r).1 plain
-    refine ⟨none, fun arena => ?_⟩
+  · obtain ⟨none, returns⟩ := (runs r).1 plain
+    obtain ⟨n, rfl⟩ := Option.isSome_iff_exists.mp returns
+    refine ⟨none, n, rfl, fun arena => ?_⟩
     have ran := (runs r).2 accept ()
     simp only [process, entry, found, plain, Option.bind_eq_bind, Option.bind_some, Bool.false_eq_true, ite_false,
-      FlowRefinement.runBlocks_accept, ran, none, runCalls]
+      FlowRefinement.runBlocks_accept, ran, none, runCalls, Option.map_some]
   · refine ⟨by simp [process, entry, found, effects], fun state => ?_⟩
     simp only [process, entry, found, effects, Option.bind_eq_bind, Option.bind_some, ite_true, (runs r).2 host state,
       ended_runCalls]
@@ -192,9 +196,12 @@ theorem entry_process (s : Checked linked) {header outputs names} {c : Code}
 /-! ## The stages of a published program -/
 
 /-- The parsed bytes keep the exact checked schedule of the resource entry. The
-storage checker accepts its plan and fixes the allocation and the view of every
-operand, for both arms of each branch. The entry of the module has these calls
-in the same order. The execution of each call in the C runtime is external. -/
+storage checker accepts the plan of the storage with constant extents and fixes
+the allocation and the view of every operand, for both arms of each branch. The
+entry of the module has the calls of the schedule in the same order. Without
+run-time extents they are the calls of that plan. A call on storage with run-time
+extents reads each of them from a value of the entry. The execution of each call
+in the C runtime is external. -/
 theorem correspondence {header : TargetHeader} (a : LLVM.ExactFlow.Artifact req header) (s : Checked a.linked)
     (resource : a.assembled = .entry s) (bytes : List UInt8) (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
     let checked := (req.checked.execution s.entry s.selected).checked
@@ -203,52 +210,69 @@ theorem correspondence {header : TargetHeader} (a : LLVM.ExactFlow.Artifact req 
     Storage.Native.lower 4096 {} checked.statements =
       .ok (s.physical.ownership.finalState, s.physical.instructions) ∧
     MidIR.StorageEffects.resolveArms s.physical.instructions = some s.physical.calls ∧
+    MidIR.StorageEffects.sites checked.context.flow.toList s.physical = some s.places ∧
+    (Storage.Shapes.Flow.contains checked.context.flow.toList = false →
+      s.places = s.physical.calls.map Call.site) ∧
     ∃ f, a.model.entry = some a.linked.exe.functions.size ∧
       a.model.functions[a.linked.exe.functions.size]? = some f ∧
-      f.storageCalls.mapM (·.resolve a.model.diagonals) = some s.physical.calls := by
+      f.storageCalls.mapM (fun call => (call.site a.model.diagonals).map Site.shape) =
+        some (s.places.map Site.shape) := by
   have lowered := a.lowered
   rw [resource] at lowered
   obtain ⟨f, entry, found, calls, _⟩ := entry_run s lowered
-  exact ⟨(LLVM.ExactFlow.parse_sound parsed).2, a.target, (req.checked.execution s.entry s.selected).checked.projected,
-    s.physical.lowered, s.physical.resolved, f, entry, found, calls⟩
+  refine ⟨(LLVM.ExactFlow.parse_sound parsed).2, a.target, (req.checked.execution s.entry s.selected).checked.projected,
+    s.physical.lowered, s.physical.resolved, s.resolved, fun static => ?_, f, entry, found, calls⟩
+  have resolved : MidIR.StorageEffects.sites
+    (req.checked.execution s.entry s.selected).checked.context.flow.toList s.physical = some s.places := s.resolved
+  rw [MidIR.StorageEffects.sites, static] at resolved
+  exact (Option.some.inj resolved).symm
 
-/-- One run of the source entry. Its value and its plan stay at every larger
-fuel. The plan is the checked one with the condition that the run gives to each
-branch that it reaches, and the calls of the process are those that the storage
-checker resolves for this plan. The status of the process is the value modulo
-256. -/
-theorem source_run {s : Checked linked} {fuel : Nat} {value : Int} (r : Performed s fuel value) :
-    (∀ n ≥ fuel, source req s.entry s.selected s.result n = some (.integer value, r.plan)) ∧
-    StorageEntry.unselected r.plan =
-      StorageEntry.unselected (req.checked.execution s.entry s.selected).checked.statements ∧
+/-- One run of the source entry. Its end and its plan stay at every larger fuel.
+Without run-time extents the run returns a value, and the plan is the checked
+one with the condition that the run gives to each branch that it reaches. The
+plan of a schedule with run-time extents has them as constants. The calls of the
+process are those that the storage checker resolves for the plan of the run. The
+status of a process that returns is the value modulo 256. -/
+theorem source_run {s : Checked linked} {fuel : Nat} {value : Option Int} (r : Performed s fuel value) :
+    (∀ n ≥ fuel, source req s.entry s.selected s.result n = some (value.map .integer, r.plan)) ∧
+    (Storage.Shapes.Flow.contains (context req s.entry s.selected).flow.toList = false →
+      value.isSome = true ∧ StorageEntry.unselected r.plan =
+        StorageEntry.unselected (req.checked.execution s.entry s.selected).checked.statements) ∧
     (Storage.Native.lower 4096 {} r.plan).toOption.bind (fun (_, instructions) =>
       (MidIR.StorageEffects.selectedInstructions instructions).bind MidIR.StorageEffects.resolveCalls) =
         some r.calls ∧
-    (exitStatus value).toNat = (value % 256).toNat := by
-  refine ⟨(StorageEntry.entry_values r).1, ?_, ?_, exitStatus_exact _⟩
+    ∀ n, value = some n → (exitStatus n).toNat = (n % 256).toNat := by
+  refine ⟨(StorageEntry.entry_values r).1, fun static => ?_, ?_, fun _ _ => exitStatus_exact _⟩
   · have ran := r.ran
-    simp only [source, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
-      Prod.mk.injEq, Prod.exists] at ran
-    obtain ⟨_, _, ran, _, _, _, rfl⟩ := ran
-    exact (StorageEntry.run_plan _ _ ran).trans
-      (congrArg _ (req.checked.execution s.entry s.selected).checked.projected)
+    simp only [source, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+    obtain ⟨out, ran, ends⟩ := ran
+    obtain ⟨returns, plan⟩ := StorageEntry.run_plan _ _ _ static ran
+    obtain ⟨slots, found⟩ := Option.isSome_iff_exists.mp returns
+    simp only [found, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at ends
+    obtain ⟨_, _, same, kept⟩ := ends
+    exact ⟨by simpa using congrArg Option.isSome same.symm, kept ▸
+      plan.trans (congrArg _ (req.checked.execution s.entry s.selected).checked.projected)⟩
   · have planned := r.planned
     unfold MidIR.StorageEffects.planCalls at planned
     cases lowered : Storage.Native.lower 4096 {} r.plan with
     | error e => simp [lowered] at planned
-    | ok out => simpa [lowered, Except.toOption] using planned
+    | ok out =>
+      simp only [lowered, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff, Option.some.injEq,
+        Prod.mk.injEq] at planned
+      obtain ⟨code, selected, _, resolved, _, rfl⟩ := planned
+      simp [Except.toOption, selected, resolved]
 
 /-- Every foreign status sequence executes a prefix of the calls of the source
 plan. Either exit from an acquired arena releases it. -/
 theorem selected_cleanup (s : Checked linked) {header outputs names} {c : Code}
-    (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c) {fuel : Nat} {value : Int}
+    (lowered : LLVM.ExactFlow.translate s.exe header outputs names = some c) {fuel : Nat} {value : Option Int}
     (r : Performed s fuel value) {f : Func} (found : c.functions[linked.exe.functions.size]? = some f)
     (effects : f.effects = true) {σ : Type} (host : Host σ) (state : σ) :
     ∃ calls exit, process c (fuel - 1) host (some state) = some (calls, exit) ∧ calls <+: r.calls ∧
       exit.releases = true := by
   obtain ⟨f', found', runs⟩ := entry_process s lowered
   cases Option.some.inj (found'.symm.trans found)
-  have := acquired_run host (exitStatus value) state r.calls
+  have := acquired_run host (value.map exitStatus) state r.calls
   exact ⟨_, _, ((runs r host).2 effects).2 state, this⟩
 
 private theorem edge_token {t : MidIR.Terminator} {edge : MidIR.Edge} (mem : edge ∈ t.edges) : edge.token ∈ t.tokens := by
@@ -262,9 +286,9 @@ edge of a storage call leads to an empty block that ends in `fail`. -/
 theorem block_transfers {p : MidIR.Phase} {env : Indexed.Environment} {f : MidIR.Function p}
     (valid : MidIR.validFunction env f = true) {i : Nat} {b : MidIR.Block p} (at_ : f.blocks[i]? = some b) :
     (∀ edge ∈ b.term.edges, edge.token = ⟨i⟩) ∧
-    ∀ call normal failure, b.term = .invoke call normal failure →
+    ∀ site normal failure, b.term = .invoke site normal failure →
       failure.args = [] ∧ ∃ stop, f.blocks[failure.dest]? = some stop ∧ stop.params = #[] ∧ stop.ops = #[] ∧
-        ∃ token, stop.term = .fail token := by
+        ∃ token, stop.term = .fail token none := by
   simp only [MidIR.validFunction, Bool.and_eq_true] at valid
   obtain ⟨⟨typed, threaded⟩, _⟩ := valid
   have place : (b, i) ∈ f.blocks.toList.zipIdx := List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using at_)
@@ -272,7 +296,7 @@ theorem block_transfers {p : MidIR.Phase} {env : Indexed.Environment} {f : MidIR
   · intro edge mem
     have tokens := List.all_eq_true.mp (List.all_eq_true.mp threaded _ place)
     exact congrArg MidIR.Token.mk (eq_of_beq (tokens edge.token (edge_token mem)))
-  · intro call normal failure term
+  · intro site normal failure term
     simp only [MidIR.Function.typed, Bool.and_eq_true, List.all_eq_true] at typed
     have here := (typed.2 _ place).2
     simp only [term, Bool.and_eq_true, MidIR.Function.stops, List.isEmpty_iff, Option.any_eq_true] at here

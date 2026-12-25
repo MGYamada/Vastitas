@@ -103,11 +103,9 @@ reports a program beyond one at a function (`E_RESOURCE_LIMIT`). The kernel
 keeps both for a request that the frontend did not write: it refuses such a
 body as a malformed request (`E_PROTOCOL`) and such a table of fragments as
 invalid (`E_CAPTURE`). Resource checking audits both
-arms of a branch. The checker can accept schedules beyond the LLVM subset.
-For example, a caller-supplied runtime shape passes source checking but
-requires a lowering that the LLVM backend does not provide.
+arms of a branch.
 
-For a schedule with fixed layouts, `llvm-build` returns the checked LLVM
+For a resource entry, `llvm-build` returns the checked LLVM
 artifact, in which the entry is one more function of the module of the pure
 functions that its values call. Its field `runtime` names the runtimes that the module calls, and
 the driver links these alone. A storage program needs the storage ABI, and one
@@ -116,8 +114,8 @@ that calls GEMM also the numerical adapter and pinned OpenBLAS. A program whose
 legacy generated source or runtime flags. See the [protocol](../protocol.md)
 and [CLI reference](../guide/cli.md).
 
-Once the entry acquires a static arena, it releases it on success and
-on the first failed operation. Failure skips the remaining instructions
+Once the program acquires its arena, it releases it on success, on the first
+failed operation and at a false test of a runtime extent. Failure skips the remaining instructions
 and returns status 1. Earlier completed writes remain visible. See the
 [native cleanup contract and fault-injection checks](../storage/checked-storage.md#storage-ir).
 
@@ -311,7 +309,7 @@ Guards precede the operation that needs them. The native adapter independently
 checks physical handles, layout, aliases and GEMM ABI before writes; logical
 initialization remains an independent checker obligation. A failing GEMM preflight preserves its output. The whole
 multi-operation function is not a transaction: earlier successful writes need
-not roll back if a later guard fails. Entry failure cleans up both arenas.
+not roll back if a later guard fails. A failed entry releases the arena once.
 
 ## Runtime-extent proof boundary
 
@@ -327,6 +325,11 @@ loan snapshots and acceptance by the existing `Storage.Numerical.checkProduct`
 with the same endpoints, bases, coefficients and GEMM request. The public
 `ResourceRuntimeShapes` corollaries use actual source origins, entry projections
 and scalar-return receipts. Synthetic probes do not prove universal extents.
+
+`VastitasOracle.StorageShaped` connects these guards with the tests that the
+LLVM entry computes. A test gives the value of its guard, or of the narrowing of
+its extent, at every valuation. [Resource entries in LLVM](../verification.md#resource-entries-in-llvm)
+states what follows for a run.
 
 The test-only [runtime guard proof](https://github.com/MGYamada/Vastitas/blob/main/scripts/prove_runtime_shape_guards.lean)
 connects the actual `runtimeLayoutValid` helper to `Storage.checkLayout` for all
@@ -380,10 +383,8 @@ record includes the 512-deep timeout and the later chain record measures the
 same workload after the ancestry check changed.
 [Earlier comparison](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_scaling/results/2026-11-03-macos-runtime/RESULTS.md) · [Chain comparison](https://github.com/MGYamada/Vastitas/blob/main/experiments/compiler_scaling/results/2026-11-03-macos-reborrow-chains/RESULTS.md)
 
-A generated entry with a runtime-shape event creates one runtime-shape arena and
-cleans it up once; an entry that also has an operation on a static allocation
-has a second, disjoint arena
-([All-body checking and generation](#all-body-checking-and-generation)). A call does not create
+A program with a storage call creates one arena, which holds its static and its
+runtime allocations, and releases it once. A call does not create
 an arena or silently allocate/copy a matrix. Only explicit `runtime_allocate`,
 fill and GEMM actions cause corresponding data effects. Loan/move/nominal
 metadata erase; scalar narrowing and arithmetic guards remain visible generated
@@ -393,7 +394,9 @@ Resource calls still expand statically at their call sites. Their generated GEMM
 calls use the same compiled generic runtime ABI with runtime extent operands;
 this is not compiled resource-function code sharing. Storage-only runtime
 programs need no OpenBLAS. Actual GEMM uses the existing optional pinned
-sequential LP64 OpenBLAS package.
+sequential LP64 OpenBLAS package. The entry computes the tests of the extents
+with unbounded integers, so a program with runtime extents links the Lean
+runtime.
 
 The [runtime-shape experiment](https://github.com/MGYamada/Vastitas/blob/main/experiments/runtime_shapes/README.md) separates
 canonical public programs from instrumented callable wrappers, explicit lifecycle
@@ -408,8 +411,9 @@ The kernel regression target `VastitasStorageTest.ShapeRegression` checks 80
 exact real/complex, transpose, mode and zero-axis valuations against the actual
 concrete schedule, plus forged frame/snapshot, alias, initialization, slot and
 caller-restoration failures. `tests/runtime_shape_source.rs` checks public/raw
-wire rejection and executes 17 positive and five failing source programs in its
-optional native suite. The numerical CI runs that suite on both supported OSes.
+wire rejection and builds and runs source programs at valid, empty and padded
+sizes and at sizes that a test refuses. The programs with a product belong to its
+optional native suite, which the numerical CI runs on both supported OSes.
 The [storage-native guard regression](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_runtime_shape_guards.lean)
 compares 10,976 physical-layout boundary tuples and 13 integral narrowing cases
 against the actual runtime and checker helpers.

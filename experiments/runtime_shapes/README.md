@@ -1,8 +1,8 @@
 # Runtime-shape output and cost audit
 
-The LLVM backend currently refuses dynamic shapes. This experiment checks
-that refusal, executes fixed-shape controls and validates the separate native
-CBLAS probes. It makes no speed or dynamic execution claim.
+This experiment builds and runs programs whose dimensions are values of the
+run, executes fixed-shape controls and validates the separate native CBLAS
+probes. It makes no speed claim.
 
 Build the current frontend and kernel first, then run:
 
@@ -28,9 +28,11 @@ normal compiler remains independent of this optional experiment and backend.
 ## Current LLVM coverage
 
 Each real or complex profile, with and without transposition, checks two
-dynamic programs. Public `build` and the independent `llvm-build` must both
-return `E_UNSUPPORTED` and leave an existing output intact. For each profile,
-six fixed-shape counterparts cover ordinary, padded and empty dimensions.
+dynamic programs, one with one call of the resource function and one with two
+calls at different dimensions. The runner checks their GEMMs, allocations and
+extent conversions, executes the public binary and compares its LLVM with
+independent kernel replay. For each profile, six fixed-shape counterparts cover
+ordinary, padded and empty dimensions.
 The runner checks both GEMMs and all final output cells, executes the public
 binary and compares its LLVM with independent kernel replay. The separate
 native probes run normally and with ASan and UBSan.

@@ -208,12 +208,31 @@ private def outputCall (i : Nat) (k : Kind) (label : Option String) : Line :=
 
 def storageSymbol (callee : StorageEffects.Callee) : Line := ["@vq_storage_", callee.name]
 
+/-- The native size of the integer in slot `slot` of block `i`. -/
+def extentReg (i slot : Nat) : Line := ["%extent", toString i, "_", toString slot]
+
+/-- The native sizes that the storage call of block `i` reads. -/
+def extentLines (i : Nat) (call : StorageCall) : List Line :=
+  call.reads.eraseDups.map fun slot =>
+    "  " :: extentReg i slot ++ " = call i64 " :: runtime "extent" ++ "(ptr " :: reg i slot ++ [")"]
+
 /-- The call of the storage runtime at the end of block `i`. -/
 def storageLine (diagonals : Array (List UInt64)) (i : Nat) (call : StorageCall) : Line :=
   let tables := call.diagonals.flatMap fun (table,uniform) =>
     DiagonalConstant.operands table ((diagonals[table]?.getD []).length) uniform
+  let argument : StorageEffects.Argument Nat → Line
+    | .constant n => [", i64 ", toString n]
+    | .extent slot => ", i64 " :: extentReg i slot
   ["  %status", toString i, " = call i32 "] ++ storageSymbol call.target ++ "(ptr %arena" ::
-    call.arguments.flatMap (fun n => [", i64 ", toString n]) ++ tables.flatMap (fun s => [", ", s]) ++ [")"]
+    call.arguments.flatMap argument ++ tables.flatMap (fun s => [", ", s]) ++ [")"]
+
+/-- The number of a refusal at the C boundary. -/
+def refusalCode : Refusal → Nat
+  | .extent => 0 | .guard => 1
+
+/-- The report of a refusal on the standard error. -/
+def refusalLine (refusal : Refusal) : Line :=
+  ["  call void @vq_storage_refuse(i32 ", toString (refusalCode refusal), ")"]
 
 private def blockLines (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64)) (fn i : Nat)
     (result : Kind) (b : Block) (incoming : List (Nat × Array Nat)) (output : Option (Option String)) : List Line := Id.run do
@@ -237,9 +256,10 @@ private def blockLines (fs : Array Signature) (tables : Array FiniteTable) (diag
       [["  %cond", toString i, " = icmp ne i32 "] ++ reg i cond ++ [", 0"],
        ["  br i1 %cond", toString i, ", "] ++ gotoEdge yes ++ ", " :: gotoEdge no]
     | .invoke call normal failed =>
-      [storageLine diagonals i call, ["  %done", toString i, " = icmp eq i32 %status", toString i, ", 0"],
+      extentLines i call ++ [storageLine diagonals i call, ["  %done", toString i, " = icmp eq i32 %status", toString i, ", 0"],
        ["  br i1 %done", toString i, ", "] ++ gotoEdge normal ++ ", " :: gotoEdge failed]
-    | .fail => [["  ret ", if result.abi == "ptr" then "ptr null" else "i32 1"]]
+    | .fail refusal => refusal.toList.map refusalLine ++
+      [["  ret ", if result.abi == "ptr" then "ptr null" else "i32 1"]]
   let edges := b.exit.edges.flatMap fun e =>
     [edgeLabel i e.dest ++ [":"]] ++ transfer e.args ++ [["  br label %b", toString e.dest]]
   return ["; block (" :: names b.params ++ [")"], ["b", toString i, ":"]] ++ phis ++ writes ++ ops ++ control ++ edges
@@ -348,12 +368,21 @@ private def storagePrototype (callee : StorageEffects.Callee) : Line :=
   "declare i32 " :: storageSymbol callee ++ "(ptr" :: List.replicate callee.arity ", i64" ++
     List.replicate callee.diagonalCount ", ptr, i64, i64" ++ [")"]
 
+/-- A function of the module takes the arena. -/
+def Code.effects (c : Code) : Bool := c.functions.toList.any Func.effects
+
+/-- A function of the module can refuse an extent or a guard. -/
+def Code.refuses (c : Code) : Bool :=
+  c.functions.toList.any fun f => f.blocks.toList.any fun b => b.exit matches .fail (some _)
+
 /-- The coefficient tables, and the declarations of the storage runtime. -/
 def Code.storageLines (c : Code) : List Line :=
   let calls := c.storageCalls
-  if calls.isEmpty then [] else
+  if !c.effects then [] else
     c.diagonals.toList.zipIdx.map (fun (words,i) => [DiagonalConstant.line i words]) ++
       [["declare ptr @vq_storage_new(i64)"], ["declare void @vstorage_delete(ptr)"]] ++
+      (if calls.any (!·.reads.isEmpty) then ["declare i64 " :: runtime "extent" ++ ["(ptr)"]] else []) ++
+      (if c.refuses then [["declare void @vq_storage_refuse(i32)"]] else []) ++
       (StorageEffects.Callee.all.filter fun callee => calls.any (·.target == callee)).map storagePrototype
 
 /-- The lines before the tables and the functions. -/
@@ -371,8 +400,8 @@ def Code.preludeLines (c : Code) : List Line :=
     c.storageLines
 
 /-- The process entry of a program. An entry with storage calls runs in one
-arena. Every path that acquired the arena releases it once, and both a failed
-call and an arena that is not available end the process with status 1. -/
+arena. Every path that acquired the arena releases it once. A failed call, a
+refusal and an arena that is not available end the process with status 1. -/
 def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
   let start : List Line := if c.boxed || !c.outputs.isEmpty then [["  call void ", initializer c]] else []
   let effects := (c.functions[entry]?).any Func.effects

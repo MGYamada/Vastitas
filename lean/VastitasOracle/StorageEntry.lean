@@ -22,17 +22,24 @@ open StageValidation (Extends)
 
 /-- A schedule keeps its result when its scalar bodies have more values. -/
 theorem run_extends {call call' : Nat → List Value → Option Value}
-    (more : ∀ i args, Extends (call i args) (call' i args)) (slots : List (Storage.Symbol × Value))
-    (flow : List Storage.ValueFlow.Statement) : Extends (run call slots flow) (run call' slots flow) := by
-  induction slots, flow using run.induct call with
+    (more : ∀ i args, Extends (call i args) (call' i args)) (frame : Option Storage.Shapes.Frame)
+    (slots : List (Storage.Symbol × Value)) (flow : List Storage.ValueFlow.Statement) :
+    Extends (run call frame slots flow) (run call' frame slots flow) := by
+  induction frame, slots, flow using run.induct call with
   | case1 | case2 => simp only [run]; exact Extends.refl _
-  | case3 slots action rest ih =>
+  | case3 frame slots event rest ih =>
+    simp only [run]
+    refine Extends.bind (Extends.refl _) fun next => ?_
+    split
+    · exact Extends.bind (ih next.1) fun _ => Extends.refl _
+    · exact Extends.refl _
+  | case4 frame slots action rest ih =>
     simp only [run]
     exact Extends.bind ih fun _ => Extends.refl _
-  | case4 slots name fragment arguments rest ih =>
+  | case5 frame slots name fragment arguments rest ih =>
     simp only [run]
     exact Extends.bind (Extends.refl _) fun args => Extends.bind (more fragment args) fun value => ih value
-  | case5 slots yes no rest bit first after second | case6 slots yes no rest name first after second =>
+  | case6 frame slots yes no rest bit first after second | case7 frame slots yes no rest name first after second =>
     simp only [run]
     refine Extends.bind (Extends.refl _) fun choice => ?_
     split
@@ -46,9 +53,9 @@ theorem scalarValue_extends {json main} (req : Request json main) (fuel fragment
   exact Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun _ =>
     Extends.bind (Extends.refl _) fun _ _ => FiniteEntryEvaluation.eval_succ
 
-/-- The value and the plan of a source run stay at every larger fuel. -/
+/-- What a source run leaves stays at every larger fuel. -/
 theorem source_stable {json main} {req : Request json main} {entry : Nat} {selected : req.input.entry = some entry}
-    {result : Storage.Symbol} {fuel : Nat} {out : Value × List Storage.Statement}
+    {result : Storage.Symbol} {fuel : Nat} {out : Option Value × List Storage.Statement}
     (ran : source req entry selected result fuel = some out) (n : Nat) (enough : fuel ≤ n) :
     source req entry selected result n = some out := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le enough
@@ -56,7 +63,7 @@ theorem source_stable {json main} {req : Request json main} {entry : Nat} {selec
   induction d with
   | zero => exact ran
   | succ d ih =>
-    exact Extends.bind (run_extends (scalarValue_extends req (fuel + d)) _ _) (fun _ => Extends.refl _) _ ih
+    exact Extends.bind (run_extends (scalarValue_extends req (fuel + d)) _ _ _) (fun _ => Extends.refl _) _ ih
 
 /-- A plan without the conditions of its branches. -/
 def unselected : List Storage.Statement → List Storage.Statement
@@ -64,33 +71,38 @@ def unselected : List Storage.Statement → List Storage.Statement
   | .action action :: rest => .action action :: unselected rest
   | .branch _ yes no :: rest => .branch true (unselected yes) (unselected no) :: unselected rest
 
-/-- The plan of a run is the plan that the storage checker accepted for the
-entry, with the condition of the run at each branch that the run reached. -/
-theorem run_plan {call : Nat → List Value → Option Value} (slots : List (Storage.Symbol × Value))
-    (flow : List Storage.ValueFlow.Statement) {values plan} (ran : run call slots flow = some (values, plan)) :
-    unselected plan = unselected (Storage.ValueFlow.project flow) := by
-  induction slots, flow using run.induct call generalizing values plan with
-  | case1 => simp only [run, Option.some.injEq, Prod.mk.injEq] at ran; simp [← ran.2, Storage.ValueFlow.project]
+/-- Without run-time extents, a run does not stop, and its plan is the plan that
+the storage checker accepted for the entry, with the condition of the run at
+each branch that the run reached. -/
+theorem run_plan {call : Nat → List Value → Option Value} (frame : Option Storage.Shapes.Frame)
+    (slots : List (Storage.Symbol × Value)) (flow : List Storage.ValueFlow.Statement) {out : Outcome}
+    (static : Storage.Shapes.Flow.contains flow = false) (ran : run call frame slots flow = some out) :
+    out.slots.isSome = true ∧ unselected out.plan = unselected (Storage.ValueFlow.project flow) := by
+  induction frame, slots, flow using run.induct call generalizing out with
+  | case1 => simp only [run, Option.some.injEq] at ran; simp [← ran, Storage.ValueFlow.project]
   | case2 => simp [run] at ran
-  | case3 slots action rest ih =>
-    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
-      Prod.mk.injEq, Prod.exists] at ran
-    obtain ⟨_, taken, ran, _, rfl⟩ := ran
-    simp [unselected, Storage.ValueFlow.project, ih ran]
-  | case4 slots name fragment arguments rest ih =>
+  | case3 => simp [Storage.Shapes.Flow.contains] at static
+  | case4 frame slots action rest ih =>
+    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+    obtain ⟨after, ran, rfl⟩ := ran
+    have := ih (by simpa [Storage.Shapes.Flow.contains] using static) ran
+    simp [unselected, Storage.ValueFlow.project, this]
+  | case5 frame slots name fragment arguments rest ih =>
     simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
     obtain ⟨_, _, value, _, ran⟩ := ran
-    simp [Storage.ValueFlow.project, ih value ran]
-  | case5 slots yes no rest bit first after second | case6 slots yes no rest name first after second =>
+    have := ih value (by simpa [Storage.Shapes.Flow.contains] using static) ran
+    simp [Storage.ValueFlow.project, this]
+  | case6 frame slots yes no rest bit first after second | case7 frame slots yes no rest name first after second =>
+    simp only [Storage.Shapes.Flow.contains, Bool.or_eq_false_iff] at static
     simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
     obtain ⟨choice, _, ran⟩ := ran
     split at ran
     all_goals first
-      | (simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq, Prod.exists] at ran
-         obtain ⟨_, taken, arm, _, tail, ran, _, rfl⟩ := ran)
+      | (simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+         obtain ⟨taken, arm, tail, ran, rfl⟩ := ran)
       | cases ran
-    · simp [unselected, Storage.ValueFlow.project, first arm, after ran]
-    · simp [unselected, Storage.ValueFlow.project, second arm, after ran]
+    · simp [unselected, Storage.ValueFlow.project, first static.1.1 arm, after static.2 ran]
+    · simp [unselected, Storage.ValueFlow.project, second static.1.2 arm, after static.2 ran]
 
 /-! ## The linked functions -/
 
@@ -156,7 +168,7 @@ theorem invoke_withEntry {p : Phase} (m : Module p) (entry : MidIR.Function p)
 in `fail`. -/
 theorem stops_of_typed {p : Phase} {env : Indexed.Environment} {f : MidIR.Function p} (typed : f.typed env = true)
     (resolver : Resolver) : HostRun.Stops (f.blocks.map (observeBlock resolver env)) := by
-  intro i block call normal failed at_ term
+  intro i block site normal failed at_ term
   simp only [Array.getElem?_map, Option.map_eq_some_iff] at at_
   obtain ⟨b, at_, rfl⟩ := at_
   simp only [observeBlock] at term
@@ -174,30 +186,19 @@ theorem stops_of_typed {p : Phase} {env : Indexed.Environment} {f : MidIR.Functi
     simp [found, observeBlock]
   next => cases stop
 
-/-- The calls that end the entered blocks, read from the evaluated graph or
-from the function. -/
-theorem visited_calls (f : MidIR.Function .execution) (env : Indexed.Environment) (resolver : Resolver)
-    (path : List Nat) :
-    path.filterMap (HostRun.callAt (f.blocks.map (observeBlock resolver env))) = visitedCalls f path := by
-  refine congrArg (path.filterMap ·) (funext fun i => ?_)
-  simp only [HostRun.callAt, Array.getElem?_map]
-  cases f.blocks[i]? with
-  | none => rfl
-  | some b => rfl
-
 /-- A run of a typed function in which every storage call succeeds gives its
 run under every storage runtime: the calls in the same order up to the first
-failure, and the same value when no call fails. -/
+failure, and the same end when no call fails. -/
 theorem trace_host {env : Indexed.Environment} {f : MidIR.Function .execution} (typed : f.typed env = true)
-    {resolver : Resolver} {args : List Value} {v : Value} {path : List Nat}
-    (trace : Evaluation.traceWith env f resolver args = some (v, path)) {σ : Type} (host : HostRun.Host σ) (state : σ) :
+    {resolver : Resolver} {args : List Value} {t : Evaluation.Trace}
+    (trace : Evaluation.traceWith env f resolver args = some t) {σ : Type} (host : HostRun.Host σ) (state : σ) :
     HostRun.go host (f.blocks.map (observeBlock resolver env))
       (graphSteps (f.blocks.map (observeBlock resolver env))) 0 {} args state =
-        some (HostRun.runCalls host v state (visitedCalls f path)) := by
-  obtain ⟨rest, same, runs⟩ := HostRun.go_trace (stops_of_typed typed resolver) _ _ _ _ _ _ _ trace
-  have same : path = rest := same
+        some (HostRun.runCalls host t.value state t.calls) := by
+  obtain ⟨calls, same, runs⟩ := HostRun.go_trace (stops_of_typed typed resolver) _ _ _ _ _ _ trace
+  have same : t.calls = calls := same
   subst same
-  rw [runs host state, visited_calls]
+  exact runs host state
 
 private theorem guard_true {p : Prop} [Decidable p] {u : Unit} (h : (guard p : Option Unit) = some u) : p := by
   simp only [guard] at h
@@ -208,7 +209,8 @@ private theorem guard_true {p : Prop} [Decidable p] {u : Unit} (h : (guard p : O
 /-- The execution phase keeps the declaration, the signature and the symbol of
 the entry, and both phases pass the checks of a function. -/
 theorem perform_identity {env : Indexed.Environment} {f : MidIR.Function .optimization}
-    {calls : List StorageEffects.Call} {out : MidIR.Function .execution} (h : Function.perform env f calls = some out) :
+    {places : List (StorageEffects.Site Storage.Symbol)} {out : MidIR.Function .execution}
+    (h : Function.perform env f places = some out) :
     out.target = f.target ∧ out.params = f.params ∧ out.result = f.result ∧ validFunction env f = true ∧
       validFunction env out = true := by
   simp only [Function.perform, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
@@ -220,10 +222,11 @@ theorem perform_identity {env : Indexed.Environment} {f : MidIR.Function .optimi
     obtain ⟨_, checked, rfl⟩ := h
     exact ⟨rfl, rfl, rfl, valid, guard_true checked⟩
 
-/-- The value of a traced entry is the value of the entry of the module. -/
-theorem entry_of_trace {p : Phase} {m : Module p} {depth : Nat} {v : Value} {path : List Nat}
+/-- The value of a traced entry is the value of the entry of the module. An
+entry that stops has none. -/
+theorem entry_of_trace {p : Phase} {m : Module p} {depth : Nat} {t : Evaluation.Trace}
     (own : ∀ i f, m.entry = some i → m.functions[i]? = some f → f.target.symbol = i)
-    (trace : traceEntry m depth = some (v, path)) : PackageLink.runEntry m depth = some v := by
+    (trace : traceEntry m depth = some t) : PackageLink.runEntry m depth = t.value := by
   cases depth with
   | zero => cases trace
   | succ depth =>
@@ -231,7 +234,7 @@ theorem entry_of_trace {p : Phase} {m : Module p} {depth : Nat} {v : Value} {pat
     obtain ⟨i, entry, f, at_, trace⟩ := trace
     simp only [PackageLink.runEntry, entry, at_, Option.bind_eq_bind, Option.bind_some]
     rw [invoke_step, own i f entry at_, at_, Option.bind_some, ite_eq_left rfl]
-    exact congrArg (Option.map Prod.fst) trace
+    exact congrArg (Option.bind · Evaluation.Trace.value) trace
 
 /-- Both phases of a linked module have the same number of functions. -/
 theorem linked_size {json main} {req : Request json main} (linked : Linked req) :
@@ -255,25 +258,26 @@ theorem performed_symbol (s : Checked linked) : s.performed.target.symbol = link
   rw [(perform_identity s.phase).1, linked_size]
   rfl
 
-/-- The source and both phases of a resource entry return one integer. The
-source keeps its value and its plan at every larger fuel. -/
-theorem entry_values {s : Checked linked} {fuel : Nat} {value : Int} (r : Performed s fuel value) :
-    (∀ n ≥ fuel, source req s.entry s.selected s.result n = some (.integer value, r.plan)) ∧
-    PackageLink.runEntry s.opt fuel = some (.integer value) ∧ PackageLink.runEntry s.exe fuel = some (.integer value) :=
-  ⟨source_stable r.ran, entry_of_trace (own_symbol _ _ rfl) r.opt,
-    entry_of_trace (own_symbol _ _ (performed_symbol s)) r.exe⟩
+/-- The source and both phases of a resource entry return one integer, or none of
+them has a value because a guard stops the source run. The source keeps its end
+and its plan at every larger fuel. -/
+theorem entry_values {s : Checked linked} {fuel : Nat} {value : Option Int} (r : Performed s fuel value) :
+    (∀ n ≥ fuel, source req s.entry s.selected s.result n = some (value.map .integer, r.plan)) ∧
+    PackageLink.runEntry s.opt fuel = value.map .integer ∧ PackageLink.runEntry s.exe fuel = value.map .integer :=
+  ⟨source_stable r.ran, (entry_of_trace (own_symbol _ _ rfl) r.optRan).trans r.optValue,
+    (entry_of_trace (own_symbol _ _ (performed_symbol s)) r.exeRan).trans r.exeValue⟩
 
 /-- The storage calls of an entry under every storage runtime. The execution
 phase performs the calls that the storage checker resolves for the plan of the
-source run, in order, up to the first failure. Without a failure it returns the
-value of the source. -/
-theorem entry_host {s : Checked linked} {fuel : Nat} {value : Int} (r : Performed s fuel value) :
+source run, in order, up to the first failure. Without a failure it ends as the
+source does: with its value, or at a guard. -/
+theorem entry_host {s : Checked linked} {fuel : Nat} {value : Option Int} (r : Performed s fuel value) :
     ∃ depth, fuel = depth + 1 ∧ ∀ {σ : Type} (host : HostRun.Host σ) (state : σ),
       let blocks := s.performed.blocks.map
         (observeBlock ⟨Evaluation.invoke s.exe depth, Evaluation.primitiveValue s.exe⟩ s.exe.env)
       HostRun.go host blocks (graphSteps blocks) 0 {} [] state =
-        some (HostRun.runCalls host (.integer value) state r.calls) := by
-  have trace := r.exe
+        some (HostRun.runCalls host (value.map .integer) state r.calls) := by
+  have trace := r.exeRan
   cases fuel with
   | zero => cases trace
   | succ depth =>
@@ -284,6 +288,6 @@ theorem entry_host {s : Checked linked} {fuel : Nat} {value : Int} (r : Performe
     have valid := (perform_identity s.phase).2.2.2.2
     simp only [validFunction, Bool.and_eq_true] at valid
     have env : s.exe.env = linked.opt.env := (execute_identity _ _ linked.executed).1
-    exact (trace_host (env ▸ valid.1.1) trace host state).trans (by rw [r.performed])
+    exact (trace_host (env ▸ valid.1.1) trace host state).trans (by rw [r.performed, r.exeValue])
 
 end VastitasOracle.StorageEntry

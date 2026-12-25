@@ -243,8 +243,8 @@ and one emitter instead of an addition to each. Step 3 has six parts:
    [described below](#values-and-cells).
 5. Storage steps and pure operations share one control-flow graph and one
    emitter, which replaces the separate storage module.
-6. Extents and shapes that are known at run time are lowered.
-   [#1015](https://github.com/MGYamada/Vastitas/issues/1015) owns this part.
+6. Extents and shapes that are known at run time are lowered to the same graph,
+   as [described below](#extents-of-the-run).
 
 ### The module of a pure program
 
@@ -289,6 +289,28 @@ The entry returns its exit status or a pointer to an integer, by the rule for a
 pure `main`. The storage checker remains the only authority on ownership,
 initialization and overlap. The lowering takes the calls from its result and
 decides none of these questions.
+
+### Extents of the run
+
+Part 6 gives a storage call operands that are values of the entry. The symbolic
+storage checker accepts a plan for all extents that satisfy its guards, and it
+records each guard before the operation that needs it.
+
+1. Before the first operation that needs an extent, the entry MUST test that the
+   `Nat` or `Int` lies between 0 and 2⁶³ − 1. Before each operation it MUST test
+   the guards of that operation. The tests compute with unbounded integers, so no
+   product or sum of them can wrap.
+2. A false test MUST release the live integers and leave the entry with status 1,
+   before the operation starts. `main` releases the arena, as after a failed
+   call. The storage runtime writes the reason, `E_RUNTIME_EXTENT` or
+   `E_RUNTIME_GUARD`.
+3. A guard whose extents are all constant is decided by the compiler, and the
+   module holds no test for it.
+4. After its test an extent becomes an `i64` operand of the calls. The other
+   operands stay constants.
+5. The kernel evaluates the plan at the extents and arms of its own run and
+   compares the calls of the module with it. A run that stops at a guard builds,
+   and no certificate covers it.
 
 ### What completes part 2
 

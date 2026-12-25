@@ -87,10 +87,17 @@ def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge
   let .boolean bit ← values[slot]? | none
   return if bit then yes else no
 
+/-- The words of a storage call, from the values of its block. A value outside
+the range of an extent has none. -/
+def StorageCall.words (call : StorageCall) (values : Array Value) : Option (List Nat) :=
+  call.arguments.mapM (·.word fun slot => (values[slot]?).bind Evaluation.extent?)
+
 inductive EvalError where
   | invalid
   | work
   | bits
+  /-- The run reached a first-error exit. -/
+  | stopped
 
 abbrev Eval := StateT Nat (Except EvalError)
 
@@ -138,9 +145,12 @@ def runBlocks (call : Nat → List Value → Eval Value)
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
       -- The value of a program is the one of a run in which each storage call succeeds.
-      | .jump e | .invoke _ e _ => pure e
+      | .jump e => pure e
+      | .invoke call e _ => do
+        let _ ← liftM (call.words values)
+        pure e
       | .branch r yes no => liftM (branchEdge values r yes no)
-      | .fail => throw .invalid
+      | .fail _ => throw .stopped
     runBlocks call table tables f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 def invoke (c : Code) : Nat → Nat → List Value → Eval Value
@@ -159,7 +169,10 @@ def Code.evaluate (c : Code) : Except EvalError Int := do
 def Code.exhausted (c : Code) : Bool :=
   match c.evaluate with
   | .error .work | .error .bits => true
-  | .ok _ | .error .invalid => false
+  | .ok _ | .error .invalid | .error .stopped => false
+
+/-- The entry ends at a first-error exit when every storage call succeeds. -/
+def Code.stopped (c : Code) : Bool := c.evaluate matches .error .stopped
 
 def Code.entryValue (c : Code) : Option Int := c.evaluate.toOption
 

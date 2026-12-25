@@ -1,11 +1,13 @@
 import VastitasKernel.MidIR.IR
 import VastitasKernel.MidIR.StorageCall
+import VastitasKernel.StorageShapeFlow
 
 set_option autoImplicit false
 
-/-! Ordered effects of a static storage schedule. The optimization form retains
-logical loans and owners. Only the existing storage checker can resolve them
-to the allocation IDs and physical views of the execution form. -/
+/-! Ordered effects of a storage schedule. The optimization form retains logical
+loans and owners. Only the existing storage checkers can resolve them to the
+allocation IDs and physical views of the execution form. The extents of storage
+with a run-time shape stay names of scalar slots in a call site. -/
 namespace VastitasKernel.MidIR.StorageEffects
 open Storage
 
@@ -167,9 +169,88 @@ def physical (plan : List Statement) : Option (Physical plan) := do
       | some calls => return ⟨ownership, instructions, final ▸ lowered, calls, resolved⟩
     else none
 
-/-- The calls of the arms that the literal conditions of a plan select. -/
-def planCalls (plan : List Statement) : Option (List Call) := do
-  let .ok (_, instructions) := Native.lower 4096 {} plan | none
-  resolveCalls (← selectedInstructions instructions)
+/-! ## Storage with run-time extents -/
+
+private def word : Shapes.Extent → Argument Symbol
+  | .literal n => .constant n
+  | .slot name => .extent name
+
+private def viewOf (a : Shapes.Allocation) : List (Argument Symbol) :=
+  [.constant a.identity, .constant 0, word a.layout.rows, word a.layout.columns, word a.layout.leading,
+    .constant a.layout.transposed.toNat]
+
+/-- The place of the physical call of an action in the frame before it. The other
+actions change only the state of the symbolic checker. -/
+def shapeSite (frame : Shapes.Frame) (action : Shapes.Action) : Option (Option (Site Symbol)) := do
+  let constants (words : List Nat) : List (Argument Symbol) := words.map .constant
+  let view (name : Symbol) (write : Bool) := do
+    return viewOf (← (Shapes.usable frame name write).toOption).2
+  let factor : Option Coefficient → Option (List (Argument Symbol))
+    | none => some (constants (coefficient .default))
+    | some (.literal value) => some (constants (coefficient (.literal value)))
+    | some (.loan _) => none
+  match action with
+  | .allocate _ scalar elements _ =>
+    return some ⟨.allocate, [.constant frame.nextAllocation, .constant (NativeText.scalar scalar), word elements], []⟩
+  | .drop name => return some ⟨.drop, [.constant (← frame.owner? name).identity], []⟩
+  | .fill name value => return some ⟨.fill, (← view name true) ++ constants (literal value), []⟩
+  | .expect name row column value =>
+    return some ⟨.expect, (← view name false) ++ constants ([row, column] ++ literal value), []⟩
+  | .gemm request => do
+    guard (request.policy == .nativeFast)
+    let (_, output) ← (Shapes.usable frame request.output true).toOption
+    return some ⟨.gemm, [.constant (NativeText.scalar output.scalar)] ++ (← view request.left false) ++
+      [.constant request.conjugateLeft.toNat] ++ (← view request.right false) ++
+      [.constant request.conjugateRight.toNat] ++ viewOf output ++ [.constant (NativeText.gemmMode request.mode)] ++
+      (← factor request.alpha) ++ (← factor request.beta), []⟩
+  | .move .. | .borrow .. | .release _ => return none
+
+/-- One step of a lowered schedule: an instruction with constant extents, or the
+place of a call that reads the extents of a run. -/
+inductive Step where
+  | native (instruction : Native.Instruction)
+  | shaped (site : Site Symbol)
+
+/-- Lower a schedule with run-time extents. The storage checker decides the
+actions with constant extents and the symbolic checker decides the others. Each
+allocation takes the next identity of both, so the identities are those of one
+plan in the order of the schedule. -/
+def lowerFlow (state : State) (frame : Shapes.Frame) : List ValueFlow.Statement → Option (List Step)
+  | [] => some []
+  | .value .. :: rest | .runtime (.guard _) :: rest => lowerFlow state frame rest
+  | .runtime (.action action) :: rest => do
+    let next ← (Shapes.checkStep frame action).toOption
+    let site ← shapeSite frame action
+    let steps ← lowerFlow {state with nextAllocation := next.after.nextAllocation} next.after rest
+    return (site.map Step.shaped).toList ++ steps
+  | statement :: rest => do
+    let (after, instructions) ← (Native.lower 4096 state (ValueFlow.project [statement])).toOption
+    let steps ← lowerFlow after {frame with nextAllocation := after.nextAllocation} rest
+    return instructions.map Step.native ++ steps
+
+/-- The places of the calls of lowered steps, where the instructions take the
+resolved calls in order. -/
+def weave : List Step → List Call → Option (List (Site Symbol))
+  | [], [] => some []
+  | .shaped site :: rest, calls => (weave rest calls).map (site :: ·)
+  | .native (.branch _) :: rest, calls | .native .otherwise :: rest, calls | .native .finish :: rest, calls
+  | .native .skip :: rest, calls => weave rest calls
+  | .native _ :: rest, call :: calls => (weave rest calls).map (call.site :: ·)
+  | _, _ => none
+
+/-- The places of the calls of a schedule, with both arms of every branch. A
+schedule without run-time extents has the calls of its checked plan. -/
+def sites (flow : List ValueFlow.Statement) {plan : List Statement} (physical : Physical plan) :
+    Option (List (Site Symbol)) :=
+  if Shapes.Flow.contains flow then do
+    let steps ← lowerFlow {} {} flow
+    weave steps (← resolveArms (steps.filterMap fun | .native i => some i | .shaped _ => none))
+  else some (physical.calls.map Call.site)
+
+/-- The state after a plan, and the calls of the arms that its literal conditions
+select. The storage checker replays every step of the plan. -/
+def planCalls (plan : List Statement) : Option (State × List Call) := do
+  let .ok (after, instructions) := Native.lower 4096 {} plan | none
+  return (after, ← resolveCalls (← selectedInstructions instructions))
 
 end VastitasKernel.MidIR.StorageEffects

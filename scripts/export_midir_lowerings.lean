@@ -249,9 +249,16 @@ def main : IO Unit := do
       ("read", toJson loweringReads)]),
     ("excluded", toJson (VastitasOracle.MidIRHeld.exclusions.map fun (origin, proof) =>
       Json.mkObj [("origin", toJson origin.toString), ("theorem", toJson proof.toString)])),
-    ("storage", Json.mkObj [
-      ("declarations", toJson (VastitasOracle.MidIRRegistry.storageDeclarations.map Name.toString)),
-      ("opcode", toJson VastitasOracle.MidIRRegistry.storageOpcode),
-      ("theorem", toJson (``VastitasOracle.ResourceProgram.correspondence).toString)]),
+    ("storage", Json.arr #[
+      Json.mkObj [
+        ("declarations", toJson (VastitasOracle.MidIRRegistry.storageDeclarations.map Name.toString)),
+        ("constructors", Json.arr #[]),
+        ("opcode", toJson VastitasOracle.MidIRRegistry.storageOpcode),
+        ("theorem", toJson (``VastitasOracle.ResourceProgram.correspondence).toString)],
+      Json.mkObj [
+        ("declarations", toJson (VastitasOracle.MidIRRegistry.shapedDeclarations.map Name.toString)),
+        ("constructors", toJson (VastitasOracle.MidIRRegistry.shapedConstructors.map Name.toString)),
+        ("opcode", toJson VastitasOracle.MidIRRegistry.shapedOpcode),
+        ("theorem", toJson (``VastitasOracle.ResourceProgram.source_run).toString)]]),
     ("runtime_symbols", toJson Registry.runtimeSymbols),
     ("storage_symbols", toJson (StorageEffects.Callee.all.map Registry.calleeSymbol))]).compress

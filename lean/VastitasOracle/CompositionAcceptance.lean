@@ -25,10 +25,11 @@ function. A function that reads one finite table, or forwards a call, has a
 contract for every word of a foreign caller (`TableFunction`). Every function
 follows one ownership convention of calls, and every direct dispatch call names
 its winner. A program that runs within the limits of one compilation returns
-the value of the source entry. A program whose loop runs past them has no
-composed value: its Core returns an integer. A library has no entry.
+the value of the source entry, or stops at a guard of storage with run-time
+extents as the source does. A program whose loop runs past them has no composed
+value: its Core returns an integer. A library has no entry.
 
-The entry of a resource program also follows the calls of its checked plan
+The entry of a resource program also follows the calls of its checked schedule
 (`Scheduled`), for every storage runtime. -/
 namespace VastitasOracle.Composition
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
@@ -62,8 +63,10 @@ def Owned (c : LLVM.ExactFlow.Code) : Prop :=
 
 /-- What the run of a program at build time gives. Within the limits of one
 compilation, the bytes refine the source entry, the source returns the value at
-every larger fuel, and the process status is its low byte. Past the limits, the
-Core of a checked `main` still returns an integer. -/
+every larger fuel, and the process status is its low byte. An entry that stops
+at a guard has no value: its source run and both phases perform the same calls
+and stop there. Past the limits, the Core of a checked `main` still returns an
+integer. -/
 def Observed {json : Lean.Json} {main : Bool} {header : TargetHeader} {req : ResourceSource.Wire.CheckedInput json main}
     (a : LLVM.ExactFlow.Program req header) (bytes : List UInt8) : Prop :=
   match a.run with
@@ -74,38 +77,49 @@ def Observed {json : Lean.Json} {main : Bool} {header : TargetHeader} {req : Res
     VastitasOracle.PackageLink.entry a.opt r.fuel = some (.integer r.value) ∧
     VastitasOracle.PackageLink.entry a.exe r.fuel = some (.integer r.value) ∧
     a.model.entryValue.map (fun n => (exitStatus n).toNat) = some (r.value % 256).toNat ∧
-    ∀ s, a.assembled = .entry s → Nonempty (Performed s r.fuel r.value)
+    ∀ s, a.assembled = .entry s → Nonempty (Performed s r.fuel (some r.value))
+  | .stopped r => a.model.stopped = true ∧ StageValidation.Effects a.toArtifact ∧
+    ∃ (s : Checked a.linked) (p : Performed s r.fuel none), a.assembled = .entry s ∧
+      storageSource.Behaves (sourceOf s) (p.calls, none)
   | .exhausted _ =>
     (main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
       FiniteCost.coreEntry (MidIR.PackageLink.core req) fuel = some (.integer value)
 
 /-- What the entry of a resource program gives at the bytes of the module. The
-storage checker accepts its plan and fixes the operands of every call. The
-entry of the module has these calls, with both arms of each branch, in the order
-of the plan.
+storage checker accepts the plan of the storage with constant extents and fixes
+the operands of its calls. The entry of the module has the calls of the
+schedule, with both arms of each branch, in the order of the schedule. Without
+run-time extents they are the calls of the plan. A call on storage with run-time
+extents reads each of them from a value of the entry.
 
 `runs` holds for each run of the source that the compilation checked, and for
 every storage runtime. The entry performs a prefix of the calls of the run. If
-it has a storage call on some path, `main` releases the arena once, and the
-bytes refine the checked entry: they perform its calls up to the first failure
-and exit with the status of its Int. -/
+it has a storage call or a guard on some path, `main` releases the arena once,
+and the bytes refine the checked entry: they perform its calls up to the first
+failure and exit with the status of its Int, or with status 1 at a false
+guard. -/
 structure Scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
     {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header)
     (s : Checked a.linked) (bytes : List UInt8) : Prop where
   lowered : Storage.Native.lower 4096 {} (req.checked.execution s.entry s.selected).checked.statements =
     .ok (s.physical.ownership.finalState, s.physical.instructions)
   resolved : MidIR.StorageEffects.resolveArms s.physical.instructions = some s.physical.calls
+  placed : MidIR.StorageEffects.sites (req.checked.execution s.entry s.selected).checked.context.flow.toList
+    s.physical = some s.places
+  static : Storage.Shapes.Flow.contains
+      (req.checked.execution s.entry s.selected).checked.context.flow.toList = false →
+    s.places = s.physical.calls.map MidIR.StorageEffects.Call.site
   schedule : ∃ f, a.model.entry = some a.linked.exe.functions.size ∧
     a.model.functions[a.linked.exe.functions.size]? = some f ∧
-    f.storageCalls.mapM (·.resolve a.model.diagonals) = some s.physical.calls ∧
-    ∀ {fuel : Nat} {value : Int} (r : Performed s fuel value) {σ : Type} (host : HostRun.Host σ),
-      (f.effects = false → r.calls = [] ∧
-        ∀ arena, ResourceProgram.process a.model (fuel - 1) host arena = some ([], .immediate (exitStatus value))) ∧
+    f.storageCalls.mapM (fun call => (call.site a.model.diagonals).map (·.shape)) = some (s.places.map (·.shape)) ∧
+    ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value) {σ : Type} (host : HostRun.Host σ),
+      (f.effects = false → r.calls = [] ∧ ∃ n, value = some n ∧
+        ∀ arena, ResourceProgram.process a.model (fuel - 1) host arena = some ([], .immediate (exitStatus n))) ∧
       (f.effects = true →
         ResourceProgram.process a.model (fuel - 1) host none = some ([], .unavailable) ∧
         ∀ state, ∃ calls exit, ResourceProgram.process a.model (fuel - 1) host (some state) = some (calls, exit) ∧
           calls <+: r.calls ∧ exit.releases = true)
-  runs : ∀ {fuel : Nat} {value : Int} (r : Performed s fuel value),
+  runs : ∀ {fuel : Nat} {value : Option Int} (r : Performed s fuel value),
     storageSource.Behaves (sourceOf s) (r.calls, value) ∧
     (StageValidation.Effects a → ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
       Refines (sourceRun state host).Behaves
@@ -117,13 +131,13 @@ theorem scheduled {json : Lean.Json} {main : Bool} {header : TargetHeader}
     {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactFlow.Artifact req header)
     {s : Checked a.linked} (resource : a.assembled = .entry s) (bytes : List UInt8)
     (read : LLVM.ExactFlow.parse bytes = some a.model) : Scheduled a s bytes := by
-  obtain ⟨-, -, -, lowered, resolved, f, entry, found, calls⟩ :=
+  obtain ⟨-, -, -, lowered, resolved, placed, static, f, entry, found, calls⟩ :=
     ResourceProgram.correspondence a s resource bytes read
   have translated := a.lowered
   rw [resource] at translated
   obtain ⟨f', found', process⟩ := ResourceProgram.entry_process s translated
   cases Option.some.inj (found'.symm.trans found)
-  refine ⟨lowered, resolved, ⟨f, entry, found, calls, fun r σ host => ⟨(process r host).1, fun effects => ?_⟩⟩,
+  refine ⟨lowered, resolved, placed, static, ⟨f, entry, found, calls, fun r σ host => ⟨(process r host).1, fun effects => ?_⟩⟩,
     fun r => ⟨StageValidation.published_source r, fun stored σ state host => ?_⟩⟩
   · exact ⟨((process r host).2 effects).1, ResourceProgram.selected_cleanup s translated r found effects host⟩
   · exact ((StageValidation.published_validated resource r bytes read stored).2.2.2.2 state host).2.2.2.2.1
@@ -203,6 +217,15 @@ def Composed {json : Lean.Json} {header : TargetHeader} : LLVM.Emission.Output j
     ∀ s, a.assembled = .entry s → Scheduled a.toArtifact s text.toUTF8.data.toList
   | .library a text _ => Published a.toArtifact text.toUTF8.data.toList ∧ a.model.entry = none
 
+/-- Only the entry of a resource program stops at a guard. -/
+theorem refused_entry {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    {linked : MidIR.PackageLink.Linked req} {assembled : LLVM.ExactFlow.Assembled linked} {fuel : Nat}
+    (refused : assembled.Refused fuel) :
+    ∃ (s : Checked linked) (_ : Performed s fuel none), assembled = .entry s := by
+  cases assembled with
+  | functions => cases refused
+  | entry s => exact ⟨s, refused, rfl⟩
+
 /-- Every output satisfies the composed stage proofs of its kind. -/
 theorem composed {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.Output json header) :
     Composed o := by
@@ -216,6 +239,10 @@ theorem composed {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.O
       obtain ⟨stable, opt, exe, -, status⟩ := VastitasOracle.ExactFlow.correspondence a r
       refine ⟨refines, value, stable, opt, exe, status, fun s resource => ?_⟩
       exact ⟨cast (congrArg (·.Stages r.fuel r.value) resource) r.stages⟩
+    next r _ =>
+      obtain ⟨s, performed, resource⟩ := refused_entry r.stages
+      exact ⟨r.modeled, StageValidation.effects_of_stop resource performed, s, performed, resource,
+        StageValidation.published_source performed⟩
     next =>
       intro closed
       have pure := Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp closed).2

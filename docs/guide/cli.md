@@ -107,27 +107,30 @@ Rules:
 ## LLVM preview
 
 From v0.1.1, `build` always generates LLVM. The preview flag remains
-available for inspecting assembly. A program can pass `check` and still
-fail to build with `E_UNSUPPORTED`. No failure triggers another backend.
+available for inspecting assembly. No failure of a build triggers another
+backend.
 
-Every program with a pure `main` that passes `check` has a translation, and so
-has every library without a `resource fn`. Their
-functions can hold numbers, finite values, objects, packages and values of
+Every program that passes `check` has a translation, with a `fn main` or a
+`resource fn main`, and so has every library. The functions can hold numbers, finite values, objects, packages and values of
 indexed families, such as morphisms and covectors, in any combination. A
 differential or a cotangent pullback calls the reverse function that the kernel
 generates for it. Each call of an
 [indexed primitive](../development/primitives.md) is a call of the runtime
 library, which holds the compiled Lean definitions that the kernel evaluates.
 
-One kind of program does not build yet: a `resource fn` whose allocations or
-views take an extent that is known only at run time
-([#1015](https://github.com/MGYamada/Vastitas/issues/1015)). Only the preview
-translates a library. The module of a library holds its pure functions, and a
-`resource fn` adds no code to it.
+Only the preview translates a library. The module of a library holds its pure
+functions, and a `resource fn` adds no code to it.
+
+A `resource fn` can take its extents from values of the running program. The
+entry tests each such extent, and each condition on it that the checker left
+open, before the statement that needs it. A false test ends the program with an
+`E_RUNTIME_EXTENT` or `E_RUNTIME_GUARD` message and status 1.
+[Runtime extents](../storage/resource-programs.md#runtime-extents) gives the
+conditions.
 
 The kernel runs the program once within a budget before it accepts the build,
-and the work of each primitive counts toward that budget. A program beyond it
-is an error (`E_LIMIT`).
+and the work of each primitive counts toward that budget. A program beyond it,
+or beyond the size limits of a module, is an error (`E_LIMIT`).
 
 A native executable carries a JSON build record. On Linux x86-64,
 the LLVM SDK can extract the record into a file.
@@ -204,9 +207,6 @@ specializations of a retained family. The linker also keeps an otherwise unused
 family explicitly sealed with `assemble` and its applied implementations,
 including methods written in a dependency.
 Repeated calls each count toward the entry's table lookup work limit.
-Unsupported root bodies, missing
-concrete root functions and observable operations outside this profile
-produce `E_UNSUPPORTED`.
 [Source fixtures and retained LLVM assembly](https://github.com/MGYamada/Vastitas/tree/main/llvm/docs)
 
 `check --llvm-preview` checks the source and prints the complete canonical
@@ -234,9 +234,10 @@ produce an object. For a boxed integer program, the pinned `leanc` links the
 object with the embedded integer shim and the Lean runtime. A program that
 calls an indexed primitive also links the embedded archive of the compiled
 primitives. Other supported
-entries link with the host `cc`. Both accept `--native-cc` and install the
+entries link with the host `cc`, and so does a boxed program with a GEMM,
+whose adapter needs the headers of the host. Both accept `--native-cc` and install the
 executable under the ordinary [output rules](#the-output-of-build).
-A fixed-layout NativeFast GEMM uses `--openblas-prefix PREFIX`. The driver
+A NativeFast GEMM uses `--openblas-prefix PREFIX`. The driver
 reads the two provider headers and the static OpenBLAS archive from that prefix,
 compiles the fixed numerical adapter, and links it with the checked object.
 Other LLVM entries reject the prefix. The host determines the build target.
@@ -300,8 +301,11 @@ Rules:
   whose module has a backward edge
   ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
   [loop](control-flow-and-pairs.md#loops) that can repeat makes one, unless it
-  stands in a function that `main` does not reach. A program outside the LLVM
-  preview is an error (`E_UNSUPPORTED`) before any proof starts.
+  stands in a function that `main` does not reach. A program whose run stops at
+  a test of a [runtime extent](../storage/resource-programs.md#runtime-extents)
+  is an error (`E_VERIFY`) too, because no certificate covers such a run. A
+  program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any
+  proof starts.
 - Both modes read the versioned Fast coverage ledger
   `config/fast-coverage.json`, which is compiled into `vastitas`. Version 1
   names the pinned Lean 4.35.0 and `nanoda_bin` 0.4.19, the SHA-256 of the
@@ -665,8 +669,7 @@ says how the compiler writes paths and names.
 
 ## Numerical builds
 
-A checked fixed-layout NativeFast GEMM needs OpenBLAS. A product outside
-the supported LLVM subset reports `E_UNSUPPORTED`. See [LLVM preview](#llvm-preview)
+A checked NativeFast GEMM needs OpenBLAS. See [LLVM preview](#llvm-preview)
 for the accepted module forms.
 
 The library is OpenBLAS 0.3.34, built as a static library without threads,

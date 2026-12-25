@@ -808,8 +808,8 @@ fn finite_tables_prove_up_to_the_declaration_bound() {
 /// with a shared join, and two of the tensor row, the complex binary32
 /// matrix-column contraction and the real rank-three packing and contraction
 /// of the book's example. The numerical example selects the diagonal
-/// adjoint without the pairing. The kernel checks the step graph and prints
-/// every byte of each storage module.
+/// adjoint without the pairing. The last program reads an extent of its run.
+/// The kernel checks the step graph and prints every byte of each storage module.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn storage_programs_prove_their_modules_in_both_modes() {
@@ -824,6 +824,11 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     s.write_package(
         "branch",
         include_str!("../llvm/fixtures/StorageBranch.vast"),
+        "",
+    );
+    s.write_package(
+        "extents",
+        include_str!("../llvm/fixtures/RuntimeMove.vast"),
         "",
     );
     s.copy_sources(&root.join("llvm/fixtures/tensor-column"), "column", &[]);
@@ -861,6 +866,7 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     for (package, value) in [
         ("payloads", "0"),
         ("branch", "42"),
+        ("extents", "0"),
         ("column", "0"),
         ("packing", "0"),
         ("adjoint", "0"),
@@ -882,7 +888,15 @@ fn storage_programs_prove_their_modules_in_both_modes() {
                 receipt["endpoint"],
                 "execution model and complete LLVM bytes"
             );
-            assert_eq!(receipt["runtime_abi"], "hosted storage runtime calls");
+            // The value of an extent is a boxed integer of the program.
+            assert_eq!(
+                receipt["runtime_abi"],
+                if package == "extents" {
+                    "boxed integer shim v1 and hosted storage runtime calls"
+                } else {
+                    "hosted storage runtime calls"
+                }
+            );
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);
             if package == "adjoint" {

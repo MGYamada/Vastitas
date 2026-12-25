@@ -3,7 +3,7 @@
   "scope": "constructor coverage only; no compiler admission",
   "snapshot": {
     "base_commit": "6a9b94ba628638d77851ed9b4bd7679c384033f2",
-    "schema_sha256": "130d413b9412789f01c78fcc3958dd26211e6d50f0230aea222237b1e2a2e7ef"
+    "schema_sha256": "fb5027556676e9d3ce931cca1a2ea5d6399592de9aaaa99e5afac0667eb8a8d2"
   },
   "schema": {
     "sources": [
@@ -38,7 +38,8 @@
       "lean-kernel/VastitasKernel/ResourceSource.lean",
       "lean-kernel/VastitasKernel/MidIR/IR.lean",
       "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
-      "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean"
+      "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean",
+      "lean-kernel/VastitasKernel/MidIR/StorageShaped.lean"
     ],
     "declarations": [
       {
@@ -1516,6 +1517,10 @@
             "signature": "storage ( actions : List Storage . Action ) ( meaning : Option StorageNominal . Meaning ) : Opcode . optimization"
           },
           {
+            "id": "VastitasKernel.MidIR.Opcode.shaped",
+            "signature": "shaped ( effect : StorageShaped . Effect ) : Opcode . optimization"
+          },
+          {
             "id": "VastitasKernel.MidIR.Opcode.primitive",
             "signature": "primitive { p } ( declaration : DeclId ) ( operands : List Ty ) ( result : Ty ) : Opcode p"
           },
@@ -1583,6 +1588,38 @@
         "kind": "structure",
         "header": "structure Ref",
         "fields": "block : Nat slot : Nat"
+      },
+      {
+        "id": "VastitasKernel.MidIR.Refusal",
+        "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
+        "kind": "inductive",
+        "header": "inductive Refusal",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.Refusal.extent",
+            "signature": "extent"
+          },
+          {
+            "id": "VastitasKernel.MidIR.Refusal.guard",
+            "signature": "guard"
+          }
+        ]
+      },
+      {
+        "id": "VastitasKernel.MidIR.StorageEffects.Argument",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "inductive",
+        "header": "inductive Argument ( α : Type )",
+        "constructors": [
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Argument.constant",
+            "signature": "constant ( value : Nat )"
+          },
+          {
+            "id": "VastitasKernel.MidIR.StorageEffects.Argument.extent",
+            "signature": "extent ( value : α )"
+          }
+        ]
       },
       {
         "id": "VastitasKernel.MidIR.StorageEffects.Call",
@@ -1688,6 +1725,13 @@
         ]
       },
       {
+        "id": "VastitasKernel.MidIR.StorageEffects.Site",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageCall.lean",
+        "kind": "structure",
+        "header": "structure Site ( α : Type )",
+        "fields": "target : Callee arguments : List ( Argument α ) diagonals : List Diagonal : = [ ]"
+      },
+      {
         "id": "VastitasKernel.MidIR.StorageNominal.Meaning",
         "source": "lean-kernel/VastitasKernel/MidIR/StorageNominal.lean",
         "kind": "inductive",
@@ -1752,6 +1796,13 @@
         ]
       },
       {
+        "id": "VastitasKernel.MidIR.StorageShaped.Effect",
+        "source": "lean-kernel/VastitasKernel/MidIR/StorageShaped.lean",
+        "kind": "structure",
+        "header": "structure Effect",
+        "fields": "action : Shapes . Action views : List Shapes . Layout : = [ ] product : Option Shapes . Numerical . Product : = none"
+      },
+      {
         "id": "VastitasKernel.MidIR.Terminator",
         "source": "lean-kernel/VastitasKernel/MidIR/IR.lean",
         "kind": "inductive",
@@ -1771,11 +1822,11 @@
           },
           {
             "id": "VastitasKernel.MidIR.Terminator.invoke",
-            "signature": "invoke ( call : StorageEffects . Call ) ( normal failure : Edge )"
+            "signature": "invoke ( site : StorageEffects . Site Ref ) ( normal failure : Edge )"
           },
           {
             "id": "VastitasKernel.MidIR.Terminator.fail",
-            "signature": "fail ( token : Token )"
+            "signature": "fail ( token : Token ) ( refusal : Option Refusal : = none )"
           }
         ]
       },
@@ -8127,6 +8178,18 @@
       "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
     },
     {
+      "origin": "VastitasKernel.MidIR.Opcode.shaped",
+      "disposition": "registry",
+      "owner": "#751",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.Opcode.entry_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
       "origin": "VastitasKernel.MidIR.Opcode.storage",
       "disposition": "registry",
       "owner": "#751",
@@ -8205,6 +8268,54 @@
       "opcode": null,
       "evidence": [
         "VastitasKernel.MidIR.Registry.realOps_complete"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Refusal.extent",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.terminator_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.Refusal.guard",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.terminator_registered"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Argument.constant",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.argument_used"
+      ],
+      "carrier": null,
+      "fixtures": [],
+      "reason": "A constructor of the closed MidIR registry; the cited theorem closes its declaration."
+    },
+    {
+      "origin": "VastitasKernel.MidIR.StorageEffects.Argument.extent",
+      "disposition": "registry",
+      "owner": "#750",
+      "opcode": null,
+      "evidence": [
+        "VastitasKernel.MidIR.Registry.argument_used"
       ],
       "carrier": null,
       "fixtures": [],
@@ -9722,45 +9833,45 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeBasis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeMap",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.runtimeSpace",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Parameter.space",
@@ -9806,185 +9917,185 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.allocate",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.borrow",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.drop",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.expect",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.fill",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.move",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeAction.release",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeExtent.literal",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeExtent.slot",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.gemm",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.RuntimeNumerical.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.action",
@@ -10114,31 +10225,31 @@
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtime",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.runtimeNumerical",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.ResourceSource.Statement.tensor",
@@ -10774,45 +10885,45 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeBasis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeMap",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.runtimeSpace",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Parameter.space",
@@ -11022,31 +11133,31 @@
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtime",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.runtimeNumerical",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Functions.Statement.tensor",
@@ -12931,395 +13042,395 @@
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.allocate",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.borrow",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.drop",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.expect",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.fill",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.gemm",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.move",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Action.release",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Event.action",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Event.guard",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Extent.literal",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/refused/RuntimeMove.vast"
+        "llvm/fixtures/RuntimeMove.vast"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Extent.slot",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Functions.Input.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.bound",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.cell",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.equal",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Guard.layout",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Initialization.none",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Initialization.record",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.gemm",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Operation.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.basis",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.map",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Shapes.Numerical.Value.space",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.Source.loan",
@@ -13673,17 +13784,17 @@
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.runtime",
-      "disposition": "rejected",
-      "owner": "#1015",
-      "opcode": null,
+      "disposition": "admitted",
+      "owner": "#751",
+      "opcode": "midir.storage.shaped.v1",
       "evidence": [
-        "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses"
+        "VastitasOracle.ResourceProgram.source_run"
       ],
       "carrier": null,
       "fixtures": [
         "package.storage.runtime-shapes"
       ],
-      "reason": "It occurs in the constructor census of a checked program that the LLVM preview refuses with E_UNSUPPORTED. A storage plan whose extents are values of the running program has no MidIR lowering yet."
+      "reason": "It occurs in the constructor census of an accepted fixture whose storage has run-time extents. The plan of each run has them as constants, and the calls of the module are those of that plan."
     },
     {
       "origin": "VastitasKernel.Storage.ValueFlow.Statement.value",

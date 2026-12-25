@@ -13,6 +13,7 @@ import VastitasOracle.ObjectCoverage
 import VastitasOracle.PrimitiveCall
 import VastitasOracle.ExactFlow
 import VastitasOracle.ResourceProgram
+import VastitasOracle.StorageShaped
 import VastitasOracle.NumericalCoverage
 import VastitasOracle.IndexedEvaluation
 import VastitasOracle.IndexedCore
@@ -95,6 +96,9 @@ def evidence : List (String × List Name) :=
       ``VastitasOracle.MidIR.static_call_wrong_target]),
    ("storage.statement.v1", [``VastitasOracle.ResourceProgram.correspondence,
       ``VastitasOracle.ResourceProgram.block_transfers, ``VastitasOracle.NumericalCoverage.coverage]),
+   ("storage.shaped.v1", [``VastitasOracle.StorageShaped.effect_action, ``VastitasOracle.StorageShaped.guard_tests,
+      ``VastitasOracle.StorageShaped.condition_eval, ``VastitasOracle.StorageShaped.range_tests,
+      ``VastitasOracle.ResourceProgram.source_run, ``VastitasOracle.ResourceProgram.entry_process]),
    ("indexed.primitive.v1", [``VastitasOracle.MidIR.primitive_constructor_coverage,
       ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.ExactFlow.translated_primitive,
       ``VastitasOracle.ExactFlow.primitive_call]),
@@ -137,7 +141,9 @@ def closure : List (Name × Name) := [
   (``IntLiteral, ``Registry.intLiteral_registered),
   (``Terminator, ``Registry.terminator_registered),
   (``StorageEffects.Callee, ``Registry.callee_registered),
+  (``Refusal, ``Registry.terminator_registered),
   (``StorageEffects.Operand, ``Registry.operand_used),
+  (``StorageEffects.Argument, ``Registry.argument_used),
   (``StorageNominal.Meaning, ``Registry.meaning_registered)]
 
 /-- The type lowering gives every pure Core type a MidIR type. -/
@@ -225,5 +231,32 @@ def storageDeclarations : List Name := [
 /-- The opcode of the optimization-phase storage effects. The coverage guard
 checks that the registry lists it with the correspondence theorem. -/
 def storageOpcode : String := (Opcode.storage [] none : Opcode .optimization).tag
+
+/-- The declarations of storage with run-time extents. `ResourceProgram.source_run`
+holds for every run of a resource entry within the limits of a compilation: the
+plan of the run has the extents of the schedule as constants, and the calls of
+the module are those that the storage checker resolves for that plan. A
+constructor of one of these declarations is admitted with the `storage.shaped.v1`
+opcode and that theorem once it occurs in the census of an accepted fixture. -/
+def shapedDeclarations : List Name := [
+  ``VastitasKernel.ResourceSource.RuntimeAction, ``VastitasKernel.ResourceSource.RuntimeExtent,
+  ``VastitasKernel.ResourceSource.RuntimeNumerical, ``VastitasKernel.Storage.Shapes.Action,
+  ``VastitasKernel.Storage.Shapes.Event, ``VastitasKernel.Storage.Shapes.Extent,
+  ``VastitasKernel.Storage.Shapes.Functions.Input, ``VastitasKernel.Storage.Shapes.Guard,
+  ``VastitasKernel.Storage.Shapes.Initialization, ``VastitasKernel.Storage.Shapes.Numerical.Operation,
+  ``VastitasKernel.Storage.Shapes.Numerical.Value]
+
+/-- The constructors of the declarations above that hold storage with run-time
+extents. They take its opcode and its theorem. -/
+def shapedConstructors : List Name := [
+  ``VastitasKernel.ResourceSource.Parameter.runtimeSpace, ``VastitasKernel.ResourceSource.Parameter.runtimeBasis,
+  ``VastitasKernel.ResourceSource.Parameter.runtimeMap, ``VastitasKernel.ResourceSource.Statement.runtime,
+  ``VastitasKernel.ResourceSource.Statement.runtimeNumerical,
+  ``VastitasKernel.Storage.Functions.Parameter.runtimeSpace, ``VastitasKernel.Storage.Functions.Parameter.runtimeBasis,
+  ``VastitasKernel.Storage.Functions.Parameter.runtimeMap, ``VastitasKernel.Storage.Functions.Statement.runtime,
+  ``VastitasKernel.Storage.Functions.Statement.runtimeNumerical, ``VastitasKernel.Storage.ValueFlow.Statement.runtime]
+
+/-- The opcode of an action on storage with run-time extents. -/
+def shapedOpcode : String := (Opcode.shaped ⟨.drop 0, [], none⟩ : Opcode .optimization).tag
 
 end VastitasOracle.MidIRRegistry

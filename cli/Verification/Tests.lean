@@ -361,7 +361,8 @@ private def llvm (changes : Array (String × Json) := #[]) : Json :=
   let fields : Array (String × Json) := #[("kind", .str "program"),
     ("triple", .str "t"), ("layout", .str "l"), ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"), ("official_kernel_checked", .bool false),
-    ("native_generated", .bool false), ("loops", .bool false), ("ir", .str "define")]
+    ("native_generated", .bool false), ("loops", .bool false), ("stops", .bool false),
+    ("ir", .str "define")]
   .obj (fields.map fun (key,value) => (key, ((changes.find? (·.1 == key)).map (·.2)).getD value))
 private def refusal (changes : Array (String × Json)) : Option String :=
   match certifiedKind (llvm changes) "t" "l" with
@@ -371,9 +372,12 @@ private def refusal (changes : Array (String × Json)) : Option String :=
 #guard refusal #[("loops", .bool true)] ==
   some ("the program is outside the certified fragment: no certificate covers a module with a " ++
     "backward edge, which a loop makes (issue 1200)")
+#guard refusal #[("stops", .bool true)] ==
+  some ("the program is outside the certified fragment: no certificate covers a run that stops at a guard " ++
+    "of storage with run-time extents")
 #guard [("triple", .str "u"), ("layout", .null), ("verification_endpoint", .str ""),
     ("verifier", .str "other"), ("official_kernel_checked", .bool true),
-    ("native_generated", .null), ("loops", .null)].all fun change =>
+    ("native_generated", .null), ("loops", .null), ("stops", .null)].all fun change =>
   refusal #[change] == some "expected the compiled checker's LLVM publication for this target"
 #guard (refusal #[("ir", .str "x\ndeclare void @vastitas_initialize_primitives_v1(ptr)\n")]).any
   (·.endsWith "no certificate covers the runtime calls of indexed primitives")

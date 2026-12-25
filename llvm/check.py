@@ -47,6 +47,7 @@ CASES = [
     Sample("empty-lookup", HERE / "fixtures/EmptyLookup.vast", "empty_lookup"),
     Sample("closure-unit", HERE / "fixtures/ClosureUnit.vast", "closure_unit"),
     Sample("storage-branch", HERE / "fixtures/StorageBranch.vast", "storage_branch"),
+    Sample("storage-extent", HERE / "fixtures/RuntimeMove.vast", "storage_extent"),
     Sample("diagonal-adjoint", HERE / "fixtures/DiagonalAdjoint.vast", "diagonal_adjoint"),
     Sample("tensor-column", HERE / "fixtures/tensor-column/Vastitas.toml", None),
     Sample("gemm-coefficients", ROOT / "examples/packages/numerical/gemm-coefficients/Vastitas.toml", None),

@@ -227,10 +227,23 @@ def flow_op(step):
     raise ValueError("unsupported instruction")
 
 
-def storage_words(values):
-    require(type(values) is list and all(type(v) is int and 0 <= v < 2**64 for v in values),
-            "invalid storage word")
-    return ", ".join(map(str, values))
+def storage_word(value):
+    require(type(value) is int and 0 <= value < 2**64, "invalid storage word")
+    return str(value)
+
+
+def storage_argument(value):
+    """An argument of a storage call: a constant, or the slot of an extent of the run."""
+    match value:
+        case ["extent", slot]:
+            return ".extent " + natural(slot)
+        case _:
+            return ".constant " + storage_word(value)
+
+
+def storage_words(values, spell=storage_word):
+    require(type(values) is list, "invalid storage words")
+    return ", ".join(map(spell, values))
 
 
 def storage_call(name, arguments, tables):
@@ -243,7 +256,7 @@ def storage_call(name, arguments, tables):
                 terms.append(f"({natural(index)}, {str(uniform).lower()})")
             case _:
                 raise ValueError("invalid storage coefficient table")
-    return f"⟨{STORAGE_CALLEES[name]}, [{storage_words(arguments)}], [{', '.join(terms)}]⟩"
+    return f"⟨{STORAGE_CALLEES[name]}, [{storage_words(arguments, storage_argument)}], [{', '.join(terms)}]⟩"
 
 
 def flow_edge(e):
@@ -263,6 +276,8 @@ def flow_block(b):
             end = f".invoke {storage_call(name, arguments, tables)} {flow_edge(normal)} {flow_edge(failed)}"
         case ["fail"]:
             end = ".fail"
+        case ["fail", "extent" | "guard" as reason]:
+            end = f".fail (some .{reason})"
         case _:
             raise ValueError("unsupported control-flow terminator")
     params = ", ".join(KINDS[k] for k in b["params"])
@@ -1308,7 +1323,7 @@ def verify(args, work, report):
     require(llvm["kind"] in PUBLISHED and llvm["triple"] == args.target_triple and llvm["layout"] == args.data_layout
             and llvm["verification_endpoint"] == "modeled-llvm-bytes" and llvm["verifier"] == "compiled-lean-checker"
             and llvm["official_kernel_checked"] is False and llvm["native_generated"] is False
-            and llvm["loops"] is False, "expected the compiled checker's LLVM publication for this target")
+            and llvm["loops"] is False and llvm["stops"] is False, "expected the compiled checker's LLVM publication for this target")
     graph = PUBLISHED[llvm["kind"]]
     # The runtime parts whose symbols the module calls.
     parts = [name for part, name in (("exact", "boxed integer shim v1"), ("storage", "hosted storage runtime calls"))

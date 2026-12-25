@@ -18,7 +18,8 @@ struct Runtime {
     exact: bool,
     output: bool,
     primitive: bool,
-    /// Checked storage calls, and the fixed GEMM adapter over them.
+    /// Checked storage calls, and the fixed GEMM adapter over them. With
+    /// boxed integers, a call can take an extent that the run computed.
     storage: bool,
     gemm: bool,
 }
@@ -73,6 +74,7 @@ pub(super) fn checked_bytes<'a>(
     if !supported
         || runtime.is_none()
         || !artifact["loops"].is_boolean()
+        || !artifact["stops"].is_boolean()
         || artifact["triple"] != target.triple.as_str()
         || artifact["layout"] != target.layout.as_str()
         || artifact["verification_endpoint"] != "modeled-llvm-bytes"
@@ -130,10 +132,14 @@ pub(super) fn build(
         (_, None) => None,
     };
     let ir = std::str::from_utf8(artifact.bytes).expect("checked ASCII LLVM");
+    // The GEMM adapter includes headers of the host, which the compiler inside
+    // the Lean toolchain does not have.
+    let host = OsStr::new("cc");
     let mut command = if artifact.runtime.exact {
+        let cc = cc.or(artifact.runtime.gemm.then_some(host));
         boxed_linker(&dir.0, cc, sources, &mut inputs, &artifact.runtime)?
     } else {
-        std::process::Command::new(super::invocation_compiler(cc.unwrap_or(OsStr::new("cc")))?)
+        std::process::Command::new(super::invocation_compiler(cc.unwrap_or(host))?)
     };
     sources.protect_output(output)?;
     let bytes = artifact.bytes;
@@ -263,6 +269,9 @@ fn boxed_linker(
         Ok(())
     };
     add_shim("exact.c", include_bytes!("../../llvm/runtime/exact.c"))?;
+    if parts.storage {
+        add_shim("extent.c", include_bytes!("../../llvm/runtime/extent.c"))?;
+    }
     if parts.output {
         add_shim("output.c", include_bytes!("../../llvm/runtime/output.c"))?;
     }

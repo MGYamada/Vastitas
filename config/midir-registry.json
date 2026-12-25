@@ -816,6 +816,28 @@
       "tag": "storage.statement.v1"
     },
     {
+      "effect": "ordered",
+      "evidence": [
+        "VastitasOracle.StorageShaped.effect_action",
+        "VastitasOracle.StorageShaped.guard_tests",
+        "VastitasOracle.StorageShaped.condition_eval",
+        "VastitasOracle.StorageShaped.range_tests",
+        "VastitasOracle.ResourceProgram.source_run",
+        "VastitasOracle.ResourceProgram.entry_process"
+      ],
+      "family": "memory",
+      "lowering": {
+        "rule": "plan"
+      },
+      "phases": [
+        "optimization"
+      ],
+      "signature": {
+        "rule": "extents"
+      },
+      "tag": "storage.shaped.v1"
+    },
+    {
       "effect": "value",
       "evidence": [
         "VastitasOracle.MidIR.primitive_constructor_coverage",
@@ -1318,9 +1340,10 @@
       ],
       "family": "control",
       "lowering": {
-        "rule": "image"
+        "rule": "same"
       },
       "phases": [
+        "optimization",
         "execution"
       ],
       "signature": {
@@ -1758,8 +1781,16 @@
       "theorem": "VastitasKernel.MidIR.Registry.callee_registered"
     },
     {
+      "declaration": "VastitasKernel.MidIR.Refusal",
+      "theorem": "VastitasKernel.MidIR.Registry.terminator_registered"
+    },
+    {
       "declaration": "VastitasKernel.MidIR.StorageEffects.Operand",
       "theorem": "VastitasKernel.MidIR.Registry.operand_used"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.StorageEffects.Argument",
+      "theorem": "VastitasKernel.MidIR.Registry.argument_used"
     },
     {
       "declaration": "VastitasKernel.MidIR.StorageNominal.Meaning",

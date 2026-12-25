@@ -390,13 +390,7 @@ fn kernel_checks_twenty_thousand_functions_within_the_watchdog() {
 
 #[test]
 fn native_long_straight_line_blocks_match_checker_limits() {
-    use std::fmt::Write;
-
-    let mut source = String::from("fn main() -> Int {\nlet x0 = 1;\n");
-    for i in 1..4090 {
-        writeln!(source, "let x{i} = x{} + 1;", i - 1).unwrap();
-    }
-    source.push_str("if x4089 == 4090 { 0 } else { 1 }\n}");
+    let source = common::beyond_the_block_slots();
     assert_success(&check(&source));
     let scratch = Scratch::empty("block slot limit");
     let input = scratch.write(FILE, &source);

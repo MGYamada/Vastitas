@@ -1,5 +1,5 @@
-//! Reference renderer properties and the actual LLVM support boundary for
-//! scalar-only, static and dynamic resource entries.
+//! Reference renderer properties and the native results of scalar-only, static
+//! and dynamic resource entries.
 mod common;
 use common::runtime_inputs::header_imports;
 use common::{Scratch, captured_wire, cli, success};
@@ -239,18 +239,19 @@ fn entries_with_storage_operations_keep_their_arenas_and_the_storage_runtime() {
 }
 
 #[test]
-fn resource_entry_llvm_coverage_is_explicit() {
-    for source in [SCALAR, DECLARATIONS, SCALAR_FLOW, &entry(STATIC)] {
-        assert_eq!(
-            package(source).check_build_and_run("Vastitas.toml"),
-            common::exits(42)
-        );
-    }
+fn every_resource_entry_builds_and_runs() {
     for source in [
+        SCALAR,
+        DECLARATIONS,
+        SCALAR_FLOW,
+        &entry(STATIC),
         &entry(SHAPED),
         &entry(&format!("{STATIC}{SHAPED}")),
         &entry(&format!("{SCALAR_BRANCH}{SHAPED}")),
     ] {
-        package(source).unsupported_manifest("Vastitas.toml");
+        assert_eq!(
+            package(source).check_build_and_run("Vastitas.toml"),
+            common::exits(42)
+        );
     }
 }

@@ -15,7 +15,7 @@ private def initialContext (definition : Prepared) (targets : List Target) : M C
           recordTarget actual parameter
           targets := rest
           pure (some actual)
-    context := context ++ [{ source := binding, target := selected }]
+    context := context ++ [{ source := binding, target := selected, access := .parameter }]
   unless targets.isEmpty do error definition.definition.function.span "E_INTERNAL_FUNCTION" "extra static Fn parameter"
   return context
 

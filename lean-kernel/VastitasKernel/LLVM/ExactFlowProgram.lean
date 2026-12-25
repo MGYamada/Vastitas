@@ -139,8 +139,11 @@ structure Stopped {json : Lean.Json} {main : Bool} {req : Request json main} {li
 checks connect its stages: the lowering of the checked Core, the translation of
 the exact MidIR module and the validity of each. No check compares a value of
 the entry, and no theorem states that the stages agree on it. A loop-free
-program and one that calls an indexed primitive keep the limits. -/
-structure Exhausted (model : Code) : Prop where
+program and one that calls an indexed primitive keep the limits. The limit on
+expanded Core work counts the body of a loop once and holds for every program. -/
+structure Exhausted {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) : Prop where
+  bounded : assembled.cost.isSome = true
   looping : model.looping = true
   noPrimitives : model.primitives = #[]
   exhausted : model.exhausted = true
@@ -149,7 +152,7 @@ inductive Run {json : Lean.Json} {main : Bool} {req : Request json main} {linked
     (assembled : Assembled linked) (model : Code) where
   | evaluated (run : Evaluated assembled model)
   | stopped (run : Stopped assembled model)
-  | exhausted (run : Exhausted model)
+  | exhausted (run : Exhausted assembled model)
 
 /-- The module of an executable request and what one compilation knows of its run. -/
 structure Program {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader)
@@ -188,11 +191,13 @@ private def stop {json : Lean.Json} {main : Bool} {req : Request json main} {lin
   let ⟨modeled⟩ ← certify (model.stopped = true)
   return ⟨fuel, cost, modeled, ← refused assembled fuel⟩
 
-private def exhaust (model : Code) : Option (PLift (Exhausted model)) := do
+private def exhaust {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) : Option (PLift (Exhausted assembled model)) := do
   let ⟨looping⟩ ← certify (model.looping = true)
   let ⟨noPrimitives⟩ ← certify (model.primitives = #[])
+  let ⟨bounded⟩ ← certify (assembled.cost.isSome = true)
   let ⟨exhausted⟩ ← certify (model.exhausted = true)
-  return ⟨{looping, noPrimitives, exhausted}⟩
+  return ⟨{bounded, looping, noPrimitives, exhausted}⟩
 
 /-- Translate the functions of a request. -/
 def emit {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader) :
@@ -210,7 +215,7 @@ def compile {json : Lean.Json} {main : Bool} (req : Request json main) (header :
     Option (Program req header) := do
   let a ← emit req header
   let run ← (.evaluated <$> evaluate a.assembled a.model) <|> (.stopped <$> stop a.assembled a.model) <|>
-    ((exhaust a.model).map fun h => .exhausted h.down)
+    ((exhaust a.assembled a.model).map fun h => .exhausted h.down)
   return {toArtifact := a, run}
 
 def library {json : Lean.Json} (req : Request json false) (header : TargetHeader) : Option (Library req header) := do

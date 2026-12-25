@@ -410,7 +410,7 @@
    "code": "E_LEX",
    "line": 1,
    "column": 20,
-   "message": "unsupported character U+001B;"
+   "message": "unsupported character U+001B"
   },
   {
    "issue": 565,
@@ -419,7 +419,7 @@
    "code": "E_LEX",
    "line": 1,
    "column": 20,
-   "message": "unsupported character U+0007;"
+   "message": "unsupported character U+0007"
   },
   {
    "issue": 565,
@@ -1013,7 +1013,7 @@
    "code": "E_LEX",
    "line": 1,
    "column": 22,
-   "message": "unsupported character `&` (U+0026); use ASCII identifiers and integer literals"
+   "message": "unsupported character `&` (U+0026)"
   },
   {
    "issue": 1163,
@@ -1059,6 +1059,15 @@
    "line": 2,
    "column": 17,
    "message": "; the result is `Pair<Nat>`; help: "
+  },
+  {
+   "issue": 1227,
+   "input": "flat",
+   "source": "fn main() -> Int { 'outer: for i in 0..3 { break; } 0 }\n",
+   "code": "E_UNSUPPORTED",
+   "line": 1,
+   "column": 20,
+   "message": "loop labels are not supported; leave the inner loop with `break;`"
   }
  ]
 }

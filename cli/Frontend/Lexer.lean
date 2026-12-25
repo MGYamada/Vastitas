@@ -181,10 +181,14 @@ def lex (file : Source) (start : Position) : Except Diagnostic (Token × Positio
     throw ⟨"E_UNSUPPORTED", "the operator `?` is not supported; choose between values with `if … { … } else { … }`",
       p.span file j⟩
   else unless punctuation.contains c do
+    let stop := if nameStart (charAt s j) then scan s j nameChar else j
+    if c == '\'' && stop > j && charAt s stop != '\'' then
+      throw ⟨"E_UNSUPPORTED", "loop labels are not supported; leave the inner loop with `break;` and test after it " ++
+        "whether to leave the outer loop too", p.span file stop⟩
     let code := Host.codePoint c
     let description := if Host.hidden c.toNat then code else s!"`{c}` ({code})"
-    throw ⟨"E_LEX", s!"unsupported character {description}; use ASCII identifiers and integer literals",
-      p.span file (i + c.utf8Size)⟩
+    let advice := if c.toNat < 128 then "" else "; use ASCII identifiers and integer literals"
+    throw ⟨"E_LEX", s!"unsupported character {description}{advice}", p.span file (i + c.utf8Size)⟩
   let value := String.Pos.Raw.extract s ⟨i⟩ ⟨j⟩
   return (⟨kind, value, p.span file j⟩, ⟨j, p.line, p.column + (j-i)⟩)
 

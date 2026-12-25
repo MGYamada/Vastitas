@@ -143,12 +143,12 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   let costLimit := BitLimit.locateExpansion source core true
     (limit s!"at most {Limits.elaborationWork} expanded Core work units (including repeated calls)")
   let some model := ExactFlow.translate m header linked.outputs | return untranslated m linked.outputs
+  if assembled.cost.isNone then return costLimit
   if model.looping && model.primitives.isEmpty && model.exhausted then
     return if model.print.length > ExactLibrary.maxBytes then sizeLimit else unsupported "the loop failed validation"
-  if assembled.cost.isNone then return costLimit
   match model.evaluate with
   | .error .work =>
-    return BitLimit.locateWork source core model (m.functions.map (·.coreId))
+    return BitLimit.locateWork source core model linked.originals
       (limit s!"at most {ExactFlow.maxWork} execution work units (blocks, arguments, instructions and the work of primitive calls)")
   | .error .bits =>
     return BitLimit.locate source core

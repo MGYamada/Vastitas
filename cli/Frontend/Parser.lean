@@ -342,8 +342,19 @@ partial def ty : Parser Ty := nested do
     return .pointed a.value b.value
   | _ => throw ⟨"E_UNSUPPORTED", s!"type `{name}` is not supported", t.span⟩
 
+/-- The name of a function parameter, with advice for `mut` before it. -/
+def parameterName : Parser Token := do
+  let t ← peek
+  if t.value == "mut" then
+    let name ← lookahead
+    if name.kind == .name then
+      let copy := if name.value == "m" then "k" else "m"
+      throw ⟨"E_UNSUPPORTED", s!"a parameter does not change; copy it to a variable of another name, such as `let mut {copy} = {name.value};`",
+        t.span.through name.span⟩
+  bindingName
+
 def lambdaParam : Parser Param := do
-  let t ← bindingName
+  let t ← parameterName
   discard (expect ":")
   let ty ← ty
   return ⟨t.value, ty, ← through t.span⟩

@@ -130,7 +130,8 @@ def type (input : Input) (scope : Namespace.Scope) (ctx : TypeContext)
   modify fun state => { state with references := references ++ state.references }
   return type
 
-def expect (input : Input) (expected : Option Core.DataType) (value : Core.Term) (span : Span) : M Core.Term := do
+def expect (input : Input) (expected : Option Core.DataType) (value : Core.Term) (span : Span)
+    (notes : Unit → List DiagnosticNote := fun _ => []) : M Core.Term := do
   if let some expected := expected then
     unless Core.Typing.Compatible input.declarations value.result.type expected do
       let pairNotes := match expected, value with
@@ -140,7 +141,7 @@ def expect (input : Input) (expected : Option Core.DataType) (value : Core.Term)
           else []
         | _, _ => []
       fail span "E_TYPE" s!"expected {← typeLabel input expected}, found {← typeLabel input value.result.type}"
-        ((← objectNotes input (expected.refs ++ value.result.type.refs)) ++ pairNotes ++
+        ((← objectNotes input (expected.refs ++ value.result.type.refs)) ++ pairNotes ++ notes () ++
           if expected == .pure .int && value.result.type == .pure .nat then
             [{ span, message := "help: convert explicitly with int(...); Nat values are never converted implicitly" }]
           else if expected.represented && (value matches .integer _ | .natural _) then

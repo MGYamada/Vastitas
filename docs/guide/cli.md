@@ -303,8 +303,10 @@ Rules:
   ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program
   whose module has a backward edge
   ([#1200](https://github.com/MGYamada/Vastitas/issues/1200)). A
-  [loop](control-flow-and-pairs.md#loops) that can repeat makes one, unless it
-  stands in a function that `main` does not reach. A program whose run stops at
+  [loop](control-flow-and-pairs.md#loops) that can repeat makes one in every
+  function that the module keeps. The module keeps each function of the root
+  package, even one that nothing calls, and a function of a dependency only
+  when a function that it keeps calls it. A program whose run stops at
   a test of a [runtime extent](../storage/resource-programs.md#runtime-extents)
   is an error (`E_VERIFY`) too, because no certificate covers such a run. A
   program beyond a limit of the LLVM preview is an error (`E_LIMIT`) before any

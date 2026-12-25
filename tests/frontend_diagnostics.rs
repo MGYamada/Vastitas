@@ -80,11 +80,18 @@ fn source_cases_produce_the_recorded_frontend_diagnostics() {
                     .ok_or("unexpected first diagnostic")
             }
         };
-        if let Err(reason) = expected.and_then(|()| {
-            printable(&diagnostics)
-                .then_some(())
-                .ok_or("diagnostics contain control or format characters")
-        }) {
+        if let Err(reason) = expected
+            .and_then(|()| {
+                printable(&diagnostics)
+                    .then_some(())
+                    .ok_or("diagnostics contain control or format characters")
+            })
+            .and_then(|()| {
+                (!source.is_ascii() || !first.contains("use ASCII"))
+                    .then_some(())
+                    .ok_or("an ASCII source gets the advice to use ASCII")
+            })
+        {
             failures.push(format!(
                 "case {index} (#{}): {reason}\nsource: {source:?}\nexpected: {} {}:{} {}\nactual: {diagnostics:?}",
                 case["issue"], case["code"], case["line"], case["column"], case["message"]

@@ -45,9 +45,12 @@ structure Value where
   deriving Inhabited
 
 /-- What an assignment can do with a binding. The variables around an
-expression are `outer` in it: their new value could not leave the expression. -/
+expression are `outer` in it: their new value could not leave the expression.
+A parameter and a `let` without an annotation whose value is a literal are fixed
+too. Their diagnostics give advice of their own. -/
 inductive Access where
-  | fixed | mutable | outer
+  | fixed | mutable | outer | parameter
+  | literal (value : String)
   deriving Repr, Inhabited, DecidableEq
 
 structure Binding where
@@ -487,10 +490,11 @@ def scalarSignatureKey (signature : Signature) : Option Dispatch.Key := do
     | .data (.pure .unit) => Dispatch.parseScalar "Unit"
     | _ => none
 
-def expect (input : Input) (expected : Option Core.DataType) (value : Value) (span : Span) : M Value := do
+def expect (input : Input) (expected : Option Core.DataType) (value : Value) (span : Span)
+    (notes : Unit → List DiagnosticNote := fun _ => []) : M Value := do
   if expected.isSome then
     let _ ← data value span
-    let _ ← body (Source.Bodies.expect input.body expected value.term span)
+    let _ ← body (Source.Bodies.expect input.body expected value.term span notes)
   return value
 
 /-- Resolve every nested annotation in its writing scope. Only the normalized

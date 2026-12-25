@@ -25,16 +25,29 @@ inductive Stop where
   | invalid
   /-- The length of the integer, and the frames from the innermost outwards. -/
   | exceeded (bits : Nat) (frames : List Frame)
-  /-- The frames of the call that the trace looks for. -/
+  /-- The frames of the event that the trace looks for. -/
   | reached (frames : List Frame)
 
-/-- The number of calls that the trace has started. -/
-private abbrev Trace := StateT Nat (Except Stop)
+/-- What the trace has run. -/
+private structure Progress where
+  calls : Nat := 0
+  /-- The open activations. The entry is the only one at depth one. -/
+  depth : Nat := 0
+  /-- How often a loop of the entry itself began again. -/
+  repeats : Nat := 0
+
+private abbrev Trace := StateT Progress (Except Stop)
 
 /-- A call by its number in the order of execution, and its function. -/
 structure Call where
   number : Nat
   function : Nat
+
+/-- What a trace looks for. -/
+inductive Event where
+  | call (call : Call)
+  /-- The repeat of that number among those of the loops of the entry itself. -/
+  | «repeat» (number : Nat)
 
 private def bounded (v : Value) : Trace Value :=
   let bits := match v with
@@ -54,55 +67,67 @@ private def within {α : Type} (function : Nat) (statement : Option Nat) (part :
     | .invalid => throw .invalid
 
 /-- Count a call, and stop at the one that the trace looks for. -/
-private def start (wanted : Option Call) (id : Nat) : Trace Unit := do
-  let number := (← get) + 1
-  set number
-  if let some call := wanted then
-    if call.number == number then throw (if call.function == id then .reached [] else .invalid)
+private def start (wanted : Option Event) (id : Nat) : Trace Unit := do
+  modify fun progress => { progress with calls := progress.calls + 1 }
+  if let some (.call call) := wanted then
+    if call.number == (← get).calls then throw (if call.function == id then .reached [] else .invalid)
+
+/-- Count a repeat of a loop of the entry, and stop at the one that the trace
+looks for. -/
+private def again (wanted : Option Event) : Trace Unit := do
+  if (← get).depth == 1 then
+    modify fun progress => { progress with repeats := progress.repeats + 1 }
+    if let some (.repeat number) := wanted then
+      if number == (← get).repeats then throw (.reached [])
 
 /-- `Semantics.iterate` with a check of each computed integer. -/
-private def iterate (step : Values → Trace Exit) (label : Nat) (parameters : List Core.Parameter) (values : Values) :
+private def iterate (wanted : Option Event) (step : Values → Trace Exit) (label : Nat)
+    (parameters : List Core.Parameter) (values : Values) :
     Nat → List Value → Trace Exit
   | 0, _ => throw .invalid
   | fuel + 1, state => do
     let exit ← step (← known (bindParameters values parameters state))
-    if exit.label = label then iterate step label parameters values fuel exit.values else return exit
+    if exit.label = label then
+      again wanted
+      iterate wanted step label parameters values fuel exit.values
+    else return exit
 
 /-- `Semantics.execFlow` with a check of each computed integer. -/
-private def flow (run : Values → Core.Term → Trace Value) : Nat → Values → Core.Flow → Trace Exit
+private def flow (wanted : Option Event) (run : Values → Core.Term → Trace Value) :
+    Nat → Values → Core.Flow → Trace Exit
   | 0, _, _ => throw .invalid
   | fuel + 1, values, node => match node with
     | .jump label arguments => return ⟨label, ← arguments.mapM (run values)⟩
     | .branch condition yes no => do
       let .boolean choice ← run values condition | throw .invalid
-      flow run fuel values (if choice then yes else no)
-    | .letE symbol value body => do flow run fuel (bindValue values symbol (← run values value)) body
+      flow wanted run fuel values (if choice then yes else no)
+    | .letE symbol value body => do flow wanted run fuel (bindValue values symbol (← run values value)) body
     | .join label parameters body rest => do
-      let exit ← flow run fuel values rest
-      if exit.label = label then flow run fuel (← known (bindParameters values parameters exit.values)) body
+      let exit ← flow wanted run fuel values rest
+      if exit.label = label then flow wanted run fuel (← known (bindParameters values parameters exit.values)) body
       else return exit
     | .loop label parameters initial _ body => do
-      iterate (fun values => flow run fuel values body) label parameters values fuel (← initial.mapM (run values))
+      iterate wanted (fun values => flow wanted run fuel values body) label parameters values fuel (← initial.mapM (run values))
 
 /-- `count` statements of a function body, and the term after them. -/
-private def body (run : Values → Core.Term → Trace Value) (fuel function : Nat) :
+private def body (wanted : Option Event) (run : Values → Core.Term → Trace Value) (fuel function : Nat) :
     Nat → Nat → Values → Core.Term → Trace Value
   | count + 1, i, values, .letE symbol value rest => do
     let value ← within function (some i) (run values value)
-    body run fuel function count (i+1) (bindValue values symbol value) rest
+    body wanted run fuel function count (i+1) (bindValue values symbol value) rest
   | count + 1, i, values, .unpack witness fields package rest => do
     let .package object members ← within function (some i) (run values package) | throw .invalid
     let opened ← known (bindFields (bindValue values witness (.object object)) fields members)
-    body run fuel function count (i+1) opened rest
+    body wanted run fuel function count (i+1) opened rest
   | count + 1, i, values, .region _ parameters control rest => do
-    let exit ← within function (some i) (flow run fuel values control)
-    body run fuel function count (i+1) (← known (bindParameters values parameters exit.values)) rest
+    let exit ← within function (some i) (flow wanted run fuel values control)
+    body wanted run fuel function count (i+1) (← known (bindParameters values parameters exit.values)) rest
   | _, _, values, rest => within function none (run values rest)
 
 /-- `Semantics.eval` with a check of each computed integer. A term outside
 the exact fragment runs unobserved. -/
 private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (statements : Std.HashMap Nat Nat)
-    (wanted : Option Call) :
+    (wanted : Option Event) :
     Nat → Values → Core.Term → Trace Value
   | 0, _, _ => throw .invalid
   | fuel + 1, values, term => match term with
@@ -127,7 +152,10 @@ private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (s
       start wanted id
       let activation ← known (bindArguments f.parameters arguments)
       let inner := match f.body with | .scope inner => inner | term => term
-      body (run m functions statements wanted fuel) fuel id (statements.getD id 0) 0 activation inner
+      modify fun progress => { progress with depth := progress.depth + 1 }
+      let value ← body wanted (run m functions statements wanted fuel) fuel id (statements.getD id 0) 0 activation inner
+      modify fun progress => { progress with depth := progress.depth - 1 }
+      return value
     | .branch condition yes no _ => do
       let .boolean choice ← run m functions statements wanted fuel values condition | throw .invalid
       run m functions statements wanted fuel values (if choice then yes else no)
@@ -135,7 +163,7 @@ private def run (m : Core.Module) (functions : Std.HashMap Nat Core.Function) (s
       let value ← run m functions statements wanted fuel values value
       run m functions statements wanted fuel (bindValue values symbol value) rest
     | .region _ parameters control rest => do
-      let exit ← flow (run m functions statements wanted fuel) fuel values control
+      let exit ← flow wanted (run m functions statements wanted fuel) fuel values control
       run m functions statements wanted fuel (← known (bindParameters values parameters exit.values)) rest
     | term => known (eval m (fuel + 1) values term)
 
@@ -174,11 +202,11 @@ private def table (m : Core.Module) : Std.HashMap Nat Core.Function :=
 private def statementCount (source : FunctionSource.Program) (f : Core.Function) : Nat :=
   ((sourceBody source f).map (·.1.length)).getD 0
 
-private def trace (source : FunctionSource.Program) (m : Core.Module) (wanted : Option Call) : Option Stop := do
+private def trace (source : FunctionSource.Program) (m : Core.Module) (wanted : Option Event) : Option Stop := do
   let statements := Std.HashMap.ofList (m.functions.map fun f => (f.id, statementCount source f))
   let fuel ← FiniteCost.entryWith true m
   match (run m (table m) statements wanted (fuel + 1) (fun _ => none)
-      (.call (← m.main) [] [] ⟨Core.DataType.pure .int, none⟩)).run 0 with
+      (.call (← m.main) [] [] ⟨Core.DataType.pure .int, none⟩)).run {} with
   | .error stop => some stop
   | .ok _ => none
 
@@ -195,6 +223,8 @@ first paid more than `ExactFlow.maxWork`. -/
 private structure Meter where
   spent : Nat := 0
   calls : Nat := 0
+  /-- How often a loop of the entry itself began again before the crossing. -/
+  repeats : Nat := 0
   crossing : Option Call := none
 
 private abbrev Metered := ExceptT Unit (StateM Meter)
@@ -228,6 +258,8 @@ private def meterBlocks (cap : Nat) (call : Nat → List Value → Metered Value
       let v ← ExactFlow.evalOp call values op primitives tables
       unless ExactFlow.bounded v do throw ()
       values := values.push v
+    if activation.number == 1 && (b.back? i).isSome then
+      modify fun meter => if meter.crossing.isNone then { meter with repeats := meter.repeats + 1 } else meter
     let edge ← match b.exit with
       | .ret slot => return ← liftM (values[slot]?)
       | .jump edge | .invoke _ edge _ => pure edge
@@ -244,8 +276,11 @@ private def meter (c : ExactFlow.Code) (cap : Nat) : Nat → Nat → List Value 
     meterBlocks cap (meter c cap depth) c.primitives c.tables ⟨(← get).calls, i⟩ f steps 0 arguments
 
 /-- Add the call that uses up the execution work, and its callers, to the
-refusal of a closed entry. `symbols` are the Core symbols of the boxed
-functions. A trace whose call of that number has another function finds nothing. -/
+refusal of a closed entry. The call of the entry itself has no place in the
+source, so the last loop of the entry that began again stands for it, and
+without such a loop the refusal gets no place. `symbols` are the Core symbols of
+the boxed functions. A trace whose call of that number has another function
+finds nothing. -/
 def locateWork (source : FunctionSource.Program) (m : Core.Module) (code : ExactFlow.Code) (symbols : Array Nat)
     (diagnostic : Diagnostic) : Diagnostic := Id.run do
   let cap := if code.primitives.isEmpty then meterLimit else ExactFlow.maxWork
@@ -255,9 +290,14 @@ def locateWork (source : FunctionSource.Program) (m : Core.Module) (code : Exact
     { diagnostic with message := s!"{diagnostic.message}; this program needs {amount}" }
   let some crossing := used.crossing | return diagnostic
   let some symbol := symbols[crossing.function]? | return diagnostic
-  let some (.reached frames) := trace source m (some ⟨crossing.number, symbol⟩) | return diagnostic
   let some callee := (table m)[symbol]? | return diagnostic
-  -- The call of `main` has no source place.
+  if crossing.number == 1 then
+    -- Without such a loop nothing would stop a trace before the crossing.
+    if used.repeats == 0 then return diagnostic
+    let some (.reached frames) := trace source m (some (.repeat used.repeats)) | return diagnostic
+    return attach source (table m) diagnostic frames fun what =>
+      s!"the limit is reached in `{callee.definition.name}` itself, in or after the loop of this {what}"
+  let some (.reached frames) := trace source m (some (.call ⟨crossing.number, symbol⟩)) | return diagnostic
   return attach source (table m) diagnostic frames fun what =>
     s!"the limit is reached in the call of `{callee.definition.name}` in this {what}"
 

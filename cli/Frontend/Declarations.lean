@@ -85,7 +85,7 @@ private def parameterTy : Parser Ty := do
   throw ⟨"E_TYPE", "a method selector must be Nat, Int, Bool, Unit, Number, or Any", path.span⟩
 
 private def parameter : Parser (Token × Option (Ty × Span)) := do
-  let t ← bindingName
+  let t ← parameterName
   unless ← consume ":" do return (t, none)
   let start := (← peek).span
   let ty ← parameterTy

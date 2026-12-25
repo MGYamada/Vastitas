@@ -457,9 +457,29 @@ private def assignable (ctx : Context) (name : String) (span : Span) : M Binding
   | .outer =>
     error span "E_UNSUPPORTED"
       s!"an assignment inside an expression cannot change '{name}'; write the assignment as a statement"
-  | .fixed =>
+  | .parameter =>
+    let copy := if name == "m" then "k" else "m"
+    error span "E_TYPE"
+      s!"cannot assign to '{name}'; a parameter does not change; copy it to a variable of another name, such as `let mut {copy} = {name};`"
+  | .fixed | .literal _ =>
     error span "E_TYPE"
       s!"cannot assign to '{name}'; only a variable that `let mut` declares can change"
+
+/-- What a diagnostic can say about the binding of a `let`. -/
+private def bound (annotation : Option FnType) (value : Expr) : Access :=
+  match annotation, value with
+  | none, .integer text _ => .literal text
+  | _, _ => .fixed
+
+/-- A binding whose literal would be a `Nat` with an annotation. No conversion
+from `Int` to `Nat` exists, so another expression gets no advice. -/
+private def annotationNote (ctx : Context) (expr : Expr) (expected : Option Core.DataType) : List DiagnosticNote :=
+  match expr, expected with
+  | .variable name _, some (.pure .nat) => match ctx.find? (·.source.name == name) with
+    | some { source, access := .literal value, .. } =>
+      [{ span := source.span, message := s!"help: annotate the binding: `let {name}: Nat = {value};`" }]
+    | _ => []
+  | _, _ => []
 
 private def misplaced (word : String) (span : Span) : M α :=
   error span "E_UNSUPPORTED"
@@ -478,17 +498,23 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
   modify fun state => { state with elaborationWork := work }
   let labels := Std.HashSet.ofList (repeats.map Prod.fst)
   let uncovered? (rank : Core.Rank) := Loops.uncovered? rank labels parameters body
+  let moves (rank : Core.Rank) := Loops.moves rank labels parameters body
   if let some rank := proposals.find? fun rank => (uncovered? rank).isNone then return some rank
   if candidates.length > Limits.loopProposals then
     error span "E_LIMIT" (s!"the compiler tries at most {Limits.loopProposals} combinations of a loop variable, a bound " ++
       "and a direction to show that this loop ends; make the comparison that ends the loop its first one")
   let failures := (proposals ++ others).map fun rank => (rank, uncovered? rank)
+  let bounded : DiagnosticNote := { span, message := "help: when you know an upper bound for the number of steps, " ++
+    "write `for _ in 0..bound { if done { break; } … }`" }
   -- A counter that every path compares is the one that the source means. A
   -- natural counter covers every path under `n >= k` and is still no evidence.
+  -- Without such a comparison, a counter is a variable that some path moves.
   let some (rank, path) := (failures.find? (·.2.isNone)) <|> (failures.find? fun (_, path) => path.any (·.guarded)) <|>
-      failures.head?
-    | error span "E_TERMINATION" (unknown ++ "this loop has no counter; before an iteration changes a `let mut` variable " ++
-        "by one, a condition must compare it with a number or with a variable that the loop does not assign")
+      (failures.find? fun (rank, _) => moves rank) <|>
+      ((proposals.filterMap Loops.raised?).find? moves).map (fun rank => (rank, uncovered? rank))
+    | Compiler.body <| Source.Bodies.fail span "E_TERMINATION" (unknown ++
+        "this loop has no counter; before an iteration changes a `let mut` variable " ++
+        "by one, a condition must compare it with a number or with a variable that the loop does not assign") [bounded]
   let name (symbol : Nat) (bindings : Context) := match bindings.find? (·.source.parameter.symbol == symbol) with
     | some binding => binding.source.name
     | none => "the bound"
@@ -507,8 +533,9 @@ private def rankOf (ctx variables : Context) (parameters : List Core.Parameter)
         s!"the loop must continue only while `{counter} > {least}`")
   let place := ((repeats.find? (·.1 == path.label)).map Prod.snd).getD span
   if path.guarded then
-    error place "E_TERMINATION" (unknown ++
+    Compiler.body <| Source.Bodies.fail place "E_TERMINATION" (unknown ++
       s!"the next iteration starts here without `{counter} = {counter} {step} 1;`; every path must move `{counter}` by exactly one towards `{bound}`")
+      (if moves rank then [] else [bounded])
   else
     error place "E_TERMINATION" (unknown ++
       s!"the next iteration starts here without the check `{counter} {op} {bound}`; every path must make it before it changes `{counter}`")
@@ -645,7 +672,7 @@ mutual
             body (Source.Bodies.endpointFailure input.body (witness.result :: fields.map Core.Term.result) span
               "package fields do not match the exact witness and ordered field contract")
           pure ⟨.pack application witness fields, none, none⟩
-      expect input expected value span
+      expect input expected value span fun _ => annotationNote ctx expr expected
 
   def call : Nat → Input → Namespace.Scope → Context → Source.Path → List Expr → Span → Option Core.DataType → M Value
     | 0, _, _, _, _, _, span, _ => checkingBudgetExceeded span
@@ -797,20 +824,20 @@ mutual
         let (piece, inner) ← statement fuel input.operand scope ctx none (.letE name type (.loopE body place) span)
         let value ← statementsThen fuel input scope inner rest output expected blockSpan
         return { value with term := piece.term value.term }
-    | fuel + 1, input, scope, ctx, .letE name type value span :: rest, output, expected, blockSpan => do
-        if let some callee := nativeFloat name type value span then
+    | fuel + 1, input, scope, ctx, .letE name type source span :: rest, output, expected, blockSpan => do
+        if let some callee := nativeFloat name type source span then
           return ← statementsThen fuel (← enterNative input scope ctx callee) scope ctx rest output expected blockSpan
         -- MethodBodyText independently replays the header and each slash.
         -- A print uses a synthetic binding that never enters the lexical context.
         let printing := printBinding name type span
         if printing then pure ()
-        else if (divisionPolicyKey? name type value span).isSome then
+        else if (divisionPolicyKey? name type source span).isSome then
           if input.native then error span "E_UNSUPPORTED" mixedDivision
           if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
         else body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
         let hint := resolved.bind Signature.dataHint
-        let value ← expression fuel input.operand scope ctx value hint
+        let value ← expression fuel input.operand scope ctx source hint
         let value ← match resolved with | some t => coerceAnnotation input t value span | none => pure value
         let term := match hint with | some type => Core.Term.ascribe type value.term | none => value.term
         let symbol ← fresh
@@ -820,7 +847,8 @@ mutual
         if let some ref := value.family then
           modify fun state => { state with functionLets := (symbol, s!"fn family {ref.target.owner.qualified}") :: state.functionLets }
         body (Source.Bodies.nameObject term.result.reference name)
-        let inner := if printing then ctx else ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, .fixed⟩]
+        let inner := if printing then ctx else ctx ++
+          [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, bound type source⟩]
         let value ← statementsThen fuel input scope inner rest output expected blockSpan
         return { value with term := .letE symbol term value.term }
     | fuel + 1, input, scope, ctx, .unpack value witness fields span :: rest, output, expected, blockSpan => do
@@ -888,14 +916,15 @@ mutual
           let access := if stmt matches .mutE .. then Access.mutable else .fixed
           if access == .mutable then changing name result.result.type
           return (piece, after ++ [⟨⟨name, result, span⟩, none, none, access⟩])
-      | .letE name type value _ => do
+      | .letE name type source _ => do
           let resolved ← declared name type
           let hint := resolved.bind Signature.dataHint
-          let value ← expression fuel input scope ctx value hint
+          let value ← expression fuel input scope ctx source hint
           let value ← match resolved with | some t => coerceAnnotation input t value span | none => pure value
           let term ← kept (match hint with | some type => Core.Term.ascribe type value.term | none => value.term)
           let symbol ← fresh
-          return (.binding symbol term, ctx ++ [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, .fixed⟩])
+          return (.binding symbol term, ctx ++
+            [⟨⟨name, ⟨symbol, term.result⟩, span⟩, value.target, value.family, bound type source⟩])
       | .mutE name type value _ => do
           let resolved ← declared name type
           let hint := resolved.bind Signature.dataHint

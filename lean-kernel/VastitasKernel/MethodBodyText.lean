@@ -16,6 +16,8 @@ private structure Stream where
   ahead : Option (String × Token) := none
   -- The innermost policy wins. A literal zero restores ordinary division.
   policies : List (String × Bool) := []
+  -- Inside the body of a loop, outside a function value.
+  inLoop : Bool := false
 
 private abbrev Parser := ReaderT File (EStateM String Stream)
 
@@ -226,6 +228,14 @@ private def withPolicies (policies : List (String × Bool)) (body : Parser Unit)
   body
   modify fun s => {s with policies := outer}
 
+private def withLoop (inLoop : Bool) (body : Parser Unit) : Parser Unit := do
+  let outer := (← get).inLoop
+  modify fun s => {s with inLoop}
+  body
+  modify fun s => {s with inLoop := outer}
+
+private def controls (word : String) : Bool := word == "break" || word == "continue"
+
 /-- A generated policy binding cannot be read by spelling its internal name. -/
 private def variableName (name : String) : Parser Unit := do
   if (← get).policies.any (·.1 == name) then throw "unexpected reference to a division policy"
@@ -273,21 +283,54 @@ private def slashView (policies : List (String × Bool)) (e : Expr) : Except Str
     return (e, none)
   | _ => return (e, none)
 
-/-- A conditional statement with `else` on every condition, and whether none of
-its arms ends in an expression. The span of an `else if` is that of its `if`; a
-written block also holds its braces. -/
-private def complete? : Stmt → Option Bool
-  | .ifE _ (.mk _ yes _) (some (.mk [.ifE c inner no span] (.unit _) outer)) _ =>
-    if span == outer then (complete? (.ifE c inner no span)).map ((yes matches .unit _) && ·)
-    else some (yes matches .unit _)
-  | .ifE _ (.mk _ yes _) (some (.mk _ no _)) _ => some ((yes matches .unit _) && no matches .unit _)
-  | _ => none
+/-- A conditional statement with `else` on every condition. The span of an
+`else if` is that of its `if`; a written block also holds its braces. -/
+private def complete : Stmt → Bool
+  | .ifE _ _ (some (.mk [.ifE c inner no span] (.unit _) outer)) _ =>
+    span != outer || complete (.ifE c inner no span)
+  | .ifE _ _ no _ => no.isSome
+  | _ => false
+
+/- Does a `break` with an expression leave the loop with this body? The `break`
+of an inner loop leaves only that loop. -/
+mutual
+  private def leaves : Block → Bool
+    | .mk statements result _ => (statements.map leavesStatement).any id || leavesResult result
+  private def leavesStatement : Stmt → Bool
+    | .breakE value _ => value.isSome
+    | .ifE _ yes no _ => leaves yes || (match no with | some body => leaves body | none => false)
+    | _ => false
+  private def leavesResult : Expr → Bool
+    | .branch _ yes no _ => leaves yes || leaves no
+    | .block body _ => leaves body
+    | _ => false
+end
+
+/- Does a block end in an expression that could be an operand? A conditional or
+a `loop` at its end is one only when an arm or a `break` gives a value. -/
+mutual
+  private def valued : Block → Bool
+    | .mk _ result _ => valuedResult result
+  private def valuedResult : Expr → Bool
+    | .unit _ => false
+    | .branch _ yes no _ => valued yes || valued no
+    | .block body _ => valued body
+    | .loopE body _ => leaves body
+    | _ => true
+end
+
+/-- Does an arm of a conditional statement end in a value? -/
+private def valuedArm : Stmt → Bool
+  | .ifE _ yes (some (.mk [.ifE c inner no span] (.unit _) outer)) _ =>
+    valued yes || (span == outer && valuedArm (.ifE c inner no span))
+  | .ifE _ yes no _ => valued yes || no.any valued
+  | _ => false
 
 /-- A conditional or `loop` with a value position at the end of a block is the
 result of the block, not its last statement. -/
 private def resultForm : Stmt → Bool
   | .loopE .. => true
-  | s => (complete? s).isSome
+  | s => complete s
 
 mutual
   private def expr : Nat → Nat → Expr → Parser Unit
@@ -350,7 +393,7 @@ mutual
         separated params parameter ")"
         operator "->"
         fnType result
-        withPolicies [] (block [] fuel body)
+        withPolicies [] (withLoop false (block [] fuel body))
       | .lifted .. => throw "a lifted symbol has no source spelling"
       | .unary op operand _ =>
         unless ["!", "-"].contains op && required ≤ 13 do throw "invalid unary operator or grouping"
@@ -402,7 +445,7 @@ mutual
         takeText "}"
       | .loopE body _ =>
         takeText "loop"
-        block [] fuel body
+        withLoop true (block [] fuel body)
       for _ in [:grouped] do takeText ")"
       sameSpan start e.span
 
@@ -419,15 +462,17 @@ mutual
         -- `-` and `(` also begin an expression. They take the value of a
         -- conditional before them, unless it has none. The type check refuses
         -- the other mistake, because `-` and a call take no `Unit`.
-        if complete? s == some false then
+        if complete s then
           let next ← peek
-          if next == "-" || next == "(" then throw "an operator after a conditional takes its value"
+          if (next == "-" || next == "(") && valuedArm s then throw "an operator after a conditional takes its value"
       unless pending.isEmpty do throw "observation outside the source block"
       if (← peek) == "}" then
         let .unit s := result | throw "an empty method block returns Unit"
         unless s == (← here) do throw "invalid implicit Unit span"
         if statements.getLast?.any resultForm then throw "the last form of a method block is its result"
-      else expr fuel 0 result
+      else
+        if (← get).inLoop && controls (← peek) then throw "a result in a loop begins with a control word"
+        expr fuel 0 result
       takeText "}"
       sameSpan start span
 
@@ -461,6 +506,7 @@ mutual
           expr fuel 0 value
           takeText ";"
         | .assign name value _ => do
+          if (← get).inLoop && controls name then throw "an assignment in a loop begins with a control word"
           identifier name
           takeText "="
           expr fuel 0 value
@@ -483,14 +529,14 @@ mutual
           expr fuel 0 first
           operator (if inclusive then "..=" else "..")
           expr fuel 0 last
-          block [] fuel body
+          withLoop true (block [] fuel body)
         | .whileE condition body _ => do
           takeText "while"
           expr fuel 0 condition
-          block [] fuel body
+          withLoop true (block [] fuel body)
         | .loopE body _ => do
           takeText "loop"
-          block [] fuel body
+          withLoop true (block [] fuel body)
         | .breakE value _ => do
           takeText "break"
           if let some value := value then expr fuel 0 value
@@ -587,7 +633,7 @@ def checkFunction (file : File) (first : Token) (function : Function) (shown : L
   let code := if function.finiteBinders.isEmpty then "E_FUNCTION_SOURCE" else "E_FINITE_SOURCE"
   unless first.kind matches .word "fn" do
     throw { code, message := "expected a named function", span := first.span }
-  match check.run file ⟨first, some ("fn", first), []⟩ with
+  match check.run file {last := first, ahead := some ("fn", first)} with
   | .ok _ _ => return ()
   | .error message state =>
     let token := state.ahead.map Prod.snd |>.getD state.last
@@ -600,7 +646,7 @@ def check (f : File) (opening : Span) (body : Block) : Except Diagnostic Token :
   let first ← (f.next ⟨⟨opening.start - f.base⟩, opening.line, opening.column⟩).mapError (errorAt opening)
   unless (first.kind matches .symbol '{') && first.span == opening do
     throw (errorAt first.span "missing method opening brace")
-  match (block [] Limits.sourceNesting body).run f ⟨first, some ("{", first), []⟩ with
+  match (block [] Limits.sourceNesting body).run f {last := first, ahead := some ("{", first)} with
   | .ok _ state => return state.last
   | .error message state =>
     let token := state.ahead.map Prod.snd |>.getD state.last

@@ -22,12 +22,12 @@ repository root:
 ```sh
 target/lake/release/vastitas check --manifest-path examples/packages/storage/storage/app/Vastitas.toml
 target/lake/release/vastitas build --manifest-path examples/packages/storage/storage/app/Vastitas.toml -o target/storage-example
+./target/storage-example
 ```
 
-> `check` succeeds. In v0.1.5, `build` reports `E_UNSUPPORTED` because
-> LLVM cannot yet translate the resource calls in this example.
-
-The resource entry point checks that `increment(answer(40))` is 42.
+The program writes no line and exits with status 0. It exits with 1 when a
+cell differs from its expected payload, or when `increment(answer(40))` is not
+42.
 
 ## Resource functions
 
@@ -277,7 +277,7 @@ The integers are the unbounded integers of the earlier chapters. The
 difference in the second line of `main` is a `Nat`, which is 0 where the
 result would be negative, so `flag` is `true`. Check this program with the manifest
 `examples/packages/storage/resource-values/Vastitas.toml`. The value of `answer`
-is 42. LLVM cannot yet build this example.
+is 42, and the executable exits with status 0.
 
 ## Sizes that the program computes
 

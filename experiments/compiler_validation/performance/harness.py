@@ -113,10 +113,6 @@ class Program:
         return SHAPES[self.shape].generator
 
     @property
-    def module_kind(self):
-        return SHAPES[self.shape].module_kind
-
-    @property
     def blas(self):
         return SHAPES[self.shape].blas
 
@@ -133,16 +129,15 @@ class Program:
 @dataclass(frozen=True)
 class Shape:
     generator: object
-    # The kind of the checked LLVM module, and whether both arms link OpenBLAS.
-    module_kind: str
+    # Whether both arms link OpenBLAS.
     blas: bool
     work: object
 
 
 # The committed records pin the generators' sources, so these facts live here.
-SHAPES = {"storage_gemm": Shape(storage_gemm, "storage-gemm-program", True, storage_gemm.multiply_adds),
-          "storage_tree": Shape(storage_tree, "storage-gemm-program", True, storage_tree.multiply_adds),
-          "storage_reuse": Shape(storage_reuse, storage_reuse.MODULE_KIND, storage_reuse.BLAS, storage_reuse.work)}
+SHAPES = {"storage_gemm": Shape(storage_gemm, True, storage_gemm.multiply_adds),
+          "storage_tree": Shape(storage_tree, True, storage_tree.multiply_adds),
+          "storage_reuse": Shape(storage_reuse, storage_reuse.BLAS, storage_reuse.work)}
 GEMM_DIMS = (768, 640, 512)
 TREE_DIMS = (64, 96, 80, 128, 144)
 REUSE_DIMS = (4096, 1536)
@@ -455,8 +450,8 @@ def measure_program(name, work, args, budgets):
     publication = json.loads(phase("check_and_emission", [
         args.frontend, "check", "--manifest-path", manifests[high], "--llvm-proof-input", *header]))
     module = publication["llvm"]
-    if (module["kind"], module["triple"], module["layout"]) != (load.module_kind, target["triple"],
-                                                                target["layout"]):
+    if (module["kind"], module["runtime"], module["triple"], module["layout"]) != (
+            "program", ["storage", "gemm"] if load.blas else ["storage"], target["triple"], target["layout"]):
         raise ValueError("unexpected LLVM profile or target")
     sites = runtime_call_sites(module["ir"])
     if any(sites.get(name, 0) != count for name, count in generator.call_sites(load.kind, load.dims, high).items()):

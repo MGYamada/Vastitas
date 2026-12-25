@@ -71,14 +71,15 @@ def certifiedAxioms (output : String) : Bool :=
         name.isEmpty || Toolchain.axioms.contains name
 
 /-- The endpoint of a certificate and the runtime interface that it assumes. A
-module without a boxed value calls no runtime. -/
-def Kind.claims (runtime : Array Json) : Kind → String × String
-  | .program => ("execution model and complete LLVM bytes",
-      if runtime.contains (.str "exact") then "boxed integer shim v1" else "hosted i32 exit status")
-  | .library => ("execution model and complete LLVM bytes",
-      if runtime.contains (.str "exact") then "boxed integer shim v1" else "no runtime calls")
-  | .storage => ("checked storage call schedule and complete LLVM bytes",
-      "hosted storage runtime calls and i32 exit status")
+module without a boxed value or a storage call calls no runtime. -/
+def Kind.claims (runtime : Array Json) (kind : Kind) : String × String :=
+  let parts := ([("exact", "boxed integer shim v1"), ("storage", "hosted storage runtime calls")].filter
+    fun (part,_) => runtime.contains (.str part)).map Prod.snd
+  ("execution model and complete LLVM bytes",
+    if !parts.isEmpty then " and ".intercalate parts else
+    match kind with
+    | .program => "hosted i32 exit status"
+    | .library => "no runtime calls")
 
 /-- Only a module that calls indexed primitives has this declaration. The proof
 that a certificate states would evaluate the calls in the Lean kernel. -/
@@ -171,9 +172,9 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
   -- Both modes record the version of the Fast coverage ledger, which must
   -- cover this publication with this certificate.
   let coverage ← IO.ofExcept <| Coverage.entry Coverage.ledger
-    (← IO.ofExcept (llvm.strField "kind")) s!"VastitasOracle.{kind.namespace}"
+    (← IO.ofExcept (llvm.strField "kind")) s!"VastitasOracle.{certificateNamespace}"
   let package := v.manifest.isSome
-  let inputs ← proofInputs work publication kind package
+  let inputs ← proofInputs work publication package
   -- The certificate binds the files as they are now.
   unless v.request.holds (← requestNow v) do
     fail "source bytes changed during certificate preparation"

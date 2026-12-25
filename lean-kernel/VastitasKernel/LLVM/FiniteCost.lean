@@ -157,6 +157,16 @@ def entryWith (exact : Bool) (m : Module) : Option Nat := do
 
 def entry := entryWith false
 
+/-- The cost of one run of each listed function, one after another. A repeated
+function pays each time. -/
+def functionsWith (exact : Bool) (m : Module) (starts : List Nat) : Option Nat := do
+  let costs ← functionCosts exact (sizes m) m
+  let run : StateT Costs Option Work := starts.foldlM (init := atom 1) fun work id => do
+    let work := work + (← expanded costs costs.size id)
+    guard (work.units ≤ Limits.elaborationWork)
+    return work
+  return (← run.run' {}).nodes
+
 /-- Presentation only: a count that no longer matters to a reader. -/
 def shownUnits := 10^12
 

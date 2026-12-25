@@ -174,7 +174,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
                 if result["phase"] in {"evaluation", "printing"} or result["status"] != "passed":
                     print(f"{label} {result['phase']}: {result['status']}, {result['wall_seconds']:.2f}s, "
                           f"{result['peak_rss_bytes'] / 1024**2:.1f} MiB peak RSS", flush=True)
-            for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean", "StorageGraph.olean"):
+            for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean"):
                 (private / name).unlink(missing_ok=True)
             if not keep_authority:
                 for name in ("Authority.olean", "FlowEvaluation.olean"):
@@ -646,9 +646,9 @@ def kernel_rejections(work, args, producer, helper_modules):
 
 
 def check_storage_program(work, args, check):
-    """Both modes replay one storage certificate. The kernel rejects a changed
-    LLVM byte of a step, a changed integer result and a backward jump whose
-    printed lines match the changed bytes."""
+    """Both modes replay one certificate of a storage program. The kernel
+    rejects a changed LLVM byte of a call test, a changed payload, a changed
+    integer result and an ignored failure whose lines match the changed bytes."""
     package = work / "storage"
     shutil.copytree(verify.ROOT / "examples/packages/storage/payloads", package)
     args.source = None
@@ -656,27 +656,41 @@ def check_storage_program(work, args, check):
     generated, _ = check("storage-fast", "fast", keep_authority=True)
     producer = work / "storage-fast"
     replay, _ = check("storage-official", "official", candidate=producer / "sealed.ndjson")
-    require(generated["integer_result"] == "0"
-            and generated["endpoint"] == "checked storage call schedule and complete LLVM bytes"
+    require(generated["integer_result"] == "0" and generated["functions"] == 1
+            and generated["endpoint"] == PROGRAM_ENDPOINT
             and replay["official_replay"] and replay["certificate"] == generated["certificate"],
             "both modes must replay the same storage certificate")
     (producer / "sealed.ndjson").unlink()
 
-    revision, model, data, reject = kernel_rejections(
-        work, args, producer, lambda model: verify.storage_helper_modules())
-    steps = len(model["steps"])
-    require(steps > 1 and all(op[0] == "call" for op in model["steps"]), "expected a straight call schedule")
-    old = b"%ok0 = icmp eq i32 %status0, 0"
-    require(data.count(old) == 1, "expected the status test of the first call")
-    reject("storage-changed-byte", data.replace(old, b"%ok0 = icmp ne i32 %status0, 0", 1), model,
-           "StorageLines0", "(kernel)")
-    reject("storage-changed-result", data, {**model, "value": "43"}, "Authority")
-    # A final jump back to the first step prints matching lines but leaves the
-    # checked graph.
-    exit_label = f"\nnext{steps}:\n".encode()
-    require(data.count(exit_label) == 1, "expected one exit block")
-    jumped = data.replace(exit_label, f"\nnext{steps}:\n  br label %next0\nnext{steps + 1}:\n".encode(), 1)
-    reject("storage-backward-jump", jumped, {**model, "steps": [*model["steps"], ["jump", 0]]}, "StorageGraph")
+    revision, model, data, reject = kernel_rejections(work, args, producer, verify.program_helper_modules)
+    blocks = model["functions"][model["entry"]]["blocks"]
+    stop = len(blocks) - 1
+    calls = [i for i, block in enumerate(blocks) if block["exit"][0] == "invoke"]
+    require(len(calls) > 1 and blocks[stop]["exit"] == ["fail"]
+            and all(blocks[i]["exit"][4:] == [[i + 1, []], [stop, []]] for i in calls),
+            "expected a straight call schedule with one failure exit")
+
+    def edited(*pairs):
+        text = data
+        for old, new in pairs:
+            require(text.count(old) == 1, f"expected {old!r} once")
+            text = text.replace(old, new)
+        return text
+
+    reject("storage-changed-byte", edited((b"%done0 = icmp eq i32 %status0, 0", b"%done0 = icmp ne i32 %status0, 0")),
+           model, "LLVMLines0", "printedChunk0")
+    changed = deepcopy(model)
+    fill = next(b["exit"] for b in changed["functions"][model["entry"]]["blocks"] if b["exit"][:2] == ["invoke", "fill"])
+    fill[2][-2] += 1
+    reject("storage-changed-payload", data, changed, "LLVMLines0", "printedChunk0")
+    reject("storage-changed-result", data, {**model, "value": "43"}, "FlowEvaluation")
+    # The failure edge of the first call goes on to the second one. The edited
+    # bytes print this model, and its check fails.
+    changed = deepcopy(model)
+    changed["functions"][model["entry"]]["blocks"][0]["exit"][5] = [1, []]
+    ignored = edited((f"label %e0_1, label %e0_{stop}\n".encode(), b"label %e0_1, label %e0_1\n"),
+                     (f"e0_{stop}:\n  br label %b{stop}\n".encode(), b"e0_1:\n  br label %b1\n"))
+    reject("storage-ignored-failure", ignored, changed, "LLVMLines0", "validChunk0")
 
 
 def write_padded_source(path, program, size, *, comment=b"//", suffix=b"", seed=None):

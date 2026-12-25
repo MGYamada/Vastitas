@@ -24,7 +24,7 @@ structure ModuleSites (returned revision : Core.Module) where
   revisionSites : sites.map Site.key = ExactOperators.selections revision
 
 structure CheckedSites {json : Lean.Json} {main : Bool} (req : Request json main)
-    extends ModuleSites (core req) req.checked.pureProgram.executable.core.module
+    extends ModuleSites (core req) (passes req).executable.core.module
 
 private def locate (key : Nat × ExactOperators.Selection) : Option Site :=
   (ExactFold.resolve key.2).map (Site.mk key.1 key.2)
@@ -37,7 +37,7 @@ def ModuleSites.check (returned revision : Core.Module) : Option (ModuleSites re
   return ⟨sites, coreSites, revisionSites⟩
 
 def check {json : Lean.Json} {main : Bool} (req : Request json main) : Option (CheckedSites req) := do
-  return ⟨← ModuleSites.check (core req) req.checked.pureProgram.executable.core.module⟩
+  return ⟨← ModuleSites.check (core req) (passes req).executable.core.module⟩
 
 private theorem resolve_complete {s : ExactOperators.Selection} (m : ExactFold.Method s) :
     ExactFold.resolve s = some m := by

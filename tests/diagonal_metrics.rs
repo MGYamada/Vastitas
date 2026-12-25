@@ -605,6 +605,17 @@ fn diagonal_pairing_builds_executes_real_complex_and_empty_forms() {
         );
         let s = fixture(&real, &complex);
         success(&command(&s, "check").output().unwrap());
-        common::unsupported_build(command(&s, "build").args(&options), &s.0.join("program"));
+        let output = s.0.join("program");
+        let mut build = command(&s, "build");
+        success(
+            &build
+                .arg("-o")
+                .arg(&output)
+                .args(&options)
+                .output()
+                .unwrap(),
+        );
+        let result = Command::new(output).output().unwrap();
+        assert_eq!(common::ran(&result), common::exits(0));
     }
 }

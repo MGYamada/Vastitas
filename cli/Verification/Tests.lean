@@ -112,8 +112,6 @@ private def environment (modules : List String) : Option (List String) :=
 -- The ledger.
 #guard (Coverage.read Coverage.ledger).toOption == some #[
   ("program", "VastitasOracle.FlowCertificate"),
-  ("storage-program", "VastitasOracle.StorageCertificate"),
-  ("storage-gemm-program", "VastitasOracle.StorageCertificate"),
   ("library", "VastitasOracle.FlowCertificate")]
 
 private def entry := Coverage.entry Coverage.ledger
@@ -124,7 +122,7 @@ private def failsWith (r : Except String α) (reason : String) : Bool :=
 
 #guard (entry "program" "VastitasOracle.FlowCertificate").toOption == some (.obj #[
   ("version", .nat 1), ("sha256", .str (Sha256.digest Coverage.ledger.toUTF8))])
-#guard failsWith (entry "library" "VastitasOracle.StorageCertificate")
+#guard failsWith (entry "library" "VastitasOracle.EntryCertificate")
   "the Fast coverage ledger names another certificate for library"
 #guard failsWith (entry "native-object" "VastitasOracle.EntryCertificate")
   "the program is outside the certified fragment: the Fast coverage ledger version 1 does not cover the LLVM publication native-object"
@@ -360,7 +358,7 @@ private def limit := traceBytesPerWorker
 
 -- The certified fragment, and the publication that the driver expects.
 private def llvm (changes : Array (String × Json) := #[]) : Json :=
-  let fields : Array (String × Json) := #[("kind", .str "storage-gemm-program"),
+  let fields : Array (String × Json) := #[("kind", .str "program"),
     ("triple", .str "t"), ("layout", .str "l"), ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"), ("official_kernel_checked", .bool false),
     ("native_generated", .bool false), ("loops", .bool false), ("ir", .str "define")]
@@ -369,7 +367,7 @@ private def refusal (changes : Array (String × Json)) : Option String :=
   match certifiedKind (llvm changes) "t" "l" with
   | .ok _ => none
   | .error e => some e
-#guard (certifiedKind (llvm) "t" "l").toOption == some .storage
+#guard (certifiedKind (llvm) "t" "l").toOption == some .program
 #guard refusal #[("loops", .bool true)] ==
   some ("the program is outside the certified fragment: no certificate covers a module with a " ++
     "backward edge, which a loop makes (issue 1200)")
@@ -399,7 +397,7 @@ private def checked (sources : String) (model : Array (String × Json)) : IO Boo
 #guard (match Coverage.read Coverage.ledger with
   | .ok publications => publications.all fun (kind,certificate) =>
     (Kind.published kind).any fun k =>
-      certificate == s!"VastitasOracle.{k.namespace}" && Kind.named k.name == k
+      certificate == s!"VastitasOracle.{certificateNamespace}" && Kind.named k.name == k
   | .error _ => false)
 
 end Vastitas.Host.Verification.Tests

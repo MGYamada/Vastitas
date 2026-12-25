@@ -240,14 +240,13 @@ fn entries_with_storage_operations_keep_their_arenas_and_the_storage_runtime() {
 
 #[test]
 fn resource_entry_llvm_coverage_is_explicit() {
-    for source in [SCALAR, DECLARATIONS, &entry(STATIC)] {
+    for source in [SCALAR, DECLARATIONS, SCALAR_FLOW, &entry(STATIC)] {
         assert_eq!(
             package(source).check_build_and_run("Vastitas.toml"),
             common::exits(42)
         );
     }
     for source in [
-        SCALAR_FLOW,
         &entry(SHAPED),
         &entry(&format!("{STATIC}{SHAPED}")),
         &entry(&format!("{SCALAR_BRANCH}{SHAPED}")),

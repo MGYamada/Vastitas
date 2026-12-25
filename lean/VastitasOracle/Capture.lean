@@ -1,5 +1,4 @@
 import VastitasOracle.FlowCertificate
-import VastitasOracle.StorageCertificate
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
 import VastitasOracle.SourceIdentity
@@ -295,25 +294,15 @@ private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
   ("exit",match b.exit with
     | .ret r => Json.arr #[toJson "ret",toJson r]
     | .jump e => Json.arr #[toJson "jump",edge e]
-    | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n])]
+    | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n]
+    | .invoke call y n => Json.arr #[toJson "invoke",toJson call.target.name,toJson call.arguments,
+        toJson call.diagonals,edge y,edge n]
+    | .fail => Json.arr #[toJson "fail"])]
 
 /-- An exported function also has the name of its source function. -/
 private def flowFunction (f : ExactFlow.Func) := Json.mkObj ([
   ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))] ++
     (f.exported.map fun name => ("exported",toJson name)).toList)
-
-section StorageModel
-open VastitasKernel.MidIR.StorageEffects
-
-/-- One step of a storage module: a call with its words and coefficient
-tables, a constant branch, or a jump. -/
-private def storageStep : Op → Json
-  | .call c => Json.arr #[toJson "call", toJson c.target.name, toJson c.arguments,
-    Json.arr (c.diagonals.map fun d => Json.arr #[toJson d.uniform, toJson (d.entries.map UInt64.toNat)]).toArray]
-  | .branch condition target => Json.arr #[toJson "branch", toJson condition, toJson target]
-  | .jump target => Json.arr #[toJson "jump", toJson target]
-
-end StorageModel
 
 /-- Print independent witness data from the actual linked program. The
 driver compares its entire revision and bytes with the public CLI capture. -/
@@ -330,16 +319,11 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
     unless s.value.isSome == requireMain do throw (IO.userError s!"expected a checked {kind}")
     return (s.revision,s.bytes,toJson s.code.entry,s.value,s.code.functions.map flowFunction,
       some (Json.mkObj [("outputs", toJson s.code.outputs),
-        ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows]))]))
+        ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows])),
+        ("diagonals", toJson (s.code.diagonals.map (·.map UInt64.toNat)))]))
   let (revision,bytes,entry,value,functions,extra) ← match kind with
     | "program" => flow true
     | "library" => flow false
-    | "storage" => do
-      let some ⟨s,_⟩ := VastitasOracle.StorageCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked storage program")
-      pure (s.revision,s.bytes,toJson (0 : Nat),some s.value,#[],
-        some (Json.mkObj [("steps", Json.arr (s.code.steps.map storageStep).toArray),
-          ("status", toJson s.code.status.toNat)]))
     | _ => throw (IO.userError "unknown graph kind")
   unless revision.compress == rev.compress do throw (IO.userError "different complete function revision")
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")

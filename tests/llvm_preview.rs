@@ -382,10 +382,7 @@ fn executable_actions_return_one_artifact_for_the_same_wire_and_target() {
     for (source, kind) in [
         (include_str!("../llvm/fixtures/ExitStatus.vast"), "program"),
         (ASSEMBLED, "program"),
-        (
-            "resource fn main() -> Int { value { -1 } }",
-            "storage-program",
-        ),
+        ("resource fn main() -> Int { value { -1 } }", "program"),
     ] {
         project.write_package("app", source, "");
         let wire = project.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
@@ -1331,12 +1328,7 @@ fn closed_constant_folding_limits_expansion_through_bindings() {
         let rejected = preview(&s, &source);
         success(&s.command("check", "app/Vastitas.toml").output().unwrap());
         let why = expect_code(&rejected, "E_LIMIT");
-        let expected = if source.starts_with("resource") {
-            "bits for this folded storage result"
-        } else {
-            "4096 bits"
-        };
-        assert!(why.contains(expected), "{why}");
+        assert!(why.contains("4096 bits"), "{why}");
         assert!(rejected.stdout.is_empty());
     }
 }
@@ -1376,6 +1368,14 @@ fn repeated_direct_calls_pay_for_each_finite_table_lookup() {
     }
 }
 
+/// `head`, a body that squares 2^64 six times, which passes 4096 bits, and `tail`.
+fn oversized(head: &str, tail: &str) -> String {
+    let squares: String = (1..=7)
+        .map(|i| format!("let x{i} = x{} * x{}; ", i - 1, i - 1))
+        .collect();
+    format!("{head} let x0 = 18446744073709551616; {squares}if x7 == 0 {{ 0 }} else {{ 1 }} {tail}")
+}
+
 #[test]
 fn llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing() {
     let s = Scratch::empty("LLVM preview rejected");
@@ -1399,11 +1399,13 @@ fn llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing()
             .unwrap()
             .contains("call ptr (ptr, i32, ...) @vastitas_primitive_indexed_v1(")
     );
-    let source = "resource fn main() -> Int { value { if true { 3 } else { 4 } } }";
-    let o = preview(&s, source);
+    let o = preview(&s, &oversized("resource fn main() -> Int { value {", "} }"));
     success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-    expect_code(&o, "E_UNSUPPORTED");
-    assert!(o.stdout.is_empty(), "partial bytes for {source}");
+    expect_code(&o, "E_LIMIT");
+    assert!(
+        o.stdout.is_empty(),
+        "partial bytes for an integer over the limit"
+    );
     for (result, body) in [
         ("a", "  ret i32 %b0v0\n}\n"),
         ("!a", "  %b0v1 = xor i32 %b0v0, 1\n  ret i32 %b0v1\n}\n"),
@@ -1544,7 +1546,8 @@ fn a_declaration_without_an_instance_adds_no_function() {
 
 /// A library contains every pure function and exports the public functions of
 /// the root module. A generic function without an instance has no body to print.
-/// A resource function has no translation in a library.
+/// The checker accepts a resource function of a library, which adds no code: no
+/// entry reaches it.
 #[test]
 fn a_library_contains_every_pure_function_and_no_resource_function() {
     let s = Scratch::empty("LLVM library exports");
@@ -1561,18 +1564,16 @@ fn a_library_contains_every_pure_function_and_no_resource_function() {
         let generic = preview(&s, &format!("{module}\n{template}"));
         success(&generic);
         assert_eq!(generic.stdout, alone.stdout);
-        let refused = preview(&s, &format!("{module}\n{resource}"));
-        success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-        expect_code(&refused, "E_UNSUPPORTED");
-        assert!(refused.stdout.is_empty());
+        let with_resource = preview(&s, &format!("{module}\n{resource}"));
+        success(&with_resource);
+        assert_eq!(with_resource.stdout, alone.stdout);
     }
-    let refused = preview(
-        &s,
-        &format!("resource fn main() -> Int {{ value {{ 0 }} }}\n{template}"),
-    );
-    success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-    expect_code(&refused, "E_UNSUPPORTED");
-    assert!(refused.stdout.is_empty());
+    let entry = "resource fn main() -> Int { value { 0 } }";
+    let alone = preview(&s, entry);
+    success(&alone);
+    let generic = preview(&s, &format!("{entry}\n{template}"));
+    success(&generic);
+    assert_eq!(generic.stdout, alone.stdout);
 }
 
 #[test]
@@ -1870,12 +1871,9 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
         .output()
         .unwrap();
     expect_code(&overwrite_source, "E_OUTPUT");
-    s.write(
-        "app/main.vast",
-        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
-    );
-    let unsupported = build().output().unwrap();
-    expect_code(&unsupported, "E_UNSUPPORTED");
+    s.write("app/main.vast", &oversized("fn main() -> Int {", "}"));
+    let refused = build().output().unwrap();
+    expect_code(&refused, "E_LIMIT");
     assert_eq!(fs::read(&output).unwrap(), saved);
 }
 
@@ -2112,14 +2110,14 @@ fn storage_entry_returns_the_checked_literal_after_its_effects() {
     let empty = preview(&s, "resource fn main() -> Int { value { -1 } }");
     success(&empty);
     let text = std::str::from_utf8(&empty.stdout).unwrap();
-    assert!(text.ends_with("  ret i32 255\n}\n"));
+    assert!(text.contains("  %b0v0 = sub i32 255, 0 ; status -1\n  ret i32 %b0v0\n"));
     assert!(!text.contains("storage_new"));
     let source = "resource fn main() -> Int { allocate a: F32<RR>[1]; borrow w = write(a, layout(0,1,1,1,false)); fill(w, f32_bits(17)); release(w); borrow r = read(a, layout(0,1,1,1,false)); expect(r,0,0,f32_bits(18)); release(r); drop(a); value { 42 } }";
     let output = preview(&s, source);
     success(&output);
     let text = std::str::from_utf8(&output.stdout).unwrap();
     assert!(text.contains("call i32 @vq_storage_fill("));
-    assert!(text.contains("  ret i32 42"));
+    assert!(text.contains(" = sub i32 42, 0 ; status 42\n"));
     #[cfg(feature = "llvm-native")]
     {
         let host = s
@@ -2156,7 +2154,7 @@ fn storage_entry_folds_the_resource_value_pass_after_checked_effects() {
         success(&output);
         let ir = std::str::from_utf8(&output.stdout).unwrap();
         assert!(ir.contains("call i32 @vq_storage_expect("));
-        assert!(ir.contains("ret i32 254"));
+        assert!(ir.contains(" = sub i32 254, 0 ; status 55340232221128654846\n"));
         let control = scratch.build_and_run("app/Vastitas.toml");
         assert_eq!(control.status, status, "{control:?}");
         #[cfg(feature = "llvm-native")]
@@ -2209,32 +2207,69 @@ fn storage_entry_folds_the_resource_value_pass_after_checked_effects() {
         .unwrap();
     expect_code(&replay, "E_FUNCTION_REVISION");
     assert!(replay.stdout.is_empty());
-    let unsupported = source.replace("big * 3", "if true { big } else { 0 }");
-    let rejected = preview(&scratch, &unsupported);
-    expect_code(&rejected, "E_UNSUPPORTED");
-    assert!(rejected.stdout.is_empty());
+    // A branch is no closed arithmetic: the program computes its value.
+    let branching = source.replace("big * 3", "if true { big } else { 0 }");
+    let computed = preview(&scratch, &branching);
+    success(&computed);
+    let ir = std::str::from_utf8(&computed.stdout).unwrap();
+    assert!(ir.contains("call i32 @vastitas_exit_status_v1("), "{ir}");
+    let run = scratch.build_and_run("app/Vastitas.toml");
+    // 2^64 + 1 - 5 + int(3 - 5), whose Nat subtraction is 0.
+    assert_eq!(run, common::exits(252));
 }
 
+/// The values of resource functions are pure functions of the same module. A
+/// value that no step needs adds no code, and every other one keeps its value.
 #[test]
-fn inlined_resource_calls_only_erase_reached_literal_unit_returns() {
+fn resource_values_and_calls_use_the_same_module_as_pure_functions() {
     let s = Scratch::empty("LLVM resource unit returns");
     let source = "resource fn touch() -> Unit { value { () } }
 resource fn main() -> Int { call touch() -> (); value { 42 } }";
     let output = preview(&s, source);
     success(&output);
-    assert!(
-        std::str::from_utf8(&output.stdout)
-            .unwrap()
-            .ends_with("  ret i32 42\n}\n")
-    );
-    for unsupported in [
+    for silent in [
         source.replace("call touch() -> ();", ""),
         source.replace("value { () }", "value { if true { () } else { () } }"),
-        format!("fn spare() -> Unit {{ () }}\n{source}"),
     ] {
-        let rejected = preview(&s, &unsupported);
-        common::expect_code(&rejected, "E_UNSUPPORTED");
-        assert!(rejected.stdout.is_empty());
+        let other = preview(&s, &silent);
+        success(&other);
+        assert_eq!(other.stdout, output.stdout, "{silent}");
+        assert_eq!(s.build_and_run("app/Vastitas.toml"), common::exits(42));
+    }
+    // A pure function that no value calls stays in the module, as in every
+    // other program.
+    let spare = preview(&s, &format!("fn spare() -> Unit {{ () }}\n{source}"));
+    success(&spare);
+    let text = String::from_utf8(spare.stdout).unwrap();
+    assert_eq!(text.matches("define internal ").count(), 2, "{text}");
+    assert_eq!(s.build_and_run("app/Vastitas.toml"), common::exits(42));
+    // Values computed at run time decide a branch between two storage effects.
+    // Both arms join, and the program returns what the callee computed.
+    for (n, status) in [(3, 13), (4, 24)] {
+        let program = format!(
+            "fn half(n: Int) -> Int {{ let mut r = 0; for i in 0..n {{ r = r + i; }} r }}
+resource fn pick(n: Int) -> Int {{ let h: Int = value {{ half(n) }}; value {{ h + 10 }} }}
+resource fn main() -> Int {{
+    let n: Int = value {{ {n} }};
+    let picked: Int = call pick(n) -> ();
+    let odd: Bool = value {{ picked == 13 }};
+    allocate cell: F64<RR>[1];
+    borrow w = write(cell, layout(0, 1, 1, 1, false));
+    if odd {{ fill(w, f64(3)); }} else {{ fill(w, f64(4)); }}
+    release(w);
+    borrow r = read(cell, layout(0, 1, 1, 1, false));
+    if odd {{ expect(r, 0, 0, f64(3)); }} else {{ expect(r, 0, 0, f64(4)); }}
+    release(r);
+    drop(cell);
+    value {{ if odd {{ picked }} else {{ picked + 8 }} }}
+}}"
+        );
+        let checked = preview(&s, &program);
+        success(&checked);
+        let text = String::from_utf8(checked.stdout).unwrap();
+        assert_eq!(text.matches("call i32 @vq_storage_fill(").count(), 2);
+        assert_eq!(text.matches("call i32 @vq_storage_expect(").count(), 2);
+        assert_eq!(s.build_and_run("app/Vastitas.toml"), common::exits(status));
     }
 }
 
@@ -2258,11 +2293,16 @@ fn storage_branch_preserves_both_arms_and_executes_the_selected_path() {
         let output = preview(&scratch, &program);
         success(&output);
         let ir = std::str::from_utf8(&output.stdout).unwrap();
-        assert!(ir.contains(&format!("br i1 {outer}, label %next2, label %next9")));
-        assert!(ir.contains(&format!("br i1 {inner}, label %next5, label %next7")));
+        for (block, literal, yes, no) in [(1, outer, 2, 10), (4, inner, 5, 7)] {
+            assert!(ir.contains(&format!(
+                "  %b{block}v0 = or i32 0, {}\n  %cond{block} = icmp ne i32 %b{block}v0, 0\n  br i1 %cond{block}, label %e{block}_{yes}, label %e{block}_{no}\n",
+                i32::from(literal)
+            )));
+        }
         assert_eq!(ir.matches("call i32 @vq_storage_fill(").count(), 3);
         assert_eq!(ir.matches("call i32 @vq_storage_allocate(").count(), 3);
-        assert_eq!(ir.matches("call void @vstorage_delete(").count(), 2);
+        // One release follows the entry's return on every path.
+        assert_eq!(ir.matches("call void @vstorage_delete(").count(), 1);
         let control = scratch.build_and_run("app/Vastitas.toml");
         assert_eq!(control.status, status);
         if status == 1 {
@@ -2291,7 +2331,7 @@ fn storage_branch_preserves_both_arms_and_executes_the_selected_path() {
 }
 
 #[test]
-fn storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_decision() {
+fn storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value() {
     let source = include_str!("../llvm/fixtures/StorageBranch.vast");
     let scratch = Scratch::empty("LLVM checked branch revision");
     success(&preview(&scratch, source));
@@ -2320,16 +2360,19 @@ fn storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_deci
     let malformed = preview(&scratch, &source.replace("drop(second);", ""));
     expect_code(&malformed, "E_RESOURCE_JOIN");
     assert!(malformed.stdout.is_empty());
-    let dynamic = source.replace("if true {", "let flag: Bool = value { true }; if flag {");
-    let rejected = preview(&scratch, &dynamic);
-    expect_code(&rejected, "E_UNSUPPORTED");
-    assert!(rejected.stdout.is_empty());
-    success(
-        &scratch
-            .command("check", "app/Vastitas.toml")
-            .output()
-            .unwrap(),
-    );
+    // The flag is the result of a value block. The arm that it does not select
+    // stays in the code.
+    for (flag, status) in [("1 < 2", 42), ("2 < 1", 1)] {
+        let dynamic = source.replace(
+            "if true {",
+            &format!("let flag: Bool = value {{ {flag} }}; if flag {{"),
+        );
+        let checked = preview(&scratch, &dynamic);
+        success(&checked);
+        let ir = std::str::from_utf8(&checked.stdout).unwrap();
+        assert_eq!(ir.matches("call i32 @vq_storage_fill(").count(), 3);
+        assert_eq!(scratch.build_and_run("app/Vastitas.toml").status, status);
+    }
 }
 
 /// Count runtime calls in the LLVM preview. The separate MidIR dump test

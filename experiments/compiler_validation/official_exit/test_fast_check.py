@@ -166,8 +166,7 @@ class CoverageTests(unittest.TestCase):
     ambiguous or unsupported ledger fails closed."""
 
     KINDS = {
-        "program": "FlowCertificate", "storage-program": "StorageCertificate",
-        "storage-gemm-program": "StorageCertificate", "library": "FlowCertificate",
+        "program": "FlowCertificate", "library": "FlowCertificate",
     }
 
     def setUp(self):

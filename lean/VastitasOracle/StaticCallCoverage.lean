@@ -16,8 +16,8 @@ theorem static_call_package_identity {json main} {req : PackageLink.Request json
     let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
     a.opt.revision = revision ∧ a.exe.revision = revision ∧
     (∃ id orig key target, a.originals[i]? = some id ∧ (PackageLink.core req).functions.toArray[id]? = some orig ∧
-      orig.id = id ∧ req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
-      validOrigin req.checked.pureProgram orig key = true ∧ CallTarget.ofCore orig key = some target ∧
+      orig.id = id ∧ (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
+      PackageLink.ownedBy req orig key = true ∧ CallTarget.ofCore orig key = some target ∧
       f.target = {target with symbol := i}) ∧
     ∀ depth args, Evaluation.invoke a.exe depth f.target args = Evaluation.invoke a.opt depth f.target args := by
   refine ⟨a.revision, (execute_identity _ _ a.executed).2.trans a.revision,
@@ -59,7 +59,7 @@ theorem linked_function_lowering {json main} {req : PackageLink.Request json mai
     (original : a.originals[i]? = some id) (present : a.opt.functions[i]? = some f) :
     ∃ orig key localId resolve,
       (PackageLink.core req).functions.toArray[id]? = some orig ∧
-      req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
+      (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
       (Std.HashMap.ofList a.originals.toList.zipIdx)[id]? = some localId ∧
       ∃ outputs, PackageLink.lowerBody (PackageLink.core req).declarations.indexed key
         {orig with id := localId} resolve

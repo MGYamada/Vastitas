@@ -52,7 +52,8 @@ def check_case(runner, frontend, kernel, family, package, prefix, cc):
             raise ValueError("runtime-shape failure changed the output or diagnostic")
         return False
     llvm = response.get("llvm", {})
-    if (result["returncode"] or response.get("ok") is not True or llvm.get("kind") != "storage-gemm-program"
+    if (result["returncode"] or response.get("ok") is not True or llvm.get("kind") != "program"
+            or llvm.get("runtime") != ["storage", "gemm"]
             or not llvm.get("ir") or llvm.get("verification_endpoint") != "modeled-llvm-bytes"):
         raise ValueError("expected a checked LLVM GEMM program")
     if prefix is None:

@@ -53,9 +53,9 @@ echo $?
 The executable returns 42. From v0.1.1, every build uses LLVM. The checker
 accepts a wider language. In the exact LLVM fragment, `println!(e);` writes
 the value to standard output and `let x = show!(e);` writes `e = value` to
-standard error. Programs outside LLVM coverage, including the pointed
-geometry example, fail to build with `E_UNSUPPORTED`.
-The compiler preserves any previous output.
+standard error. Programs outside LLVM coverage, such as a program whose
+storage layouts are known only at run time, fail to build with
+`E_UNSUPPORTED`. The compiler preserves any previous output.
 
 [Getting started](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/getting-started.md) ·
 [CLI reference](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/cli.md) · [Creating a package](https://github.com/MGYamada/Vastitas/blob/main/docs/guide/creating-a-package.md)

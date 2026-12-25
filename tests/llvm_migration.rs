@@ -57,7 +57,7 @@ fn unsupported_builds_have_no_lean_fallback_and_preserve_output() {
     for inputs in [
         &[
             "--manifest-path",
-            "examples/packages/storage/resource-values/Vastitas.toml",
+            "examples/packages/storage/runtime-shapes/Vastitas.toml",
         ][..],
         &[
             "--manifest-path",

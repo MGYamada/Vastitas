@@ -382,7 +382,7 @@ def main():
     }
     subprocess.run([sys.executable, ROOT / "scripts/build_stdlib_package.py"], cwd=ROOT, check=True)
     run_proof_worker(["lake", "-d", "lean-kernel", "build", "vastitas-kernel"], cwd=ROOT, check=True)
-    run_proof_worker(["lake", "-d", "lean", "build", "VastitasOracle.StorageProgram", "VastitasOracle.BranchCoverage",
+    run_proof_worker(["lake", "-d", "lean", "build", "VastitasOracle.ResourceProgram", "VastitasOracle.BranchCoverage",
                     "VastitasOracle.BinaryCoverage", "VastitasOracle.FlowCertificate.Subject",
                     "VastitasOracle.FlowLines", "VastitasOracle.BinaryTable"], cwd=ROOT, check=True)
     # The closed equalities reduce large terms. Elaborating one declaration

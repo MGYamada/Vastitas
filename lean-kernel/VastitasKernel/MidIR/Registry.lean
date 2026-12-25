@@ -438,10 +438,10 @@ theorem intLiteral_registered (lit : IntLiteral) (p : Phase) :
 /-! The tags a module uses. They are an observation of the lowered module, not
 evidence: the coverage tests compare them with the fixtures of admitted rows. -/
 
-/-- The tag of an operation and of each nominal storage operation it keeps. -/
+/-- The tag of an operation and of the nominal storage operation it keeps. -/
 def opTags : {p : Phase} → Opcode p → List String
-  | _, .storage statements meanings =>
-    (Opcode.storage statements meanings).tag :: meanings.map fun placed => (meaningEntry placed.2).tag
+  | _, .storage actions meaning =>
+    (Opcode.storage actions meaning).tag :: meaning.toList.map fun meaning => (meaningEntry meaning).tag
   | _, op => [op.tag]
 
 /-- The tag of a terminator and, for an `invoke`, of its storage call. -/

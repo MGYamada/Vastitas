@@ -1,6 +1,7 @@
 import VastitasOracle.StageValidation
 import VastitasOracle.StageValidationStorage
 import VastitasOracle.StageValidationFunction
+import VastitasKernel.LLVM.Emission
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.IndexedTypeAudit
@@ -116,15 +117,11 @@ private def library : Option (Core.Module × Core.Function × MidIR.Function .op
   let some values := bindArguments f.parameters args | return false
   return eval m 8 values f.body == some (.integer 15))
 
-/-- Allocate, a branch whose literal condition selects the empty arm, then drop. -/
-private def plan : List Storage.Statement :=
-  [.action (.allocate 17 .f32 2),
-   .branch false [.action (.allocate 18 .f64 1), .action (.drop 18)] [],
-   .action (.drop 17)]
-
-private def storageOpt : MidIR.Module .optimization :=
-  ⟨.null, [], #[MidIR.StorageFunction.optimization ⟨⟨owner "main"⟩, 0, ⟨0, []⟩⟩ (plan.map ([·], [])) 42],
-    some 0, [], []⟩
+/-- The wire of `examples/packages/storage/resource-values`. Its entry allocates
+an array and fills it in one arm of a branch over a computed `Bool`. It reads the
+array back in one arm of a second branch, drops it and returns a computed Int. -/
+private def resourceWire : Lean.Json :=
+  (Lean.Json.parse (include_str "../../tests/fixtures/resource-values.wire.json")).toOption.getD .null
 
 private def header : LLVM.TargetHeader :=
   ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩, ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
@@ -133,42 +130,42 @@ private def header : LLVM.TargetHeader :=
 private def failAt (k : Nat) (n : Nat) (_ : MidIR.StorageEffects.Call) : Nat × Bool := (n + 1, n != k)
 
 #eval VastitasKernel.RegressionSupport.check "storage stage validation regression"
-    "each stage accepts the checked call trace and returned Int; a witness that keeps the result and drops a call, or claims another result, fails; under each runtime the execution blocks, the model and the bytes stop at the same failed call" (Id.run do
-  let some exe := MidIR.StorageFunction.Module.execute storageOpt | return false
-  let some (steps, 42) := MidIR.StorageFunction.mainSteps exe | return false
-  let model : LLVM.StorageModule.Code := ⟨header, steps, LLVM.exitStatus 42⟩
-  let bytes := model.print
-  let src : StorageSource := ⟨default, .integer 42, plan⟩
-  let some trace := planTrace plan | return false
-  let depth := steps.length + 1
-  let status := LLVM.exitStatus 42
-  -- The two selected calls allocate and drop handle 0; the branch skips its arm.
-  unless trace.length == 2 do return false
-  unless sourceToLogical src storageOpt ⟨2, 0, (trace, 42)⟩ &&
-      logicalToPhysical storageOpt exe ⟨0, depth, (trace, 42)⟩ &&
-      physicalToModel exe model ⟨depth, 0, (trace, status)⟩ &&
-      modelToBytes model bytes ⟨0, 0, (trace, status)⟩ do
+    "each stage of a published resource program accepts the checked call trace and returned Int; a witness that keeps the result and drops a call, or claims another result, fails; under each runtime the execution blocks, the model and the bytes stop at the same failed call" (Id.run do
+  let .ok (.program a text _) := LLVM.Emission.check resourceWire header true | return false
+  let .evaluated r := a.run | return false
+  let .entry s := a.assembled | return false
+  let (src, opt, exe, model, bytes) := (sourceOf s, logicalOf s, s.exe, a.model, text.toUTF8.data.toList)
+  let some (calls, 0) := storageSource.run src r.fuel | return false
+  let depth := r.fuel
+  let status := LLVM.exitStatus 0
+  -- Both arms of each branch have a call in the module, and the run takes one of them.
+  unless calls.map (·.target) == [.allocate, .fill, .expect, .drop] && s.physical.calls.length == 6 do return false
+  unless sourceToLogical src opt ⟨depth, depth, (calls, 0)⟩ &&
+      logicalToPhysical opt exe ⟨depth, depth, (calls, 0)⟩ &&
+      physicalToModel exe model ⟨depth, depth, (calls, status)⟩ &&
+      modelToBytes model bytes ⟨depth, depth, (calls, status)⟩ do
     return false
-  -- The example of `compiler-ir.stage-validation`: the same result without the drop.
-  let dropped := trace.eraseIdx 1
-  if sourceToLogical src storageOpt ⟨2, 0, (dropped, 42)⟩ ||
-      logicalToPhysical storageOpt exe ⟨0, depth, (dropped, 42)⟩ ||
-      physicalToModel exe model ⟨depth, 0, (dropped, status)⟩ ||
-      modelToBytes model bytes ⟨0, 0, (dropped, status)⟩ then
-    return false
-  -- The calls in another order, another result and a short budget.
-  if logicalToPhysical storageOpt exe ⟨0, depth, (trace.reverse, 42)⟩ ||
-      logicalToPhysical storageOpt exe ⟨0, depth, (trace, 43)⟩ ||
-      logicalToPhysical storageOpt exe ⟨0, 1, (trace, 42)⟩ then
-    return false
-  -- Each runtime: success, a failed first call and a failed second call.
-  for k in [0, 1, 2] do
-    let expected := LLVM.StorageModule.runCalls (failAt k) status 0 trace
-    unless (physicalRun 0 (failAt k)).run exe depth == some expected &&
-        (modelRun 0 (failAt k)).run model 0 == some expected &&
-        (parsed LLVM.StorageModule.parse (modelRun 0 (failAt k))).run bytes 0 == some expected do
+  -- The example of `compiler-ir.stage-validation`: the same result without one call.
+  for i in [0, 1, 2, 3] do
+    let dropped := calls.eraseIdx i
+    if sourceToLogical src opt ⟨depth, depth, (dropped, 0)⟩ ||
+        logicalToPhysical opt exe ⟨depth, depth, (dropped, 0)⟩ ||
+        physicalToModel exe model ⟨depth, depth, (dropped, status)⟩ ||
+        modelToBytes model bytes ⟨depth, depth, (dropped, status)⟩ then
       return false
-    unless expected.1.length == min (k + 1) 2 do return false
+  -- The calls in another order, another result and a budget of one call depth.
+  if logicalToPhysical opt exe ⟨depth, depth, (calls.reverse, 0)⟩ ||
+      logicalToPhysical opt exe ⟨depth, depth, (calls, 1)⟩ ||
+      logicalToPhysical opt exe ⟨depth, 1, (calls, 0)⟩ then
+    return false
+  -- Each runtime: success and a failure at each of the calls.
+  for k in [0, 1, 2, 3, 4] do
+    let expected := ResourceProgram.processCalls (failAt k) status 0 calls
+    unless (physicalRun 0 (failAt k)).run exe depth == some expected &&
+        (modelRun 0 (failAt k)).run model depth == some expected &&
+        (parsed LLVM.ExactFlow.parse (modelRun 0 (failAt k))).run bytes depth == some expected do
+      return false
+    unless expected.1.length == min (k + 1) 4 && (expected.2 == .failed) == (k < 4) do return false
   return true)
 
 /-- `(x, y) ↦ product(y, x)`: a second function that calls the first. -/

@@ -2,11 +2,24 @@ import VastitasKernel.LLVM.ExactFlowProgram
 import VastitasOracle.FiniteEntryEvaluation
 import VastitasOracle.PackageLink
 import VastitasOracle.IndexedProgramSafety
+import VastitasOracle.StorageEntry
 
 set_option autoImplicit false
 
 namespace VastitasOracle.ExactFlow
 open VastitasKernel VastitasKernel.LLVM
+
+open VastitasKernel.LLVM.ExactFlow (Assembled) in
+/-- The modules of a request have the revision and the declarations of its
+checked source. -/
+theorem assembled_identity {json main} {req : ResourceSource.Wire.CheckedInput json main}
+    {linked : VastitasKernel.MidIR.PackageLink.Linked req} (a : Assembled linked) :
+    a.exe.revision = ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked ∧
+    a.opt.revision = a.exe.revision ∧ a.exe.env = linked.opt.env ∧ a.opt.env = linked.opt.env := by
+  have executed := VastitasKernel.MidIR.execute_identity _ _ linked.executed
+  cases a with
+  | functions => exact ⟨linked.executedRevision, executed.2.symm, executed.1, rfl⟩
+  | entry => exact ⟨linked.executedRevision, executed.2.symm, executed.1, rfl⟩
 
 /-- The published bytes are the print of one valid module, translated from the
 execution phase of the request's checked Core. -/
@@ -14,28 +27,56 @@ theorem published {json main header} {req : ResourceSource.Wire.CheckedInput jso
     (a : LLVM.ExactFlow.Artifact req header) (bytes : List UInt8)
     (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
     bytes = a.model.print ∧ a.model.valid = true ∧ a.model.header = header ∧
-    a.linked.exe.revision = ResourceSource.FunctionRevision.artifact
+    a.exe.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput json) req.checked ∧
-    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs (LLVM.ExactFlow.exportNames req a.linked.exe) =
+    LLVM.ExactFlow.translate a.exe header a.linked.outputs (LLVM.ExactFlow.exportNames req a.exe) =
       some a.model :=
   have checked := LLVM.ExactFlow.parse_sound parsed
-  ⟨checked.2, checked.1, a.target, a.linked.executedRevision, a.lowered⟩
+  ⟨checked.2, checked.1, a.target, (assembled_identity a.assembled).1, a.lowered⟩
+
+open VastitasKernel.LLVM.ExactFlow (Assembled) in
+/-- The value that the source of a program returns. Each Core body has `fuel`
+evaluation steps: the function `main`, or each scalar body in the schedule of a
+resource entry. -/
+def sourceEntry {json main} {req : ResourceSource.Wire.CheckedInput json main}
+    {linked : VastitasKernel.MidIR.PackageLink.Linked req} (a : Assembled linked) (fuel : Nat) :
+    Option Indexed.Core.Semantics.Value :=
+  match a with
+  | .functions _ => FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) fuel
+  | .entry s => (VastitasKernel.MidIR.StorageEntry.source req s.entry s.selected s.result fuel).map Prod.fst
 
 /-- For a program that runs within the limits of one compilation, the original
-Core, both SSA stages and the parsed module agree on the entire return value
+source, both SSA stages and the parsed module agree on the entire return value
 before the host consumes the result and projects it to a process status. The
-Core returns that value at every larger fuel. -/
+source returns that value at every larger fuel. The value of a resource entry is
+the one of a run in which every storage call succeeds. -/
 theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInput json main}
-    (a : LLVM.ExactFlow.Program req header) (run : LLVM.ExactFlow.Evaluated a.linked a.model) :
-    (∀ n ≥ run.fuel, FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) n = some (.integer run.value)) ∧
-    PackageLink.entry a.linked.opt run.fuel = some (.integer run.value) ∧
-    PackageLink.entry a.linked.exe run.fuel = some (.integer run.value) ∧
+    (a : LLVM.ExactFlow.Program req header) (run : LLVM.ExactFlow.Evaluated a.assembled a.model) :
+    (∀ n ≥ run.fuel, sourceEntry a.assembled n = some (.integer run.value)) ∧
+    PackageLink.entry a.opt run.fuel = some (.integer run.value) ∧
+    PackageLink.entry a.exe run.fuel = some (.integer run.value) ∧
     a.model.entryValue = some run.value ∧
     a.model.entryValue.map (fun n => (exitStatus n).toNat) = some ((run.value % 256).toNat) := by
-  refine ⟨fun n enough => FiniteEntryEvaluation.entry_stable _ run.core n enough, ?_, ?_, run.modeled, ?_⟩
-  · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using run.opt
-  · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using run.exe
-  · simp [run.modeled, exitStatus_exact]
+  have entry {p : VastitasKernel.MidIR.Phase} (m : VastitasKernel.MidIR.Module p) (depth : Nat) :
+      PackageLink.entry m depth = VastitasKernel.MidIR.PackageLink.runEntry m depth := by
+    simp only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke]
+  have stages : (∀ n ≥ run.fuel, sourceEntry a.assembled n = some (.integer run.value)) ∧
+      VastitasKernel.MidIR.PackageLink.runEntry a.opt run.fuel = some (.integer run.value) ∧
+      VastitasKernel.MidIR.PackageLink.runEntry a.exe run.fuel = some (.integer run.value) := by
+    obtain ⟨fuel, _, value, _, stages⟩ := run
+    dsimp only
+    show _ ∧ VastitasKernel.MidIR.PackageLink.runEntry a.assembled.opt fuel = _ ∧
+      VastitasKernel.MidIR.PackageLink.runEntry a.assembled.exe fuel = _
+    generalize a.assembled = assembled at stages
+    cases assembled with
+    | functions =>
+      obtain ⟨core, opt, exe⟩ := stages
+      exact ⟨fun n enough => FiniteEntryEvaluation.entry_stable _ core n enough, opt, exe⟩
+    | entry s =>
+      obtain ⟨source, opt, exe⟩ := StorageEntry.entry_values stages
+      exact ⟨fun n enough => by simp [sourceEntry, source n enough], opt, exe⟩
+  exact ⟨stages.1, (entry _ _).trans stages.2.1, (entry _ _).trans stages.2.2, run.modeled,
+    by simp [run.modeled, exitStatus_exact]⟩
 
 /-- A checked `main` returns one integer in Core, at every sufficient fuel.
 Every loop that it runs terminates (`Termination.no_repeat`). -/
@@ -244,6 +285,74 @@ theorem execute_calls {env f g} (h : Function.execute env f = some g) :
   obtain ⟨_, _, blocks, mapped, _, _, final⟩ := h
   cases Option.some.inj final
   exact congrArg List.flatten (Support.mapM_project _ _ blockEq (Support.array_list_mapM mapped))
+
+/-! ### Linked functions and the resource entry
+
+A resource entry stands after the linked functions, and none of them calls it.
+Each linked function thus keeps its symbol and its values in the whole module. -/
+
+section Assembled
+open VastitasKernel.MidIR VastitasKernel.MidIR.PackageLink
+open VastitasKernel.LLVM.ExactFlow (Assembled)
+
+variable {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+
+private theorem opt_closed (linked : Linked req) :
+    ∀ f ∈ linked.opt.functions, ∀ i ∈ callIds f, i < linked.opt.functions.size := by
+  have executed := linked.executed
+  simp only [Module.execute, bind, Option.bind_eq_some_iff, guard] at executed
+  obtain ⟨_, checks, -⟩ := executed
+  split at checks
+  next ok =>
+    simp only [validSymbols, Bool.and_eq_true, Module.linked, Array.all_eq_true_iff_forall_mem] at ok
+    intro f mem i called
+    obtain ⟨b, hb, called⟩ := List.mem_flatMap.mp called
+    obtain ⟨op, hop, called⟩ := List.mem_filterMap.mp called
+    obtain ⟨target, callee, rfl⟩ := Option.map_eq_some_iff.mp called
+    have link := ok.1 f mem b (Array.mem_toList_iff.mp hb) op (Array.mem_toList_iff.mp hop)
+    simp only [callee, Option.all_some, Option.any_eq_true] at link
+    obtain ⟨_, found, _⟩ := link
+    exact (Array.getElem?_eq_some_iff.mp found).1
+  next => cases checks
+
+private theorem exe_closed (linked : Linked req) :
+    ∀ f ∈ linked.exe.functions, ∀ i ∈ callIds f, i < linked.exe.functions.size := by
+  intro f mem i called
+  have executed := linked.executed
+  simp only [Module.execute, bind, Option.bind_eq_some_iff] at executed
+  obtain ⟨_, _, fs, mapped, out⟩ := executed
+  obtain ⟨k, at_⟩ := Array.mem_iff_getElem?.mp mem
+  have step := (Support.mapM_some_index (Support.array_list_mapM mapped)).2 k
+  rw [← Option.some.inj out] at at_
+  simp only [Array.getElem?_toList, at_] at step
+  obtain ⟨g, found, step⟩ := Option.bind_eq_some_iff.mp step
+  rw [← execute_calls step] at called
+  rw [StorageEntry.linked_size]
+  exact opt_closed linked g (Array.mem_of_getElem? (by simpa using found)) i called
+
+theorem assembled_functions (a : Assembled linked) :
+    (∀ (i : Nat) f, linked.opt.functions[i]? = some f → a.opt.functions[i]? = some f) ∧
+    ∀ (i : Nat) f, linked.exe.functions[i]? = some f → a.exe.functions[i]? = some f := by
+  have pushed {p : Phase} (fs : Array (MidIR.Function p)) (g : MidIR.Function p) (i : Nat) f (at_ : fs[i]? = some f) :
+      (fs.push g)[i]? = some f := by
+    rw [Array.getElem?_push, ite_eq_right (Nat.ne_of_lt (Array.getElem?_eq_some_iff.mp at_).1), at_]
+  cases a with
+  | functions => exact ⟨fun _ _ h => h, fun _ _ h => h⟩
+  | entry s => exact ⟨pushed _ _, pushed _ _⟩
+
+/-- A linked function has the same values in the whole module, for all arguments
+and at every call depth. -/
+theorem assembled_invoke (a : Assembled linked) (depth : Nat) (t : CallTarget)
+    (inside : t.symbol < linked.exe.functions.size) :
+    Evaluation.invoke a.opt depth t = Evaluation.invoke linked.opt depth t ∧
+    Evaluation.invoke a.exe depth t = Evaluation.invoke linked.exe depth t := by
+  cases a with
+  | functions => exact ⟨rfl, rfl⟩
+  | entry s =>
+    exact ⟨StorageEntry.invoke_withEntry _ _ (opt_closed linked) depth t (StorageEntry.linked_size linked ▸ inside),
+      StorageEntry.invoke_withEntry _ _ (exe_closed linked) depth t inside⟩
+
+end Assembled
 
 /-- Direct calls to other published functions in block and instruction order. -/
 def callee? : LLVM.ExactFlow.Op → Option Nat

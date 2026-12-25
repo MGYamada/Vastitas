@@ -12,7 +12,7 @@ import VastitasOracle.StaticCallCoverage
 import VastitasOracle.ObjectCoverage
 import VastitasOracle.PrimitiveCall
 import VastitasOracle.ExactFlow
-import VastitasOracle.StorageProgram
+import VastitasOracle.ResourceProgram
 import VastitasOracle.NumericalCoverage
 import VastitasOracle.IndexedEvaluation
 import VastitasOracle.IndexedCore
@@ -56,19 +56,19 @@ private def comparison : List Name :=
 
 private def physical (c : StorageEffects.Callee) : List Name :=
   [match c with
-   | .allocate => ``VastitasOracle.StorageProgram.allocate_operands
-   | .drop => ``VastitasOracle.StorageProgram.drop_operands
-   | .fill => ``VastitasOracle.StorageProgram.fill_operands
-   | .store => ``VastitasOracle.StorageProgram.store_operands
-   | .expect => ``VastitasOracle.StorageProgram.expect_operands
-   | .copy => ``VastitasOracle.StorageProgram.copy_operands
-   | .gemm => ``VastitasOracle.StorageProgram.gemm_representation
-   | .pack3 => ``VastitasOracle.StorageProgram.pack3_operands
-   | .regroup3 => ``VastitasOracle.StorageProgram.regroup3_operands
-   | .diagonalScale => ``VastitasOracle.StorageProgram.diagonal_scale_operands
-   | .diagonalAdjoint => ``VastitasOracle.StorageProgram.diagonal_adjoint_operands
-   | .diagonalPair => ``VastitasOracle.StorageProgram.diagonal_pair_operands,
-   ``VastitasOracle.StorageProgram.correspondence]
+   | .allocate => ``VastitasOracle.ResourceProgram.allocate_operands
+   | .drop => ``VastitasOracle.ResourceProgram.drop_operands
+   | .fill => ``VastitasOracle.ResourceProgram.fill_operands
+   | .store => ``VastitasOracle.ResourceProgram.store_operands
+   | .expect => ``VastitasOracle.ResourceProgram.expect_operands
+   | .copy => ``VastitasOracle.ResourceProgram.copy_operands
+   | .gemm => ``VastitasOracle.ResourceProgram.gemm_representation
+   | .pack3 => ``VastitasOracle.ResourceProgram.pack3_operands
+   | .regroup3 => ``VastitasOracle.ResourceProgram.regroup3_operands
+   | .diagonalScale => ``VastitasOracle.ResourceProgram.diagonal_scale_operands
+   | .diagonalAdjoint => ``VastitasOracle.ResourceProgram.diagonal_adjoint_operands
+   | .diagonalPair => ``VastitasOracle.ResourceProgram.diagonal_pair_operands,
+   ``VastitasOracle.ResourceProgram.correspondence]
 
 /-- A nominal operation keeps the exact checked slice of its receipt, and each
 numerical slice of an accepted plan has its certified origin. -/
@@ -93,8 +93,8 @@ def evidence : List (String × List Name) :=
   Registry.comparisons.map (fun k => (k.tag, comparison)) ++
   [("static.call.v1", [``VastitasOracle.MidIR.static_call_constructor_coverage, ``VastitasOracle.MidIR.runWith_call,
       ``VastitasOracle.MidIR.static_call_wrong_target]),
-   ("storage.statement.v1", [``VastitasOracle.StorageProgram.correspondence,
-      ``VastitasOracle.StorageProgram.block_transfers, ``VastitasOracle.NumericalCoverage.coverage]),
+   ("storage.statement.v1", [``VastitasOracle.ResourceProgram.correspondence,
+      ``VastitasOracle.ResourceProgram.block_transfers, ``VastitasOracle.NumericalCoverage.coverage]),
    ("indexed.primitive.v1", [``VastitasOracle.MidIR.primitive_constructor_coverage,
       ``VastitasOracle.IndexedCore.typed_primitive_contract, ``VastitasOracle.ExactFlow.translated_primitive,
       ``VastitasOracle.ExactFlow.primitive_call]),
@@ -111,8 +111,8 @@ def evidence : List (String × List Name) :=
   [("control.ret.v1", [``VastitasOracle.MidIR.execute_run_with, ``VastitasOracle.MidIR.checked_runWith]),
    ("control.jump.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.execute_run_with]),
    ("control.branch.v1", [``VastitasOracle.MidIR.branch_constructor_coverage, ``VastitasOracle.MidIR.runWith_callBranch]),
-   ("control.invoke.v1", [``VastitasOracle.StorageProgram.block_transfers, ``VastitasOracle.StorageProgram.acquired_run]),
-   ("control.fail.v1", [``VastitasOracle.StorageProgram.stop_on_failure, ``VastitasOracle.StorageProgram.selected_cleanup])] ++
+   ("control.invoke.v1", [``VastitasOracle.ResourceProgram.block_transfers, ``VastitasOracle.ResourceProgram.acquired_run]),
+   ("control.fail.v1", [``VastitasOracle.ResourceProgram.stop_on_failure, ``VastitasOracle.ResourceProgram.selected_cleanup])] ++
   StorageEffects.Callee.all.map (fun c => ((Registry.calleeEntry c).tag, physical c)) ++
   Registry.meanings.map (fun e => (e.tag, nominal))
 
@@ -194,10 +194,9 @@ def carried : List (Name × Name × Name) :=
 
 /-- The declarations of the checked storage path: the resource source, its
 lowered functions, the checked statements and actions, the numerical, tensor
-and realization values and the coverage origins. `StorageProgram.correspondence`
-holds for every storage program that the LLVM preview accepts: its
-optimization-phase effects are exactly the checked statements of the entry. A
-constructor of one of these declarations is admitted with the
+and realization values and the coverage origins. `ResourceProgram.correspondence`
+holds for every resource program that the LLVM preview accepts: the storage
+calls of its entry are exactly those of the checked statements. A constructor of one of these declarations is admitted with the
 `storage.statement.v1` opcode and that theorem once it occurs in the census
 (`LLVM.Census`) of an accepted fixture; the coverage test checks the census. -/
 def storageDeclarations : List Name := [
@@ -225,6 +224,6 @@ def storageDeclarations : List Name := [
 
 /-- The opcode of the optimization-phase storage effects. The coverage guard
 checks that the registry lists it with the correspondence theorem. -/
-def storageOpcode : String := (Opcode.storage [] [] : Opcode .optimization).tag
+def storageOpcode : String := (Opcode.storage [] none : Opcode .optimization).tag
 
 end VastitasOracle.MidIRRegistry

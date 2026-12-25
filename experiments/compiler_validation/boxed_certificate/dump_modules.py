@@ -101,10 +101,8 @@ def dump(args, work):
     modules = list(chain(declaration_modules(revision["input"]),
                          verify.authority_modules(revision, model, args.target_triple, args.data_layout, data,
                                                   sources, source_texts)))
-    helpers = [list(helper) for helper in verify.helper_modules(model)]
+    helpers = [list(helper) for helper in verify.program_helper_modules(model)]
     module, proof, goal = "FlowEvaluation", verify.PROOF, verify.GOAL
-    if graph == "storage":
-        module, proof = "StorageGraph", verify.STORAGE_PROOF
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest

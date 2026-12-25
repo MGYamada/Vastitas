@@ -11,7 +11,11 @@ are simultaneous phi results. A predecessor supplies both written block argument
 and any dominating values the successor still needs. A call of an indexed
 primitive (#1018) names an entry of the module's table of runtime calls, and a
 finite lookup names one of its finite tables. A finite value is its ordinal. An
-object and a package are values of the runtime of the primitives. -/
+object and a package are values of the runtime of the primitives.
+
+The entry of a resource program can end a block with a call of the storage
+runtime. The call takes the arena of the process and gives a status. The normal
+edge needs a zero status, and the other edge leads to the first-error exit. -/
 namespace VastitasKernel.LLVM.ExactFlow
 open MidIR ExactLibrary
 open Indexed (FiniteLookup)
@@ -60,14 +64,33 @@ structure Edge where
   args : List Nat
   deriving DecidableEq
 
+/-- A call of the storage runtime. Each coefficient table is an index into the
+tables of the module, with the flag of a uniform table. -/
+structure StorageCall where
+  target : StorageEffects.Callee
+  arguments : List Nat
+  diagonals : List (Nat × Bool) := []
+  deriving DecidableEq
+
+/-- The physical call with its coefficient tables. -/
+def StorageCall.resolve (tables : Array (List UInt64)) (call : StorageCall) : Option StorageEffects.Call := do
+  return ⟨call.target, call.arguments, ← call.diagonals.mapM fun (i,uniform) => (tables[i]?).map (⟨uniform,·⟩)⟩
+
 inductive Exit where
   | ret (slot : Nat)
   | jump (edge : Edge)
   | branch (cond : Nat) (yes no : Edge)
+  | invoke (call : StorageCall) (normal failed : Edge)
+  /-- The first-error exit of the entry. -/
+  | fail
   deriving DecidableEq
 
 def Exit.edges : Exit → List Edge
-  | .ret _ => [] | .jump e => [e] | .branch _ y n => [y,n]
+  | .ret _ | .fail => [] | .jump e => [e] | .branch _ y n | .invoke _ y n => [y,n]
+
+def Exit.call? : Exit → Option StorageCall
+  | .invoke call .. => some call
+  | _ => none
 
 structure Block where
   params : List Kind
@@ -83,6 +106,13 @@ structure Func where
   deriving DecidableEq
 
 def Func.params (f : Func) := (f.blocks[0]?).map Block.params
+
+/-- The storage calls of a function in the order of its blocks. -/
+def Func.storageCalls (f : Func) : List StorageCall := f.blocks.toList.filterMap (·.exit.call?)
+
+/-- A function with a storage call or a first-error exit takes the arena. -/
+def Func.effects (f : Func) : Bool :=
+  f.blocks.toList.any fun b => b.exit matches .invoke .. | .fail
 
 /-- What a caller reads of a function. -/
 structure Signature where
@@ -113,6 +143,8 @@ structure Code where
   primitives : Array PrimitiveCall := #[]
   /-- The tables that `Op.lookup` names. -/
   tables : Array FiniteTable := #[]
+  /-- The words of the coefficient tables that the storage calls name. -/
+  diagonals : Array (List UInt64) := #[]
   deriving DecidableEq
 
 /-- A function of the module jumps back to an earlier block. -/
@@ -168,10 +200,14 @@ def Block.slotKinds (b : Block) (fs : Array Signature) : Option (Array Kind) := 
 def maxSlots := 4096
 def maxLabelBytes := 4194304
 
+/-- The blocks of one function. The storage checker bounds a plan to 4096
+statements. A call ends one block, and a branch needs three. -/
+def blockLimit (effects : Bool) : Nat := if effects then 3 * maxSlots + 2 else maxSlots
+
 /-- Every block reads its own parameters only, so a jump back to a block after
 the entry keeps each slot defined. Each such block has one latch. -/
 private def validFn (fs : Array Signature) (f : Func) : Bool := Id.run do
-  unless 0 < f.blocks.size && f.blocks.size ≤ maxSlots do return false
+  unless 0 < f.blocks.size && f.blocks.size ≤ blockLimit f.effects do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut headers : List Nat := []
   let mut work := 0
@@ -188,7 +224,8 @@ private def validFn (fs : Array Signature) (f : Func) : Bool := Id.run do
     | .ret r => unless slots[r]? == some f.result do return false
     | .branch cond yes no =>
       unless slots[cond]? == some .bool && yes.dest != no.dest do return false
-    | .jump _ => pure ()
+    | .invoke _ normal failed => unless normal.dest != failed.dest do return false
+    | .jump _ | .fail => pure ()
     work := work + slots.size
     for e in b.exit.edges do
       let some target := f.blocks[e.dest]? | return false
@@ -240,13 +277,22 @@ def maxRows := 16384
 -- list costs less than one of an array.
 def Code.signatures (c : Code) : Array Signature := (c.functions.toList.map Func.signature).toArray
 
-/-- Each operation names an entry of the constant data that it reads. -/
-def Func.validData (count : Nat) (tables : Array FiniteTable) (f : Func) : Bool :=
-  f.blocks.toList.all fun b => b.ops.all (·.validPrimitive count tables)
+/-- An edge leads to the first-error exit without an operation before it. -/
+def Func.stops (f : Func) (e : Edge) : Bool := e.args.isEmpty && f.blocks[e.dest]? == some ⟨[], [], .fail⟩
+
+/-- Each operation and each storage call names an entry of the constant data
+that it reads, and the arguments of a call have the ranges of its C function. A
+failed call stops the function. -/
+def Func.validData (count : Nat) (tables : Array FiniteTable) (diagonals : Array (List UInt64)) (f : Func) : Bool :=
+  f.blocks.toList.all fun b => b.ops.all (·.validPrimitive count tables) &&
+    match b.exit with
+    | .invoke call _ failed => (call.resolve diagonals).any (·.valid) && f.stops failed
+    | _ => true
 
 /-- The checks of consecutive functions, given the signatures of all. -/
-def validFunctions (signatures : Array Signature) (count : Nat) (tables : Array FiniteTable) (fs : List Func) : Bool :=
-  fs.all fun f => f.validData count tables && validFn signatures f
+def validFunctions (signatures : Array Signature) (count : Nat) (tables : Array FiniteTable)
+    (diagonals : Array (List UInt64)) (fs : List Func) : Bool :=
+  fs.all fun f => f.validData count tables diagonals && validFn signatures f
 
 /-- Each table of a module has the bounds of its function. The module bounds
 the rows of all its tables. -/
@@ -273,11 +319,18 @@ private def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
     prior := i
   return true
 
+/-- Only the entry has storage calls, and no function calls such an entry. The
+bytes of the printed words stay within the bound of a module. -/
+def Code.validStorage (c : Code) : Bool :=
+  24 * (c.diagonals.toList.foldl (fun total words => total + words.length) 0) ≤ ExactLibrary.maxBytes &&
+    c.functions.toList.zipIdx.all fun (f,i) => !f.effects ||
+      c.entry == some i && c.functions.toList.all fun caller => !caller.callees.contains i
+
 /-- The checks of a module without the bodies of its functions. A program has
 an entry and exports no function. A library has no entry and no output. The
 runtime reads the calls of the primitives back from the module. -/
 def Code.validFrame (c : Code) : Bool :=
-  c.validTables && c.functions.size ≤ maxSlots &&
+  c.validTables && c.validStorage && c.functions.size ≤ maxSlots &&
   (match c.entry with
     | some entry => c.validEntry entry && c.functions.toList.all (·.exported.isNone)
     | none => c.outputs.isEmpty && c.functions.toList.all (·.exported.all validName)) &&
@@ -285,7 +338,7 @@ def Code.validFrame (c : Code) : Bool :=
   (c.primitives.toList.all fun call => PrimitiveCall.decode call.encode == some call) && c.callsEnd
 
 def Code.valid (c : Code) : Bool :=
-  c.validFrame && validFunctions c.signatures c.primitives.size c.tables c.functions.toList
+  c.validFrame && validFunctions c.signatures c.primitives.size c.tables c.diagonals c.functions.toList
 
 /-- One backward pass over the blocks. `later` holds what each loop header
 needs, for the edge from its latch. -/
@@ -316,7 +369,7 @@ private def capturePass (f : MidIR.Function .execution) (later : Array (List Ref
 edges. A pass carries the needs of each header one loop further inwards, so a
 function whose loops nest to depth `n` settles after `n + 1` passes. -/
 private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do
-  guard (f.blocks.size ≤ maxSlots)
+  guard (f.blocks.size ≤ blockLimit !pureTerminators f)
   let (first, spent) ← capturePass f (Array.replicate f.blocks.size []) 0
   unless f.looping do return first
   let mut result := first
@@ -349,6 +402,9 @@ structure Table where
   declared : Std.HashMap Indexed.DeclId Nat := {}
   packages : List (PrimitiveCall × Nat) := []
   lookups : List (FiniteLookup × Nat) := []
+  /-- The coefficient tables of the storage calls, with their positions. -/
+  diagonals : Array (List UInt64) := #[]
+  diagonalIds : Std.HashMap (List UInt64) Nat := {}
   /-- Only the process status observes the integers of the function. -/
   status : Bool := false
 
@@ -389,6 +445,13 @@ def translateOp (code : Opcode .execution) (refs : List Nat) (table : Table := {
       (← flowKind code.result) args
   | _, _ => none
 
+/-- A storage call with the positions of its coefficient tables. -/
+def translateCall (table : Table) (call : StorageEffects.Call) : Option StorageCall := do
+  let diagonals ← call.diagonals.mapM fun d => (table.diagonalIds[d.entries]?).map (·,d.uniform)
+  let result : StorageCall := ⟨call.target, call.arguments, diagonals⟩
+  guard (result.resolve table.diagonals = some call)
+  return result
+
 def readKind : String → Option Kind
   | "Unit" => some .unit
   | "Indexed" => some .indexed
@@ -417,12 +480,13 @@ def translateBlock (f : MidIR.Function .execution) (extra : Array (List Ref))
     | .ret _ r => Exit.ret <$> localSlot r
     | .jump e => Exit.jump <$> edge e
     | .branch r y n => do return .branch (← localSlot r) (← edge y) (← edge n)
-    | .invoke .. | .fail _ => none
+    | .invoke call y n => do return .invoke (← translateCall table call) (← edge y) (← edge n)
+    | .fail _ => some .fail
   return ⟨params, ops, ← term⟩
 
 def translateFn (env : Indexed.Environment) (f : MidIR.Function .execution) (table : Table := {})
     (exported : Option String := none) : Option Func := do
-  guard (validFunction env f && pureTerminators f)
+  guard (validFunction env f)
   let extra ← captures f
   guard (extra[0]? == some [])
   let blocks ← f.blocks.zipIdx.mapM fun (b,i) => translateBlock f extra b i table
@@ -471,10 +535,19 @@ def finiteTable? (env : Indexed.Environment) (site : FiniteLookup) : Option Fini
   let plan ← site.plan? env
   return ⟨plan.domains.map List.length, ← plan.dense?⟩
 
+/-- The distinct coefficient tables of the storage calls, by first use. -/
+def diagonalTables (m : MidIR.Module .execution) : Array (List UInt64) × Std.HashMap (List UInt64) Nat :=
+  m.functions.foldl (init := (#[], {})) fun acc f => f.blocks.foldl (init := acc) fun acc b =>
+    match b.term with
+    | .invoke call .. => call.diagonals.foldl (init := acc) fun (tables, ids) d =>
+        if ids.contains d.entries then (tables, ids) else (tables.push d.entries, ids.insert d.entries tables.size)
+    | _ => acc
+
 def Table.of (m : MidIR.Module .execution) : Table :=
   let used := usedPrimitives m
+  let (diagonals, diagonalIds) := diagonalTables m
   {declared := primitiveTable used, packages := (packageCalls m).zipIdx used.length,
-    lookups := (lookupSites m).zipIdx}
+    lookups := (lookupSites m).zipIdx, diagonals, diagonalIds}
 
 /-- An integer of the function is a literal that it returns: no operation and
 no output reads one, and no other operation makes one. -/
@@ -501,6 +574,7 @@ def translate (m : MidIR.Module .execution) (header : TargetHeader)
   let table := Table.of m
   let functions ← m.functions.mapM fun f => translateFn m.env f (table.for m outputs f) names[f.coreId]?.join
   let c := Code.mk header functions m.entry outputs (calls ++ packageCalls m).toArray tables.toArray
+    table.diagonals
   guard c.valid
   return c
 
@@ -513,8 +587,9 @@ def sizeFailure? (m : MidIR.Module .execution) (outputs : Array (Nat × Option S
     return some s!"at most {maxLabelBytes} bytes of output labels"
   if let some why := lookupFailure? m then return some why
   for f in m.functions do
-    if f.blocks.size > maxSlots then return some s!"at most {maxSlots} blocks per function"
-    unless validFunction m.env f && pureTerminators f do return none
+    let blocks := blockLimit !pureTerminators f
+    if f.blocks.size > blocks then return some s!"at most {blocks} blocks per function"
+    unless validFunction m.env f do return none
     let some extra := captures f | return some s!"at most {Limits.elaborationWork} capture work units per function"
     let mut work := 0
     for (b,i) in f.blocks.toList.zipIdx do
@@ -524,8 +599,8 @@ def sizeFailure? (m : MidIR.Module .execution) (outputs : Array (Nat × Option S
       let edgeWork (e : MidIR.Edge) := e.args.length + (extra[e.dest]?.getD []).length
       work := work + match b.term with
         | .jump e => edgeWork e
-        | .branch _ a b => edgeWork a + edgeWork b
-        | _ => 0
+        | .branch _ a b | .invoke _ a b => edgeWork a + edgeWork b
+        | .ret .. | .fail _ => 0
       if work > Limits.elaborationWork then return some s!"at most {Limits.elaborationWork} slot and edge work units per function"
   return none
 

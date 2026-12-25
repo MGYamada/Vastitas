@@ -268,33 +268,45 @@ def PlanSafe (plan : List Storage.Statement) : Prop :=
   (∀ visited, Visits 4096 {} plan visited → SafeState visited) ∧
   ∀ actions, Path plan actions → OwnersLinear actions
 
-open StageValidation (Refines parsed sourceRun modelRun sourceOf storageSource) in
-/-- What acceptance must guarantee about the storage of one request. -/
+open StageValidation (Refines parsed sourceRun modelRun sourceOf storageSource Effects) in
+/-- What acceptance must guarantee about the storage of one request. The last
+four fields hold for each published program with a resource entry. Its entry has
+storage calls when `Effects` holds. -/
 structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) : Prop where
   /-- Every resource body's plan is memory safe. -/
   bodies : ∀ result ∈ req.checked.library.bodies, PlanSafe result.statements
   /-- The entry's plan is memory safe. -/
   entry : ∀ (entry : Nat) (found : req.input.entry = some entry),
     PlanSafe (req.checked.execution entry found).checked.statements
-  /-- A published storage module with steps releases its arena on every exit. -/
-  cleanup : ∀ (header : LLVM.TargetHeader) (a : LLVM.StorageProgram.Artifact req header),
-    a.model.steps.isEmpty = false →
-    ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      (a.model.run (some state) invoke).2.releases = true
-  /-- A published storage module with steps gives the source's call trace and
-  exit value for any foreign responses, with or without GEMM and diagonal calls. -/
-  refines : ∀ (header : LLVM.TargetHeader) (a : LLVM.StorageProgram.Artifact req header) (bytes : List UInt8),
-    a.model.steps.isEmpty = false → LLVM.StorageModule.parse bytes = some a.model →
-    ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      Refines (sourceRun state invoke).Behaves
-        (parsed LLVM.StorageModule.parse (modelRun state invoke)).Behaves (sourceOf a) bytes
-  /-- A published storage module without steps acquires no arena: the source
-  performs no call, and the module returns the source's exit value. -/
-  immediate : ∀ (header : LLVM.TargetHeader) (a : LLVM.StorageProgram.Artifact req header),
-    a.model.steps.isEmpty = true →
-    storageSource.Behaves (sourceOf a) ([], a.result) ∧
-    ∀ (σ : Type) (state : σ) (invoke : σ → MidIR.StorageEffects.Call → σ × Bool),
-      a.model.run (some state) invoke = ([], .immediate (LLVM.exitStatus a.result))
+  /-- Each run of a program with storage calls that ends has released its arena,
+  for any foreign responses. -/
+  released : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → Effects a.toArtifact →
+    ∀ (σ : Type) (state : σ) (host : HostRun.Host σ) (depth : Nat) calls exit,
+      ResourceProgram.process a.model depth host (some state) = some (calls, exit) → exit.releases = true
+  /-- A program with storage calls that runs within the limits of one
+  compilation ends for any foreign responses. -/
+  cleanup : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → Effects a.toArtifact →
+    ∀ (run : LLVM.ExactFlow.Evaluated a.assembled a.model) (σ : Type) (state : σ) (host : HostRun.Host σ),
+      ∃ calls exit, ResourceProgram.process a.model (run.fuel - 1) host (some state) = some (calls, exit) ∧
+        exit.releases = true
+  /-- Such a program gives the source's call trace and exit value for any foreign
+  responses, with or without GEMM and diagonal calls. -/
+  refines : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked) (bytes : List UInt8), a.assembled = .entry s → Effects a.toArtifact →
+    LLVM.ExactFlow.Evaluated a.assembled a.model → LLVM.ExactFlow.parse bytes = some a.model →
+    ∀ (σ : Type) (state : σ) (host : HostRun.Host σ),
+      Refines (sourceRun state host).Behaves
+        (parsed LLVM.ExactFlow.parse (modelRun state host)).Behaves (sourceOf s) bytes
+  /-- A program without storage calls acquires no arena: the source performs no
+  call, and the module returns the source's exit value. -/
+  immediate : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s → ¬ Effects a.toArtifact →
+    ∀ run : LLVM.ExactFlow.Evaluated a.assembled a.model,
+      storageSource.Behaves (sourceOf s) ([], run.value) ∧
+      ∀ (σ : Type) (arena : Option σ) (host : HostRun.Host σ),
+        ResourceProgram.process a.model (run.fuel - 1) host arena = some ([], .immediate (LLVM.exitStatus run.value))
 
 /-- **MS_fin.** Every request accepted by the public check satisfies
 `StorageSafe`. -/

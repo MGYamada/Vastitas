@@ -129,7 +129,7 @@ def receipts (c : Storage.Functions.Context) : List String × List Lean.Name :=
 def meanings {p : MidIR.Phase} (m : MidIR.Module p) : List String :=
   m.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
     b.ops.toList.filterMap fun op => match op.code with
-      | .storage _ meanings => some (flat meanings)
+      | .storage _ meaning => some (flat meaning)
       | _ => none
 
 /-- The printed values of a checked storage entry and of its final context,
@@ -161,10 +161,12 @@ def checkedTexts {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json 
 
 /-- The printed values of the census, and the constructors named by hand. -/
 def texts {json : Lean.Json} {header : TargetHeader} : Emission.Output json header → List String × List Lean.Name
-  | .storage (req := req) a .. =>
+  | .program (req := req) a .. =>
     let (printed, named) := checkedTexts req
-    (printed ++ [flat a.effects.checked.instructions] ++ meanings a.optimized, named)
-  | .program (req := req) .. | .library (req := req) .. => checkedTexts req
+    match a.assembled with
+    | .functions _ => (printed, named)
+    | .entry s => (printed ++ [flat s.physical.instructions] ++ meanings s.opt, named)
+  | .library (req := req) .. => checkedTexts req
 
 /-- The sorted, unique constructor names of an accepted input, or `none` when
 the printed values exceed `bound` bytes. Time and memory are linear in the

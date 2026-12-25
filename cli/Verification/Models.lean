@@ -6,39 +6,32 @@ is fixed here. A model gives only names from a closed list, numerals and
 checked identifiers, and anything else is an error. -/
 namespace Vastitas.Host.Verification
 
-/-- The kind of a model: a program, a storage program, or a library without
-`main`. -/
+/-- The kind of a model: a program, or a library without `main`. -/
 inductive Kind where
-  | program | storage | library
+  | program | library
   deriving BEq
 
 /-- The model of a kind of LLVM publication. No certificate covers the other
 kinds. -/
 def Kind.published : String → Option Kind
   | "program" => some .program
-  | "storage-program" | "storage-gemm-program" => some .storage
   | "library" => some .library
   | _ => none
 
 /-- The name of the model for the capture worker. -/
 def Kind.name : Kind → String
   | .program => "program"
-  | .storage => "storage"
   | .library => "library"
 
 def Kind.named : String → Kind
-  | "storage" => .storage
   | "library" => .library
   | _ => .program
 
 /-- The kind of a captured model. -/
 def Kind.of (model : Json) : Kind := (model.get "kind").str?.elim .program Kind.named
 
-/-- The Oracle namespace of the certificate. One certificate covers a program
-and a library. -/
-def Kind.namespace : Kind → String
-  | .program | .library => "FlowCertificate"
-  | .storage => "StorageCertificate"
+/-- The Oracle namespace of the certificate, which covers both kinds. -/
+def certificateNamespace := "FlowCertificate"
 
 private def mapped (items : Array Json) (term : Json → Gen String) : Gen String :=
   commas <$> items.mapM term
@@ -160,6 +153,39 @@ def flowOp (step : Json) : Gen String := do
     return s!".realCompare {(← format kind).1} {op} {← natural a} {← natural b}"
   | _ => throw "unsupported instruction"
 
+private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do
+  let some n := j.nat? | throw message
+  require (n < bound) message
+  return n
+
+/-- The callee of a storage call, named by the end of its ABI name. -/
+private def storageCallee : Json → Gen String
+  | .str "allocate" => return ".allocate"
+  | .str "drop" => return ".drop"
+  | .str "fill" => return ".fill"
+  | .str "store" => return ".store"
+  | .str "expect" => return ".expect"
+  | .str "copy" => return ".copy"
+  | .str "gemm" => return ".gemm"
+  | .str "pack3" => return ".pack3"
+  | .str "regroup3" => return ".regroup3"
+  | .str "diagonal_scale" => return ".diagonalScale"
+  | .str "diagonal_adjoint" => return ".diagonalAdjoint"
+  | .str "diagonal_pair" => return ".diagonalPair"
+  | _ => throw "unknown storage callee"
+
+private def storageWords (values : Json) : Gen String := do
+  let .arr values := values | throw "invalid storage words"
+  mapped values fun word => return toString (← below (2 ^ 64) word "invalid storage word")
+
+/-- A storage call: its words, and its coefficient tables by position. -/
+private def storageCall (name arguments tables : Json) : Gen String := do
+  let .arr tables := tables | throw "invalid storage coefficient tables"
+  let tables ← mapped tables fun
+    | .arr #[table, .bool uniform] => return s!"({← natural table}, {uniform})"
+    | _ => throw "invalid storage coefficient table"
+  return s!"⟨{← storageCallee name}, [{← storageWords arguments}], [{tables}]⟩"
+
 private def flowEdge : Json → Gen String
   | .arr #[target, refs] => return s!"⟨{← natural target}, [{← naturals refs}]⟩"
   | _ => throw "invalid control-flow edge"
@@ -171,6 +197,9 @@ def flowBlock (block : Json) : Gen String := do
     | .arr #[.str "jump", edge] => pure s!".jump {← flowEdge edge}"
     | .arr #[.str "branch", r, yes, no] =>
       pure s!".branch {← natural r} {← flowEdge yes} {← flowEdge no}"
+    | .arr #[.str "invoke", name, arguments, tables, normal, failed] =>
+      pure s!".invoke {← storageCall name arguments tables} {← flowEdge normal} {← flowEdge failed}"
+    | .arr #[.str "fail"] => pure ".fail"
     | _ => throw "unsupported control-flow terminator"
   return s!"⟨[{← mapped (← block.arrField "params") valueKind}], " ++
     s!"[{← mapped (← block.arrField "ops") flowOp}], {exit}⟩"
@@ -213,50 +242,17 @@ def flowTables (model : Json) : Gen (Array String) := do
     | .arr #[dims, rows] => return s!"⟨[{← naturals dims}], [{← naturals rows}]⟩"
     | _ => throw "invalid finite table"
 
+/-- The coefficient tables of the storage calls of a control-flow model. -/
+def flowDiagonals (model : Json) : Gen String := do
+  match model.get? "diagonals" with
+  | none => return "#[]"
+  | some (.arr tables) => return s!"#[{← mapped tables fun words => return s!"[{← storageWords words}]"}]"
+  | _ => throw "invalid coefficient tables"
+
 /-- The entry of a control-flow model. A library has none. -/
 def flowEntry (model : Json) : Gen String := do
   match ← model.field "entry" with
   | .null => return "none"
   | entry => return s!"(some {← natural entry})"
-
-/-! ## Storage programs -/
-
-private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do
-  let some n := j.nat? | throw message
-  require (n < bound) message
-  return n
-
-/-- The callee of a storage call, named by the end of its ABI name. -/
-private def storageCallee : Json → Gen String
-  | .str "allocate" => return ".allocate"
-  | .str "drop" => return ".drop"
-  | .str "fill" => return ".fill"
-  | .str "store" => return ".store"
-  | .str "expect" => return ".expect"
-  | .str "copy" => return ".copy"
-  | .str "gemm" => return ".gemm"
-  | .str "pack3" => return ".pack3"
-  | .str "regroup3" => return ".regroup3"
-  | .str "diagonal_scale" => return ".diagonalScale"
-  | .str "diagonal_adjoint" => return ".diagonalAdjoint"
-  | .str "diagonal_pair" => return ".diagonalPair"
-  | _ => throw "unknown storage callee"
-
-private def storageWords (values : Json) : Gen String := do
-  let .arr values := values | throw "invalid storage words"
-  mapped values fun word => return toString (← below (2 ^ 64) word "invalid storage word")
-
-/-- A step of a storage module: a call, a constant branch or a jump. -/
-def storageOp : Json → Gen String
-  | .arr #[.str "call", name, arguments, tables] => do
-    let .arr tables := tables | throw "invalid storage coefficient tables"
-    let tables ← mapped tables fun
-      | .arr #[.bool uniform, entries] => return s!"⟨{uniform}, [{← storageWords entries}]⟩"
-      | _ => throw "invalid storage coefficient table"
-    return s!".call ⟨{← storageCallee name}, [{← storageWords arguments}], [{tables}]⟩"
-  | .arr #[.str "branch", .bool condition, target] =>
-    return s!".branch {condition} {← natural target}"
-  | .arr #[.str "jump", target] => return s!".jump {← natural target}"
-  | _ => throw "unsupported storage step"
 
 end Vastitas.Host.Verification

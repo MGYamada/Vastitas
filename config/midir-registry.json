@@ -797,8 +797,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.correspondence",
-        "VastitasOracle.StorageProgram.block_transfers",
+        "VastitasOracle.ResourceProgram.correspondence",
+        "VastitasOracle.ResourceProgram.block_transfers",
         "VastitasOracle.NumericalCoverage.coverage"
       ],
       "family": "memory",
@@ -1295,8 +1295,8 @@
     {
       "effect": "transfer",
       "evidence": [
-        "VastitasOracle.StorageProgram.block_transfers",
-        "VastitasOracle.StorageProgram.acquired_run"
+        "VastitasOracle.ResourceProgram.block_transfers",
+        "VastitasOracle.ResourceProgram.acquired_run"
       ],
       "family": "control",
       "lowering": {
@@ -1313,8 +1313,8 @@
     {
       "effect": "transfer",
       "evidence": [
-        "VastitasOracle.StorageProgram.stop_on_failure",
-        "VastitasOracle.StorageProgram.selected_cleanup"
+        "VastitasOracle.ResourceProgram.stop_on_failure",
+        "VastitasOracle.ResourceProgram.selected_cleanup"
       ],
       "family": "control",
       "lowering": {
@@ -1331,8 +1331,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.allocate_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.allocate_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "memory",
       "lowering": {
@@ -1349,8 +1349,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.drop_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.drop_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "memory",
       "lowering": {
@@ -1367,8 +1367,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.fill_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.fill_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "memory",
       "lowering": {
@@ -1385,8 +1385,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.store_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.store_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "memory",
       "lowering": {
@@ -1403,8 +1403,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.expect_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.expect_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "memory",
       "lowering": {
@@ -1421,8 +1421,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.copy_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.copy_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "memory",
       "lowering": {
@@ -1439,8 +1439,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.gemm_representation",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.gemm_representation",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "numerical",
       "lowering": {
@@ -1457,8 +1457,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.pack3_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.pack3_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "tensor",
       "lowering": {
@@ -1475,8 +1475,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.regroup3_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.regroup3_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "tensor",
       "lowering": {
@@ -1493,8 +1493,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.diagonal_scale_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.diagonal_scale_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "numerical",
       "lowering": {
@@ -1511,8 +1511,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.diagonal_adjoint_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.diagonal_adjoint_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "numerical",
       "lowering": {
@@ -1529,8 +1529,8 @@
     {
       "effect": "ordered",
       "evidence": [
-        "VastitasOracle.StorageProgram.diagonal_pair_operands",
-        "VastitasOracle.StorageProgram.correspondence"
+        "VastitasOracle.ResourceProgram.diagonal_pair_operands",
+        "VastitasOracle.ResourceProgram.correspondence"
       ],
       "family": "numerical",
       "lowering": {

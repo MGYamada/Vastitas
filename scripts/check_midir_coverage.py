@@ -56,7 +56,7 @@ PRIMITIVE_THEOREM = "VastitasOracle.MidIR.primitive_constructor_coverage"
 # storage effects and the whole-program correspondence of every accepted storage
 # program, once the census of an accepted fixture shows it (tests/midir_coverage.rs).
 STORAGE_OPCODE = "midir.storage.statement.v1"
-STORAGE_THEOREM = "VastitasOracle.StorageProgram.correspondence"
+STORAGE_THEOREM = "VastitasOracle.ResourceProgram.correspondence"
 STATIC_CALL_ORIGIN = "VastitasKernel.Indexed.Core.Term.call"
 CONVERSION_ORIGIN = "VastitasKernel.Indexed.Core.Term.natToInt"
 CONVERSION_THEOREM = "VastitasOracle.MidIR.nat_to_int_constructor_coverage"
@@ -112,7 +112,7 @@ EXACT_MAPPINGS = {
     CONVERSION_ORIGIN: ("Nat-to-Int conversion", "midir.nat_to_int.v1", CONVERSION_THEOREM),
     **{
         "VastitasKernel.Storage.Native.Instruction." + constructor: (
-            constructor, "midir.storage." + symbol + ".v1", "VastitasOracle.StorageProgram." + theorem)
+            constructor, "midir.storage." + symbol + ".v1", "VastitasOracle.ResourceProgram." + theorem)
         for constructor, symbol, theorem in [
             ("allocate", "allocate", "allocate_operands"),
             ("drop", "drop", "drop_operands"),

@@ -277,7 +277,7 @@ def check_llvm_builds(r, record, commands, cases, with_packing, epoch):
             require(checked['command'] == [kernel, 'check-entry'] and json.loads(checked['stdout'])['ok'] is True
                     and replay['command'] == [kernel, 'llvm-build', *measure.target_header(ir)]
                     and replay['stdout'].encode() == r.read(prefix+'response.json')
-                    and response['ok'] is True and response['llvm']['kind'] == 'storage-gemm-program'
+                    and response['ok'] is True and response['llvm']['kind'] == 'program'
                     and response['llvm']['verification_endpoint'] == 'modeled-llvm-bytes'
                     and response['llvm']['ir'] == ir, 'independent LLVM derivation')
             modules.append(ir)

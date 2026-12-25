@@ -119,12 +119,11 @@ generates for it. Each call of an
 [indexed primitive](../development/primitives.md) is a call of the runtime
 library, which holds the compiled Lean definitions that the kernel evaluates.
 
-Two kinds of program do not build yet:
-
-- a `resource fn main` that computes a scalar value on the way, branches on a
-  `Bool`, or takes an extent that is known only at run time
-  ([#1015](https://github.com/MGYamada/Vastitas/issues/1015));
-- a library with a `resource fn`. Only the preview translates a library.
+One kind of program does not build yet: a `resource fn` whose allocations or
+views take an extent that is known only at run time
+([#1015](https://github.com/MGYamada/Vastitas/issues/1015)). Only the preview
+translates a library. The module of a library holds its pure functions, and a
+`resource fn` adds no code to it.
 
 The kernel runs the program once within a budget before it accepts the build,
 and the work of each primitive counts toward that budget. A program beyond it
@@ -266,11 +265,10 @@ to the two streams are covered by native tests. For a program whose `main` is
 an ordinary function, the Lean kernel checks the complete module, runs its
 entry to the integer result and prints every byte. The receipt then names the
 endpoint `execution model and complete LLVM bytes`. Its field `runtime_abi`
-tells whether the module calls the runtime of unbounded integers. For a storage program, the Lean kernel checks
-the graph of its storage calls and prints every byte of the module from that
-graph; the receipt names the endpoint `checked storage call schedule and
-complete LLVM bytes`. A library without `main` has the endpoint of a program and
-no integer result: its receipt gives `integer_result` as `null`. The proof also covers the source files and manifests,
+names the runtime interfaces that the module calls: `boxed integer shim v1`,
+`hosted storage runtime calls`, or both. For a module without such a call it is
+`hosted i32 exit status`, or `no runtime calls` for a library. A library without
+`main` has no integer result, and its receipt gives `integer_result` as `null`. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
 reader. Before the proof the command loads and parses the program a second time
@@ -294,12 +292,8 @@ Rules:
   19 seconds and 4.8 GB
   ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). The kernel
   checks the lines of a program or a library in parts, and one function is in
-  one part. A storage
-  program allocates, borrows and fills storage, and calls numerical and
-  tensor operations on it. Its module may have at most 10,240 bytes
-  ([#1071](https://github.com/MGYamada/Vastitas/issues/1071)), and the
-  proof covers no realization statement or exact declaration in its source
-  yet. A module beyond one of these bounds is an
+  one part. The entry of a `resource fn main` is one such function, with every
+  call of a storage, numerical or tensor operation. A module beyond this bound is an
   error (`E_VERIFY`) before any proof starts. So is a program that calls an
   indexed primitive: no certificate covers those runtime calls yet
   ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program

@@ -82,10 +82,8 @@ structure ProofInputs where
 
 /-- Check that the certified fragment covers the program, and copy each
 package manifest and each scanned text to `work`. -/
-def proofInputs (work : Path) (publication : Json) (kind : Kind) (package : Bool) :
-    IO ProofInputs := do
+def proofInputs (work : Path) (publication : Json) (package : Bool) : IO ProofInputs := do
   let sources ← IO.ofExcept do
-    kind.checkSize (← (← publication.field "llvm").strField "ir").utf8ByteSize
     let sources ← sourcesOf publication package
     checkDeclarations (← (← publication.field "revision").field "input")
     return sources
@@ -113,7 +111,6 @@ structure Proof where
 /-- Write the modules of the certificate for the captured `model` to `work`. -/
 def proofModules (work : Path) (publication model : Json) (triple layout : String)
     (package : Bool) : IO Proof := do
-  let kind := Kind.of model
   let batches ← IO.mkRef ({} : Batches)
   let save := fun ((name,text) : Module) => do
     checkInterrupt
@@ -131,11 +128,11 @@ def proofModules (work : Path) (publication model : Json) (triple layout : Strin
       (← helperModules model)
   for module in stage do write module
   let trace := fun name what => Trace.ofFile what (join work s!"{name}.jsonl")
-  discard <| ((programModules sources).run { model := kind.last, trace, write }).run kind.last
+  discard <| ((programModules sources).run { model := lastModule, trace, write }).run lastModule
   if let some batch ← batches.modifyGet fun b => let (b,batch) := b.flush; (batch,b) then save batch
   let names := (← batches.get).names
   let last := names.back!
-  save ("Certificate", certificate s!"⟨publicSource, {kind.proof}⟩" last "sourceObligation")
-  return ⟨names, last, kind.roots⟩
+  save ("Certificate", certificate s!"⟨publicSource, {stageProof}⟩" last "sourceObligation")
+  return ⟨names, last, authorityRoots⟩
 
 end Vastitas.Host.Verification

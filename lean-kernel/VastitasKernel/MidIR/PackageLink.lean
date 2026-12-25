@@ -1,21 +1,85 @@
 import VastitasKernel.MidIR.Checked
+import VastitasKernel.MidIR.ExactFold
 
 set_option autoImplicit false
 
-/-! The one entry from a checked request to MidIR for its pure functions.
+/-! The one entry from a checked request to MidIR for its Core functions.
 `link` serves an executable and a library, with or without compiled reverse
-sites. `compile` refuses a request with one. Resource functions have the
-lowering of `MidIR.StorageFunction`. -/
+sites. `compile` refuses a request with one. The Core functions of a resource
+entry include the scalar bodies of the resource functions. `MidIR.StorageEntry`
+adds the entry itself, which calls them. -/
 namespace VastitasKernel.MidIR.PackageLink
 
 open Indexed
 
 abbrev Request := ResourceSource.Wire.CheckedInput
 
-abbrev core {json main} (req : Request json main) := req.checked.pureProgram.compiled.core.module
+/-- The checked passes of the Core functions of one request. `fragments` are the
+scalar bodies of its resource functions, prepared after the source functions. -/
+structure Passes {json main} (req : Request json main) where
+  fragments : ResourcePure.Fragments
+  lifted : FunctionSource.Lifted
+  compiler : FunctionSource.Compiler.PreparedProgram
+  prepareFrom : FunctionSource.Compiler.prepareProgram req.input.pureProgram.source
+    req.checked.pureProgram.authority.headers.declarations.resolved.declarations lifted
+    req.checked.pureProgram.dispatcher req.checked.pureProgram.authority.excluded = .ok compiler
+  requireMain : Bool
+  executable : FunctionSource.Compiler.CheckedPass compiler false requireMain
+  compiled : Core.Reverse.Compiled executable.core
+
+/-- The passes of the source functions alone. -/
+def Passes.pure {json main} (req : Request json main) : Passes req :=
+  let src := req.checked.pureProgram
+  ⟨[], src.lifted, src.compiler, src.prepareFrom, _, src.executable, src.compiled⟩
+
+/-- The passes of the source functions with the scalar bodies of the resource
+functions. -/
+def Passes.values {json main} (req : Request json main) : Passes req :=
+  let src := req.checked.values
+  ⟨req.input.pureFragments, src.lifted, src.compiler, src.prepareFrom, false, src.executable, src.compiled⟩
+
+/-- A resource entry runs the bodies of its resource functions. Every other
+request uses only its source functions. -/
+def passes {json main} (req : Request json main) : Passes req :=
+  match req.input.entry with
+  | none => .pure req
+  | some _ => .values req
+
+theorem passes_pure {json main} {req : Request json main} (entry : req.input.entry = none) :
+    passes req = .pure req := by simp [passes, entry]
+
+theorem passes_values {json main} {req : Request json main} {id : Nat} (entry : req.input.entry = some id) :
+    passes req = .values req := by simp [passes, entry]
+
+abbrev core {json main} (req : Request json main) := (passes req).compiled.core.module
 
 /-- The reverse sites that the checked request compiled. -/
-abbrev reverseSites {json main} (req : Request json main) := req.checked.pureProgram.compiled.entries
+abbrev reverseSites {json main} (req : Request json main) := (passes req).compiled.entries
+
+/-- The resource function whose scalar body has the definition index
+`definition`. These bodies come right after the source functions and the
+methods. -/
+def fragment? {json main} (req : Request json main) (definition : Nat) : Option DeclId :=
+  let seeds := req.checked.pureProgram.authority.seeds.length
+  if definition < seeds then none else (passes req).fragments[definition - seeds]?.map (·.1)
+
+/-- Match the checked owner of a specialization. The body of a resource
+function keeps the declaration of that function. Every other definition is a
+source function, a method or a lambda of one of these. -/
+def ownedBy {json main} (req : Request json main) (f : Core.Function)
+    (key : FunctionSource.Compiler.Key) : Bool :=
+  validOriginWith (passes req).compiler.input (fun origin owner =>
+    match fragment? req origin with
+    | some resource => resource == owner
+    | none => methodOwner req.checked.pureProgram origin owner) f key
+
+theorem fragment_pure {json main} {req : Request json main} (entry : req.input.entry = none) (definition : Nat) :
+    fragment? req definition = none := by simp [fragment?, passes_pure entry, Passes.pure]
+
+/-- Without a resource entry, the owners are those of the source functions. -/
+theorem ownedBy_pure {json main} {req : Request json main} (entry : req.input.entry = none) (f : Core.Function)
+    (key : FunctionSource.Compiler.Key) : ownedBy req f key = validOrigin req.checked.pureProgram f key := by
+  simp only [ownedBy, fragment_pure entry, validOrigin, passes_pure entry, Passes.pure]
 
 /-- The Core functions in the order of their symbols. Reverse compilation
 lists the functions that it generates before the source functions. -/
@@ -26,7 +90,7 @@ def functions {json main} (req : Request json main) : Array Core.Function :=
 /-- The specialization of the Core function `id`. A generated backward
 function takes the specialization of the function that holds its site. -/
 def origin {json main} (req : Request json main) (id : Nat) : Option FunctionSource.Compiler.Key :=
-  let origins := req.checked.pureProgram.executable.lowered.origins
+  let origins := (passes req).executable.lowered.origins
   match (reverseSites req).find? (·.function == id) with
   | some site => origins[site.caller]?
   | none => origins[id]?
@@ -40,67 +104,102 @@ def originates {json main} (req : Request json main) (f : Core.Function)
   match (reverseSites req).find? (·.function == f.id) with
   | some site => Core.Reverse.functionEq f site.generated
   | none =>
-    if (reverseSites req).isEmpty then validOrigin req.checked.pureProgram f key
-    else (req.checked.pureProgram.executable.core.module.functions[f.id]?).any fun source =>
+    if (reverseSites req).isEmpty then ownedBy req f key
+    else ((passes req).executable.core.module.functions[f.id]?).any fun source =>
       source.id == f.id && source.definition == f.definition && source.parameters == f.parameters &&
-        source.returnType == f.returnType && validOrigin req.checked.pureProgram source key
+        source.returnType == f.returnType && ownedBy req source key
+
+/-- The scalar body of a resource function to which a prepared definition
+belongs: that body itself or a lambda of it. -/
+def body? {json main} (req : Request json main) (definition : Nat) : Option Nat := do
+  let entry ← (passes req).compiler.input.prepared[definition]?
+  guard (fragment? req entry.definition.origin).isSome
+  return entry.definition.origin
+
+theorem body_pure {json main} {req : Request json main} (entry : req.input.entry = none) (definition : Nat) :
+    body? req definition = none := by simp [body?, fragment_pure entry, guard]
+
+/-- The functions that a link retains together: every instance of one
+declaration. Each scalar body of a resource function has its own family. -/
+abbrev Family := DeclId × Option Nat
+
+def family {json main} (req : Request json main) (f : Core.Function) : Family :=
+  (f.definition, (origin req f.id).bind fun key => body? req key.definition)
+
+/-- Without a resource entry, a family is a declaration. -/
+theorem family_pure {json main} {req : Request json main} (entry : req.input.entry = none) (f : Core.Function) :
+    family req f = (f.definition, none) := by simp [family, body_pure entry]
+
+/-- The Core function `id` belongs to the scalar body of a resource function,
+which `omissions` records. -/
+def resourceBody {json main} (req : Request json main) (id : Nat) : Bool :=
+  ((origin req id).bind fun key => body? req key.definition).isSome
+
+theorem resourceBody_pure {json main} {req : Request json main} (entry : req.input.entry = none) (id : Nat) :
+    resourceBody req id = false := by simp [resourceBody, body_pure entry]
 
 theorem functions_plain {json main} {req : Request json main} (plain : reverseSites req = []) :
     functions req = (core req).functions.toArray := by simp [functions, plain]
 
 theorem origin_plain {json main} {req : Request json main} (plain : reverseSites req = []) (id : Nat) :
-    origin req id = req.checked.pureProgram.executable.lowered.origins[id]? := by simp [origin, plain]
+    origin req id = (passes req).executable.lowered.origins[id]? := by simp [origin, plain]
 
 theorem originates_plain {json main} {req : Request json main} (plain : reverseSites req = [])
     (f : Core.Function) (key : FunctionSource.Compiler.Key) :
-    originates req f key = validOrigin req.checked.pureProgram f key := by simp [originates, plain]
+    originates req f key = ownedBy req f key := by simp [originates, plain]
 
 /-- Static references can name a family even when the callee ignores the
 argument. Recover them from the same executable pass as the direct calls. -/
-abbrev StaticEdges := Std.HashMap FunctionSource.Compiler.Key (List DeclId)
+abbrev StaticEdges := Std.HashMap FunctionSource.Compiler.Key (List Family)
 
 def staticEdges {json main} (req : Request json main) : Option StaticEdges := do
-  let src := req.checked.pureProgram
+  let src := passes req
   let pass := src.executable.lowered
   let keys := Std.HashSet.ofList pass.origins.toList
   let mut edges : StaticEdges := {}
   for ref in pass.familyRefs do
     let caller ← src.compiler.input.prepared[ref.caller.definition]?
     guard (keys.contains ref.caller && caller.definition.bodyScope == ref.scope)
-    edges := edges.alter ref.caller (fun ids => some (ref.target.owner :: ids.getD []))
+    edges := edges.alter ref.caller (fun ids => some ((ref.target.owner, none) :: ids.getD []))
   for use in pass.staticUses do
     let caller ← use.caller
     let .concrete defId := use.target.name | none
     let target ← src.compiler.input.prepared[defId]?
     guard (keys.contains caller)
-    edges := edges.alter caller (fun ids => some (target.definition.owner :: ids.getD []))
+    edges := edges.alter caller (fun ids =>
+      some ((target.definition.owner, body? req defId) :: ids.getD []))
   return edges
 
-/-- Start from every root function and every family edited or explicitly
-sealed by the root. Reaching one specialization retains its whole emitted
-family, including methods whose definition and edit owners differ. -/
+/-- Start from every root function, every family edited or explicitly sealed by
+the root, and the functions that a resource entry calls. Reaching one
+specialization retains its whole emitted family, including methods whose
+definition and edit owners differ. The body of a resource function is no start
+of its own. -/
 def closure (m : Core.Module) (root : String) (rootEdited : Std.HashSet DeclId)
-    (origins : Array FunctionSource.Compiler.Key) (edges : StaticEdges) :
+    (origins : Array FunctionSource.Compiler.Key) (edges : StaticEdges)
+    (family : Core.Function → Family := fun f => (f.definition, none)) (called : List Nat := []) :
     Std.HashSet Nat := Id.run do
   let functions := m.functions.toArray
-  let mut siblings : Std.HashMap DeclId (List Nat) := {}
+  let mut siblings : Std.HashMap Family (List Nat) := {}
   let mut work := []
   let mut seen : Std.HashSet Nat := {}
   for f in functions do
-    siblings := siblings.alter f.definition (fun ids => some (f.id :: ids.getD []))
-    if f.definition.scope.package.source == root || rootEdited.contains f.definition then
+    let own := family f
+    siblings := siblings.alter own (fun ids => some (f.id :: ids.getD []))
+    if own.2.isNone && (f.definition.scope.package.source == root || rootEdited.contains f.definition) ||
+        called.contains f.id then
       work := f.id :: work
       seen := seen.insert f.id
-  let mut expanded : Std.HashSet DeclId := {}
+  let mut expanded : Std.HashSet Family := {}
   for _ in [:functions.size] do
     let id :: rest := work | break
     work := rest
     let some f := functions[id]? | continue
     let mut nextIds := f.body.callIds
-    for owner in f.definition :: ((origins[id]?).bind (edges[·]?)).getD [] do
-      unless expanded.contains owner do
-        nextIds := (siblings[owner]?.getD []) ++ nextIds
-        expanded := expanded.insert owner
+    for own in family f :: ((origins[id]?).bind (edges[·]?)).getD [] do
+      unless expanded.contains own do
+        nextIds := (siblings[own]?.getD []) ++ nextIds
+        expanded := expanded.insert own
     for next in nextIds do
       if !seen.contains next then
         seen := seen.insert next
@@ -123,15 +222,19 @@ def selected (m : Core.Module) (originals : Array Nat) : Core.Module :=
 def closed (m : Core.Module) (originals : Array Nat) : Bool :=
   (selected m originals).functions.all (fun f => f.body.callIds.all originals.contains)
 
-def rootCovered (m : Core.Module) (root : String) (originals : Array Nat) : Bool :=
-  m.functions.all fun f => f.definition.scope.package.source != root || originals.contains f.id
+/-- Every function of the root package is retained, except those that
+`exempt` records elsewhere. -/
+def rootCovered (m : Core.Module) (root : String) (originals : Array Nat) (exempt : Nat → Bool := fun _ => false) :
+    Bool :=
+  m.functions.all fun f => f.definition.scope.package.source != root || originals.contains f.id || exempt f.id
 
 /-- A declaration of the root package that has no function in the module. The
 checker accepted its body: only its lowering is absent. -/
 inductive Omission where
   /-- A generic declaration or a sealed family without a concrete instance. -/
   | uninstantiated (owner : DeclId)
-  /-- A resource function. `MidIR.StorageFunction` has its lowering. -/
+  /-- A resource function. The entry of a program contains the steps of each
+  one that it calls. -/
   | resource (owner : DeclId)
   deriving DecidableEq, Repr
 
@@ -141,8 +244,8 @@ entry of this list. -/
 def omissions {json main} (req : Request json main) (originals : Array Nat) : List Omission :=
   let src := req.checked.pureProgram
   let owners := Std.HashSet.ofList ((selected (core req) originals).functions.filterMap fun f => do
-    let key ← src.executable.lowered.origins[f.id]?
-    let prepared ← src.compiler.input.prepared[key.definition]?
+    let key ← (passes req).executable.lowered.origins[f.id]?
+    let prepared ← (passes req).compiler.input.prepared[key.definition]?
     guard (!prepared.definition.isLambda)
     return f.definition)
   let declared := req.input.pureProgram.source.headers.indexed.declarations.filterMap fun d =>
@@ -160,19 +263,21 @@ instances. The separate unapplied audit has no executable instance to retain. -/
 def rootMethodsCovered {json main} (req : Request json main) (originals : Array Nat) : Bool :=
   let src := req.checked.pureProgram
   let kept := Std.HashSet.ofList (originals.toList.filterMap fun i =>
-    src.executable.lowered.origins[i]?.map (·.definition))
+    (passes req).executable.lowered.origins[i]?.map (·.definition))
   src.authority.applied.all fun method =>
     (method.scope.package.source != req.input.root &&
       !src.authority.headers.assembled.state.sealed.contains method.owner) ||
       src.dispatcher.definitions[(method.method,method.key)]?.any kept.contains
 
-def familiesCovered (m : Core.Module) (originals : Array Nat) : Bool := Id.run do
-  let mut owners : Std.HashMap DeclId Bool := {}
+def familiesCovered (m : Core.Module) (originals : Array Nat)
+    (family : Core.Function → Family := fun f => (f.definition, none)) : Bool := Id.run do
+  let mut owners : Std.HashMap Family Bool := {}
   for f in m.functions do
     let keep := originals.contains f.id
-    if let some prior := owners[f.definition]? then
+    let own := family f
+    if let some prior := owners[own]? then
       if prior != keep then return false
-    owners := owners.insert f.definition keep
+    owners := owners.insert own keep
   return true
 
 def callSymbol? {p : Phase} (op : Op p) : Option Nat := op.code.callee?.map (·.symbol)
@@ -185,17 +290,17 @@ def callIds {p : Phase} (f : Function p) : List Nat :=
 /-- Every emitted sibling of a static reference must survive linkage. An
 unused higher-order declaration may have only its separate source audit. -/
 def staticClosed {json main} (req : Request json main) (ids : Array Nat) : Bool :=
-  let src := req.checked.pureProgram
+  let src := passes req
   let pass := src.executable.lowered
   let keep := Std.HashSet.ofList ids.toList
   let keys := Std.HashSet.ofList (ids.toList.filterMap (pass.origins[·]?))
   let excluded := Std.HashSet.ofList ((core req).functions.filterMap fun f =>
-    if keep.contains f.id then none else some f.definition)
-  let covered caller owner := !keys.contains caller || !excluded.contains owner
-  pass.familyRefs.all (fun ref => covered ref.caller ref.target.owner) &&
+    if keep.contains f.id then none else some (family req f))
+  let covered caller own := !keys.contains caller || !excluded.contains own
+  pass.familyRefs.all (fun ref => covered ref.caller (ref.target.owner, none)) &&
     pass.staticUses.all fun use => match use.caller, use.target.name with
       | some caller, .concrete defId => (src.compiler.input.prepared[defId]?).any fun target =>
-        covered caller target.definition.owner
+        covered caller (target.definition.owner, body? req defId)
       | _, _ => false
 
 private def alignedFunction {json main} (req : Request json main) (fs : Array Core.Function)
@@ -234,8 +339,8 @@ theorem aligned_target {json main} (req : Request json main) (plain : reverseSit
     (opt : Module .optimization) (alignedAll : aligned req originals opt = true)
     (i : Nat) (f : Function .optimization) (localFn : opt.functions[i]? = some f) :
     ∃ id orig key target, originals[i]? = some id ∧ (core req).functions.toArray[id]? = some orig ∧
-      orig.id = id ∧ req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
-      validOrigin req.checked.pureProgram orig key = true ∧ CallTarget.ofCore orig key = some target ∧
+      orig.id = id ∧ (passes req).executable.lowered.origins[id]? = some key ∧
+      ownedBy req orig key = true ∧ CallTarget.ofCore orig key = some target ∧
       f.target = {target with symbol := i} := by
   have success := aligned_at alignedAll localFn
   simp only [alignedFunction, functions_plain plain, origin_plain plain, originates_plain plain, bind, Option.bind_eq_some_iff] at success
@@ -296,7 +401,7 @@ compiler's emitted-call multiset. -/
 def lowerFunctions {json main} (req : Request json main) (originals : Array Nat) :
     Option (Array (Function .optimization) × Array (Nat × Option String)) := do
   let locals := Std.HashMap.ofList originals.toList.zipIdx
-  let src := req.checked.pureProgram
+  let src := passes req
   let fs := functions req
   let env := (core req).declarations.indexed
   let resolve : Links := {
@@ -325,7 +430,7 @@ def lowerFunctions {json main} (req : Request json main) (originals : Array Nat)
 /-- One disposition in original order for each accepted Core symbol. -/
 def ledger {json main} (req : Request json main) (originals : Array Nat) :
     Option (Array Disposition) := do
-  let src := req.checked.pureProgram
+  let src := passes req
   let locals := Std.HashMap.ofList originals.toList.zipIdx
   guard (locals.size == originals.size)
   (functions req).zipIdx.mapM fun (f,i) => do
@@ -334,7 +439,7 @@ def ledger {json main} (req : Request json main) (originals : Array Nat) :
     guard (f.id == i && originates req f key)
     return ⟨i, f.definition, prep.definition.bodyScope, key, prep.finiteKey, locals[i]?⟩
 
-/-- The MidIR modules of the pure functions of one checked request, with dense
+/-- The MidIR modules of the Core functions of one checked request, with dense
 local addresses and the exact original address and source identity of every
 emitted function. An executable retains the functions that its root package
 reaches. `omitted` lists the declarations of the root package without a
@@ -348,11 +453,11 @@ structure Linked {json main} (req : Request json main) where
   outputs : Array (Nat × Option String)
   entered : (core req).main = opt.entry.bind (originals[·]?) ∧ opt.entry.isSome = (core req).main.isSome
   accounted : ledger req originals = some dispositions
-  allRoots : rootCovered (core req) req.input.root originals = true
+  allRoots : rootCovered (core req) req.input.root originals (resourceBody req) = true
   omitted : List Omission
   rootSources : omissions req originals = omitted
   rootMethods : rootMethodsCovered req originals = true
-  allSiblings : familiesCovered (core req) originals = true
+  allSiblings : familiesCovered (core req) originals (family req) = true
   staticTargets : staticClosed req originals = true
   allCalls : closed (core req) originals = true
   bodies : lowerFunctions req originals = some (opt.functions, outputs)
@@ -383,6 +488,33 @@ def takeChecked {α : Type} (x : Option α) : Option {y // x = some y} :=
 /-- A proof of a decidable condition that holds. -/
 def certify (P : Prop) [Decidable P] : Option (PLift P) := if h : P then some ⟨h⟩ else none
 
+/-- The value of a body that needs no function: a literal, or integer operators
+on literals. -/
+def constant? : Core.Term → Option (Opcode .optimization)
+  | .scope .unit => some .unit
+  | .scope (.boolean b) => some (.boolean b)
+  | .scope (.natural n) => some (.natural n)
+  | body => match IntLiteral.body body with
+    | some literal => some (.integer literal.val.value)
+    | none => (ExactFold.integer body).map fun ⟨n, _⟩ => .integer n
+
+/-- The constant of the Core function `id`, when it takes no argument and its
+body needs no function. -/
+def constantAt {json main} (req : Request json main) (id : Nat) : Option (Opcode .optimization) := do
+  let f ← (functions req)[id]?
+  guard (f.id == id && f.parameters.isEmpty)
+  constant? f.body
+
+/-- The Core functions that the schedule of the resource entry calls. A
+constant body needs no call. -/
+def scheduled {json main} (req : Request json main) : List Nat :=
+  match entry : req.input.entry with
+  | none => []
+  | some id =>
+    let flow := (req.checked.execution id entry).checked.context.flow.toList
+    ((Storage.ValueFlow.fragments flow).eraseDups.filterMap fun fragment =>
+      (req.checked.targets.entries[fragment]?).map (·.function)).filter fun id => (constantAt req id).isNone
+
 /-- The original symbols that the link retains. The caller states whether it
 can publish the observed outputs. -/
 def retained {json main} (req : Request json main) (allowOutput : Bool) : Option (Array Nat) := do
@@ -397,14 +529,15 @@ def retained {json main} (req : Request json main) (allowOutput : Bool) : Option
   let rootEdited := src.authority.applied.foldl (init := src.authority.headers.assembled.state.sealed)
     fun owners method => if method.scope.package.source == req.input.root then owners.insert method.owner else owners
   let edges ← staticEdges req
-  let keep := closure (core req) req.input.root rootEdited src.executable.lowered.origins edges
+  let keep := closure (core req) req.input.root rootEdited (passes req).executable.lowered.origins edges (family req)
+    (scheduled req)
   return (fs.filter (fun f => !(reverseSites req).isEmpty || keep.contains f.id)).map (·.id)
 
 /-- The local entry of a link that retains `originals`. -/
 def localEntry {json main} (req : Request json main) (originals : Array Nat) : Option Nat :=
   (core req).main.bind ((Std.HashMap.ofList originals.toList.zipIdx)[·]?)
 
-/-- Lower the pure functions of a checked request. -/
+/-- Lower the Core functions of a checked request. -/
 def link {json main} (req : Request json main) (allowOutput : Bool := false) : Option (Linked req) := do
   let checked := req.checked
   let m := core req
@@ -415,9 +548,9 @@ def link {json main} (req : Request json main) (allowOutput : Bool := false) : O
   let opt := Module.mk rev m.declarations.indexed functions (localEntry req originals) m.declarations.primitives
     m.declarations.packages
   let ⟨entered⟩ ← certify (m.main = opt.entry.bind (originals[·]?) ∧ opt.entry.isSome = m.main.isSome)
-  let ⟨allRoots⟩ ← certify (rootCovered m req.input.root originals = true)
+  let ⟨allRoots⟩ ← certify (rootCovered m req.input.root originals (resourceBody req) = true)
   let ⟨rootMethods⟩ ← certify (rootMethodsCovered req originals = true)
-  let ⟨allSiblings⟩ ← certify (familiesCovered m originals = true)
+  let ⟨allSiblings⟩ ← certify (familiesCovered m originals (family req) = true)
   let ⟨staticTargets⟩ ← certify (staticClosed req originals = true)
   let ⟨allCalls⟩ ← certify (closed m originals = true)
   let ⟨lowering⟩ ← certify (aligned req originals opt = true)

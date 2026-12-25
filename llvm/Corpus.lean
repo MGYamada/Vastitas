@@ -1,5 +1,5 @@
 import Lean.Elab.Term
-import VastitasOracle.StorageProgram
+import VastitasOracle.ResourceProgram
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasOracle.FlowCertificate.Subject
 import VastitasOracle.FlowLines
@@ -66,7 +66,7 @@ macro "retained " code:ident " := " file:str : command => do
         kernel_rfl% kernel_rfl%).symm)
 
 private def program (functions : Array Func) (entry : Nat) (tables : Array FiniteTable := #[]) : Code :=
-  ⟨header, functions, some entry, #[], #[], tables⟩
+  ⟨header, functions, some entry, #[], #[], tables, #[]⟩
 
 /-- A function of one block. -/
 private def straight (params : List ExactLibrary.Kind) (result : ExactLibrary.Kind) (ops : List Op)
@@ -296,7 +296,7 @@ retained structuredLookupLinux := "src/structured-lookup-linux-x86_64.ll"
 /-- A library: a module without an entry. Each public function has the name of
 its source. -/
 private def library (functions : Array Func) (tables : Array FiniteTable := #[]) : Code :=
-  ⟨header, functions, none, #[], #[], tables⟩
+  ⟨header, functions, none, #[], #[], tables, #[]⟩
 
 /-- `finite::lookup` at the parameters of the function, in their order. -/
 private def lookupFunction (name : String) (arity : Nat) : Func :=
@@ -333,10 +333,21 @@ retained boxedArithmetic := "src/boxed-arithmetic.ll"
 private def forProgram {bytes : List UInt8} {code : Code}
     (_ : bytes = code.print) : ByteArray := ⟨bytes.toArray⟩
 
+open VastitasKernel.MidIR.StorageEffects (Call)
+
+/-- An entry that performs `calls` in order and returns the status `value`.
+Each call stops the program at a failure. -/
+private def performing (calls : List ExactFlow.StorageCall) (value : Int := 0)
+    (diagonals : Array (List UInt64) := #[]) : Code :=
+  let n := calls.length
+  let steps : List ExactFlow.Block := calls.zipIdx.map fun (call,i) => ⟨[], [], .invoke call ⟨i + 1, []⟩ ⟨n + 1, []⟩⟩
+  let last : List ExactFlow.Block := [⟨[], [.status value], .ret 0⟩, ⟨[], [], .fail⟩]
+  { program #[⟨.status, (steps ++ last).toArray, none⟩] 0 with diagonals }
+
 /-- Two coordinate buffers and a standard chart with one complex or real
 element in each row. Reconstruct the payloads and the checked copy from the
 source fixture independently of its printed module. -/
-def affineIdentity (scalar : VastitasKernel.Storage.Scalar) : StorageModule.Code :=
+def affineIdentity (scalar : VastitasKernel.Storage.Scalar) : Code :=
   let (tag, complex, negativeZero, nan) : Nat × Bool × Nat × Nat := match scalar with
     | .f64 => (0, false, 2^63, 9218868437227405378)
     | .complexF64 => (1, true, 2^63, 9218868437227405378)
@@ -345,91 +356,45 @@ def affineIdentity (scalar : VastitasKernel.Storage.Scalar) : StorageModule.Code
   let view := [0,2,1,2,0]
   let first := [tag,negativeZero,if complex then 1 else 0]
   let second := if complex then [tag,0,nan] else [tag,nan,0]
-  StorageModule.Code.linear header ([⟨.allocate,[0,tag,2], []⟩, ⟨.allocate,[1,tag,2], []⟩,
+  performing [⟨.allocate,[0,tag,2], []⟩, ⟨.allocate,[1,tag,2], []⟩,
     ⟨.store,[0] ++ view ++ [0,0] ++ first, []⟩, ⟨.store,[0] ++ view ++ [1,0] ++ second, []⟩,
     ⟨.copy,[0] ++ view ++ [1] ++ view, []⟩, ⟨.expect,[1] ++ view ++ [0,0] ++ first, []⟩,
-    ⟨.expect,[1] ++ view ++ [1,0] ++ second, []⟩, ⟨.drop,[1], []⟩, ⟨.drop,[0], []⟩]) 0
+    ⟨.expect,[1] ++ view ++ [1,0] ++ second, []⟩, ⟨.drop,[1], []⟩, ⟨.drop,[0], []⟩]
 
-/-- Keep the same header, blank separator and final newline as the storage printer.
-Checking the individual lines avoids reducing the UTF-8 encoding of the whole module. -/
-private def storageBytes (header : List UInt8) (lines : List String) : List UInt8 :=
-  header ++ ("\n" ++ String.intercalate "\n" lines ++ "\n").toUTF8.data.toList
+def realIdentity : Code := affineIdentity .f64
+def complexIdentity : Code := affineIdentity .complexF64
+def real32Identity : Code := affineIdentity .f32
+def complex32Identity : Code := affineIdentity .complexF32
 
-/-- Each line equality can be kernel-checked in its own declaration. -/
-private theorem consLines {l r : String} {ls rs : List String} (line : l = r) (tail : ls = rs) :
-    l :: ls = r :: rs := by rw [line, tail]
-
-private theorem storageBytes_eq {h h' : List UInt8} {ls ls' : List String}
-    (sameHeader : h = h') (sameLines : ls = ls') : storageBytes h ls = storageBytes h' ls' := by
-  cases sameHeader
-  cases sameLines
-  rfl
-
-elab "storage_file " file:str : term => do
-  let path := System.FilePath.mk (← readThe Lean.Core.Context).fileName
-  let some dir := path.parent | throwError "corpus needs a source directory"
-  let raw ← IO.FS.readBinFile (dir / file.getString)
-  let some text := String.fromUTF8? raw | throwError "invalid UTF-8 in storage module"
-  let triple :: layout :: "" :: rest := text.splitOn "\n" | throwError "missing storage header"
-  let header := (triple ++ "\n" ++ layout ++ "\n").toUTF8.data.toList
-  let lines := rest.dropLast
-  unless storageBytes header lines == raw.data.toList do
-    throwError "storage lines do not reproduce the original bytes"
-  return Lean.mkApp2 (Lean.mkConst ``storageBytes) (Lean.toExpr header) (Lean.toExpr lines)
-
-def realIdentityBytes := storage_file "src/float-identity.ll"
-def complexIdentityBytes := storage_file "src/float-complex-identity.ll"
-def real32IdentityBytes := storage_file "src/float32-identity.ll"
-def complex32IdentityBytes := storage_file "src/float32-complex-identity.ll"
-
-set_option maxRecDepth 65536 in
-theorem real_identity_verified : realIdentityBytes = (affineIdentity .f64).print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
-set_option maxRecDepth 65536 in
-theorem complex_identity_verified : complexIdentityBytes = (affineIdentity .complexF64).print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
-
-set_option maxRecDepth 65536 in
-theorem real32_identity_verified : real32IdentityBytes = (affineIdentity .f32).print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
-set_option maxRecDepth 65536 in
-theorem complex32_identity_verified : complex32IdentityBytes = (affineIdentity .complexF32).print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
+retained realIdentity := "src/float-identity.ll"
+retained complexIdentity := "src/float-complex-identity.ll"
+retained real32Identity := "src/float32-identity.ll"
+retained complex32Identity := "src/float32-complex-identity.ll"
 
 /-- Independent schedule for the 1×1 coefficient example. With inputs 2 and
 3, the overwrite computes 3. The subsequent accumulation reads alpha from
 allocation 3 and computes 4 * 2 * 3 + 2 * 3 = 30. -/
-def gemmCoefficients : StorageModule.Code :=
+def gemmCoefficients : Code :=
   let atCell := fun (id : Nat) => [id, 0, 1, 1, 1, 0]
-  let fill := fun id bits => VastitasKernel.MidIR.StorageEffects.Call.mk .fill (atCell id ++ [0, bits, 0]) []
-  let expect := fun bits => VastitasKernel.MidIR.StorageEffects.Call.mk .expect (atCell 2 ++ [0, 0, 0, bits, 0]) []
+  let fill := fun id bits => ExactFlow.StorageCall.mk .fill (atCell id ++ [0, bits, 0]) []
+  let expect := fun bits => ExactFlow.StorageCall.mk .expect (atCell 2 ++ [0, 0, 0, bits, 0]) []
   let matrices := [0] ++ atCell 0 ++ [0] ++ atCell 1 ++ [0] ++ atCell 2
   let unit := 2^52
   let two := 1024 * unit
   let three := two + 2^51
   let half := 1022 * unit
   let thirty := 1027 * unit + 7 * 2^49
-  StorageModule.Code.linear header (([0,1,2,3].map fun id => ⟨.allocate, [id,0,1], []⟩) ++
+  performing (([0,1,2,3].map fun id => ⟨.allocate, [id,0,1], []⟩) ++
     [fill 0 two, fill 1 three, fill 3 (1025 * unit),
      ⟨.gemm, matrices ++ [0, 1,0,half,0,0,0, 0,0,0,0,0,0], []⟩, expect three,
      ⟨.gemm, matrices ++ [1, 2,0,0,0,3,0, 1,0,two,0,0,0], []⟩, expect thirty] ++
-    ([3,2,1,0].map fun id => ⟨.drop, [id], []⟩)) 0
+    ([3,2,1,0].map fun id => ⟨.drop, [id], []⟩))
+
+retained gemmCoefficients := "src/gemm-coefficients.ll"
 
 /-- A 2×3 matrix with every element 1+2i times a three-element column
 with every element 3-4i. The bilinear sum in each row is 33+6i. -/
-def tensorColumn : StorageModule.Code :=
+def tensorColumn : Code :=
   let matrix := [0,0,2,3,2,0]
   let column := [1,0,3,1,3,0]
   let output := [2,0,2,1,2,0]
@@ -438,73 +403,45 @@ def tensorColumn : StorageModule.Code :=
   let minusFour := 2^31 + 129 * unit
   let thirtyThree := 132 * unit + 2^18
   let six := 129 * unit + 2^22
-  let expect := fun row => VastitasKernel.MidIR.StorageEffects.Call.mk .expect (output ++ [row,0,3,thirtyThree,six]) []
-  StorageModule.Code.linear header ([⟨.allocate,[0,3,6], []⟩, ⟨.allocate,[1,3,3], []⟩, ⟨.allocate,[2,3,2], []⟩,
+  let expect := fun row => ExactFlow.StorageCall.mk .expect (output ++ [row,0,3,thirtyThree,six]) []
+  performing [⟨.allocate,[0,3,6], []⟩, ⟨.allocate,[1,3,3], []⟩, ⟨.allocate,[2,3,2], []⟩,
     ⟨.fill,matrix ++ [3,127 * unit,128 * unit], []⟩, ⟨.fill,column ++ [3,three,minusFour], []⟩,
     ⟨.gemm,[3] ++ matrix ++ [0] ++ column ++ [0] ++ output ++ List.replicate 13 0, []⟩,
-    expect 0, expect 1, ⟨.drop,[2], []⟩, ⟨.drop,[1], []⟩, ⟨.drop,[0], []⟩]) 0
+    expect 0, expect 1, ⟨.drop,[2], []⟩, ⟨.drop,[1], []⟩, ⟨.drop,[0], []⟩]
 
-def tensorColumnBytes := storage_file "src/tensor-column.ll"
-
-set_option maxRecDepth 65536 in
-theorem tensor_column_verified : tensorColumnBytes = tensorColumn.print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
-
-def gemmCoefficientBytes := storage_file "src/gemm-coefficients.ll"
-
-set_option maxRecDepth 65536 in
-theorem gemm_coefficients_verified : gemmCoefficientBytes = gemmCoefficients.print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
+retained tensorColumn := "src/tensor-column.ll"
 
 /-- A one-cell binary32 adjoint multiplies 4 by the uniform target weight 3
 and divides by the explicit source weight −2. Weights use binary64 bits. -/
-def diagonalAdjoint : StorageModule.Code :=
+def diagonalAdjoint : Code :=
   let cell := fun (id : Nat) => [id,0,1,1,1,0]
-  let source : VastitasKernel.Storage.Diagonal := ⟨false,[0xc000000000000000]⟩
-  let target : VastitasKernel.Storage.Diagonal := ⟨true,[0x4008000000000000]⟩
-  StorageModule.Code.linear header ([⟨.allocate,[0,2,1],[]⟩, ⟨.allocate,[1,2,1],[]⟩,
-    ⟨.fill,cell 0 ++ [2,0x40800000,0],[]⟩,
-    ⟨.diagonalAdjoint,[2] ++ cell 0 ++ cell 1 ++ [1],[source,target]⟩,
-    ⟨.expect,cell 1 ++ [0,0,2,0xc0c00000,0],[]⟩, ⟨.drop,[0],[]⟩, ⟨.drop,[1],[]⟩]) 0
+  performing (diagonals := #[[0xc000000000000000], [0x4008000000000000]])
+    [⟨.allocate,[0,2,1],[]⟩, ⟨.allocate,[1,2,1],[]⟩, ⟨.fill,cell 0 ++ [2,0x40800000,0],[]⟩,
+     ⟨.diagonalAdjoint,[2] ++ cell 0 ++ cell 1 ++ [1],[(0,false),(1,true)]⟩,
+     ⟨.expect,cell 1 ++ [0,0,2,0xc0c00000,0],[]⟩, ⟨.drop,[0],[]⟩, ⟨.drop,[1],[]⟩]
 
-def diagonalAdjointBytes := storage_file "src/diagonal-adjoint.ll"
+retained diagonalAdjoint := "src/diagonal-adjoint.ll"
 
-set_option maxRecDepth 65536 in
-theorem diagonal_adjoint_verified : diagonalAdjointBytes = diagonalAdjoint.print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
+private def branchAlloc (id tag : Nat) : ExactFlow.StorageCall := ⟨.allocate,[id,tag,1],[]⟩
+private def branchDrop (id : Nat) : ExactFlow.StorageCall := ⟨.drop,[id],[]⟩
+private def branchFill (bits : Nat) : ExactFlow.StorageCall := ⟨.fill,[0,0,1,1,1,0,2,bits,0],[]⟩
+private def branchExpect : ExactFlow.StorageCall := ⟨.expect,[0,0,1,1,1,0,0,0,2,42,0],[]⟩
 
-private def branchAlloc (id tag : Nat) : VastitasKernel.MidIR.StorageEffects.Call := ⟨.allocate,[id,tag,1],[]⟩
-private def branchDrop (id : Nat) : VastitasKernel.MidIR.StorageEffects.Call := ⟨.drop,[id],[]⟩
-private def branchFill (bits : Nat) : VastitasKernel.MidIR.StorageEffects.Call := ⟨.fill,[0,0,1,1,1,0,2,bits,0],[]⟩
-private def branchExpect : VastitasKernel.MidIR.StorageEffects.Call := ⟨.expect,[0,0,1,1,1,0,0,0,2,42,0],[]⟩
-
-def storageBranch : StorageModule.Code := ⟨header,[
-  .call (branchAlloc 0 2), .branch true 9, .call (branchAlloc 1 2), .call (branchDrop 1),
-  .branch false 7, .call (branchFill 17), .jump 8, .call (branchFill 42), .jump 12,
-  .call (branchAlloc 2 0), .call (branchDrop 2), .call (branchFill 7),
-  .call branchExpect, .call (branchDrop 0)],42⟩
+/-- Both arms of each branch keep their calls. Every failure edge leads to the
+last block. -/
+def storageBranch : Code :=
+  let step := fun (call : ExactFlow.StorageCall) (next : Nat) => (⟨[], [], .invoke call ⟨next,[]⟩ ⟨17,[]⟩⟩ : ExactFlow.Block)
+  let choose := fun (bit : Bool) (yes no : Nat) => (⟨[], [.boolean bit], .branch 0 ⟨yes,[]⟩ ⟨no,[]⟩⟩ : ExactFlow.Block)
+  let goto := fun (next : Nat) => (⟨[], [], .jump ⟨next,[]⟩⟩ : ExactFlow.Block)
+  program #[⟨.status, #[
+    step (branchAlloc 0 2) 1, choose true 2 10, step (branchAlloc 1 2) 3, step (branchDrop 1) 4,
+    choose false 5 7, step (branchFill 17) 6, goto 9, step (branchFill 42) 8, goto 9, goto 14,
+    step (branchAlloc 2 0) 11, step (branchDrop 2) 12, step (branchFill 7) 13, goto 14,
+    step branchExpect 15, step (branchDrop 0) 16, ⟨[], [.status 42], .ret 0⟩, ⟨[], [], .fail⟩], none⟩] 0
 
 def branchSelected := [branchAlloc 0 2,branchAlloc 1 2,branchDrop 1,branchFill 42,branchExpect,branchDrop 0]
-def storageBranchBytes := storage_file "src/storage-branch.ll"
 
-set_option maxRecDepth 65536 in
-theorem storage_branch_verified : storageBranchBytes = storageBranch.print := by
-  apply storageBytes_eq
-  · as_aux_lemma => rfl
-  · repeat' (apply consLines; case line => as_aux_lemma => rfl)
-    rfl
-
-private def forStorage {bytes : List UInt8} {code : StorageModule.Code}
-    (_ : bytes = code.print) : ByteArray := ⟨bytes.toArray⟩
+retained storageBranch := "src/storage-branch.ll"
 
 /-- Each registry entry obtains its bytes from its own closed proof. -/
 def checkedFiles : List (String × ByteArray) :=
@@ -527,14 +464,14 @@ def checkedFiles : List (String × ByteArray) :=
    ("empty-lookup.ll", forProgram emptyLookup.verified),
    ("unary-table.ll", forProgram unaryTable.verified),
    ("closure-unit.ll", forProgram closureUnit.verified),
-   ("gemm-coefficients.ll", forStorage gemm_coefficients_verified),
-   ("storage-branch.ll", forStorage storage_branch_verified),
-   ("diagonal-adjoint.ll", forStorage diagonal_adjoint_verified),
-   ("tensor-column.ll", forStorage tensor_column_verified),
-   ("float-identity.ll", forStorage real_identity_verified),
-   ("float-complex-identity.ll", forStorage complex_identity_verified),
-   ("float32-identity.ll", forStorage real32_identity_verified),
-   ("float32-complex-identity.ll", forStorage complex32_identity_verified),
+   ("gemm-coefficients.ll", forProgram gemmCoefficients.verified),
+   ("storage-branch.ll", forProgram storageBranch.verified),
+   ("diagonal-adjoint.ll", forProgram diagonalAdjoint.verified),
+   ("tensor-column.ll", forProgram tensorColumn.verified),
+   ("float-identity.ll", forProgram realIdentity.verified),
+   ("float-complex-identity.ll", forProgram complexIdentity.verified),
+   ("float32-identity.ll", forProgram real32Identity.verified),
+   ("float32-complex-identity.ll", forProgram complex32Identity.verified),
    ("opposite-s3.ll", forProgram OppositeS3.code.verified),
    ("finite-iso.ll", forProgram finiteIso.verified),
    ("finite-kleisli.ll", forProgram finiteKleisli.verified),
@@ -598,6 +535,20 @@ private def libraries : List (String × List UInt8 × ExactFlow.Code ×
    ("boxed-arithmetic.ll", boxedArithmetic.bytes, boxedArithmetic,
     [([.natural (2^64 + 5), .integer (-3)], .integer (2 * (Int.ediv (2^64) (-3)))), ([.natural 3, .integer 7], .integer 0)])]
 
+open Vastitas.LLVMCorpus VastitasKernel.LLVM in
+/-- The reader returns each storage program with the calls of its run and its
+exit status. The entry of a run that starts and accepts every call gives them. -/
+private def storagePrograms : List (String × List UInt8 × ExactFlow.Code × List ExactFlow.StorageCall × UInt8) :=
+  let whole := fun (code : ExactFlow.Code) => (code, code.storageCalls, (0 : UInt8))
+  [("storage-branch.ll", storageBranch.bytes, storageBranch, branchSelected, 42),
+   ("float-identity.ll", realIdentity.bytes, whole realIdentity),
+   ("float-complex-identity.ll", complexIdentity.bytes, whole complexIdentity),
+   ("float32-identity.ll", real32Identity.bytes, whole real32Identity),
+   ("float32-complex-identity.ll", complex32Identity.bytes, whole complex32Identity),
+   ("diagonal-adjoint.ll", diagonalAdjoint.bytes, whole diagonalAdjoint),
+   ("tensor-column.ll", tensorColumn.bytes, whole tensorColumn),
+   ("gemm-coefficients.ll", gemmCoefficients.bytes, whole gemmCoefficients)]
+
 private def readProgram (text : String) : Option VastitasKernel.LLVM.ExactFlow.Code :=
   VastitasKernel.LLVM.ExactFlow.parse text.toUTF8.data.toList
 
@@ -623,6 +574,16 @@ private def damages : List (String × List (String × String)) := [
     ("call i32 @vq_f0(", "call i32 @vq_f1(")]),
   ("boxed-arithmetic.ll", [("call void @vastitas_release_v1(ptr %b0v2)", "call void @vastitas_retain_v1(ptr %b0v2)"),
     ("define ptr @vq_f0(", "define internal ptr @vq_f0(")])]
+
+/-- Edits of a storage program that the reader refuses: a lost release, an
+ignored failure, another table and an attribute. -/
+private def storageDamages : List (String × List (String × String)) := [
+  ("storage-branch.ll", [("  call void @vstorage_delete(ptr %arena)\n", ""), ("%e0_1, label %e0_17", "%e0_1, label %e0_1"),
+    ("e1_10:\n  br label %b10", "e1_10:\n  br label %b2"), ("ret i32 1\n}\ndefine i32 @main", "ret i32 0\n}\ndefine i32 @main")]),
+  ("diagonal-adjoint.ll", [("ptr @vq_diag1,", "ptr @vq_diag2,"), ("private constant [8", "private global [8"),
+    ("\\C0\"", "\\c0\"")]),
+  ("tensor-column.ll", [("call i32 @vq_storage_gemm(", "tail call i32 @vq_storage_gemm("),
+    ("icmp eq i32 %status5, 0", "icmp eq i32 %status4, 0")])]
 
 def main (args : List String) : IO Unit := do
   let root :: expected := args | throw (IO.userError "expected corpus directory and filenames")
@@ -651,25 +612,23 @@ def main (args : List String) : IO Unit := do
     | throw (IO.userError "bool-comparison.ll: valid predicate change did not parse")
   unless mutated != Vastitas.LLVMCorpus.boolComparison && mutated.entryValue == some (2^128+7) do
     throw (IO.userError "bool-comparison.ll: predicate change did not change the observed full integer")
-  let some branch := VastitasKernel.LLVM.StorageModule.parse Vastitas.LLVMCorpus.storageBranchBytes
-    | throw (IO.userError "storage branch: cannot parse the complete module")
-  unless decide (branch = Vastitas.LLVMCorpus.storageBranch) &&
-      decide (branch.run (some ()) (fun s _ => (s,true)) = (Vastitas.LLVMCorpus.branchSelected,.success 42)) do
-    throw (IO.userError "storage branch: wrong successor, physical calls or exit")
-  for (code,bytes) in [(Vastitas.LLVMCorpus.affineIdentity .f64, Vastitas.LLVMCorpus.realIdentityBytes),
-      (Vastitas.LLVMCorpus.affineIdentity .complexF64, Vastitas.LLVMCorpus.complexIdentityBytes),
-      (Vastitas.LLVMCorpus.affineIdentity .f32, Vastitas.LLVMCorpus.real32IdentityBytes),
-      (Vastitas.LLVMCorpus.affineIdentity .complexF32, Vastitas.LLVMCorpus.complex32IdentityBytes),
-      (Vastitas.LLVMCorpus.diagonalAdjoint, Vastitas.LLVMCorpus.diagonalAdjointBytes),
-      (Vastitas.LLVMCorpus.tensorColumn, Vastitas.LLVMCorpus.tensorColumnBytes),
-      (Vastitas.LLVMCorpus.gemmCoefficients, Vastitas.LLVMCorpus.gemmCoefficientBytes)] do
-    let some parsed := VastitasKernel.LLVM.StorageModule.parse bytes
-      | throw (IO.userError "storage entry: cannot parse the complete entry")
-    unless decide (parsed = code) &&
-        decide (parsed.run (some ()) (fun s _ => (s,true)) = (code.calls,.success 0)) &&
-        decide (parsed.run (some ()) (fun s _ => (s,false)) = (code.calls.take 1,.failed)) &&
-        decide (parsed.run none (fun (s : Unit) _ => (s,true)) = ([],.unavailable)) do
-      throw (IO.userError "storage entry: different call order or arena exit")
+  let storageTexts ← storagePrograms.mapM fun (name,bytes,code,calls,status) => do
+    let some calls := calls.mapM (·.resolve code.diagonals) | throw (IO.userError s!"{name}: a call without its tables")
+    let some parsed := VastitasKernel.LLVM.ExactFlow.parse bytes | throw (IO.userError s!"{name}: cannot parse the module")
+    -- The host fails at the call with the given index.
+    let run := fun (failing : Option Nat) (arena : Option Nat) =>
+      VastitasOracle.ResourceProgram.process parsed 1 (fun (i : Nat) _ => (i + 1, some i != failing)) arena
+    unless decide (parsed = code) && decide (run none (some 0) = some (calls, .success status)) &&
+        decide (run none none = some ([], .unavailable)) &&
+        (List.range calls.length).all fun i => decide (run (some i) (some 0) = some (calls.take (i + 1), .failed)) do
+      throw (IO.userError s!"{name}: another call order, status or arena exit")
+    return (name,String.fromUTF8! ⟨bytes.toArray⟩)
+  for (name,edits) in storageDamages do
+    let some (_,text) := storageTexts.find? (·.1 == name) | throw (IO.userError s!"{name}: no such storage program")
+    for (old,new) in edits do
+      let damaged := text.replace old new
+      unless damaged != text && (readProgram damaged).isNone do
+        throw (IO.userError s!"{name}: the reader accepted another text for {old}")
   unless expected.mergeSort == (files.map Prod.fst).mergeSort do
     throw (IO.userError "source fixtures and registered LLVM byte theorems differ")
   for (name, certified) in files do

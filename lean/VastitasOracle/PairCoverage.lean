@@ -85,7 +85,7 @@ theorem linked_projection_method {json main} {req : PackageLink.Request json mai
         ⟨id, owner, [⟨symbol, ann⟩], projection.result.type, .scope projection, span⟩) :
     let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
     a.opt.revision = revision ∧ a.exe.revision = revision ∧
-    ∃ key, req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
+    ∃ key, (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
       f.target = ⟨⟨owner⟩, i, key, [.pair e], pairScalar e⟩ ∧
       ∀ (v : Value) (fuel depth : Nat) (values : Values) (actual : Nat), values actual = some v →
         let ann : Core.Result := ⟨.pure (.pair e), none⟩
@@ -107,7 +107,7 @@ theorem linked_projection_method {json main} {req : PackageLink.Request json mai
   refine ⟨a.revision, (execute_identity _ _ a.executed).2.trans a.revision, key, atKey, rfl, ?_⟩
   intro v fuel depth values actual supplied
   have member := List.mem_of_getElem? (by simpa only [List.getElem?_toArray] using shape)
-  have found := IndexedProgramSafety.function_lookup req.checked.pureProgram.compiled.core.typed.uniqueFunctions member
+  have found := IndexedProgramSafety.function_lookup (PackageLink.passes req).compiled.core.typed.uniqueFunctions member
   let fn : MidIR.Function .optimization := ⟨⟨owner⟩, i, key, #[.pair e], pairScalar e,
     #[⟨#[.pair e], #[⟨.exactOp (.project e first),[⟨0,0⟩]⟩], .ret ⟨0⟩ ⟨0,1⟩⟩]⟩
   have atLocal : a.opt.functions[fn.target.symbol]? = some fn := present

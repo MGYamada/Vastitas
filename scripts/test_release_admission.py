@@ -142,14 +142,14 @@ class AdmissionTests(unittest.TestCase):
             ('stale policy', LEDGER.replace(policy, '0' * 64, 1), False),
             ('null certificates', ledger_with(dict.fromkeys(every)), False),
             ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'library'}), False),
-            ('another certificate', ledger_with({**every, 'library': 'VastitasOracle.StorageCertificate'}),
+            ('another certificate', ledger_with({**every, 'library': 'VastitasOracle.StageValidation'}),
              False),
         ):
             with self.subTest(label=label):
                 self.write_ledger(text)
                 errors = self.errors(claims=claims)
                 self.assertEqual(errors == [], accepted, errors)
-        self.write_ledger(ledger_with({'storage-program': 'VastitasOracle.StorageCertificate'}))
+        self.write_ledger(ledger_with({'program': 'VastitasOracle.FlowCertificate'}))
         resources = self.data['row'][names.index('resources')]['dimension']['fast']
         cell.update(state='partial')
         resources.update(state='complete')

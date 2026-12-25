@@ -359,46 +359,12 @@ end Linked
 /-! ## The model at every depth -/
 
 section Depth
-open LLVM.ExactFlow (Code Func Op evalOp branchEdge)
-open FlowRefinement (runOps runBlocks)
-
-private theorem evalOp_mono {call call' : Nat → List Value → Option Value}
-    (more : ∀ i args, Extends (call i args) (call' i args)) (vs : Array Value) (op : Op)
-    (table : Array PrimitiveCall) (tables : Array LLVM.ExactFlow.FiniteTable) :
-    Extends (evalOp call vs op table tables) (evalOp call' vs op table tables) := by
-  cases op with
-  | exact o => cases o <;> exact Extends.refl _
-  | invoke i args => exact Extends.bind (Extends.refl _) fun _ => more i _
-  | _ => exact Extends.refl _
-
-private theorem runOps_mono {call call' : Nat → List Value → Option Value}
-    (more : ∀ i args, Extends (call i args) (call' i args)) (c : Code) :
-    ∀ (ops : List Op) (vs : Array Value), Extends (runOps call c ops vs) (runOps call' c ops vs)
-  | [], _ => Extends.refl _
-  | op :: ops, vs => Extends.bind (evalOp_mono more vs op _ _) fun _ => runOps_mono more c ops _
-
-private theorem runBlocks_mono {call call' : Nat → List Value → Option Value}
-    (more : ∀ i args, Extends (call i args) (call' i args)) (c : Code) (f : Func) :
-    ∀ (fuel i : Nat) (args : List Value), Extends (runBlocks call c f fuel i args) (runBlocks call' c f fuel i args)
-  | 0, _, _ => Extends.none _
-  | fuel + 1, i, args => by
-    rw [runBlocks, runBlocks]
-    refine Extends.bind (Extends.refl _) fun b => Extends.bind (Extends.refl _) fun _ =>
-      Extends.bind (runOps_mono more c b.ops _) fun vs => ?_
-    have go (e : LLVM.ExactFlow.Edge) : Extends ((e.args.mapM (vs[·]?)).bind (runBlocks call c f fuel e.dest))
-        ((e.args.mapM (vs[·]?)).bind (runBlocks call' c f fuel e.dest)) :=
-      Extends.bind (Extends.refl _) fun _ => runBlocks_mono more c f fuel _ _
-    cases b.exit with
-    | ret r => exact Extends.refl _
-    | jump e => exact go e
-    | branch r yes no => exact Extends.bind (Extends.refl _) fun e => go e
+open LLVM.ExactFlow (Code)
 
 /-- A value of the model stays at every larger call depth. -/
 theorem model_stable (c : Code) : ∀ (depth i : Nat) (args : List Value),
-    Extends (FlowRefinement.invoke c depth i args) (FlowRefinement.invoke c (depth + 1) i args)
-  | 0, _, _ => Extends.none _
-  | depth + 1, _, _ => Extends.bind (Extends.refl _) fun f =>
-    runBlocks_mono (model_stable c depth) c f _ _ _
+    Extends (FlowRefinement.invoke c depth i args) (FlowRefinement.invoke c (depth + 1) i args) :=
+  FlowRefinement.invoke_stable c
 
 theorem model_mono (c : Code) {d : Nat} {i : Nat} {args : List Value} {v : Value}
     (run : FlowRefinement.invoke c d i args = some v) (e : Nat) (enough : d ≤ e) :
@@ -458,15 +424,15 @@ returns its representation at every large call depth, and no other value at
 any depth. -/
 def Computed {json : Lean.Json} {main : Bool} {header : LLVM.TargetHeader} {req : PackageLink.Request json main}
     (a : LLVM.ExactFlow.Artifact req header) (i id : Nat) (f : MidIR.Function .execution) : Prop :=
-  let env := a.linked.exe.env
+  let env := a.exe.env
   (a.model.primitives = #[] → ∀ xs ws, FlowRefinement.Values env f.params.toList xs ws →
     ∀ d w, FlowRefinement.invoke a.model d i ws = some w →
       ∃ v, CoreCall (PackageLink.core req) id xs v ∧ FlowRefinement.Represents env f.result v w) ∧
   ∀ xs, Typed env f.params.toList xs →
     (∃ ws, FlowRefinement.Values env f.params.toList xs ws) ∧
     ∃ v, CoreCall (PackageLink.core req) id xs v ∧ HasTy env f.result v ∧
-      (∃ bound, ∀ d ≥ bound, MidIR.invoke a.linked.opt d f.target xs = some v ∧
-        MidIR.invoke a.linked.exe d f.target xs = some v) ∧
+      (∃ bound, ∀ d ≥ bound, MidIR.invoke a.opt d f.target xs = some v ∧
+        MidIR.invoke a.exe d f.target xs = some v) ∧
       ∀ ws, FlowRefinement.Values env f.params.toList xs ws →
         ∃ w, FlowRefinement.Represents env f.result v w ∧
           (∃ bound, ∀ d ≥ bound, FlowRefinement.invoke a.model d i ws = some w) ∧
@@ -511,7 +477,7 @@ theorem linked_opt {json : Lean.Json} {main : Bool} {req : PackageLink.Request j
     split at valid
     next ok =>
       simp only [validFunction, Bool.and_eq_true] at ok
-      have typed := ok.1
+      have typed := ok.1.1
       simp only [MidIR.Function.typed, Bool.and_eq_true, List.all_eq_true] at typed
       obtain ⟨pc, hpc⟩ := Array.mem_iff_getElem?.mp hb
       obtain ⟨j, hj⟩ := Array.mem_iff_getElem?.mp hop
@@ -532,16 +498,18 @@ theorem straight_computes {json : Lean.Json} {main : Bool} {header : LLVM.Target
   have symbols (j : Nat) (g : MidIR.Function .optimization) (hg : a.linked.opt.functions[j]? = some g) :
       g.target.symbol = j := (PackageLink.aligned_symbol a.linked.lowering hg).1
   have symbol : f.target.symbol = i := same ▸ symbol'
-  have env : a.linked.exe.env = a.linked.opt.env :=
-    (VastitasOracle.MidIR.execute_module a.linked.opt a.linked.exe a.linked.executed).2.1
-  have tables : a.linked.opt.env = (PackageLink.core req).declarations.indexed :=
-    env.symm.trans a.linked.executedEnvironment
+  have inside : f.target.symbol < a.linked.exe.functions.size := symbol ▸ (Array.getElem?_eq_some_iff.mp atSlot).1
+  have env : a.exe.env = a.linked.opt.env := (ExactFlow.assembled_identity a.assembled).2.2.1
+  have tables : a.linked.opt.env = (PackageLink.core req).declarations.indexed := a.linked.environment
+  have whole (d : Nat) := ExactFlow.assembled_invoke a.assembled d f.target inside
   have phases (d : Nat) (xs : List Value) : MidIR.invoke a.linked.opt d g.target xs =
-      Evaluation.invoke a.linked.exe d f.target xs := by
-    rw [MidIR.checked_invoke, MidIR.execute_invoke _ _ a.linked.executed, same]
-  have computes := FlowRefinement.translate_computes a.lowered f.target f (by rw [symbol]; exact atSlot) rfl
+      Evaluation.invoke a.exe d f.target xs := by
+    rw [← MidIR.execute_invoke _ _ a.linked.executed, same, ← MidIR.checked_invoke]
+    exact (congrFun (whole d).2 xs).symm
+  have computes := FlowRefinement.translate_computes a.lowered f.target f
+    (by rw [symbol]; exact (ExactFlow.assembled_functions a.assembled).2 i f atSlot) rfl
   have sound (d : Nat) (xs : List Value) (v : Value)
-      (run : Evaluation.invoke a.linked.exe d f.target xs = some v) : CoreCall (PackageLink.core req) id xs v :=
+      (run : Evaluation.invoke a.exe d f.target xs = some v) : CoreCall (PackageLink.core req) id xs v :=
     level_calls a.straight.checked tables (fun _ _ found => functions_find a.linked.accounted found) symbols d i id g
       atOpt atId positive xs v ((phases d xs).trans run)
   refine ⟨fun plain xs ws rel d w run => ?_, fun xs typed => ⟨typed_represented typed, ?_⟩⟩
@@ -552,12 +520,14 @@ theorem straight_computes {json : Lean.Json} {main : Bool} {header : LLVM.Target
     obtain ⟨v, run, hv⟩ := level_progress a.straight.checked linked declared symbols bound i id g atOpt atId positive
       (Nat.le_refl _) xs (env ▸ params ▸ typed)
     have exe := (phases bound xs).symm.trans run
-    have hv : HasTy a.linked.exe.env f.target.result v := by rw [← same, env]; exact hv
+    have hv : HasTy a.exe.env f.target.result v := by rw [← same, env]; exact hv
     obtain ⟨depth, stays⟩ := StageValidation.Observer.persists (StageValidation.midCall .optimization g.target xs) run
     refine ⟨v, sound bound xs v exe, hv, ⟨depth, fun d enough => ?_⟩, fun ws rel => ?_⟩
     · have opt : MidIR.invoke a.linked.opt d g.target xs = some v := stays d enough
-      rw [MidIR.execute_invoke _ _ a.linked.executed, ← same]
-      exact ⟨opt, opt⟩
+      rw [← MidIR.checked_invoke, ← MidIR.checked_invoke]
+      refine ⟨(congrFun (whole d).1 xs).trans ?_, (phases d xs).symm.trans opt⟩
+      rw [MidIR.checked_invoke, ← same]
+      exact opt
     obtain ⟨w, model, rep⟩ := (computes xs ws rel bound).1 v exe
     rw [symbol] at model
     refine ⟨w, rep, ⟨bound, model_mono a.model model⟩, fun d u other => ?_⟩

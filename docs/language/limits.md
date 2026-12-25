@@ -173,8 +173,6 @@ names the bound. Unsupported operations report `E_UNSUPPORTED`.
 | Finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
 | LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
 | Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, and both arms of a branch count |
-| Folded storage result | The bit budget is the number of nodes in the terminal Core expression plus the sum of its integer literal widths. Zero counts as one bit. Each binary result must fit |
-| Static storage LLVM text | 16 MiB per module |
 
 The number of calls alone does not determine the cost. For example, take
 `s1(x) = x + 1` and define each `s2k(x)` by applying `sk` twice. The entry

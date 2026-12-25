@@ -340,25 +340,31 @@ unused dependency functions preserves evaluation of the retained Core
 bodies at every fuel. Linking, machine execution and checking individual
 compilations in Fast or Official mode have separate evidence.
 
-## Static storage LLVM entries
+## Resource entries in LLVM
 
-For a checked resource entry with a static storage plan and a closed integer
-result, `VastitasOracle.StorageProgram.correspondence` binds the physical
-call operands and order, selected revision, target header, and every byte of the
-parsed LLVM module. Its success status is the selected Core integer modulo 256.
-The terminal fragment can return a literal or a bounded fold of exact Nat and
-Int arithmetic. The independent Core evaluator agrees with the full result at
-every sufficient fuel. Folded operators use the ordered method selections in
-the revision's `resource_values` pass.
+A checked `resource fn main` with fixed layouts is one more function of the
+module of the pure functions that it calls. The rules of that module hold for
+it. `VastitasOracle.ResourceProgram` states what its storage calls add.
+
+`correspondence` binds the operands and the order of the physical calls, in both
+arms of each branch, the target header and every byte of the parsed module.
+`source_run` and `entry_process` are about a run that ends within the limits of
+one compilation. The Core evaluator gives each scalar body its value, each
+branch takes the arm of its `Bool`, and the process performs the calls that the
+storage checker resolves for the plan with these arms. The success status is the
+returned Core integer modulo 256, at every sufficient fuel. The operators of the
+scalar bodies use the method selections in the revision's `resource_values`
+pass.
+
 The modeled runtime supplies the outcome of each call. After arena acquisition,
 a failed call ends the trace and the entry releases the arena on both success
-and failure. For a NativeFast GEMM, the first call operand identifies the common
-live representation of both inputs and the output. Literal coefficients retain
-their component bits. A view coefficient names its allocation and offset.
-Reached resource callees can return a closed Unit literal after their effects.
-Native LLVM regressions exercise real and complex identity copies and matrix
-products at both widths. Dynamic shapes and a proof of
-the external C implementation remain open.
+and failure. A program without a storage call on any path creates no arena. For
+a NativeFast GEMM, the first call operand identifies the common live
+representation of both inputs and the output. Literal coefficients retain their
+component bits. A view coefficient names its allocation and offset. Native LLVM
+regressions exercise real and complex identity copies and matrix products at
+both widths. Dynamic shapes and a proof of the external C implementation remain
+open.
 
 ## Independent mathematical bridge
 

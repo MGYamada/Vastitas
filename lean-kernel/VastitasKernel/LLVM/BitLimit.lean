@@ -230,8 +230,9 @@ private def meterBlocks (cap : Nat) (call : Nat → List Value → Metered Value
       values := values.push v
     let edge ← match b.exit with
       | .ret slot => return ← liftM (values[slot]?)
-      | .jump edge => pure edge
+      | .jump edge | .invoke _ edge _ => pure edge
       | .branch slot yes no => liftM (ExactFlow.branchEdge values slot yes no)
+      | .fail => throw ()
     meterBlocks cap call primitives tables activation f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 private def meter (c : ExactFlow.Code) (cap : Nat) : Nat → Nat → List Value → Metered Value

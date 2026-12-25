@@ -32,11 +32,13 @@ structure Current (wire : Json) (target : TargetHeader) (bytes : List UInt8) whe
   mode : Bool
   request : ResourceSource.Wire.CheckedInput wire mode
   artifact : ExactFlow.Program request target
-  run : ExactFlow.Evaluated artifact.linked artifact.model
+  run : ExactFlow.Evaluated artifact.assembled artifact.model
   text : String
   parsed : ExactFlow.parse text.toUTF8.data.toList = some artifact.model
   returned : Emission.check wire target true = .ok (.program artifact text parsed)
   ran : artifact.run = .evaluated run
+  /-- The program has no resource entry. -/
+  pure : request.input.entry = none
   /-- The scope, the sign and the digits of the literal body. -/
   shallow : run.fuel ≤ 3
   complete : text.toUTF8.data.toList = bytes
@@ -47,8 +49,8 @@ def witness (wire : Json) (target : TargetHeader) (bytes : List UInt8) :
   | .ok (.program (main := mode) (req := request) artifact text parsed) =>
     match ran : artifact.run with
     | .evaluated run =>
-      if same : run.fuel ≤ 3 ∧ text.toUTF8.data.toList = bytes then
-        some ⟨mode, request, artifact, run, text, parsed, returned, ran, same.1, same.2⟩
+      if same : request.input.entry = none ∧ run.fuel ≤ 3 ∧ text.toUTF8.data.toList = bytes then
+        some ⟨mode, request, artifact, run, text, parsed, returned, ran, same.1, same.2.1, same.2.2⟩
       else none
     | .exhausted _ => none
   | _ => none
@@ -70,9 +72,20 @@ theorem of_current {wire : Json} {target : TargetHeader} {bytes : List UInt8}
     (c : Current wire target bytes) : Observes wire target bytes c.run.value := by
   have parsed : ExactFlow.parse bytes = some c.artifact.model :=
     (congrArg ExactFlow.parse c.complete).symm.trans c.parsed
-  obtain ⟨core, opt, exe, _, status⟩ := VastitasOracle.ExactFlow.correspondence c.artifact c.run
+  have status := (VastitasOracle.ExactFlow.correspondence c.artifact c.run).2.2.2.2
+  have same : ∀ assembled : ExactFlow.Assembled c.artifact.linked, ∀ fuel value, assembled.Stages fuel value →
+      ExactFlow.Returned c.artifact.linked fuel value := by
+    intro assembled fuel value stages
+    cases assembled with
+    | functions => exact stages.down
+    | entry checked => cases c.pure.symm.trans checked.selected
+  obtain ⟨core, opt, exe⟩ := same _ _ _ c.run.stages
+  have entry {p : MidIR.Phase} (m : MidIR.Module p) (depth : Nat) :
+      VastitasOracle.PackageLink.entry m depth = MidIR.PackageLink.runEntry m depth := by
+    simp only [VastitasOracle.PackageLink.entry, MidIR.PackageLink.runEntry, VastitasOracle.MidIR.checked_invoke]
   exact ⟨c, rfl, c.artifact.linked.executedRevision, (ExactFlow.parse_sound parsed).2,
-    fun fuel => core _ (by have := c.shallow; omega), opt, exe, status⟩
+    fun fuel => VastitasOracle.FiniteEntryEvaluation.entry_stable _ core _ (by have := c.shallow; omega),
+    (entry _ _).trans opt, (entry _ _).trans exe, status⟩
 
 def validate (wire : Json) (target : TargetHeader) (bytes : List UInt8) (v : Int) : Bool :=
   (witness wire target bytes).any fun c => c.run.value == v

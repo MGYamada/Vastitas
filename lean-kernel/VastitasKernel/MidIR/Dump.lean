@@ -1,15 +1,15 @@
-import VastitasKernel.MidIR.StorageFunction
+import VastitasKernel.MidIR.PackageLink
 
 set_option autoImplicit false
 
 /-! A bounded, versioned dump of a MidIR module in either phase (#750).
 
-`print` writes one canonical JSON document: its format, version, phase and
-kind, and the complete module with its revision, declarations, primitives,
-packages and functions. `parse` reads a document of the expected phase back, rejects any
+`print` writes one canonical JSON document: its format, version and phase, and
+the complete module with its revision, declarations, primitives, packages and
+functions. `parse` reads a document of the expected phase back, rejects any
 text that is not exactly the canonical print of the module it reads, and
-validates that module again with the check of its kind. The text and its
-nesting are bounded before the parser runs. A dump has no acceptance
+validates that module again. The text and its nesting are bounded before the
+parser runs. A dump has no acceptance
 authority: no emitter takes a parsed module, and only the checked lowering of
 a request produces the modules that the LLVM preview uses. -/
 namespace VastitasKernel.MidIR.Dump
@@ -18,7 +18,7 @@ open Lean VastitasKernel.Indexed
 
 /-- The format name and version that every dump carries. -/
 def format : String := "vastitas-midir"
-def version : Nat := 1
+def version : Nat := 2
 
 /-- The largest dump, in UTF-8 bytes, and its deepest nesting of arrays and
 objects. A larger module has no dump. -/
@@ -109,34 +109,6 @@ deriving instance ToJson, FromJson for VastitasKernel.Storage.Coefficient
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Gemm
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Tensor.Grouping
 deriving instance ToJson, FromJson for VastitasKernel.Storage.Action
-/-! Lean derives the codecs of the nested type `Storage.Statement` as
-`partial` functions, so they are written here. Encoding recurses structurally;
-decoding recurses on fuel, and `maxDepth` levels of fuel decode every
-statement of a dump within the nesting bound. -/
-
-mutual
-  def statementJson : Storage.Statement → Json
-    | .action action => Json.mkObj [("action", Json.mkObj [("action", toJson action)])]
-    | .branch condition yes no => Json.mkObj [("branch", Json.mkObj [("condition", toJson condition),
-        ("yes", Json.arr (statementsJson yes).toArray), ("no", Json.arr (statementsJson no).toArray)])]
-  def statementsJson : List Storage.Statement → List Json
-    | [] => []
-    | statement :: rest => statementJson statement :: statementsJson rest
-end
-
-def statementOfJson : Nat → Json → Except String Storage.Statement
-  | 0, _ => throw "a storage statement nests beyond the bound"
-  | fuel + 1, json =>
-    match json.getObjVal? "action" with
-    | .ok body => return .action (← body.getObjValAs? Storage.Action "action")
-    | .error _ => do
-      let body ← json.getObjVal? "branch"
-      let arm (name : String) : Except String (List Storage.Statement) := do
-        (← body.getObjValAs? (Array Json) name).toList.mapM (statementOfJson fuel)
-      return .branch (← body.getObjValAs? Bool "condition") (← arm "yes") (← arm "no")
-
-instance : ToJson Storage.Statement := ⟨statementJson⟩
-instance : FromJson Storage.Statement := ⟨statementOfJson maxDepth⟩
 deriving instance ToJson, FromJson for VastitasKernel.SmoothRuntime.PullbackMode
 deriving instance ToJson, FromJson for VastitasKernel.AlgebraRuntime.Map
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.ObjectRef
@@ -190,7 +162,7 @@ inductive OpcodeData where
   | boolNot
   | compare (kind : Comparison) (type : Ty)
   | call (target : CallTarget)
-  | storage (statements : List Storage.Statement) (meanings : List StorageNominal.Placed)
+  | storage (actions : List Storage.Action) (meaning : Option StorageNominal.Meaning)
   | primitive (declaration : DeclId) (operands : List Ty) (result : Ty)
   | pullback (entry : Core.Reverse.Entry) (target : CallTarget)
   | real (format : BinaryFloat.Format) (bits : Nat)
@@ -286,18 +258,6 @@ deriving instance ToJson, FromJson for VastitasKernel.Indexed.PackageShape
 deriving instance ToJson, FromJson for VastitasKernel.Indexed.Core.NamedPackage
 deriving instance ToJson, FromJson for VastitasKernel.MidIR.Module
 
-/-- A lowered program keeps its Core symbols as function positions and passes
-`Module.valid`; a storage program is one `main` that passes
-`StorageFunction.validModule`. -/
-inductive Kind where
-  | program
-  | storage
-  deriving DecidableEq, ToJson, FromJson
-
-def Kind.valid {p : Phase} : Kind → Module p → Bool
-  | .program, m => m.valid
-  | .storage, m => StorageFunction.validModule m
-
 def phaseName : Phase → String
   | .optimization => "optimization"
   | .execution => "execution"
@@ -351,26 +311,25 @@ def exponentsWithin (text : String) : Bool := Id.run do
     previous := b
   return true
 
-/-- The canonical dump of a module of a kind, or `none` beyond the bounds. -/
-def print {p : Phase} (kind : Kind) (m : Module p) : Option String :=
+/-- The canonical dump of a module, or `none` beyond the bounds. -/
+def print {p : Phase} (m : Module p) : Option String :=
   let text := (Json.mkObj [("format", format), ("version", version), ("phase", phaseName p),
-    ("kind", toJson kind), ("module", toJson m)]).compress
+    ("module", toJson m)]).compress
   if text.utf8ByteSize ≤ maxBytes && depthWithin text maxDepth then some text else none
 
 /-- Read a dump of phase `p`. The text must be within the bounds of size,
 nesting and exponents before it is parsed. It must name this format, version
-and phase, decode to a module that passes the check of its kind again, and be
-exactly the canonical print of that module. -/
-def parse (p : Phase) (text : String) : Option (Kind × Module p) := do
+and phase, decode to a module that passes its check again, and be exactly the
+canonical print of that module. -/
+def parse (p : Phase) (text : String) : Option (Module p) := do
   guard (text.utf8ByteSize ≤ maxBytes && depthWithin text maxDepth && exponentsWithin text)
   let json ← (Json.parse text).toOption
   guard (json.getObjValD "format" == toJson format && json.getObjValD "version" == toJson version &&
     json.getObjValD "phase" == toJson (phaseName p))
-  let kind : Kind ← (fromJson? (json.getObjValD "kind")).toOption
   let m : Module p ← (fromJson? (json.getObjValD "module")).toOption
-  guard (kind.valid m)
-  guard (print kind m == some text)
-  return (kind, m)
+  guard m.valid
+  guard (print m == some text)
+  return m
 
 /-- Two modules agree on every field. -/
 def same {p : Phase} (a b : Module p) : Bool :=
@@ -378,11 +337,11 @@ def same {p : Phase} (a b : Module p) : Bool :=
     a.entry == b.entry && decide (a.primitives = b.primitives) &&
     decide (a.packages = b.packages)
 
-/-- The dump of a valid module reads back as the same module of the same kind. -/
-def roundTrips {p : Phase} (kind : Kind) (m : Module p) : Option String := do
-  let text ← print kind m
-  let (kind', back) ← parse p text
-  guard (kind' == kind && same m back)
+/-- The dump of a valid module reads back as the same module. -/
+def roundTrips {p : Phase} (m : Module p) : Option String := do
+  let text ← print m
+  let back ← parse p text
+  guard (same m back)
   return text
 
 end VastitasKernel.MidIR.Dump

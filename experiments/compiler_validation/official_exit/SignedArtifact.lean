@@ -41,15 +41,19 @@ theorem actualLevels (a receipt) : StraightLine.Levels.compute (PackageLink.func
   simp only [found]
   exact dite_eq_left (levels a receipt).checked
 
-def evaluated (a receipt) : ExactFlow.Evaluated (linked a receipt) model := {
-  fuel := 3, cost := by cbv, value, modeled := by rfl, core := by cbv, opt := by cbv, exe := by cbv }
+/-- The linked functions are the whole module, since no resource entry joins them. -/
+def wholeModule (a receipt) : ExactFlow.Assembled (linked a receipt) := .functions (pure a receipt)
+
+def evaluated (a receipt) : ExactFlow.Evaluated (wholeModule a receipt) model := {
+  fuel := 3, cost := by cbv, value, modeled := by rfl
+  stages := ⟨⟨by cbv, by cbv, by cbv⟩⟩ }
 
 def actualArtifact (a receipt) : ExactFlow.Program (request a receipt) target := {
   toCheckedSites := sites a receipt, linked := linked a receipt, straight := levels a receipt
-  model, lowered, target := rfl, run := .evaluated (evaluated a receipt) }
+  assembled := wholeModule a receipt, model, lowered, target := rfl, run := .evaluated (evaluated a receipt) }
 
 theorem actualExit (a receipt) : ExactFlow.compile (request a receipt) target = some (actualArtifact a receipt) := by
-  apply ExactFlow.compile_complete _ (evaluated a receipt) rfl (link a receipt)
+  apply ExactFlow.compile_complete _ (evaluated a receipt) rfl (pure a receipt) (link a receipt)
   exact actualLevels a receipt
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.actualExit

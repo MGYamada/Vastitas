@@ -857,6 +857,7 @@ Claims:
   - Evidence:
     - `operators_need_the_block_and_operands_of_one_type` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
     - `a_changed_literal_operator_or_block_does_not_match_its_source` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
+    - `an_integer_of_the_source_is_no_floating_point_literal` in [`tests/scalar_float.rs`](https://github.com/MGYamada/Vastitas/blob/main/tests/scalar_float.rs)
     - [`VastitasPublicTest.ScalarFloatRegression`](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasPublicTest/ScalarFloatRegression.lean), built by [`scripts/check_kernel_regressions.sh`](https://github.com/MGYamada/Vastitas/blob/main/scripts/check_kernel_regressions.sh)
   - Note: Functions compute with F32&lt;RR&gt; and F64&lt;RR&gt; inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only.
 - `complex-scalars`: [Planned](../specifications.md#planned)

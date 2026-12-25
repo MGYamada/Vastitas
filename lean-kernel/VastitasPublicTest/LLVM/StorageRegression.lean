@@ -87,7 +87,7 @@ private def header : TargetHeader :=
   ⟨⟨"x86_64-unknown-linux-gnu".toUTF8.data.toList, by decide⟩,
    ⟨"e-p:64:64".toUTF8.data.toList, by decide⟩⟩
 
-private def stored (call : Call) (tables : List (Nat × Bool) := []) : StorageCall := ⟨call.target, call.arguments, tables⟩
+private def stored (call : Call) (tables : List (Nat × Bool) := []) : StorageCall := ⟨call.target, call.arguments.map .constant, tables⟩
 private def to (dest : Nat) : Edge := ⟨dest, []⟩
 
 /-- An entry that performs `calls` in order and returns the status `value`. -/
@@ -130,7 +130,7 @@ private def model : Code := linear [stored alloc, stored drop] 42
   let call := stored alloc
   -- A failure edge that continues, one block for both results, and a call that no block follows.
   for exit in [Exit.invoke call (to 1) (to 1), .invoke call (to 3) (to 3), .invoke call (to 2) (to 1),
-      .invoke call (to 0) (to 3), .invoke ⟨.allocate, [0, 4, 1], []⟩ (to 1) (to 3), .invoke ⟨.allocate, [0, 2], []⟩ (to 1) (to 3)] do
+      .invoke call (to 0) (to 3), .invoke ⟨.allocate, [.constant 0, .constant 4, .constant 1], []⟩ (to 1) (to 3), .invoke ⟨.allocate, [.constant 0, .constant 2], []⟩ (to 1) (to 3)] do
     unless !(withExit 0 exit).valid do return false
   -- A library has no arena, and neither has a function that the entry calls.
   unless !{ model with entry := none }.valid do return false
@@ -138,13 +138,13 @@ private def model : Code := linear [stored alloc, stored drop] 42
   return !{ model with functions := #[f, caller], entry := some 1 }.valid)
 
 private def packing : Code := linear [stored pack, stored regroup] 0
-private def adjointCall : StorageCall := ⟨.diagonalAdjoint, adjoint.arguments, [(0, false), (1, true)]⟩
+private def adjointCall : StorageCall := stored adjoint [(0, false), (1, true)]
 private def adjoints : Code := linear [adjointCall, adjointCall] 0 #[weights.entries, targetWeight.entries]
 
 #eval RegressionSupport.check "storage tables" "packing operands and coefficient tables" (Id.run do
   unless parse packing.print == some packing && parse adjoints.print == some adjoints do return false
-  unless adjointCall.resolve adjoints.diagonals == some adjoint do return false
-  unless (parse (linear [⟨.regroup3, regroup.arguments.set 16 0, []⟩] 0).print).isNone do return false
+  unless (adjointCall.site adjoints.diagonals).bind (·.call fun _ => none) == some adjoint do return false
+  unless (parse (linear [stored { regroup with arguments := regroup.arguments.set 16 0 }] 0).print).isNone do return false
   -- Two calls name the same two tables.
   unless ((text adjoints).splitOn " = private constant [").length == 3 do return false
   unless (read ((text adjoints).replace "\\C0" "\\40")).any (· != adjoints) do return false
@@ -157,7 +157,7 @@ private def branching (bit : Bool) : Code :=
   ⟨header, #[⟨.status, #[
     ⟨[], [.boolean bit], .branch 0 (to 1) (to 2)⟩,
     ⟨[], [], .invoke (stored alloc) (to 3) fail⟩,
-    ⟨[], [], .invoke ⟨.allocate, [1, 0, 1], []⟩ (to 3) fail⟩,
+    ⟨[], [], .invoke (stored ⟨.allocate, [1, 0, 1], []⟩) (to 3) fail⟩,
     ⟨[], [], .jump (to 4)⟩,
     ⟨[], [.status 42], .ret 0⟩,
     ⟨[], [], .fail⟩], none⟩], some 0, #[], #[], #[], #[]⟩
@@ -169,5 +169,36 @@ private def branching (bit : Bool) : Code :=
     unless refuses c [("label %e0_1, label %e0_2", "label %e0_1, label %e0_1"), ("e1_3:\n  br label %b3", "e1_3:\n  br label %b2")] do
       return false
   return (branching true).print != (branching false).print)
+
+/-- An allocation of `size` cells whose extent is a value of the entry, after a
+test of its range. -/
+private def sized (size : Int) (refusal : MidIR.Refusal := .extent) : Code :=
+  ⟨header, #[⟨.status, #[
+    ⟨[], [.exact (.int size), .exact (.int 8), .exact (.compare .int .le 0 1)], .branch 2 ⟨1, [0]⟩ (to 2)⟩,
+    ⟨[.int], [], .invoke ⟨.allocate, [.constant 0, .constant 2, .extent 0], []⟩ (to 3) (to 5)⟩,
+    ⟨[], [], .fail (some refusal)⟩,
+    ⟨[], [], .invoke (stored drop) (to 4) (to 5)⟩,
+    ⟨[], [.status 42], .ret 0⟩,
+    ⟨[], [], .fail⟩], none⟩], some 0, #[], #[], #[], #[]⟩
+
+#eval RegressionSupport.check "storage extents" "a call reads its extent, and a refusal names its reason" (Id.run do
+  let c := sized 3
+  unless parse c.print == some c && c.entryValue == some 42 && (sized 9).entryValue == none do return false
+  unless ((text c).splitOn "call i64 @vastitas_extent_v1(ptr ").length == 2 do return false
+  unless ((text c).splitOn "call void @vq_storage_refuse(i32 0)").length == 2 do return false
+  -- Another reason is another module.
+  unless parse (sized 3 .guard).print == some (sized 3 .guard) && (sized 3 .guard).print != c.print do return false
+  return refuses c [("  call void @vq_storage_refuse(i32 0)\n", ""), ("@vq_storage_refuse(i32 0)", "@vq_storage_refuse(i32 2)"),
+    ("i64 0, i64 2, i64 %extent", "i64 %extent1_2, i64 2, i64 %extent"), ("call i64 @vastitas_extent_v1", "tail call i64 @vastitas_extent_v1")])
+
+#eval RegressionSupport.check "storage extent operands" "an extent is an integer in scope at the place of an extent" (Id.run do
+  let c := sized 3
+  let some f := c.functions[0]? | return false
+  let withCall (call : StorageCall) : Code :=
+    { c with functions := #[{ f with blocks := f.blocks.modify 1 fun b => { b with exit := .invoke call (to 3) (to 5) } }] }
+  for arguments in [[.constant 0, .constant 2, .extent 1],
+      [.extent 0, .constant 2, .constant 3], [.constant 0, .extent 0, .constant 3]] do
+    unless !(withCall ⟨.allocate, arguments, []⟩).valid do return false
+  return (withCall ⟨.allocate, [.constant 0, .constant 2, .constant 3], []⟩).valid)
 
 end VastitasKernel.LLVM.StorageRegression

@@ -94,7 +94,8 @@ private def storageEntry (effects : List (Opcode .optimization)) : Function .opt
 private def storageModule {p : Phase} (f : Function p) : Module p := ⟨.null, [], #[f], some 0, [], []⟩
 private def effects : List (Opcode .optimization) :=
   [.storage [.allocate 17 .f32 2] none, .storage [.drop 17] none]
-private def calls : List StorageEffects.Call := [⟨.allocate, [0, 0, 2], []⟩, ⟨.drop, [0], []⟩]
+private def calls : List (StorageEffects.Site Storage.Symbol) :=
+  [StorageEffects.Call.site ⟨.allocate, [0, 0, 2], []⟩, StorageEffects.Call.site ⟨.drop, [0], []⟩]
 
 #eval do
   let planned := storageModule (storageEntry effects)

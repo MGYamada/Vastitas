@@ -399,11 +399,7 @@ fn the_matching_arguments_are_accepted_and_run() {
         (RUNTIME, MAP_VIEW, "view(input, sensor_basis, sensor_basis)"),
     ] {
         let source = checked_replace(&program(body), from, to);
-        if body == RUNTIME {
-            fixture(&source).unsupported_manifest("Vastitas.toml");
-        } else {
-            accepted(&source, common::exits(0));
-        }
+        accepted(&source, common::exits(0));
     }
 }
 

@@ -93,7 +93,14 @@ resource entry also its storage calls. -/
 def Assembled.Stages {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req} :
     Assembled linked → Nat → Int → Type
   | .functions _, fuel, value => PLift (Returned linked fuel value)
-  | .entry s, fuel, value => StorageEntry.Performed s fuel value
+  | .entry s, fuel, value => StorageEntry.Performed s fuel (some value)
+
+/-- What the stages before the model agree on in one run that stops at a guard
+of storage with run-time extents. Only a resource entry has such a guard. -/
+def Assembled.Refused {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req} :
+    Assembled linked → Nat → Type
+  | .functions _, _ => Empty
+  | .entry s, fuel => StorageEntry.Performed s fuel none
 
 /-- The value of the entry within the limits of one compilation. The source,
 both MidIR phases and the model give the same integer. -/
@@ -104,6 +111,16 @@ structure Evaluated {json : Lean.Json} {main : Bool} {req : Request json main} {
   value : Int
   modeled : model.entryValue = some value
   stages : assembled.Stages fuel value
+
+/-- The entry stops at a guard within the limits of one compilation. The source,
+both MidIR phases and the model stop there, after the same storage calls. The
+process reports the refusal and exits with status 1. -/
+structure Stopped {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) where
+  fuel : Nat
+  cost : assembled.cost = some fuel
+  modeled : model.stopped = true
+  stages : assembled.Refused fuel
 
 /-- A program whose loop runs past the limits of one compilation. Structural
 checks connect its stages: the lowering of the checked Core, the translation of
@@ -118,6 +135,7 @@ structure Exhausted (model : Code) : Prop where
 inductive Run {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) where
   | evaluated (run : Evaluated assembled model)
+  | stopped (run : Stopped assembled model)
   | exhausted (run : Exhausted model)
 
 /-- The module of an executable request and what one compilation knows of its run. -/
@@ -138,13 +156,24 @@ private def stages {json : Lean.Json} {main : Bool} {req : Request json main} {l
     let ⟨opt⟩ ← certify (runEntry linked.opt fuel = some (.integer value))
     let ⟨exe⟩ ← certify (runEntry linked.exe fuel = some (.integer value))
     return ⟨⟨core, opt, exe⟩⟩
-  | .entry s, fuel, value => StorageEntry.Performed.check s fuel value
+  | .entry s, fuel, value => StorageEntry.Performed.check s fuel (some value)
 
 private def evaluate {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
     (assembled : Assembled linked) (model : Code) : Option (Evaluated assembled model) := do
   let ⟨fuel,cost⟩ ← takeChecked assembled.cost
   let ⟨value,modeled⟩ ← takeChecked model.entryValue
   return ⟨fuel, cost, value, modeled, ← stages assembled fuel value⟩
+
+private def refused {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req} :
+    (assembled : Assembled linked) → (fuel : Nat) → Option (assembled.Refused fuel)
+  | .functions _, _ => none
+  | .entry s, fuel => StorageEntry.Performed.check s fuel none
+
+private def stop {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) : Option (Stopped assembled model) := do
+  let ⟨fuel,cost⟩ ← takeChecked assembled.cost
+  let ⟨modeled⟩ ← certify (model.stopped = true)
+  return ⟨fuel, cost, modeled, ← refused assembled fuel⟩
 
 private def exhaust (model : Code) : Option (PLift (Exhausted model)) := do
   let ⟨looping⟩ ← certify (model.looping = true)
@@ -167,7 +196,8 @@ def emit {json : Lean.Json} {main : Bool} (req : Request json main) (header : Ta
 def compile {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader) :
     Option (Program req header) := do
   let a ← emit req header
-  let run ← (.evaluated <$> evaluate a.assembled a.model) <|> ((exhaust a.model).map fun h => .exhausted h.down)
+  let run ← (.evaluated <$> evaluate a.assembled a.model) <|> (.stopped <$> stop a.assembled a.model) <|>
+    ((exhaust a.model).map fun h => .exhausted h.down)
   return {toArtifact := a, run}
 
 def library {json : Lean.Json} (req : Request json false) (header : TargetHeader) : Option (Library req header) := do

@@ -203,7 +203,11 @@ fn exact_payload_spellings_emit_identical_bits_and_execute_without_blas() {
             common::assert_wire_rejected(&kernel(&changed, mode), code);
         }
     }
-    s.unsupported_manifest("app/Vastitas.toml");
+    assert_eq!(
+        s.build_and_run("app/Vastitas.toml"),
+        common::exits(42),
+        "the program writes and reads back every payload"
+    );
     let explicit = source
         .replace("f64(1.5)", "f64_bits(4609434218613702656)")
         .replace("f64(0.5)", "f64_bits(4602678819172646912)")

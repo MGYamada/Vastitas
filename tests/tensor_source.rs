@@ -549,7 +549,7 @@ fn cached_tensor_operands_keep_their_coefficient_and_component_width() {
 #[test]
 #[ignore = "requires explicit pinned OpenBLAS prefix; numerical CI runs this test"]
 fn tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let mut cases = vec![
         (REAL.to_owned(), COMPLEX.to_owned()),
         (

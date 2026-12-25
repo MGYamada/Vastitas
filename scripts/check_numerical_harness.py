@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check LLVM support for numerical experiment fixtures.
+"""Check the LLVM programs of the numerical experiment fixtures.
 
 This is a correctness regression for #880, not a timing or release gate. The
 fixtures currently use F64<RR> and F64<CC>; binary32 admission is separate.
@@ -41,19 +41,11 @@ def check_case(runner, frontend, kernel, family, package, prefix, cc):
         command += ["--openblas-prefix", prefix]
     if cc is not None:
         command += ["--native-cc", cc]
-    if family == "runtime_shapes":
-        if (response.get("ok") is not False or result["returncode"] != 1
-                or response["diagnostics"][0]["code"] != "E_UNSUPPORTED" or "llvm" in response):
-            raise ValueError("expected LLVM to refuse dynamic shapes")
-        executable.write_bytes(b"previous")
-        built = runner.run(command, required=False)
-        if (built["returncode"] != 1 or "E_UNSUPPORTED:" not in built["stderr"]
-                or built["stdout"] or executable.read_bytes() != b"previous"):
-            raise ValueError("runtime-shape failure changed the output or diagnostic")
-        return False
+    # The dimensions of the runtime shapes are Nat values of the program.
+    runtime = (["exact"] if family == "runtime_shapes" else []) + ["storage", "gemm"]
     llvm = response.get("llvm", {})
     if (result["returncode"] or response.get("ok") is not True or llvm.get("kind") != "program"
-            or llvm.get("runtime") != ["storage", "gemm"]
+            or llvm.get("runtime") != runtime
             or not llvm.get("ir") or llvm.get("verification_endpoint") != "modeled-llvm-bytes"):
         raise ValueError("expected a checked LLVM GEMM program")
     if prefix is None:
@@ -69,7 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--frontend', type=Path, default=ROOT / 'target/lake/release/vastitas')
     parser.add_argument('--prefix', type=Path,
-                        help='build supported fixtures with pinned OpenBLAS 0.3.34')
+                        help='build and run the fixtures with pinned OpenBLAS 0.3.34')
     parser.add_argument('--cc', help='optional numerical native compiler executable')
     args = parser.parse_args()
     if args.cc is not None and args.prefix is None:

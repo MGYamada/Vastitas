@@ -395,8 +395,9 @@ maps and calls `multiply`:
 
 The compiler checks the bases of `runtime_gemm` as it checks the bases of
 `gemm`. An extent never shows that two spaces or two bases are the same. An
-executable checks the sizes when the program runs. `check` accepts this
-example. LLVM cannot yet build it, with or without `--openblas-prefix`.
+executable checks the sizes when the program runs. This example builds with
+`--openblas-prefix`, as every product does. Its executable writes no line and
+exits with status 0.
 [Runtime maps](../storage/resource-programs.md#runtime-maps) gives the
 statements and their rules.
 

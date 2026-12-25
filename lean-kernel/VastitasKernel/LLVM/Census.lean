@@ -130,6 +130,7 @@ def meanings {p : MidIR.Phase} (m : MidIR.Module p) : List String :=
   m.functions.toList.flatMap fun f => f.blocks.toList.flatMap fun b =>
     b.ops.toList.filterMap fun op => match op.code with
       | .storage _ meaning => some (flat meaning)
+      | .shaped effect => some (flat effect)
       | _ => none
 
 /-- The printed values of a checked storage entry and of its final context,

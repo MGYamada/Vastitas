@@ -52,17 +52,15 @@ fn an_explicit_kernel_needs_no_root_for_builds_without_proof_replay() {
 }
 
 #[test]
-fn unsupported_builds_have_no_lean_fallback_and_preserve_output() {
+fn refused_builds_have_no_lean_fallback_and_preserve_output() {
     let scratch = Scratch::empty("LLVM refusal");
+    let source = common::beyond_the_block_slots();
+    let flat = scratch.write("main.vast", &source);
+    scratch.write_package("app", &source, "");
+    let manifest = scratch.0.join("app/Vastitas.toml");
     for inputs in [
-        &[
-            "--manifest-path",
-            "examples/packages/storage/runtime-shapes/Vastitas.toml",
-        ][..],
-        &[
-            "--manifest-path",
-            "examples/packages/storage/runtime-extents/Vastitas.toml",
-        ],
+        &[flat.as_os_str()][..],
+        &["--manifest-path".as_ref(), manifest.as_os_str()],
     ] {
         success(&cli().arg("check").args(inputs).output().unwrap());
         for flags in [
@@ -81,7 +79,7 @@ fn unsupported_builds_have_no_lean_fallback_and_preserve_output() {
                 .env("PATH", "")
                 .output()
                 .unwrap();
-            expect_code(&result, "E_UNSUPPORTED");
+            expect_code(&result, "E_LIMIT");
             assert!(result.stdout.is_empty());
             assert_eq!(fs::read(output).unwrap(), b"old");
         }

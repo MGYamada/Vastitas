@@ -38,8 +38,8 @@ def source : Observer ProgramSource Value where
     | functions => exact core.mono _ n
     | entry s =>
       intro v h
-      obtain ⟨out, ran, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact Option.map_eq_some_iff.mpr ⟨out, StorageEntry.source_stable ran _ (Nat.le_succ _), rfl⟩
+      obtain ⟨out, ran, same⟩ := Option.bind_eq_some_iff.mp h
+      exact Option.bind_eq_some_iff.mpr ⟨out, StorageEntry.source_stable ran _ (Nat.le_succ _), same⟩
 
 /-- Without a resource entry the source is the returned Core module. -/
 theorem source_core {json main} {req : ResourceSource.Wire.CheckedInput json main}

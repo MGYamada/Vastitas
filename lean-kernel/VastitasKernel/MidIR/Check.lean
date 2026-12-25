@@ -16,10 +16,11 @@ def Function.typeOf (f : Function p) (r : Ref) : Option Ty := do (← f.blocks[r
 def Function.passes (f : Function p) (e : Edge) : Bool :=
   (f.blocks[e.dest]?).any fun target => e.args.mapM f.typeOf == some target.params.toList
 
-/-- An edge leads to a first-error exit without an operation before it. -/
+/-- An edge leads to the first-error exit of a storage call without an operation
+before it. -/
 def Function.stops (f : Function p) (e : Edge) : Bool :=
   e.args.isEmpty && (f.blocks[e.dest]?).any fun target =>
-    target.params.isEmpty && target.ops.isEmpty && target.term matches .fail _
+    target.params.isEmpty && target.ops.isEmpty && target.term matches .fail _ none
 
 /-- Every operation, edge and return reads values of the types that it
 declares, and an operation reads earlier values of its own block. A failed call
@@ -33,14 +34,15 @@ def Function.typed (env : Indexed.Environment) (f : Function p) : Bool :=
     | .ret _ value => f.typeOf value == some f.result
     | .jump edge => f.passes edge
     | .branch condition yes no => f.typeOf condition == some .bool && f.passes yes && f.passes no
-    | .invoke _ normal failure => f.passes normal && f.passes failure && f.stops failure
-    | .fail _ => true
+    | .invoke site normal failure => site.reads.all (f.typeOf · == some .int) && f.passes normal && f.passes failure &&
+      f.stops failure
+    | .fail .. => true
 
 /-- No block performs a storage call or takes the first-error exit. The
 backends for pure modules require this; a storage schedule has its own. -/
 def pureTerminators {p : Phase} (f : Function p) : Bool :=
   f.blocks.all fun b => match b.term with
-    | .invoke .. | .fail _ => false
+    | .invoke .. | .fail .. => false
     | .ret .. | .jump _ | .branch .. => true
 
 /-- The target of a jump that does not go forward. -/
@@ -60,7 +62,7 @@ operation of a function with a loop has a storage effect. -/
 def Function.latches (f : Function p) : Option (Array (Option Nat)) := do
   let mut latches := Array.replicate f.blocks.size none
   unless f.looping do return latches
-  guard (pureTerminators f && f.blocks.all fun b => b.ops.all fun op => !(op.code matches .storage ..))
+  guard (pureTerminators f && f.blocks.all fun b => b.ops.all fun op => !(op.code matches .storage .. | .shaped _))
   for (b,i) in f.blocks.toList.zipIdx do
     if let some header := b.back? i then
       guard (0 < header && header < i && latches[header]? == some none)
@@ -130,8 +132,9 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := f.typed
       | .ret _ value => defined value
       | .jump _ => true
       | .branch condition yes no => defined condition && yes.dest != no.dest
-      | .invoke call normal failure => p == .execution && call.valid && normal.dest != failure.dest
-      | .fail _ => p == .execution
+      | .invoke site normal failure =>
+        p == .execution && site.valid && site.reads.all defined && normal.dest != failure.dest
+      | .fail _ refusal => p == .execution || refusal.isSome
     unless passes do return false
     let nextDom := dom.insert i
     for edge in block.term.edges do

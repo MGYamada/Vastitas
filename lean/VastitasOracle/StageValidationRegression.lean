@@ -135,28 +135,28 @@ private def failAt (k : Nat) (n : Nat) (_ : MidIR.StorageEffects.Call) : Nat × 
   let .evaluated r := a.run | return false
   let .entry s := a.assembled | return false
   let (src, opt, exe, model, bytes) := (sourceOf s, logicalOf s, s.exe, a.model, text.toUTF8.data.toList)
-  let some (calls, 0) := storageSource.run src r.fuel | return false
+  let some (calls, some 0) := storageSource.run src r.fuel | return false
   let depth := r.fuel
-  let status := LLVM.exitStatus 0
+  let status := some (LLVM.exitStatus 0)
   -- Both arms of each branch have a call in the module, and the run takes one of them.
-  unless calls.map (·.target) == [.allocate, .fill, .expect, .drop] && s.physical.calls.length == 6 do return false
-  unless sourceToLogical src opt ⟨depth, depth, (calls, 0)⟩ &&
-      logicalToPhysical opt exe ⟨depth, depth, (calls, 0)⟩ &&
+  unless calls.map (·.target) == [.allocate, .fill, .expect, .drop] && s.places.length == 6 do return false
+  unless sourceToLogical src opt ⟨depth, depth, (calls, some 0)⟩ &&
+      logicalToPhysical opt exe ⟨depth, depth, (calls, some 0)⟩ &&
       physicalToModel exe model ⟨depth, depth, (calls, status)⟩ &&
       modelToBytes model bytes ⟨depth, depth, (calls, status)⟩ do
     return false
   -- The example of `compiler-ir.stage-validation`: the same result without one call.
   for i in [0, 1, 2, 3] do
     let dropped := calls.eraseIdx i
-    if sourceToLogical src opt ⟨depth, depth, (dropped, 0)⟩ ||
-        logicalToPhysical opt exe ⟨depth, depth, (dropped, 0)⟩ ||
+    if sourceToLogical src opt ⟨depth, depth, (dropped, some 0)⟩ ||
+        logicalToPhysical opt exe ⟨depth, depth, (dropped, some 0)⟩ ||
         physicalToModel exe model ⟨depth, depth, (dropped, status)⟩ ||
         modelToBytes model bytes ⟨depth, depth, (dropped, status)⟩ then
       return false
   -- The calls in another order, another result and a budget of one call depth.
-  if logicalToPhysical opt exe ⟨depth, depth, (calls.reverse, 0)⟩ ||
-      logicalToPhysical opt exe ⟨depth, depth, (calls, 1)⟩ ||
-      logicalToPhysical opt exe ⟨depth, 1, (calls, 0)⟩ then
+  if logicalToPhysical opt exe ⟨depth, depth, (calls.reverse, some 0)⟩ ||
+      logicalToPhysical opt exe ⟨depth, depth, (calls, some 1)⟩ ||
+      logicalToPhysical opt exe ⟨depth, 1, (calls, some 0)⟩ then
     return false
   -- Each runtime: success and a failure at each of the calls.
   for k in [0, 1, 2, 3, 4] do

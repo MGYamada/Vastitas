@@ -197,8 +197,8 @@ private def flow : List Storage.ValueFlow.Statement :=
      [.action (.allocate 19 .f32 3), .action (.drop 19)],
    .action (.drop 17)]
 private def plan : List Storage.Statement := Storage.ValueFlow.project flow
-private def built : Option (Function .optimization) := (blocks constants [] flow 90).map entryOf
-private def physicalCalls : List Call := ((physical plan).map (·.calls)).getD []
+private def built : Option (Function .optimization) := (blocks constants [] [] flow 90).map entryOf
+private def physicalCalls : List (Site Storage.Symbol) := ((physical plan).map (·.calls.map Call.site)).getD []
 private def executed : Option (Function .execution) := do Function.perform env (← built) physicalCalls
 private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution → Block .execution) :=
   { f with blocks := f.blocks.modify i g }
@@ -214,22 +214,23 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
 #eval check "each physical call ends a block, and all failure edges share one exit" (Id.run do
   let some f := executed | return false
   let invokes := f.blocks.toList.filter (·.term matches .invoke ..)
-  let fails := f.blocks.toList.filter (·.term matches .fail _)
+  let fails := f.blocks.toList.filter (·.term matches .fail _ none)
   return physicalCalls.map (·.target) == [.allocate, .allocate, .drop, .allocate, .drop, .drop] &&
-    calls f == physicalCalls && invokes.length == 6 && fails.length == 1 &&
+    (calls f).map (·.shape) == physicalCalls.map (·.shape) && (calls f).all (·.reads.isEmpty) && invokes.length == 6 && fails.length == 1 &&
     f.blocks.size == 4 + 6 + 1 && validFunction env f && !pureTerminators f)
 
 #eval check "a run performs the calls of the chosen arm only" (Id.run do
   let some f := executed | return false
   let some opt := built | return false
   let m : Module .execution := ⟨.null, env, #[f], some 0, [], []⟩
-  let some (value, path) := traceEntry m 8 | return false
-  let some (optValue, optPath) := traceEntry ⟨.null, env, #[opt], some 0, [], []⟩ 8 | return false
-  let some (slots, taken) := run (fun i _ => if i == 0 then some (.integer 42) else some (.boolean true)) [] flow
+  let some ran := traceEntry m 8 | return false
+  let some optRan := traceEntry ⟨.null, env, #[opt], some 0, [], []⟩ 8 | return false
+  let some ⟨some slots, taken⟩ := run (fun i _ => if i == 0 then some (.integer 42) else some (.boolean true)) (some {}) [] flow
     | return false
-  return value == .integer 42 && optValue == value && slots.lookup 90 == some value &&
-    (visitedCalls f path).map (·.target) == [.allocate, .allocate, .drop, .drop] &&
-    planCalls taken == some (visitedCalls f path) && visitedActions opt optPath == selectedActions taken)
+  return ran.value == some (.integer 42) && optRan.value == ran.value && slots.lookup 90 == ran.value &&
+    ran.calls.map (·.target) == [.allocate, .allocate, .drop, .drop] && ran.extents.isEmpty &&
+    (planCalls taken).map (·.2) == some ran.calls && plannedCalls opt physicalCalls optRan == some ran.calls &&
+    visitedActions opt optRan == selectedActions taken)
 
 #eval check "the storage checker decides the phase transition" (Id.run do
   let some opt := built | return false
@@ -247,14 +248,16 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
   let some b := f.blocks[0]? | return false
   let inOpt (term : Terminator) := validFunction env
     { opt with blocks := opt.blocks.modify 0 fun b => { b with term } }
-  return !inOpt b.term && !inOpt (.fail ⟨0⟩) && b.term matches .invoke ..)
+  return !inOpt b.term && !inOpt (.fail ⟨0⟩) &&
+    -- A refusal ends the optimization phase, and a failed call does not.
+    !(Terminator.fail ⟨0⟩ (some .guard) matches .fail _ none) && b.term matches .invoke ..)
 
 #eval check "each invoke needs a valid call, distinct successors and the block's token" (Id.run do
   let some f := executed | return false
   let some (Terminator.invoke call normal failure) := f.blocks[0]?.map (·.term) | return false
   let failedAt := f.blocks.size - 1
   let bad (term : Terminator) := !validFunction env (withBlock f 0 fun b => { b with term })
-  return bad (.invoke ⟨call.target, call.arguments ++ [0], call.diagonals⟩ normal failure) &&
+  return bad (.invoke ⟨call.target, call.arguments ++ [.constant 0], call.diagonals⟩ normal failure) &&
     bad (.invoke call normal normal) &&
     bad (.invoke call normal { failure with token := ⟨1⟩ }) &&
     bad (.invoke call { normal with token := ⟨1⟩ } failure) &&
@@ -265,9 +268,77 @@ private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution 
 
 #eval check "a value of an arm and an unknown value have no place after the branch" (Id.run do
   let inside : List Storage.ValueFlow.Statement := [.value 91 1 [], .branch (.slot 91) [.value 90 0 []] []]
-  return (blocks constants [] inside 90).isNone && (blocks constants [] flow 92).isNone &&
-    (blocks constants [] (flow ++ [.value 93 2 []]) 90).isNone &&
-    (blocks constants [] (flow ++ [.runtime (.guard [])]) 90).isNone)
+  let guarded : Storage.ValueFlow.Statement := .runtime (.guard [])
+  return (blocks constants [] [] inside 90).isNone && (blocks constants [] [] flow 92).isNone &&
+    (blocks constants [] [] (flow ++ [.value 93 2 []]) 90).isNone &&
+    -- An arm has no storage with run-time extents.
+    (blocks constants [] [] (flow ++ [guarded]) 90).isSome &&
+    (blocks constants [] [] (flow ++ [.branch (.slot 91) [guarded] []]) 90).isNone)
+
+/-! Storage with run-time extents. The scalar body 0 gives the extent. -/
+
+private def sized (size : Int) : Nat → Option (Opcode .optimization)
+  | 0 => some (.integer size)
+  | 1 => some (.integer 42)
+  | _ => none
+private def extent : Storage.Shapes.Extent := .slot 80
+private def column : Storage.Shapes.Layout := ⟨extent, .literal 1, extent, false⟩
+private def shaped (action : Storage.Shapes.Action) : Storage.ValueFlow.Statement := .runtime (.action action)
+/-- Allocate `n` cells, require `n = 3`, fill them, read the last one and drop them. -/
+private def shapedFlow : List Storage.ValueFlow.Statement :=
+  [.value 80 0 [], .value 90 1 [], shaped (.allocate 17 .f64 extent column),
+   .runtime (.guard [.equal extent (.literal 3)]),
+   shaped (.borrow 18 (.owner 17) .write), shaped (.fill 18 (.f64 1)), shaped (.release 18),
+   shaped (.borrow 19 (.owner 17) .read), shaped (.expect 19 2 0 (.f64 1)), shaped (.release 19),
+   shaped (.drop 17)]
+private def shapedEntry (size : Int) : Option (Function .optimization × Function .execution × List (Site Storage.Symbol)) := do
+  let opt ← (blocks (sized size) [] [] shapedFlow 90).map entryOf
+  let places ← sites shapedFlow (← physical (Storage.ValueFlow.project shapedFlow))
+  return (opt, ← Function.perform env opt places, places)
+private def shapedRun (size : Int) : Option (Evaluation.Trace × Evaluation.Trace × Outcome × List (Site Storage.Symbol)) := do
+  let (opt, exe, places) ← shapedEntry size
+  return (← traceEntry ⟨.null, env, #[opt], some 0, [], []⟩ 8, ← traceEntry ⟨.null, env, #[exe], some 0, [], []⟩ 8,
+    ← run (fun i _ => some (.integer (if i == 0 then size else 42))) (some {}) [] shapedFlow, places)
+
+#eval check "a run-time extent gives the words of its calls" (Id.run do
+  let some (opt, exe, places) := shapedEntry 3 | return false
+  let some (planned, ran, source, _) := shapedRun 3 | return false
+  let refusals := fun (f : Function .optimization) => f.blocks.toList.filterMap fun b =>
+    match b.term with | .fail _ refusal => refusal | _ => none
+  return validFunction env opt && validFunction env exe && refusals opt == [.extent, .guard, .guard, .guard] &&
+    places.map (·.target) == [.allocate, .fill, .expect, .drop] && places.map (·.reads.length) == [1, 2, 2, 0] &&
+    planned.value == some (.integer 42) && ran.value == planned.value &&
+    ran.calls.map (·.arguments.length) == places.map (·.arguments.length) &&
+    ran.calls.head?.any (·.arguments == [0, 0, 3]) && plannedCalls opt places planned == some ran.calls &&
+    (planCalls source.plan).map (·.2) == some ran.calls && source.slots.isSome &&
+    visitedActions opt planned == selectedActions source.plan)
+
+#eval check "a false guard ends both phases before the next action" (Id.run do
+  -- The extent 4 passes the tests of the allocation, and 2 to the power 62 does not.
+  for (size, count) in [((4 : Int), 1), (2^62, 0), (-1, 0), (2^70, 0)] do
+    let some (planned, ran, source, _) := shapedRun size | return false
+    unless planned.value.isNone && ran.value.isNone && source.slots.isNone do return false
+    unless ran.calls.length == count && (planCalls source.plan).map (·.2) == some ran.calls do return false
+  return true)
+
+#eval check "a refusal needs its reason, and an extent an integer operand" (Id.run do
+  let some (opt, exe, _) := shapedEntry 3 | return false
+  let edit (g : Block .optimization → Block .optimization) := validFunction env { opt with blocks := opt.blocks.map g }
+  let bare := edit fun b => match b.term with
+    | .fail token _ => { b with term := .fail token none }
+    | _ => b
+  let cut := edit fun b => { b with ops := b.ops.map fun op => match op.code with
+    | .shaped _ => { op with args := op.args.drop 1 }
+    | _ => op }
+  -- The boolean of the first test stands where the extent does.
+  let some place := opt.blocks.findIdx? (·.ops.any (·.code matches .shaped _)) | return false
+  let boolean := edit fun b => { b with ops := b.ops.map fun op => match op.code with
+    | .shaped _ => { op with args := op.args.map fun _ => ⟨0, 3⟩ }
+    | _ => op }
+  let reasoned := validFunction env { exe with blocks := exe.blocks.map fun b => match b.term with
+    | .fail token none => { b with term := .fail token (some .guard) }
+    | _ => b }
+  return place > 0 && !bare && !cut && !boolean && !reasoned)
 
 end StorageEntries
 
@@ -361,7 +432,7 @@ private def cachedOf (d : Storage.Numerical.Basis) : Meaning :=
 /-- The effects of a schedule with one block. -/
 private def effects (placed : List Placed) (flow : List Storage.ValueFlow.Statement) :
     Option (List (List Action × Option Meaning)) := do
-  let blocks ← StorageEntry.blocks (fun _ => some (.integer 42)) placed (flow ++ [.value 90 0 []]) 90
+  let blocks ← StorageEntry.blocks (fun _ => some (.integer 42)) placed [] (flow ++ [.value 90 0 []]) 90
   let #[b] := blocks | none
   return b.ops.toList.filterMap fun op => match op.code with
     | .storage actions meaning => some (actions, meaning)
@@ -381,7 +452,7 @@ private def effects (placed : List Placed) (flow : List Storage.ValueFlow.Statem
   let cached := cachedOf (dualOf 8 v)
   let plain : List Storage.ValueFlow.Statement := [.action (.drop 1), .action (gemmOf maps)]
   let branch : Storage.ValueFlow.Statement := .branch (.literal true) [] [.action (.drop 2), .action (gemmOf maps)]
-  let inArm (address : Address) := StorageEntry.blocks (fun _ => some (.integer 42)) [(address, m)]
+  let inArm (address : Address) := StorageEntry.blocks (fun _ => some (.integer 42)) [(address, m)] []
     [.action (.drop 1), branch, .value 90 0 []] 90
   return effects [(([], 1), m)] plain == some [([.drop 1], none), ([gemmOf maps], some m)] &&
     -- A misplaced, repeated, overlapping or cut operation has no blocks.
@@ -398,7 +469,7 @@ private def effects (placed : List Placed) (flow : List Storage.ValueFlow.Statem
   let entry (op : Opcode .optimization) : Function .optimization :=
     ⟨⟨owner "main"⟩, 0, ⟨0, []⟩, #[], .int,
       #[⟨#[], #[⟨op, []⟩, ⟨.integer 42, []⟩], .ret ⟨0⟩ ⟨0, 1⟩⟩]⟩
-  let allocate : StorageEffects.Call := ⟨.allocate, [0, 0, 2], []⟩
+  let allocate : StorageEffects.Site Storage.Symbol := StorageEffects.Call.site ⟨.allocate, [0, 0, 2], []⟩
   let misplaced := entry (.storage [.allocate 17 .f32 2] (some (productOf maps)))
   return !validFunction env misplaced && (StorageEntry.Function.perform env misplaced [allocate]).isNone &&
     (StorageEntry.Function.perform env (entry (.storage [.allocate 17 .f32 2] none)) [allocate]).isSome)

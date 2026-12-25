@@ -7,11 +7,11 @@
 //! fixtures of a row must use every opcode the row names. It also reports the
 //! constructor census of the checked input (`LLVM.Census`): a row admitted
 //! through the storage effects must occur in the census of one of its fixtures.
-//! A rejected row names programs that check, that the preview refuses, and
-//! whose census, which the `census` action reports, contains it. No census
-//! contains an unreachable row: neither a checked input nor a MidIR module can
-//! hold one. No dump of an admitted fixture contains an excluded row or uses its
-//! opcode: the public check refuses every input that would reach it.
+//! No census contains an unreachable row: neither a checked input nor a MidIR
+//! module can hold one. No dump of an admitted fixture contains an excluded row
+//! or uses its opcode: the public check refuses every input that would reach it.
+//! No row is refused or pending: every constructor of a checked input reaches
+//! the LLVM module.
 mod common;
 use common::{CURRENT_PROTOCOL, Scratch, captured_wire, kernel_with_args, manifest_command, root};
 use serde_json::Value;
@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const TRIPLE: &str = "aarch64-apple-darwin";
 const LAYOUT: &str = "e-m:o-i64:64-n32:64-S128";
-const STORAGE_OPCODE: &str = "midir.storage.statement.v1";
+/// The opcodes of the storage effects: a statement with constant words and one
+/// that reads extents of the run.
+const STORAGE_OPCODES: [&str; 2] = ["midir.storage.statement.v1", "midir.storage.shaped.v1"];
 
 fn json(path: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(root().join(path)).unwrap()).unwrap()
@@ -34,14 +36,10 @@ fn corpus() -> BTreeMap<String, Value> {
         .collect()
 }
 
-/// The checked request of a fixture: an LLVM preview source or a refused
-/// source as the root module of a package, or a corpus package by its case
-/// identity.
+/// The checked request of a fixture: an LLVM preview source as the root module
+/// of a package, or a corpus package by its case identity.
 fn fixture_wire(fixture: &str, corpus: &BTreeMap<String, Value>) -> Value {
-    if let Some(name) = fixture
-        .strip_prefix("llvm/fixtures/")
-        .or_else(|| fixture.strip_prefix("llvm/refused/"))
-    {
+    if let Some(name) = fixture.strip_prefix("llvm/fixtures/") {
         let s = Scratch::empty("coverage fixture");
         let source = std::fs::read_to_string(root().join(fixture)).unwrap();
         s.write_package("app", &source, "");
@@ -150,7 +148,7 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
         }
         // A row without an opcode of its own names a constructor that its
         // fixtures hold.
-        if row["opcode"] == STORAGE_OPCODE || row["opcode"].is_null() {
+        if row["opcode"].is_null() || STORAGE_OPCODES.iter().any(|&op| row["opcode"] == op) {
             assert!(
                 census.contains(origin),
                 "{origin}: absent from the census of its fixtures"
@@ -200,76 +198,35 @@ fn admitted_rows_lower_their_fixtures_to_their_registered_opcodes() {
     }
 }
 
-const REFUSAL_TEST: &str =
-    "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses";
-
-/// Each rejected row cites this test and names programs that check and that the
-/// LLVM preview refuses with `E_UNSUPPORTED`; the constructor census of one of
-/// them contains the row's constructor.
+/// Every row has one of the dispositions of a constructor that reaches the LLVM
+/// module or that no checked input holds.
 #[test]
-fn rejected_rows_occur_in_programs_the_preview_refuses() {
+fn no_row_is_refused_or_pending() {
     let ledger = json("config/midir-coverage.json");
-    let corpus = corpus();
-    let mut refused: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut rejected = 0;
+    let mut dispositions = BTreeSet::new();
     for row in ledger["coverage"].as_array().unwrap() {
-        if row["disposition"] != "rejected" {
-            continue;
-        }
-        rejected += 1;
-        let origin = row["origin"].as_str().unwrap();
-        assert!(
-            row["evidence"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|test| test == REFUSAL_TEST),
-            "{origin}: cites no census of a refused program"
-        );
-        let fixtures = row["fixtures"].as_array().unwrap();
-        assert!(!fixtures.is_empty(), "{origin}: names no refused program");
-        let mut census = BTreeSet::new();
-        for fixture in fixtures {
-            let fixture = fixture.as_str().unwrap();
-            if !refused.contains_key(fixture) {
-                let wire = fixture_wire(fixture, &corpus);
-                let dump = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
-                assert_eq!(dump["ok"], false, "{fixture}: the preview accepts it");
-                assert_eq!(
-                    dump["diagnostics"][0]["code"], "E_UNSUPPORTED",
-                    "{fixture}: {dump}"
-                );
-                let response = kernel_with_args(&wire, &["census"]);
-                assert_eq!(response["ok"], true, "{fixture}: {response}");
-                let origins = response["census"]["origins"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|name| name.as_str().unwrap().to_owned())
-                    .collect();
-                refused.insert(fixture.to_owned(), origins);
-            }
-            census.extend(refused[fixture].iter().cloned());
-        }
-        let hidden = unreachable(&ledger);
-        assert!(
-            census.is_disjoint(&hidden),
-            "{origin}: unreachable rows in a census: {:?}",
-            census.intersection(&hidden).collect::<Vec<_>>()
-        );
-        assert!(
-            census.contains(origin),
-            "{origin}: absent from the census of its refused programs"
-        );
+        dispositions.insert(row["disposition"].as_str().unwrap());
     }
-    assert!(rejected > 0);
+    assert_eq!(
+        dispositions,
+        [
+            "admitted",
+            "carried",
+            "erased",
+            "excluded",
+            "held",
+            "registry",
+            "unreachable"
+        ]
+        .into()
+    );
 }
 
-/// The census of a checked input whatever the preview decides: it is the
-/// census that `midir-dump` reports for an accepted storage program, without
-/// the native instructions and MidIR operations that only acceptance creates.
+/// The census of a checked input before any lowering: it is the census that
+/// `midir-dump` reports for a storage program, without the native instructions
+/// and MidIR operations that only the lowering creates.
 #[test]
-fn the_checked_census_needs_no_preview_acceptance() {
+fn the_checked_census_needs_no_lowering() {
     let corpus = corpus();
     let wire = fixture_wire("package.storage.payloads", &corpus);
     let checked: BTreeSet<String> = kernel_with_args(&wire, &["census"])["census"]["origins"]
@@ -287,11 +244,11 @@ fn the_checked_census_needs_no_preview_acceptance() {
     assert!(checked.contains("VastitasKernel.Storage.Action.fill"));
     assert!(!checked.contains("VastitasKernel.Storage.Native.Instruction.fill"));
     assert!(dumped.contains("VastitasKernel.Storage.Native.Instruction.fill"));
-    // A runtime plan checks, the preview refuses it, and the census reports
-    // the runtime actions and the shapes that the checker derived for them.
-    let wire = fixture_wire("llvm/refused/RuntimeMove.vast", &corpus);
-    let dump = kernel_with_args(&wire, &["midir-dump", TRIPLE, LAYOUT]);
-    assert_eq!(dump["diagnostics"][0]["code"], "E_UNSUPPORTED", "{dump}");
+    // The census of a runtime plan reports the runtime actions and the shapes
+    // that the checker derived for them. Its dump uses the shaped effects.
+    let wire = fixture_wire("llvm/fixtures/RuntimeMove.vast", &corpus);
+    let (tags, _) = fixture_dump("llvm/fixtures/RuntimeMove.vast", &corpus);
+    assert!(tags.contains("storage.shaped.v1"), "{tags:?}");
     let runtime = kernel_with_args(&wire, &["census"]);
     for name in [
         "VastitasKernel.ResourceSource.RuntimeAction.move",

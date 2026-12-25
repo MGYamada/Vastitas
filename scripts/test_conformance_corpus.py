@@ -74,14 +74,14 @@ class ConformanceCorpusTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected rejection"):
                 corpus.execute(case, Path("/fake/compiler"))
 
-    def test_deferred_cases_retain_an_exact_executable_result(self):
+    def test_native_exit_code_is_a_status_with_both_streams(self):
         examples, root = self.fixture()
         path = examples / "corpus.toml"
-        original = path.read_text() + 'build_diagnostic = "E_UNSUPPORTED"\n'
+        original = path.read_text()
         fields = ['exit_code = 42\n', 'stdout = ""\n', 'stderr = ""\n']
-        for field in fields:
+        for field in fields[1:]:
             path.write_text(original + "".join(fields).replace(field, ""))
-            with self.assertRaisesRegex(ValueError, "deferred LLVM witness"):
+            with self.assertRaisesRegex(ValueError, "missing stream"):
                 corpus.load_cases(examples, root)
         for bad in ("-1", "256", "true"):
             path.write_text(original + "".join(fields).replace("42", bad))
@@ -89,7 +89,6 @@ class ConformanceCorpusTests(unittest.TestCase):
                 corpus.load_cases(examples, root)
         path.write_text(original + "".join(fields))
         case, = corpus.load_cases(examples, root)
-        del case["build_diagnostic"]
         ok = subprocess.CompletedProcess([], 0, b"", b"")
         with mock.patch.object(corpus.subprocess, "run") as run:
             run.side_effect = [ok, ok, subprocess.CompletedProcess([], 42, b"", b"")]
@@ -98,20 +97,21 @@ class ConformanceCorpusTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected exit 42"):
                 corpus.execute(case, Path("/fake/compiler"))
 
-    def test_deferred_witness_requires_acceptance_then_exact_llvm_refusal(self):
+    def test_an_accepted_witness_must_build(self):
         case = {"id": "book.values.one", "path": "book/values/one.vast", "kind": "source",
-                "expect": "accept", "exit_code": 0, "stdout": "", "stderr": "one = 1\n",
-                "build_diagnostic": "E_UNSUPPORTED"}
+                "expect": "accept", "exit_code": 0, "stdout": "", "stderr": "one = 1\n"}
         ok = subprocess.CompletedProcess([], 0, b"", b"")
         refused = subprocess.CompletedProcess([], 1, b"", b"E_UNSUPPORTED: unavailable\n")
-        wrong = subprocess.CompletedProcess([], 1, b"", b"E_BUILD: failed\n")
         with mock.patch.object(corpus.subprocess, "run") as run:
             run.side_effect = [ok, refused]
-            corpus.execute(case, Path("/fake/compiler"))
-            for results in ([ok, ok], [ok, wrong], [refused]):
-                run.side_effect = results
-                with self.assertRaises(ValueError):
-                    corpus.execute(case, Path("/fake/compiler"))
+            with self.assertRaisesRegex(ValueError, "build failed"):
+                corpus.execute(case, Path("/fake/compiler"))
+        # No field of the index excuses a refused build.
+        examples, root = self.fixture()
+        path = examples / "corpus.toml"
+        path.write_text(path.read_text() + 'build_diagnostic = "E_UNSUPPORTED"\n')
+        with self.assertRaisesRegex(ValueError, "build_diagnostic"):
+            corpus.load_cases(examples, root)
 
     def test_native_witness_checks_both_output_streams(self):
         case = {"id": "book.values.one", "path": "book/values/one.vast", "kind": "source",

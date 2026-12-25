@@ -75,16 +75,16 @@ def check_native(read):
 
 
 def verify_controls(read, names, status, records, info):
-    assert status == dict(schema="llvm-static-controls-v1", status="passed",
+    assert status == dict(schema="llvm-runtime-shapes-v1", status="passed",
                           records=32, native=8, performance="not measured")
     assert info["inputs_unchanged"]
     validation = check_native(read)
     static = [row for row in records if row["result"] == "static-llvm"]
-    refused = [row for row in records if row["result"] == "E_UNSUPPORTED"]
-    assert len(static) == 24 and len(refused) == 8 and len(records) == 32
+    dynamic = [row for row in records if row["result"] == "dynamic-llvm"]
+    assert len(static) == 24 and len(dynamic) == 8 and len(records) == 32
     assert {(row["profile"], *row["shape"][1:]) for row in static} == {
         (p, *shape) for p in PROFILES for shape in SHAPES}
-    assert {(row["profile"], row["calls"]) for row in refused} == {
+    assert {(row["profile"], row["calls"]) for row in dynamic} == {
         (p, count) for p in PROFILES for count in (1, 2)}
     for row in static:
         shape, m, _, n, _ = row["shape"]
@@ -95,17 +95,16 @@ def verify_controls(read, names, status, records, info):
         assert response["ok"] and response["llvm"]["ir"].encode() == module
         assert module.count(b"call i32 @vq_storage_gemm(") == 2
         assert module.count(b"call i32 @vq_storage_expect(") == m * n
-    for row in refused:
+    for row in dynamic:
         base = row["profile"] + ("/one-call/" if row["calls"] == 1 else "/two-calls/")
-        result = json.loads(read(base + "response.json"))
-        assert not result["ok"] and "llvm" not in result
-        assert result["diagnostics"][0]["code"] == "E_UNSUPPORTED"
-        assert read(base + "program") == b"previous"
+        module = read(base + "program.ll")
+        response = json.loads(read(base + "response.json"))
+        assert response["ok"] and response["llvm"]["ir"].encode() == module
+        assert module.count(b"call i32 @vq_storage_gemm(") == 2 * row["calls"]
+        assert b"call i64 @vastitas_extent_v1(" in module
     commands = json.loads(read("commands.json"))
-    for phase, count, code in (("canonical_execution_validation", 24, 0),
-                               ("independent_llvm_build", 24, 0),
-                               ("public_dynamic_refusal", 8, 1),
-                               ("independent_dynamic_refusal", 8, 1)):
+    for phase, count, code in (("canonical_execution_validation", 32, 0),
+                               ("independent_llvm_build", 32, 0)):
         selected = [c for c in commands if c["phase"] == phase]
         assert len(selected) == count and all(c["returncode"] == code for c in selected)
     snapshots = 0
@@ -114,7 +113,7 @@ def verify_controls(read, names, status, records, info):
             assert "source/" + name in names
             assert hashlib.sha256(read("source/" + name)).hexdigest() == digest
             snapshots += 1
-    return dict(static=len(static), refused=len(refused), native=len(validation),
+    return dict(static=len(static), dynamic=len(dynamic), native=len(validation),
                 source_snapshots=snapshots, performance="not measured")
 
 
@@ -131,7 +130,7 @@ def verify(read, names):
     info = json.loads(read("environment.json"))
     status = json.loads(read("status.json"))
     records = json.loads(read("records.json"))
-    if status.get("schema") == "llvm-static-controls-v1":
+    if status.get("schema") == "llvm-runtime-shapes-v1":
         return verify_controls(read, names, status, records, info)
     assert status == dict(status="passed",records=288,native=8,failures=12,performance="not measured"), status
     assert info["inputs_unchanged"] and len(records)==288

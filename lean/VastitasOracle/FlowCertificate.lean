@@ -65,7 +65,8 @@ def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
   | .ok (.program a text parsed) =>
     match ran : a.run with
     | .evaluated run => subject a.toArtifact text parsed (.program a text parsed run ran h)
-    | .exhausted _ => none
+    -- No certificate covers a run that stops at a guard or passes the limits.
+    | .stopped _ | .exhausted _ => none
   | .ok (.library a text parsed) => subject a.toArtifact text parsed (.library a text parsed h)
   | _ => none
 
@@ -79,7 +80,7 @@ def Entry {s : Subject} {requireMain : Bool} (p : Publication s requireMain) : O
     PackageLink.entry p.artifact.opt fuel = some (.integer n) ∧
     PackageLink.entry p.artifact.exe fuel = some (.integer n) ∧
     s.code.entryValue.map (fun n => (exitStatus n).toNat) = some ((n % 256).toNat) ∧
-    ∀ c, p.artifact.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel n)
+    ∀ c, p.artifact.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel (some n))
   | none => s.code.entry = none
 
 private theorem returned_entry {wire : Lean.Json} {header : TargetHeader} {requireMain main : Bool}
@@ -88,7 +89,7 @@ private theorem returned_entry {wire : Lean.Json} {header : TargetHeader} {requi
       (∀ k ≥ fuel, ExactFlow.sourceEntry a.assembled k = some (.integer n)) ∧
       PackageLink.entry a.opt fuel = some (.integer n) ∧
       PackageLink.entry a.exe fuel = some (.integer n) ∧
-      ∀ c, a.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel n)
+      ∀ c, a.assembled = .entry c → Nonempty (MidIR.StorageEntry.Performed c fuel (some n))
   | .program a _ _ run _ _ => by
     obtain ⟨source, opt, exe, _⟩ := ExactFlow.correspondence a run
     exact ⟨run.fuel, source, opt, exe, fun c resource =>
@@ -100,7 +101,7 @@ not, has the statements of `Composition.Published` at these bytes: it computes
 its MidIR function for all arguments, a straight function computes its Core
 function, and a table or forwarding function has a contract for every word of
 a foreign caller. The entry of a resource program has those of
-`Composition.Scheduled`: its calls are those of the checked plan, and it
+`Composition.Scheduled`: its calls are those of the checked schedule, and it
 performs them up to the first failure under every storage runtime. -/
 theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
     p.text.toUTF8.data.toList = s.bytes ∧
@@ -133,7 +134,7 @@ a storage call creates no arena. -/
 theorem published_cleanup {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain)
     {n : Int} (value : s.value = some n) {c : MidIR.StorageEntry.Checked p.artifact.linked}
     (resource : p.artifact.assembled = .entry c) :
-    ∃ (fuel : Nat) (r : MidIR.StorageEntry.Performed c fuel n) (f : LLVM.ExactFlow.Func),
+    ∃ (fuel : Nat) (r : MidIR.StorageEntry.Performed c fuel (some n)) (f : LLVM.ExactFlow.Func),
       s.code.functions[p.artifact.linked.exe.functions.size]? = some f ∧
       ∀ {σ : Type} (host : HostRun.Host σ),
         (f.effects = false → r.calls = [] ∧
@@ -147,7 +148,10 @@ theorem published_cleanup {s : Subject} (valid : Valid s) {requireMain : Bool} (
   obtain ⟨r⟩ := performed c resource
   obtain ⟨f, -, found, -, runs⟩ := (scheduled c resource).schedule
   rw [p.graph] at found runs
-  exact ⟨fuel, r, f, found, fun host => ⟨(runs r host).1, fun effects => ((runs r host).2 effects).2⟩⟩
+  refine ⟨fuel, r, f, found, fun host => ⟨fun plain => ?_, fun effects => ((runs r host).2 effects).2⟩⟩
+  obtain ⟨none, _, same, ran⟩ := (runs r host).1 plain
+  cases same
+  exact ⟨none, ran⟩
 
 /-- The physical file of each package root belongs to the source layout of
 this published graph and its complete LLVM bytes. -/

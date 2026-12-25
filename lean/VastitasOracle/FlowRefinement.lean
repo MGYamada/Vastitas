@@ -720,20 +720,29 @@ def runBlocks (call : Nat → List Value → Option Value) (c : Code) (f : Func)
     let go (e : Edge) := (e.args.mapM (values[·]?)).bind (runBlocks call c f fuel e.dest)
     match b.exit with
     | .ret r => values[r]?
-    | .jump e | .invoke _ e _ => go e
+    | .jump e => go e
+    | .invoke call e _ => (call.words values).bind fun _ => go e
     | .branch r yes no => (branchEdge values r yes no).bind go
-    | .fail => none
+    | .fail _ => none
 
-/-- The physical call that a storage call of the model stands for. -/
-def physicalCall (c : Code) (call : StorageCall) : VastitasKernel.MidIR.StorageEffects.Call :=
-  ⟨call.target, call.arguments, call.diagonals.map fun (i, uniform) => ⟨uniform, c.diagonals[i]?.getD []⟩⟩
+/-- The physical call that a storage call of the model performs, from the values
+of its block. -/
+def physicalCall (c : Code) (call : StorageCall) (values : Array Value) :
+    Option VastitasKernel.MidIR.StorageEffects.Call :=
+  (call.words values).map fun words =>
+    ⟨call.target, words, call.diagonals.map fun (i, uniform) => ⟨uniform, c.diagonals[i]?.getD []⟩⟩
 
-theorem physicalCall_resolve {c : Code} {call : StorageCall} {physical : VastitasKernel.MidIR.StorageEffects.Call}
-    (h : call.resolve c.diagonals = some physical) : physicalCall c call = physical := by
-  simp only [StorageCall.resolve, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+theorem physicalCall_site {c : Code} {call : StorageCall} {site : VastitasKernel.MidIR.StorageEffects.Site Nat}
+    (h : call.site c.diagonals = some site) (values : Array Value) :
+    physicalCall c call values =
+      site.call fun slot => (values[slot]?).bind VastitasKernel.MidIR.Evaluation.extent? := by
+  simp only [StorageCall.site, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.some.injEq] at h
   obtain ⟨tables, read, rfl⟩ := h
-  simp only [physicalCall, VastitasKernel.MidIR.StorageEffects.Call.mk.injEq, true_and]
+  simp only [physicalCall, StorageCall.words, VastitasKernel.MidIR.StorageEffects.Site.call, Option.pure_def,
+    Option.bind_eq_bind, Option.map_eq_bind]
+  refine congrArg _ (funext fun words => congrArg some ?_)
+  simp only [VastitasKernel.MidIR.StorageEffects.Call.mk.injEq, true_and]
   generalize call.diagonals = ds at read
   induction ds generalizing tables with
   | nil => cases Option.some.inj read; rfl
@@ -757,11 +766,10 @@ def hostBlocks {σ : Type} (host : Host σ) (call : Nat → List Value → Optio
     | .ret r => values[r]?.map fun value => ([], some value)
     | .jump e => go e state
     | .branch r yes no => (branchEdge values r yes no).bind (go · state)
-    | .invoke storage normal failed =>
-      let physical := physicalCall c storage
+    | .invoke storage normal failed => (physicalCall c storage values).bind fun physical =>
       (go (if (host state physical).2 then normal else failed) (host state physical).1).map fun out =>
         (physical :: out.1, out.2)
-    | .fail => some ([], none)
+    | .fail _ => some ([], none)
 
 private theorem hostBlocks_stop {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code)
     {f : Func} {e : Edge} (stops : f.stops e = true) (fuel : Nat) (state : σ) :
@@ -772,12 +780,12 @@ private theorem hostBlocks_stop {σ : Type} (host : Host σ) (call : Nat → Lis
 
 /-- A run of a function in which every storage call succeeds determines the run
 under each runtime: the same calls in order up to the first failure, then the
-value when there was none. -/
+same end when there was none. -/
 theorem host_of_accept {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code) {f : Func}
     (stops : ∀ (i : Nat) b storage normal failed, f.blocks[i]? = some b → b.exit = .invoke storage normal failed →
       f.stops failed = true) :
-    ∀ (fuel i : Nat) (args : List Value) (state : σ) (calls : List VastitasKernel.MidIR.StorageEffects.Call) (v : Value),
-      hostBlocks accept call c f fuel i args () = some (calls, some v) →
+    ∀ (fuel i : Nat) (args : List Value) (state : σ) (calls : List VastitasKernel.MidIR.StorageEffects.Call) (v : Option Value),
+      hostBlocks accept call c f fuel i args () = some (calls, v) →
       hostBlocks host call c f fuel i args state = some (HostRun.runCalls host v state calls)
   | 0, _, _, _, _, _, h => by simp [hostBlocks] at h
   | fuel + 1, i, args, state, calls, v, h => by
@@ -785,7 +793,7 @@ theorem host_of_accept {σ : Type} (host : Host σ) (call : Nat → List Value �
     obtain ⟨b, at_, _, arity, values, ran, h⟩ := h
     have follow {e : Edge} {calls : List VastitasKernel.MidIR.StorageEffects.Call} (state : σ)
         (h : ((e.args.mapM (values[·]?)).bind fun args => hostBlocks accept call c f fuel e.dest args ()) =
-          some (calls, some v)) :
+          some (calls, v)) :
         ((e.args.mapM (values[·]?)).bind fun args => hostBlocks host call c f fuel e.dest args state) =
           some (HostRun.runCalls host v state calls) := by
       obtain ⟨xs, read, h⟩ := Option.bind_eq_some_iff.mp h
@@ -794,7 +802,7 @@ theorem host_of_accept {σ : Type} (host : Host σ) (call : Nat → List Value �
     simp only [hostBlocks, Option.bind_eq_bind, at_, arity, ran, Option.bind_some]
     cases exit : b.exit with
     | ret r =>
-      simp only [exit, Option.map_eq_some_iff, Prod.mk.injEq, Option.some.injEq] at h
+      simp only [exit, Option.map_eq_some_iff, Prod.mk.injEq] at h
       obtain ⟨_, read, rfl, rfl⟩ := h
       simp [read, HostRun.runCalls]
     | jump e =>
@@ -807,24 +815,54 @@ theorem host_of_accept {σ : Type} (host : Host σ) (call : Nat → List Value �
       exact follow state h
     | invoke storage normal failed =>
       simp only [exit, accept, ite_true] at h
-      obtain ⟨⟨rest, out⟩, h, same⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨physical, formed, after⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨rest, out⟩, taken, same⟩ := Option.map_eq_some_iff.mp after
       simp only [Prod.mk.injEq] at same
       obtain ⟨rfl, rfl⟩ := same
-      simp only [HostRun.runCalls]
-      cases answer : host state (physicalCall c storage) with
+      simp only [HostRun.runCalls, formed, Option.bind_some]
+      cases answer : host state physical with
       | mk next ok =>
         cases ok with
-        | true => simp only [ite_true, follow next h, Option.map_some]
+        | true => simp only [ite_true, follow next taken, Option.map_some]
         | false =>
           obtain ⟨k, rfl⟩ : ∃ k, fuel = k + 1 := by
             cases fuel with
             | zero =>
-              obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
-              simp [hostBlocks] at h
+              obtain ⟨_, _, none⟩ := Option.bind_eq_some_iff.mp taken
+              simp [hostBlocks] at none
             | succ k => exact ⟨k, rfl⟩
           obtain ⟨none, stop⟩ := hostBlocks_stop host call c (stops i b storage normal failed at_ exit) k next
           simp [none, stop]
-    | fail => simp [exit] at h
+    | fail refusal =>
+      simp only [exit, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      rfl
+
+/-- A function without a storage call and without a first-error exit performs no
+call, and a run of it that ends returns a value. -/
+theorem hostBlocks_plain {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code) {f : Func}
+    (plain : f.effects = false) : ∀ (fuel i : Nat) (args : List Value) (state : σ) (out : Outcome Value),
+      hostBlocks host call c f fuel i args state = some out → out.1 = [] ∧ out.2.isSome = true
+  | 0, _, _, _, _, h => by simp [hostBlocks] at h
+  | fuel + 1, i, args, state, out, h => by
+    simp only [hostBlocks, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨b, at_, _, _, values, _, h⟩ := h
+    have none := List.any_eq_false.mp plain b (Array.mem_toList_iff.mpr (Array.mem_of_getElem? at_))
+    have follow {e : Edge} (h : ((e.args.mapM (values[·]?)).bind fun args =>
+        hostBlocks host call c f fuel e.dest args state) = some out) : out.1 = [] ∧ out.2.isSome = true := by
+      obtain ⟨xs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      exact hostBlocks_plain host call c plain fuel _ xs state out h
+    cases exit : b.exit with
+    | ret r =>
+      simp only [exit, Option.map_eq_some_iff] at h
+      obtain ⟨_, _, rfl⟩ := h
+      exact ⟨rfl, rfl⟩
+    | jump e => simp only [exit] at h; exact follow h
+    | branch r yes no =>
+      simp only [exit] at h
+      obtain ⟨e, _, h⟩ := Option.bind_eq_some_iff.mp h
+      exact follow h
+    | invoke | fail => simp [exit] at none
 
 theorem runBlocks_accept (call : Nat → List Value → Option Value) (c : Code) (f : Func) :
     ∀ (fuel i : Nat) (args : List Value),
@@ -846,8 +884,9 @@ theorem runBlocks_accept (call : Nat → List Value → Option Value) (c : Code)
       rw [Option.bind_assoc]
       exact congrArg _ (funext go)
     | invoke storage normal failed =>
-      simp only [accept, ite_true]
-      rw [go normal, Option.bind_map]
+      simp only [accept, ite_true, physicalCall, Option.bind_map, Option.bind_assoc]
+      refine congrArg _ (funext fun words => ?_)
+      rw [go normal, Function.comp, Option.bind_map]
       rfl
     | fail => rfl
 
@@ -950,7 +989,7 @@ private theorem runBlocks_runs (calls : ∀ i args, Runs (call i args) (call' i 
         | ret r => exact Runs.lift _
         | jump e => exact go e
         | branch r yes no => exact (Runs.lift _).bind fun e _ => go e
-        | invoke _ e _ => exact go e
+        | invoke _ e _ => exact (Runs.lift _).bind fun _ _ => go e
         | fail => exact Runs.stop _
       · exact Runs.stop _
     · simp only [beq_eq_false_iff_ne.mpr len, Bool.false_eq_true, ↓reduceIte]
@@ -1213,10 +1252,41 @@ inductive ExitOf (extra : Array (List Ref)) (slot : Ref → Option Nat) (diagona
   | jump {e e'} : EdgeOf extra slot e e' → ExitOf extra slot diagonals (.jump e) (.jump e')
   | branch {r k yes no yes' no'} : slot r = some k → EdgeOf extra slot yes yes' → EdgeOf extra slot no no' →
       ExitOf extra slot diagonals (.branch r yes no) (.branch k yes' no')
-  | invoke {physical call normal failed normal' failed'} : call.resolve diagonals = some physical →
-      EdgeOf extra slot normal normal' → EdgeOf extra slot failed failed' →
-      ExitOf extra slot diagonals (.invoke physical normal failed) (.invoke call normal' failed')
-  | fail {token} : ExitOf extra slot diagonals (.fail token) .fail
+  | invoke {site site' call normal failed normal' failed'} : site.mapM slot = some site' →
+      call.site diagonals = some site' → EdgeOf extra slot normal normal' → EdgeOf extra slot failed failed' →
+      ExitOf extra slot diagonals (.invoke site normal failed) (.invoke call normal' failed')
+  | fail {token refusal} : ExitOf extra slot diagonals (.fail token refusal) (.fail refusal)
+
+/-- A site and its translation perform one call when the values that the site
+reads give the same extents. -/
+theorem site_call {α β : Type} {slot : α → Option β} {read : α → Option Nat} {read' : β → Option Nat}
+    {site : VastitasKernel.MidIR.StorageEffects.Site α} {site' : VastitasKernel.MidIR.StorageEffects.Site β}
+    (h : site.mapM slot = some site') (same : ∀ r ∈ site.reads, ∀ k, slot r = some k → read r = read' k) :
+    site.call read = site'.call read' := by
+  obtain ⟨target, arguments, diagonals⟩ := site
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.mapM, Option.pure_def, Option.bind_eq_bind,
+    Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨arguments', mapped, rfl⟩ := h
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.call, Option.pure_def, Option.bind_eq_bind]
+  refine congrArg (Option.bind · _) ?_
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.reads] at same
+  induction arguments generalizing arguments' with
+  | nil => cases Option.some.inj mapped; rfl
+  | cons a rest ih =>
+    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq] at mapped
+    obtain ⟨a', one, rest', more, rfl⟩ := mapped
+    have tail := ih (fun r mem => same r (by
+      obtain ⟨x, inside, value⟩ := List.mem_filterMap.mp mem
+      exact List.mem_filterMap.mpr ⟨x, List.mem_cons_of_mem _ inside, value⟩)) rest' more
+    have head : a.word read = a'.word read' := by
+      cases a with
+      | constant n => cases Option.some.inj one; rfl
+      | extent x =>
+        obtain ⟨k, found, rfl⟩ := Option.map_eq_some_iff.mp one
+        simp only [VastitasKernel.MidIR.StorageEffects.Argument.word]
+        rw [same x (List.mem_filterMap.mpr ⟨.extent x, List.mem_cons_self, rfl⟩) k found]
+    rw [List.mapM_cons, List.mapM_cons, head, tail]
 
 private theorem mapM_types {kind : VastitasKernel.MidIR.Ty → Option ExactLibrary.Kind} : ∀ {live : List Ref} {ks},
     live.mapM (fun r => (f.typeOf r).bind kind) = some ks → ∃ ts, live.mapM f.typeOf = some ts
@@ -1273,11 +1343,11 @@ theorem translate_block {extra : Array (List Ref)} {b : VastitasKernel.MidIR.Blo
       rw [eq]
       simp only [Option.bind_eq_some_iff, Option.some.injEq] at last
       obtain ⟨call, found, normal, first, failed, second, rfl⟩ := last
-      refine .invoke ?_ (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using first))
-        (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using second))
       simp only [LLVM.ExactFlow.translateCall, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq, guard] at found
-      obtain ⟨_, _, _, resolved, rfl⟩ := found
+      obtain ⟨site', mapped, _, _, _, resolved, rfl⟩ := found
+      refine .invoke mapped ?_ (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using first))
+        (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using second))
       split at resolved
       · assumption
       · cases resolved
@@ -1295,8 +1365,9 @@ theorem typed_block (h : f.typed env = true) {b : VastitasKernel.MidIR.Block .ex
     | .ret _ value => f.typeOf value = some f.result
     | .jump edge => f.passes edge = true
     | .branch condition yes no => f.typeOf condition = some .bool ∧ f.passes yes = true ∧ f.passes no = true
-    | .invoke _ normal failure => f.passes normal = true ∧ f.passes failure = true ∧ f.stops failure = true
-    | .fail _ => True := by
+    | .invoke site normal failure => (∀ r ∈ site.reads, f.typeOf r = some .int) ∧ f.passes normal = true ∧
+      f.passes failure = true ∧ f.stops failure = true
+    | .fail .. => True := by
   simp only [Function.typed, Bool.and_eq_true, List.all_eq_true] at h
   have here := h.2 (b, pc) (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using at_))
   refine ⟨fun j op found => ?_, ?_⟩
@@ -1404,14 +1475,23 @@ theorem graph_agree {σ : Type} (host : Host σ) {m : Module .execution} {c : Co
         cases w with
         | boolean => cases same
         | _ => exact .none
-    | invoke resolved normal failed =>
+    | invoke mapped resolved normal failed =>
       rw [data.diagonals] at resolved
-      simp only [physicalCall_resolve resolved]
+      have formed := site_call (read := VastitasKernel.MidIR.Evaluation.readExtent F₁)
+        (read' := fun slot => (vs₁[slot]?).bind VastitasKernel.MidIR.Evaluation.extent?) mapped
+        fun r mem k slot => by
+          obtain ⟨v, w, hv, hw, rel⟩ := reads (last.1 r mem) slot
+          simp only [VastitasKernel.MidIR.Evaluation.readExtent, hv, hw, Option.bind_some]
+          refine scalar_same VastitasKernel.MidIR.Evaluation.extent? (fun v o => ?_) rel
+          rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> rfl
+      simp only [physicalCall_site resolved, formed]
+      refine Agree.bind (R := Eq) ⟨fun v e => ⟨v, e, rfl⟩, fun _ v e => ⟨v, e, rfl⟩⟩ fun physical _ same => ?_
+      subst same
       refine Agree.map (R := Ran m.env f.result) ?_ fun _ _ same =>
         ⟨congrArg (List.cons _) same.1, same.2⟩
       split
-      · exact go last.1 normal _
-      · exact go last.2.1 failed _
+      · exact go last.2.1 normal _
+      · exact go last.2.2.1 failed _
     | fail => exact .some ⟨rfl, .none⟩
 
 private theorem guarded {p : Prop} [Decidable p] {u : Unit} (h : (if p then some () else failure) = some u) : p := by
@@ -1695,21 +1775,45 @@ private theorem calls_of_blocks {α β γ δ : Type} (f : α → Option γ) (g :
     · simp [hx, hy, rest]
     · simp [hx, hy, List.mapM_cons, same, rest]
 
+private theorem shape_of_mapM {α β : Type} {slot : α → Option β} {site : VastitasKernel.MidIR.StorageEffects.Site α}
+    {site' : VastitasKernel.MidIR.StorageEffects.Site β} (h : site.mapM slot = some site') : site'.shape = site.shape := by
+  obtain ⟨target, arguments, diagonals⟩ := site
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.mapM, Option.pure_def, Option.bind_eq_bind,
+    Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨arguments', mapped, rfl⟩ := h
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.shape, VastitasKernel.MidIR.StorageEffects.Site.mk.injEq,
+    true_and, and_true]
+  induction arguments generalizing arguments' with
+  | nil => cases Option.some.inj mapped; rfl
+  | cons a rest ih =>
+    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq] at mapped
+    obtain ⟨a', one, rest', more, rfl⟩ := mapped
+    rw [List.map_cons, List.map_cons, ih rest' more]
+    cases a with
+    | constant n => cases Option.some.inj one; rfl
+    | extent x =>
+      obtain ⟨k, _, rfl⟩ := Option.map_eq_some_iff.mp one
+      rfl
+
 /-- A translated function has the storage calls of the execution phase in the
-order of its blocks, with the same operands and coefficient tables. -/
+order of its blocks, with the same constant operands, the same places of the
+extents that it reads and the same coefficient tables. -/
 theorem translate_storage {table : LLVM.ExactFlow.Table} {exported : Option String} {fn : Func}
     (h : LLVM.ExactFlow.translateFn env f table exported = some fn) :
-    fn.storageCalls.mapM (·.resolve table.diagonals) = some (VastitasKernel.MidIR.StorageEntry.calls f) := by
+    fn.storageCalls.mapM (fun call => (call.site table.diagonals).map (·.shape)) =
+      some ((VastitasKernel.MidIR.StorageEntry.calls f).map (·.shape)) := by
   obtain ⟨_, extra, _, size, blocks⟩ := translate_function h
+  rw [VastitasKernel.MidIR.StorageEntry.calls, List.map_filterMap]
   refine calls_of_blocks _ _ _ _ _ (by simpa using size) fun i b blk hb hblk => ?_
   obtain ⟨blk', found, lowered⟩ := blocks i b (by simpa using hb)
   cases Option.some.inj ((by simpa using hblk : fn.blocks[i]? = some blk).symm.trans found)
   obtain ⟨_, _, _, _, _, exit⟩ := translate_block lowered
-  simp only [VastitasKernel.MidIR.StorageEntry.Block.call?]
+  simp only [VastitasKernel.MidIR.StorageEntry.Block.site?]
   generalize b.term = term at exit
   generalize blk.exit = out at exit
   cases exit with
-  | invoke resolved => exact .inr ⟨_, _, rfl, rfl, resolved⟩
+  | invoke mapped resolved => exact .inr ⟨_, _, rfl, rfl, by rw [resolved, Option.map_some, shape_of_mapM mapped]⟩
   | _ => exact .inl ⟨rfl, rfl⟩
 
 end Blocks
@@ -1753,7 +1857,7 @@ theorem hostBlocks_mono {σ : Type} (host : Host σ) {call call' : Nat → List 
     | jump e => exact go e state
     | branch r yes no => exact Extends.bind (Extends.refl _) fun e => go e state
     | invoke storage normal failed =>
-      dsimp only
+      refine Extends.bind (Extends.refl _) fun _ => ?_
       rw [Option.map_eq_bind, Option.map_eq_bind]
       exact Extends.bind (go _ _) fun _ => Extends.refl _
     | fail => exact Extends.refl _

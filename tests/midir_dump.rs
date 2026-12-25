@@ -227,22 +227,16 @@ fn preview_programs_dump_both_midir_phases_and_read_back() {
 
 #[test]
 fn a_dump_accepts_exactly_what_the_llvm_preview_accepts() {
-    // A program outside the preview has no dump, with the preview's diagnostic.
-    for manifest in [
-        "examples/packages/storage/runtime-extents/Vastitas.toml",
-        "examples/packages/storage/runtime-shapes/Vastitas.toml",
-    ] {
-        let wire = captured_wire(
-            manifest_command("check", root().join(manifest)),
-            CURRENT_PROTOCOL,
-        );
-        let checked = action(&wire, "llvm-check");
-        let dumped = action(&wire, "midir-dump");
-        assert_eq!(checked["ok"], false, "{manifest}");
-        assert_eq!(dumped["ok"], false, "{manifest}");
-        assert_eq!(dumped["diagnostics"], checked["diagnostics"], "{manifest}");
-        assert!(dumped.get("midir").is_none(), "{manifest}");
-    }
+    // A program beyond a limit of the preview has no dump, with the preview's
+    // diagnostic.
+    let wire = common::request(&common::beyond_the_block_slots(), "main.vast");
+    let checked = action(&wire, "llvm-check");
+    let dumped = action(&wire, "midir-dump");
+    assert_eq!(checked["ok"], false);
+    assert_eq!(checked["diagnostics"][0]["code"], "E_LIMIT");
+    assert_eq!(dumped["ok"], false);
+    assert_eq!(dumped["diagnostics"], checked["diagnostics"]);
+    assert!(dumped.get("midir").is_none());
     // A dump is not a request: the kernel reads only the protocol-10 wire.
     let wire = package_wire("numerical/diagonal-metrics");
     let text = action(&wire, "midir-dump")["midir"]["optimization"]

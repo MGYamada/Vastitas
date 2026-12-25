@@ -560,19 +560,18 @@ status = "tested"
 evidence = [
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_complete_cli_rejects_a_pending_row",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_repository_ledger_matches_all_current_origins",
-  "scripts/test_check_midir_coverage.py::CoverageTests::test_rejection_is_explicit_but_does_not_make_release_complete",
+  "scripts/test_check_midir_coverage.py::CoverageTests::test_a_checked_constructor_has_no_refusal",
   "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
-  "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses",
+  "tests/midir_coverage.rs::no_row_is_refused_or_pending",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 672 constructors
+The ledger at config/midir-coverage.json gives every one of the 684 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry
 gives the family, phases, effect, typing rule and lowering, and its checked
-theorem. A rejected row names programs that check and that the LLVM preview
-refuses, and the issue that owns its lowering. The other dispositions rest on
-compiled evidence: the registry closure of MidIR's own declarations, carriers,
+theorem. No disposition refuses a constructor of a checked input. The other
+dispositions rest on compiled evidence: the registry closure of MidIR's own declarations, carriers,
 the type closures of held, unreachable and erased rows, and the exclusion
 theorem of the native diagonal scale. Whole-module acceptance of each admitted
 row remains a separate obligation.
@@ -594,15 +593,15 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_carriers_resolve_payload_names_in_their_own_namespace",
   "scripts/test_check_midir_coverage.py::RepositoryTests::test_carried_rows_need_a_compiled_carrier_and_no_recursive_payload",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_carried_rows_equal_the_compiled_carriers",
-  "scripts/test_check_midir_coverage.py::CoverageTests::test_rejection_is_explicit_but_does_not_make_release_complete",
+  "scripts/test_check_midir_coverage.py::CoverageTests::test_a_checked_constructor_has_no_refusal",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_held_and_unreachable_rows_follow_the_compiled_closures",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_erased_rows_are_checked_data_that_the_lowering_never_names",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_excluded_rows_keep_their_compiled_lowering_and_cite_the_exclusion",
   "tests/midir_coverage.rs::admitted_rows_lower_their_fixtures_to_their_registered_opcodes",
   "tests/midir_coverage.rs::the_dump_reports_the_tags_of_both_phases",
   "tests/midir_coverage.rs::the_census_reports_the_constructors_of_the_checked_input",
-  "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses",
-  "tests/midir_coverage.rs::the_checked_census_needs_no_preview_acceptance",
+  "tests/midir_coverage.rs::no_row_is_refused_or_pending",
+  "tests/midir_coverage.rs::the_checked_census_needs_no_lowering",
   "tests/llvm_preview.rs::storage_coverage_fixtures_check_and_execute_their_expectations",
   "scripts/test_check_midir_coverage.py::CoverageTests::test_storage_constructors_take_the_compiled_storage_path",
   "scripts/test_check_midir_coverage.py::RegistryTests::test_storage_rows_need_the_registered_storage_correspondence",
@@ -615,7 +614,7 @@ Four ground literals, represented literals, finite tags, finite lookups, explici
 Variable references, scopes, typed ascriptions, let bindings, conditionals, regions and the five forms of structured control flow have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
-The storage registry also covers allocation, release, cell operations, copy, GEMM and the diagonal adjoint and pairing calls.
+The storage registry also covers allocation, release, cell operations, copy, GEMM and the diagonal adjoint and pairing calls, and the effect whose operands read extents of the run.
 CI compares each admitted origin, opcode or alternatives, and theorem with the compiled Lean registry.
 Each admitted row names LLVM preview fixtures or accepting corpus packages; the dumps of its fixtures use every opcode it names.
 The constructors of MidIR itself cite the registry theorem that closes their declaration.
@@ -625,11 +624,12 @@ A carrier of the carried constructor's own declaration is a recursive payload an
 Each carried row also cites the compiled theorem that its carrier's lowering accepts it, and CI compares the carried rows with the compiled list.
 A constructor of the 43 declarations of the checked storage path is admitted with `storage.statement.v1` and `ResourceProgram.correspondence`.
 That theorem holds for every program with a resource entry that the LLVM preview accepts: the storage checker accepts its plan, and the entry of the module has the calls of the plan in order, with both arms of each branch.
-The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 244 do. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
+A constructor of a storage or numerical plan whose extents are values of the running program is admitted with `storage.shaped.v1` and `ResourceProgram.source_run`: the calls of a run are those of the plan with the extents and arms of that run. 52 constructors take this path.
+The constructor must occur in the census that `midir-dump` reports for one of its accepted fixtures; 244 occur in plans with constant extents. The census reads the plain data of the checker's receipts, and fixtures cover transposition, `F32<CC>` payloads, owned calls, fresh `F32` affines and the scaled diagonal step of a pairing.
 The lone native diagonal-scale instruction is excluded: it keeps its compiled lowering and operand theorem and cites the theorem that the native plan of every accepted program with a resource entry holds none. No dump of an admitted fixture contains it or uses its opcode.
-A rejected row names programs that check, that the LLVM preview refuses with `E_UNSUPPORTED` and whose census, from the kernel action `census`, contains its constructor, and it names the issue that owns its later lowering. The 52 constructors of storage and numerical plans whose extents are values of the running program are rejected under #1015. The census includes the functions of the returned Core.
+The census includes the functions of the returned Core.
 A held row names a MidIR place that holds checked data verbatim and that place's theorem. The 111 constructors of the checked environment are held by the module's environment, which both MidIR phases of every preview output take verbatim from the checked Core. The 7 index and object-reference constructors are held by indexed MidIR types, which keep each family application.
-An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture or refused program contains an unreachable row.
+An unreachable row's declaration lies outside the type closure of a checked public request and of a MidIR module of either phase: 73 diagnostics, binding kinds, realization metadata, profiles, a text layout and retired Stage-0 Core forms. The compiled export computes both closures over the data fields of constructors, and CI compares every held and unreachable row with them; no census of a fixture contains an unreachable row.
 An erased row's declaration lies in the type closure of a checked public request but outside that of MidIR, and no definition of the MidIR, LLVM or native storage lowering, private helpers included, names it or any of its constructors, fields, recursors or matchers; the census observation is not part of the lowering. The 20 raw syntax constructors of dispatch families, the 3 forms of the bound of a loop, the 3 initialization states of an allocation and the raw returned payload of an owned call are erased.
 `Indexed.Core.DataType.indexed` is carried by ascriptions with the indexed type lowering.
 No row is pending. Whole-module acceptance remains a separate obligation
@@ -945,7 +945,7 @@ No owner or loan may escape its checked scope.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.storage)"
 example = "Moving a release before the final read is rejected even when each function has a well-typed SSA body."
-example_not_executed = "The checker refines plans of fixed layouts, with computed scalar values, branches on them and a computed entry result. Runtime extents require additional lowering."
+example_not_executed = "The checker refines plans with constant extents and extents of the run, with computed scalar values, branches on them and a computed entry result."
 
 [property."compiler-ir.storage".claim.refinement]
 status = "planned"
@@ -966,7 +966,7 @@ note = "The twelve static storage callees have distinct ABI names and every call
 [property."compiler-ir.storage".claim.static-effects]
 status = "proved-oracle"
 evidence = ["VastitasOracle.ResourceProgram.correspondence", "VastitasOracle.ResourceProgram.source_run", "VastitasOracle.ResourceProgram.entry_process", "VastitasOracle.ResourceProgram.folded_operator_revision", "VastitasOracle.ResourceProgram.lower_branch_schedule", "VastitasOracle.ResourceProgram.block_transfers"]
-premises = ["The public checker accepted this wire and its resource entry, whose plan has fixed layouts. The complete bytes parse to the model of the artifact. The equations of a run hold for a run that ends within the limits of one compilation."]
+premises = ["The public checker accepted this wire and its resource entry. The complete bytes parse to the model of the artifact. The equations of a run hold for a run that ends within the limits of one compilation."]
 assumes = ["rust-frontend"]
 note = "The entry is one more function of the module of the pure functions that it calls. Its scalar bodies become operations, a branch tests its computed condition, and each storage call ends a block. Physical lowering checks the ownership join of both arms, numbers the allocations of the second arm from the counter that the first arm leaves and emits both arms. No theorem states that the identities of the two arms are disjoint. Every edge passes on the effect token of its block. The entry of the bytes has the calls of the checked physical instructions in order. In a run, the source gives each scalar body its Core value and each branch its arm. The process performs the calls that the storage checker resolves for the plan with these arms, up to the first failure, and returns the status of the source integer. The revision, ordered operands, target header, complete bytes and Core result belong to the same artifact. Each operator of a scalar body has the protected method selected by the resource value pass."
 
@@ -975,6 +975,30 @@ status = "proved-oracle"
 evidence = ["VastitasOracle.ResourceProgram.acquired_run", "VastitasOracle.ResourceProgram.stop_on_failure", "VastitasOracle.ResourceProgram.process_releases", "VastitasOracle.ResourceProgram.selected_cleanup"]
 premises = ["The modeled entry acquired its arena. Each external storage call supplies its status and successor state."]
 note = "For every foreign response, execution follows a prefix of the calls of the source run. The first failed call prevents later effects, releases the arena and returns 1. The normal exit also releases the arena. A program without a storage call on any path creates no arena."
+
+[property."compiler-ir.storage".claim.runtime-extents]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.StorageShaped.range_tests", "VastitasOracle.StorageShaped.guard_tests",
+  "VastitasOracle.StorageShaped.condition_eval", "VastitasOracle.StorageShaped.effect_action",
+  "VastitasOracle.ResourceProgram.source_run", "VastitasOracle.ResourceProgram.entry_process",
+  "VastitasOracle.Constitution.storage_safe",
+]
+premises = ["The public checker accepted this wire and its resource entry. The complete bytes parse to the model of the artifact. The equations of a run hold for a run that ends, or stops at a false guard, within the limits of one compilation."]
+assumes = ["rust-frontend"]
+note = "An extent is a Nat or Int value of the entry. Before the operation that first needs it, the entry tests that it lies between 0 and 2^63 - 1, and before each operation it tests the guards that the symbolic storage checker recorded: the bound of a dimension, equal extents, a cell inside its view and a layout inside its allocation. The tests compute with unbounded integers, and they give the value of the guard at every valuation of the extents. The effect of the operation at the extents of a run is the action of that checker. In a run, the calls are those that the storage checker resolves for the plan with the extents and arms of the run, and that plan is memory safe. A run that meets a false guard performs a prefix of the calls of the source, releases the arena and returns 1. The compiler decides a guard whose extents are all constant and emits no test for it."
+
+[property."compiler-ir.storage".claim.runtime-extents-native]
+status = "tested"
+evidence = [
+  "tests/runtime_shape_source.rs::an_extent_of_the_run_is_tested_before_the_operation_that_needs_it",
+  "tests/runtime_shape_source.rs::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
+  "tests/runtime_shape_source.rs::literal_runtime_guards_reject_contradictions_and_erase_true_checks",
+  "tests/runtime_shape_source.rs::proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent",
+  "tests/examples.rs::the_runtime_shapes_package_builds_and_runs",
+  "VastitasPublicTest.LLVM.StorageRegression",
+]
+note = "Native programs run at padded, empty and transposed shapes of their own values, in both domains and at both precisions, and call one resource function at two shapes. A negative extent and one above 2^63 - 1 end the program with `E_RUNTIME_EXTENT`, and a layout, dimension or cell outside its bounds with `E_RUNTIME_GUARD`, before the operation that needs it and with status 1. `scripts/check_resource_cleanup.py` fails each storage call in turn and stops at both kinds of test, and the arena is released each time. The proof modes certify a program whose run ends and refuse one whose run stops at a guard."
 
 [property."compiler-ir.storage".claim.static-native]
 status = "tested"
@@ -1546,11 +1570,11 @@ note = "A rank-one tensor shares its named basis, precision and live column loan
 status = "tested"
 evidence = [
   "tests/numerical_source.rs::four_representations_execute_through_forwarded_public_maps",
-  "tests/runtime_shape_source.rs::runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents",
+  "tests/runtime_shape_source.rs::runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents",
   "tests/tensor_source.rs::tensor_native_executes_rank_three_permutation_bilinear_products_and_empty_axes",
   "tests/tree_source.rs::tensor_column_contraction_executes_without_implicit_conjugation",
 ]
-note = "The LLVM build executes static maps and tensor products at both precisions in both domains. Caller-supplied shapes pass source checking and fail generation with `E_UNSUPPORTED`. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
+note = "The LLVM build executes static maps and tensor products at both precisions in both domains, and products of maps whose dimensions are values of the run. Real and complex binary32 rank-three products reuse one packed allocation for two contractions with padded layouts. A separate complex binary32 matrix-column product exercises a single surviving port."
 
 [property."compiler-ir.finite-models"]
 title = "Finite category models use checked tables"
@@ -2106,7 +2130,7 @@ evidence = ["VastitasOracle.Constitution.cs_fin", "VastitasOracle.Constitution.m
 premises = ["the independent protocol-10 checker accepted the wire request",
             "foreign storage calls of a published program return arbitrary responses that the module does not model"]
 assumes = ["rust-frontend"]
-note = "The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical implementation, classification or indexed family resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published program with a resource entry gives the exit value and the call trace that the storage checker's physical lowering assigns to the plan of its source run, for any foreign responses. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders."
+note = "The theorems prove the statements `VastitasOracle.Constitution.CSFin`, `MSFin` and `CFFin`. CS_fin relates source and Core at the identity level: each physical implementation, classification or indexed family resolves to its Core entry, each prepared definition has a typed Core function of its origin, both returned Cores are typed and total, and dispatch, authority, storage plans and the admitted finite declaration laws hold. MS_fin proves that every state the plan checker visits is memory safe, that owners are linear on every path, and that every published program with a resource entry gives the exit value and the call trace that the storage checker's physical lowering assigns to the plan of its source run, for any foreign responses. With extents of the run, that plan holds their values and is memory safe too, and a program that stops at a false guard performs a prefix of the calls of its source, releases its arena and exits with status 1. Byte values are not modeled. CF_fin uses a generic category whose opposite reverses composition by definition: a functor from a named opposite is a lawful functor out of the opposite, and an emitted composite table of a named opposite returns the opposite composite. S3 on one object, with a rotation and a reflection, distinguishes the two orders."
 
 [property."compiler-ir.llvm-model"]
 title = "The LLVM subset has explicit target and ABI semantics"

@@ -111,13 +111,9 @@ private def environment (modules : List String) : Option (List String) :=
 
 -- The ledger.
 #guard (Coverage.read Coverage.ledger).toOption == some #[
-  ("boxed-exact-program", "VastitasOracle.BoxedCertificate"),
-  ("boxed-control-flow", "VastitasOracle.FlowCertificate"),
-  ("finite-program", "VastitasOracle.FiniteCertificate"),
+  ("program", "VastitasOracle.FlowCertificate"),
   ("storage-program", "VastitasOracle.StorageCertificate"),
   ("storage-gemm-program", "VastitasOracle.StorageCertificate"),
-  ("entry-status", "VastitasOracle.EntryCertificate"),
-  ("assembled-bool", "VastitasOracle.DispatchCertificate"),
   ("boxed-exact-library", "VastitasOracle.LibraryCertificate"),
   ("unary-lookup", "VastitasOracle.LookupCertificate"),
   ("binary-lookup", "VastitasOracle.BinaryCertificate"),
@@ -129,10 +125,10 @@ private def failsWith (r : Except String α) (reason : String) : Bool :=
   | .ok _ => false
   | .error e => e == reason
 
-#guard (entry "entry-status" "VastitasOracle.EntryCertificate").toOption == some (.obj #[
+#guard (entry "program" "VastitasOracle.FlowCertificate").toOption == some (.obj #[
   ("version", .nat 1), ("sha256", .str (Sha256.digest Coverage.ledger.toUTF8))])
-#guard failsWith (entry "entry-status" "VastitasOracle.BoxedCertificate")
-  "the Fast coverage ledger names another certificate for entry-status"
+#guard failsWith (entry "program" "VastitasOracle.LibraryCertificate")
+  "the Fast coverage ledger names another certificate for program"
 #guard failsWith (entry "native-object" "VastitasOracle.EntryCertificate")
   "the program is outside the certified fragment: the Fast coverage ledger version 1 does not cover the LLVM publication native-object"
 
@@ -152,9 +148,9 @@ private def forms := "the Fast coverage ledger names other export forms"
 #guard altered "\"standard_axioms_sha256\": \"3" "\"standard_axioms_sha256\": \"0" stale
 #guard altered "\"strVal\"" "\"strVal\",\n      \"mdata\"" forms
 #guard altered "\"quot\",\n" "" forms
-#guard altered "\"VastitasOracle.BoxedCertificate\"" "\"VastitasProof.Boxed\""
+#guard altered "\"VastitasOracle.FlowCertificate\"" "\"VastitasProof.Flow\""
   "the Fast coverage ledger names an invalid publication"
-#guard altered "\"VastitasOracle.BoxedCertificate\"" "\"VastitasOracle.Boxed.Certificate\""
+#guard altered "\"VastitasOracle.FlowCertificate\"" "\"VastitasOracle.Flow.Certificate\""
   "the Fast coverage ledger names an invalid publication"
 #guard altered "\"ledger\": \"vastitas-fast-coverage\"," "\"ledger\": \"vastitas-fast-coverage\", \"cache\": true,"
   "the Fast coverage ledger has other fields"
@@ -370,19 +366,19 @@ private def llvm (changes : Array (String × Json) := #[]) : Json :=
   let fields : Array (String × Json) := #[("kind", .str "storage-gemm-program"),
     ("triple", .str "t"), ("layout", .str "l"), ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"), ("official_kernel_checked", .bool false),
-    ("native_generated", .bool false), ("ir", .str "define")]
+    ("native_generated", .bool false), ("loops", .bool false), ("ir", .str "define")]
   .obj (fields.map fun (key,value) => (key, ((changes.find? (·.1 == key)).map (·.2)).getD value))
 private def refusal (changes : Array (String × Json)) : Option String :=
   match certifiedKind (llvm changes) "t" "l" with
   | .ok _ => none
   | .error e => some e
 #guard (certifiedKind (llvm) "t" "l").toOption == some .storage
-#guard refusal #[("kind", .str "boxed-loop-flow")] ==
+#guard refusal #[("loops", .bool true)] ==
   some ("the program is outside the certified fragment: no certificate covers a module with a " ++
     "backward edge, which a loop makes (issue 1200)")
 #guard [("triple", .str "u"), ("layout", .null), ("verification_endpoint", .str ""),
     ("verifier", .str "other"), ("official_kernel_checked", .bool true),
-    ("native_generated", .null)].all fun change =>
+    ("native_generated", .null), ("loops", .null)].all fun change =>
   refusal #[change] == some "expected the compiled checker's LLVM publication for this target"
 #guard (refusal #[("ir", .str "x\ndeclare void @vastitas_initialize_primitives_v1(ptr)\n")]).any
   (·.endsWith "no certificate covers the runtime calls of indexed primitives")

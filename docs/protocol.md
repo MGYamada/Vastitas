@@ -1440,6 +1440,10 @@ diagnostics. The identity is a build-consistency check, not a semantic proof.
 It covers the kernel executable, not the files that a native build compiles.
 The driver validates the LLVM report against the requested target, rejects
 obsolete source fields and compares the exact bytes before object generation.
+The field `kind` of the `llvm` object names the form of the module: `program`,
+`storage-program`, `storage-gemm-program` or the form of a library. The field
+`runtime` lists the runtimes that the module calls, and the field `loops` tells
+whether a function has a backward edge.
 Notes carry related source locations, including object introduction sites. They
 are diagnostic metadata, not trusted identity evidence. Current backends emit
 an empty array when there are no notes; drivers also accept omitted notes.
@@ -1516,7 +1520,7 @@ it, and a source dependency cannot resolve through it. The declaration and
 profile, authority, Fn/dispatch and Core checks run on every program.
 Internal Core formats are not alternative wire protocols.
 
-The public `llvm-build` response identifies its runtime by artifact kind.
+The public `llvm-build` response lists the runtimes of its module.
 Nominal typing is established before erasure. An accepted indexed request
 can still lack an LLVM lowering. In that case the compiler returns
 `E_UNSUPPORTED` and does not invoke a second generator.

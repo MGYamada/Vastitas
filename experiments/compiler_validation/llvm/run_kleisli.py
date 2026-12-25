@@ -45,17 +45,19 @@ def once(text, old, new):
 
 def changes(original):
     # Mutate concrete instruction operands, without depending on source/core symbol numbering.
-    phi = re.search(rb"^  %\w+ = phi i32 \[ %\w+ , (%\w+) \] , \[ %\w+ , (%\w+) \]$", original, re.M)
-    branch = re.search(rb"^  br i1 %v\w+ , label (%b\d+) , label (%b\d+)$", original, re.M)
-    comparison = re.search(rb"^  %v\w+ = icmp eq i32 [^\n]+$", original, re.M)
+    phi = re.search(rb"^  %\w+ = phi i32 \[ %\w+, (%\w+) \], \[ %\w+, (%\w+) \]$", original, re.M)
+    # The branch and the blocks of its two edges, which stand in the same order.
+    branch = re.search(rb"^(  br i1 %cond\w+, label) %(e\w+), label %(e\w+)\n"
+                       rb"(\2:\n  br label %b\d+\n)(\3:\n  br label %b\d+\n)", original, re.M)
+    comparison = re.search(rb"^  %cmp\w+ = icmp eq i32 [^\n]+ ; finite$", original, re.M)
     if not phi or not branch or not comparison:
         raise ValueError("expected the entry comparison, conditional branch, and exit phi")
     return {
         "truncated": ("rejected", original[:-1]),
         "duplicate-phi-predecessor": ("rejected", once(original, phi[0], phi[0].replace(phi[2], phi[1]))),
         "comparison-reversed": ("different", once(original, comparison[0], comparison[0].replace(b" eq ", b" ne "))),
-        "branch-reversed": ("different", once(original, branch[0], branch[0][:branch.start(1)-branch.start()]
-            + branch[2] + b" , label " + branch[1])),
+        "branch-reversed": ("different", once(original, branch[0], b"%s %%%s, label %%%s\n%s%s" % (
+            branch[1], branch[3], branch[2], branch[5], branch[4]))),
     }
 
 
@@ -97,18 +99,14 @@ def extension_evidence(module, linkage):
     if component["operands"] or sites != [("closeArr", "M", [[0, 0]]), ("comp", "C", [[0, 1], [0, 2]])]:
         raise ValueError("extension uses different maps or operand order")
     source = module.read_text("ascii")
-    action_fn, compose_fn = f"t{symbol}_0_2", f"t{symbol}_0_3"
-    body = f"""define internal i32 @f{symbol} ( i32 %v0_0 ) {{
-b0:
-  %v0_1 = add i32 0 , 0
-  %v0_2 = call i32 @{action_fn} ( i32 %v0_0 )
-  %v0_3 = call i32 @{compose_fn} ( i32 %v0_1 , i32 %v0_2 )
-  ret i32 %v0_3
-}}"""
-    if source.count(body) != 1:
+    calls = re.search(rf"^define internal i32 @vq_f{symbol}\(i32 %b0v0\) \{{\n; block \(Finite\)\nb0:\n"
+                      r"  %b0v1 = sub i32 0, 0\n  %b0v2 = call i32 @(vq_t\d+)\(i32 %b0v0\)\n"
+                      r"  %b0v3 = call i32 @(vq_t\d+)\(i32 %b0v1, i32 %b0v2\)\n  ret i32 %b0v3\n\}$", source, re.M)
+    if not calls:
         raise ValueError("actual LLVM calls do not implement the checked MidIR extension")
+    body, action_fn, compose_fn = calls[0], calls[1], calls[2]
     for name in (action_fn, compose_fn):
-        helper = re.search(rf"^define internal i32 @{name} \([^{{]+\) \{{\n(.*?)^\}}$", source, re.M | re.S)
+        helper = re.search(rf"^define internal i32 @{name}\([^{{]+\) \{{\n(.*?)^\}}$", source, re.M | re.S)
         if not helper or "switch i32" not in helper[1] or "ret i32 4294967295" not in helper[1]:
             raise ValueError("missing finite-table helper or miss sentinel")
     return {"specialization": selection, "function": focused, "entry_calls": edges,
@@ -185,10 +183,10 @@ def qualify(frontend, backend, lean, llvm, cc):
         if original == alt.read_bytes():
             raise ValueError("different source comparisons yielded identical modules")
         instructions = {name: len(re.findall(pattern, original, re.M)) for name, pattern in {
-            "specializations": rb"^define internal i(?:1|32) @f\d+ ",
-            "lookup_helpers": rb"^define internal i32 @t\d+_\d+_\d+ ",
-            "calls_to_specializations_including_main_wrapper": rb" = call i(?:1|32) @f\d+ ",
-            "lookup_calls": rb" = call i32 @t",
+            "specializations": rb"^define internal i32 @vq_f\d+\(",
+            "lookup_helpers": rb"^define internal i32 @vq_t\d+\(",
+            "calls_to_specializations_including_main_wrapper": rb" = call i32 @vq_f\d+\(",
+            "lookup_calls": rb" = call i32 @vq_t",
             "equality": rb" = icmp eq ", "and_including_table_guards": rb" = and i1 ", "phi": rb" = phi ",
             "switches": rb"^  switch ", "branches": rb"^  br i1 ",
         }.items()}

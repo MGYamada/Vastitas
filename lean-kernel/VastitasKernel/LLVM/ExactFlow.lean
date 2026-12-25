@@ -24,7 +24,7 @@ structure FiniteTable where
   rows : List Nat
   deriving DecidableEq
 
-/-- The bounds of `FiniteModule.table`, which defines the function of a table. -/
+/-- The bounds of `LookupFunction.table`, which defines the function of a table. -/
 def FiniteTable.valid (t : FiniteTable) : Bool :=
   t.rows.length == t.dims.prod && t.rows.length ≤ 4096 && t.dims.all (· ≤ 4096) && t.rows.all (· < 4096) &&
     t.dims.length ≤ Indexed.FiniteTables.maxInputs
@@ -245,8 +245,14 @@ def Func.validData (count : Nat) (tables : Array FiniteTable) (f : Func) : Bool 
 def validFunctions (signatures : Array Signature) (count : Nat) (tables : Array FiniteTable) (fs : List Func) : Bool :=
   fs.all fun f => f.validData count tables && validFn signatures f
 
+/-- Each table of a module has the bounds of its function. The module bounds
+the rows of all its tables. -/
+def Code.validTables (c : Code) : Bool :=
+  c.tables.size ≤ maxSlots && c.tables.toList.all (·.valid) &&
+    c.tables.toList.foldl (fun total t => total + t.rows.length) 0 ≤ maxRows
+
 /-- The checks of a module without the bodies of its functions. -/
-def Code.validFrame (c : Code) : Bool := Id.run do
+def Code.validFrame (c : Code) : Bool := c.validTables && Id.run do
   let some start := c.functions[c.entry]? | return false
   unless c.functions.size ≤ maxSlots && start.params == some [] && [.int, .status].contains start.result do
     return false
@@ -262,8 +268,6 @@ def Code.validFrame (c : Code) : Bool := Id.run do
   -- The program reads its calls back from the module at run time.
   unless c.primitives.size ≤ maxSlots && c.primitives.toList.all fun call => PrimitiveCall.decode call.encode == some call do
     return false
-  unless c.tables.size ≤ maxSlots && c.tables.toList.all (·.valid) &&
-      c.tables.toList.foldl (fun total t => total + t.rows.length) 0 ≤ maxRows do return false
   return c.callsEnd
 
 def Code.valid (c : Code) : Bool :=

@@ -1,5 +1,6 @@
 import VastitasKernel.LLVM.StorageModule
-import VastitasKernel.LLVM.ExitFunction
+import VastitasKernel.LLVM.UnaryFunction
+import VastitasKernel.MidIR.OperatorSites
 import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.MidIR.StorageFunction
 import VastitasKernel.MidIR.StorageOrigins
@@ -73,16 +74,16 @@ inductive Terminal {json main} (req : Wire.CheckedInput json main) (body : Core.
   | literal (l : IntLiteral) (term : body = .scope l.term) : Terminal req body l.value
   | folded {n : Int} (derivation : ExactFold.Folded [] body (.int n))
       (fragments : req.input.pureFragments.isEmpty = false)
-      (operators : ExitFunction.ModuleSites req.checked.values.compiled.core.module
+      (operators : OperatorSites.ModuleSites req.checked.values.compiled.core.module
         req.checked.values.executable.core.module) : Terminal req body n
 
 private def terminal? {json main} (req : Wire.CheckedInput json main) (body : Core.Term) :
     Option ((n : Int) × Terminal req body n) := do
-  if let some ⟨l, term⟩ := ExitFunction.literalBody body then
+  if let some ⟨l, term⟩ := IntLiteral.body body then
     return ⟨l.value, .literal l term⟩
   let ⟨n, derivation⟩ ← ExactFold.integer body
   let ⟨fragments⟩ ← confirm (req.input.pureFragments.isEmpty = false)
-  let operators ← ExitFunction.ModuleSites.check req.checked.values.compiled.core.module
+  let operators ← OperatorSites.ModuleSites.check req.checked.values.compiled.core.module
     req.checked.values.executable.core.module
   return ⟨n, .folded derivation fragments operators⟩
 
@@ -137,7 +138,7 @@ structure Artifact {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput jso
 MidIR function. -/
 def Artifact.model {json main} {req : Wire.CheckedInput json main} {header}
     (a : Artifact req header) : StorageModule.Code :=
-  ⟨header, ((StorageFunction.mainSteps a.executed).map Prod.fst).getD [], ExitMain.statusOf a.result⟩
+  ⟨header, ((StorageFunction.mainSteps a.executed).map Prod.fst).getD [], exitStatus a.result⟩
 
 theorem Artifact.model_steps {json main} {req : Wire.CheckedInput json main} {header}
     (a : Artifact req header) : a.model.steps = StorageEffects.operations a.effects.exe := by

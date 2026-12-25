@@ -54,7 +54,8 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       | .error d => return failureJson d
       | .ok artifact =>
         let evidence := Lean.Json.mkObj [
-          ("kind", artifact.kind), ("ir", artifact.text),
+          ("kind", artifact.kind), ("runtime", .arr (artifact.runtime.map Lean.toJson).toArray),
+          ("loops", artifact.loops), ("ir", artifact.text),
           ("triple", String.ofList (header.triple.bytes.map fun b => Char.ofNat b.toNat)),
           ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),
           ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),

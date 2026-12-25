@@ -35,22 +35,16 @@ b1:
   %b1v0 = phi ptr [ %b0v2, %e0_1 ]
   br label %e1_3
 e1_3:
-  call void @vastitas_retain_v1(ptr %b1v0)
-  call void @vastitas_release_v1(ptr %b1v0)
   br label %b3
 ; block ()
 b2:
   %b2v0 = call ptr @vastitas_int_decimal_v1(ptr @c1_2_0)
   br label %e2_3
 e2_3:
-  call void @vastitas_retain_v1(ptr %b2v0)
-  call void @vastitas_release_v1(ptr %b2v0)
   br label %b3
 ; block (Int)
 b3:
   %b3v0 = phi ptr [ %b1v0, %e1_3 ], [ %b2v0, %e2_3 ]
-  call void @vastitas_retain_v1(ptr %b3v0)
-  call void @vastitas_release_v1(ptr %b3v0)
   ret ptr %b3v0
 }
 ; flow -> Int
@@ -81,8 +75,6 @@ b0:
   %b0v14 = call ptr @vastitas_int_add_v1(ptr %b0v11, ptr %b0v13)
   %b0v15 = call ptr @vastitas_int_add_v1(ptr %b0v9, ptr %b0v14)
   %b0v16 = call ptr @vastitas_int_add_v1(ptr %b0v0, ptr %b0v15)
-  call void @vastitas_retain_v1(ptr %b0v16)
-  call void @vastitas_release_v1(ptr %b0v16)
   call void @vastitas_release_v1(ptr %b0v15)
   call void @vastitas_release_v1(ptr %b0v14)
   call void @vastitas_release_v1(ptr %b0v13)

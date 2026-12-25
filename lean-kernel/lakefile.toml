@@ -60,7 +60,8 @@ name = "VastitasPublicTest"
 leanOptions = { autoImplicit = false }
 roots = ["VastitasPublicTest.AuthorityRegression", "VastitasPublicTest.SingletonFixtures",
   "VastitasPublicTest.CompatibilityProfileRegression", "VastitasPublicTest.IndexedWireRegression",
-  "VastitasPublicTest.LLVM.Regression", "VastitasPublicTest.MidIR.Regression",
+  "VastitasPublicTest.LLVM.Regression", "VastitasPublicTest.LLVM.LookupRegression",
+  "VastitasPublicTest.MidIR.Regression",
   "VastitasPublicTest.MidIR.ObjectRegression",
   "VastitasPublicTest.LoopRegression", "VastitasPublicTest.ScalarFloatRegression",
   "VastitasPublicTest.StatusRegression",

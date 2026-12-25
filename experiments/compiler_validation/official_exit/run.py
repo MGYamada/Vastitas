@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -104,7 +105,7 @@ PROOFS = {
 }
 
 
-ENDPOINTS = [("Decoded", "decoded"), ("Printed", "printed"), ("Facts", "endpoints")]
+ENDPOINTS = [("Decoded", "decoded"), ("EntryRead", "functionRead"), ("Printed", "printed"), ("Facts", "endpoints")]
 STAGED = [
     ("PhysicalScan", "scannedEntry"), ("PhysicalDeclaration", "replayedDeclaration"),
     ("PhysicalReplay", "physicalEditsOfLayout"),
@@ -127,7 +128,8 @@ WIRE = [
 ]
 ARTIFACT = [
     ("ResourceRecord", "request_data"), ("RevisionBound", "boundedRevision"),
-    ("LinkedMid", "link"), ("SignedArtifact", "actualExit"), ("PrintedArtifact", "completeText"),
+    ("LinkedMid", "link"), ("EntryRead", "functionRead"), ("Printed", "printed"),
+    ("SignedArtifact", "actualExit"), ("PrintedArtifact", "completeText"),
     ("PublicArtifact", "observesArtifact"),
 ]
 STAGED_OPEN = """import Lexical
@@ -351,9 +353,11 @@ def check(args):
             modules.extend((name, "VastitasQualification.ExitAdmission." + theorem) for name, theorem in WIRE)
             proofs = {}
         if args.artifact:
-            modules.extend((name, "VastitasQualification.ExitAdmission." + theorem) for name, theorem in ARTIFACT)
+            # The endpoints are theorems outside the namespace of the staged proofs.
+            modules.extend(row if row in ENDPOINTS else (row[0], "VastitasQualification.ExitAdmission." + row[1])
+                           for row in ARTIFACT)
         if args.provision_fast:
-            modules.extend(ENDPOINTS)
+            modules.extend(row for row in ENDPOINTS if row not in modules)
         elif args.artifact:
             # Provisioning already checks these modules when it constructs the export authority.
             modules.extend([("RevisionData", None), ("ExpectedRevision", None),
@@ -440,4 +444,8 @@ if __name__ == "__main__":
         args.output.write_text(output)
     else:
         print(output, end="")
+    # The log of a CI job shows which worker failed; the report has every phase.
+    for phase in report.get("phases", []):
+        if phase["status"] != "passed":
+            print(json.dumps(phase), file=sys.stderr)
     raise SystemExit(0 if report["status"] == "passed" else 1)

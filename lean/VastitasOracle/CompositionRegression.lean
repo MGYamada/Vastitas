@@ -1,6 +1,5 @@
 import VastitasOracle.Composition
-import VastitasOracle.CompositionProgram
-import VastitasOracle.CompositionCore
+import VastitasOracle.CompositionStraight
 import VastitasKernel.MidIR.Lower
 import VastitasKernel.IndexedTypeAudit
 import VastitasKernel.RegressionSupport
@@ -99,12 +98,11 @@ private def header : LLVM.TargetHeader :=
       "callee over Nat and a MidIR callee with another ABI fail their link checks") (Id.run do
   let some x := program | return false
   let some y := x.execute | return false
-  let some c := LLVM.ExactProgram.translate y header | return false
+  let some c := LLVM.ExactFlow.translate y header #[] | return false
   let some g0 := y.functions[0]? | return false
   -- The entry returns inc(dbl(5)) = 11, and the model's inc(41) is the linked call's 42.
   unless c.entryValue == some 11 do return false
-  let some (v, _) := (LLVM.ExactProgram.evalFn c.functions 4 0 [.integer 41]).run 1000 | return false
-  unless v == .integer 42 && VastitasOracle.MidIR.invoke y 4 g0.target [.integer 41] == some (.integer 42) do
+  unless FlowRefinement.invoke c 4 0 [.integer 41] == some (.integer 42) && VastitasOracle.MidIR.invoke y 4 g0.target [.integer 41] == some (.integer 42) do
     return false
   -- Swapped model callees of one kind: the model still type-checks, but it is not the translation
   -- of the execution module, and its entry returns dbl(inc(5)) = 12.
@@ -112,40 +110,53 @@ private def header : LLVM.TargetHeader :=
   let some m1 := c.functions[1]? | return false
   let swapped := { c with functions := (c.functions.set! 0 m1).set! 1 m0 }
   unless swapped.valid && swapped.entryValue == some 12 do return false
-  if LLVM.ExactProgram.translate y header == some swapped then return false
+  if LLVM.ExactFlow.translate y header #[] == some swapped then return false
   -- A model callee over Nat that the caller passes an Int fails the model's own check.
-  let natCallee := { c with functions := c.functions.set! 0 { m0 with params := [.nat] } }
+  let natInput := { m0 with blocks := m0.blocks.modify 0 fun b => { b with params := [.nat] } }
+  let natCallee := { c with functions := c.functions.set! 0 natInput }
   if natCallee.valid then return false
   -- A MidIR callee with another ABI fails the link check of the translation.
   let some n := natInc | return false
   let some ne := n.execute [] | return false
   let changed := { y with functions := y.functions.set! 0 ne }
-  if LLVM.ExactProgram.linkedCalls changed then return false
-  return (LLVM.ExactProgram.translate changed header).isNone)
+  if changed.linked then return false
+  return (LLVM.ExactFlow.translate changed header #[]).isNone)
 
 #eval VastitasKernel.RegressionSupport.check "ownership regression"
     ("each function of the published program lends its arguments and owns each call result; a callee " ++
       "that releases its parameter, a caller that keeps its call results, or both, fail the parser") (Id.run do
   let some x := program | return false
   let some y := x.execute | return false
-  let some c := LLVM.ExactProgram.translate y header | return false
-  unless LLVM.ExactProgram.parse c.print == some c do return false
-  -- `inc` borrows its parameter and releases its literal. `main` releases the literal 5 and the
-  -- result of dbl(5) that it lent to `inc`, and returns the result of `inc` that it owns.
+  let some c := LLVM.ExactFlow.translate y header #[] | return false
+  unless LLVM.ExactFlow.parse c.print == some c do return false
+  -- `inc` borrows its parameter. It owns its literal, which it releases, and the sum, which it
+  -- returns. `main` owns the literal 5, the result of dbl(5) that it lends to `inc`, and the
+  -- result of `inc`.
+  let slots (f : LLVM.ExactFlow.Func) : Option (List Nat × List Nat × List Nat) := do
+    let b ← f.blocks[0]?
+    let kinds ← b.slotKinds c.signatures
+    let .ret result := b.exit | none
+    return (LLVM.ExactFlow.ownedSlots 0 b.params.length kinds,
+      LLVM.ExactFlow.exitSlots 0 b.params.length kinds [result])
   let some m0 := c.functions[0]? | return false
   let some m3 := c.functions[3]? | return false
-  unless m0.releases == [1] && m0.retains.isEmpty && m3.releases == [1, 0] && m3.retains.isEmpty do
-    return false
+  unless slots m0 == some ([2, 1], [], [1]) && slots m3 == some ([2, 1, 0], [], [1, 0]) do return false
   let some text := String.fromUTF8? ⟨c.print.toArray⟩ | return false
-  let returned := "  ret ptr %v2\n}\n; boxed (Int) -> Int\n@c1_1"
-  let lent := "  call void @vastitas_release_v1(ptr %v1)\n  call void @vastitas_release_v1(ptr %v0)\n"
+  let release (i : Nat) := s!"  call void @vastitas_release_v1(ptr %b0v{i})\n"
+  let returned := "  ret ptr %b0v2\n}\n; flow -> Int\n@c1_0_1"
+  let lent := release 1 ++ release 0
   unless (text.splitOn returned).length == 2 && (text.splitOn lent).length == 2 do return false
   -- A callee that consumes its argument, a caller that hands its argument over, and both together:
   -- the model's values do not depend on releases, and only the canonical convention parses.
-  let consumes (t : String) := t.replace returned ("  call void @vastitas_release_v1(ptr %v0)\n" ++ returned)
-  let handsOver (t : String) := t.replace lent "  call void @vastitas_release_v1(ptr %v0)\n"
+  let consumes (t : String) := t.replace returned (release 0 ++ returned)
+  let handsOver (t : String) := t.replace lent (release 0)
   return [consumes text, handsOver text, consumes (handsOver text)].all fun t =>
-    t != text && (LLVM.ExactProgram.parse t.toUTF8.data.toList).isNone)
+    t != text && (LLVM.ExactFlow.parse t.toUTF8.data.toList).isNone)
+
+-- One loop block over two Ints and a sum: it passes the first on twice, and the sum.
+#guard LLVM.ExactFlow.exitSlots 1 2 #[.int, .int, .int, .bool] [0, 0, 2] == ([0], [1])
+-- A borrowed parameter of the entry needs a reference of its own.
+#guard LLVM.ExactFlow.exitSlots 0 1 #[.int, .bool] [0, 1] == ([0], [])
 
 /-- `main() = dbl(inc(5))`: the same callees in the other order. -/
 private def swappedMain : Core.Function :=
@@ -162,7 +173,11 @@ private def coreModule (main : Core.Function) : Option Core.Module := do
   let some x := program | return false
   let some m := coreModule mainFn | return false
   let originals := #[0, 1, 2, 3]
-  unless LLVM.ExactProgram.coreValidated m originals x do return false
+  let validated (m : Core.Module) (opt : MidIR.Module .optimization) : Bool :=
+    (MidIR.StraightLine.Levels.compute m.functions.toArray none originals opt).isSome
+  unless validated m x do return false
+  -- A function has a level above those of its callees, so the theorem on straight functions covers each.
+  unless MidIR.StraightLine.levels m.functions.toArray none originals == #[1, 1, 1, 2] do return false
   -- The Core calls and the optimization calls agree: main returns inc(dbl(5)) = 11 and inc(41) = 42.
   let some f0 := x.functions[0]? | return false
   let some f3 := x.functions[3]? | return false
@@ -186,13 +201,13 @@ private def coreModule (main : Core.Function) : Option Core.Module := do
   let some y := swapped.execute | return false
   unless validate optToExec swapped y [(), (), (), ()] do return false
   unless VastitasOracle.MidIR.invoke swapped 4 s3.target [] == some (.integer 12) do return false
-  if LLVM.ExactProgram.coreValidated m originals swapped then return false
+  if validated m swapped then return false
   -- An argument from another slot: the call of inc reads the literal 5 instead of dbl(5), so main
   -- returns inc(5) = 6, and the program check fails.
   let reread := { f3 with blocks := f3.blocks.modify 0 fun b =>
     { b with ops := b.ops.modify 2 fun op => { op with args := [⟨0, 0⟩] } } }
   let other := { x with functions := x.functions.set! 3 reread }
   unless VastitasOracle.MidIR.invoke other 4 reread.target [] == some (.integer 6) do return false
-  return !LLVM.ExactProgram.coreValidated m originals other)
+  return !validated m other)
 
 end VastitasOracle.Composition.Regression

@@ -166,10 +166,8 @@ class CoverageTests(unittest.TestCase):
     ambiguous or unsupported ledger fails closed."""
 
     KINDS = {
-        "boxed-exact-program": "BoxedCertificate", "boxed-control-flow": "FlowCertificate",
-        "finite-program": "FiniteCertificate", "storage-program": "StorageCertificate",
-        "storage-gemm-program": "StorageCertificate", "entry-status": "EntryCertificate",
-        "assembled-bool": "DispatchCertificate", "boxed-exact-library": "LibraryCertificate",
+        "program": "FlowCertificate", "storage-program": "StorageCertificate",
+        "storage-gemm-program": "StorageCertificate", "boxed-exact-library": "LibraryCertificate",
         "unary-lookup": "LookupCertificate", "binary-lookup": "BinaryCertificate",
         "static-call": "ForwardCertificate",
     }
@@ -200,7 +198,7 @@ class CoverageTests(unittest.TestCase):
             ('"standard_axioms_sha256": "3', '"standard_axioms_sha256": "0', "is stale"),
             ('"strVal"', '"strVal",\n      "mdata"', "other export forms"),
             ('"quot",\n', "", "other export forms"),
-            ('"VastitasOracle.BoxedCertificate"', '"VastitasProof.Boxed"', "invalid publication"),
+            ('"VastitasOracle.FlowCertificate"', '"VastitasProof.Flow"', "invalid publication"),
             ('"ledger": "vastitas-fast-coverage",', '"ledger": "vastitas-fast-coverage",\n  "cache": true,',
              "other fields"),
             ('"version": 1,', '"version": 1,\n  "version": 1,', "duplicate JSON field"),

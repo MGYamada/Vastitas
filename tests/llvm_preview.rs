@@ -77,7 +77,9 @@ fn proof_input_pairs_the_complete_revision_with_the_same_llvm_publication() {
             bundle["llvm"]["ir"].as_str().unwrap().as_bytes(),
             assembly.stdout
         );
-        assert_eq!(bundle["llvm"]["kind"], "boxed-control-flow");
+        assert_eq!(bundle["llvm"]["kind"], "program");
+        assert_eq!(bundle["llvm"]["runtime"], serde_json::json!(["exact"]));
+        assert_eq!(bundle["llvm"]["loops"], false);
         assert_eq!(bundle["llvm"]["official_kernel_checked"], false);
     }
     for conflicting in [
@@ -100,6 +102,25 @@ fn proof_input_pairs_the_complete_revision_with_the_same_llvm_publication() {
 
 const LITERAL_COMPARISON: &str = include_str!("../llvm/fixtures/LiteralComparison.vast");
 const BOXED_PAIRS: &str = include_str!("../llvm/fixtures/BoxedPairs.vast");
+
+/// The text of a module whose entry returns the literal `value`.
+fn literal_program(value: &str, status: u8) -> String {
+    format!(
+        "; flow -> Status
+define internal i32 @vq_f0() {{
+; block ()
+b0:
+  %b0v0 = sub i32 {status}, 0 ; status {value}
+  ret i32 %b0v0
+}}
+define i32 @main() {{
+entry:
+  %status = call i32 @vq_f0()
+  ret i32 %status
+}}
+"
+    )
+}
 
 fn assembled_selectors(parent: &str, child: &str) -> String {
     format!(
@@ -137,8 +158,10 @@ fn assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route() {
     assert_ne!(a["method"], b["method"]);
     for (ir, value) in [(&warm_ir, 1), (&cold_ir, 0)] {
         assert!(ir.contains(&format!(
-            "define internal i1 @vq_selected(i1 %arg) {{\nentry:\n  ret i1 {value}\n}}"
+            "define internal i32 @vq_f0(i32 %b0v0) {{\n; block (Bool)\nb0:\n  %b0v1 = or i32 0, {value}\n  ret i32 %b0v1\n}}"
         )));
+        assert_eq!(ir.matches("call i32 @vq_f").count(), 2);
+        assert!(ir.contains("call i32 @vq_f0(i32 %b0v0)"));
     }
     cold["expected_function_revision"] = revision;
     common::assert_wire_rejected(&common::kernel(&cold, "check"), "E_FUNCTION_REVISION");
@@ -357,11 +380,8 @@ fn check_native_status(source: &str, status: i32) {
 fn executable_actions_return_one_artifact_for_the_same_wire_and_target() {
     let project = Scratch::empty("shared executable artifact");
     for (source, kind) in [
-        (
-            include_str!("../llvm/fixtures/ExitStatus.vast"),
-            "entry-status",
-        ),
-        (ASSEMBLED, "assembled-bool"),
+        (include_str!("../llvm/fixtures/ExitStatus.vast"), "program"),
+        (ASSEMBLED, "program"),
         (
             "resource fn main() -> Int { value { -1 } }",
             "storage-program",
@@ -430,23 +450,22 @@ fn only_a_root_main_selects_the_executable_checker() {
 fn exact_exit_status_and_library_bytes_come_from_checked_public_core() {
     let s = Scratch::empty("LLVM check");
     for (literal, status) in [
-        ("0", "00"),
-        ("42", "2A"),
-        ("256", "00"),
-        ("-257", "FF"),
-        ("340282366920938463463374607431768211498", "2A"),
+        ("0", 0),
+        ("42", 42),
+        ("256", 0),
+        ("-257", 255),
+        ("340282366920938463463374607431768211498", 42),
     ] {
         let out = preview(&s, &format!("fn main() -> Int {{ {literal} }}"));
         success(&out);
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(text.starts_with("target triple = "), "{text}");
         assert!(
-            text.ends_with(&format!(
-                "define i32 @main() {{\nentry:\n  ret i32 u0x{status}\n}}\n"
-            )),
+            text.ends_with(&format!("\n\n{}", literal_program(literal, status))),
             "{text}"
         );
-        assert_eq!(text.matches("define ").count(), 1);
+        assert_eq!(text.matches("define ").count(), 2);
+        assert!(!text.contains("declare "), "{text}");
     }
     let a = preview(&s, TABLE);
     success(&a);
@@ -532,23 +551,27 @@ indexed table t(B,A) -> B {} pub fn pick(i: B<>, j: A<>) -> B<> { finite::lookup
 fn closed_exact_operators_retain_method_keys_and_unbounded_values() {
     let s = Scratch::empty("LLVM canonical arithmetic");
     let big = "340282366920938463463374607431768211457";
-    for (expression, expected) in [
-        ("int(2 - 9)", "00"),
-        ("int(4 * 70)", "18"),
-        ("let n: Nat = 7; let d: Nat = 2; int(n / d)", "03"),
-        ("let n: Nat = 7; let d: Int = -3; n / d", "FE"),
-        ("let n: Nat = 3; -7 / n", "FD"),
-        ("let n: Nat = 0; -7 / n", "00"),
-        ("-7 / 0", "00"),
-        ("std::operator::neg(-17)", "11"),
-        (&format!("({big} * {big}) - ({big} + 1)"), "FF"),
+    for (expression, value, status) in [
+        ("int(2 - 9)", "0", 0),
+        ("int(4 * 70)", "280", 24),
+        ("let n: Nat = 7; let d: Nat = 2; int(n / d)", "3", 3),
+        ("let n: Nat = 7; let d: Int = -3; n / d", "-2", 254),
+        ("let n: Nat = 3; -7 / n", "-3", 253),
+        ("let n: Nat = 0; -7 / n", "0", 0),
+        ("-7 / 0", "0", 0),
+        ("std::operator::neg(-17)", "17", 17),
+        (
+            &format!("({big} * {big}) - ({big} + 1)"),
+            "115792089237316195423570985008687907853610267032561502502920958615344897851391",
+            255,
+        ),
     ] {
         let output = preview(&s, &format!("fn main() -> Int {{ {expression} }}"));
         success(&output);
         assert!(
             String::from_utf8(output.stdout)
                 .unwrap()
-                .ends_with(&format!("  ret i32 u0x{expected}\n}}\n")),
+                .ends_with(&literal_program(value, status)),
             "{expression}"
         );
     }
@@ -687,8 +710,8 @@ fn boxed_program_preserves_call_targets_and_borrowed_returns() {
     success(&out);
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(text.matches("define internal ptr ").count(), 4);
-    assert!(text.contains("call void @vastitas_retain_v1(ptr %v0)\n  ret ptr %v0"));
-    assert!(text.contains("%v3 = call ptr @vq_f2(ptr %v1, ptr %v2)"));
+    assert!(text.contains("call void @vastitas_retain_v1(ptr %b0v0)\n  ret ptr %b0v0"));
+    assert!(text.contains("%b0v3 = call ptr @vq_f2(ptr %b0v1, ptr %b0v2)"));
     assert!(text.contains("call i32 @vastitas_exit_status_v1(ptr %result)"));
     let revision = s
         .command("check", "app/Vastitas.toml")
@@ -816,15 +839,15 @@ fn assembled_calls_keep_the_selected_target_and_ordered_nested_arguments() {
     let mut calls = llvm.lines().filter(|line| line.contains("call ptr @vq_f"));
     assert_eq!(
         calls.next().unwrap().trim(),
-        "%v2 = call ptr @vq_f0(ptr %v0, ptr %v1)"
+        "%b0v2 = call ptr @vq_f0(ptr %b0v0, ptr %b0v1)"
     );
     assert_eq!(
         calls.next().unwrap().trim(),
-        "%v5 = call ptr @vq_f0(ptr %v3, ptr %v4)"
+        "%b0v5 = call ptr @vq_f0(ptr %b0v3, ptr %b0v4)"
     );
     assert_eq!(
         calls.next().unwrap().trim(),
-        "%v6 = call ptr @vq_f1(ptr %v2, ptr %v5)"
+        "%b0v6 = call ptr @vq_f1(ptr %b0v2, ptr %b0v5)"
     );
     let revision = s
         .command("check", "app/Vastitas.toml")
@@ -895,8 +918,9 @@ fn main() -> Int { relay(keep(42)) }";
     success(&forwarded);
     assert_eq!(forwarded.stdout, original.stdout);
     let text = std::str::from_utf8(&forwarded.stdout).unwrap();
-    assert_eq!(text.matches("; boxed (Int) -> Int").count(), 3);
-    assert_eq!(text.matches("ret ptr %v0").count(), 3);
+    assert_eq!(text.matches("; flow -> Int").count(), 4);
+    assert_eq!(text.matches("; block (Int)").count(), 3);
+    assert_eq!(text.matches("ret ptr %b0v0\n").count(), 3);
     let stale = project
         .command("check", "app/Vastitas.toml")
         .args(TARGET)
@@ -914,13 +938,25 @@ fn boxed_pair_results_bind_both_methods_to_the_revision() {
     success(&original);
     let text = std::str::from_utf8(&original.stdout).unwrap();
     assert_eq!(text.matches("define internal ptr ").count(), 5);
-    for signature in [
-        "(Nat) -> Pair<Nat>",
-        "(Int) -> Pair<Int>",
-        "(Pair<Int>) -> Pair<Int>",
-    ] {
-        assert!(text.contains(&format!("; boxed {signature}")));
-    }
+    let signatures: Vec<_> = text
+        .split("; flow -> ")
+        .skip(1)
+        .map(|function| {
+            let (result, rest) = function.split_once('\n').unwrap();
+            let params = rest.split_once("; block (").unwrap().1;
+            format!("({} -> {result}", params.split_once('\n').unwrap().0)
+        })
+        .collect();
+    assert_eq!(
+        signatures,
+        [
+            "(Nat) -> Pair<Nat>",
+            "(Pair<Int>) -> Pair<Int>",
+            "(Int) -> Pair<Int>",
+            "() -> Int",
+            "(Int) -> Pair<Int>",
+        ]
+    );
     let receipt = s
         .command("check", "app/Vastitas.toml")
         .arg("--print-function-revision")
@@ -1409,10 +1445,11 @@ fn linked_closure_program_preserves_kleisli_calls_and_both_exit_edges() {
         let result = check();
         success(&result);
         let text = std::str::from_utf8(&result.stdout).unwrap();
-        assert_eq!(text.matches("define internal i32 @f").count(), 6);
+        assert_eq!(text.matches("define internal i32 @vq_f").count(), 6);
         assert!(text.contains("phi i32 ["));
         assert!(text.contains("switch i32"));
-        assert!(text.contains("and i1"));
+        assert!(text.contains("and i32"));
+        assert!(text.contains(&format!("sub i32 {status}, 0 ; status {status}\n")));
         let mut forged = revision.clone();
         let symbols = forged["pure"]["symbols"].as_array_mut().unwrap();
         let mut operations = Vec::new();
@@ -1551,11 +1588,16 @@ fn assembled_bool_uses_the_checked_contribution_and_keeps_the_other_body() {
     let original = preview(&s, ASSEMBLED);
     success(&original);
     let text = std::str::from_utf8(&original.stdout).unwrap();
-    assert_eq!(text.matches("define ").count(), 3);
-    assert!(text.contains("call i1 @vq_selected(i1 0)"));
-    assert!(text.contains("phi i32 [ u0x3A, %yes ], [ u0x09, %no ]"));
-    assert!(text.contains("define internal i1 @vq_selected(i1 %arg) {\nentry:\n  ret i1 %arg"));
-    assert!(text.contains("define internal i1 @vq_method0000(i1 %arg) {\nentry:\n  ret i1 0"));
+    assert_eq!(text.matches("define ").count(), 4);
+    assert!(text.contains("  %b0v0 = or i32 0, 0\n  %b0v1 = call i32 @vq_f0(i32 %b0v0)\n"));
+    assert!(text.contains("b1:\n  %b1v0 = sub i32 58, 0 ; status 314\n"));
+    assert!(text.contains("b2:\n  %b2v0 = sub i32 9, 0 ; status 9\n"));
+    assert!(text.contains("phi i32 [ %b1v0, %e1_3 ], [ %b2v0, %e2_3 ]"));
+    let method = |index, body: &str| {
+        format!("define internal i32 @vq_f{index}(i32 %b0v0) {{\n; block (Bool)\nb0:\n{body}\n}}\n")
+    };
+    assert!(text.contains(&method(0, "  ret i32 %b0v0")));
+    assert!(text.contains(&method(2, "  %b0v1 = or i32 0, 0\n  ret i32 %b0v1")));
 
     let receipt = s
         .command("check", "app/Vastitas.toml")
@@ -1615,7 +1657,7 @@ fn assembled_bool_uses_the_checked_contribution_and_keeps_the_other_body() {
     assert!(
         std::str::from_utf8(&changed.stdout)
             .unwrap()
-            .contains("define internal i1 @vq_method0000(i1 %arg) {\nentry:\n  ret i1 1")
+            .contains(&method(2, "  %b0v1 = or i32 0, 1\n  ret i32 %b0v1"))
     );
 }
 
@@ -1705,7 +1747,7 @@ fn a_program_that_returns_literals_links_no_runtime() {
         let run = std::process::Command::new(&program).output().unwrap();
         assert_eq!(run.status.code(), Some(status));
         let record = common::native_build_record(&program);
-        assert_eq!(record["artifact"], "boxed-control-flow");
+        assert_eq!(record["artifact"], "program");
         let linked = record["link_inputs"]["sha256"].as_object().unwrap();
         assert_eq!(linked.len(), inputs, "{linked:?}");
         let text = record["llvm"]["ir"].as_str().unwrap();
@@ -1748,7 +1790,7 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
     assert_eq!(Command::new(&output).status().unwrap().code(), Some(255));
     let record = common::native_build_record(&output);
     assert_eq!(record["schema"], "vastitas.native-build.v1");
-    assert_eq!(record["artifact"], "entry-status");
+    assert_eq!(record["artifact"], "program");
     let llvm = &record["llvm"];
     let assembly = s
         .command("check", "app/Vastitas.toml")

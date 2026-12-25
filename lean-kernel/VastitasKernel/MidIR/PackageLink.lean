@@ -245,6 +245,20 @@ theorem aligned_target {json main} (req : Request json main) (plain : reverseSit
   next h => exact ⟨id, orig, key, target, atId, atFn, h.1.1.1, atKey, h.1.1.2, atTarget, h.1.2⟩
   next => contradiction
 
+/-- Each function of an aligned module names its own index, and its original
+symbol is the one of a listed Core function. -/
+theorem aligned_symbol {json main} {req : Request json main} {originals : Array Nat} {opt : Module .optimization}
+    (alignedAll : aligned req originals opt = true) {i : Nat} {f : Function .optimization}
+    (localFn : opt.functions[i]? = some f) :
+    f.target.symbol = i ∧ ∃ id orig, originals[i]? = some id ∧ (functions req)[id]? = some orig ∧ orig.id = id := by
+  have success := aligned_at alignedAll localFn
+  simp only [alignedFunction, bind, Option.bind_eq_some_iff] at success
+  obtain ⟨id, atId, orig, atFn, key, _, target, _, _, _, conditions⟩ := success
+  simp only [guard, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at conditions
+  split at conditions
+  next h => exact ⟨by rw [h.1.2], id, orig, atId, atFn, h.1.1.1⟩
+  next => contradiction
+
 /-- Relocation maps every call in a retained body back to a Core symbol.
 The checked counts preserve repeated calls of the same specialization. -/
 theorem aligned_calls {json main} {req : Request json main} (plain : reverseSites req = []) {ids opt}

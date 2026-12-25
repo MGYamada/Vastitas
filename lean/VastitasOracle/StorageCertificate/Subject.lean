@@ -1,6 +1,6 @@
 import VastitasOracle.CertificatePackages
 import VastitasKernel.LLVM.StorageModule
-import VastitasKernel.LLVM.ExitMain
+import VastitasKernel.LLVM.ExitStatus
 import VastitasKernel.PhysicalSources
 
 set_option autoImplicit false
@@ -33,7 +33,7 @@ structure Valid (s : Subject) : Prop where
   decoded : (ResourceSource.Wire.sourceCandidate s.wire).isOk = true
   target : s.code.header = s.header
   graph : validGraph s.code.steps = true
-  status : s.code.status = ExitMain.statusOf s.value
+  status : s.code.status = exitStatus s.value
   printed : s.code.print = s.bytes
 
 /-- Check the two printed header lines and the remaining text separately,

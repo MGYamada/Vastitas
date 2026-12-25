@@ -39,13 +39,9 @@
     ]
   },
   "publications": {
-    "boxed-exact-program": "VastitasOracle.BoxedCertificate",
-    "boxed-control-flow": "VastitasOracle.FlowCertificate",
-    "finite-program": "VastitasOracle.FiniteCertificate",
+    "program": "VastitasOracle.FlowCertificate",
     "storage-program": "VastitasOracle.StorageCertificate",
     "storage-gemm-program": "VastitasOracle.StorageCertificate",
-    "entry-status": "VastitasOracle.EntryCertificate",
-    "assembled-bool": "VastitasOracle.DispatchCertificate",
     "boxed-exact-library": "VastitasOracle.LibraryCertificate",
     "unary-lookup": "VastitasOracle.LookupCertificate",
     "binary-lookup": "VastitasOracle.BinaryCertificate",

@@ -72,7 +72,7 @@ theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Pu
   refine ⟨printed, printed ▸ p.parsed, p.revision, valid.target, statements, p.graph ▸ graph,
     p.graph ▸ selected, p.value ▸ evaluates, ?_, valid.physical, p.revision.symm.trans revision⟩
   rw [valid.status]
-  exact ExitMain.statusOf_exact s.value
+  exact exitStatus_exact s.value
 
 /-- For every response of the foreign runtime, a run of the certified module
 performs a prefix of the checked call trace, and either exit from an acquired

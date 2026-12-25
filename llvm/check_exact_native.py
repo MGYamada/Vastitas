@@ -154,8 +154,8 @@ def check_assembled_readback(work, preview, backend):
         files.append(path)
     yes, no = files
     before, after = yes.read_bytes(), no.read_bytes()
-    call = b"call i1 @vq_selected(i1 1)"
-    if before.count(call) != 1 or before.replace(call, b"call i1 @vq_selected(i1 0)") != after:
+    constant, call = b"or i32 0, 1\n", b"  %b0v1 = call i32 @vq_f0(i32 %b0v0)\n"
+    if before.count(constant + call) != 1 or before.replace(constant + call, b"or i32 0, 0\n" + call) != after:
         raise ValueError("the two checked modules must differ only at the Boolean argument")
     for expected, other in [(yes, no), (no, yes)]:
         obj = work / "substituted.o"
@@ -411,7 +411,11 @@ fn main() -> Int { adjust(40) }
         emit_preview([args.frontend, "check", "--manifest-path", manifest, "--llvm-preview",
                       "--target-triple", target["triple"], "--data-layout", target["layout"]], obj)
         run([leanc, *sdk, "shim.o", obj, "-o", fixture])
-        check_integer(obj, expected)
+        if fixture == "borrowed-operator":
+            check_integer(obj, expected)
+        elif f" = sub i32 {expected}, 0 ; status {expected}\n".encode() not in (work / "checked.ll").read_bytes():
+            # An entry that returns literals gives the process status itself.
+            raise ValueError(f"{fixture}: the entry must return the literal {expected} as its status")
         (work / "BorrowedControl.lean").write_text(
             "@[noinline] def chosen (x y : @& Int) : Int := x + y\n"
             f"def main : IO UInt32 := pure (({control}) % 256).toNat.toUInt32\n")

@@ -40,22 +40,16 @@ b1:
   %b1v0 = call ptr @vastitas_int_decimal_v1(ptr @c1_1_0)
   br label %e1_3
 e1_3:
-  call void @vastitas_retain_v1(ptr %b1v0)
-  call void @vastitas_release_v1(ptr %b1v0)
   br label %b3
 ; block ()
 b2:
   %b2v0 = call ptr @vastitas_int_decimal_v1(ptr @c1_2_0)
   br label %e2_3
 e2_3:
-  call void @vastitas_retain_v1(ptr %b2v0)
-  call void @vastitas_release_v1(ptr %b2v0)
   br label %b3
 ; block (Int)
 b3:
   %b3v0 = phi ptr [ %b1v0, %e1_3 ], [ %b2v0, %e2_3 ]
-  call void @vastitas_retain_v1(ptr %b3v0)
-  call void @vastitas_release_v1(ptr %b3v0)
   ret ptr %b3v0
 }
 ; flow -> Bool

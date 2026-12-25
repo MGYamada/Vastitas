@@ -159,7 +159,7 @@ class AdmissionTests(unittest.TestCase):
     def test_every_row_names_its_fast_kinds(self):
         self.assertEqual(set(admission.ROW_KINDS), set(admission.ROWS))
         self.assertEqual(set(admission.ROW_KINDS['edition-verification']), set(admission.PREVIEW_KINDS))
-        self.assertIn('boxed-control-flow', admission.ROW_KINDS['scalar-indexed'])
+        self.assertIn('program', admission.ROW_KINDS['scalar-indexed'])
         for name, kinds in admission.ROW_KINDS.items():
             self.assertLessEqual(set(kinds), set(admission.PREVIEW_KINDS), name)
             self.assertEqual(bool(kinds), name != 'type-names', name)

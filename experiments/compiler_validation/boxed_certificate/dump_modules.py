@@ -107,7 +107,7 @@ def dump(args, work):
     helpers = [list(helper) for helper in verify.helper_modules(model)]
     module, proof, goal = "Authority", verify.PROOF, verify.GOAL
     if graph == "flow":
-        module, proof = "FlowPrinting", verify.FLOW_PROOF
+        module, proof = "FlowEvaluation", verify.FLOW_PROOF
     elif graph == "finite":
         module, proof = "FinitePrinting", verify.FINITE_PROOF
     elif graph == "storage":

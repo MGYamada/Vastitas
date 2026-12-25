@@ -399,7 +399,8 @@ def valid (env : Environment) : Opcode p → Bool
   | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .realOp .. | .boolAnd | .boolOr | .boolNot => true
   | .real f bits => bits < 2 ^ f.width
   | .finiteTag c t => (FiniteSort.tags env c).any (·.contains t)
-  | .finiteOrdinal c n => (FiniteSort.tags env c).any (n < ·.length)
+  -- The ordinal is the first position of its tag.
+  | .finiteOrdinal c n => (FiniteSort.tags env c).any fun tags => tags[n]?.any (tags.idxOf? · == some n)
   | .lookupTag s | .lookupOrdinal s => (s.plan? env).isSome
   | .compare _ .nat | .compare _ .int | .compare _ (.real _) => true
   | .compare _ (.pair _) | .compare _ (.object ..) | .compare _ (.package _) => false

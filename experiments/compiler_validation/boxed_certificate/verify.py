@@ -40,7 +40,7 @@ THEOREM = "VastitasProof.checked"
 ROOTS = [*fast.AXIOMS, "Eq.refl", "id", "VastitasOracle.BoxedCertificate.Valid.mk",
          "VastitasOracle.BoxedCertificate.printedLines", "VastitasProof.packageOwners", "VastitasProof.physicalInputs",
          "VastitasProof.sourceDecoded", GOAL]
-KINDS = {"Unit": ".unit", "Int": ".int", "Nat": ".nat", "Bool": ".bool", "Finite": ".finite", "Pair<Int>": "(.pair .int)", "Pair<Nat>": "(.pair .nat)"}
+KINDS = {"Unit": ".unit", "Int": ".int", "Nat": ".nat", "Bool": ".bool", "Finite": ".finite", "Status": ".status", "Pair<Int>": "(.pair .int)", "Pair<Nat>": "(.pair .nat)"}
 OPS = {f"{k}_{op}": f"(.{k} .{op})" for k in ("int", "nat") for op in ("add", "sub", "mul", "div")}
 OPS.update(nat_int_div=".natIntDiv", int_nat_div=".intNatDiv", int_neg=".neg", nat_to_int=".natToInt")
 for element in ("nat", "int"):
@@ -179,7 +179,8 @@ LINE_CHUNK_BYTES = 16384
 OPS_PER_PIECE = 96
 
 FLOW_PROOF = """by
-  exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, (by with_unfolding_all rfl), evaluated, printed⟩"""
+  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, ?_⟩
+  exact VastitasOracle.FlowCertificate.printedLines code headerBytes lines rfl linesChecked"""
 
 FINITE_PROOF = """by
   exact ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, printed⟩"""
@@ -267,6 +268,8 @@ def flow_op(step):
             return f".bool{op.title()} {natural(a)} {natural(b)}"
         case ["finite", value]:
             return ".finite " + natural(value)
+        case ["status", value]:
+            return f".status ({integer(value)})"
         case ["finite_eq" | "finite_ne" as op, a, b]:
             return f".finite{op[7:].title()} {natural(a)} {natural(b)}"
         case ["lookup", table, refs]:
@@ -293,6 +296,11 @@ def flow_block(b):
     params = ", ".join(KINDS[k] for k in b["params"])
     ops = ", ".join(map(flow_op, b["ops"]))
     return f"⟨[{params}], [{ops}], {end}⟩"
+
+
+def flow_signature(f):
+    """The parameters and the result that the callers of a function read."""
+    return f"⟨[{', '.join(KINDS[k] for k in f['blocks'][0]['params'])}], {KINDS[f['result']]}⟩"
 
 
 def status_byte(value):
@@ -1084,16 +1092,26 @@ def nested(items, join):
     return term
 
 
-def function_sections(lines, count):
+def function_sections(lines, count, heading="; boxed ("):
     """Split printed body lines into the prelude, one section per function and
-    `main`, where the kernel's reader splits them."""
-    starts = [i for i, line in enumerate(lines) if line.startswith("; boxed (")]
+    `main`, where the kernel's reader splits them. A function starts with the
+    comment `heading`."""
+    starts = [i for i, line in enumerate(lines) if line.startswith(heading)]
     mains = [i for i, line in enumerate(lines) if line == "define i32 @main() {"]
     require(len(starts) == count and len(mains) == 1 and (not starts or mains[0] > starts[-1]),
             "unexpected boxed function lines")
     bounds = [*starts, mains[0]]
     sections = [lines[a:b] for a, b in zip(bounds, bounds[1:])]
     return lines[:bounds[0]], sections, lines[mains[0]:]
+
+
+def table_sections(prelude, count):
+    """Split the prelude of a control-flow module into its declarations and one
+    section per finite table."""
+    starts = [i for i, line in enumerate(prelude) if line.startswith("; table ")]
+    require(len(starts) == count, "unexpected finite table lines")
+    bounds = [*starts, len(prelude)]
+    return prelude[:bounds[0]], [prelude[a:b] for a, b in zip(bounds, bounds[1:])]
 
 
 def step_sections(lines, count):
@@ -1218,7 +1236,6 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
                  "DispatchCertificate" if dispatch else "LibraryCertificate" if library else
                  "ForwardCertificate" if forward else "LookupCertificate" if lookup else
                  "BinaryCertificate" if binary else "BoxedCertificate")
-    code_type = "ExactFlow" if flow else "ExactProgram"
     functions = []
     # An exit-status entry, a Bool dispatch or a library states its module in
     # fields of its own; its function names only count the printed definitions.
@@ -1237,7 +1254,7 @@ def authority_modules(revision, model, triple, layout, data, sources, source_tex
     if flow:
         for block, label in model.get("outputs", []):
             require(label is None or type(label) is str, "invalid output label")
-            text = "none" if label is None else "some " + quote(label)
+            text = "none" if label is None else "some " + official.lean_string(label)
             outputs.append(f"({natural(block)}, {text})")
         tables = [f"⟨[{', '.join(map(natural, dims))}], [{', '.join(map(natural, rows))}]⟩"
                   for dims, rows in model.get("tables", [])]
@@ -1346,6 +1363,56 @@ end VastitasProof
             chained = nested([f"printedChunk{c}" for c in range(len(chunks))],
                              lambda a, b: f"(VastitasOracle.StorageCertificate.lines_append {a} kernel_rfl% {b})")
             storage_parts = (all_ops, literal(prelude), literal(closing), chunk_lines, chained)
+    if flow:
+        # The other functions enter the checks of a function through these rows.
+        prelude, sections, closing = function_sections(body[1:-1], len(functions), "; flow -> ")
+        prelude, table_lines = table_sections(prelude, len(tables))
+        yield "LLVMSignatures", module_source(dependency, "\n".join([
+            f"def signatures : Array ExactFlow.Signature := #[{', '.join(map(flow_signature, model['functions']))}]",
+            f"def outputs : Array (Nat × Option String) := #[{', '.join(outputs)}]"]))
+        dependency = "LLVMSignatures"
+        append = lambda a, b: f"{a} ++ ({b})"
+        table_chunks = line_chunks(table_lines)
+        for c, members in enumerate(table_chunks):
+            name = f"LLVMTables{c}"
+            term = f"ExactFlow.tablesLines llvmTables{c} {members[0]}"
+            yield name, module_source(dependency, "\n".join([
+                f"def llvmTables{c} : List ExactFlow.FiniteTable := [{', '.join(tables[i] for i in members)}]",
+                f"def tablesChunk{c} : List ExactFlow.Line := flow_lines% ({term}) "
+                f"[{literal([line for i in members for line in table_lines[i]])}]",
+                f"theorem printedTables{c} : {term} = tablesChunk{c} := kernel_rfl%"]))
+            dependency = name
+        count = range(len(table_chunks))
+        rows_term = (nested([f"llvmTables{c}" for c in count], append) if table_chunks
+                     else "([] : List ExactFlow.FiniteTable)")
+        row_lines = (nested([f"tablesChunk{c}" for c in count], append) if table_chunks
+                     else "([] : List ExactFlow.Line)")
+        printed_rows = (nested([f"printedTables{c}" for c in count],
+                               lambda a, b: f"(VastitasOracle.FlowLines.tables_append {a} kernel_rfl% {b})")
+                        if table_chunks else "rfl")
+        # The checks of a lookup read the sizes of all tables.
+        yield "LLVMTables", module_source(dependency, f"def tables : Array ExactFlow.FiniteTable := ⟨{rows_term}⟩")
+        dependency = "LLVMTables"
+        chunks = line_chunks(sections)
+        for c, members in enumerate(chunks):
+            name = f"LLVMLines{c}"
+            term = (f"ExactFlow.functionsLines signatures {natural(model['entry'])} outputs "
+                    f"llvmFns{c} {members[0]}")
+            yield name, module_source(dependency, "\n".join([
+                f"def llvmFns{c} : List ExactFlow.Func := [{', '.join(functions[i] for i in members)}]",
+                f"def linesChunk{c} : List ExactFlow.Line := flow_lines% ({term}) "
+                f"[{literal([line for i in members for line in sections[i]])}]",
+                f"theorem printedChunk{c} : {term} = linesChunk{c} := kernel_rfl%",
+                f"theorem validChunk{c} : ExactFlow.validFunctions signatures 0 tables llvmFns{c} = true := "
+                "kernel_rfl%"]))
+            dependency = name
+        count = range(len(chunks))
+        fns = nested([f"llvmFns{c}" for c in count], append)
+        chunk_lines = nested([f"linesChunk{c}" for c in count], append)
+        chained = nested([f"printedChunk{c}" for c in count],
+                         lambda a, b: f"(VastitasOracle.FlowLines.lines_append {a} kernel_rfl% {b})")
+        valid = nested([f"validChunk{c}" for c in count],
+                       lambda a, b: f"(VastitasOracle.FlowLines.valid_append {a} {b})")
     if not flow and not finite and not storage and not own_module:
         # Each module checks the printed lines of consecutive functions.
         prelude, sections, closing = function_sections(body[1:-1], len(functions))
@@ -1438,14 +1505,21 @@ end VastitasProof
     elif flow:
         # The field before the finite tables lists the calls of indexed primitives.
         # A certified module has none.
-        code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
-                f"⟨header, #[{', '.join(functions)}], {natural(model['entry'])}, #[{', '.join(outputs)}], #[], "
-                f"#[{', '.join(tables)}]⟩\n"
+        code = (f"def code : ExactFlow.Code := ⟨header, ⟨{fns}⟩, {natural(model['entry'])}, outputs, #[], tables⟩\n"
                 f"def headerBytes : List UInt8 := {header_bytes}\n"
-                f"def lines : List String := [{lines}]")
-        printed = 'headerBytes ++ ("\\n" ++ String.intercalate "\\n" lines ++ "\\n").toUTF8.data.toList'
+                f"def linesPrelude : List ExactFlow.Line := flow_lines% (code.preludeLines) [{literal(prelude)}]\n"
+                f"def linesMain : List ExactFlow.Line := flow_lines% (code.mainLines) [{literal(closing)}]\n"
+                f"def lines : List ExactFlow.Line := linesPrelude ++ {row_lines} ++ ({chunk_lines}) ++ linesMain\n"
+                "theorem signed : code.signatures = signatures := kernel_rfl%\n"
+                "theorem linesChecked : code.bodyLines = lines :=\n"
+                f"  VastitasOracle.FlowLines.bodyLines_of_parts (ts := {rows_term}) (fs := {fns}) (tables := {row_lines})\n"
+                f"    (body := {chunk_lines}) (closing := linesMain) signed rfl rfl kernel_rfl%\n"
+                f"    {printed_rows}\n    {chained} kernel_rfl%\n"
+                "theorem typed : code.valid = true :=\n"
+                f"  VastitasOracle.FlowLines.valid_of_parts (fs := {fns}) signed rfl kernel_rfl%\n    {valid}")
+        printed = "LLVM.ExactFlow.assemble headerBytes lines"
     else:
-        code = (f"def code : VastitasKernel.LLVM.{code_type}.Code := "
+        code = ("def code : VastitasKernel.LLVM.ExactProgram.Code := "
                 f"⟨header, ⟨{fns}⟩, {natural(model['entry'])}⟩\n"
                 f"def headerBytes : List UInt8 := {header_bytes}\n"
                 f"def linesPrelude : List String := [{literal(prelude)}]\n"
@@ -1499,20 +1573,12 @@ end VastitasProof
 
 
 def flow_helper_modules(model):
-    """The (phase, module, text) of the two flow helper modules."""
-    # Prove exactly the same two fields on the current code, in separate modules.
+    """The (phase, module, text) of the flow helper module."""
+    # The kernel evaluates the calls on the current code, in a separate module.
     # The full declarations and their proofs enter the authenticated export.
-    # Reduce repeated calls in the kernel. In Lean 4.35.0 cbv can generate an
-    # ill-typed ite_true application for a StateT guard in this computation.
-    repeated_calls = any(sum(op[0] == "invoke" for op in block["ops"]) > 1
-                         for function in model["functions"] for block in function["blocks"])
-    evaluation = "by decide +kernel" if repeated_calls else "rfl"
     modules = [
         ("evaluation", "FlowEvaluation", "Authority",
-         f"theorem evaluated : code.entryValue = some ({integer(model['value'])} : Int) := {evaluation}"),
-        ("printing", "FlowPrinting", "FlowEvaluation",
-         "theorem printed : code.print = subject.bytes :=\n"
-         "  VastitasOracle.FlowCertificate.printedLines code headerBytes lines rfl (by with_unfolding_all rfl)"),
+         f"theorem evaluated : code.entryValue = some ({integer(model['value'])} : Int) := by decide +kernel"),
     ]
     return [(name, module, f"""import {dependency}
 set_option autoImplicit false
@@ -1785,7 +1851,7 @@ def verify(args, work, report):
     proof = PROOF
     goal = GOAL
     required_roots = [root.replace("BoxedCertificate", namespace) for root in ROOTS]
-    if graph not in ("flow", "finite", "entry", "dispatch", *NO_MAIN):
+    if graph not in ("finite", "entry", "dispatch", *NO_MAIN):
         # The printed lines are checked in their own declarations (#1061).
         required_roots.append("VastitasProof.linesChecked")
     if namespace == "BoxedCertificate":
@@ -1793,9 +1859,9 @@ def verify(args, work, report):
     if graph == "flow":
         for name, helper, text in flow_helper_modules(model):
             batches.push(helper, text, name)
-        module = "FlowPrinting"
+        module = "FlowEvaluation"
         proof = FLOW_PROOF
-        required_roots.extend(["VastitasProof.evaluated", "VastitasProof.printed"])
+        required_roots.extend(["VastitasProof.typed", "VastitasProof.evaluated"])
     if graph == "finite":
         for name, helper, text in finite_helper_modules(model):
             batches.push(helper, text, name)

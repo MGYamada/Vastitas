@@ -42,8 +42,10 @@ private def checkCase (file cmp ty expected direction : String) : IO Unit := do
     throw (IO.userError "wrong Core or MidIR value")
   unless selectedComparison linked.opt relation sort forward && selectedComparison linked.exe relation sort forward do
     throw (IO.userError "expected a call of the selected dynamic comparison")
+  -- An entry whose only integers are returned literals joins their exit statuses.
+  let join := if ty == "Int" then "phi ptr" else "phi i32"
   unless a.value == n && a.model.entryValue == some n &&
-      text.contains "phi ptr" && text.contains "br i1" && text.contains "call i32 @vq_f" do
+      text.contains join && text.contains "br i1" && text.contains "call i32 @vq_f" do
     throw (IO.userError "wrong boxed comparison, branch or joined result")
   IO.println s!"{ty} {cmp}: {n}"
 

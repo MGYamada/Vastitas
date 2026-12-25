@@ -297,6 +297,7 @@ private def flowOp : ExactFlow.Op → Json
   | .primitive .. => Json.arr #[toJson "primitive"]
   | .finite n => Json.arr #[toJson "finite",toJson n]
   | .finiteEq a b => Json.arr #[toJson "finite_eq",toJson a,toJson b]
+  | .status n => Json.arr #[toJson "status",toJson (toString n)]
   | .finiteNe a b => Json.arr #[toJson "finite_ne",toJson a,toJson b]
   | .lookup table args => Json.arr #[toJson "lookup",toJson table,toJson args]
   | .view a => Json.arr #[toJson "view",toJson a]

@@ -1,6 +1,6 @@
 import VastitasOracle.CertificatePackages
 import VastitasKernel.LLVM.ExactFlowExecution
-import VastitasKernel.LLVM.ExactFlowPrint
+import VastitasOracle.FlowLines
 import VastitasKernel.PhysicalSources
 
 set_option autoImplicit false
@@ -34,9 +34,8 @@ structure Valid (s : Subject) : Prop where
 
 /-- Check the two printed header lines and the remaining text separately,
 then recover equality of every octet, including both terminal newlines. -/
-theorem printedLines (c : LLVM.ExactFlow.Code) (header : List UInt8) (lines : List String)
-    (h : c.header.print = header) (l : c.bodyLines = lines) :
-    c.print = header ++ ("\n" ++ String.intercalate "\n" lines ++ "\n").toUTF8.data.toList := by
+theorem printedLines (c : LLVM.ExactFlow.Code) (header : List UInt8) (lines : List LLVM.ExactFlow.Line)
+    (h : c.header.print = header) (l : c.bodyLines = lines) : c.print = LLVM.ExactFlow.assemble header lines := by
   unfold LLVM.ExactFlow.Code.print
   rw [h, l]
 

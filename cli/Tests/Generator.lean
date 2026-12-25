@@ -298,7 +298,8 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 -- Every row of the closed tables. The recorded programs reach only some.
 #guard [("Int", ".int"), ("Nat", ".nat"), ("Bool", ".bool"), ("Unit", ".unit"),
   ("Pair<Int>", "(.pair .int)"), ("Pair<Nat>", "(.pair .nat)"),
-  ("F32<RR>", "(.real .binary32)"), ("F64<RR>", "(.real .binary64)"), ("Finite", ".finite")].all fun (name,term) =>
+  ("F32<RR>", "(.real .binary32)"), ("F64<RR>", "(.real .binary64)"), ("Finite", ".finite"),
+  ("Status", ".status")].all fun (name,term) =>
     spells valueKind s!"\"{name}\"" term
 #guard [("int_add", "(.int .add)"), ("int_sub", "(.int .sub)"), ("int_mul", "(.int .mul)"),
   ("int_div", "(.int .div)"), ("nat_add", "(.nat .add)"), ("nat_sub", "(.nat .sub)"),
@@ -313,7 +314,7 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
     spells flowOp s!"[\"compare\", \"{sort}\", \"exact.{op}.v1\", 1, 2]" s!".exact (.compare {term} .{op} 1 2)"
 #guard [("[\"unit\"]", ".unit"), ("[\"bool\", false]", ".boolean false"), ("[\"not\", 5]", ".boolNot 5"),
   ("[\"and\", 3, 4]", ".boolAnd 3 4"), ("[\"eq\", 3, 4]", ".boolEq 3 4"),
-  ("[\"finite\", 7]", ".finite 7"), ("[\"finite_eq\", 3, 4]", ".finiteEq 3 4"),
+  ("[\"finite\", 7]", ".finite 7"), ("[\"status\", \"-7\"]", ".status (-7)"), ("[\"finite_eq\", 3, 4]", ".finiteEq 3 4"),
   ("[\"finite_ne\", 3, 4]", ".finiteNe 3 4"), ("[\"lookup\", 2, [0, 1]]", ".lookup 2 [0, 1]"),
   ("[\"ne\", 3, 4]", ".boolNe 3 4"), ("[\"invoke\", 6, [1, 0]]", ".invoke 6 [1, 0]")].all
     fun (source,term) => spells flowOp source term
@@ -342,22 +343,26 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard rejects storageOp [r#"["call", "free", [], []]"#, r#"["call", "drop", [18446744073709551616], []]"#,
   r#"["call", "drop", [], [[1, []]]]"#, r#"["branch", 1, 9]"#, r#"["jump", -1]"#]
 #guard rejects flowOp [r#"["compare", "Int", "exact.cmp.v1", 1, 2]"#,
-  r#"["compare", "Bool", "exact.eq.v1", 1, 2]"#, r#"["bool", 1]"#, r#"["xor", 1, 2]"#]
+  r#"["compare", "Bool", "exact.eq.v1", 1, 2]"#, r#"["bool", 1]"#, r#"["xor", 1, 2]"#,
+  r#"["status", 7]"#, r#"["status", "007"]"#]
 #guard rejects flowBlock [r#"{"params": ["Int"], "ops": [], "exit": ["jump", [1, [0], 2]]}"#,
   r#"{"params": ["Float"], "ops": [], "exit": ["ret", 0]}"#]
 #guard spells flowBlock
   r#"{"params": ["Bool"], "ops": [["bool", true]], "exit": ["branch", 1, [2, []], [3, [1]]]}"#
   "⟨[.bool], [.boolean true], .branch 1 ⟨2, []⟩ ⟨3, [1]⟩⟩"
 
-private def sites (outputs : String) : Option String :=
-  match (outputSites (json (s!"\{\"outputs\": {outputs}}"))).run {} with
-  | .ok (term,_) => some term
-  | .error _ => none
-#guard sites "[[0, null], [2, \"x\"]]" == some ", #[(0, none), (2, some \"x\")], #[], #[]"
-#guard sites "[], \"tables\": [[[2, 1], [0, 3]], [[], [5]]]" == some ", #[], #[], #[⟨[2, 1], [0, 3]⟩, ⟨[], [5]⟩]"
-#guard sites s!"[[0, \"{String.ofList (List.replicate 41 'x')}\"]]" == some ", #[(0, some text0)], #[], #[]"
-#guard ["{}", "[0]", "[[0, 1]]", "[[-1, null]]", "[], \"tables\": {}", "[], \"tables\": [[[1]]]",
-  "[], \"tables\": [[[-1], [0]]]"].all (sites · == none)
+private def modelWith (field value : String) : Json := json s!"\{\"{field}\": {value}}"
+private def sites (outputs : String) : Option String := (outputSites (modelWith "outputs" outputs)).toOption
+#guard sites "[[0, null], [2, \"x\"]]" == some "#[(0, none), (2, some \"x\")]"
+#guard sites "[]" == some "#[]" && (outputSites (json "{}")).toOption == some "#[]"
+#guard ["{}", "[0]", "[[0, 1]]", "[[-1, null]]"].all (sites · == none)
+private def tablesOf (tables : String) : Option (Array String) := (flowTables (modelWith "tables" tables)).toOption
+#guard tablesOf "[[[2, 1], [0, 3]], [[], [5]]]" == some #["⟨[2, 1], [0, 3]⟩", "⟨[], [5]⟩"]
+#guard (flowTables (json "{}")).toOption == some #[]
+#guard ["{}", "[[[1]]]", "[[[-1], [0]]]"].all (tablesOf · == none)
+#guard spells flowSignature r#"{"result": "Bool", "blocks": [{"params": ["Int", "Status"]}, {"params": []}]}"#
+  "⟨[.int, .status], .bool⟩"
+#guard rejects flowSignature [r#"{"result": "Bool", "blocks": []}"#, r#"{"result": "Real", "blocks": [{"params": []}]}"#]
 
 private def library := r#"{"kind": "library", "params": ["Nat", "Int"], "result": "Int",
   "steps": [["nat", "5"], ["apply", "nat_sub", [0, 2]], ["compare", "Int", "exact.le.v1", 1, 1]],
@@ -432,20 +437,12 @@ private def helper (model : String) : Option Module :=
   contains body "theorem evaluated : code.status = VastitasKernel.LLVM.ExitMain.statusOf (-3 : Int)"
 #guard fails (helperModules (json r#"{"kind": "entry", "value": "03"}"#))
 
--- The kernel reduces repeated calls of a block.
-#guard match helperModules (json (r#"{"kind": "flow", "value": "-3", "functions": [{"blocks": "# ++
-    r#"[{"ops": [["invoke", 1, []], ["int", "1"], ["invoke", 1, []]]}]}]}"#)) with
-  | .ok modules => contains modules[0]!.2 "code.entryValue = some (-3 : Int) := by decide +kernel"
-  | .error _ => false
--- It also rounds, and it evaluates every other block by unfolding.
-#guard [(r#"["real_op", "f64_div", [0, 1]]"#, "by decide +kernel"),
-    (r#"["real_compare", "F32<RR>", "exact.lt.v1", 0, 1]"#, "by decide +kernel"), (r#"["int", "1"]"#, "rfl")].all
-  fun (op, proof) => match helperModules (json (r#"{"kind": "flow", "value": "0", "functions": [{"blocks": [{"ops": ["# ++
-      op ++ "]}]}]}")) with
-    | .ok modules => contains modules[0]!.2 s!"code.entryValue = some (0 : Int) := {proof}"
-    | .error _ => false
-#guard fails (helperModules
-  (json r#"{"kind": "flow", "value": "1", "functions": [{"blocks": [{"ops": [[]]}]}]}"#))
+-- The kernel evaluates a control-flow model.
+#guard match helperModules (json r#"{"kind": "flow", "value": "-3"}"#) with
+  | .ok #[(name,body)] => name == "FlowEvaluation" &&
+    contains body "code.entryValue = some (-3 : Int) := by decide +kernel"
+  | _ => false
+#guard fails (helperModules (json r#"{"kind": "flow", "value": "03"}"#))
 
 -- The first two slots are parameters. The last piece has one instruction,
 -- which uses a slot of the piece before it.

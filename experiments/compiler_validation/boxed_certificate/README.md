@@ -237,10 +237,14 @@ phases carry its specialization to the same printed function slot. The assembly 
 checks the selected comparison and rejects its saved certificate after removing the
 contribution. [Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FlowCertificate.lean)
 
-For a control-flow graph, separate Lean workers prove the evaluated integer and
-the printed bytes. For blocks containing several calls, the evaluation proof uses
-Lean's kernel to decide the equality of the computed and expected integers.
-Each verifier includes both proofs and their dependencies in the regenerated
+For a control-flow graph, the certificate compares the printed lines and the
+types of consecutive functions in chunks of at most 16 KiB of LLVM text. The
+finite tables of the module have chunks of the same size. Each function is
+checked against the signatures of all functions, which stand in a module of
+their own. Lemmas of [FlowLines](../../../lean/VastitasOracle/FlowLines.lean)
+join the chunks. A separate Lean worker proves the evaluated integer: Lean's
+kernel decides the equality of the computed and expected integers.
+Each verifier includes all these proofs and their dependencies in the regenerated
 declaration prefix. The assembly log
 reports elapsed seconds and peak resident memory for each worker.
 

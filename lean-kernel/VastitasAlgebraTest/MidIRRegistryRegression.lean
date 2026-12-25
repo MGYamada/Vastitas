@@ -56,7 +56,7 @@ theorem decimal_symbols (n : Nat) (i : Int) :
 result, and the types without a symbol are those that the emitter refuses. -/
 theorem primitive_symbols (declaration : DeclId) (operands : List MidIR.Ty) (result : MidIR.Ty) :
     ((LLVM.ExactFlow.flowKind result).bind fun kind => LLVM.ExactFlow.primitiveResults.lookup kind).map
-        (fun _ => LLVM.ExactFlow.primitiveSymbol ((LLVM.ExactFlow.flowKind result).getD .unit)) =
+        (fun _ => (LLVM.ExactFlow.primitiveSymbol ((LLVM.ExactFlow.flowKind result).getD .unit)).text) =
       (Registry.runtimeSymbol (.primitive declaration operands result)).map ("@" ++ ·) := by
   cases result with
   | pair element => cases element <;> rfl
@@ -65,7 +65,7 @@ theorem primitive_symbols (declaration : DeclId) (operands : List MidIR.Ty) (res
 /-- An operation on a package names the registered symbol of its result. -/
 theorem package_symbols (op : Opcode .execution) (call : Indexed.Core.Semantics.PrimitiveCall)
     (selected : LLVM.ExactFlow.packageCall? op = some call) :
-    some (LLVM.ExactFlow.primitiveSymbol .indexed) = (Registry.runtimeSymbol op).map ("@" ++ ·) := by
+    some (LLVM.ExactFlow.primitiveSymbol .indexed).text = (Registry.runtimeSymbol op).map ("@" ++ ·) := by
   cases op <;> first | rfl | cases selected
 
 /-- Every tag that the registry lists is found as itself, and a tag that no

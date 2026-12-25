@@ -175,7 +175,7 @@ def run(work, suite, frontend, memory, *, file_counts=(), declaration_counts=(),
                     print(f"{label} {result['phase']}: {result['status']}, {result['wall_seconds']:.2f}s, "
                           f"{result['peak_rss_bytes'] / 1024**2:.1f} MiB peak RSS", flush=True)
             for name in ("authority.ndjson", "generated.ndjson", "Certificate.olean",
-                         "FlowEvaluation.olean", "FlowPrinting.olean",
+                         "FlowEvaluation.olean",
                          "FiniteTyping.olean", "FiniteEvaluation.olean", "FinitePrinting.olean",
                          "StorageGraph.olean"):
                 (private / name).unlink(missing_ok=True)

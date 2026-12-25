@@ -76,7 +76,11 @@ pub(super) fn checked_bytes<'a>(
         bytes: text.as_bytes(),
         #[cfg(feature = "llvm-native")]
         runtime: match kind {
-            Some("boxed-exact-program" | "boxed-control-flow" | "boxed-loop-flow") => {
+            // Only the calls of the integer runtime need the Lean runtime. A
+            // program that returns literals has none.
+            Some("boxed-exact-program" | "boxed-control-flow" | "boxed-loop-flow")
+                if text.contains("@vastitas_") =>
+            {
                 Runtime::Boxed
             }
             Some("storage-program") => Runtime::Storage,

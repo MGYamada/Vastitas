@@ -90,6 +90,7 @@ import VastitasOracle.ScanRequestRegression
 import VastitasOracle.ExactProgram
 import VastitasOracle.PrimitiveCall
 import VastitasOracle.FlowCertificate
+import VastitasOracle.FlowRefinement
 import VastitasOracle.FiniteCertificate
 import VastitasOracle.StorageCertificate
 import VastitasOracle.EntryCertificate

@@ -27,11 +27,15 @@ inductive Kind where
   /-- A value of a finite carrier or Hom, as its ordinal. Only control-flow
   modules hold one. Its sort stays in the checked MidIR module. -/
   | finite
+  /-- An integer that only the process status observes, as its low eight bits.
+  Only the entry of a control-flow module holds one. -/
+  | status
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
   | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
   | .real f => f.label ++ "<RR>" | .indexed => "Indexed" | .finite => "Finite"
+  | .status => "Status"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
@@ -39,11 +43,11 @@ def Kind.ofTy : MidIR.Ty → Option Kind
   | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e) | _ => none
 def Kind.type : Kind → MidIR.Ty
   | .nat => .nat | .int => .int | .bool => .bool | .unit => .unit | .pair e => .pair e | .real f => .real f
-  | .indexed => .indexed ⟨default, []⟩ | .finite => .finite (.carrier default)
+  | .indexed => .indexed ⟨default, []⟩ | .finite => .finite (.carrier default) | .status => .int
 
 /-- C uint32_t represents a Boolean without target-specific byte extension attributes. -/
 def Kind.abi : Kind → String
-  | .bool | .unit | .finite => "i32" | .real .binary32 => "float" | .real .binary64 => "double" | _ => "ptr"
+  | .bool | .unit | .finite | .status => "i32" | .real .binary32 => "float" | .real .binary64 => "double" | _ => "ptr"
 
 structure Code where
   header : TargetHeader

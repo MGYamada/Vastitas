@@ -149,18 +149,27 @@ theorem ledger_dense {json : Lean.Json} {main : Bool} {req : PackageLink.Request
   next ok => exact ok.1
   next => cases checks
 
-/-- Core-to-Opt composition for a published boxed program: each answer of the
-linked optimization module at a call of any function, at any depth, is a
-value of the Core call of the function's original symbol. -/
+/-- Core-to-Opt composition for a linked program: after the straight-line
+check, each answer of the optimization module at a call of any function, at any
+depth, is a value of the Core call of the function's original symbol. -/
+theorem linked_core_calls {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    (linked : PackageLink.Linked req) (plain : PackageLink.reverseSites req = [])
+    (validated : coreValidated (PackageLink.core req) linked.originals linked.opt = true) (d : Nat) :
+    ∀ (i : Nat) (g : MidIR.Function .optimization), linked.opt.functions[i]? = some g →
+      ∀ (xs : List Value) (v : Value), MidIR.invoke linked.opt d g.target xs = some v →
+        ∃ id, linked.originals[i]? = some id ∧ CoreCall (PackageLink.core req) id xs v := by
+  refine (core_calls validated (ledger_dense plain linked.accounted) (fun i g hg => ?_) d).1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, ht⟩ :=
+    PackageLink.aligned_target req plain linked.originals linked.opt linked.lowering i g hg
+  rw [ht]
+
+/-- `linked_core_calls` for a published boxed program. -/
 theorem program_core_calls {json : Lean.Json} {main : Bool} {header : LLVM.TargetHeader}
     {req : ResourceSource.Wire.CheckedInput json main} (a : LLVM.ExactProgram.Artifact req header) (d : Nat) :
     ∀ (i : Nat) (g : MidIR.Function .optimization), a.linked.opt.functions[i]? = some g →
       ∀ (xs : List Value) (v : Value), MidIR.invoke a.linked.opt d g.target xs = some v →
-        ∃ id, a.linked.originals[i]? = some id ∧ CoreCall (PackageLink.core req) id xs v := by
-  refine (core_calls a.validated (ledger_dense a.linked.noReverse a.linked.accounted) (fun i g hg => ?_) d).1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, ht⟩ :=
-    PackageLink.aligned_target req a.linked.noReverse a.linked.originals a.linked.opt a.linked.lowering i g hg
-  rw [ht]
+        ∃ id, a.linked.originals[i]? = some id ∧ CoreCall (PackageLink.core req) id xs v :=
+  linked_core_calls a.linked.toLinked a.linked.noReverse a.validated d
 
 /-- A published boxed program refines its Core functions across calls. The
 bytes are the model's canonical print. Each answer of the model at a call of

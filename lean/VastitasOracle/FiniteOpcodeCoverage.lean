@@ -7,6 +7,16 @@ namespace VastitasOracle.MidIR
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.MidIR
 open VastitasKernel.Indexed.Core.Semantics
 
+private theorem idxOf?_of_mem {tag : String} : ∀ {tags : List String}, tag ∈ tags →
+    tags.idxOf? tag = some (tags.idxOf tag)
+  | head :: rest, member => by
+    rw [List.idxOf?_cons, List.idxOf_cons]
+    cases same : head == tag with
+    | true => rfl
+    | false =>
+      have later : tag ∈ rest := (List.mem_cons.mp member).resolve_left fun h => by simp [h] at same
+      simp [idxOf?_of_mem later]
+
 /-- The optimization opcode retains the declared sort and tag. The execution
 opcode indexes that sort's own enumeration and recovers the same Core value.
 Both phases require zero operands, including for a dependent Hom fiber. -/
@@ -33,7 +43,7 @@ theorem finite_tag_constructor_coverage (module : Core.Module) (values : Values)
   refine ⟨appends_finite_tag c tag, rfl, executed, ?_, ?_, rfl, rfl, rfl, rfl, rfl,
     fun args => execute_denote_with resolver _ _ _ args executed, rfl⟩
   · simp [Opcode.valid, enumerated, member]
-  · simp [Opcode.valid, enumerated, bound]
+  · simp [Opcode.valid, enumerated, atTag, idxOf?_of_mem member]
 
 theorem finite_tag_missing_rejected (env : Environment) (c : FiniteSort) (tag : String)
     (missing : (FiniteSort.tags env c).any (·.contains tag) = false) :

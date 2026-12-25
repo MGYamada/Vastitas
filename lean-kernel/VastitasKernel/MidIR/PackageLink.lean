@@ -175,10 +175,7 @@ def familiesCovered (m : Core.Module) (originals : Array Nat) : Bool := Id.run d
     owners := owners.insert f.definition keep
   return true
 
-def callSymbol? {p : Phase} (op : Op p) : Option Nat :=
-  match op.code with
-  | .call target | .callWith target _ | .pullback _ target => some target.symbol
-  | _ => none
+def callSymbol? {p : Phase} (op : Op p) : Option Nat := op.code.callee?.map (·.symbol)
 
 /-- Local callee addresses in block and instruction order, including
 repetitions and the generated functions of pullbacks. -/

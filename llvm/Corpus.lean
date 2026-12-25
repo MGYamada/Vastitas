@@ -8,6 +8,7 @@ import VastitasOracle.StorageProgram
 import VastitasKernel.LLVM.ExactProgram
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasOracle.FlowCertificate.Subject
+import VastitasOracle.FlowLines
 import VastitasKernel.LLVM.FiniteExecution
 
 /-! Closed statements about the checked-in LLVM files. Each statement embeds the contents of its
@@ -63,9 +64,10 @@ def assembledComparison : ExactFlow.Code :=
     ⟨[],[.exact (.int 42)],.jump ⟨3,[0]⟩⟩, ⟨[],[.exact (.int 7)],.jump ⟨3,[0]⟩⟩, ⟨[.int],[],.ret 0⟩]⟩
   ⟨header,#[predicate 0 1,entry,predicate 1 0],1,#[],#[],#[]⟩
 
-/-- Embed the literal header octets and body lines separately. Re-encoding must
-reproduce the entire file before either literal enters the closed theorem. -/
-elab "corpus_module_lines " file:str : term => do
+/-- The header octets of a file and its body lines, in the pieces of the
+printer. Another text than the print of the model fails the elaboration, and
+so does a file that these parts do not reproduce. -/
+elab "corpus_program " code:term:max file:str : term => do
   let source := System.FilePath.mk (← readThe Lean.Core.Context).fileName
   let some dir := source.parent | throwError "corpus needs a source directory"
   let bytes ← IO.FS.readBinFile (dir / file.getString)
@@ -76,17 +78,23 @@ elab "corpus_module_lines " file:str : term => do
   let lines := reversed.reverse
   unless header ++ ("\n" ++ String.intercalate "\n" lines ++ "\n").toUTF8 == bytes do
     throwError "LLVM lines did not reproduce the source bytes"
-  return Lean.toExpr (header.data.toList, lines)
+  let rows := lines.toArray.map Lean.Syntax.mkStrLit
+  let spelled ← Lean.Elab.Term.elabTerm (← `(flow_lines% (ExactFlow.Code.bodyLines $code) [$rows,*])) none
+  Lean.Meta.mkAppM ``Prod.mk #[Lean.toExpr header.data.toList, spelled]
 
-private def comparisonText : List UInt8 × List String := corpus_module_lines "src/assembled-comparison.ll"
+/-- `retained model := "src/file.ll"` proves `model.verified`: the bytes
+`model.bytes` of the file are the canonical print of `model`. -/
+macro "retained " code:ident " := " file:str : command => do
+  let text := Lean.mkIdent (code.getId ++ `text)
+  let bytes := Lean.mkIdent (code.getId ++ `bytes)
+  let verified := Lean.mkIdent (code.getId ++ `verified)
+  `(def $text : List UInt8 × List ExactFlow.Line := corpus_program $code $file
+    def $bytes : List UInt8 := ExactFlow.assemble (Prod.fst $text) (Prod.snd $text)
+    theorem $verified : $bytes = ExactFlow.Code.print $code :=
+      (VastitasOracle.FlowCertificate.printedLines $code (Prod.fst $text) (Prod.snd $text)
+        kernel_rfl% kernel_rfl%).symm)
 
-def assembledComparisonBytes :=
-  comparisonText.1 ++ ("\n" ++ String.intercalate "\n" comparisonText.2 ++ "\n").toUTF8.data.toList
-
-set_option maxRecDepth 8192 in
-theorem assembled_comparison_verified : assembledComparisonBytes = assembledComparison.print :=
-  (VastitasOracle.FlowCertificate.printedLines assembledComparison comparisonText.1 comparisonText.2
-    rfl (by with_unfolding_all rfl)).symm
+retained assembledComparison := "src/assembled-comparison.ll"
 
 def boolComparison : ExactFlow.Code :=
   let predicate (op : ExactFlow.Op) : ExactFlow.Func := ⟨.bool, #[⟨[.bool,.bool],[op],.ret 2⟩]⟩
@@ -101,14 +109,7 @@ def boolComparison : ExactFlow.Code :=
     int 4, .invoke 1 [4,2,10], int 8, .invoke 1 [4,4,12], add 11 13, add 9 14, add 0 15],.ret 16⟩]⟩
   ⟨header,#[predicate (.boolEq 0 1),weight,entry,predicate (.boolNe 0 1)],2,#[],#[],#[]⟩
 
-private def boolComparisonText : List UInt8 × List String := corpus_module_lines "src/bool-comparison.ll"
-
-def boolComparisonBytes :=
-  boolComparisonText.1 ++ ("\n" ++ String.intercalate "\n" boolComparisonText.2 ++ "\n").toUTF8.data.toList
-
-theorem bool_comparison_verified : boolComparisonBytes = boolComparison.print :=
-  (VastitasOracle.FlowCertificate.printedLines boolComparison boolComparisonText.1 boolComparisonText.2
-    rfl (by with_unfolding_all rfl)).symm
+retained boolComparison := "src/bool-comparison.ll"
 
 def boxedProgram : ExactProgram.Code :=
   ⟨header,#[
@@ -802,8 +803,8 @@ private def forCode {bytes : List UInt8} {code : FiniteModule.Code}
 def checkedFiles : List (String × ByteArray) :=
   [("exit-status.ll", forExit exit_status_verified),
    ("folded-arithmetic.ll", forExit folded_arithmetic_verified),
-   ("assembled-comparison.ll", forFlow assembled_comparison_verified),
-   ("bool-comparison.ll", forFlow bool_comparison_verified),
+   ("assembled-comparison.ll", forFlow assembledComparison.verified),
+   ("bool-comparison.ll", forFlow boolComparison.verified),
    ("boxed-program.ll", forProgram boxed_program_verified),
    ("ordered-calls.ll", forProgram ordered_calls_verified),
    ("assembled-negation.ll", forProgram assembled_negation_verified),
@@ -900,7 +901,7 @@ def main (args : List String) : IO Unit := do
     let changed := moduleText.replace before after
     unless changed != moduleText && (VastitasKernel.LLVM.ExactProgram.parse changed.toUTF8.data.toList).isNone do
       throw (IO.userError "boxed-program.ll: accepted a damaged call, startup or ownership instruction")
-  let boolBytes := Vastitas.LLVMCorpus.boolComparisonBytes
+  let boolBytes := Vastitas.LLVMCorpus.boolComparison.bytes
   let boolModel := Vastitas.LLVMCorpus.boolComparison
   unless VastitasKernel.LLVM.ExactFlow.parse boolBytes == some boolModel &&
       boolModel.entryValue == some (2^128+10) do
@@ -917,7 +918,7 @@ def main (args : List String) : IO Unit := do
   unless mutated != boolModel && mutated.entryValue == some (2^128+7) do
     throw (IO.userError "bool-comparison.ll: predicate change did not change the observed full integer")
   let flow := Vastitas.LLVMCorpus.assembledComparison
-  let bytes := Vastitas.LLVMCorpus.assembledComparisonBytes
+  let bytes := Vastitas.LLVMCorpus.assembledComparison.bytes
   unless VastitasKernel.LLVM.ExactFlow.parse bytes == some flow && flow.entryValue == some 42 do
     throw (IO.userError "assembled-comparison.ll: wrong typed branch, phi or full result")
   let text := (String.fromUTF8? ⟨bytes.toArray⟩).get!

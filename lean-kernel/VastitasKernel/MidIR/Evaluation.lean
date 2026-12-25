@@ -134,8 +134,9 @@ structure SemanticBlock where
   term : Terminator
 
 /-- Blocks that an observation of a function with a loop can enter. The boxed
-evaluator runs first and accepts no more (`LLVM.ExactFlow.maxWork`). -/
-def loopSteps := 32768
+evaluator takes the same number. It pays at least one unit of
+`LLVM.ExactFlow.maxWork` for each block, and these run out first. -/
+def loopSteps := 32769
 
 /-- Blocks that one observation can enter: each block once when every jump goes
 forward. -/

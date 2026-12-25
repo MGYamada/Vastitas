@@ -71,6 +71,7 @@ private def readLookup (i : Nat) (call : String) : Option Op := do
 
 private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
+  if let [_,value] := rhs.splitOn " ; status " then return .status (← value.toInt?)
   if rhs.startsWith "sub i32 " then return .finite (← indexOf (← strip rhs "sub i32 " ", 0") "")
   if rhs.startsWith "bitcast ptr " then return .view (← readSlot i (← strip rhs "bitcast ptr " " to ptr"))
   if let [_,call] := rhs.splitOn "call i32 @vq_t" then return ← readLookup i call
@@ -92,7 +93,7 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
     return .invoke (← indexOf id "") (← (fields (← strip args "" ")")).mapM (readArg i))
   if ["bitcast ", "fadd ", "fsub ", "fmul "].any (rhs.startsWith ·) then
     return ← readReal i rhs
-  return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i))
+  return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i).text)
 
 private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
     Option (Block × PhiInputs) := do
@@ -108,18 +109,18 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
   for line in lines do
     if let some op := comparison then
       let dst := params.length + ops.size
-      guard (line == s!"  {reg i dst} = zext i1 {cmpReg i dst} to i32")
+      guard (line == s!"  {(reg i dst).text} = zext i1 {(cmpReg i dst).text} to i32")
       ops := ops.push op
       comparison := none
     else if line.startsWith "  %cmp" then
       let dst := params.length + ops.size
       guard (dst < 4096)
-      if let some expr := strip line (s!"  {cmpReg i dst} = fcmp ") "" then
+      if let some expr := strip line (s!"  {(cmpReg i dst).text} = fcmp ") "" then
         let (predicate,f,a,b) ← readReals i expr
         let kind ← Registry.comparisons.find? (realPredicate · == predicate)
         comparison := some (.realCompare f kind a b)
         continue
-      let expr ← strip line (s!"  {cmpReg i dst} = icmp ") ""
+      let expr ← strip line (s!"  {(cmpReg i dst).text} = icmp ") ""
       let (expr,ordinals) := if expr.endsWith " ; finite" then ((expr.dropEnd 9).toString,true) else (expr,false)
       let [predicate,args] := expr.splitOn " i32 " | none
       let [left,right] := args.splitOn ", " | none
@@ -169,7 +170,7 @@ private def function (s : String) (fn : Nat) : Option Func := do
     if line.startsWith "@c" then
       let block :: _ := (← strip line (s!"@c{fn}_") "").splitOn "_" | none
       let i ← indexOf block ""
-      let (slot,value) ← readGlobal line (constantScope fn i)
+      let (slot,value) ← readGlobal line (constantScope fn i).text
       constants := constants.insert i ((constants.getD i {}).insert slot value)
   let mut blocks := #[]
   let mut wires := {}
@@ -233,7 +234,7 @@ private def decode (bytes : List UInt8) : Option Code := do
   let prelude :: sections := body.splitOn "; flow -> " | none
   guard (sections.length ≤ 4096)
   let funcs ← sections.zipIdx.mapM fun (s,i) => function s i
-  let [_,tail] := main.splitOn "  %result = call ptr @vq_f" | none
+  let [_,tail] := main.splitOn " @vq_f" | none
   let [entry,_] := tail.splitOn "()\n" | none
   return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude,← readPrimitives prelude,← readTables prelude⟩
 

@@ -1682,6 +1682,38 @@ fn check_only_driver_preserves_old_output_on_llvm_build() {
     assert_eq!(std::fs::read(s.0.join("program")).unwrap(), b"old");
 }
 
+/// Only the process status observes the integers of this `main`. The module
+/// holds the status of each literal and links no Lean runtime. The second
+/// program computes an integer and links it.
+#[cfg(feature = "llvm-native")]
+#[test]
+fn a_program_that_returns_literals_links_no_runtime() {
+    let s = Scratch::empty("status program");
+    for (no, status, inputs) in [("-3", 253, 1), ("2 + 3", 5, 3)] {
+        let source = format!(
+            "fn not(b: Bool) -> Bool {{ !b }}\n\
+             fn main() -> Int {{ if not(true) {{ 263 }} else {{ {no} }} }}"
+        );
+        s.write_package("app", &source, "");
+        let build = s
+            .command("build", "app/Vastitas.toml")
+            .args(["--llvm-preview", "-o", "program"])
+            .output()
+            .unwrap();
+        success(&build);
+        let program = s.0.join("program");
+        let run = std::process::Command::new(&program).output().unwrap();
+        assert_eq!(run.status.code(), Some(status));
+        let record = common::native_build_record(&program);
+        assert_eq!(record["artifact"], "boxed-control-flow");
+        let linked = record["link_inputs"]["sha256"].as_object().unwrap();
+        assert_eq!(linked.len(), inputs, "{linked:?}");
+        let text = record["llvm"]["ir"].as_str().unwrap();
+        assert_eq!(text.contains(" ; status -3\n"), inputs == 1, "{text}");
+        assert_eq!(text.contains("@vastitas_"), inputs != 1, "{text}");
+    }
+}
+
 #[cfg(feature = "llvm-native")]
 #[test]
 fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replacements() {

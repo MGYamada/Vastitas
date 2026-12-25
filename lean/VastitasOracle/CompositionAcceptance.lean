@@ -1,5 +1,6 @@
 import VastitasOracle.Emission
 import VastitasOracle.CompositionCore
+import VastitasOracle.FlowRefinement
 import VastitasOracle.StageValidationEntry
 import VastitasOracle.StageValidationDomain
 import VastitasOracle.StageValidationStorage
@@ -25,8 +26,10 @@ boxed program composes across calls, and each of its functions follows one
 ownership convention of calls. A storage program follows its checked effect
 trace, and an assembled Boolean family names its dispatch winner. A program
 whose loop runs past the limits of one compilation has no composed value: its
-Core returns an integer, and its bytes print the checked translation. The table
-kinds also state the foreign contract of a word outside their domain. -/
+Core returns an integer, and its bytes print the checked translation. Each
+function of a program with control flow gives the value of its execution MidIR
+function for all arguments (`FlowRefinement.Computes`). The table kinds also
+state the foreign contract of a word outside their domain. -/
 namespace VastitasOracle.Composition
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
 open VastitasKernel.Indexed.Core.Semantics
@@ -95,10 +98,12 @@ def Composed {json : Lean.Json} {header : TargetHeader} : LLVM.Emission.Output j
   | .exactFlow (req := req) a text _ =>
     Refines core.Behaves (parsed LLVM.ExactFlow.parse flow).Behaves
       (MidIR.PackageLink.core req) text.toUTF8.data.toList ∧
-    core.Behaves (MidIR.PackageLink.core req) (.integer a.value)
+    core.Behaves (MidIR.PackageLink.core req) (.integer a.value) ∧
+    FlowRefinement.Computes a.linked.exe a.model
   | .exactLoop (main := main) (req := req) a _ _ =>
     a.model.header = header ∧ a.model.valid = true ∧
     LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model ∧
+    FlowRefinement.Computes a.linked.exe a.model ∧
     ((main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
       FiniteCost.coreEntry (MidIR.PackageLink.core req) fuel = some (.integer value))
   | .exactLibrary (req := req) a text _ =>
@@ -186,10 +191,10 @@ theorem composed {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emission.O
       fun f _ => call_ownership f⟩
   | exactFlow a text parsed =>
     obtain ⟨-, -, -, -, refines, value⟩ := StageValidation.flow_validated a _ parsed
-    exact ⟨refines, value⟩
+    exact ⟨refines, value, FlowRefinement.translate_computes a.lowered⟩
   | exactLoop a text parsed =>
     obtain ⟨-, valid, target, -, lowered, total⟩ := VastitasOracle.ExactFlow.loop_correspondence a _ parsed
-    exact ⟨target, valid, lowered, total⟩
+    exact ⟨target, valid, lowered, FlowRefinement.translate_computes a.lowered, total⟩
   | exactLibrary a text parsed =>
     obtain ⟨-, nodup, release, -⟩ := VastitasOracle.ExactLibrary.parsed_ownership parsed
     exact ⟨fun rt law args => (StageValidation.library_validated a _ parsed rt law args).2.1, nodup, release⟩

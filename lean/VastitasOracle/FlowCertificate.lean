@@ -97,7 +97,7 @@ theorem published_function {s : Subject} (v : Valid s) {requireMain : Bool}
       p.artifact.linked.opt.functions[i]? = some opt ∧ opt.target = {target with symbol := i} ∧
       p.artifact.linked.exe.functions[i]? = some exe ∧ exe.target = opt.target ∧
       LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        (LLVM.ExactFlow.Table.of p.artifact.linked.exe) = some body ∧
+        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe) = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   have mapped := p.artifact.lowered
@@ -160,7 +160,7 @@ theorem published_dispatch_method {s : Subject} (v : Valid s) {requireMain : Boo
       p.artifact.linked.opt.functions[i]? = some opt ∧ p.artifact.linked.exe.functions[i]? = some exe ∧
       exe.target = opt.target ∧ exe.target.family = ⟨orig.definition⟩ ∧ exe.target.symbol = i ∧
       exe.target.key = Key.mk call.definition [] ∧ LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        (LLVM.ExactFlow.Table.of p.artifact.linked.exe) = some body ∧
+        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe) = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   let src := p.req.checked.pureProgram.executable
@@ -222,7 +222,7 @@ theorem published_dispatch_call {s : Subject} (v : Valid s) {requireMain : Bool}
       p.artifact.linked.exe.functions[slot]? = some exe ∧ exe.target = opt.target ∧
       exe.target.key = Key.mk call.definition [] ∧ exe.target.symbol = slot ∧
       LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        (LLVM.ExactFlow.Table.of p.artifact.linked.exe) = some callee ∧
+        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe) = some callee ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   obtain ⟨callerId, caller, _, _, _, atCaller, found, _, _, _, _, mapped, perm, _, _⟩ :=

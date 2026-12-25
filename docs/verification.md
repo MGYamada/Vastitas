@@ -271,8 +271,25 @@ The proofs do not establish the behavior of the C formatter or OS writes.
 
 Such a module can also hold finite values. The model has the finite tables of
 the checked lookups, and the reader accepts a table only when its text is the
-print of its rows. An ordinal outside a table fails in the model, and the
-function of the table returns `0xffffffff` for it.
+print of its rows. For an ordinal outside a table, the model and the function
+of the table both return `0xffffffff`.
+
+`VastitasOracle.FlowRefinement.translate_computes` compares each function of
+such a module with its execution MidIR function, for every call depth and all
+arguments of the parameter types. Each value of the execution function is the
+value of the function of the model. The model holds a finite value as its
+ordinal and an object, an indexed value or a package as its runtime value.
+Without calls of indexed primitives, the converse holds too: each value of the
+model is a value of the execution function. A runtime call reads erased values,
+so with such calls the theorem states only the first direction. The limits of
+the evaluator turn a value into an error and never into another value. The
+theorem does not relate the functions to Core. Core and both MidIR phases are
+compared only at the entry.
+
+When every integer of the entry function is a literal that `main` returns, the
+module holds each one as its exit status in an `i32` and calls no runtime
+function for it. The instruction prints the literal in a comment, and the
+reader accepts it only when the status is the one of that literal.
 
 A call of an indexed primitive in such a module names an entry of the
 module's table of runtime calls. `VastitasOracle.ExactFlow.translated_primitive`

@@ -68,6 +68,13 @@ CHECK-OPTIONS include --llvm-preview, --llvm-proof-input or --mode=fast|official
 BUILD-OPTIONS include [--llvm-preview] [--mode=fast|official] [--openblas-prefix PREFIX] [--native-cc COMPILER].
 
 """
+# `check --native` (#1184) came after v0.1.4.
+SYNOPSIS_0_1_5 = SYNOPSIS_0_1_1.replace(
+    b"--llvm-preview, --llvm-proof-input or --mode=fast|official, each with",
+    b"--native, or one of --llvm-preview, --llvm-proof-input and --mode=fast|official with")
+PREVIEW_HELP = b"check --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes."
+NATIVE_HELP = (b"check --native also checks the LLVM module that build makes for this computer. "
+               b"It links and installs nothing.\n")
 
 
 def current_version(root):
@@ -82,13 +89,16 @@ def current_version(root):
 def normalize(data, previous, current):
     banner = rb"^vastitas " + re.escape(previous.encode()) + rb"(?=(?: \(wire protocol 10\))?$)"
     data = re.sub(banner, b"vastitas " + current.encode(), data, flags=re.MULTILINE)
-    # The host and parser migrations retain the v0.1.1 synopsis.
+    # The host and parser migrations retain the v0.1.1 synopsis up to v0.1.4.
     # Only the listed versions share its reviewed changes from v0.1.0.
     if previous != "0.1.0" or current not in ("0.1.1", "0.1.2", "0.1.3", "0.1.4", "0.1.5"):
         return data
     prefix = b"vastitas " + current.encode()
-    data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + SYNOPSIS_0_1_1,
+    synopsis = SYNOPSIS_0_1_5 if current == "0.1.5" else SYNOPSIS_0_1_1
+    data = re.sub(rb"^" + re.escape(prefix + SYNOPSIS_0_1_0), prefix + synopsis,
                   data, flags=re.MULTILINE)
+    if current == "0.1.5":
+        data = data.replace(PREVIEW_HELP, NATIVE_HELP + PREVIEW_HELP)
     return data.replace(
         b"Build the backend first: lake -d lean-kernel build vastitas-kernel",
         b"Build from source: lake build").replace(

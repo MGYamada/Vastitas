@@ -44,7 +44,10 @@ class MigrationTests(unittest.TestCase):
         diagnostic = b"E_USAGE: invalid command\n"
         before = diagnostic + b"vastitas 0.1.0" + migration.SYNOPSIS_0_1_0
         after = diagnostic + b"vastitas 0.1.1" + migration.SYNOPSIS_0_1_1
-        self.assertIn(migration.SYNOPSIS_0_1_1, (migration.ROOT / "cli/Main.lean").read_bytes())
+        usage = (migration.ROOT / "cli/Main.lean").read_bytes()
+        self.assertIn(migration.SYNOPSIS_0_1_5, usage)
+        self.assertIn(migration.NATIVE_HELP + migration.PREVIEW_HELP, usage)
+        self.assertNotEqual(migration.SYNOPSIS_0_1_5, migration.SYNOPSIS_0_1_1)
         self.assertEqual(migration.normalize(before, "0.1.0", "0.1.1"), after)
         changed = before.replace(b"--lib", b"--different", 1)
         self.assertEqual(migration.normalize(changed, "0.1.0", "0.1.1"),
@@ -56,7 +59,11 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(migration.normalize(before, "0.1.0", "0.1.4"),
                          after.replace(b"vastitas 0.1.1", b"vastitas 0.1.4"))
         self.assertEqual(migration.normalize(before, "0.1.0", "0.1.5"),
-                         after.replace(b"vastitas 0.1.1", b"vastitas 0.1.5"))
+                         diagnostic + b"vastitas 0.1.5" + migration.SYNOPSIS_0_1_5)
+        self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", "0.1.5"),
+                         migration.NATIVE_HELP + migration.PREVIEW_HELP)
+        self.assertEqual(migration.normalize(migration.PREVIEW_HELP, "0.1.0", "0.1.4"),
+                         migration.PREVIEW_HELP)
         self.assertTrue(migration.normalize(before, "0.1.0", "0.1.6").endswith(migration.SYNOPSIS_0_1_0))
         self.assertTrue(migration.normalize(before, "0.1.1", "0.1.2").endswith(migration.SYNOPSIS_0_1_0))
         other = b"path: vastitas 0.1.1" + migration.SYNOPSIS_0_1_0

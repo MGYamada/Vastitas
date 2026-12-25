@@ -1950,6 +1950,11 @@ fn target_choice_and_output_form_are_explicit() {
         vec!["--llvm-preview", "--data-layout", "e"],
         vec!["--llvm-proof-input", "--target-triple", "test"],
         [TARGET.as_slice(), &["--print-function-revision"]].concat(),
+        [TARGET.as_slice(), &["--native"]].concat(),
+        vec!["--native", "--native"],
+        vec!["--native", "--mode=fast"],
+        vec!["--native", "--print-function-revision"],
+        vec!["--native", "--target-triple", "test"],
     ] {
         let o = s
             .command("check", "app/Vastitas.toml")
@@ -1958,13 +1963,15 @@ fn target_choice_and_output_form_are_explicit() {
             .unwrap();
         expect_code(&o, "E_USAGE");
     }
-    let build = s
-        .command("build", "app/Vastitas.toml")
-        .args(["--llvm-proof-input", "-o", "program"])
-        .output()
-        .unwrap();
-    expect_code(&build, "E_USAGE");
-    assert!(build.stdout.is_empty());
+    for option in ["--llvm-proof-input", "--native"] {
+        let build = s
+            .command("build", "app/Vastitas.toml")
+            .args([option, "-o", "program"])
+            .output()
+            .unwrap();
+        expect_code(&build, "E_USAGE");
+        assert!(build.stdout.is_empty());
+    }
     for (triple, layout) in [("bad\"triple", "e"), ("arm64", "e\n;injected")] {
         let o = s
             .command("check", "app/Vastitas.toml")
@@ -1980,6 +1987,56 @@ fn target_choice_and_output_form_are_explicit() {
         expect_code(&o, "E_ARGUMENT");
         assert!(o.stdout.is_empty());
     }
+}
+
+/// `check --native` stops where `build` has its checked module: it refuses the
+/// same programs with the same diagnostics (#1184).
+#[cfg(feature = "llvm-native")]
+#[test]
+fn check_native_refuses_what_build_refuses_and_installs_nothing() {
+    let s = Scratch::empty("LLVM native check");
+    let power = |last: &str| {
+        format!(
+            "fn square(x: Int) -> Int {{ x * x }}\nfn pow16(x: Int) -> Int {{ square(square(square(square(x)))) }}\nfn main() -> Int {{\n    println!({last});\n    0\n}}"
+        )
+    };
+    let small = power("pow16(pow16(2))");
+    let large = power("pow16(pow16(pow16(2)))");
+    s.write_package("app", &small, "");
+    s.write_package("large", &large, "");
+    s.write_package("library", "pub fn twice(x: Int) -> Int { x + x }", "");
+    s.write("small.vast", &small);
+    s.write("large.vast", &large);
+    let run = |arguments: &[&str]| s.cli().args(arguments).output().unwrap();
+    for input in [
+        &["small.vast"][..],
+        &["--manifest-path", "app/Vastitas.toml"],
+        &["--manifest-path", "library/Vastitas.toml"],
+    ] {
+        let checked = run(&[&["check", "--native"], input].concat());
+        success(&checked);
+        let line = String::from_utf8(checked.stdout).unwrap();
+        let start = format!("checked {} for ", input.last().unwrap());
+        assert!(
+            line.starts_with(&start) && line.ends_with('\n') && line.lines().count() == 1,
+            "{line}"
+        );
+        assert!(checked.stderr.is_empty());
+    }
+    for input in [
+        &["large.vast"][..],
+        &["--manifest-path", "large/Vastitas.toml"],
+    ] {
+        success(&run(&[&["check"], input].concat()));
+        let checked = run(&[&["check", "--native"], input].concat());
+        let built = run(&[&["build", "-o", "program"], input].concat());
+        let message = expect_code(&checked, "E_LIMIT");
+        assert!(message.contains("4097"), "{message}");
+        assert!(message.contains("note: called from"), "{message}");
+        assert_eq!(message, expect_code(&built, "E_LIMIT"));
+        assert!(checked.stdout.is_empty());
+    }
+    assert!(!s.0.join("program").exists());
 }
 
 #[cfg(not(feature = "llvm-native"))]

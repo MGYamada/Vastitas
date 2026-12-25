@@ -157,8 +157,9 @@ declaration lists one key, and the limit counts them all:
 
 ## Limits of LLVM builds
 
-Ordinary `check` does not generate LLVM. `build`, LLVM previews and verification
-modes run additional checks. A failed optimization leaves the plain
+Ordinary `check` does not generate LLVM. `build`,
+[`check --native`](../guide/cli.md#checking-the-native-module), LLVM previews
+and verification modes run additional checks. A failed optimization leaves the plain
 translation. For example, a constant expression too large to fold runs as
 arithmetic at run time. An exhausted execution budget reports `E_LIMIT` and
 names the bound. Every program that `check` accepts has a translation, so

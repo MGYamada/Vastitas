@@ -129,7 +129,11 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
     let executable = Path::new(OsStr::from_bytes(location.data()));
     let root =
         (!location.extra().is_empty()).then(|| Path::new(OsStr::from_bytes(location.extra())));
-    let llvm_target = if mode == "llvm-build" {
+    // `check --native` takes the target of `build` and ends with the checked
+    // module, which it does not print.
+    let native = mode == "native-check";
+    let mode = if native { "llvm-check" } else { mode };
+    let llvm_target = if native || mode == "llvm-build" {
         Some(llvm::host_target()?)
     } else {
         llvm_target
@@ -155,6 +159,15 @@ pub fn execute(request: &[u8], args: &[&OsStr]) -> Result<(), String> {
         let artifact = llvm::checked_bytes(&response, &target, output.is_some())?;
         for note in llvm::omitted(&response) {
             eprintln!("{note}");
+        }
+        if native {
+            return writeln!(
+                std::io::stdout().lock(),
+                "checked {} for {}",
+                shown(&display_input),
+                target.triple
+            )
+            .map_err(|e| format!("E_OUTPUT: cannot report the check: {e}"));
         }
         // Prove the publication of an emission and print the receipt.
         let verify = |selected: &str, llvm: &Value, revision: Option<String>| {

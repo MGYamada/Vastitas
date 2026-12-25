@@ -14,6 +14,9 @@ equivalent C. It judges the timings against the declared budgets of
   library workload goes through these steps:
   - `vastitas check --llvm-proof-input` prints the complete module, whose body
     must equal the reviewed corpus module.
+  - The committed records time the modules that release 0.1.0 printed, which
+    `results/modules` keeps. `records.py` compares a record with the module that
+    it names.
   - The qualification adapter passes those bytes to the libLLVM object
     generation of `build --llvm-preview`.
   - One C probe links the LLVM object or the matched C control. Both arms are

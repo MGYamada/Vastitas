@@ -1,5 +1,5 @@
 import VastitasKernel.LLVM.ExactFlow
-import VastitasKernel.LLVM.LookupFunction
+import VastitasKernel.LLVM.TableLoad
 import VastitasKernel.LLVM.ExitStatus
 
 set_option autoImplicit false
@@ -41,7 +41,7 @@ def kindTag : Kind → Nat
 def primitiveSymbol (result : Kind) : Line :=
   ["@vastitas_primitive_", (primitiveResults.lookup result).getD "", "_v1"]
 
-/-- The internal function of a finite table. -/
+/-- The constant array of a finite table. -/
 def tableName (id : Nat) : Line := ["@vq_t", toString id]
 
 def realType (f : BinaryFloat.Format) : String := (Kind.real f).abi
@@ -88,8 +88,35 @@ def stepLine (step : Step) (fn b dst : Nat) : Line :=
     | _ => ["ptr " :: constantName fn b dst]
   "  " :: reg b dst ++ [" = call ", step.abi, " "] ++ stepSymbol step ++ "(" :: separated ", " args ++ [")"]
 
+/-- The lines of a read of a finite table. -/
+def lookupLines (assign : Line) (b dst : Nat) (reg : Nat → Line) (table : Nat) (dims args : List Nat) : List Line :=
+  let place := [toString b, "_", toString dst]
+  let register : TableLoad.Reg → Line
+    | .ok axis => "%ok" :: place ++ ["_", toString axis]
+    | .inside axis => "%in" :: place ++ ["_", toString axis]
+    | .base axis => "%base" :: place ++ ["_", toString axis]
+    | .index axis => "%index" :: place ++ ["_", toString axis]
+    | .row => "%row" :: place
+  let operand : TableLoad.Operand → Line
+    | .arg axis => reg (args[axis]?.getD 0)
+    | .reg r => register r
+    | .word n => [toString n]
+  let binary (dst : TableLoad.Reg) (name : String) (x y : TableLoad.Operand) : Line :=
+    "  " :: register dst ++ [" = ", name, " "] ++ operand x ++ ", " :: operand y
+  let instr : TableLoad.Instr → Line
+    | .below dst x y => binary dst "icmp ult i32" x y
+    | .both dst x y => binary dst "and i1" x y
+    | .mul dst x y => binary dst "mul i32" x y
+    | .add dst x y => binary dst "add i32" x y
+    | .select dst condition x y =>
+      "  " :: register dst ++ " = select i1 " :: operand condition ++ ", i32 " :: operand x ++ ", i32 " :: operand y
+  let (instrs, row) := TableLoad.address dims
+  instrs.map instr ++
+    ["  %cell" :: place ++ " = getelementptr i32, ptr " :: tableName table ++ ", i32 " :: operand row,
+     assign ++ "load i32, ptr %cell" :: place]
+
 /-- Instruction lines inserted in the containing block, before its terminator. -/
-def opLines (fs : Array Signature) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List Line :=
+def opLines (fs : Array Signature) (tables : Array FiniteTable) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List Line :=
   let assign := "  " :: reg b dst ++ [" = "]
   let comparison (predicate : String) (a c : Nat) (note : Line := []) : List Line :=
     ["  " :: cmpReg b dst ++ [" = icmp ", predicate, " i32 "] ++ reg b a ++ ", " :: reg b c ++ note,
@@ -110,8 +137,7 @@ def opLines (fs : Array Signature) (kinds : Array Kind) (f b dst : Nat) (op : Op
   | .status value => [assign ++ ["sub i32 ", toString (exitStatus value).toNat, ", 0 ; status ", toString value]]
   | .finiteEq a c => comparison "eq" a c [" ; finite"]
   | .finiteNe a c => comparison "ne" a c [" ; finite"]
-  | .lookup table args =>
-    [assign ++ "call i32 " :: tableName table ++ "(" :: separated ", " (args.map fun a => "i32 " :: reg b a) ++ [")"]]
+  | .lookup table args => lookupLines assign b dst (reg b) table ((tables[table]?).map FiniteTable.dims |>.getD []) args
   | .view a => [assign ++ "bitcast ptr " :: reg b a ++ [" to ptr"],
       "  call void " :: runtime "retain" ++ "(ptr " :: reg b dst ++ [")"]]
   | .real f bits => [assign ++ ["bitcast i", toString f.width, " ", toString bits, " to ", realType f]]
@@ -179,7 +205,7 @@ private def outputCall (i : Nat) (k : Kind) (label : Option String) : Line :=
   let arg := if k.abi == "ptr" then "ptr " :: reg i 0 ++ [", i32 0"] else "ptr null, i32 " :: reg i 0
   "  call void @vastitas_print_v1(" :: name ++ [", i32 ", toString (kindTag k), ", "] ++ arg ++ [")"]
 
-private def blockLines (fs : Array Signature) (fn i : Nat) (b : Block)
+private def blockLines (fs : Array Signature) (tables : Array FiniteTable) (fn i : Nat) (b : Block)
     (incoming : List (Nat × Array Nat)) (output : Option (Option String)) : List Line := Id.run do
   let kinds := (b.slotKinds fs).getD #[]
   let phis := if i == 0 then [] else b.params.zipIdx.map fun (k,s) =>
@@ -189,7 +215,7 @@ private def blockLines (fs : Array Signature) (fn i : Nat) (b : Block)
   let writes := match output, b.params with
     | some label, k :: _ => [outputCall i k label]
     | _, _ => []
-  let ops := (b.ops.zipIdx b.params.length).flatMap fun (op,dst) => opLines fs kinds fn i dst op
+  let ops := (b.ops.zipIdx b.params.length).flatMap fun (op,dst) => opLines fs tables kinds fn i dst op
   let transfer (args : List Nat) :=
     let (retained, released) := exitSlots i b.params.length kinds args
     retained.map (rc "retain" i) ++ released.map (rc "release" i)
@@ -204,7 +230,7 @@ private def blockLines (fs : Array Signature) (fn i : Nat) (b : Block)
     [edgeLabel i e.dest ++ [":"]] ++ transfer e.args ++ [["  br label %b", toString e.dest]]
   return ["; block (" :: names b.params ++ [")"], ["b", toString i, ":"]] ++ phis ++ writes ++ ops ++ control ++ edges
 
-private def functionLines (fs : Array Signature) (fn : Nat) (f : Func)
+private def functionLines (fs : Array Signature) (tables : Array FiniteTable) (fn : Nat) (f : Func)
     (sites : Array (Nat × Option String)) : List Line := Id.run do
   -- Use the dense block indices so lookup reduces in the proof of the printed bytes.
   let mut outputs : Array (Option (Option String)) :=
@@ -217,27 +243,32 @@ private def functionLines (fs : Array Signature) (fn : Nat) (f : Func)
       let value ← step.literal
       return constantName fn i dst ++ [" = private constant [", toString (value.length + 1), " x i8] c\"", value, "\\00\""]
   let incoming := predecessors f
-  let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines fs fn i b (incoming[i]?.getD []) (outputs[i]?.join)
+  let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines fs tables fn i b (incoming[i]?.getD []) (outputs[i]?.join)
   let params := (f.params.getD []).zipIdx.map fun (k,j) => k.abi :: " " :: reg 0 j
-  return [["; flow -> ", f.result.name]] ++ globals ++
-    [["define internal ", f.result.abi, " "] ++ fnName fn ++ "(" :: separated ", " params ++ [") {"]] ++
+  let (note, linkage) : List Line × String := match f.exported with
+    | some name => ([["; public ", name]], "define ")
+    | none => ([], "define internal ")
+  return [["; flow -> ", f.result.name]] ++ note ++ globals ++
+    [[linkage, f.result.abi, " "] ++ fnName fn ++ "(" :: separated ", " params ++ [") {"]] ++
     body ++ [["}"]]
 
 /-- The lines of consecutive functions from the index `start`, given the
-signatures of all functions. -/
-def functionsLines (signatures : Array Signature) (entry : Nat) (sites : Array (Nat × Option String)) :
+signatures of all functions and all tables. -/
+def functionsLines (signatures : Array Signature) (tables : Array FiniteTable) (entry : Option Nat) (sites : Array (Nat × Option String)) :
     List Func → Nat → List Line
   | [], _ => []
-  | f :: rest, start => functionLines signatures start f (if start == entry then sites else #[]) ++
-    functionsLines signatures entry sites rest (start + 1)
+  | f :: rest, start => functionLines signatures tables start f (if entry == some start then sites else #[]) ++
+    functionsLines signatures tables entry sites rest (start + 1)
 
-theorem functionsLines_append (signatures : Array Signature) (entry : Nat) (sites : Array (Nat × Option String))
-    (ys : List Func) : ∀ (xs : List Func) (start : Nat), functionsLines signatures entry sites (xs ++ ys) start =
-      functionsLines signatures entry sites xs start ++ functionsLines signatures entry sites ys (start + xs.length)
+theorem functionsLines_append (signatures : Array Signature) (tables : Array FiniteTable) (entry : Option Nat)
+    (sites : Array (Nat × Option String)) (ys : List Func) : ∀ (xs : List Func) (start : Nat),
+      functionsLines signatures tables entry sites (xs ++ ys) start =
+        functionsLines signatures tables entry sites xs start ++
+          functionsLines signatures tables entry sites ys (start + xs.length)
   | [], _ => rfl
   | x :: xs, start => by
-    simp only [List.cons_append, functionsLines, functionsLines_append signatures entry sites ys xs, List.append_assoc,
-      List.length_cons, Nat.add_assoc, Nat.add_comm 1]
+    simp only [List.cons_append, functionsLines, functionsLines_append signatures tables entry sites ys xs,
+      List.append_assoc, List.length_cons, Nat.add_assoc, Nat.add_comm 1]
 
 /-- A runtime declaration depends on its operation and scalar sort. Literal
 payloads and SSA operands only occur at the call site. -/
@@ -259,38 +290,13 @@ private def primitiveLines (c : Code) : List Line :=
     ["@p", toString i, " = private constant [", toString (text.length + 1), " x i8] c\"", text, "\\00\""]) ++
   results.eraseDups.map fun result => ["declare ", result.abi, " "] ++ primitiveSymbol result ++ ["(ptr, i32, ...)"]
 
-private def tableOperand : LookupFunction.Operand → Line
-  | .reg name => ["%", name]
-  | .literal n => [toString n.toNat]
-
-private def tableWidth : LookupFunction.Width → String
-  | .bit => "i1" | .word => "i32"
-
-private def tableInstr : LookupFunction.Instr → Line
-  | .binary dst op width a b =>
-    let name := match op with | .band => "and" | .add => "add" | .mul => "mul"
-    ["  %", dst, " = ", name, " ", tableWidth width, " "] ++ tableOperand a ++ ", " :: tableOperand b
-  | .below dst width a b =>
-    ["  %", dst, " = icmp ult ", tableWidth width, " "] ++ tableOperand a ++ ", " :: tableOperand b
-
-private def tableExit : LookupFunction.Exit → Line
-  | .ret arg => ["  ret ", tableWidth arg.ty, " "] ++ tableOperand arg.value
-  | .branch cond yes no => "  br i1 " :: tableOperand cond ++ [", label %", yes, ", label %", no]
-  | .switch value miss cases =>
-    let arms := cases.map fun (n,label) => ["i32 ", toString n.toNat, ", label %", label]
-    "  switch i32 " :: tableOperand value ++ [", label %", miss, " [ "] ++ separated " " arms ++ [" ]"]
-
-/-- The data of a table, then its checked `switch`. The bounds of every input
-hold before the address is computed. -/
+/-- The size of each axis of a table, and its cells in row-major order. The last
+cell is the result of every read outside the domain. -/
 def tableLines (id : Nat) (t : FiniteTable) : List Line :=
-  let numbers (values : List Nat) : Line := separated " " (values.map fun n => [toString n])
-  match LookupFunction.table t.dims t.rows with
-  | none => []
-  | some f =>
-    let params := f.params.map fun (width,name) => [tableWidth width, " %", name]
-    ["; table " :: numbers t.dims ++ " : " :: numbers t.rows,
-     "define internal i32 " :: tableName id ++ "(" :: separated ", " params ++ [") {"]] ++
-    f.blocks.flatMap (fun b => [b.label, ":"] :: b.ops.map tableInstr ++ [tableExit b.exit]) ++ [["}"]]
+  let cells := TableLoad.cells t.rows
+  ["; table" :: t.dims.flatMap fun n => [" ", toString n],
+   tableName id ++ [" = private unnamed_addr constant [", toString cells.length, " x i32] ["] ++
+     separated ", " (cells.map fun n => ["i32 ", toString n]) ++ ["]"]]
 
 /-- The lines of consecutive tables from the index `start`. -/
 def tablesLines : List FiniteTable → Nat → List Line
@@ -313,7 +319,8 @@ def Code.boxed (c : Code) : Bool :=
 private def initializer (c : Code) : String :=
   if c.primitives.isEmpty then "@vastitas_initialize_v1()" else "@vastitas_initialize_primitives_v1()"
 
-private def Code.printsStatus (c : Code) : Bool := (c.functions[c.entry]?).any (·.result == .status)
+/-- The entry returns the process status itself. -/
+private def Code.printsStatus (c : Code) (entry : Nat) : Bool := (c.functions[entry]?).any (·.result == .status)
 
 /-- The lines before the tables and the functions. -/
 def Code.preludeLines (c : Code) : List Line :=
@@ -321,23 +328,24 @@ def Code.preludeLines (c : Code) : List Line :=
     b.ops.filterMap fun op => match op with | .exact s => some s | _ => none
   let outputs : List Line := if c.outputs.isEmpty then [] else
     ["declare void @vastitas_print_v1(ptr, i64, i32, ptr, i32)"] :: c.outputs.toList.map outputGlobal
-  let start : List Line := if c.boxed || !c.outputs.isEmpty then [["declare void ", initializer c]] else []
-  let status : List Line := if c.printsStatus then [] else [["declare i32 @vastitas_exit_status_v1(ptr)"]]
+  -- The caller of a library initializes the runtime before its first call.
+  let start : List Line := if c.entry.isSome && (c.boxed || !c.outputs.isEmpty) then [["declare void ", initializer c]] else []
+  let status : List Line := if c.entry.all c.printsStatus then [] else [["declare i32 @vastitas_exit_status_v1(ptr)"]]
   let counts : List Line := if c.boxed then
     [["declare void @vastitas_retain_v1(ptr)"], ["declare void @vastitas_release_v1(ptr)"]] else []
   outputs ++ start ++ status ++ counts ++ (ops.eraseDupsBy sameDeclaration).map declaration ++ primitiveLines c
 
-/-- The process entry. -/
-def Code.mainLines (c : Code) : List Line :=
+/-- The process entry of a program. -/
+def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
   let start : List Line := if c.boxed || !c.outputs.isEmpty then [["  call void ", initializer c]] else []
-  let exit : List Line := if c.printsStatus then ["  %status = call i32 " :: fnName c.entry ++ ["()"]] else
-    ["  %result = call ptr " :: fnName c.entry ++ ["()"],
+  let exit : List Line := if c.printsStatus entry then ["  %status = call i32 " :: fnName entry ++ ["()"]] else
+    ["  %result = call ptr " :: fnName entry ++ ["()"],
      ["  %status = call i32 @vastitas_exit_status_v1(ptr %result)"]]
-  [["define i32 @main() {"], ["entry:"]] ++ start ++ exit ++ [["  ret i32 %status"], ["}"]]
+  [["define i32 @main() {"], ["entry:"]] ++ start ++ exit ++ [["  ret i32 %status"], ["}"]]).getD []
 
 def Code.bodyLines (c : Code) : List Line :=
   c.preludeLines ++ tablesLines c.tables.toList 0 ++
-    functionsLines c.signatures c.entry c.outputs c.functions.toList 0 ++ c.mainLines
+    functionsLines c.signatures c.tables c.entry c.outputs c.functions.toList 0 ++ c.mainLines
 
 /-- The bytes of a module with the given header and lines. -/
 def assemble (header : List UInt8) (lines : List Line) : List UInt8 :=

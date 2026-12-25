@@ -670,8 +670,8 @@ jobs:
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite entry --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-entry.log"
       - name: Prove the libraries without main in both modes
         run: cargo test --locked --test verification_modes library_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
-      - name: Prove libraries up to the kernel bound in both modes
-        run: cargo test --locked --test verification_modes libraries_prove_up_to_the_kernel_bound -- --ignored --exact --nocapture
+      - name: Prove longer libraries within the worker limits in both modes
+        run: cargo test --locked --test verification_modes longer_libraries_prove_within_the_worker_limits -- --ignored --exact --nocapture
       - name: Reject forged library subjects in the kernel
         if: ${{ !cancelled() && steps.build_tools.outcome == 'success' }}
         run: python3 experiments/compiler_validation/boxed_certificate/regression.py --suite library --memory 6144 2>&1 | tee "$RUNNER_TEMP/proof-library.log"

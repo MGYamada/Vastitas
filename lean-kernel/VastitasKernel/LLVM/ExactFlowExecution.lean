@@ -1,4 +1,5 @@
 import VastitasKernel.LLVM.ExactFlow
+import VastitasKernel.LLVM.TableLoad
 import VastitasKernel.MidIR.Evaluation
 import VastitasKernel.PrimitiveCost
 
@@ -24,10 +25,6 @@ def boolean2 (vs : Array Value) (a b : Nat) (op : Bool → Bool → Bool) : Opti
   let .boolean y ← vs[b]? | none
   return .boolean (op x y)
 
-/-- The result of the function of a finite table outside its domain. No checked
-finite value has this ordinal. -/
-def missing : Nat := 0xffffffff
-
 def ordinal? : Value → Option Nat
   | .natural n => some n
   | _ => none
@@ -36,7 +33,7 @@ def ordinal? : Value → Option Nat
 def FiniteTable.lookup (table : FiniteTable) (args : List Value) : Option Value := do
   let digits ← args.mapM ordinal?
   let row := ((FiniteLookup.Layout.ofWidths table.dims).address digits).bind (table.rows[·]?)
-  return .natural (row.getD missing)
+  return .natural (row.getD TableLoad.missing)
 
 /-- Two ordinals. -/
 def ordinal2 (vs : Array Value) (a b : Nat) (op : Nat → Nat → Bool) : Option Value := do
@@ -151,7 +148,8 @@ def invoke (c : Code) : Nat → Nat → List Value → Eval Value
     runBlocks (invoke c depth) c.primitives c.tables f f.steps 0 args
 
 def Code.evaluate (c : Code) : Except EvalError Int := do
-  let .integer n ← (invoke c c.functions.size c.entry []).run' maxWork | throw .invalid
+  let entry ← liftM c.entry
+  let .integer n ← (invoke c c.functions.size entry []).run' maxWork | throw .invalid
   return n
 
 /-- The entry needs more work than one compilation spends, or an integer above

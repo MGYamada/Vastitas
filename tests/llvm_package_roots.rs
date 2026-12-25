@@ -301,7 +301,11 @@ fn assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module() 
         success(&result);
         let ll = std::str::from_utf8(&result.stdout).unwrap();
         assert_eq!(ll.matches("; flow -> Bool\n").count(), linked_methods);
-        assert!(ll.contains("switch i32 0, label %miss"));
+        // The table without an axis has one row, and its read needs no test.
+        assert!(ll.contains(
+            " = getelementptr i32, ptr @vq_t1, i32 0
+"
+        ));
         assert_eq!(ll.matches("icmp ult i32").count(), 3);
         assert_eq!(ll.matches("mul i32").count(), 2);
         if matches!(expected, 19 | 23) {
@@ -398,8 +402,9 @@ fn all_admitted_lookup_arities_reach_llvm_in_declared_axis_order() {
     let result = preview(&project);
     success(&result);
     let ll = std::str::from_utf8(&result.stdout).unwrap();
-    assert_eq!(ll.matches("switch i32").count(), 7);
-    assert!(ll.contains("icmp ult i32 %axis5, 2"));
+    assert_eq!(ll.matches(" = private unnamed_addr constant [").count(), 7);
+    let sixth_axis = |line: &&str| line.contains("_5 = icmp ult i32 ") && line.ends_with(", 2");
+    assert!(ll.lines().any(|line| sixth_axis(&line)));
     #[cfg(feature = "llvm-native")]
     {
         success(

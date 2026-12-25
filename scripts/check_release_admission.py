@@ -72,7 +72,7 @@ ROW_OBLIGATIONS = {
                      'compiler-ir.finite-models@functor-equations', 'compiler-ir.finite-models@transformation-monad-equations',
                      'compiler-ir.finite-models@kleisli-equations',
                      'compiler-ir.finite-binders@typed-substitution',
-                     'compiler-ir.llvm-bytes@unary-function', 'compiler-ir.llvm-bytes@finite-entry'),
+                     'compiler-ir.llvm-bytes@table-function', 'compiler-ir.llvm-bytes@finite-entry'),
         'native': ('compiler-ir.finite-models@execution', 'compiler-ir.finite-models@kleisli-run'),
         'performance': ('compiler-ir.performance@measurement', 'compiler-ir.performance@s3-lookup'),
     },
@@ -111,7 +111,7 @@ ROW_OBLIGATIONS = {
                   'compiler-ir.registry@exact-arithmetic', 'compiler-ir.registry@pair-operations', 'compiler-ir.registry@binary-signatures'),
         'llvm': ('compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@program',
                  'compiler-ir.llvm-bytes@folded-entry', 'compiler-ir.llvm-bytes@entry-regression',
-                 'compiler-ir.llvm-bytes@boxed-library', 'compiler-ir.llvm-bytes@boxed-regression'),
+                 'compiler-ir.llvm-bytes@library', 'compiler-ir.llvm-bytes@boxed-regression'),
         'official': ('compiler-ir.stage-validation@soundness', 'compiler-ir.llvm-bytes@program',
                      'compiler-ir.llvm-bytes@folded-entry', 'compiler-ir.verification-modes@boxed-stage'),
         'native': ('compiler-ir.runtime@linkage', 'compiler-ir.backend@native', 'compiler-ir.feasibility@qualification'),
@@ -155,18 +155,15 @@ PREVIEW_CERTIFICATES = {
     'program': 'VastitasOracle.FlowCertificate',
     'storage-program': 'VastitasOracle.StorageCertificate',
     'storage-gemm-program': 'VastitasOracle.StorageCertificate',
-    'boxed-exact-library': 'VastitasOracle.LibraryCertificate',
-    'unary-lookup': 'VastitasOracle.LookupCertificate',
-    'binary-lookup': 'VastitasOracle.BinaryCertificate',
-    'static-call': 'VastitasOracle.ForwardCertificate',
+    'library': 'VastitasOracle.FlowCertificate',
 }
 PREVIEW_KINDS = tuple(PREVIEW_CERTIFICATES)
 ROW_KINDS = {
-    'functions': ('program', 'boxed-exact-library', 'static-call'),
-    'category': ('program', 'unary-lookup', 'binary-lookup'),
+    'functions': ('program', 'library'),
+    'category': ('program', 'library'),
     'tensor': ('storage-gemm-program',),
     'numerical': ('storage-program',),
-    'scalar-indexed': ('program', 'boxed-exact-library'),
+    'scalar-indexed': ('program', 'library'),
     'resources': ('storage-program',),
     'edition-verification': PREVIEW_KINDS,
     'type-names': (),
@@ -174,7 +171,7 @@ ROW_KINDS = {
 NAMING_DOCUMENT = 'docs/language/types.md#public-type-names'
 LLVM_PROOFS = {'compiler-ir.llvm-bytes@bytes', 'compiler-ir.llvm-bytes@static-call', 'compiler-ir.llvm-bytes@program',
                'compiler-ir.llvm-bytes@folded-entry', 'compiler-ir.llvm-bytes@binary-function',
-               'compiler-ir.llvm-bytes@finite-entry', 'compiler-ir.llvm-bytes@boxed-library'}
+               'compiler-ir.llvm-bytes@finite-entry', 'compiler-ir.llvm-bytes@library'}
 
 
 def obligations(row, dimension):

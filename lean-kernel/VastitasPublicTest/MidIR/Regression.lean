@@ -178,7 +178,7 @@ private def request (value : Bool) : Json :=
   let .ok library := ResourceSource.Wire.check (request true) false | return false
   let some linked := PackageLink.link library | return false
   return linked.opt.entry == none && linked.originals == #[0] && linked.outputs.isEmpty &&
-    linked.dispositions.map (·.localId) == #[some 0] && (PackageLink.compile library).isNone)
+    linked.dispositions.map (·.localId) == #[some 0])
 
 /-! Storage schedules are functions of the same MidIR. -/
 section StorageFunctions

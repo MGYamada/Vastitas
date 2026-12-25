@@ -1,5 +1,4 @@
 import VastitasKernel.LLVM.StorageModule
-import VastitasKernel.LLVM.UnaryFunction
 import VastitasKernel.MidIR.OperatorSites
 import VastitasKernel.MidIR.PackageLink
 import VastitasKernel.MidIR.StorageFunction
@@ -12,7 +11,7 @@ checker supplies all body audits, the exact mixed schedule, and the Core
 function selected for its terminal value. -/
 namespace VastitasKernel.LLVM.StorageProgram
 open ResourceSource Indexed MidIR Storage
-open UnaryFunction (confirm getChecked)
+open MidIR.PackageLink (certify takeChecked)
 
 /-- Reconstruct the mixed schedule from the exact storage plan. A scalar slot
 condition has no literal here, even when its ownership projection is false. -/
@@ -41,13 +40,13 @@ private def unitTerm : (t : Core.Term) → Option (PLift (t = .scope .unit))
   | _ => none
 
 def unitReturn? {json main} (req : Wire.CheckedInput json main) (callee : Nat) : Option (UnitReturn req callee) := do
-  let ⟨function, functionAt⟩ ← getChecked req.checked.lowered.functions[callee]?
+  let ⟨function, functionAt⟩ ← takeChecked req.checked.lowered.functions[callee]?
   let some (fragment, [], .unit) := function.valueResult | none
-  let ⟨returned⟩ ← confirm (function.valueResult = some (fragment, [], .unit))
-  let ⟨target, atFragment⟩ ← getChecked req.checked.targets.entries[fragment]?
-  let ⟨signature⟩ ← confirm (target.signature = ⟨[], .unit⟩)
-  let ⟨core, atSymbol⟩ ← getChecked req.checked.values.compiled.core.module.functions[target.function]?
-  let ⟨typed⟩ ← confirm (core.id = target.function ∧ core.parameters.isEmpty = true ∧ core.returnType = .pure .unit)
+  let ⟨returned⟩ ← certify (function.valueResult = some (fragment, [], .unit))
+  let ⟨target, atFragment⟩ ← takeChecked req.checked.targets.entries[fragment]?
+  let ⟨signature⟩ ← certify (target.signature = ⟨[], .unit⟩)
+  let ⟨core, atSymbol⟩ ← takeChecked req.checked.values.compiled.core.module.functions[target.function]?
+  let ⟨typed⟩ ← certify (core.id = target.function ∧ core.parameters.isEmpty = true ∧ core.returnType = .pure .unit)
   let ⟨literal⟩ ← unitTerm core.body
   return ⟨function, functionAt, fragment, returned, target, atFragment, signature, core, atSymbol, typed, literal⟩
 
@@ -82,7 +81,7 @@ private def terminal? {json main} (req : Wire.CheckedInput json main) (body : Co
   if let some ⟨l, term⟩ := IntLiteral.body body then
     return ⟨l.value, .literal l term⟩
   let ⟨n, derivation⟩ ← ExactFold.integer body
-  let ⟨fragments⟩ ← confirm (req.input.pureFragments.isEmpty = false)
+  let ⟨fragments⟩ ← certify (req.input.pureFragments.isEmpty = false)
   let operators ← OperatorSites.ModuleSites.check req.checked.values.compiled.core.module
     req.checked.values.executable.core.module
   return ⟨n, .folded derivation fragments operators⟩
@@ -146,36 +145,36 @@ theorem Artifact.model_steps {json main} {req : Wire.CheckedInput json main} {he
 
 def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main) (header : TargetHeader) :
     Option (Artifact req header) := do
-  let ⟨observations⟩ ← confirm (req.checked.observations.isEmpty = true)
-  let ⟨entry, selected⟩ ← getChecked req.input.entry
-  let ⟨owner, ownerAt⟩ ← getChecked req.checked.lowered.owners[entry]?
-  let ⟨namedMain⟩ ← confirm (owner.scope.package.source = req.input.root ∧ owner.scope.path = [] ∧ owner.name = "main")
+  let ⟨observations⟩ ← certify (req.checked.observations.isEmpty = true)
+  let ⟨entry, selected⟩ ← takeChecked req.input.entry
+  let ⟨owner, ownerAt⟩ ← takeChecked req.checked.lowered.owners[entry]?
+  let ⟨namedMain⟩ ← certify (owner.scope.package.source = req.input.root ∧ owner.scope.path = [] ∧ owner.name = "main")
   let exec := (req.checked.execution entry selected).checked
   let flow := exec.context.flow.toList
   let some (.value resultSlot fragment []) := flow.getLast? | none
-  let ⟨whole⟩ ← confirm (flow = sourceFlow exec.statements ++ [.value resultSlot fragment []])
-  let ⟨returned⟩ ← confirm (exec.context.returnedValue = some (resultSlot, .int))
-  let ⟨function, functionAt⟩ ← getChecked req.checked.lowered.functions[entry]?
-  let ⟨entryResult⟩ ← confirm (function.valueResult = some (fragment, [], .int))
-  let ⟨target, checkedTarget⟩ ← getChecked req.checked.targets.entries[fragment]?
-  let ⟨signature⟩ ← confirm (target.signature = ⟨[], .int⟩)
-  let ⟨coverage⟩ ← confirm (covers req entry selected target.function = true)
-  let ⟨core, exactCore⟩ ← getChecked req.checked.values.compiled.core.module.functions[target.function]?
-  let ⟨coreSignature⟩ ← confirm (core.id = target.function ∧ core.parameters.isEmpty = true ∧ core.returnType = .pure .int)
+  let ⟨whole⟩ ← certify (flow = sourceFlow exec.statements ++ [.value resultSlot fragment []])
+  let ⟨returned⟩ ← certify (exec.context.returnedValue = some (resultSlot, .int))
+  let ⟨function, functionAt⟩ ← takeChecked req.checked.lowered.functions[entry]?
+  let ⟨entryResult⟩ ← certify (function.valueResult = some (fragment, [], .int))
+  let ⟨target, checkedTarget⟩ ← takeChecked req.checked.targets.entries[fragment]?
+  let ⟨signature⟩ ← certify (target.signature = ⟨[], .int⟩)
+  let ⟨coverage⟩ ← certify (covers req entry selected target.function = true)
+  let ⟨core, exactCore⟩ ← takeChecked req.checked.values.compiled.core.module.functions[target.function]?
+  let ⟨coreSignature⟩ ← certify (core.id = target.function ∧ core.parameters.isEmpty = true ∧ core.returnType = .pure .int)
   let ⟨result, terminal⟩ ← terminal? req core.body
   let effects ← StorageEffects.lower exec.statements
   let revision := FunctionRevision.artifact (Wire.revisionInput json) req.checked
   guard (FunctionRevision.boundedDerived revision)
-  let ⟨specialization, keyAt⟩ ← getChecked req.checked.values.executable.lowered.origins[target.function]?
+  let ⟨specialization, keyAt⟩ ← takeChecked req.checked.values.executable.lowered.origins[target.function]?
   let identity : StorageFunction.Identity := ⟨⟨owner⟩, target.function, specialization⟩
-  let ⟨effectsOf, grouped⟩ ← getChecked
+  let ⟨effectsOf, grouped⟩ ← takeChecked
     (StorageNominal.group exec.statements (StorageNominal.ofContext exec.context))
   let optimized : MidIR.Module .optimization := ⟨revision, req.checked.values.compiled.core.module.declarations.indexed,
     #[StorageFunction.optimization identity effectsOf result], some 0,
     req.checked.values.compiled.core.module.declarations.primitives,
     req.checked.values.compiled.core.module.declarations.packages⟩
-  let ⟨executed, phase⟩ ← getChecked (StorageFunction.Module.execute optimized)
-  let ⟨readBack⟩ ← confirm (StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result))
+  let ⟨executed, phase⟩ ← takeChecked (StorageFunction.Module.execute optimized)
+  let ⟨readBack⟩ ← certify (StorageFunction.mainSteps executed = some (StorageEffects.operations effects.exe, result))
   return ⟨entry, selected, owner, ownerAt, namedMain, resultSlot, fragment, whole, returned,
     function, functionAt, entryResult, target, checkedTarget, signature, coverage, observations, core, exactCore, coreSignature,
     result, terminal, effects, revision, rfl, identity, ⟨rfl, rfl, keyAt⟩, effectsOf, grouped, optimized, rfl,
@@ -184,7 +183,7 @@ def compile {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput json main)
 /-- A resource entry needs a closed integer terminal. Preserve the actual
 fold failure only when the selected target is that entry's terminal. -/
 def terminalLimit? {json main} (req : Wire.CheckedInput json main) : Option Nat := do
-  let ⟨entry, selected⟩ ← getChecked req.input.entry
+  let ⟨entry, selected⟩ ← takeChecked req.input.entry
   let function ← req.checked.lowered.functions[entry]?
   let (fragment, [], .int) ← function.valueResult | none
   let target ← req.checked.targets.entries[fragment]?

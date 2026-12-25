@@ -186,9 +186,10 @@ private def coreModule (main : Core.Function) : Option Core.Module := do
       VastitasOracle.MidIR.invoke x 4 f3.target [] == some (.integer 11) &&
       VastitasOracle.MidIR.invoke x 4 f0.target [.integer 41] == some (.integer 42) do
     return false
-  -- The library validator has no call targets, so it rejects main.
+  -- A validator without call targets rejects main.
   let some mc := m.functions[3]? | return false
-  if MidIR.StraightLine.validate mc f3 (MidIR.StraightLine.witness mc f3) then return false
+  if MidIR.StraightLine.validateWith (fun _ => none) mc f3 (MidIR.StraightLine.witnessWith (fun _ => none) mc f3) then
+    return false
   -- Swapped callees of one ABI: the lowered main of dbl(inc(5)) is a valid function, the module
   -- passes the Opt-to-Exec composition, and it returns 12, but it fails the program check.
   let some ms := coreModule swappedMain | return false

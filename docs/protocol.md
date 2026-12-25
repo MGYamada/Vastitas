@@ -1441,7 +1441,7 @@ It covers the kernel executable, not the files that a native build compiles.
 The driver validates the LLVM report against the requested target, rejects
 obsolete source fields and compares the exact bytes before object generation.
 The field `kind` of the `llvm` object names the form of the module: `program`,
-`storage-program`, `storage-gemm-program` or the form of a library. The field
+`library`, `storage-program` or `storage-gemm-program`. The field
 `runtime` lists the runtimes that the module calls, and the field `loops` tells
 whether a function has a backward edge.
 Notes carry related source locations, including object introduction sites. They

@@ -41,7 +41,7 @@ def synthetic(workload, host="linux-x86_64", ratio=1.0, c_ns=2_000_000):
                  "machine": host.split("-", 1)[1], "cpu": "Example CPU"},
         "threads": 1, "target": {"llvm": harness.LLVM_VERSION}, "clang": f"clang version {harness.LLVM_VERSION} (x)",
         "c_flags": [], "system_sdk": None, "hash_algorithm": "sha256",
-        "sources": {s: harness.digest(harness.ROOT / s) for s in records.workload_sources(load)},
+        "sources": {s: harness.digest(harness.ROOT / records.measured(load, s)) for s in records.workload_sources(load)},
         "tools": {}, "artifacts": {}, "phases": phases,
         "counters": {"runtime_call_sites": {}, "result_counter": load.counter,
                      "peak_rss_bytes": {arm: 4096 for arm in harness.ARMS}, "storage": "none"},

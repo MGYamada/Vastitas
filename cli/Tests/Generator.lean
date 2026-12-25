@@ -219,7 +219,7 @@ run_cmd do
       (contains (named "SourcePackage0")[0]!) do throwError "the package of the chunks"
   let ir := text ((json (text fixture "publication")).get "llvm") "ir"
   unless (named "LLVMLines").size == 2 && ir.utf8ByteSize > lineChunkBytes &&
-      ["⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, 60, outputs, #[], tables⟩",
+      ["⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, (some 60), outputs, #[], tables⟩",
         "(VastitasOracle.FlowLines.lines_append printedChunk0 kernel_rfl% printedChunk1)",
         "(VastitasOracle.FlowLines.valid_append validChunk0 validChunk1)"].all
         (contains modules.back!.2) do throwError "chunks of lines"
@@ -369,42 +369,33 @@ private def tablesOf (tables : String) : Option (Array String) := (flowTables (m
 #guard tablesOf "[[[2, 1], [0, 3]], [[], [5]]]" == some #["⟨[2, 1], [0, 3]⟩", "⟨[], [5]⟩"]
 #guard (flowTables (json "{}")).toOption == some #[]
 #guard ["{}", "[[[1]]]", "[[[-1], [0]]]"].all (tablesOf · == none)
+private def entryOf (entry : String) : Option String := (flowEntry (modelWith "entry" entry)).toOption
+#guard entryOf "3" == some "(some 3)" && entryOf "null" == some "none"
+#guard ["-1", "\"3\"", "[3]"].all (entryOf · == none) && (flowEntry (json "{}")).toOption == none
+-- An exported function has the name of its source function.
+#guard spells flowFunction r#"{"result": "Finite", "blocks": [{"params": ["Finite"], "ops": [], "exit": ["ret", 0]}]}"#
+  "⟨.finite, #[⟨[.finite], [], .ret 0⟩], none⟩"
+#guard spells flowFunction
+  r#"{"result": "Int", "blocks": [{"params": ["Int"], "ops": [], "exit": ["ret", 0]}], "exported": "λ.f"}"#
+  "⟨.int, #[⟨[.int], [], .ret 0⟩], some \"λ.f\"⟩"
+#guard rejects flowFunction [r#"{"result": "Int", "blocks": [], "exported": null}"#,
+  r#"{"result": "Int", "blocks": [], "exported": 1}"#]
 #guard spells flowSignature r#"{"result": "Bool", "blocks": [{"params": ["Int", "Status"]}, {"params": []}]}"#
   "⟨[.int, .status], .bool⟩"
 #guard rejects flowSignature [r#"{"result": "Bool", "blocks": []}"#, r#"{"result": "Real", "blocks": [{"params": []}]}"#]
 
-private def library := r#"{"kind": "library", "params": ["Nat", "Int"], "result": "Int",
-  "steps": [["nat", "5"], ["apply", "nat_sub", [0, 2]], ["compare", "Int", "exact.le.v1", 1, 1]],
-  "slot": 3, "value": null}"#
-#guard spells libraryFields library
-  "[.nat, .int], .int, [(.nat (5)), (.apply (.nat .sub) [0, 2]), (.compare .int .le 1 1)], 3"
-#guard rejectsEdits libraryFields library [("[\"Nat\", \"Int\"]", "[\"Nat\", \"Real\"]"),
-  ("\"result\": \"Int\"", "\"result\": 1"), ("[\"nat\", \"5\"]", "[\"nat\", \"-5\"]"),
-  ("[\"nat\", \"5\"]", "[\"invoke\", 0, []]"), ("[\"nat\", \"5\"]", "[\"bool\", true]"),
-  ("\"slot\": 3", "\"slot\": -3"), ("\"params\": [\"Nat\", \"Int\"]", "\"params\": {}")]
-
-private def table (outputs : String) : String := s!"\{\"kind\": \"forward\", \"outputs\": {outputs}}"
-private def repeated (item : String) (count : Nat) : String :=
-  "[" ++ ", ".intercalate (List.replicate count item) ++ "]"
-#guard spells tableFields (table "[1, 0, 4095]") "header, [1, 0, 4095], by decide"
-#guard rejects tableFields (["[4096]", "[-1]", "[\"1\"]", "{}"].map table)
-#guard failure (tableFields (json (table (repeated "0" 4097)))) == some "a table has at most 4096 rows"
-
 /-! ## The authority -/
 
-/-- The only module after the authority. -/
-private def helper (model : String) : Option Module :=
-  match helperModules (json model) with
-  | .ok #[module] => some module
-  | _ => none
-#guard (helper (table "[1]")).any fun (name,body) => name == "ForwardPrinting" &&
-  contains body "theorem printed : VastitasKernel.LLVM.ForwardCall.print code = subject.bytes"
 -- The kernel evaluates a program.
 #guard match helperModules (json r#"{"kind": "program", "value": "-3"}"#) with
   | .ok #[(name,body)] => name == "FlowEvaluation" &&
     contains body "code.entryValue = some (-3 : Int) := by decide +kernel"
   | _ => false
 #guard fails (helperModules (json r#"{"kind": "program", "value": "03"}"#))
+-- A library has no entry.
+#guard match helperModules (json r#"{"kind": "library", "value": null}"#) with
+  | .ok #[(name,body)] => name == "FlowEvaluation" && contains body "code.entry = none := rfl"
+  | _ => false
 
 run_cmd do
   let p ← readProgram "boxed-program"
@@ -416,17 +407,18 @@ run_cmd do
       (p.authority (ir := ir ++ "x"), some "noncanonical body delimiters"),
       (p.authority (model := set p.model "value" (.str "007")), some "invalid integer literal"),
       (p.authority (model := set p.model "entry" (.number "-1")), some "invalid SSA index"),
-      (p.authority (model := set p.model "kind" (.str "library")), some "missing JSON field \"params\""),
+      (p.authority (model := set p.model "entry" .null), some "a program has an entry, and a library has none"),
+      (p.authority (model := set p.model "kind" (.str "library")),
+        some "a program has an entry, and a library has none"),
       (p.authority (inputs := extra), some "expected one flat physical input"),
       (p.authority (texts := #["a", "a"]), some "repeated source text")] do
     unless failure result == error do throwError "{failure result} is not {error}"
 
--- The limits on the bytes of an LLVM module, and the kind without one.
-#guard [(Kind.storage, 10240), (.library, 16384), (.forward, 16384), (.lookup, 16384),
-    (.binary, 16384)].all fun (kind,limit) =>
-  !fails (kind.checkSize limit) && (failure (kind.checkSize (limit + 1))).any
-    (·.endsWith s!"modules of at most {limit} bytes, and this one has {limit + 1}")
-#guard !fails (Kind.program.checkSize (2 ^ 30))
+-- The limit on the bytes of a storage module, and the kinds without one.
+#guard !fails (Kind.storage.checkSize 10240) && (failure (Kind.storage.checkSize 10241)).any
+  (·.endsWith "modules of at most 10240 bytes, and this one has 10241")
+#guard [Kind.program, .library].all fun kind => !fails (kind.checkSize (2 ^ 30))
+#guard Kind.library.roots == Kind.program.roots
 -- The roots of the export end with the goal of the certificate.
 #guard Kind.program.roots == #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id",
   "VastitasOracle.FlowCertificate.Valid.mk", "VastitasOracle.FlowCertificate.printedLines",

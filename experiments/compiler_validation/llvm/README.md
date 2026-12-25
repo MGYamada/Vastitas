@@ -254,98 +254,67 @@ Euclidean division in source order, and release the temporary. The test
 checks both operand orders on small signed values, either zero denominator
 and boxed integers larger than 64 bits.
 
-## Unary finite-table module
+## Public libraries
 
-The recorded macOS arm64 run produced a [604-byte LLVM module](results/macos-arm64/unary-table.ll) and [comparison report](results/macos-arm64/unary-table.json).
-After building the public kernel, frontend, LLVM regression target and the
-qualification backend, run the smaller native comparison separately.
+`run_library.py` compares the exported functions of four public libraries with
+their Lean model, a separate Lean program and native code. After building the
+public kernel, the frontend and the qualification backend, run it alone.
 
 ```sh
-python3 experiments/compiler_validation/llvm/run_table.py \
+python3 experiments/compiler_validation/llvm/run_library.py \
   --frontend target/lake/release/vastitas \
   --backend /path/to/target/debug/vastitas-llvm-qualification \
   --lean-prefix /path/to/lean-4.35.0 --llvm-prefix /path/to/llvm-23.1.4
 ```
 
-`TableComparison.vast` defines a library with one public function, `pick`,
-which performs a unary lookup. `TableMain.vast` imports it and checks all
-three keys through the ordinary public native build. The experiment then
-rechecks the library's exact function revision, lowers its complete checked
-Core to optimization and execution MidIR, and requires a single function
-whose sole instruction looks up its argument and returns that result. The
-selected function, table and carriers retain their nominal owners in the
-certificate. The adapter emits the switch under the fixed foreign signature
-`i32 @vq_lookup(i32)`. The input carrier fixes the case order even when
-source rows are permuted. Each result is an ordinal in the output carrier.
+| Library | Public functions |
+| --- | --- |
+| [TableComparison.vast](TableComparison.vast) | `pick` reads a unary table with three rows |
+| [ClosureUnit.vast](../../../llvm/fixtures/ClosureUnit.vast) | `unitAt` is the unit of the closure Monad on the two-object chain |
+| [CallComparison.vast](CallComparison.vast) | `forward` calls `pick` |
+| [S3Composition.vast](../../../llvm/fixtures/S3Composition.vast) | `composeArrow` reads the composition of the six permutations of three points |
 
-The independent theorem `VastitasOracle.UnaryFunction.correspondence` relates
-evaluation of the returned Core function, both MidIR stages, the modeled
-switch and its complete printed bytes for every in-range ordinal.
-`foreign_miss` specifies the sentinel for every other foreign input. The
-harness checks the linked object on every key and three out-of-range ordinals.
-It also checks that a private function, a request for the wrong owner, a
-constant function body and a second declared function all fail before byte
-emission. A changed result digit fails the handoff comparison.
+For each library the runner compares the public preview with a replay under the
+exact function revision and, on the target of the corpus, with the retained
+file. A client package calls the same functions through the default Lean/C
+build. A separate Lean program computes the results from constructor cases or
+from the images of the permutations. The linked object, the model and that
+program agree on every ordinal of the tables and on words outside each axis,
+including `UINT32_MAX`.
 
-`TableBoundary.lean` also generates an empty module and a module containing
-all 4,096 cases in reverse output order. Each round-trips through the complete
-byte parser. The runner checks the linked executable and Lean evaluation
-against the expected result for every ordinal from 0 through 4096 and for
-UINT32_MAX. Ten altered modules exercise trailing bytes, default and case
-edges, the sentinel, duplicate keys, the returned ordinal, the row count and
-a complete 4,097-case CFG. The report records the canonical parser and byte
-handoff results separately from raw libLLVM's handling of the same bytes.
+The runner changes each module in ten to fourteen places: a bound, the stride,
+the element type, the array length, the sizes, the last cell, the return type,
+the linkage and trailing bytes, and for the call its argument and its callee.
+The reader of the compiler and the complete byte comparison of the backend
+refuse each change before an object exists.
 
-Lean 4.35.0's `emitCase` zero-extends its tag to i64 before building a switch.
+[LibraryProbe.lean](LibraryProbe.lean) also prints tables without rows, with
+4,096 rows, with rectangular axes and with three and six axes. Each module
+passes the reader, and the linked function agrees with the model on every
+coordinate and on two words outside each axis. The composition with exchanged
+source operands runs on the same 81 pairs.
+[macOS arm64 report](results/macos-arm64/libraries.json)
+
+Four theorems of the oracle state these results for every accepted library.
+`VastitasOracle.TableFunction.lookup_words` relates the checked Core function,
+both MidIR phases, the model and its complete printed bytes on every tuple of
+words. `VastitasOracle.TableLoad.run_exact` relates the printed instructions of
+a read to the row of the table. `VastitasOracle.BinaryTable.correspondence`
+covers both orders of two operands, and
+`VastitasOracle.MidIR.execute_invoke` a call at every depth.
+
+Lean 4.35.0's `emitCase` zero-extends its tag to i64 and builds a switch.
 For exhaustive constructors without a default, `ensureHasDefault'` uses the
-final constructor body for the default block. The foreign u32 table ABI here
-assigns every invalid ordinal to its own block returning UINT32_MAX. The test
-compares native results against both the Lean model and the explicit-domain
-Lean case in `TableComparison.lean`. The report identifies whether upstream
-bitcode could be emitted and disassembled. The measured native evidence covers this host and this
-whole-library specialization. General function code generation, storage and
-Fast/Official release modes remain open.
+final constructor body for the default block. A Vastitas table is a constant
+array, and an ordinal outside its axis reads the last cell. Lean's
+`emitFullApp` obtains the selected declaration's function type and symbol,
+loads each argument slot, issues `buildCall2` and stores the result. In the
+Vastitas module the argument and the result of a call are SSA values. The
+report tells whether the pinned Lean binary could emit bitcode.
 
-## Static call between two checked functions
-
-`CallComparison.vast` exports `forward` and `pick`. The compiler records
-the call from `forward` to `pick` with its Core symbol and specialization
-key. The MidIR call operation carries the selected FunctionId, symbol,
-specialization key, full parameter types and result type. The module checks
-the acyclic call edges against the emitted call records with their exact
-multiplicities. Both MidIR phases retain the shared checked revision.
-The general MidIR theorem `VastitasOracle.MidIR.execute_invoke` proves equal
-linked observations for every call depth, selected target and argument list.
-
-The two-function LLVM specialization accepts a public unary forwarder and a
-public unary table lookup with the same nominal signature. Both exports have
-the foreign ABI `i32(i32)`. `vq_forward` passes its argument to `vq_lookup`
-once and returns the resulting ordinal. `VastitasOracle.CallFunction.correspondence`
-relates every in-range input in the exact checked caller Core, both linked
-MidIR phases, the modeled LLVM function and the complete parsed bytes.
-`foreign_miss` covers out-of-range ordinals at the modeled foreign boundary.
-
-With the public kernel and frontend built against the same sources, run
-
-```sh
-python3 experiments/compiler_validation/llvm/run_call.py \
-  --frontend target/lake/release/vastitas \
-  --backend /path/to/target/debug/vastitas-llvm-qualification \
-  --lean-prefix /path/to/lean-4.35.0 --llvm-prefix /path/to/llvm-23.1.4
-```
-
-The [macOS arm64 report](results/macos-arm64/static-call.json) records the
-[709-byte module](results/macos-arm64/static-call.ll) produced by the pinned
-toolchain. The native harness invokes each exported symbol on all three declared
-inputs and three out-of-range inputs. It checks changed source owners,
-argument, parameter type, visibility and bypass of the callee. Byte changes
-cover call redirection, argument replacement, the return ABI, function
-order and trailing bytes. The public compiler's native backend also runs
-the checked source application. Lean 4.35.0's `emitFullApp` obtains the
-selected declaration's function type and symbol, loads each argument slot,
-issues `buildCall2` and stores the result. In the modeled module the entry
-argument and call result are SSA values. The report identifies upstream
-bitcode availability separately from matches with the running Lean reference.
+The report [unary-table.json](results/macos-arm64/unary-table.json) and its
+[module](results/macos-arm64/unary-table.ll) come from an earlier emitter. The
+report fixes the target header of the retained corpus.
 
 ## Public executable status preview
 
@@ -419,18 +388,6 @@ from the same conditional.
 [emitJmp](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L1050) ·
 [emitCase](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L1104)
 
-## Binary category composition and the closure unit
-
-`run_binary.py` compiles the public S3 composition function and links a C
-caller to its two-argument ordinal ABI. A separate Lean program applies the
-two permutations to the three points and recovers the result ordinal. The
-generated Lean/C client checks all 36 named results. The LLVM comparison
-adds inputs outside each individual axis, including `UINT32_MAX`.
-`run_table.py --case closure-unit` applies the unary qualification to the
-selected unit of the closure Monad on the two-object chain. Both runners
-accept `--frontend`, `--backend`, `--lean-prefix` and `--llvm-prefix`.
-[Binary host run](results/macos-arm64/s3-composition.json) · [Unit host run](results/macos-arm64/closure-unit.json)
-
 ## Whole finite Kleisli executable
 
 The closure package calls `unit`, `bind`, `compose` and `lift` through the
@@ -469,7 +426,7 @@ have separately parsed canonical models and independently linked control
 executables with the changed status.
 
 In the extension variant two direct LLVM calls pass the checked Hom
-ordinals in SSA registers. Each table helper uses an `i32` switch. Lean
+ordinals in SSA registers. A finite table is a constant array that each lookup reads in place. Lean
 4.35.0's `emitFullApp` loads call operands from their slots, calls
 `buildCall2` and stores the result. Its `emitCase` builds a switch on
 a single constructor tag. For a join, `emitJmp` stores incoming values
@@ -485,7 +442,7 @@ The public compiler emits the two-argument composition operation from
 [`S3Composition.vast`](../../../llvm/fixtures/S3Composition.vast). The
 qualification adapter compares every LLVM byte before passing it to libLLVM.
 [Plain C](S3Lookup.c) uses the same two unsigned 32-bit ordinals, row-major
-index and out-of-domain return value. The switch baseline encodes the results in branch targets. The qualified
+index and out-of-domain return value. The switch baseline encodes the results in branch targets. The checked
 module and standalone C store the 36 results in a constant array. The C compiler
 uses `-O3`. The public preview adapter uses LLVM's default machine code
 generation level with a generic CPU and PIC relocation. It runs no IR passes.

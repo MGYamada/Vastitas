@@ -1,6 +1,6 @@
 import VastitasOracle.StageValidation
 import VastitasOracle.ExactFold
-import VastitasOracle.ExactLibrary
+import VastitasOracle.FlowRefinement
 import VastitasOracle.IndexedEvaluation
 import VastitasKernel.MidIR.StraightLine
 
@@ -8,21 +8,15 @@ set_option autoImplicit false
 
 /-! Core-to-Opt validation of straight-line functions (#752).
 
-The kernel's validator `VastitasKernel.MidIR.StraightLine.validate` walks a
+The kernel's validator `VastitasKernel.MidIR.StraightLine.validateWith` walks a
 Core body in evaluation order and matches each instruction of a one-block
-optimization function. Its witness lists the SSA slot of each let binding.
-For every witness, acceptance implies that each value of the block for an
-argument list is a Core value of the function, and that the block has a value
-for every argument list of its parameter types. A published library of one
-boxed exact function passes with the kernel's witness. Composed with the
-Opt-to-Exec and Exec-to-model equalities under exact foreign calls, its bytes
-refine the Core function for every argument list of the parameter types.
-
-The walk also matches a call as the call of the target that a resolver
-selects for the callee's Core symbol. Its soundness holds relative to callee
-contracts: the resolver of the block answers only with values of the Core
-call. The library validator has no call targets, so its contracts hold
-trivially; `VastitasOracle.CompositionStraight` discharges them for programs. -/
+optimization function. Its witness lists the SSA slot of each let binding. The
+walk matches a call as the call of the target that a resolver selects for the
+callee's Core symbol. For every witness, acceptance implies that each value of
+the block for an argument list is a Core value of the function, when the
+resolver answers only with values of the Core call. The block and the Core
+module read the same finite tables. `VastitasOracle.CompositionStraight`
+discharges these premises for every module that is published. -/
 namespace VastitasOracle.StageValidation
 open VastitasKernel VastitasKernel.MidIR VastitasKernel.Indexed
 open VastitasKernel.Indexed.Core.Semantics
@@ -184,6 +178,23 @@ theorem Agree.extend {ctx : List (Nat × Nat)} {values : Values} {vals vals' : L
   obtain ⟨v, read, value⟩ := h x k found
   exact ⟨v, straight_keeps env call run read, value⟩
 
+/-- The slots of symbols hold the values of the symbols. -/
+theorem Agree.reads {ctx : List (Nat × Nat)} {values : Values} {vals : List Value} (h : Agree ctx values vals) :
+    ∀ {symbols refs : List Nat} {xs : List Value}, symbols.mapM (fun x => ctx.lookup x) = some refs →
+      refs.mapM (vals[·]?) = some xs → symbols.mapM values = some xs
+  | [], refs, xs, places, reads => by
+    cases places; exact reads
+  | x :: symbols, refs, xs, places, reads => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at places
+    obtain ⟨k, found, rest, others, rfl⟩ := places
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at reads
+    obtain ⟨v, read, vs, more, rfl⟩ := reads
+    obtain ⟨v', read', value⟩ := h x k found
+    cases Option.some.inj (read.symm.trans read')
+    simp [List.mapM_cons, value, h.reads others more]
+
 /-! ## Instructions and Core operators -/
 
 private theorem compare_sound (op : BinaryOp) (k : Comparison)
@@ -242,6 +253,11 @@ theorem binary_sound (env : Environment) {op : BinaryOp} {lt rt : Core.DataType}
 
 /-! ## Soundness of the walk -/
 
+/-- The Core module has the table that an instruction reads. -/
+def Shared (env : Environment) (m : Core.Module) : Opcode .optimization → Prop
+  | .lookupTag site => MidIR.lookupValue env site = MidIR.lookupValue m.declarations.indexed site
+  | _ => True
+
 open IndexedEvaluation (Evaluates)
 
 /-- A successful walk consumed the instructions `pre`. Whenever they run on
@@ -277,7 +293,14 @@ def CallsSound (m : Core.Module) (resolve : Nat → Option CallTarget) (call : E
 theorem calls_none (m : Core.Module) (call : Evaluation.Resolver) : CallsSound m (fun _ => none) call :=
   fun _ _ h => by cases h
 
-private theorem expect_some {code : Opcode .optimization} {refs : List Nat} {s s' : StraightLine.State}
+private theorem WalkSound.rest {env : Environment} {call : Evaluation.Resolver} {m : Core.Module}
+    {ctx : List (Nat × Nat)} {t : Core.Term} {s s' : StraightLine.State} {slot : Nat}
+    (h : WalkSound env call m ctx t s slot s') (shared : ∀ op ∈ s.ops, Shared env m op.code) :
+    ∀ op ∈ s'.ops, Shared env m op.code := by
+  obtain ⟨pre, ops, -⟩ := h
+  exact fun op mem => shared op (ops ▸ List.mem_append_right pre mem)
+
+theorem expect_some {code : Opcode .optimization} {refs : List Nat} {s s' : StraightLine.State}
     {slot : Nat} (h : StraightLine.expect code refs s = some (slot, s')) :
     s.ops = ⟨code, refs.map (⟨0, ·⟩)⟩ :: s'.ops ∧ slot = s.next ∧ s'.next = s.next + 1 ∧
       s'.lets = s.lets := by
@@ -356,36 +379,39 @@ mutual
 theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Module)
     (resolve : Nat → Option CallTarget) (calls : CallsSound m resolve call) :
     ∀ (t : Core.Term) (ctx : List (Nat × Nat)) (s : StraightLine.State) (slot : Nat) (s' : StraightLine.State),
-    StraightLine.walk resolve ctx t s = some (slot, s') → WalkSound env call m ctx t s slot s'
-  | .natural n, _, _, _, _, h => sound_nullary env call m h fun _ v hv => by
+    StraightLine.walk resolve ctx t s = some (slot, s') → (∀ op ∈ s.ops, Shared env m op.code) →
+      WalkSound env call m ctx t s slot s'
+  | .natural n, _, _, _, _, h, _ => sound_nullary env call m h fun _ v hv => by
       simp [Evaluation.denote] at hv; subst hv; exact IndexedEvaluation.natural ..
-  | .integer n, _, _, _, _, h => sound_nullary env call m h fun _ v hv => by
+  | .integer n, _, _, _, _, h, _ => sound_nullary env call m h fun _ v hv => by
       simp [Evaluation.denote] at hv; subst hv; exact IndexedEvaluation.integer ..
-  | .boolean b, _, _, _, _, h => sound_nullary env call m h fun _ v hv => by
+  | .boolean b, _, _, _, _, h, _ => sound_nullary env call m h fun _ v hv => by
       simp [Evaluation.denote] at hv; subst hv; exact IndexedEvaluation.boolean ..
-  | .variable x _, ctx, s, slot, s', h => by
+  | .variable x _, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.map_eq_some_iff, Prod.mk.injEq] at h
       obtain ⟨k, found, rfl, rfl⟩ := h
       refine ⟨[], by simp, by simp, fun values vals vals' _ agree run => ?_⟩
       cases run
       obtain ⟨v, read, value⟩ := agree x k found
       exact ⟨v, read, IndexedEvaluation.variable_value value⟩
-  | .scope body, ctx, s, slot, s', h => by
-      obtain ⟨pre, ops, next, sem⟩ := walk_sound env call m resolve calls body ctx s slot s' h
+  | .scope body, ctx, s, slot, s', h, shared => by
+      obtain ⟨pre, ops, next, sem⟩ := walk_sound env call m resolve calls body ctx s slot s' h shared
       refine ⟨pre, ops, next, fun values vals vals' len agree run => ?_⟩
       obtain ⟨v, read, e⟩ := sem values vals vals' len agree run
       exact ⟨v, read, IndexedEvaluation.scope e⟩
-  | .ascribe ty body, ctx, s, slot, s', h => by
-      obtain ⟨pre, ops, next, sem⟩ := walk_sound env call m resolve calls body ctx s slot s' h
+  | .ascribe ty body, ctx, s, slot, s', h, shared => by
+      obtain ⟨pre, ops, next, sem⟩ := walk_sound env call m resolve calls body ctx s slot s' h shared
       refine ⟨pre, ops, next, fun values vals vals' len agree run => ?_⟩
       obtain ⟨v, read, e⟩ := sem values vals vals' len agree run
       exact ⟨v, read, IndexedEvaluation.ascribe ty e⟩
-  | .letE x rhs body, ctx, s, slot, s', h => by
+  | .letE x rhs body, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.bind_eq_bind] at h
       obtain ⟨⟨r, s₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
       dsimp only at h₂
-      obtain ⟨pre₁, ops₁, next₁, sem₁⟩ := walk_sound env call m resolve calls rhs ctx s r s₁ h₁
-      obtain ⟨pre₂, ops₂, next₂, sem₂⟩ := walk_sound env call m resolve calls body ((x, r) :: ctx) _ slot s' h₂
+      have first := walk_sound env call m resolve calls rhs ctx s r s₁ h₁ shared
+      obtain ⟨pre₂, ops₂, next₂, sem₂⟩ :=
+        walk_sound env call m resolve calls body ((x, r) :: ctx) _ slot s' h₂ (first.rest shared)
+      obtain ⟨pre₁, ops₁, next₁, sem₁⟩ := first
       refine ⟨pre₁ ++ pre₂, by rw [ops₁, ops₂]; simp, by rw [next₂, next₁]; simp; omega,
         fun values vals vals' len agree run => ?_⟩
       rw [straight_append env call, Option.bind_eq_some_iff] at run
@@ -405,14 +431,14 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
           exact ⟨v, rv, by simp [bindValue, e, vv]⟩
       obtain ⟨v, read', eb⟩ := sem₂ _ _ vals' (by simp; omega) agree₁ run₂
       exact ⟨v, read', IndexedEvaluation.letE er eb⟩
-  | .unary .not arg _, ctx, s, slot, s', h => by
+  | .unary .not arg _, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.bind_eq_bind] at h
       obtain ⟨⟨a, s₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
       dsimp only at h₂
-      exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁) h₂ fun values x v ex hv => by
+      exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁ shared) h₂ fun values x v ex hv => by
         cases x <;> simp [Evaluation.denote] at hv
         subst hv; exact IndexedEvaluation.unary ex rfl
-  | .unary .neg arg ann, ctx, s, slot, s', h => by
+  | .unary .neg arg ann, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk] at h
       split at h
       · rename_i l _
@@ -428,33 +454,34 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
       · simp only [Option.bind_eq_bind] at h
         obtain ⟨⟨a, s₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
         dsimp only at h₂
-        exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁) h₂
+        exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁ shared) h₂
           fun values x v ex hv => by
           cases x <;> simp [Evaluation.denote, Evaluation.exactValue] at hv
           subst hv; exact IndexedEvaluation.unary ex rfl
-  | .pair e l r, ctx, s, slot, s', h => by
+  | .pair e l r, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.bind_eq_bind] at h
       obtain ⟨⟨a, s₁⟩, h₁, h'⟩ := Option.bind_eq_some_iff.mp h
       dsimp only at h'
       obtain ⟨⟨b, s₂⟩, h₂, h₃⟩ := Option.bind_eq_some_iff.mp h'
       dsimp only at h₃
-      exact sound_binary env call m (walk_sound env call m resolve calls l ctx s a s₁ h₁)
-        (walk_sound env call m resolve calls r ctx s₁ b s₂ h₂) h₃
+      have first := walk_sound env call m resolve calls l ctx s a s₁ h₁ shared
+      exact sound_binary env call m first
+        (walk_sound env call m resolve calls r ctx s₁ b s₂ h₂ (first.rest shared)) h₃
         fun values x y v ex ey hv => IndexedEvaluation.pair ex ey hv
-  | .project e first arg, ctx, s, slot, s', h => by
+  | .project e first arg, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.bind_eq_bind] at h
       obtain ⟨⟨a, s₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
       dsimp only at h₂
-      exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁) h₂
+      exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁ shared) h₂
         fun values x v ex hv => IndexedEvaluation.project ex hv
-  | .natToInt arg, ctx, s, slot, s', h => by
+  | .natToInt arg, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.bind_eq_bind] at h
       obtain ⟨⟨a, s₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h
       dsimp only at h₂
-      exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁) h₂ fun values x v ex hv => by
+      exact sound_unary env call m (walk_sound env call m resolve calls arg ctx s a s₁ h₁ shared) h₂ fun values x v ex hv => by
         cases x <;> simp [Evaluation.denote, Evaluation.exactValue] at hv
         subst hv; exact IndexedEvaluation.natToInt ex
-  | .binary op l r ann, ctx, s, slot, s', h => by
+  | .binary op l r ann, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk] at h
       split at h
       · rename_i b folded
@@ -468,15 +495,16 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
         dsimp only at h''
         obtain ⟨⟨b, s₂⟩, h₂, h₃⟩ := Option.bind_eq_some_iff.mp h''
         dsimp only at h₃
-        exact sound_binary env call m (walk_sound env call m resolve calls l ctx s a s₁ h₁)
-          (walk_sound env call m resolve calls r ctx s₁ b s₂ h₂) h₃
+        have first := walk_sound env call m resolve calls l ctx s a s₁ h₁ shared
+        exact sound_binary env call m first
+          (walk_sound env call m resolve calls r ctx s₁ b s₂ h₂ (first.rest shared)) h₃
           fun values x y v ex ey hv => IndexedEvaluation.binary ex ey (binary_sound env hc hv)
-  | .call id arguments [] _, ctx, s, slot, s', h => by
+  | .call id arguments [] _, ctx, s, slot, s', h, shared => by
       simp only [StraightLine.walk, Option.bind_eq_bind] at h
       obtain ⟨t, ht, h'⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨⟨refs, s₁⟩, h₁, h₂⟩ := Option.bind_eq_some_iff.mp h'
       dsimp only at h₂
-      obtain ⟨pre, ops₁, next₁, sem⟩ := args_sound env call m resolve calls arguments ctx s refs s₁ h₁
+      obtain ⟨pre, ops₁, next₁, sem⟩ := args_sound env call m resolve calls arguments ctx s refs s₁ h₁ shared
       obtain ⟨ops, rfl, next, _⟩ := expect_some h₂
       refine ⟨pre ++ [⟨.call t, refs.map (⟨0, ·⟩)⟩], by rw [ops₁, ops]; simp, by rw [next, next₁]; simp; omega,
         fun values vals vals' len agree run => ?_⟩
@@ -489,29 +517,45 @@ theorem walk_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Mo
       obtain ⟨fn, act, found, bound, body⟩ := calls id t ht xs v value
       obtain ⟨ext, rfl, ext_len⟩ := straight_extends env call pre vals vals₁ run₁
       exact ⟨v, by rw [← read]; congr 1; simp; omega, IndexedEvaluation.call found args bound body⟩
-  | .finiteTag .., _, _, _, _, h | .finiteLookup .., _, _, _, _, h | .unit, _, _, _, _, h
-  | .primitive .., _, _, _, _, h | .call _ _ (_ :: _) _, _, _, _, _, h | .branch .., _, _, _, _, h
-  | .pack .., _, _, _, _, h | .unpack .., _, _, _, _, h => by simp [StraightLine.walk] at h
+  | .finiteTag .., _, _, _, _, h, _ => sound_nullary env call m h fun _ v hv => by
+      simp [Evaluation.denote] at hv; subst hv; exact IndexedEvaluation.finiteTag ..
+  | .finiteLookup site symbols, ctx, s, slot, s', h, shared => by
+      simp only [StraightLine.walk, Option.bind_eq_bind] at h
+      obtain ⟨refs, places, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ops, rfl, next, _⟩ := expect_some h
+      refine ⟨[⟨.lookupTag site, refs.map (⟨0, ·⟩)⟩], ops, by rw [next]; rfl, fun values vals vals' len agree run => ?_⟩
+      obtain ⟨xs, v, reads, value, read⟩ := straight_one env call (.lookupTag site) refs vals vals' run
+      have tables : MidIR.lookupValue env site = MidIR.lookupValue m.declarations.indexed site :=
+        shared ⟨.lookupTag site, refs.map (⟨0, ·⟩)⟩ (by simp [ops])
+      refine ⟨v, len ▸ read, IndexedEvaluation.finiteLookup ?_⟩
+      rw [← MidIR.lookup_from_core _ site values symbols xs (agree.reads places reads), ← tables, ← value]
+      change MidIR.lookupValue env site xs = Evaluation.lookupValue env site xs
+      rw [MidIR.lookupValue, Evaluation.lookupValue, MidIR.checked_lookupKey]
+  | .unit, _, _, _, _, h, _ | .primitive .., _, _, _, _, h, _ | .call _ _ (_ :: _) _, _, _, _, _, h, _
+  | .branch .., _, _, _, _, h, _ | .pack .., _, _, _, _, h, _ | .unpack .., _, _, _, _, h, _ => by
+      simp [StraightLine.walk] at h
 
 /-- Every successful walk of arguments is sound relative to the callee contracts. -/
 theorem args_sound (env : Environment) (call : Evaluation.Resolver) (m : Core.Module)
     (resolve : Nat → Option CallTarget) (calls : CallsSound m resolve call) :
     ∀ (ts : List Core.Term) (ctx : List (Nat × Nat)) (s : StraightLine.State) (slots : List Nat)
       (s' : StraightLine.State),
-    StraightLine.walkArgs resolve ctx ts s = some (slots, s') → ArgsSound env call m ctx ts s slots s'
-  | [], ctx, s, slots, s', h => by
+    StraightLine.walkArgs resolve ctx ts s = some (slots, s') → (∀ op ∈ s.ops, Shared env m op.code) →
+      ArgsSound env call m ctx ts s slots s'
+  | [], ctx, s, slots, s', h, _ => by
       simp only [StraightLine.walkArgs, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨[], by simp, by simp, fun values vals vals' _ _ run => by
         cases run; exact ⟨[], rfl, IndexedEvaluation.arguments_nil ..⟩⟩
-  | t :: ts, ctx, s, slots, s', h => by
+  | t :: ts, ctx, s, slots, s', h, shared => by
       simp only [StraightLine.walkArgs, Option.bind_eq_bind] at h
       obtain ⟨⟨a, s₁⟩, h₁, h'⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨⟨as, s₂⟩, h₂, h₃⟩ := Option.bind_eq_some_iff.mp h'
       simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h₃
       obtain ⟨rfl, rfl⟩ := h₃
-      obtain ⟨pre₁, ops₁, next₁, sem₁⟩ := walk_sound env call m resolve calls t ctx s a s₁ h₁
-      obtain ⟨pre₂, ops₂, next₂, sem₂⟩ := args_sound env call m resolve calls ts ctx s₁ as s₂ h₂
+      have first := walk_sound env call m resolve calls t ctx s a s₁ h₁ shared
+      obtain ⟨pre₂, ops₂, next₂, sem₂⟩ := args_sound env call m resolve calls ts ctx s₁ as s₂ h₂ (first.rest shared)
+      obtain ⟨pre₁, ops₁, next₁, sem₁⟩ := first
       refine ⟨pre₁ ++ pre₂, by rw [ops₁, ops₂]; simp, by rw [next₂, next₁]; simp; omega,
         fun values vals vals' len agree run => ?_⟩
       rw [straight_append env call, Option.bind_eq_some_iff] at run
@@ -594,6 +638,7 @@ a Core value of the function, relative to the callee contracts. -/
 theorem matchedWith_sound (env : Environment) (m : Core.Module) {resolve : Nat → Option CallTarget}
     {call : Evaluation.Resolver} (calls : CallsSound m resolve call) {f : Core.Function}
     {g : MidIR.Function .optimization} {w : List Nat} (h : StraightLine.matchedWith resolve f g = some w)
+    (shared : ∀ b ∈ g.blocks.toList, ∀ op ∈ b.ops.toList, Shared env m op.code)
     (args : List Value) {v : Value} (run : MidIR.runWith env g call args = some v) :
     ∃ values, bindArguments f.parameters args = some values ∧ Evaluates m values f.body v := by
   obtain ⟨b, tok, result, s, blocks, term, _, size, walked, empty, _⟩ := matchedWith_spec h
@@ -604,6 +649,7 @@ theorem matchedWith_sound (env : Environment) (m : Core.Module) {resolve : Nat �
     obtain ⟨values, bound⟩ := bind_exists f.parameters args (by rw [len, size])
     refine ⟨values, bound, ?_⟩
     obtain ⟨pre, ops, _, sem⟩ := walk_sound env call m resolve calls f.body _ _ result s walked
+      (shared b (by simp [blocks]))
     rw [empty, List.append_nil] at ops
     have agree : Agree _ values args := fun x k found => by
       obtain ⟨_, v, read, value⟩ := params_agree f.parameters args values 0 bound x k found
@@ -641,80 +687,71 @@ theorem folded_sound (env : Environment) (m : Core.Module) {f : Core.Function}
   next => cases h
 
 /-- Soundness of the Core-to-Opt validator with calls for every witness,
-relative to the callee contracts: each value of the block, with calls
-answered by the resolver, is a value of the Core function. -/
+relative to the callee contracts and the tables of the module: each value of
+the block, with calls answered by the resolver, is a value of the Core
+function. -/
 theorem validateWith_sound (env : Environment) (m : Core.Module) {resolve : Nat → Option CallTarget}
     {call : Evaluation.Resolver} (calls : CallsSound m resolve call) {f : Core.Function}
     {g : MidIR.Function .optimization} {w : List Nat} (h : StraightLine.validateWith resolve f g w = true)
+    (shared : ∀ b ∈ g.blocks.toList, ∀ op ∈ b.ops.toList, Shared env m op.code)
     (args : List Value) {v : Value} (run : MidIR.runWith env g call args = some v) :
     ∃ values, bindArguments f.parameters args = some values ∧ Evaluates m values f.body v := by
   unfold StraightLine.validateWith at h
   simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
   rcases h with matched | ⟨folded, _⟩
-  · exact matchedWith_sound env m calls matched args run
+  · exact matchedWith_sound env m calls matched shared args run
   · exact folded_sound env m folded call args run
-
-/-- A matched function without calls has typed instructions and matches
-with no call targets. -/
-theorem matched_spec {f : Core.Function} {g : MidIR.Function .optimization} {w : List Nat}
-    (h : StraightLine.matched f g = some w) :
-    (∃ b, g.blocks.toList = [b] ∧ StraightLine.typed b = true) ∧
-      StraightLine.matchedWith (fun _ => none) f g = some w := by
-  unfold StraightLine.matched at h
-  split at h
-  next b blocks =>
-    simp only [Option.bind_eq_bind, guard] at h
-    split at h
-    next typed => exact ⟨⟨b, blocks, typed⟩, by simpa using h⟩
-    next => cases h
-  next => cases h
-
-/-- Soundness of the Core-to-Opt validator for every witness: each value of
-the block for an argument list is a value of the Core function for it. -/
-theorem straight_validate_sound (env : Environment) (m : Core.Module) {f : Core.Function}
-    {g : MidIR.Function .optimization} {w : List Nat} (h : StraightLine.validate f g w = true)
-    (args : List Value) {v : Value} (run : MidIR.run env g args = some v) :
-    ∃ values, bindArguments f.parameters args = some values ∧ Evaluates m values f.body v := by
-  unfold StraightLine.validate at h
-  simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
-  rcases h with matched | ⟨folded, _⟩
-  · exact matchedWith_sound env m (calls_none m _) (matched_spec matched).2 args run
-  · exact folded_sound env m folded _ args run
 
 /-! ## A value for every argument list of the parameter types -/
 
-/-- Values of the types the straight-line validator admits. -/
-def HasTy : VastitasKernel.MidIR.Ty → Value → Prop
+/-- Values of the types the straight-line validator admits. A finite value is
+a declared tag of its sort. -/
+def HasTy (env : Environment) : VastitasKernel.MidIR.Ty → Value → Prop
   | .nat, .natural _ | .int, .integer _ | .bool, .boolean _ => True
   | .pair .nat, .pairNat _ _ | .pair .int, .pairInt _ _ => True
+  | .finite sort, .finiteTag owner tag => owner = sort ∧ (FiniteSort.tags env sort).any (·.contains tag) = true
   | _, _ => False
 
-def Typed : List VastitasKernel.MidIR.Ty → List Value → Prop
+/-- The environment declares the tag that an instruction makes and the table
+that it reads. -/
+def Declared (env : Environment) : Opcode .optimization → Prop
+  | .finiteTag sort tag => (FiniteSort.tags env sort).any (·.contains tag) = true
+  | .lookupTag site => (site.plan? env).isSome = true
+  | _ => True
+
+theorem declared_of_valid {env : Environment} {code : Opcode .optimization} (h : code.valid env = true) :
+    Declared env code := by
+  cases code <;> first | trivial | exact h
+
+section Typed
+variable {env : Environment}
+
+def Typed (env : Environment) : List VastitasKernel.MidIR.Ty → List Value → Prop
   | [], [] => True
-  | t :: ts, v :: vs => HasTy t v ∧ Typed ts vs
+  | t :: ts, v :: vs => HasTy env t v ∧ Typed env ts vs
   | _, _ => False
 
-theorem Typed.length : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}, Typed ts vs → ts.length = vs.length
+theorem Typed.length : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}, Typed env ts vs → ts.length = vs.length
   | [], [], _ => rfl
   | _ :: _, _ :: _, h => by simp [h.2.length]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem Typed.get : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value} {i : Nat}
-    {t : VastitasKernel.MidIR.Ty}, Typed ts vs → ts[i]? = some t → ∃ v, vs[i]? = some v ∧ HasTy t v
+    {t : VastitasKernel.MidIR.Ty}, Typed env ts vs → ts[i]? = some t → ∃ v, vs[i]? = some v ∧ HasTy env t v
   | [], _, _, _, _, h => by simp at h
   | _ :: _, [], _, _, h, _ => h.elim
   | _ :: _, v :: _, 0, _, h, e => by simp at e; subst e; exact ⟨v, rfl, h.1⟩
   | _ :: _, _ :: _, i + 1, _, h, e => by simpa using Typed.get h.2 (by simpa using e)
 
 theorem Typed.snoc : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}
-    {t : VastitasKernel.MidIR.Ty} {v : Value}, Typed ts vs → HasTy t v → Typed (ts ++ [t]) (vs ++ [v])
+    {t : VastitasKernel.MidIR.Ty} {v : Value}, Typed env ts vs → HasTy env t v → Typed env (ts ++ [t]) (vs ++ [v])
   | [], [], _, _, _, h => ⟨h, trivial⟩
   | _ :: _, _ :: _, _, _, h, ht => ⟨h.1, Typed.snoc h.2 ht⟩
   | [], _ :: _, _, _, h, _ | _ :: _, [], _, _, h, _ => h.elim
 
-theorem reads_typed (tys : List VastitasKernel.MidIR.Ty) (vals : List Value) (typed : Typed tys vals) :
+theorem reads_typed (tys : List VastitasKernel.MidIR.Ty) (vals : List Value) (typed : Typed env tys vals) :
     ∀ (refs : List Ref) (ts : List VastitasKernel.MidIR.Ty), refs.all (·.block == 0) = true →
-      refs.map (fun r => tys[r.slot]?) = ts.map some → ∃ xs, refs.mapM (readSlot vals) = some xs ∧ Typed ts xs
+      refs.map (fun r => tys[r.slot]?) = ts.map some → ∃ xs, refs.mapM (readSlot vals) = some xs ∧ Typed env ts xs
   | [], [], _, _ => ⟨[], rfl, trivial⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => by simp at h
   | r :: refs, t :: ts, blocks, h => by
@@ -725,30 +762,56 @@ theorem reads_typed (tys : List VastitasKernel.MidIR.Ty) (vals : List Value) (ty
     refine ⟨x :: xs, ?_, hx, rest⟩
     simp [List.mapM_cons, readSlot, blocks.1, read, reads]
 
-theorem typed_nil {xs : List Value} (h : Typed [] xs) : xs = [] := by
+theorem typed_nil {xs : List Value} (h : Typed env [] xs) : xs = [] := by
   cases xs with | nil => rfl | cons => exact h.elim
 
-private theorem typed_one {t : VastitasKernel.MidIR.Ty} {xs : List Value} (h : Typed [t] xs) :
-    ∃ x, xs = [x] ∧ HasTy t x := by
+private theorem typed_one {t : VastitasKernel.MidIR.Ty} {xs : List Value} (h : Typed env [t] xs) :
+    ∃ x, xs = [x] ∧ HasTy env t x := by
   match xs, h with
   | [x], h => exact ⟨x, rfl, h.1⟩
 
-private theorem typed_two {t u : VastitasKernel.MidIR.Ty} {xs : List Value} (h : Typed [t, u] xs) :
-    ∃ x y, xs = [x, y] ∧ HasTy t x ∧ HasTy u y := by
+private theorem typed_two {t u : VastitasKernel.MidIR.Ty} {xs : List Value} (h : Typed env [t, u] xs) :
+    ∃ x y, xs = [x, y] ∧ HasTy env t x ∧ HasTy env u y := by
   match xs, h with
   | [x, y], h => exact ⟨x, y, rfl, h.1, h.2.1⟩
 
-private theorem nat_of {x : Value} (h : HasTy .nat x) : ∃ n, x = .natural n := by
+private theorem nat_of {x : Value} (h : HasTy env .nat x) : ∃ n, x = .natural n := by
   cases x <;> first | exact ⟨_, rfl⟩ | exact h.elim
 
-private theorem int_of {x : Value} (h : HasTy .int x) : ∃ n, x = .integer n := by
+private theorem int_of {x : Value} (h : HasTy env .int x) : ∃ n, x = .integer n := by
   cases x <;> first | exact ⟨_, rfl⟩ | exact h.elim
 
-private theorem bool_of {x : Value} (h : HasTy .bool x) : ∃ b, x = .boolean b := by
+private theorem bool_of {x : Value} (h : HasTy env .bool x) : ∃ b, x = .boolean b := by
   cases x <;> first | exact ⟨_, rfl⟩ | exact h.elim
 
-private theorem exact_progress (op : ExactOp) {xs : List Value} (typed : Typed op.operands xs) :
-    ∃ v, Evaluation.exactValue op xs = some v ∧ HasTy op.result v := by
+private theorem finite_of {sort : FiniteSort} {x : Value} (h : HasTy env (.finite sort) x) :
+    ∃ tag, x = .finiteTag sort tag ∧ (FiniteSort.tags env sort).any (·.contains tag) = true := by
+  cases x <;> first | (obtain ⟨rfl, inside⟩ := h; exact ⟨_, rfl, inside⟩) | exact h.elim
+
+/-- The model has a value for each value of an admitted type. -/
+theorem typed_represents : ∀ {t : VastitasKernel.MidIR.Ty} {v : Value}, HasTy env t v →
+    ∃ w, FlowRefinement.Represents env t v w := by
+  intro t v typed
+  cases t
+  case finite sort =>
+    obtain ⟨tag, rfl, inside⟩ := finite_of typed
+    obtain ⟨tags, known, mem⟩ := (Option.any_eq_true ..).mp inside
+    obtain ⟨n, position⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr (by simpa using mem))
+    exact ⟨.natural n, tags, tag, n, known, rfl, position, rfl⟩
+  case nat | int | bool | pair => exact ⟨v, .inl rfl⟩
+  all_goals exact typed.elim
+
+theorem typed_represented : ∀ {ts : List VastitasKernel.MidIR.Ty} {vs : List Value}, Typed env ts vs →
+    ∃ ws, FlowRefinement.Values env ts vs ws
+  | [], [], _ => ⟨[], .nil⟩
+  | _ :: _, _ :: _, h =>
+    let ⟨w, head⟩ := typed_represents h.1
+    let ⟨ws, tail⟩ := typed_represented h.2
+    ⟨w :: ws, .cons head tail⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+private theorem exact_progress (op : ExactOp) {xs : List Value} (typed : Typed env op.operands xs) :
+    ∃ v, Evaluation.exactValue op xs = some v ∧ HasTy env op.result v := by
   cases op with
   | nat a | int a =>
     obtain ⟨x, y, rfl, hx, hy⟩ := typed_two typed
@@ -777,19 +840,37 @@ private theorem exact_progress (op : ExactOp) {xs : List Value} (typed : Typed o
     cases e <;> cases x <;> first | exact hx.elim | exact ⟨_, rfl, trivial⟩
 
 /-- A total opcode has a value of its result type on operands of its types. -/
-theorem total_progress (env : Environment) {code : Opcode .optimization}
-    (total : StraightLine.total code = true) {xs : List Value} (typed : Typed code.operands xs) :
-    ∃ v, Evaluation.denote env code xs ⟨fun _ _ => none, fun _ _ => none⟩ = some v ∧ HasTy code.result v := by
+theorem total_progress {code : Opcode .optimization}
+    (total : StraightLine.total code = true) {xs : List Value} (declared : Declared env code) (typed : Typed env code.operands xs) :
+    ∃ v, Evaluation.denote env code xs ⟨fun _ _ => none, fun _ _ => none⟩ = some v ∧ HasTy env code.result v := by
   cases code
   case exactOp op => exact exact_progress op typed
   case compare k t =>
     obtain ⟨x, y, rfl, hx, hy⟩ := typed_two typed
-    cases t <;> simp only [StraightLine.total, Bool.false_eq_true] at total
-    · obtain ⟨m, rfl⟩ := nat_of hx; obtain ⟨n, rfl⟩ := nat_of hy; exact ⟨_, rfl, trivial⟩
-    · obtain ⟨m, rfl⟩ := int_of hx; obtain ⟨n, rfl⟩ := int_of hy; exact ⟨_, rfl, trivial⟩
+    cases t <;> simp only [StraightLine.total, Bool.false_eq_true, Bool.or_eq_true, beq_iff_eq] at total
+    case bool =>
+      obtain ⟨a, rfl⟩ := bool_of hx; obtain ⟨b, rfl⟩ := bool_of hy
+      rcases total with rfl | rfl <;> exact ⟨_, rfl, trivial⟩
+    case nat => obtain ⟨m, rfl⟩ := nat_of hx; obtain ⟨n, rfl⟩ := nat_of hy; exact ⟨_, rfl, trivial⟩
+    case int => obtain ⟨m, rfl⟩ := int_of hx; obtain ⟨n, rfl⟩ := int_of hy; exact ⟨_, rfl, trivial⟩
+    case finite sort =>
+      obtain ⟨a, rfl, _⟩ := finite_of hx; obtain ⟨b, rfl, _⟩ := finite_of hy
+      have read (k : Comparison) (r : Bool) (value : k.equality (a == b) = some r) :
+          Evaluation.denote env (Opcode.compare k (.finite sort) : Opcode .optimization) [.finiteTag sort a, .finiteTag sort b]
+            ⟨fun _ _ => none, fun _ _ => none⟩ = some (.boolean r) := by
+        simp [Evaluation.denote, Evaluation.compareValues, guard, value]
+      rcases total with rfl | rfl <;> exact ⟨_, read _ _ rfl, trivial⟩
   case natural n => cases typed_nil typed; exact ⟨_, rfl, trivial⟩
   case integer n => cases typed_nil typed; exact ⟨_, rfl, trivial⟩
   case boolean b => cases typed_nil typed; exact ⟨_, rfl, trivial⟩
+  case finiteTag sort tag => cases typed_nil typed; exact ⟨_, rfl, rfl, declared⟩
+  case lookupTag site =>
+    obtain ⟨plan, found⟩ := Option.isSome_iff_exists.mp (show (site.plan? env).isSome = true from declared)
+    obtain ⟨ws, rel⟩ := typed_represented typed
+    obtain ⟨key, digits, read, -, decoded⟩ := FlowRefinement.lookup_operands plan.fromInputs rel
+    obtain ⟨tag, inside, row⟩ := FiniteLookup.decoded_total plan decoded
+    refine ⟨.finiteTag site.output tag, ?_, rfl, by simp [plan.toOutput, inside]⟩
+    simp [Evaluation.denote, Evaluation.lookupValue, found, read, row]
   case boolNot =>
     obtain ⟨x, rfl, hx⟩ := typed_one typed
     obtain ⟨a, rfl⟩ := bool_of hx; exact ⟨_, rfl, trivial⟩
@@ -801,224 +882,6 @@ theorem total_progress (env : Environment) {code : Opcode .optimization}
     obtain ⟨a, rfl⟩ := bool_of hx; obtain ⟨b, rfl⟩ := bool_of hy; exact ⟨_, rfl, trivial⟩
   all_goals simp [StraightLine.total] at total
 
-theorem typedFrom_progress (env : Environment) : ∀ (ops : List (Op .optimization))
-    (tys : List VastitasKernel.MidIR.Ty) (vals : List Value),
-    StraightLine.typedFrom tys ops = true → Typed tys vals →
-      ∃ vals', straightWith env ⟨fun _ _ => none, fun _ _ => none⟩ ops vals = some vals'
-  | [], _, vals, _, _ => ⟨vals, rfl⟩
-  | op :: rest, tys, vals, h, typed => by
-    simp only [StraightLine.typedFrom, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨total, blocks⟩, types⟩, restTyped⟩ := h
-    obtain ⟨xs, reads, hxs⟩ := reads_typed tys vals typed op.args op.code.operands blocks types
-    obtain ⟨v, value, hv⟩ := total_progress env total hxs
-    obtain ⟨vals', run⟩ := typedFrom_progress env rest _ _ restTyped (typed.snoc hv)
-    exact ⟨vals', by simp [straightWith, reads, value, run]⟩
-
-/-- An accepted block has a value for every argument list of the function's
-parameter types. -/
-theorem straight_validate_total (env : Environment) {f : Core.Function}
-    {g : MidIR.Function .optimization} {w : List Nat} (h : StraightLine.validate f g w = true)
-    (args : List Value) (typed : Typed g.params.toList args) : ∃ v, MidIR.run env g args = some v := by
-  unfold StraightLine.validate at h
-  simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
-  rcases h with h | ⟨h, _⟩
-  · obtain ⟨⟨b', blocks', blockTyped⟩, h⟩ := matched_spec h
-    obtain ⟨b, tok, result, s, blocks, term, params, size, walked, empty, _⟩ := matchedWith_spec h
-    have same : b' = b := by simpa [blocks] using blocks'.symm
-    subst same
-    have bt : StraightLine.typedFrom g.params.toList b'.ops.toList = true := by
-      rw [← params]; exact blockTyped
-    rw [params] at size
-    have len : args.length = g.params.size := by simpa using typed.length.symm
-    obtain ⟨vals', ran⟩ := typedFrom_progress env b'.ops.toList _ args bt typed
-    obtain ⟨values, bound⟩ := bind_exists f.parameters args (by rw [len, size])
-    obtain ⟨pre, ops, _, sem⟩ :=
-      walk_sound env _ (default : Core.Module) _ (calls_none _ _) f.body _ _ result s walked
-    rw [empty, List.append_nil] at ops
-    have agree : Agree _ values args := fun x k found => by
-      obtain ⟨_, v, read, value⟩ := params_agree f.parameters args values 0 bound x k found
-      exact ⟨v, by simpa using read, value⟩
-    obtain ⟨v, read, _⟩ :=
-      sem values args vals' (by rw [len, ← params]) agree (by rw [← ops]; exact ran)
-    refine ⟨v, ?_⟩
-    have arity : args.length = b'.params.size := by rw [len, ← params]
-    change MidIR.runWith env g ⟨fun _ _ => none, fun _ _ => none⟩ args = some v
-    rw [run_block env _ g b' tok result blocks term]
-    simp only [arity, ↓reduceIte, ran, Option.bind_some, read]
-  · unfold StraightLine.folded at h
-    simp only [Bool.and_eq_true, List.isEmpty_iff, Array.isEmpty_iff] at h
-    obtain ⟨⟨_, params⟩, h⟩ := h
-    split at h
-    next n _ =>
-      change ∃ v, MidIR.runWith env g ⟨fun _ _ => none, fun _ _ => none⟩ args = some v
-      rw [run_block env _ g _ ⟨0⟩ 0 (of_decide_eq_true h) rfl]
-      have : args = [] := by
-        rw [params] at typed
-        exact typed_nil typed
-      subst this
-      refine ⟨.integer n.val, ?_⟩
-      simp [IntLiteral.block, straightWith, Evaluation.denote, IntLiteral.value]
-    next => cases h
-
-/-! ## Observers of a library function -/
-
-/-- A MidIR function of either phase applied to an argument list. -/
-def midFunction (p : Phase) (args : List Value) : Observer (Environment × MidIR.Function p) Value :=
-  total fun x => MidIR.run x.1 x.2 args
-
-/-- The modeled LLVM library under a runtime of foreign calls. -/
-def libraryModel (rt : VastitasOracle.ExactLibrary.Runtime) (args : List Value) :
-    Observer LLVM.ExactLibrary.Code Value :=
-  total fun c => VastitasOracle.ExactLibrary.run rt c args
-
-/-- Acceptance gives refinement of the Core function by the block for every
-argument list of the parameter types, and every value of the block is a Core
-value for every argument list. -/
-theorem straight_refines (env : Environment) (m : Core.Module) {f : Core.Function}
-    {g : MidIR.Function .optimization} {w : List Nat} (h : StraightLine.validate f g w = true)
-    (args : List Value) :
-    (∀ v, (midFunction .optimization args).Behaves (env, g) v → (coreFunction f args).Behaves m v) ∧
-    (Typed g.params.toList args →
-      Refines (coreFunction f args).Behaves (midFunction .optimization args).Behaves m (env, g)) := by
-  have sound : ∀ v, (midFunction .optimization args).Behaves (env, g) v → (coreFunction f args).Behaves m v := by
-    intro v hv
-    rw [midFunction, total_behaves] at hv
-    obtain ⟨values, bound, bound', e⟩ := straight_validate_sound env m h args hv
-    exact ⟨bound', fun n le => by simp [coreFunction, bound, e n le]⟩
-  refine ⟨sound, fun typed => ⟨?_, sound⟩⟩
-  obtain ⟨v, run⟩ := straight_validate_total env h args typed
-  exact ⟨v, (total_behaves _ _ _).mpr run⟩
-
-private theorem refines_of_iff {α β O : Type} {B : α → O → Prop} {A : β → O → Prop} {x : α} {y : β}
-    (same : ∀ o, A y o ↔ B x o) (some : ∃ o, B x o) : Refines B A x y :=
-  ⟨let ⟨o, h⟩ := some; ⟨o, (same o).mpr h⟩, fun o h => (same o).mp h⟩
-
-/-- A published library of one boxed exact function. The kernel's witness
-passes the Core-to-Opt validator. For every argument list each value of the
-bytes is a Core value of the source function. For every argument list of its
-parameter types, each stage refines the one before under exact foreign calls,
-and the bytes refine the Core function. -/
-theorem library_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput json false}
-    {header : LLVM.TargetHeader} (a : LLVM.ExactFunction.Artifact req header)
-    (bytes : List UInt8) (read : LLVM.ExactLibrary.parse bytes = some a.model)
-    (rt : VastitasOracle.ExactLibrary.Runtime) (law : rt.Exact) (args : List Value) :
-    StraightLine.validate a.source a.optFn (StraightLine.witness a.source a.optFn) = true ∧
-    (∀ v, (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves bytes v →
-      (coreFunction a.source args).Behaves (LLVM.UnaryFunction.checkedCore req) v) ∧
-    (Typed a.optFn.params.toList args →
-      Refines (coreFunction a.source args).Behaves (midFunction .optimization args).Behaves
-        (LLVM.UnaryFunction.checkedCore req) (a.linked.opt.env, a.optFn) ∧
-      Refines (midFunction .optimization args).Behaves (midFunction .execution args).Behaves
-        (a.linked.opt.env, a.optFn) (a.linked.exe.env, a.exeFn) ∧
-      Refines (midFunction .execution args).Behaves (libraryModel rt args).Behaves
-        (a.linked.exe.env, a.exeFn) a.model ∧
-      Refines (libraryModel rt args).Behaves (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves
-        a.model bytes ∧
-      Refines (coreFunction a.source args).Behaves
-        (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves
-        (LLVM.UnaryFunction.checkedCore req) bytes) := by
-  have eqs := VastitasOracle.ExactLibrary.bytes_correspondence a bytes read rt law args
-  have model : ∀ o, (libraryModel rt args).Behaves a.model o ↔
-      VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o => total_behaves _ _ _
-  have opt : ∀ o, (midFunction .optimization args).Behaves (a.linked.opt.env, a.optFn) o ↔
-      VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o => by
-    rw [midFunction, total_behaves, eqs.2.2.2.2.2.1]
-  have exe : ∀ o, (midFunction .execution args).Behaves (a.linked.exe.env, a.exeFn) o ↔
-      VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o => by
-    rw [midFunction, total_behaves, eqs.2.2.2.2.2.2.1]
-  have out : ∀ o, (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves bytes o ↔
-      VastitasOracle.ExactLibrary.run rt a.model args = some o := fun o =>
-    (parsed_behaves _ read o).trans (model o)
-  have core := straight_refines a.linked.opt.env (LLVM.UnaryFunction.checkedCore req) a.validated args
-  refine ⟨a.validated, fun v h => core.1 v ((opt v).mpr ((out v).mp h)), fun typed => ?_⟩
-  have first := core.2 typed
-  obtain ⟨o, ho⟩ := first.1
-  have value := (opt o).mp ho
-  exact ⟨first,
-    refines_of_iff (fun o => (exe o).trans (opt o).symm) ⟨o, ho⟩,
-    refines_of_iff (fun o => (model o).trans (exe o).symm) ⟨o, (exe o).mpr value⟩,
-    refines_of_iff (fun o => (out o).trans (model o).symm) ⟨o, (model o).mpr value⟩,
-    first.trans (refines_of_iff (fun o => (out o).trans (opt o).symm) ⟨o, ho⟩)⟩
-
-/-! ## Validators of the later library stages
-
-The execution function and the modeled module of a library are proved
-translations of the stage before them for every argument list. Each of these
-validators recomputes the translation from the before artifact and compares
-it with the after artifact, so its witness carries no data. -/
-
-/-- Opt-to-Exec of a library function: the same environment, and the
-execution function is the phase translation of the optimization function. -/
-def libraryOptToExec (before : Environment × MidIR.Function .optimization)
-    (after : Environment × MidIR.Function .execution) (_ : Unit) : Bool :=
-  decide (after.1 = before.1) && decide (before.2.execute before.1 = some after.2)
-
-/-- Exec-to-modeled LLVM: the model is the translation of the execution
-function for the model's target. -/
-def libraryExecToModel (before : Environment × MidIR.Function .execution) (after : LLVM.ExactLibrary.Code)
-    (_ : Unit) : Bool :=
-  decide (LLVM.ExactLibrary.translate after.header before.2 = some after)
-
-/-- Modeled LLVM to bytes: the bytes parse to the model. -/
-def libraryModelToBytes (before : LLVM.ExactLibrary.Code) (after : List UInt8) (_ : Unit) : Bool :=
-  decide (LLVM.ExactLibrary.parse after = some before)
-
-/-- For every witness and every argument list, the execution function has
-exactly the values of the optimization function. -/
-theorem libraryOptToExec_sound {before : Environment × MidIR.Function .optimization}
-    {after : Environment × MidIR.Function .execution} {w : Unit} (h : libraryOptToExec before after w = true)
-    (args : List Value) (o : Value) :
-    (midFunction .execution args).Behaves after o ↔ (midFunction .optimization args).Behaves before o := by
-  simp only [libraryOptToExec, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨env, executed⟩ := h
-  rw [midFunction, midFunction, total_behaves, total_behaves, env,
-    VastitasOracle.MidIR.execute_run before.1 before.2 after.2 executed args]
-
-/-- For every witness and every argument list, the modeled module under exact
-foreign calls has exactly the values of the execution function. -/
-theorem libraryExecToModel_sound {before : Environment × MidIR.Function .execution}
-    {after : LLVM.ExactLibrary.Code} {w : Unit} (h : libraryExecToModel before after w = true)
-    (rt : VastitasOracle.ExactLibrary.Runtime) (law : rt.Exact) (args : List Value) (o : Value) :
-    (libraryModel rt args).Behaves after o ↔ (midFunction .execution args).Behaves before o := by
-  simp only [libraryExecToModel, decide_eq_true_eq] at h
-  have same : MidIR.run before.1 before.2 args = VastitasOracle.ExactLibrary.run rt after args :=
-    (VastitasOracle.MidIR.checked_runWith before.1 before.2 ⟨fun _ _ => none, fun _ _ => none⟩ args).symm.trans
-      (VastitasOracle.ExactLibrary.run_from_execution rt law _ _ _ _ _ h args)
-  rw [libraryModel, midFunction, total_behaves, total_behaves, same]
-
-/-- For every witness and every argument list, the bytes have exactly the
-values of the modeled module. -/
-theorem libraryModelToBytes_sound {before : LLVM.ExactLibrary.Code} {after : List UInt8} {w : Unit}
-    (h : libraryModelToBytes before after w = true) (rt : VastitasOracle.ExactLibrary.Runtime)
-    (args : List Value) (o : Value) :
-    (parsed LLVM.ExactLibrary.parse (libraryModel rt args)).Behaves after o ↔
-      (libraryModel rt args).Behaves before o :=
-  parsed_behaves _ (of_decide_eq_true h) o
-
-/-- A published library passes the later stage validators. -/
-theorem library_stages_validated {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput json false}
-    {header : LLVM.TargetHeader} (a : LLVM.ExactFunction.Artifact req header)
-    (bytes : List UInt8) (read : LLVM.ExactLibrary.parse bytes = some a.model) :
-    libraryOptToExec (a.linked.opt.env, a.optFn) (a.linked.exe.env, a.exeFn) () = true ∧
-    libraryExecToModel (a.linked.exe.env, a.exeFn) a.model () = true ∧
-    libraryModelToBytes a.model bytes () = true := by
-  have module := VastitasOracle.MidIR.execute_module a.linked.opt a.linked.exe a.linked.executed
-  have executed : a.optFn.execute a.linked.opt.env = some a.exeFn := by
-    have h := a.linked.executed
-    simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, functions, mapped, out⟩ := h
-    have fs : functions = #[a.exeFn] := by
-      rw [← a.soleExe, ← Option.some.inj out]
-    rw [a.soleOpt, fs] at mapped
-    simp only [Array.mapM_eq_mapM_toList, List.mapM_cons, List.mapM_nil, bind, pure] at mapped
-    cases e : a.optFn.execute a.linked.opt.env with
-    | none => simp [e] at mapped
-    | some g => simp [e] at mapped; rw [mapped]
-  have target := (VastitasOracle.ExactLibrary.reconstruct _ _ _ a.lowered).1
-  refine ⟨?_, ?_, ?_⟩
-  · simp [libraryOptToExec, module.2.1, executed]
-  · simp only [libraryExecToModel, target, decide_eq_true_eq]
-    exact a.lowered
-  · simp [libraryModelToBytes, read]
+end Typed
 
 end VastitasOracle.StageValidation

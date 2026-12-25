@@ -4,7 +4,7 @@
 #include <string.h>
 
 extern void lean_initialize_runtime_module(void);
-extern uint32_t vq_exact(b_lean_obj_arg left, b_lean_obj_arg right);
+extern uint32_t vq_f0(b_lean_obj_arg left, b_lean_obj_arg right);
 
 static int references(b_lean_obj_arg value) {
     return lean_is_scalar(value) ? 0 : lean_internal_get_rc(value);
@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
     lean_inc(a);
     if (!alias) lean_inc(b);
     int before_a = references(a), before_b = references(b);
-    uint32_t answer = vq_exact(a, b);
+    uint32_t answer = vq_f0(a, b);
     if (answer > 1 || references(a) != before_a || references(b) != before_b) return 3;
     lean_dec(a);
     lean_dec(a);

@@ -76,13 +76,10 @@ fn main() -> Int {{
     );
     // The module holds each table once, in the order of its first use.
     let text = module(&scratch);
-    for (table, inputs) in [("@vq_t0", "i32 %a0, i32 %a1"), ("@vq_t1", "i32 %a0")] {
-        assert_eq!(
-            text.matches(&format!("define internal i32 {table}("))
-                .count(),
-            1,
-            "{table}({inputs})\n{text}"
-        );
+    for (sizes, table, cells) in [("3 3", "@vq_t0", 10), ("3", "@vq_t1", 4)] {
+        let data =
+            format!("; table {sizes}\n{table} = private unnamed_addr constant [{cells} x i32] [");
+        assert_eq!(text.matches(&data).count(), 1, "{data}\n{text}");
     }
     assert!(!text.contains("@vq_t2"), "{text}");
 }
@@ -155,10 +152,13 @@ fn main() -> Int {{
     );
     assert_eq!(run(&scratch, &source, ""), prints(&["true"]));
     let original = module(&scratch);
-    assert!(original.contains("; table 3 : 1 2 0"), "{original}");
+    assert!(
+        original.contains("[4 x i32] [i32 1, i32 2, i32 0, i32 4294967295]\n"),
+        "{original}"
+    );
     let changed = common::checked_replace(&source, "(red) => green;", "(red) => blue;");
     assert_eq!(run(&scratch, &changed, ""), prints(&["false"]));
-    assert!(module(&scratch).contains("; table 3 : 2 2 0"));
+    assert!(module(&scratch).contains("[4 x i32] [i32 2, i32 2, i32 0, i32 4294967295]\n"));
     // An altered request is not the checked source.
     let mut wire = scratch.captured(MANIFEST, CURRENT_PROTOCOL);
     let text = serde_json::to_string(&wire).unwrap();

@@ -105,10 +105,6 @@ def dump(args, work):
     module, proof, goal = "FlowEvaluation", verify.PROOF, verify.GOAL
     if graph == "storage":
         module, proof = "StorageGraph", verify.STORAGE_PROOF
-    elif graph == "library":
-        module, proof = "LibraryPrinting", verify.LIBRARY_PROOF
-    elif graph in verify.TABLE_PRINTERS:
-        module, proof = verify.TABLE_PRINTERS[graph][0], verify.TABLE_PROOF
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest

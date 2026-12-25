@@ -19,7 +19,15 @@ structure Subject where
   header : TargetHeader
   code : ExactFlow.Code
   bytes : List UInt8
-  value : Int
+  /-- The integer that the entry returns. A library has no entry. -/
+  value : Option Int
+
+/-- The module returns the integer of the subject from its entry, or has no
+entry when the subject has no integer. -/
+def Subject.Evaluated (s : Subject) : Prop :=
+  match s.value with
+  | some n => s.code.entryValue = some n
+  | none => s.code.entry = none
 
 /-- A stage certificate never turns an unchecked wire into an accepted program. -/
 structure Valid (s : Subject) : Prop where
@@ -29,7 +37,7 @@ structure Valid (s : Subject) : Prop where
   decoded : (ResourceSource.Wire.sourceCandidate s.wire).isOk = true
   target : s.code.header = s.header
   typed : s.code.valid = true
-  evaluated : s.code.entryValue = some s.value
+  evaluated : s.Evaluated
   printed : s.code.print = s.bytes
 
 /-- Check the two printed header lines and the remaining text separately,

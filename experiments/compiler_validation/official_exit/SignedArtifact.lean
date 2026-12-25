@@ -10,16 +10,6 @@ attribute [local cbv_opaque] accumulated idx geometry revision ResourceSource.Fu
 attribute [local cbv_opaque] guard
 attribute [local cbv_eval] link guardOption Std.HashMap.isEmpty_emptyWithCapacity Std.HashMap.getElem?_insert_self
 
-def executable (a receipt) : PackageLink.Executable (request a receipt) := {
-  toLinked := linked a receipt, sourceEntry := 0, entry := 0
-  originalEntry := rfl, entryMap := rfl, optEntry := rfl }
-
-theorem actualExecutable (a receipt) :
-    PackageLink.executable (request a receipt) true = some (executable a receipt) := by
-  unfold PackageLink.executable
-  rw [link]
-  rfl
-
 /-- The sign of the literal calls the integer method of the protected negation. -/
 def negation : ExactOperators.Selection :=
   ⟨⟨⟨⟨"vastitas:compat:operators","std","2026.0.0"⟩,["operator"]⟩,"neg"⟩,[.pure .int]⟩
@@ -51,15 +41,15 @@ theorem actualLevels (a receipt) : StraightLine.Levels.compute (PackageLink.func
   simp only [found]
   exact dite_eq_left (levels a receipt).checked
 
-def evaluated (a receipt) : ExactFlow.Evaluated (executable a receipt) model := {
+def evaluated (a receipt) : ExactFlow.Evaluated (linked a receipt) model := {
   fuel := 3, cost := by cbv, value, modeled := by rfl, core := by cbv, opt := by cbv, exe := by cbv }
 
 def actualArtifact (a receipt) : ExactFlow.Program (request a receipt) target := {
-  toCheckedSites := sites a receipt, linked := executable a receipt, straight := levels a receipt
+  toCheckedSites := sites a receipt, linked := linked a receipt, straight := levels a receipt
   model, lowered, target := rfl, run := .evaluated (evaluated a receipt) }
 
 theorem actualExit (a receipt) : ExactFlow.compile (request a receipt) target = some (actualArtifact a receipt) := by
-  apply ExactFlow.compile_complete _ (evaluated a receipt) rfl (actualExecutable a receipt)
+  apply ExactFlow.compile_complete _ (evaluated a receipt) rfl (link a receipt)
   exact actualLevels a receipt
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.actualExit

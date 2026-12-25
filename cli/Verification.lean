@@ -70,19 +70,16 @@ def certifiedAxioms (output : String) : Bool :=
       fun names => (names.toString.splitOn ", ").all fun name =>
         name.isEmpty || Toolchain.axioms.contains name
 
-/-- The endpoint of a certificate and the runtime interface that it assumes. -/
-def Kind.claims : Kind → String × String
-  | .boxed | .flow | .library =>
-    ("boxed execution model and complete LLVM bytes", "boxed integer shim v1")
-  | .finite => ("finite execution model and complete LLVM bytes", "hosted i32 exit status")
-  | .entry | .dispatch =>
-    ("exit-status entry model and complete LLVM bytes", "hosted i32 exit status")
-  | .storage => ("checked storage call schedule and complete LLVM bytes",
-      "hosted storage runtime calls and i32 exit status")
-  | .forward | .lookup => ("unary table lookup model and complete LLVM bytes",
-      "i32 carrier tags with the 0xFFFFFFFF sentinel")
-  | .binary => ("binary table lookup model and complete LLVM bytes",
-      "i32 carrier tags with the 0xFFFFFFFF sentinel")
+/-- The endpoint of a certificate and the runtime interface that it assumes. A
+module without a boxed value or a storage call calls no runtime. -/
+def Kind.claims (runtime : Array Json) (kind : Kind) : String × String :=
+  let parts := ([("exact", "boxed integer shim v1"), ("storage", "hosted storage runtime calls")].filter
+    fun (part,_) => runtime.contains (.str part)).map Prod.snd
+  ("execution model and complete LLVM bytes",
+    if !parts.isEmpty then " and ".intercalate parts else
+    match kind with
+    | .program => "hosted i32 exit status"
+    | .library => "no runtime calls")
 
 /-- Only a module that calls indexed primitives has this declaration. The proof
 that a certificate states would evaluate the calls in the Lean kernel. -/
@@ -92,15 +89,19 @@ private def primitiveCalls := "\ndeclare void @vastitas_initialize_primitives_v1
 certified fragment stops here, before any proof. -/
 def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
   let publication ← llvm.strField "kind"
-  if publication == "boxed-loop-flow" then
+  if llvm.get "loops" == .bool true then
     throw <| "the program is outside the certified fragment: no certificate covers a module with a " ++
       "backward edge, which a loop makes (issue 1200)"
+  if llvm.get "stops" == .bool true then
+    throw <| "the program is outside the certified fragment: no certificate covers a run that stops at a guard " ++
+      "of storage with run-time extents"
   let some kind := Kind.published publication
     | throw s!"the program is outside the certified fragment (LLVM publication {publication})"
   let expected : List (String × Json) := [("triple", .str triple), ("layout", .str layout),
     ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"),
-    ("official_kernel_checked", .bool false), ("native_generated", .bool false)]
+    ("official_kernel_checked", .bool false), ("native_generated", .bool false), ("loops", .bool false),
+    ("stops", .bool false)]
   unless expected.all fun (key,value) => llvm.get? key == some value do
     throw "expected the compiled checker's LLVM publication for this target"
   if (← llvm.strField "ir").contains primitiveCalls then
@@ -175,9 +176,9 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
   -- Both modes record the version of the Fast coverage ledger, which must
   -- cover this publication with this certificate.
   let coverage ← IO.ofExcept <| Coverage.entry Coverage.ledger
-    (← IO.ofExcept (llvm.strField "kind")) s!"VastitasOracle.{kind.namespace}"
+    (← IO.ofExcept (llvm.strField "kind")) s!"VastitasOracle.{certificateNamespace}"
   let package := v.manifest.isSome
-  let inputs ← proofInputs work publication kind package
+  let inputs ← proofInputs work publication package
   -- The certificate binds the files as they are now.
   unless v.request.holds (← requestNow v) do
     fail "source bytes changed during certificate preparation"
@@ -188,7 +189,7 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
   let functions ← IO.ofExcept (model.arrField "functions")
   -- A library has no integer result. The generator checks the numeral.
   let result ← IO.ofExcept (model.field "value")
-  let (endpoint,runtime) := kind.claims
+  let (endpoint,runtime) := kind.claims (← IO.ofExcept (llvm.arrField "runtime"))
   record #[
     ("fast_coverage", coverage),
     ("endpoint", .str endpoint),

@@ -15,6 +15,7 @@ import tempfile
 
 from measure_s3 import cpu_name
 from run import HERE, ROOT, LEAN_COMMIT, LLVM_VERSION, capture, digest, linux_runtime_libraries
+from run_library import exports
 
 
 def sample(programs, count, scope):
@@ -79,7 +80,7 @@ def measure(work, args):
     ]))
     llvm = publication["llvm"]
     if (llvm["kind"], llvm["triple"], llvm["layout"]) != (
-            "boxed-exact-library", target["triple"], target["layout"]):
+            "library", target["triple"], target["layout"]):
         raise ValueError("unexpected checked LLVM target or library profile")
     checked = work / "checked.ll"
     checked.write_bytes(llvm["ir"].encode("ascii"))
@@ -93,6 +94,8 @@ def measure(work, args):
     sdk = ["-isysroot", capture(["xcrun", "--show-sdk-path"])] if sys.platform == "darwin" else []
     control = HERE / "ExactArithmetic.c"
     probe = HERE / "ExactArithmeticProbe.c"
+    # Both arms define and call the symbol of the public module under the name in the C sources.
+    flags.append("-Dvq_exact=" + exports(checked)["quotient"])
     for name, source in [("runtime", runtime), ("plain_c", control), ("probe", probe)]:
         phase("compile_" + name, [
             args.clang, *sdk, *flags, "-isystem", lean / "include", "-c", source, "-o", name + ".o",

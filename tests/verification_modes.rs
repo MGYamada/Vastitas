@@ -254,7 +254,7 @@ fn build_modes_prove_finite_programs_before_installing() {
         assert_eq!(receipt["status"], "passed");
         assert_eq!(
             receipt["endpoint"],
-            "finite execution model and complete LLVM bytes"
+            "execution model and complete LLVM bytes"
         );
         assert_eq!(receipt["integer_result"], "42");
         let path = s.0.join("program");
@@ -361,24 +361,27 @@ fn replay(s: &Scratch, input: &[&str]) {
 #[test]
 fn both_modes_fail_closed_outside_the_llvm_preview() {
     let s = Scratch::empty("verification mode fragment");
-    s.write_package(
-        "app",
-        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
-        "",
-    );
-    for mode in ["--mode=fast", "--mode=official"] {
-        let output = s
-            .cli()
-            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
-            .args(TARGET)
-            .output()
-            .unwrap();
-        let stderr = expect_code(&output, "E_UNSUPPORTED");
-        assert!(
-            stderr.contains("outside the supported LLVM subset"),
-            "{stderr}"
-        );
-        assert!(output.stdout.is_empty());
+    // Six squares of 2^64 pass the limit of 4096 bits per executed integer.
+    let squares: String = (1..=7)
+        .map(|i| format!("let x{i} = x{} * x{}; ", i - 1, i - 1))
+        .collect();
+    let body = format!("let x0 = 18446744073709551616; {squares}if x7 == 0 {{ 0 }} else {{ 1 }}");
+    for source in [
+        format!("fn main() -> Int {{ {body} }}"),
+        format!("resource fn main() -> Int {{ value {{ {body} }} }}"),
+    ] {
+        s.write_package("app", &source, "");
+        for mode in ["--mode=fast", "--mode=official"] {
+            let output = s
+                .cli()
+                .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_LIMIT");
+            assert!(stderr.contains("LLVM build limit exceeded"), "{stderr}");
+            assert!(output.stdout.is_empty());
+        }
     }
 }
 
@@ -400,12 +403,12 @@ fn finite_table(values: usize) -> String {
     source
 }
 
-/// The kernel checks, runs and prints a finite module of at most 8,192 bytes.
-/// An addition table on 14 values has 196 rows and a longer module.
+/// The kernel decodes the declarations of a module as one row of at most
+/// 393,216 bytes. An addition table on 28 values has a longer row.
 #[test]
-fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
-    let s = Scratch::empty("verification mode finite bound");
-    s.write_package("app", &finite_table(14), "");
+fn declarations_beyond_the_kernel_bound_fail_before_any_proof() {
+    let s = Scratch::empty("verification mode declaration bound");
+    s.write_package("app", &finite_table(28), "");
     for mode in ["--mode=fast", "--mode=official"] {
         let output = s
             .cli()
@@ -415,7 +418,7 @@ fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
             .unwrap();
         let stderr = expect_code(&output, "E_VERIFY");
         assert!(
-            stderr.contains("finite LLVM modules of at most 8192 bytes"),
+            stderr.contains("from at most 393216 bytes of Lean text"),
             "{stderr}"
         );
         assert!(output.stdout.is_empty());
@@ -485,7 +488,7 @@ fn finite_category_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert_eq!(
                 receipt["endpoint"],
-                "finite execution model and complete LLVM bytes"
+                "execution model and complete LLVM bytes"
             );
             assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
             assert_eq!(receipt["public_source_program_checked"], true);
@@ -561,7 +564,7 @@ fn entry_and_dispatch_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert_eq!(
                 receipt["endpoint"],
-                "exit-status entry model and complete LLVM bytes"
+                "execution model and complete LLVM bytes"
             );
             assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
             assert_eq!(receipt["public_source_program_checked"], true);
@@ -596,9 +599,8 @@ fn entry_and_dispatch_programs_prove_their_modules_in_both_modes() {
 /// proof jobs of CI run it. Both modes prove libraries without `main`: a flat
 /// Int function, boxed Nat and Int arithmetic and an Int predicate from
 /// packages, a unary table lookup on an empty carrier, the binary composition
-/// table of S3, and a static call that forwards to a unary table lookup. The
-/// kernel checks the body lines of each boxed module and prints each table
-/// module. A library has no integer result.
+/// table of S3, and a static call that forwards to a unary table lookup. A
+/// library has no integer result.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn library_programs_prove_their_modules_in_both_modes() {
@@ -628,16 +630,13 @@ fn library_programs_prove_their_modules_in_both_modes() {
         include_str!("../llvm/fixtures/S3Composition.vast"),
         "",
     );
-    let boxed = "boxed execution model and complete LLVM bytes";
-    let table = "unary table lookup model and complete LLVM bytes";
-    let binary = "binary table lookup model and complete LLVM bytes";
-    for (input, endpoint, functions) in [
-        (&["lib.vast"][..], boxed, 1),
-        (&["--manifest-path", "arithmetic/Vastitas.toml"], boxed, 1),
-        (&["--manifest-path", "predicate/Vastitas.toml"], boxed, 1),
-        (&["--manifest-path", "empty/Vastitas.toml"], table, 1),
-        (&["--manifest-path", "s3/Vastitas.toml"], binary, 1),
-        (&["--manifest-path", "forward/Vastitas.toml"], table, 2),
+    for (input, functions) in [
+        (&["lib.vast"][..], 1),
+        (&["--manifest-path", "arithmetic/Vastitas.toml"], 1),
+        (&["--manifest-path", "predicate/Vastitas.toml"], 1),
+        (&["--manifest-path", "empty/Vastitas.toml"], 1),
+        (&["--manifest-path", "s3/Vastitas.toml"], 1),
+        (&["--manifest-path", "forward/Vastitas.toml"], 2),
     ] {
         let receipt = |mode| {
             let started = std::time::Instant::now();
@@ -653,7 +652,10 @@ fn library_programs_prove_their_modules_in_both_modes() {
             common::success(&output);
             let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
             assert_eq!(receipt["status"], "passed", "{receipt}");
-            assert_eq!(receipt["endpoint"], endpoint);
+            assert_eq!(
+                receipt["endpoint"],
+                "execution model and complete LLVM bytes"
+            );
             assert_eq!(receipt["public_source_program_checked"], true);
             assert!(receipt["integer_result"].is_null(), "{receipt}");
             assert_eq!(receipt["functions"], functions);
@@ -682,7 +684,7 @@ fn library_programs_prove_their_modules_in_both_modes() {
     }
 }
 
-/// A flat library of one Int function with `bindings` additions, about 245
+/// A flat library of one Int function with `bindings` additions, about 200
 /// LLVM bytes each.
 fn library_bindings(bindings: usize) -> String {
     let body: String = (1..=bindings)
@@ -721,48 +723,17 @@ fn cyclic_group(order: usize) -> String {
     )
 }
 
-/// The kernel prints a library module of at most 16,384 bytes. A library of
-/// 80 additions and the composition table of the cyclic group of order 20
-/// print longer modules.
-#[test]
-fn library_modules_beyond_the_kernel_bound_fail_before_any_proof() {
-    let s = Scratch::empty("verification mode library bound");
-    s.write("lib.vast", &library_bindings(80));
-    s.write_package("group", &cyclic_group(20), "");
-    for mode in ["--mode=fast", "--mode=official"] {
-        for input in [
-            &["lib.vast"][..],
-            &["--manifest-path", "group/Vastitas.toml"],
-        ] {
-            let output = s
-                .cli()
-                .arg("check")
-                .args(input)
-                .arg(mode)
-                .args(TARGET)
-                .output()
-                .unwrap();
-            let stderr = expect_code(&output, "E_VERIFY");
-            assert!(
-                stderr.contains("library LLVM modules of at most 16384 bytes"),
-                "{stderr}"
-            );
-            assert!(output.stdout.is_empty());
-        }
-    }
-}
-
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
-/// proof jobs of CI run it. Both modes prove libraries just below the kernel
-/// bound of 16,384 bytes: 64 additions, about 15,800 bytes, and the
-/// composition table of the cyclic group of order 16, about 14,600 bytes.
-/// Every proof worker stays within its time and memory budget.
+/// proof jobs of CI run it. The lines of a library are checked in parts, so
+/// its size has no bound of its own. Both modes prove 80 additions, about
+/// 16 KB, and the composition table of the cyclic group of order 20. Every
+/// proof worker stays within its time and memory budget.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
-fn libraries_prove_up_to_the_kernel_bound() {
+fn longer_libraries_prove_within_the_worker_limits() {
     let s = Scratch::empty("verification mode library budget");
-    s.write("lib.vast", &library_bindings(64));
-    s.write_package("group", &cyclic_group(16), "");
+    s.write("lib.vast", &library_bindings(80));
+    s.write_package("group", &cyclic_group(20), "");
     for input in [
         &["lib.vast"][..],
         &["--manifest-path", "group/Vastitas.toml"],
@@ -782,8 +753,6 @@ fn libraries_prove_up_to_the_kernel_bound() {
             let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert!(receipt["integer_result"].is_null(), "{receipt}");
-            let bytes = receipt["bytes"].as_u64().unwrap();
-            assert!((14_000..=16_384).contains(&bytes), "{bytes}");
             print_workers(
                 &format!("{} {mode}", input[input.len() - 1]),
                 seconds,
@@ -799,29 +768,37 @@ fn libraries_prove_up_to_the_kernel_bound() {
     }
 }
 
-/// The kernel prints a storage module of at most 10,240 bytes. The numerical
-/// example of the book prints 13,773 bytes (#1071).
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove a program whose addition table on
+/// 22 values fills the bound on the declarations of a module, 380 KB of 393 KB.
+/// Every proof worker stays within its time and memory budget.
 #[test]
-fn storage_modules_beyond_the_kernel_bound_fail_before_any_proof() {
-    let s = Scratch::empty("verification mode storage bound");
-    s.copy_sources(
-        &common::root().join("examples/packages/numerical/numerical"),
-        "app",
-        &[],
-    );
-    for mode in ["--mode=fast", "--mode=official"] {
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn finite_tables_prove_up_to_the_declaration_bound() {
+    let s = Scratch::empty("verification mode finite budget");
+    s.write_package("app", &finite_table(22), "");
+    let receipt = |mode| {
+        let started = std::time::Instant::now();
         let output = s
             .cli()
             .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
             .args(TARGET)
             .output()
             .unwrap();
-        let stderr = expect_code(&output, "E_VERIFY");
-        assert!(
-            stderr.contains("storage LLVM modules of at most 10240 bytes"),
-            "{stderr}"
-        );
-        assert!(output.stdout.is_empty());
+        let seconds = started.elapsed().as_secs_f64();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["integer_result"], "1", "{receipt}");
+        let label = format!("table of 22 values {mode}");
+        print_workers(&label, seconds, &receipt);
+        finite_replay_margin(&label, &receipt);
+        receipt
+    };
+    let fast = receipt("--mode=fast");
+    let official = receipt("--mode=official");
+    for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+        assert_eq!(fast[field], official[field], "{field}");
     }
 }
 
@@ -831,8 +808,8 @@ fn storage_modules_beyond_the_kernel_bound_fail_before_any_proof() {
 /// with a shared join, and two of the tensor row, the complex binary32
 /// matrix-column contraction and the real rank-three packing and contraction
 /// of the book's example. The numerical example selects the diagonal
-/// adjoint without the pairing. The kernel checks the step graph and prints
-/// every byte of each storage module.
+/// adjoint without the pairing. The last program reads an extent of its run.
+/// The kernel checks the step graph and prints every byte of each storage module.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
 fn storage_programs_prove_their_modules_in_both_modes() {
@@ -847,6 +824,11 @@ fn storage_programs_prove_their_modules_in_both_modes() {
     s.write_package(
         "branch",
         include_str!("../llvm/fixtures/StorageBranch.vast"),
+        "",
+    );
+    s.write_package(
+        "extents",
+        include_str!("../llvm/fixtures/RuntimeMove.vast"),
         "",
     );
     s.copy_sources(&root.join("llvm/fixtures/tensor-column"), "column", &[]);
@@ -877,13 +859,14 @@ fn storage_programs_prove_their_modules_in_both_modes() {
         .unwrap();
     common::success(&publication);
     let proof: serde_json::Value = serde_json::from_slice(&publication.stdout).unwrap();
-    assert_eq!(proof["llvm"]["kind"], "storage-program");
+    assert_eq!(proof["llvm"]["kind"], "program");
     let ir = proof["llvm"]["ir"].as_str().unwrap();
     assert!(ir.contains("call i32 @vq_storage_diagonal_adjoint("));
     let digest = format!("{:x}", sha2::Sha256::digest(ir));
     for (package, value) in [
         ("payloads", "0"),
         ("branch", "42"),
+        ("extents", "0"),
         ("column", "0"),
         ("packing", "0"),
         ("adjoint", "0"),
@@ -905,9 +888,14 @@ fn storage_programs_prove_their_modules_in_both_modes() {
                 receipt["endpoint"],
                 "checked storage call schedule and complete LLVM bytes"
             );
+            // The value of an extent is a boxed integer of the program.
             assert_eq!(
                 receipt["runtime_abi"],
-                "hosted storage runtime calls and i32 exit status"
+                if package == "extents" {
+                    "boxed integer shim v1 and hosted storage runtime calls"
+                } else {
+                    "hosted storage runtime calls and i32 exit status"
+                }
             );
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);

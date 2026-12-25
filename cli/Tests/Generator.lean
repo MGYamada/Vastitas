@@ -13,7 +13,7 @@ open Lean Elab Command
 private def programs := #["assembled-bool", "binary-lookup", "boxed-library", "branch-flow",
   "entry-status", "finite-lookup", "source-dependency", "source-files", "source-package",
   "source-request", "source-scanned", "source-scanned-single", "source-texts", "source-width",
-  "static-call", "storage-payloads", "unary-lookup"]
+  "static-call", "storage-extents", "storage-payloads", "unary-lookup"]
 /-- The fixtures that end with the certificate of the stage model. -/
 private def stages := #["boxed-program", "chunked-program", "package-dependency", "package-rows",
   "package-width"]
@@ -108,10 +108,9 @@ private def Program.run (p : Program) : IO (Array Module × Option String) := do
     let some (_,bytes) := p.traces.find? (·.1 == name) | fail s!"cannot read a {what}"
     let rest ← IO.mkRef bytes
     Trace.of what <| rest.modifyGet fun b => (b.extract 0 1000, b.extract 1000 b.size)
-  let last := (Kind.of p.model).last
   let write := fun module => out.modify (·.push module)
   try
-    discard <| ((programModules p.sources).run { model := last, trace, write }).run last
+    discard <| ((programModules p.sources).run { model := lastModule, trace, write }).run lastModule
     return (← out.get, none)
   catch e => return (← out.get, some (toString e))
 
@@ -153,7 +152,6 @@ private def readProgram (name : String) : CommandElabM Program := do
 private def compareFixture (name : String) (fixture : Json) : IO Unit := do
   let full := fixture.get "require_source_program" == .bool true
   let p ← IO.ofExcept (Program.of fixture)
-  let kind := Kind.of p.model
   let texts := (items (fixture.get "source_texts")).map (·.str?.get!)
   expect (p.inputs == recordedInputs (fixture.get "physical_inputs")) s!"{name}: physical inputs"
   expect (!full || p.sources.texts == texts) s!"{name}: source texts"
@@ -164,11 +162,11 @@ private def compareFixture (name : String) (fixture : Json) : IO Unit := do
   same name stage (modulesOf (fixture.get "modules"))
   let helpers ← IO.ofExcept (helperModules p.model)
   same name helpers (modulesOf (fixture.get "helper_modules"))
-  expect ((stage ++ helpers).back?.any (·.1 == kind.last)) s!"{name}: the last module"
+  expect ((stage ++ helpers).back?.any (·.1 == lastModule)) s!"{name}: the last module"
   let recorded := fixture.get "certificate"
   let (last,proof,goal) := if full then
-      ("SourceProgram", s!"⟨publicSource, {kind.proof}⟩", "sourceObligation")
-    else (kind.last, kind.proof, "obligation")
+      ("SourceProgram", s!"⟨publicSource, {stageProof}⟩", "sourceObligation")
+    else (lastModule, stageProof, "obligation")
   expect (text recorded "module" == last && text recorded "proof" == proof &&
     text recorded "goal" == goal && text recorded "text" == certificate proof last goal)
     s!"{name}: certificate"
@@ -219,8 +217,9 @@ run_cmd do
       (contains (named "SourcePackage0")[0]!) do throwError "the package of the chunks"
   let ir := text ((json (text fixture "publication")).get "llvm") "ir"
   unless (named "LLVMLines").size == 2 && ir.utf8ByteSize > lineChunkBytes &&
-      ["⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, 60⟩",
-        "(VastitasOracle.BoxedCertificate.lines_append printedChunk0 kernel_rfl% printedChunk1)"].all
+      ["⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, (some 60), outputs, #[], tables, diagonals⟩",
+        "(VastitasOracle.FlowLines.lines_append printedChunk0 kernel_rfl% printedChunk1)",
+        "(VastitasOracle.FlowLines.valid_append validChunk0 validChunk1)"].all
         (contains modules.back!.2) do throwError "chunks of lines"
 
 /-! ## Texts -/
@@ -268,6 +267,15 @@ private def declared (packages : String) : Gen (Array Module) := declarationModu
       "kernel_decode% (Wire.package packageRow0)"].all (contains modules[0]!.2)
   | .error _ => false
 
+-- The row of a module without its functions has a limit.
+private def namedModule (bytes : Nat) : Gen Unit := checkDeclarations <| json <|
+  "{\"packages\": [{\"modules\": [{\"functions\": [], \"path\": \"" ++ "".pushn 'a' bytes ++ "\"}]}]}"
+#guard
+  let empty := "(Json.mkObj [(\"functions\", .arr #[]), (\"path\", .str \"\")])".utf8ByteSize
+  !fails (namedModule (declarationRowBytes - empty)) &&
+    (failure (namedModule (declarationRowBytes - empty + 1))).any
+      (·.endsWith s!"at most 393216 bytes of Lean text, and one module has {declarationRowBytes + 1}")
+
 /-! ## Models -/
 
 private def spells (term : Json → Gen String) (source expected : String) : Bool :=
@@ -282,12 +290,12 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
     Bool := edits.all fun (source,target) =>
       (replaced? model source target).any fun changed => rejects term [changed]
 
-#guard !rejects instruction ["this is not JSON"]
-#guard !rejectsEdits instruction r#"["int", "x"]"# [("no such part", "")]
+#guard !rejects flowOp ["this is not JSON"]
+#guard !rejectsEdits flowOp r#"["int", "x"]"# [("no such part", "")]
 
-#guard spells instruction r#"["int", "-7"]"# ".primitive (.int (-7))"
-#guard failure (instruction (json r#"["nat", "-1"]"#)) == some "negative natural literal"
-#guard rejects instruction [r#"["nat", "01"]"#, r#"["int", "-0"]"#, r#"["int", "+1"]"#,
+#guard spells flowOp r#"["int", "-7"]"# ".exact (.int (-7))"
+#guard failure (flowOp (json r#"["nat", "-1"]"#)) == some "negative natural literal"
+#guard rejects flowOp [r#"["nat", "01"]"#, r#"["int", "-0"]"#, r#"["int", "+1"]"#,
   r#"["int", ""]"#, r#"["int", 5]"#, r#"["apply", "int_pow", [0, 1]]"#,
   r#"["apply", "int_add", [0, -1]]"#, r#"["apply", "int_add", [0, true]]"#,
   r#"["apply", "int_add", "01"]"#, r#"["invoke", 1.0, []]"#, r#"["compare", "Int", 0, 1]"#,
@@ -308,7 +316,7 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   ("nat_pair", "(.pair .nat)"), ("nat_pair_first", "(.project .nat true)"),
   ("nat_pair_second", "(.project .nat false)"), ("int_pair", "(.pair .int)"),
   ("int_pair_first", "(.project .int true)"), ("int_pair_second", "(.project .int false)")].all
-    fun (name,term) => spells instruction s!"[\"apply\", \"{name}\", [4, 2]]" s!".primitive (.apply {term} [4, 2])"
+    fun (name,term) => spells flowOp s!"[\"apply\", \"{name}\", [4, 2]]" s!".exact (.apply {term} [4, 2])"
 #guard ["eq", "ne", "lt", "le", "gt", "ge"].all fun op =>
   [("Int", ".int"), ("Nat", ".nat")].all fun (sort,term) =>
     spells flowOp s!"[\"compare\", \"{sort}\", \"exact.{op}.v1\", 1, 2]" s!".exact (.compare {term} .{op} 1 2)"
@@ -331,17 +339,26 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   r#"["real", "F64<RR>", "18446744073709551616"]"#, r#"["real", "F64<RR>", "-1"]"#, r#"["real", "F64<RR>", 1]"#,
   r#"["real_op", "f64_rem", [0, 1]]"#, r#"["real_op", "f64_add", 0]"#,
   r#"["real_compare", "F64<RR>", "exact.cmp.v1", 1, 2]"#, r#"["real_compare", "Int", "exact.eq.v1", 1, 2]"#]
-#guard rejects instruction [r#"["real", "F64<RR>", "1"]"#, r#"["real_op", "f64_add", [0, 1]]"#]
 #guard [("allocate", "allocate"), ("drop", "drop"), ("fill", "fill"), ("store", "store"),
   ("expect", "expect"), ("copy", "copy"), ("gemm", "gemm"), ("pack3", "pack3"), ("regroup3", "regroup3"),
   ("diagonal_scale", "diagonalScale"), ("diagonal_adjoint", "diagonalAdjoint"),
   ("diagonal_pair", "diagonalPair")].all fun (name,term) =>
-    spells storageOp s!"[\"call\", \"{name}\", [1, 18446744073709551615], [[true, [7]], [false, []]]]"
-      s!".call ⟨.{term}, [1, 18446744073709551615], [⟨true, [7]⟩, ⟨false, []⟩]⟩"
-#guard [true, false].all fun condition =>
-  spells storageOp s!"[\"branch\", {condition}, 9]" s!".branch {condition} 9"
-#guard rejects storageOp [r#"["call", "free", [], []]"#, r#"["call", "drop", [18446744073709551616], []]"#,
-  r#"["call", "drop", [], [[1, []]]]"#, r#"["branch", 1, 9]"#, r#"["jump", -1]"#]
+    spells flowBlock ("{\"params\": [], \"ops\": [], \"exit\": " ++
+        s!"[\"invoke\", \"{name}\", [1, 18446744073709551615], [[7, true], [0, false]], [2, []], [3, [1]]]}")
+      s!"⟨[], [], .invoke ⟨.{term}, [.constant 1, .constant 18446744073709551615], [(7, true), (0, false)]⟩ ⟨2, []⟩ ⟨3, [1]⟩⟩"
+#guard spells flowBlock
+  r#"{"params": ["Int"], "ops": [], "exit": ["invoke", "allocate", [4, 0, ["extent", 0]], [], [2, []], [3, []]]}"#
+  "⟨[.int], [], .invoke ⟨.allocate, [.constant 4, .constant 0, .extent 0], []⟩ ⟨2, []⟩ ⟨3, []⟩⟩"
+#guard ["extent", "guard"].all fun reason =>
+  spells flowBlock ("{\"params\": [], \"ops\": [], \"exit\": [\"fail\", \"" ++ reason ++ "\"]}")
+    s!"⟨[], [], .fail (some .{reason})⟩"
+#guard spells flowBlock r#"{"params": ["Int"], "ops": [], "exit": ["fail"]}"# "⟨[.int], [], .fail⟩"
+#guard rejects flowBlock (["[\"invoke\", \"free\", [], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [18446744073709551616], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [], [[true, 1]], [1, []], [2, []]]", "[\"invoke\", \"drop\", [], [], [1, []]]",
+  "[\"invoke\", \"drop\", [[\"extent\", -1]], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [[\"slot\", 0]], [], [1, []], [2, []]]",
+  "[\"fail\", 0]", "[\"fail\", \"range\"]", "[\"fail\", \"guard\", 0]"].map fun exit => "{\"params\": [], \"ops\": [], \"exit\": " ++ exit ++ "}")
 #guard rejects flowOp [r#"["compare", "Int", "exact.cmp.v1", 1, 2]"#,
   r#"["compare", "Bool", "exact.eq.v1", 1, 2]"#, r#"["bool", 1]"#, r#"["xor", 1, 2]"#,
   r#"["status", 7]"#, r#"["status", "007"]"#]
@@ -360,105 +377,36 @@ private def tablesOf (tables : String) : Option (Array String) := (flowTables (m
 #guard tablesOf "[[[2, 1], [0, 3]], [[], [5]]]" == some #["⟨[2, 1], [0, 3]⟩", "⟨[], [5]⟩"]
 #guard (flowTables (json "{}")).toOption == some #[]
 #guard ["{}", "[[[1]]]", "[[[-1], [0]]]"].all (tablesOf · == none)
+private def diagonalsOf (tables : String) : Option String := (flowDiagonals (modelWith "diagonals" tables)).toOption
+#guard diagonalsOf "[[1, 18446744073709551615], []]" == some "#[[1, 18446744073709551615], []]"
+#guard (flowDiagonals (json "{}")).toOption == some "#[]"
+#guard ["{}", "[1]", "[[-1]]", "[[18446744073709551616]]"].all (diagonalsOf · == none)
+private def entryOf (entry : String) : Option String := (flowEntry (modelWith "entry" entry)).toOption
+#guard entryOf "3" == some "(some 3)" && entryOf "null" == some "none"
+#guard ["-1", "\"3\"", "[3]"].all (entryOf · == none) && (flowEntry (json "{}")).toOption == none
+-- An exported function has the name of its source function.
+#guard spells flowFunction r#"{"result": "Finite", "blocks": [{"params": ["Finite"], "ops": [], "exit": ["ret", 0]}]}"#
+  "⟨.finite, #[⟨[.finite], [], .ret 0⟩], none⟩"
+#guard spells flowFunction
+  r#"{"result": "Int", "blocks": [{"params": ["Int"], "ops": [], "exit": ["ret", 0]}], "exported": "λ.f"}"#
+  "⟨.int, #[⟨[.int], [], .ret 0⟩], some \"λ.f\"⟩"
+#guard rejects flowFunction [r#"{"result": "Int", "blocks": [], "exported": null}"#,
+  r#"{"result": "Int", "blocks": [], "exported": 1}"#]
 #guard spells flowSignature r#"{"result": "Bool", "blocks": [{"params": ["Int", "Status"]}, {"params": []}]}"#
   "⟨[.int, .status], .bool⟩"
 #guard rejects flowSignature [r#"{"result": "Bool", "blocks": []}"#, r#"{"result": "Real", "blocks": [{"params": []}]}"#]
 
-private def library := r#"{"kind": "library", "params": ["Nat", "Int"], "result": "Int",
-  "steps": [["nat", "5"], ["apply", "nat_sub", [0, 2]], ["compare", "Int", "exact.le.v1", 1, 1]],
-  "slot": 3, "value": null}"#
-#guard spells libraryFields library
-  "[.nat, .int], .int, [(.nat (5)), (.apply (.nat .sub) [0, 2]), (.compare .int .le 1 1)], 3"
-#guard rejectsEdits libraryFields library [("[\"Nat\", \"Int\"]", "[\"Nat\", \"Real\"]"),
-  ("\"result\": \"Int\"", "\"result\": 1"), ("[\"nat\", \"5\"]", "[\"nat\", \"-5\"]"),
-  ("[\"nat\", \"5\"]", "[\"invoke\", 0, []]"), ("[\"nat\", \"5\"]", "[\"bool\", true]"),
-  ("\"slot\": 3", "\"slot\": -3"), ("\"params\": [\"Nat\", \"Int\"]", "\"params\": {}")]
-
-private def table (outputs : String) : String := s!"\{\"kind\": \"forward\", \"outputs\": {outputs}}"
-private def repeated (item : String) (count : Nat) : String :=
-  "[" ++ ", ".intercalate (List.replicate count item) ++ "]"
-#guard spells tableFields (table "[1, 0, 4095]") "header, [1, 0, 4095], by decide"
-#guard rejects tableFields (["[4096]", "[-1]", "[\"1\"]", "{}"].map table)
-#guard failure (tableFields (json (table (repeated "0" 4097)))) == some "a table has at most 4096 rows"
-
-#guard spells statusByte "255" "255"
-#guard rejects statusByte ["256", "-1", "\"7\"", "true", "1.5"]
-private def dispatch := r#"{"kind": "dispatch", "public": false, "selected": "argument",
-  "siblings": [false, true], "argument": true, "yes": 42, "no": 7}"#
-#guard spells dispatchFields dispatch
-  ("false, DispatchBool.Body.argument, [(DispatchBool.Body.constant false), " ++
-    "(DispatchBool.Body.constant true)], by decide, true, 42, 7")
-#guard rejectsEdits dispatchFields dispatch [("\"public\": false", "\"public\": 0"),
-  ("\"selected\": \"argument\"", "\"selected\": \"arg\""),
-  ("\"selected\": \"argument\"", "\"selected\": 1"),
-  ("[false, true]", "[false, \"argument\", 0]"), ("[false, true]", "{}"),
-  ("\"argument\": true", "\"argument\": \"true\""), ("\"yes\": 42", "\"yes\": 256"),
-  ("\"no\": 7", "\"no\": -7"), (", \"no\": 7", "")]
-#guard failure (dispatchFields (json (replaced dispatch "[false, true]" (repeated "false" 4097)))) ==
-  some "a dispatch has at most 4096 sibling methods"
-
-#guard spells finiteInstr r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", 4294967295]]"#
-  ".binary \"s\" .add .word (.reg \"x\") (.literal 4294967295)"
-#guard spells finiteInstr r#"["call", "r", "bit", "f1", [["word", ["reg", "a_1"]]]]"#
-  ".call \"r\" .bit \"f1\" [⟨.word, (.reg \"a_1\")⟩]"
-#guard rejects finiteInstr [r#"["binary", "s", "sub", "word", ["reg", "x"], ["lit", 1]]"#,
-  r#"["binary", "s", "add", "i64", ["reg", "x"], ["lit", 1]]"#,
-  r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", 4294967296]]"#,
-  r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", -1]]"#,
-  r#"["binary", "s", "add", "word", ["reg", "x"], ["lit", "1"]]"#,
-  r#"["compare", "c", "slt", "word", ["reg", "x"], ["lit", 1]]"#,
-  r#"["compare", "1c", "eq", "word", ["reg", "x"], ["lit", 1]]"#,
-  r#"["compare", "c\"", "eq", "word", ["reg", "x"], ["lit", 1]]"#,
-  r#"["phi", "p", "word", [[["reg", "x"]]]]"#, r#"["call", "r", "word", "", []]"#,
-  r#"["load", "r", "word", ["reg", "x"]]"#]
-#guard spells finiteExit r#"["switch", ["reg", "k"], "miss", [[0, "c0"], [7, "c7"]]]"#
-  ".switch (.reg \"k\") \"miss\" [(0, \"c0\"), (7, \"c7\")]"
-private def jump (length : Nat) := s!"[\"jump\", \"{String.ofList (List.replicate length 'a')}\"]"
-#guard !fails (finiteExit (json (jump 64)))
-#guard rejects finiteExit [jump 65, r#"["jump", "é"]"#, r#"["branch", ["lit", 1], "yes"]"#,
-  r#"["switch", ["reg", "k"], "miss", [[0, "c0", 1]]]"#, r#"["ret", ["lit", 0]]"#,
-  r#"["unreachable"]"#]
-private def finiteMain := r#"{"name": "main", "internal": false, "result": "word", "params": [],
-  "blocks": [{"label": "start", "ops": [], "exit": ["ret", "word", ["lit", 0]]}]}"#
-#guard spells finiteFunction finiteMain
-  "⟨\"main\", false, .word, [], [⟨\"start\", [], .ret ⟨.word, (.literal 0)⟩⟩]⟩"
-#guard rejectsEdits finiteFunction finiteMain [("\"internal\": false", "\"internal\": 0")]
-
 /-! ## The authority -/
 
-/-- The only module after the authority. -/
-private def helper (model : String) : Option Module :=
-  match helperModules (json model) with
-  | .ok #[module] => some module
-  | _ => none
-#guard (helper (table "[1]")).any fun (name,body) => name == "ForwardPrinting" &&
-  contains body "theorem printed : VastitasKernel.LLVM.ForwardCall.print code = subject.bytes"
-#guard (helper r#"{"kind": "entry", "value": "-3"}"#).any fun (name,body) => name == "EntryPrinting" &&
-  contains body "theorem evaluated : code.status = VastitasKernel.LLVM.ExitMain.statusOf (-3 : Int)"
-#guard fails (helperModules (json r#"{"kind": "entry", "value": "03"}"#))
-
--- The kernel evaluates a control-flow model.
-#guard match helperModules (json r#"{"kind": "flow", "value": "-3"}"#) with
+-- The kernel evaluates a program.
+#guard match helperModules (json r#"{"kind": "program", "value": "-3"}"#) with
   | .ok #[(name,body)] => name == "FlowEvaluation" &&
     contains body "code.entryValue = some (-3 : Int) := by decide +kernel"
   | _ => false
-#guard fails (helperModules (json r#"{"kind": "flow", "value": "03"}"#))
-
--- The first two slots are parameters. The last piece has one instruction,
--- which uses a slot of the piece before it.
-#guard
-  let count := 2 * opsPerPiece
-  let ops := (List.range (count + 1)).map fun i => s!"[\"apply\", \"int_add\", [0, {i + 1}]]"
-  let f := json ("{\"params\": [\"Int\", \"Int\"], \"result\": \"Int\", \"ops\": [" ++
-    ", ".intercalate ops ++ s!"], \"slot\": {count + 2}}")
-  match printedFunction 7 13 f "[\"LLVM\"]" with
-  | .ok #[a, b, c, (name,whole)] =>
-    ([a, b, c].zipIdx.all fun ((name,body),i) => name == s!"LLVMOps7_{i}" &&
-      contains body s!"BoxedLines.spell 13 {count + 2} {2 + i * opsPerPiece} ops7_{i}" &&
-      contains body s!"[0, {1 + i * opsPerPiece}]") && name == "LLVMLines7" &&
-    ["ops7_0 ++ (ops7_1 ++ (ops7_2))", "linesChunk7 : List String := boxed_lines% [\"LLVM\"]",
-      "functionsLines llvmFns7 13 = linesChunk7"].all (contains whole) &&
-    (whole.splitOn "BoxedLines.append").length == 3
+#guard fails (helperModules (json r#"{"kind": "program", "value": "03"}"#))
+-- A library has no entry.
+#guard match helperModules (json r#"{"kind": "library", "value": null}"#) with
+  | .ok #[(name,body)] => name == "FlowEvaluation" && contains body "code.entry = none := rfl"
   | _ => false
 
 run_cmd do
@@ -471,20 +419,16 @@ run_cmd do
       (p.authority (ir := ir ++ "x"), some "noncanonical body delimiters"),
       (p.authority (model := set p.model "value" (.str "007")), some "invalid integer literal"),
       (p.authority (model := set p.model "entry" (.number "-1")), some "invalid SSA index"),
-      (p.authority (model := set p.model "kind" (.str "library")), some "missing JSON field \"params\""),
+      (p.authority (model := set p.model "entry" .null), some "a program has an entry, and a library has none"),
+      (p.authority (model := set p.model "kind" (.str "library")),
+        some "a program has an entry, and a library has none"),
       (p.authority (inputs := extra), some "expected one flat physical input"),
       (p.authority (texts := #["a", "a"]), some "repeated source text")] do
     unless failure result == error do throwError "{failure result} is not {error}"
 
--- The limits on the bytes of an LLVM module, and each kind without one.
-#guard [(Kind.finite, 8192), (.dispatch, 8192), (.storage, 10240), (.library, 16384),
-    (.forward, 16384), (.lookup, 16384), (.binary, 16384)].all fun (kind,limit) =>
-  !fails (kind.checkSize limit) && (failure (kind.checkSize (limit + 1))).any
-    (·.endsWith s!"modules of at most {limit} bytes, and this one has {limit + 1}")
-#guard [Kind.boxed, .flow, .entry].all fun kind => !fails (kind.checkSize (2 ^ 30))
 -- The roots of the export end with the goal of the certificate.
-#guard Kind.boxed.roots == #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id",
-  "VastitasOracle.BoxedCertificate.Valid.mk", "VastitasOracle.BoxedCertificate.printedLines",
+#guard authorityRoots == #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id",
+  "VastitasOracle.FlowCertificate.Valid.mk", "VastitasOracle.FlowCertificate.printedLines",
   "VastitasProof.packageOwners", "VastitasProof.physicalInputs", "VastitasProof.sourceDecoded",
   "VastitasProof.obligation", "VastitasProof.linesChecked", "VastitasProof.typed",
   "VastitasProof.evaluated", "And.intro", "VastitasProof.publicSource", goal]

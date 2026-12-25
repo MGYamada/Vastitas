@@ -157,6 +157,16 @@ def entryWith (exact : Bool) (m : Module) : Option Nat := do
 
 def entry := entryWith false
 
+/-- The cost of one run of each listed function, one after another. A repeated
+function pays each time. -/
+def functionsWith (exact : Bool) (m : Module) (starts : List Nat) : Option Nat := do
+  let costs ← functionCosts exact (sizes m) m
+  let run : StateT Costs Option Work := starts.foldlM (init := atom 1) fun work id => do
+    let work := work + (← expanded costs costs.size id)
+    guard (work.units ≤ Limits.elaborationWork)
+    return work
+  return (← run.run' {}).nodes
+
 /-- Presentation only: a count that no longer matters to a reader. -/
 def shownUnits := 10^12
 
@@ -184,18 +194,5 @@ def coreEntry (m : Module) (fuel : Nat) : Option Value := do
   let id ← m.main
   let f ← m.functions.find? (·.id == id)
   eval m fuel (← bindArguments f.parameters []) f.body
-
-structure Observation (m : Module) where
-  fuel : Nat
-  value : Int
-  budget : entry m = some fuel
-  evaluated : coreEntry m fuel = some (.integer value)
-
-def observe (m : Module) : Option (Observation m) :=
-  match h : entry m with
-  | none => none
-  | some fuel => match e : coreEntry m fuel with
-    | some (.integer value) => some ⟨fuel, value, h, e⟩
-    | _ => none
 
 end VastitasKernel.LLVM.FiniteCost

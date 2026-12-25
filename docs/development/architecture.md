@@ -82,8 +82,8 @@ during a compilation or in a generated program.
      and [Checked storage and resource calls](../storage/checked-storage.md);
    - numerical statements: [Numerical backend](../internals/numerical-backend.md).
 6. **Generation.** For a build, the kernel validates LLVM assembly for
-   the accepted program and the host target. A program outside that
-   subset receives `E_UNSUPPORTED`. Plain `check` ends before generation.
+   the accepted program and the host target. A program beyond a limit of
+   the translation receives `E_LIMIT`. Plain `check` ends before generation.
 7. **Native build.** After any requested proof replay the driver compares
    the complete staged bytes, passes the checked buffer to libLLVM and
    links the object. [The native build](../internals/driver.md#the-native-build).

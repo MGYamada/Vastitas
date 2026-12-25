@@ -127,7 +127,7 @@ WIRE = [
 ]
 ARTIFACT = [
     ("ResourceRecord", "request_data"), ("RevisionBound", "boundedRevision"),
-    ("LinkedMid", "link"), ("SignedArtifact", "actualExit"), ("PrintedArtifact", "completeText"),
+    ("LinkedMid", "link"), ("Printed", "printed"), ("SignedArtifact", "actualExit"), ("PrintedArtifact", "completeText"),
     ("PublicArtifact", "observesArtifact"),
 ]
 STAGED_OPEN = """import Lexical
@@ -351,9 +351,11 @@ def check(args):
             modules.extend((name, "VastitasQualification.ExitAdmission." + theorem) for name, theorem in WIRE)
             proofs = {}
         if args.artifact:
-            modules.extend((name, "VastitasQualification.ExitAdmission." + theorem) for name, theorem in ARTIFACT)
+            # The endpoints are theorems outside the namespace of the staged proofs.
+            modules.extend(row if row in ENDPOINTS else (row[0], "VastitasQualification.ExitAdmission." + row[1])
+                           for row in ARTIFACT)
         if args.provision_fast:
-            modules.extend(ENDPOINTS)
+            modules.extend(row for row in ENDPOINTS if row not in modules)
         elif args.artifact:
             # Provisioning already checks these modules when it constructs the export authority.
             modules.extend([("RevisionData", None), ("ExpectedRevision", None),

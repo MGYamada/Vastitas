@@ -290,7 +290,7 @@ it:
 {{#include ../../examples/packages/storage/storage/app/src/main.vast}}
 ```
 
-`check` accepts this example. LLVM cannot yet build it.
+The executable exits with status 0.
 
 ## Payloads
 
@@ -435,7 +435,7 @@ passes scalars through resource functions and branches on one:
 {{#include ../../examples/packages/storage/resource-values/src/main.vast}}
 ```
 
-`check` accepts this example, whose `answer` is 42. LLVM cannot yet build it.
+Its `answer` is 42, and the executable exits with status 0.
 
 ## Running a resource program
 

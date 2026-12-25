@@ -42,40 +42,20 @@ set_option autoImplicit false
 namespace VastitasOracle.MidIRHeld
 open Lean VastitasKernel VastitasKernel.LLVM VastitasKernel.LLVM.Emission
 
-/-- The checked Core environment of the request behind a preview output: the
-Core that the resource checker compiled for a storage program and the pure
-Core otherwise. -/
+/-- The checked Core environment of the request behind a preview output. The
+Core of a program with a resource entry also has the scalar bodies of its
+resource functions. -/
 def environment {json : Json} {header : TargetHeader} : Output json header → Indexed.Environment
-  | .storage (req := req) .. => req.checked.values.compiled.core.module.declarations.indexed
-  | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLoop (req := req) .. | .exactLibrary (req := req) ..
-  | .lookup (req := req) .. | .binary (req := req) .. | .forwarding (req := req) ..
-  | .executable (req := req) .. | .folded (req := req) .. | .dispatch (req := req) ..
-  | .finite (req := req) .. => req.checked.pureProgram.compiled.core.module.declarations.indexed
-
-/-- The execution phase of a storage module keeps the environment. -/
-theorem storage_execute_env (m : MidIR.Module .optimization) (out : MidIR.Module .execution)
-    (h : MidIR.StorageFunction.Module.execute m = some out) : out.env = m.env := by
-  simp only [MidIR.StorageFunction.Module.execute, bind, Option.bind_eq_some_iff] at h
-  obtain ⟨_, _, h⟩ := h
-  split at h
-  · simp only [Option.bind_eq_some_iff] at h
-    obtain ⟨_, _, _, _, ho⟩ := h
-    cases Option.some.inj ho
-    rfl
-  · cases h
+  | .program (req := req) .. | .library (req := req) .. => (MidIR.PackageLink.core req).declarations.indexed
 
 /-- Both MidIR phases behind every output of the LLVM preview hold the checked
 environment of its request verbatim. -/
 theorem environment_held {json : Json} {header : TargetHeader} (o : Output json header) :
     o.midir.1.env = environment o ∧ o.midir.2.env = environment o := by
   cases o with
-  | storage a text parsed =>
-    have h := storage_execute_env _ _ a.phase
-    have e : a.optimized.env = environment (.storage a text parsed) := by rw [a.optimizedFrom]; rfl
-    exact ⟨e, h.trans e⟩
-  | exactProgram a | exactFlow a | exactLoop a | finite a | exactLibrary a | lookup a | binary a
-  | forwarding a | executable a | folded a | dispatch a =>
-    exact ⟨a.linked.environment, a.linked.executedEnvironment⟩
+  | program a | library a =>
+    obtain ⟨-, -, exe, opt⟩ := VastitasOracle.ExactFlow.assembled_identity a.assembled
+    exact ⟨opt.trans a.linked.environment, exe.trans a.linked.environment⟩
 
 /-- Each MidIR place that holds checked data verbatim: the place, the type of
 the data it holds and the theorem that the LLVM preview fills it from the
@@ -96,17 +76,16 @@ def lowering : List Name := [`VastitasKernel.MidIR, `VastitasKernel.LLVM, `Vasti
 input for the coverage fixtures and lower nothing. -/
 def observations : List Name := [`VastitasKernel.LLVM.Census]
 
-/-- The native plan of a checked public storage entry holds no diagonal scale.
+/-- The physical plan of a checked resource entry holds no diagonal scale.
 The numerical coverage audit refuses checked code that holds a standalone
 diagonal-scale action, and the code generator emits the instruction only for
 that action. A diagonal pairing lowers to its own fused instruction. -/
 theorem standalone_scale_excluded {json : Json} {main : Bool}
-    {req : ResourceSource.Wire.CheckedInput json main} {header : TargetHeader}
-    (a : VastitasKernel.LLVM.StorageProgram.Artifact req header) :
-    ∀ i ∈ a.effects.checked.instructions, StorageCodegen.scales i = false := by
-  have quiet := NumericalCoverage.standalone_scales (req.checked.execution a.entry a.selected)
-  rw [← a.effects.original] at quiet
-  exact StorageCodegen.lower_scales a.effects.checked.lowered quiet
+    {req : ResourceSource.Wire.CheckedInput json main} {linked : MidIR.PackageLink.Linked req}
+    (s : MidIR.StorageEntry.Checked linked) :
+    ∀ i ∈ s.physical.instructions, StorageCodegen.scales i = false :=
+  StorageCodegen.lower_scales s.physical.lowered
+    (NumericalCoverage.standalone_scales (req.checked.execution s.entry s.selected))
 
 /-- Each constructor whose compiled lowering no checked public input reaches,
 with the theorem that shows it. -/

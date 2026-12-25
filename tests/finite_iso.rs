@@ -32,7 +32,7 @@ fn both_isomorphism_projections_are_executable_in_their_own_hom_fibers() {
     assert!(
         String::from_utf8(ir.stdout)
             .unwrap()
-            .contains("define i32 @main ( )")
+            .contains("define i32 @main() {")
     );
 
     #[cfg(feature = "llvm-native")]

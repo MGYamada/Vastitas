@@ -231,7 +231,7 @@ fn unused_cached_numerical_body_does_not_link_openblas() {
 #[test]
 #[ignore = "requires pinned OpenBLAS; numerical CI runs this test"]
 fn cached_native_real_complex_reuse_and_source_destination_lifetimes() {
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let overwrite_source = |s: &str| {
         s.replace("    contract3_cached(saved, packed, b, c, NativeFast);\n    contract3_cached(saved, packed, b, c, NativeFast);", "    contract3_cached(saved, packed, b, c, NativeFast);")
         .replace("write(result,", "write(original,").replace("read(result,", "read(original,")

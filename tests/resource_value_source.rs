@@ -186,7 +186,8 @@ pub resource fn compute(n: Nat, flag: Bool) -> Int {
     let raw = request(&scratch);
     let emitted = kernel(raw, "check-entry");
     assert_eq!(emitted["ok"], true, "{emitted}");
-    scratch.unsupported_manifest("Vastitas.toml");
+    // increment(int(123456789012345678901234567890 - 123456789012345678901234567849))
+    assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(42));
     for invalid in [
         helpers.replace("pub resource fn", "resource fn"),
         helpers.replace("increment(converted)", "missing(converted)"),
@@ -211,7 +212,7 @@ fn scalar_calls_and_runtime_bool_branches_execute_with_owned_results() {
         assert_eq!(emitted_source.matches("allocate arena").count(), 1);
         assert_eq!(emitted_source.matches("fill arena").count(), 2);
         assert!(!emitted_source.contains("copy arena"));
-        scratch.unsupported_manifest("Vastitas.toml");
+        assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(42));
     }
     // A demanded scalar result cannot report success after its actual callee
     // has failed, even though that result's pure Core fragment is well typed.
@@ -219,8 +220,9 @@ fn scalar_calls_and_runtime_bool_branches_execute_with_owned_results() {
         "release(output);",
         "release(output);\nborrow inspect = read(data, layout(0, 1, 1, 1, false));\nexpect(inspect, 0, 0, f64_bits(0));\nrelease(inspect);",
     );
-    let scratch = fixture(&failing);
-    scratch.unsupported_manifest("Vastitas.toml");
+    let run = fixture(&failing).check_build_and_run("Vastitas.toml");
+    assert_eq!((run.status, run.stdout.as_str()), (1, ""));
+    assert!(run.stderr.contains("E_NATIVE_EXPECT"), "{}", run.stderr);
 }
 
 #[test]
@@ -576,7 +578,7 @@ fn value_fragments_take_only_the_scalar_bindings_they_name() {
     assert_eq!(fragment(lean, 3), (2, vec![value(0), value(1)]), "{lean}");
     assert_eq!(fragment(lean, 4), (2, vec![value(0), value(1)]), "{lean}");
     assert_eq!(fragment(lean, 5), (2, vec![value(3), value(4)]), "{lean}");
-    scratch.unsupported_manifest("Vastitas.toml");
+    assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(5));
 
     // Independent constants: no fragment takes a parameter, and the source
     // grows linearly. 512 of them generated 4,477,420 bytes before, and 1,600
@@ -668,10 +670,11 @@ fn changing_the_storage_entry_result_requires_new_checked_bytes() {
     );
     assert_eq!(after["ok"], true, "{after}");
     let bytes = before["llvm"]["ir"].as_str().unwrap();
-    assert_eq!(bytes.matches("ret i32 0\n").count(), 1);
+    let result = |n: u8| format!(" = sub i32 {n}, 0 ; status {n}\n");
+    assert_eq!(bytes.matches(&result(0)).count(), 1);
     assert_eq!(
         after["llvm"]["ir"].as_str().unwrap(),
-        bytes.replace("ret i32 0\n", "ret i32 7\n")
+        bytes.replace(&result(0), &result(7))
     );
 }
 
@@ -768,4 +771,31 @@ fn resource_branch_lengths_include_trailing_source_statements_in_each_arm() {
             assert!(response.get("llvm").is_none());
         }
     }
+}
+
+/// The wire of `examples/packages/storage/resource-values`.
+/// `VastitasOracle.StageValidationRegression` runs it through the public LLVM
+/// check and validates each stage of its entry against the storage calls.
+const EXAMPLE: &str = "examples/packages/storage/resource-values/Vastitas.toml";
+const EXAMPLE_WIRE: &str = "tests/fixtures/resource-values.wire.json";
+
+#[test]
+fn the_stage_validation_wire_fixture_is_current() {
+    let request = common::captured_wire(
+        common::manifest_command("check", common::root().join(EXAMPLE)),
+        common::CURRENT_PROTOCOL,
+    );
+    // The request names its files by package labels, so it holds no trace of
+    // the checkout's location (#1046).
+    let text = format!("{}\n", serde_json::to_string_pretty(&request).unwrap());
+    assert!(!text.contains(common::root().to_str().unwrap()));
+    let path = common::root().join(EXAMPLE_WIRE);
+    if common::regenerate_fixture("VASTITAS_UPDATE_EMIT_FIXTURES") {
+        std::fs::write(&path, &text).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        text,
+        "regenerate with VASTITAS_UPDATE_EMIT_FIXTURES=1 cargo test --test resource_value_source"
+    );
 }

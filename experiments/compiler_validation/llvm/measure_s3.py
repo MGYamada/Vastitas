@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 from run import HERE, ROOT, LLVM_VERSION, capture, digest, ir_target
+from run_library import exports
 
 
 def sample_pair(programs, count, scope):
@@ -75,13 +76,13 @@ def measure(work, frontend, backend, clang):
     publication = json.loads(phase("public_check_and_emission", [
         frontend, "check", "--manifest-path", work / "Vastitas.toml", "--llvm-proof-input", *target]))
     llvm = publication["llvm"]
-    if llvm["kind"] != "binary-lookup" or (llvm["triple"], llvm["layout"]) != (machine["triple"], machine["layout"]):
+    if llvm["kind"] != "library" or (llvm["triple"], llvm["layout"]) != (machine["triple"], machine["layout"]):
         raise ValueError("unexpected LLVM publication")
     module = work / "checked.ll"
     module.write_bytes(llvm["ir"].encode("ascii"))
     # The retained module uses the corpus target. Other hosts have their own header.
     corpus = ROOT / "llvm/src/s3-composition.ll"
-    corpus_machine = json.loads((HERE / "results/macos-arm64/s3-composition.json").read_bytes())["target"]
+    corpus_machine = json.loads((HERE / "results/macos-arm64/unary-table.json").read_bytes())["target"]
     if ir_target(machine) == ir_target(corpus_machine) and module.read_bytes() != corpus.read_bytes():
         raise ValueError("public S3 module differs from the corpus")
     revision = work / "revision.json"
@@ -93,7 +94,9 @@ def measure(work, frontend, backend, clang):
     flags = ["-target", machine["triple"], "-std=c11", "-O3", "-fno-lto", "-Wall", "-Wextra", "-Werror"]
     sdk = ["-isysroot", capture(["xcrun", "--show-sdk-path"])] if sys.platform == "darwin" else []
     for obj, source in [("caller.o", "S3LookupProbe.c"), ("plain_c.o", "S3Lookup.c")]:
-        phase("compile_" + obj, [clang, *sdk, *flags, "-c", HERE / source, "-o", obj])
+        # Both arms define and call the symbol of the public module under the name in the C sources.
+        phase("compile_" + obj, [clang, *sdk, *flags, "-Dvq_lookup2=" + exports(module)["composeArrow"],
+                                 "-c", HERE / source, "-o", obj])
     programs = {arm: work / (arm + "-probe") for arm in ["llvm", "plain_c"]}
     axis = [0, 1, 2, 3, 4, 5, 6, 7, (1 << 32) - 1]
     perms = list(itertools.permutations(range(3)))

@@ -1,7 +1,6 @@
 import VastitasPublicTest.SingletonFixtures
 import VastitasKernel.MidIR.PackageLink
-import VastitasKernel.MidIR.StorageFunction
-import VastitasKernel.MidIR.StorageOrigins
+import VastitasKernel.MidIR.StorageEntry
 import VastitasKernel.RegressionRequest
 import VastitasKernel.RegressionSupport
 
@@ -178,97 +177,174 @@ private def request (value : Bool) : Json :=
   let .ok library := ResourceSource.Wire.check (request true) false | return false
   let some linked := PackageLink.link library | return false
   return linked.opt.entry == none && linked.originals == #[0] && linked.outputs.isEmpty &&
-    linked.dispositions.map (·.localId) == #[some 0] && (PackageLink.compile library).isNone)
+    linked.dispositions.map (·.localId) == #[some 0])
 
-/-! Storage schedules are functions of the same MidIR. -/
-section StorageFunctions
-open StorageFunction
+/-! The entry of a resource program is a function of the same MidIR. -/
+section StorageEntries
+open StorageEntry StorageEffects
 
-private def storageMain : StorageFunction.Identity := ⟨⟨owner "main"⟩, 0, ⟨0, []⟩⟩
-private def plan : List Storage.Statement :=
-  [.action (.allocate 17 .f32 2),
-   .branch false [.action (.allocate 18 .f64 1), .action (.drop 18)] [],
+private def entryOf (blocks : Array (Block .optimization)) : Function .optimization :=
+  ⟨⟨owner "main"⟩, 0, ⟨0, []⟩, #[], .int, blocks⟩
+/-- The scalar body 0 is the constant 42, and the body 1 is the constant `true`. -/
+private def constants : Nat → Option (Opcode .optimization)
+  | 0 => some (.integer 42)
+  | 1 => some (.boolean true)
+  | _ => none
+/-- Allocate, choose one of two arms by a computed condition, drop, return 42. -/
+private def flow : List Storage.ValueFlow.Statement :=
+  [.value 90 0 [], .value 91 1 [], .action (.allocate 17 .f32 2),
+   .branch (.slot 91) [.action (.allocate 18 .f64 1), .action (.drop 18)]
+     [.action (.allocate 19 .f32 3), .action (.drop 19)],
    .action (.drop 17)]
-/-- A plan without numerical instructions has no placed operations. -/
-private def bare (statements : List Storage.Statement) :
-    List (List Storage.Statement × List StorageNominal.Placed) :=
-  statements.map ([·], [])
-private def planModule (statements : List Storage.Statement) : Module .optimization :=
-  ⟨.null, env, #[optimization storageMain (bare statements) 42], some 0, [], []⟩
-private def physical : List StorageEffects.Op :=
-  ((StorageEffects.lower plan).map fun l => StorageEffects.operations l.exe).getD []
-private def executed : Option (Function .execution) :=
-  (StorageFunction.Module.execute (planModule plan)).bind (·.functions[0]?)
+private def plan : List Storage.Statement := Storage.ValueFlow.project flow
+private def built : Option (Function .optimization) := (blocks constants [] [] flow 90).map entryOf
+private def physicalCalls : List (Site Storage.Symbol) := ((physical plan).map (·.calls.map Call.site)).getD []
+private def executed : Option (Function .execution) := do Function.perform env (← built) physicalCalls
 private def withBlock (f : Function .execution) (i : Nat) (g : Block .execution → Block .execution) :=
   { f with blocks := f.blocks.modify i g }
 
-#eval check "the optimization phase keeps each checked logical statement in order" (Id.run do
-  let opt := optimization storageMain (bare plan) 42
-  return statements opt == some (bare plan, 42) && validFunction env opt &&
-    opt.blocks.size == 1 && opt.blocks.all (·.ops.size == plan.length + 1) &&
-    (opt.blocks[0]?.any fun b => (b.ops.toList.take plan.length).map (·.code.tag) ==
-      List.replicate plan.length "storage.statement.v1"))
+#eval check "a schedule keeps each action, value and branch in order" (Id.run do
+  let some opt := built | return false
+  return validFunction env opt && opt.blocks.size == 4 &&
+    opt.blocks.toList.map (·.ops.toList.map (·.code.tag)) ==
+      [["int.const.v1", "bool.const.v1", "storage.statement.v1"], ["storage.statement.v1", "storage.statement.v1"],
+       ["storage.statement.v1", "storage.statement.v1"], ["storage.statement.v1"]] &&
+    (opt.blocks[0]?.any fun b => b.term matches .branch ⟨0, 1⟩ ⟨1, _, []⟩ ⟨2, _, []⟩))
 
-#eval check "the execution phase gives each physical call an invoke block and reads back the same steps" (Id.run do
+#eval check "each physical call ends a block, and all failure edges share one exit" (Id.run do
   let some f := executed | return false
-  let n := physical.length
-  let invokes := f.blocks.toList.filter fun b => match b.term with | .invoke .. => true | _ => false
-  let fails := f.blocks.toList.filter fun b => match b.term with | .fail _ => true | _ => false
-  return physical.length == 6 && steps f == some (physical, 42) &&
-    invokes.length == (physical.filterMap StorageEffects.Op.call?).length && fails.length == 1 &&
-    f.blocks.size == n + 2 && validFunction env f && !pureTerminators f &&
-    StorageFunction.Identity.of f == storageMain)
+  let invokes := f.blocks.toList.filter (·.term matches .invoke ..)
+  let fails := f.blocks.toList.filter (·.term matches .fail _ none)
+  return physicalCalls.map (·.target) == [.allocate, .allocate, .drop, .allocate, .drop, .drop] &&
+    (calls f).map (·.shape) == physicalCalls.map (·.shape) && (calls f).all (·.reads.isEmpty) && invokes.length == 6 && fails.length == 1 &&
+    f.blocks.size == 4 + 6 + 1 && validFunction env f && !pureTerminators f)
+
+#eval check "a run performs the calls of the chosen arm only" (Id.run do
+  let some f := executed | return false
+  let some opt := built | return false
+  let m : Module .execution := ⟨.null, env, #[f], some 0, [], []⟩
+  let some ran := traceEntry m 8 | return false
+  let some optRan := traceEntry ⟨.null, env, #[opt], some 0, [], []⟩ 8 | return false
+  let some ⟨some slots, taken⟩ := run (fun i _ => if i == 0 then some (.integer 42) else some (.boolean true)) (some {}) [] flow
+    | return false
+  return ran.value == some (.integer 42) && optRan.value == ran.value && slots.lookup 90 == ran.value &&
+    ran.calls.map (·.target) == [.allocate, .allocate, .drop, .drop] && ran.extents.isEmpty &&
+    (planCalls taken).map (·.2) == some ran.calls && plannedCalls opt physicalCalls optRan == some ran.calls &&
+    visitedActions opt optRan == selectedActions taken)
 
 #eval check "the storage checker decides the phase transition" (Id.run do
+  let some opt := built | return false
   let doubled := plan ++ [.action (.drop 17)]
   let reordered := [.action (.drop 17), .action (.allocate 17 .f32 2)]
-  return (StorageFunction.Module.execute (planModule doubled)).isNone &&
-    (StorageFunction.Module.execute (planModule reordered)).isNone &&
-    ((optimization storageMain (bare plan) 42).execute env).isNone)
+  return (physical doubled).isNone && (physical reordered).isNone && (opt.execute env).isNone &&
+    -- The calls must be those of the actions, in their order and number.
+    (Function.perform env opt (physicalCalls.drop 1)).isNone &&
+    (Function.perform env opt physicalCalls.reverse).isNone &&
+    (Function.perform env opt (physicalCalls ++ physicalCalls)).isNone)
 
 #eval check "invoke and fail are execution-phase terminators" (Id.run do
   let some f := executed | return false
+  let some opt := built | return false
   let some b := f.blocks[0]? | return false
-  let opt := optimization storageMain (bare plan) 42
   let inOpt (term : Terminator) := validFunction env
     { opt with blocks := opt.blocks.modify 0 fun b => { b with term } }
   return !inOpt b.term && !inOpt (.fail ⟨0⟩) &&
-    (match b.term with | .invoke .. => true | _ => false))
+    -- A refusal ends the optimization phase, and a failed call does not.
+    !(Terminator.fail ⟨0⟩ (some .guard) matches .fail _ none) && b.term matches .invoke ..)
 
 #eval check "each invoke needs a valid call, distinct successors and the block's token" (Id.run do
   let some f := executed | return false
   let some (Terminator.invoke call normal failure) := f.blocks[0]?.map (·.term) | return false
   let failedAt := f.blocks.size - 1
   let bad (term : Terminator) := !validFunction env (withBlock f 0 fun b => { b with term })
-  return validFunction env f &&
-    bad (.invoke ⟨call.target, call.arguments ++ [0], call.diagonals⟩ normal failure) &&
+  return bad (.invoke ⟨call.target, call.arguments ++ [.constant 0], call.diagonals⟩ normal failure) &&
     bad (.invoke call normal normal) &&
     bad (.invoke call normal { failure with token := ⟨1⟩ }) &&
     bad (.invoke call { normal with token := ⟨1⟩ } failure) &&
+    -- A failed call stops the function: no block runs on the failure edge.
+    bad (.invoke call normal { failure with dest := normal.dest + 1 }) &&
+    !validFunction env (withBlock f failedAt fun b => { b with ops := #[⟨.unit, []⟩] }) &&
     !validFunction env (withBlock f failedAt fun b => { b with term := .fail ⟨0⟩ }))
 
-#eval check "read-back accepts only the canonical execution function" (Id.run do
-  let some f := executed | return false
-  let some (Terminator.invoke call normal failure) := f.blocks[0]?.map (·.term) | return false
-  let exitAt := physical.length
-  let swapped := withBlock f 0 fun b => { b with term := .invoke call normal { failure with dest := exitAt } }
-  let renumbered := withBlock f exitAt fun b => { b with ops := #[⟨.integer 43, []⟩] }
-  return steps swapped == none && steps renumbered == some (physical, 43) &&
-    steps { f with result := .bool } == none && steps { f with blocks := f.blocks.pop } == none)
+#eval check "a value of an arm and an unknown value have no place after the branch" (Id.run do
+  let inside : List Storage.ValueFlow.Statement := [.value 91 1 [], .branch (.slot 91) [.value 90 0 []] []]
+  let guarded : Storage.ValueFlow.Statement := .runtime (.guard [])
+  return (blocks constants [] [] inside 90).isNone && (blocks constants [] [] flow 92).isNone &&
+    (blocks constants [] [] (flow ++ [.value 93 2 []]) 90).isNone &&
+    -- An arm has no storage with run-time extents.
+    (blocks constants [] [] (flow ++ [guarded]) 90).isSome &&
+    (blocks constants [] [] (flow ++ [.branch (.slot 91) [guarded] []]) 90).isNone)
 
-#eval check "a storage module is exactly one entry named main" (Id.run do
-  let m := planModule plan
-  let opt := optimization storageMain (bare plan) 42
-  return validModule m && !validModule { m with entry := none } &&
-    !validModule { m with functions := #[opt, opt] } &&
-    !validModule { m with functions := #[{ opt with id := ⟨owner "other"⟩ }] } &&
-    (StorageFunction.Module.execute { m with functions := #[{ opt with id := ⟨owner "other"⟩ }] }).isNone)
+/-! Storage with run-time extents. The scalar body 0 gives the extent. -/
 
-end StorageFunctions
+private def sized (size : Int) : Nat → Option (Opcode .optimization)
+  | 0 => some (.integer size)
+  | 1 => some (.integer 42)
+  | _ => none
+private def extent : Storage.Shapes.Extent := .slot 80
+private def column : Storage.Shapes.Layout := ⟨extent, .literal 1, extent, false⟩
+private def shaped (action : Storage.Shapes.Action) : Storage.ValueFlow.Statement := .runtime (.action action)
+/-- Allocate `n` cells, require `n = 3`, fill them, read the last one and drop them. -/
+private def shapedFlow : List Storage.ValueFlow.Statement :=
+  [.value 80 0 [], .value 90 1 [], shaped (.allocate 17 .f64 extent column),
+   .runtime (.guard [.equal extent (.literal 3)]),
+   shaped (.borrow 18 (.owner 17) .write), shaped (.fill 18 (.f64 1)), shaped (.release 18),
+   shaped (.borrow 19 (.owner 17) .read), shaped (.expect 19 2 0 (.f64 1)), shaped (.release 19),
+   shaped (.drop 17)]
+private def shapedEntry (size : Int) : Option (Function .optimization × Function .execution × List (Site Storage.Symbol)) := do
+  let opt ← (blocks (sized size) [] [] shapedFlow 90).map entryOf
+  let places ← sites shapedFlow (← physical (Storage.ValueFlow.project shapedFlow))
+  return (opt, ← Function.perform env opt places, places)
+private def shapedRun (size : Int) : Option (Evaluation.Trace × Evaluation.Trace × Outcome × List (Site Storage.Symbol)) := do
+  let (opt, exe, places) ← shapedEntry size
+  return (← traceEntry ⟨.null, env, #[opt], some 0, [], []⟩ 8, ← traceEntry ⟨.null, env, #[exe], some 0, [], []⟩ 8,
+    ← run (fun i _ => some (.integer (if i == 0 then size else 42))) (some {}) [] shapedFlow, places)
+
+#eval check "a run-time extent gives the words of its calls" (Id.run do
+  let some (opt, exe, places) := shapedEntry 3 | return false
+  let some (planned, ran, source, _) := shapedRun 3 | return false
+  let refusals := fun (f : Function .optimization) => f.blocks.toList.filterMap fun b =>
+    match b.term with | .fail _ refusal => refusal | _ => none
+  return validFunction env opt && validFunction env exe && refusals opt == [.extent, .guard, .guard, .guard] &&
+    places.map (·.target) == [.allocate, .fill, .expect, .drop] && places.map (·.reads.length) == [1, 2, 2, 0] &&
+    planned.value == some (.integer 42) && ran.value == planned.value &&
+    ran.calls.map (·.arguments.length) == places.map (·.arguments.length) &&
+    ran.calls.head?.any (·.arguments == [0, 0, 3]) && plannedCalls opt places planned == some ran.calls &&
+    (planCalls source.plan).map (·.2) == some ran.calls && source.slots.isSome &&
+    visitedActions opt planned == selectedActions source.plan)
+
+#eval check "a false guard ends both phases before the next action" (Id.run do
+  -- The extent 4 passes the tests of the allocation, and 2 to the power 62 does not.
+  for (size, count) in [((4 : Int), 1), (2^62, 0), (-1, 0), (2^70, 0)] do
+    let some (planned, ran, source, _) := shapedRun size | return false
+    unless planned.value.isNone && ran.value.isNone && source.slots.isNone do return false
+    unless ran.calls.length == count && (planCalls source.plan).map (·.2) == some ran.calls do return false
+  return true)
+
+#eval check "a refusal needs its reason, and an extent an integer operand" (Id.run do
+  let some (opt, exe, _) := shapedEntry 3 | return false
+  let edit (g : Block .optimization → Block .optimization) := validFunction env { opt with blocks := opt.blocks.map g }
+  let bare := edit fun b => match b.term with
+    | .fail token _ => { b with term := .fail token none }
+    | _ => b
+  let cut := edit fun b => { b with ops := b.ops.map fun op => match op.code with
+    | .shaped _ => { op with args := op.args.drop 1 }
+    | _ => op }
+  -- The boolean of the first test stands where the extent does.
+  let some place := opt.blocks.findIdx? (·.ops.any (·.code matches .shaped _)) | return false
+  let boolean := edit fun b => { b with ops := b.ops.map fun op => match op.code with
+    | .shaped _ => { op with args := op.args.map fun _ => ⟨0, 3⟩ }
+    | _ => op }
+  let reasoned := validFunction env { exe with blocks := exe.blocks.map fun b => match b.term with
+    | .fail token none => { b with term := .fail token (some .guard) }
+    | _ => b }
+  return place > 0 && !bare && !cut && !boolean && !reasoned)
+
+end StorageEntries
 
 section StorageNominals
 open StorageNominal
-open Storage (Statement)
+open Storage (Action Statement)
 
 /-- A primal basis of a fresh space; bases with equal dimensions remain distinct
 when their brands differ. -/
@@ -285,36 +361,31 @@ private def w := basis 3 2
 /-- Same dimension as `v`, another nominal basis. -/
 private def v' := basis 4 3
 private def maps : Storage.Numerical.Product := { left := mapView 31 v w, right := mapView 32 u v, output := mapView 33 u w }
-private def gemmOf (p : Storage.Numerical.Product) : Statement := .action (.gemm (p.request .overwrite .nativeFast))
+private def gemmOf (p : Storage.Numerical.Product) : Action := .gemm (p.request .overwrite .nativeFast)
 private def productOf (p : Storage.Numerical.Product) : Meaning := .product p .overwrite .nativeFast
-private def at0 (m : Meaning) : List Placed := [(([], 0), m)]
+/-- The actions of a slice. -/
+private def actionsOf (m : Meaning) : List Action := m.code.filterMap fun | .action a => some a | .branch .. => none
 
 #eval check "a product keeps the nominal bases of its maps at its instruction" (Id.run do
-  return (productOf maps).lawful && valid [gemmOf maps] (at0 (productOf maps)) &&
-    (productOf maps).code == [gemmOf maps])
+  return (productOf maps).lawful && valid [gemmOf maps] (some (productOf maps)) &&
+    (productOf maps).code == [.action (gemmOf maps)])
 
 #eval check "equal dimensions never satisfy a nominal law" (Id.run do
   let crossed := { maps with right := mapView 32 u v' }
   let rebranded := { maps with right := mapView 32 u { v with brand := 99 } }
   let conjugated := { maps with output := { maps.output with conjugate := true } }
   return v.space.dimension == v'.space.dimension &&
-    !valid [gemmOf crossed] (at0 (productOf crossed)) &&
-    !valid [gemmOf rebranded] (at0 (productOf rebranded)) &&
-    !valid [gemmOf conjugated] (at0 (productOf conjugated)))
+    !valid [gemmOf crossed] (some (productOf crossed)) &&
+    !valid [gemmOf rebranded] (some (productOf rebranded)) &&
+    !valid [gemmOf conjugated] (some (productOf conjugated)))
 
-#eval check "each numerical instruction has exactly one operation at its exact cells" (Id.run do
+#eval check "each numerical instruction has the operation of its exact slice" (Id.run do
   let m := productOf maps
   let other := { maps with output := mapView 34 u w }
-  return !valid [gemmOf maps] [] && !valid [gemmOf maps] (at0 m ++ at0 m) &&
-    !valid [gemmOf maps] [(([], 1), m)] && !valid [gemmOf maps] (at0 (productOf other)) &&
-    !valid [gemmOf maps] (at0 (.product maps .accumulate .nativeFast)) &&
-    !valid [.action (.drop 33)] (at0 m) && valid [.action (.drop 33)] [])
-
-#eval check "operations inside a literal branch keep their arm" (Id.run do
-  let m := productOf maps
-  let branch : Statement := .branch false [gemmOf maps] [.action (.drop 33)]
-  return valid [branch] [(([(0, true)], 0), m)] && !valid [branch] [(([(0, false)], 0), m)] &&
-    !valid [branch] [] && !valid [branch] (at0 m))
+  return !valid [gemmOf maps] none && !valid [gemmOf maps, gemmOf maps] (some m) &&
+    !valid [] (some m) && !valid [gemmOf maps] (some (productOf other)) &&
+    !valid [gemmOf maps] (some (.product maps .accumulate .nativeFast)) &&
+    !valid [.drop 33] (some m) && valid [.drop 33] none && !valid [.drop 33, .drop 34] none && !valid [] none)
 
 #eval check "a contraction needs a dual pair, not an equal dimension" (Id.run do
   let a := basis 5 2
@@ -327,7 +398,7 @@ private def at0 (m : Meaning) : List Placed := [(([], 0), m)]
       (view 43 [a, b, c] Storage.Tensor.boundary) .nativeFast
   let dual := contraction (dualOf 8 v)
   let primal := contraction (basis 8 3)
-  return dual.lawful && valid dual.code (at0 dual) && !primal.lawful && !valid primal.code (at0 primal))
+  return dual.lawful && valid (actionsOf dual) (some dual) && !primal.lawful && !valid (actionsOf primal) (some primal))
 
 #eval check "every action of a contraction tree is a lawful step" (Id.run do
   let a := basis 5 2
@@ -344,8 +415,8 @@ private def at0 (m : Meaning) : List Placed := [(([], 0), m)]
   let gemm := (maps.request .overwrite .nativeFast)
   -- A tree without steps cannot cover a GEMM, nor a step cover another action.
   let bare := tree [] [.gemm gemm]
-  return lawful.lawful && valid lawful.code (at0 lawful) &&
-    !bare.lawful && !valid [gemmOf maps] (at0 bare) &&
+  return lawful.lawful && valid (actionsOf lawful) (some lawful) &&
+    !bare.lawful && !valid [gemmOf maps] (some bare) &&
     !(tree steps (steps.map TreeStep.action ++ [.gemm gemm])).lawful &&
     !(tree steps ((steps.map TreeStep.action).reverse)).lawful &&
     !(tree [join (basis 8 3)] [(join (basis 8 3)).action]).lawful &&
@@ -358,35 +429,50 @@ private def cachedOf (d : Storage.Numerical.Basis) : Meaning :=
   .cached 50 (view 41 [u, d, w] Storage.Tensor.packed) (view 42 [v, basis 9 2] Storage.Tensor.matrix)
     (view 43 [u, w, basis 9 2] Storage.Tensor.boundary) .nativeFast
 
-#eval check "a numerical slice of several statements is one effect" (Id.run do
-  let m := cachedOf (dualOf 8 v)
-  let before : Statement := .action (.drop 60)
-  let after : Statement := .action (.drop 61)
-  return m.lawful && m.code.length == 2 &&
-    group ([before] ++ m.code ++ [after]) [(([], 1), m)] == some [([before], []), (m.code, at0 m), ([after], [])] &&
-    valid m.code (at0 m) && !valid m.code [] && !valid (m.code ++ [after]) (at0 m) &&
-    !valid m.code [(([], 1), productOf maps)] &&
-    !valid m.code (at0 (cachedOf (basis 8 3))))
+/-- The effects of a schedule with one block. -/
+private def effects (placed : List Placed) (flow : List Storage.ValueFlow.Statement) :
+    Option (List (List Action × Option Meaning)) := do
+  let blocks ← StorageEntry.blocks (fun _ => some (.integer 42)) placed [] (flow ++ [.value 90 0 []]) 90
+  let #[b] := blocks | none
+  return b.ops.toList.filterMap fun op => match op.code with
+    | .storage actions meaning => some (actions, meaning)
+    | _ => none
 
-#eval check "plan addresses go to the effect that holds them" (Id.run do
+#eval check "a numerical slice of several actions is one effect" (Id.run do
+  let m := cachedOf (dualOf 8 v)
+  let slice := actionsOf m
+  return m.lawful && slice.length == 2 &&
+    effects [(([], 1), m)] (([Action.drop 60] ++ slice ++ [Action.drop 61]).map .action) ==
+      some [([.drop 60], none), (slice, some m), ([.drop 61], none)] &&
+    valid slice (some m) && !valid slice none && !valid (slice ++ [Action.drop 61]) (some m) &&
+    !valid slice (some (cachedOf (basis 8 3))))
+
+#eval check "each operation goes to the effect at its address, and none is lost" (Id.run do
   let m := productOf maps
-  let s0 : Statement := .action (.drop 1)
-  let s1 := gemmOf maps
-  let s2 : Statement := .branch true [] [.action (.drop 2)]
   let cached := cachedOf (dualOf 8 v)
-  return group [s0, s1, s2] [(([], 1), m), (([(0, false), (2, true)], 4), m)] ==
-      some [([s0], []), ([s1], at0 m), ([s2], [(([(0, false), (0, true)], 4), m)])] &&
-    group [s0] [(([], 1), m)] == none && group [s0] [(([(5, true)], 0), m)] == none &&
-    group (cached.code ++ [s0]) [(([], 0), cached), (([], 1), m)] == none &&
-    group [s0, s1] [(([], 1), m), (([], 1), m)] == none &&
-    group (cached.code.take 1) [(([], 0), cached)] == none && group [] [] == some [])
+  let plain : List Storage.ValueFlow.Statement := [.action (.drop 1), .action (gemmOf maps)]
+  let branch : Storage.ValueFlow.Statement := .branch (.literal true) [] [.action (.drop 2), .action (gemmOf maps)]
+  let inArm (address : Address) := StorageEntry.blocks (fun _ => some (.integer 42)) [(address, m)] []
+    [.action (.drop 1), branch, .value 90 0 []] 90
+  return effects [(([], 1), m)] plain == some [([.drop 1], none), ([gemmOf maps], some m)] &&
+    -- A misplaced, repeated, overlapping or cut operation has no blocks.
+    effects [(([], 2), m)] plain == none && effects [(([(5, true)], 0), m)] plain == none &&
+    effects [(([], 1), m), (([], 1), m)] plain == none &&
+    effects [(([], 0), cached), (([], 1), m)] ((actionsOf cached).map .action) == none &&
+    effects [(([], 0), cached)] (((actionsOf cached).take 1).map .action) == none && effects [] [] == some [] &&
+    -- An address inside an arm names its branch and its side.
+    (inArm ([(1, false)], 1)).any (fun blocks => blocks[2]?.any fun b =>
+      b.ops.toList.map (·.code) == [.storage [.drop 2] none, .storage [gemmOf maps] (some m)]) &&
+    (inArm ([(1, true)], 1)).isNone && (inArm ([(0, false)], 1)).isNone && (inArm ([], 1)).isNone)
 
 #eval check "validation and the phase transition reject an operation at the wrong instruction" (Id.run do
-  let misplaced := (plan.head?.toList.map fun s => ([s], at0 (productOf maps))) ++ bare plan.tail
-  let opt := StorageFunction.optimization storageMain misplaced 42
-  return !validFunction env opt && (StorageFunction.execute env opt).isNone &&
-    (StorageFunction.execute env (StorageFunction.optimization storageMain (bare plan) 42)).isSome &&
-    StorageFunction.statements opt == some (misplaced, 42))
+  let entry (op : Opcode .optimization) : Function .optimization :=
+    ⟨⟨owner "main"⟩, 0, ⟨0, []⟩, #[], .int,
+      #[⟨#[], #[⟨op, []⟩, ⟨.integer 42, []⟩], .ret ⟨0⟩ ⟨0, 1⟩⟩]⟩
+  let allocate : StorageEffects.Site Storage.Symbol := StorageEffects.Call.site ⟨.allocate, [0, 0, 2], []⟩
+  let misplaced := entry (.storage [.allocate 17 .f32 2] (some (productOf maps)))
+  return !validFunction env misplaced && (StorageEntry.Function.perform env misplaced [allocate]).isNone &&
+    (StorageEntry.Function.perform env (entry (.storage [.allocate 17 .f32 2] none)) [allocate]).isSome)
 
 end StorageNominals
 

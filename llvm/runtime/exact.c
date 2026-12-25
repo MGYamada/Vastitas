@@ -81,6 +81,9 @@ void vastitas_initialize_v1(void) {
     lean_io_mark_end_initialization();
 }
 
+/* An extent of storage. The caller has tested that it is a signed native size. */
+uint64_t vastitas_extent_v1(b_lean_obj_arg value) { return lean_int64_of_int(value); }
+
 /* Consume the entry's owned Int. Euclidean remainder is an immediate in [0,255]. */
 uint32_t vastitas_exit_status_v1(lean_obj_arg value) {
     lean_obj_res low = lean_int_emod(value, lean_int_to_int(256));

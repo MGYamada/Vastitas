@@ -37,7 +37,7 @@ private def code (m : Module) (outputs : Array (Nat × Option String) := #[]) : 
 
 private def text (c : LLVM.ExactFlow.Code) : String := String.fromUTF8! ⟨c.print.toArray⟩
 private def read (s : String) : Option LLVM.ExactFlow.Code := LLVM.ExactFlow.parse s.toUTF8.data.toList
-private def result (c : LLVM.ExactFlow.Code) : Option LLVM.ExactLibrary.Kind := c.functions[c.entry]?.map (·.result)
+private def result (c : LLVM.ExactFlow.Code) : Option LLVM.ExactLibrary.Kind := (c.entry.bind (c.functions[·]?)).map (·.result)
 
 /-- `fn less(a: Int, b: Int) -> Bool { a < b }` -/
 private def less : Core.Function :=

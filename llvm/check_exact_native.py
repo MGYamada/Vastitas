@@ -59,7 +59,7 @@ def ownership_probe(kinds):
     actuals = ", ".join(f"inputs[{distinct.index(k)}]" for k in kinds)
     heap = ", ".join(f'{ctors[k]}("{BIG if k == "Nat" else -BIG}")' for k in distinct)
     return f"""#include <lean/lean.h>
-extern lean_obj_res vq_exact({signature});
+extern lean_obj_res vq_f0({signature});
 uint8_t vq_ownership_probe(uint8_t seed) {{
     (void)seed;
     lean_object *inputs[] = {{{heap}}};
@@ -69,7 +69,7 @@ uint8_t vq_ownership_probe(uint8_t seed) {{
         lean_inc(inputs[i]);
         before[i] = lean_internal_get_rc(inputs[i]);
     }}
-    lean_object *result = vq_exact({actuals});
+    lean_object *result = vq_f0({actuals});
     for (size_t i = 0; i < {len(distinct)}; ++i)
         if (lean_internal_get_rc(inputs[i]) != before[i] + (result == inputs[i])) return 0;
     lean_dec(result);
@@ -129,8 +129,8 @@ def check_comparison_control(prefix, sdk, work, emit):
         a, b = -(2**1024 + 1), -(2**1024 + 1) + delta
         check_candidate("Int", a, b, "42" if a - 256 <= b else "7")
     emit("pub fn pick(a: Bool) -> Bool { a }", "bool-id.o")
-    (work / "bool-id.c").write_text("#include <stdint.h>\nextern uint32_t vq_exact(uint32_t);\n"
-                                   "int main(void) { return vq_exact(0) != 0 || vq_exact(1) != 1; }\n")
+    (work / "bool-id.c").write_text("#include <stdint.h>\nextern uint32_t vq_f0(uint32_t);\n"
+                                   "int main(void) { return vq_f0(0) != 0 || vq_f0(1) != 1; }\n")
     subprocess.run(["cc", *sdk, "bool-id.c", "bool-id.o", "-o", "bool-id"], cwd=work, check=True)
     subprocess.run([work / "bool-id"], cwd=work, check=True)
     print(f"{count} compiled predicate results matched generated Lean/C and unbounded integers", flush=True)
@@ -154,8 +154,8 @@ def check_assembled_readback(work, preview, backend):
         files.append(path)
     yes, no = files
     before, after = yes.read_bytes(), no.read_bytes()
-    call = b"call i1 @vq_selected(i1 1)"
-    if before.count(call) != 1 or before.replace(call, b"call i1 @vq_selected(i1 0)") != after:
+    constant, call = b"or i32 0, 1\n", b"  %b0v1 = call i32 @vq_f0(i32 %b0v0)\n"
+    if before.count(constant + call) != 1 or before.replace(constant + call, b"or i32 0, 0\n" + call) != after:
         raise ValueError("the two checked modules must differ only at the Boolean argument")
     for expected, other in [(yes, no), (no, yes)]:
         obj = work / "substituted.o"
@@ -235,7 +235,7 @@ def native(args, work):
         rows = inputs(kinds)
         (work / "ownership.c").write_text(ownership_probe(kinds))
         control = ['@[extern "vq_ownership_probe"] opaque ownershipProbe (seed : UInt8) : Bool',
-                   f'@[extern "vq_exact"] opaque candidate {binders} : {result}',
+                   f'@[extern "vq_f0"] opaque candidate {binders} : {result}',
                    f"@[noinline] def reference {binders} : {result} := {lean_expr}",
                    f"def checkValue {binders} (expected : {result}) : IO Unit := do",
                    f"  let actual := candidate {call}",
@@ -257,7 +257,7 @@ def native(args, work):
         left = BIG if kind == "Nat" else -BIG
         control = [
             '@[extern "vq_pair_ownership"] opaque ownership (useNat : UInt8) : Bool',
-            f'@[extern "vq_exact"] opaque candidate (p : @& {pair_type}) : {pair_type}',
+            f'@[extern "vq_f0"] opaque candidate (p : @& {pair_type}) : {pair_type}',
             f"@[noinline] def reference (p : @& {pair_type}) : {pair_type} := (p.2, p.1)",
             "def main : IO Unit := do",
             f'  unless ownership {int(kind == "Nat")} do throw (IO.userError "incorrect pair reference counts")',
@@ -411,7 +411,11 @@ fn main() -> Int { adjust(40) }
         emit_preview([args.frontend, "check", "--manifest-path", manifest, "--llvm-preview",
                       "--target-triple", target["triple"], "--data-layout", target["layout"]], obj)
         run([leanc, *sdk, "shim.o", obj, "-o", fixture])
-        check_integer(obj, expected)
+        if fixture == "borrowed-operator":
+            check_integer(obj, expected)
+        elif f" = sub i32 {expected}, 0 ; status {expected}\n".encode() not in (work / "checked.ll").read_bytes():
+            # An entry that returns literals gives the process status itself.
+            raise ValueError(f"{fixture}: the entry must return the literal {expected} as its status")
         (work / "BorrowedControl.lean").write_text(
             "@[noinline] def chosen (x y : @& Int) : Int := x + y\n"
             f"def main : IO UInt32 := pure (({control}) % 256).toNat.toUInt32\n")

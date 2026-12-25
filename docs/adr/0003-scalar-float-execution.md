@@ -235,44 +235,87 @@ and one emitter instead of an addition to each. Step 3 has six parts:
 1. One entry lowers the pure functions of a checked request to MidIR. It serves
    an executable and a library, with or without compiled reverse sites, and
    gives the same LLVM bytes as before for every program of the corpus.
-2. One emitter serves every pure program. It replaces the forms of the
-   [table below](#the-forms-of-a-pure-program), and it is complete under
-   [three conditions](#what-completes-part-2).
+2. One emitter serves every pure program and every library. `ExactFlow` meets
+   the [three conditions](#what-completes-part-2).
 3. A resource entry links the pure functions that it calls, instead of
    requiring that there are none.
 4. Values cross between cells and pure expressions, as
    [described below](#values-and-cells).
 5. Storage steps and pure operations share one control-flow graph and one
    emitter, which replaces the separate storage module.
-6. Extents and shapes that are known at run time are lowered.
-   [#1015](https://github.com/MGYamada/Vastitas/issues/1015) owns this part.
+6. Extents and shapes that are known at run time are lowered to the same graph,
+   as [described below](#extents-of-the-run).
 
-### The forms of a pure program
+### The module of a pure program
 
-Part 1 leaves one MidIR module for each request, and nine emitters that read
-it. Each emitter has its own model of an LLVM module, with a printer, a parser
-and an execution theorem:
+Part 1 leaves one MidIR module for each request, and `ExactFlow` prints that
+module as LLVM. One model has the printer, the parser and the execution
+theorem of all pure programs. An entry function is optional: a module with an
+entry is an executable, and a module without one is a library. The public
+functions of the root module of a library are external functions, and every
+other function has internal linkage.
 
-| Model | Programs |
-| --- | --- |
-| `ExitMain` | A `main` that is a literal or folds to one |
-| `DispatchBool` | A `main` with a finite dispatch family |
-| `FiniteModule` | Finite values and nothing else |
-| `ExactProgram` | Unbounded integers, without a branch |
-| `ExactFlow` | Every other program with a `main` |
-| `ExactLibrary` | A library with one function that returns a number, a Boolean or a pair |
-| `TableSwitch`, `BinaryTable` | A library with one finite lookup |
-| `ForwardCall` | A library with one function that calls another |
+A `main` that returns only integer literals keeps a small executable. When the
+program computes with no other `Nat` or `Int`, `ExactFlow` prints each literal
+as its exit status in an `i32`, and the build links no Lean runtime. The module
+decides this and not a separate form.
 
-Every program with a pure `main` has a row. A library outside its rows is
-refused: `check` accepts it, and the preview returns `E_UNSUPPORTED`. Part 2
-MUST keep the result of every program that a row accepts, but it may change the
-text of the module.
+A finite table is a constant array that a lookup reads in place. The array has
+one cell after its rows, which holds the ordinal 4294967295. Each argument is
+compared with the size of its axis, and a `select` takes the last cell when a
+comparison fails. The read has no branch and no call. A `switch` for the same
+composition table of 36 rows took 1.6 times the time of the C program.
+
+### The module of a program with a resource entry
+
+Parts 3 and 5 add the entry of a `resource fn main` to that module as one more
+function. The other functions are the pure functions that the entry calls,
+directly or through a value of a called `resource fn`. `ExactFlow` prints all of
+them, and no other emitter for storage remains.
+
+1. A scalar body, such as that of `value { … }`, is a function of the module.
+   The entry calls it and keeps the result in a register. A body that is a
+   constant needs no function.
+2. A call of a `resource fn` is expanded into the entry, because the storage
+   checker resolves its loans and owners at the call site.
+3. Each physical storage call ends its block with a test of its status. The
+   failure edge releases the integers that are live and leaves the entry.
+4. A branch on a computed `Bool` has both arms in the module, with the calls
+   that the storage checker resolves for each arm.
+5. `main` creates the arena, calls the entry and releases the arena once, on
+   success and on failure. A program without a storage call creates no arena.
+
+The entry returns its exit status or a pointer to an integer, by the rule for a
+pure `main`. The storage checker remains the only authority on ownership,
+initialization and overlap. The lowering takes the calls from its result and
+decides none of these questions.
+
+### Extents of the run
+
+Part 6 gives a storage call operands that are values of the entry. The symbolic
+storage checker accepts a plan for all extents that satisfy its guards, and it
+records each guard before the operation that needs it.
+
+1. Before the first operation that needs an extent, the entry MUST test that the
+   `Nat` or `Int` lies between 0 and 2⁶³ − 1. Before each operation it MUST test
+   the guards of that operation. The tests compute with unbounded integers, so no
+   product or sum of them can wrap.
+2. A false test MUST release the live integers and leave the entry with status 1,
+   before the operation starts. `main` releases the arena, as after a failed
+   call. The storage runtime writes the reason, `E_RUNTIME_EXTENT` or
+   `E_RUNTIME_GUARD`.
+3. A guard whose extents are all constant is decided by the compiler, and the
+   module holds no test for it.
+4. After its test an extent becomes an `i64` operand of the calls. The other
+   operands stay constants.
+5. The kernel evaluates the plan at the extents and arms of its own run and
+   compares the calls of the module with it. A run that stops at a guard builds,
+   and no certificate covers it.
 
 ### What completes part 2
 
-Part 2 is complete when `ExactFlow` translates the three kinds of program below
-and the other emitters are gone. `ExactFlow` meets the first two conditions.
+Part 2 is complete because `ExactFlow` translates the three kinds of program
+below, and no other emitter for pure programs remains.
 Each condition MUST have programs in the regression tests that build, run and
 return the value of their accepted Core.
 
@@ -291,8 +334,12 @@ return the value of their accepted Core.
 3. **Libraries with several functions.** A library MUST be able to hold any
    number of pure functions, with calls between them. Their bodies, parameters
    and results MUST have the same forms as in an executable. The module MUST
-   define every function that the link retains. The symbols and the calling
-   convention of the public functions await review.
+   define every function that the link retains. The comment line
+   `; public <name>` stands before the definition of a public function and
+   gives its source name. Its symbol is `@vq_f<n>`. A caller lends each
+   argument and owns the result. A finite value and a Boolean are `i32`
+   ordinals, and an integer is a pointer to a Lean object. This convention is
+   part of the preview and no stable ABI.
 
 ### Every accepted pure program has a MidIR module
 
@@ -312,8 +359,8 @@ rejects a module where two values introduce one brand, where a loop repeats the
 operation that introduces a brand, or where the result type of a function names
 an object of its body.
 
-In the LLVM module a finite value is its ordinal as an `i32`, and a lookup calls
-the function of its table. An object and a package are values of the compiled
+In the LLVM module a finite value is its ordinal as an `i32`, and a lookup reads
+the constant array of its table. An object and a package are values of the compiled
 Lean runtime, as an indexed value is, and three runtime calls build and open a
 package.
 

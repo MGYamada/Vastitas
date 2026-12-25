@@ -1,6 +1,6 @@
 # Live boxed-program certificates
 
-The driver checks a closed proof about one public boxed integer program with static calls and forward control flow. The proof subject contains the complete protocol-10 input and function revision, target header, typed instruction graph, mathematical integer result and all emitted LLVM bytes. One invocation of `check --llvm-proof-input` returns the full function revision and LLVM report from the same emission. An independent execution of the Lean emitter recovers the graph and revision from the original request. The driver compares the complete revision and LLVM text before constructing the proof. [Capture](../../../lean/VastitasOracle/Capture.lean)
+The driver checks a closed proof about one public pure program with static calls and forward control flow, or about one library. The proof subject contains the complete protocol-10 input and function revision, target header, typed instruction graph, mathematical integer result and all emitted LLVM bytes. One invocation of `check --llvm-proof-input` returns the full function revision and LLVM report from the same emission. An independent execution of the Lean emitter recovers the graph and revision from the original request. The driver compares the complete revision and LLVM text before constructing the proof. [Capture](../../../lean/VastitasOracle/Capture.lean)
 
 Each certificate also checks the protocol-10 declaration decoder on its own wire.
 Each package carries an equation between its encoded fields and bodies and the
@@ -248,29 +248,27 @@ Each verifier includes all these proofs and their dependencies in the regenerate
 declaration prefix. The assembly log
 reports elapsed seconds and peak resident memory for each worker.
 
-A finite program, one that computes with finite carriers and tables, has a
-certificate of its own. Its subject holds the complete finite LLVM module and its
-bytes as one list of octets. Three modules let the kernel check the module,
-run its entry to the exit status of the integer result and print every byte.
-The publication theorem relates that integer to the original Core and both MidIR
-phases. A finite module of more than 8,192 bytes is rejected before any proof
+Every program with an ordinary `main` has the same certificate, whatever values
+it computes. Its subject holds the complete LLVM module and its bytes. The
+modules `LLVMTables` and `LLVMLines` let the kernel check groups of finite
+tables and functions and print their lines, `Authority` joins the groups, and
+`FlowEvaluation` runs the entry to the integer result. The publication theorem
+relates that integer to the original Core and both MidIR phases. The kernel
+decodes the declarations of one module, such as a finite table, from at most
+393,216 bytes of Lean text, and a longer one is rejected before any proof
 ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)).
-[Certificate subject](../../../lean/VastitasOracle/FiniteCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FiniteCertificate.lean)
+[Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FlowCertificate.lean)
 
-A storage program, one that allocates, borrows and fills storage and calls
-numerical and tensor operations on it, also has a certificate of its own. Its
-subject holds the checked graph of storage calls, branches and jumps that the
-module makes. One module states the steps. Each further module has the kernel
-print the lines of consecutive steps, of at most `STORAGE_CHUNK_BYTES` of
-LLVM text, and compare them with the module. A helper module checks the
-graph. The publication theorem relates the steps to the checked physical
-schedule and the integer to the original Core. A storage module of more than
-`STORAGE_MODULE_BYTES` (10,240) bytes is rejected before any proof
-([#1071](https://github.com/MGYamada/Vastitas/issues/1071)).
-`regression.py --suite storage` proves the payloads example in both modes and
-has the kernel reject a changed byte of a step, a changed integer result and
-a backward jump whose printed lines match the changed bytes.
-[Certificate subject](../../../lean/VastitasOracle/StorageCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/StorageCertificate.lean)
+A program with a `resource fn main` has the same certificate. Its entry is one
+more function of the module: each block ends in one storage call, whose failure
+goes to the block that reports it. `LLVMTables` also states the coefficient
+tables of the diagonal operations. The publication theorem relates the calls of
+a run to the checked physical schedule, for every point at which the runtime
+can fail, and the integer to the original Core. `regression.py --suite storage`
+proves the payloads example in both modes. The kernel then rejects a changed
+byte of a call test, a changed payload, a changed integer result, and a call
+whose failure is ignored although the printed lines match the changed bytes.
+[Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Storage entry](../../../lean/VastitasOracle/StorageEntry.lean)
 
 On macOS arm64, the uncalled-operator package replayed 11,680 declarations and
 all 1,829 LLVM bytes with a 1,536 MiB Lean allocator limit and a 120-second
@@ -814,6 +812,6 @@ LLVM byte. Removing that local and replaying its certificate fails because the
 function revision identifies the body that introduced the local. Native integer probes distinguish this result from 2¹²⁸ + 299,
 which has the same exit status. [Conversion source](../../../llvm/fixtures/AssembledConversion.vast) · [LLVM module](../../../llvm/src/assembled-conversion.ll)
 
-The same suite checks a second package that seals the family and returns 7 without calling it. Official and Fast verify the 1,829-byte module, including all five method specializations and the entry. [Uncalled operator package](../../../llvm/fixtures/uncalled-operator/main.vast) · [Checked LLVM](../../../llvm/src/uncalled-operator.ll)
+The same suite checks a second package that seals the family and returns 7 without calling it. Official and Fast verify the 1,756-byte module, including all five method specializations and the entry. [Uncalled operator package](../../../llvm/fixtures/uncalled-operator/main.vast) · [Checked LLVM](../../../llvm/src/uncalled-operator.ll)
 
-The composition theorem takes the dependent publication witness from the public emitter and the checked stage certificate. It connects the returned Core, optimization and execution MidIR, complete LLVM module, parser and hosted status to the same integer. General per-build source admission proofs, additional LLVM profiles and native linking remain separate release obligations. [Composition theorem](../../../lean/VastitasOracle/BoxedCertificate.lean) · [LLVM corpus](../../../llvm/docs/README.md)
+The composition theorem takes the dependent publication witness from the public emitter and the checked stage certificate. It connects the returned Core, optimization and execution MidIR, complete LLVM module, parser and hosted status to the same integer. General per-build source admission proofs, additional LLVM profiles and native linking remain separate release obligations. [Composition theorem](../../../lean/VastitasOracle/FlowCertificate.lean) · [LLVM corpus](../../../llvm/docs/README.md)

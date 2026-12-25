@@ -8,6 +8,12 @@ VStorageArena *vq_storage_new(uint64_t budget) {
     return arena;
 }
 
+/* A test of the program found a false guard, so no storage call follows. */
+void vq_storage_refuse(uint32_t reason) {
+    fputs(reason == 0 ? "E_RUNTIME_EXTENT: extent is negative or exceeds the signed native size range\n"
+                      : "E_RUNTIME_GUARD: extent, layout or shape preflight failed\n", stderr);
+}
+
 int32_t vq_storage_allocate(VStorageArena *arena, uint64_t id, uint64_t scalar,
                             uint64_t elements) {
     if (id > UINT32_MAX) return checked(VS_HANDLE);

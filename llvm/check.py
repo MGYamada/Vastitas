@@ -47,6 +47,7 @@ CASES = [
     Sample("empty-lookup", HERE / "fixtures/EmptyLookup.vast", "empty_lookup"),
     Sample("closure-unit", HERE / "fixtures/ClosureUnit.vast", "closure_unit"),
     Sample("storage-branch", HERE / "fixtures/StorageBranch.vast", "storage_branch"),
+    Sample("storage-extent", HERE / "fixtures/RuntimeMove.vast", "storage_extent"),
     Sample("diagonal-adjoint", HERE / "fixtures/DiagonalAdjoint.vast", "diagonal_adjoint"),
     Sample("tensor-column", HERE / "fixtures/tensor-column/Vastitas.toml", None),
     Sample("gemm-coefficients", ROOT / "examples/packages/numerical/gemm-coefficients/Vastitas.toml", None),
@@ -221,21 +222,20 @@ def check_structured_targets(command, targets, work):
         expected = (HERE / "src" / f"{name}.ll").read_bytes()
         if subprocess.check_output(replay, cwd=ROOT) != expected:
             raise ValueError(f"{target}: the same function revision did not reproduce the retained bytes")
-        # This root-only fixture retains every Core slot. Table helpers introduce
-        # extra LLVM definitions before those slots, including the chosen method.
-        if expected.count(f"call i1 @f{chosen['core']} (".encode()) != 2:
+        # This root-only fixture retains every Core slot under its own number.
+        if expected.count(f"call i32 @vq_f{chosen['core']}(".encode()) != 2:
             raise ValueError(f"{target}: LLVM calls differ from the two checked method targets")
         forged = subprocess.run([*preview, "--expect-function-revision", wrong], cwd=ROOT, capture_output=True)
         if forged.returncode == 0 or forged.stdout or b"E_FUNCTION_REVISION" not in forged.stderr:
             raise ValueError(f"{target}: a call was redirected to its same-signature sibling")
         old_row, new_row = "(lo, right, on) => d5", "(lo, right, on) => d6"
-        old_return = b"case5:\n  ret i32 5\n"
-        if original.count(old_row) != 1 or expected.count(old_return) != 1:
+        old_cell, new_cell = b", i32 4, i32 5, i32 6, ", b", i32 4, i32 6, i32 6, "
+        if original.count(old_row) != 1 or expected.count(old_cell) != 1:
             raise ValueError(f"{target}: expected one table row for (lo, right, on)")
         source.write_text(original.replace(old_row, new_row), encoding="utf-8")
         revised = subprocess.check_output(preview, cwd=ROOT)
-        if revised != expected.replace(old_return, b"case5:\n  ret i32 6\n"):
-            raise ValueError(f"{target}: changing the unused table row did not change its exact return")
+        if revised != expected.replace(old_cell, new_cell):
+            raise ValueError(f"{target}: changing the unused table row did not change exactly its cell")
         stale = subprocess.run(replay, cwd=ROOT, capture_output=True)
         if stale.returncode == 0 or stale.stdout or b"E_FUNCTION_REVISION" not in stale.stderr:
             raise ValueError(f"{target}: the old revision accepted the changed table")
@@ -322,6 +322,42 @@ def check_comparison_method(frontend):
                         HERE / "fixtures/ComparisonMethodReplay.lean", *cases], cwd=ROOT, check=True)
 
 
+def check_library_theorems(frontend):
+    """The theorems about library functions apply to the Core bodies of these public libraries."""
+    composition = (HERE / "fixtures/S3Composition.vast").read_text(encoding="utf-8")
+    opposite, entry = (HERE / "fixtures/opposite-s3/main.vast").read_text(encoding="utf-8").split("fn main() -> Int {")
+    read = "finite::lookup::<S3::composition>(g, f)"
+    if composition.count(read) != 1 or "R::p021" not in entry:
+        raise ValueError("the composition fixtures changed their form")
+    arrows = "Hom<R, Obj::o, Obj::o>"
+    sources = {
+        "unary": ((EXPERIMENT / "TableComparison.vast").read_text(encoding="utf-8"), {"pick": "lookup"}),
+        "call": ((EXPERIMENT / "CallComparison.vast").read_text(encoding="utf-8"),
+                 {"pick": "lookup", "forward": "forward"}),
+        "empty": ((HERE / "fixtures/EmptyLookup.vast").read_text(encoding="utf-8"), {"empty": "lookup"}),
+        "binary": (composition, {"composeArrow": "binary"}),
+        "exchanged": (composition.replace(read, read.replace("(g, f)", "(f, g)")), {"composeArrow": "binary-swapped"}),
+        "opposite": (opposite + f"pub fn composeArrow(g: {arrows}, f: {arrows}) -> {arrows} {{\n"
+                     "    finite::lookup::<R::composition>(g, f)\n}\n", {"composeArrow": "binary"}),
+    }
+    with tempfile.TemporaryDirectory(prefix="vastitas-library-theorems-") as tmp:
+        work = Path(tmp)
+        manifest = work / "Vastitas.toml"
+        manifest.write_text('[package]\nname = "library_theorems"\nversion = "0.1.0"\n'
+                            'edition = "2026"\nroot = "main.vast"\n\n'
+                            f'[dependencies]\nstd = {{ path = "{ROOT / "stdlib"}" }}\n', encoding="utf-8")
+        cases = []
+        for name, (text, shapes) in sources.items():
+            (work / "main.vast").write_text(text, encoding="utf-8")
+            revision = json.loads(subprocess.check_output(
+                [frontend, "check", "--manifest-path", manifest, "--print-function-revision"], cwd=ROOT))
+            case = work / f"{name}.json"
+            case.write_text(json.dumps({"input": revision["input"], "shapes": list(shapes.items())}), encoding="utf-8")
+            cases.append(case)
+        run_proof_worker(["lake", "-d", "lean", "env", "lean", "-j1", "-DwarningAsError=true", "--run",
+                          HERE / "fixtures/LibraryTheorems.lean", *cases], cwd=ROOT, check=True)
+
+
 def build_frontend():
     result = subprocess.check_output(["cargo", "build", "--locked", "--bin", "vastitas",
                                       "--message-format=json-render-diagnostics"], cwd=ROOT, text=True)
@@ -347,11 +383,9 @@ def main():
     }
     subprocess.run([sys.executable, ROOT / "scripts/build_stdlib_package.py"], cwd=ROOT, check=True)
     run_proof_worker(["lake", "-d", "lean-kernel", "build", "vastitas-kernel"], cwd=ROOT, check=True)
-    run_proof_worker(["lake", "-d", "lean", "build", "VastitasOracle.CallFunction", "VastitasOracle.ExitFunction",
-                    "VastitasOracle.DispatchFunction", "VastitasOracle.BinaryFunction",
-                    "VastitasKernel.LLVM.FiniteExecution", "VastitasOracle.StorageProgram",
-                    "VastitasOracle.BranchCoverage", "VastitasOracle.BinaryCoverage",
-                    "VastitasOracle.FlowCertificate.Subject"], cwd=ROOT, check=True)
+    run_proof_worker(["lake", "-d", "lean", "build", "VastitasOracle.ResourceProgram", "VastitasOracle.BranchCoverage",
+                    "VastitasOracle.BinaryCoverage", "VastitasOracle.FlowCertificate.Subject",
+                    "VastitasOracle.FlowLines", "VastitasOracle.BinaryTable"], cwd=ROOT, check=True)
     # The closed equalities reduce large terms. Elaborating one declaration
     # at a time avoids holding several kernel reductions in memory at once.
     print(f"Checking closed Lean proofs for {len(registered)} LLVM files", flush=True)
@@ -362,6 +396,7 @@ def main():
     frontend = build_frontend()
     check_conditional_method(frontend)
     check_comparison_method(frontend)
+    check_library_theorems(frontend)
     for name, source, package, target_name in CASES:
         target = targets[target_name]
         with tempfile.TemporaryDirectory(prefix="vastitas-llvm-corpus-") as tmp:

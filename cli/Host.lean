@@ -119,10 +119,8 @@ tools. The compiler reaches them only through `verify`. -/
 
 private def rendered (j : Json) : Reply := { data := j.render.toUTF8 }
 
-@[export vcli_proof_inputs] def proofInputs (work : Path) (kind : ByteArray) (package : UInt64) :
-    IO Reply := do
-  let inputs ← Verification.proofInputs work (← Verification.publication work)
-    (Verification.Kind.named (lossy kind)) (package != 0)
+@[export vcli_proof_inputs] def proofInputs (work : Path) (package : UInt64) : IO Reply := do
+  let inputs ← Verification.proofInputs work (← Verification.publication work) (package != 0)
   return rendered <| .obj #[
     ("physical_inputs", .nat inputs.physical), ("request", .bool inputs.request),
     ("traced", .arr <| inputs.traced.map fun t =>

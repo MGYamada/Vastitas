@@ -1,0 +1,335 @@
+{
+  "status": "passed",
+  "target": {
+    "llvm": "23.1.4",
+    "triple": "arm64-apple-darwin27.3.0",
+    "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+    "codegen": "LLVMCodeGenLevelDefault"
+  },
+  "cases": {
+    "table_fixture": {
+      "exports": {
+        "pick": "vq_f0"
+      },
+      "module_bytes": 699,
+      "module_sha256": "6ce11cc8a4bf3b62375834280481f136645914a73c7bfc6c76d2cc8e03cc9743",
+      "object_bytes": 720,
+      "matched_inputs": {
+        "pick": 6
+      },
+      "source_sha256": "53f38aa32ca96c6c11ca1bca394fdf15a8333177a0afedffaaba7daca1782ddb",
+      "reference_sha256": "3b067ab7d1de966f313b772bc53c8edd8f17709f62bd92942a0dfffa9982e4cd",
+      "rejected_by_reader_and_handoff": [
+        "trailing-bytes",
+        "bound",
+        "row-outside",
+        "element-size",
+        "load",
+        "missing-ordinal",
+        "array-length",
+        "sizes",
+        "result-abi",
+        "visibility"
+      ]
+    },
+    "closure_unit": {
+      "exports": {
+        "unitAt": "vq_f0"
+      },
+      "module_bytes": 694,
+      "module_sha256": "a538effeb32ab18e69a10dde2a53f7554928dbd1a1d226f107dd269fee569189",
+      "object_bytes": 712,
+      "matched_inputs": {
+        "unitAt": 6
+      },
+      "source_sha256": "6d829e68611a58f33da18f9d3c32f1f5c0648c1a690ed9b2561a66aa141fc9c5",
+      "reference_sha256": "568a81abab59c6b98cf31833571bedf42e39b72cd713bb6ec1abe19d4ed5a8a1",
+      "rejected_by_reader_and_handoff": [
+        "trailing-bytes",
+        "bound",
+        "row-outside",
+        "element-size",
+        "load",
+        "missing-ordinal",
+        "array-length",
+        "sizes",
+        "result-abi",
+        "visibility"
+      ]
+    },
+    "call_fixture": {
+      "exports": {
+        "pick": "vq_f0",
+        "forward": "vq_f1"
+      },
+      "module_bytes": 840,
+      "module_sha256": "9bca68065cee3ac6739e38d1da60cef1c33f92a32be12d9479f71c35494e45ee",
+      "object_bytes": 976,
+      "matched_inputs": {
+        "pick": 6,
+        "forward": 6
+      },
+      "source_sha256": "d31fd8aaf63f62a79b7650d8e04dc2aace9d7c851908880608a48b7885445e86",
+      "reference_sha256": "98001b4d4ecf40b303d4798e3495658ec9e37d1335c1501a430ca49e47faa656",
+      "rejected_by_reader_and_handoff": [
+        "trailing-bytes",
+        "bound",
+        "row-outside",
+        "element-size",
+        "load",
+        "missing-ordinal",
+        "array-length",
+        "sizes",
+        "result-abi",
+        "visibility",
+        "constant-argument",
+        "call-of-itself"
+      ]
+    },
+    "s3_composition": {
+      "exports": {
+        "composeArrow": "vq_f0"
+      },
+      "module_bytes": 1115,
+      "module_sha256": "8abb1f2bb5eb723f403f4b4d170b7d24d380b13d037ac1bd8fb557114fab52fb",
+      "object_bytes": 872,
+      "matched_inputs": {
+        "composeArrow": 81
+      },
+      "source_sha256": "46c799854817acbe88269787ded8904bcf0560560b048afcb70236409f578fd5",
+      "reference_sha256": "51195746432f79c0dbe60c2e3ece063a84f7fa012d02d708cd0eedae28f9080d",
+      "rejected_by_reader_and_handoff": [
+        "trailing-bytes",
+        "bound",
+        "row-outside",
+        "element-size",
+        "load",
+        "missing-ordinal",
+        "array-length",
+        "sizes",
+        "result-abi",
+        "visibility",
+        "stride",
+        "both-bounds"
+      ]
+    }
+  },
+  "boundaries": [
+    {
+      "dims": [
+        0
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 678,
+      "module_sha256": "787da6d058f3a16f4bb768ab055d032441c34813899a49396f4c95994bd97ce4",
+      "object_bytes": 688,
+      "matched_inputs": {
+        "read": 3
+      }
+    },
+    {
+      "dims": [
+        4096
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 40540,
+      "module_sha256": "70947be943ccf4f8587d1128b4eee18e15b6b972e99750cd596e9bea37217fff",
+      "object_bytes": 17096,
+      "matched_inputs": {
+        "read": 4099
+      }
+    },
+    {
+      "dims": [
+        3,
+        0
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 853,
+      "module_sha256": "e69ae551d5aae70688f271a437014184884ea08a6f4a2a17211f2996e16efc86",
+      "object_bytes": 688,
+      "matched_inputs": {
+        "read": 18
+      }
+    },
+    {
+      "dims": [
+        2,
+        3
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 895,
+      "module_sha256": "9977ab60c6df76ba5609badcb3dcb35c56ae4ca3cd9899cdfc83ba2821ec21bd",
+      "object_bytes": 752,
+      "matched_inputs": {
+        "read": 30
+      }
+    },
+    {
+      "dims": [
+        16,
+        16
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 3056,
+      "module_sha256": "32dd8a08bd31449a9c4ba137226497e0e079f16d4cc162d5cbde3298ac60e7b6",
+      "object_bytes": 1752,
+      "matched_inputs": {
+        "read": 361
+      }
+    },
+    {
+      "dims": [
+        32,
+        128
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 40717,
+      "module_sha256": "140b915bfdd6a0ee619d08e498d551e557fcfb6ba996219e3de497f8586e45d5",
+      "object_bytes": 17112,
+      "matched_inputs": {
+        "read": 4585
+      }
+    },
+    {
+      "dims": [
+        2,
+        3,
+        4
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 1212,
+      "module_sha256": "de854ae4e3fa86512452aee0c2287c4ea409a8507332fcaedbbd97e290bb6d32",
+      "object_bytes": 824,
+      "matched_inputs": {
+        "read": 210
+      }
+    },
+    {
+      "dims": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "exports": {
+        "read": "vq_f0"
+      },
+      "module_bytes": 2057,
+      "module_sha256": "5fc649894bd198946b5835862e843ee4453c3e54029b21ba960965259f18efcc",
+      "object_bytes": 1016,
+      "matched_inputs": {
+        "read": 15625
+      }
+    }
+  ],
+  "reversed_operands": {
+    "exports": {
+      "composeArrow": "vq_f0"
+    },
+    "module_bytes": 1115,
+    "module_sha256": "2ac6bbfec776a8deac5d1a6f196db9a034d5c0961490bb4ea12b1ead139762e3",
+    "object_bytes": 872,
+    "matched_inputs": {
+      "composeArrow": 81
+    }
+  },
+  "emitter_comparison": {
+    "source": "src/lean/Lean/Compiler/IR/EmitLLVM.lean",
+    "sha256": "635bb0e78a3703614b9f175b13f2a8e2adaa890fe7ed144bc33e6e67fab99414",
+    "observations": {
+      "abi_and_untested_notice": {
+        "matched_lines": [
+          25
+        ],
+        "needle": "our CI for LLVM is dysfunctional"
+      },
+      "fixed_size_t": {
+        "matched_lines": [
+          42
+        ],
+        "needle": "def size_tType"
+      },
+      "case_default": {
+        "matched_lines": [
+          1096
+        ],
+        "needle": "def ensureHasDefault'"
+      },
+      "case_tag_width": {
+        "matched_lines": [
+          1111
+        ],
+        "needle": "buildZext builder tag"
+      },
+      "case_switch": {
+        "matched_lines": [
+          1115
+        ],
+        "needle": "buildSwitch builder tag"
+      },
+      "join_point_lowering": {
+        "matched_lines": [
+          1139
+        ],
+        "needle": "by generating SSA phi nodes"
+      },
+      "executable_main": {
+        "matched_lines": [
+          1488
+        ],
+        "needle": "def emitMainFn ("
+      },
+      "main_status": {
+        "matched_lines": [
+          1583
+        ],
+        "needle": "let retv \u2190 callLeanUnboxUint32"
+      },
+      "inbounds_gep": {
+        "matched_lines": [
+          732,
+          788
+        ],
+        "needle": "buildInBoundsGEP"
+      },
+      "bitcode_output": {
+        "matched_lines": [
+          1675
+        ],
+        "needle": "writeBitcodeToFile"
+      },
+      "static_application": {
+        "needle": "def emitFullApp",
+        "matched_lines": [
+          755
+        ]
+      },
+      "static_call": {
+        "needle": "buildCall2",
+        "matched_lines": [
+          767
+        ]
+      }
+    },
+    "role": "comparison only; not a correctness oracle",
+    "executed": false,
+    "execution_gap": "pinned Lean binary reports no LLVM feature"
+  }
+}

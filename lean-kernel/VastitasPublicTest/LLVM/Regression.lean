@@ -1,14 +1,11 @@
 import VastitasPublicTest.SingletonFixtures
-import VastitasKernel.LLVM.ExactLibrary
-import VastitasKernel.LLVM.UnaryTable
-import VastitasKernel.LLVM.ExitFunction
-import VastitasKernel.LLVM.FiniteModuleRegression
+import VastitasKernel.LLVM.Emission
 import VastitasKernel.RegressionRequest
 import VastitasKernel.RegressionSupport
 
 set_option autoImplicit false
 
-/-! Official-kernel regressions for lexical components and complete unary switch modules. -/
+/-! Official-kernel regressions for lexical components, literal programs and libraries. -/
 
 namespace VastitasKernel.LLVM.Regression
 
@@ -65,107 +62,113 @@ theorem reject_header_raw_target :
 theorem reject_header_empty_fields :
     TargetHeader.parseBounded (ascii "target triple = \"\"\ntarget datalayout = \"\"\n") = none := by decide
 
-private def image : TableSwitch.Module := ⟨header, [1, 0, 1], by decide⟩
-
-theorem image_roundtrip : TableSwitch.parse (TableSwitch.print image) = some image :=
-  (TableSwitch.parse_iff _ _).2 rfl
-
-theorem empty_switch_returns_sentinel (i : UInt32) :
-    TableSwitch.evaluate ⟨header, [], by decide⟩ i = 0xFFFFFFFF := by
-  simp [TableSwitch.evaluate]
-
-theorem image_results : [0, 1, 2, 3, 4095, 0xFFFFFFFF].map (TableSwitch.evaluate image) =
-    [1, 0, 1, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF] := by decide
-
-theorem trailing_byte_breaks_image :
-    TableSwitch.parse (TableSwitch.print image ++ [10]) ≠ some image := by
-  rw [ne_eq, TableSwitch.parse_iff]
-  intro e
-  have length := congrArg List.length e
-  simp at length
-
-theorem wrong_table_breaks_image :
-    TableSwitch.parse (TableSwitch.print ⟨header, [0, 1, 1], by decide⟩) ≠ some image := by
-  rw [(TableSwitch.parse_iff _ _).2 rfl]
-  decide
-
-/-- Every status has exactly two canonical uppercase hexadecimal digits. -/
-theorem exit_bytes (s : UInt8) : ExitMain.parse (ExitMain.print ⟨header,s⟩) = some ⟨header,s⟩ :=
-  (ExitMain.parse_iff _ _).mpr rfl
-
 theorem exit_status_bounds :
     [0,42,255,256,-1,340282366920938463463374607431768211501,-340282366920938463463374607431768211501].map
-      ExitMain.statusOf = [0,42,255,0,255,45,211] := by decide
-
-theorem changed_exit_fails (actual expected : UInt8) (changed : actual ≠ expected) :
-    ExitMain.parse (ExitMain.print ⟨header,actual⟩) ≠ some ⟨header,expected⟩ := by
-  rw [exit_bytes]
-  simp [changed]
-
-section
-set_option maxRecDepth 4096
-
-theorem exit_rejects_bad_abi : ExitMain.parse
-    (header.print ++ ascii "\ndefine i64 @main() {\nentry:\n  ret i64 u0x2A\n}\n") = none := by decide
-
-theorem exit_rejects_unbounded_return : ExitMain.parse
-    (header.print ++ ascii "\ndefine i32 @main() {\nentry:\n  ret i32 u0x100\n}\n") = none := by decide
-
-theorem exit_rejects_suffix : ExitMain.parse (ExitMain.print ⟨header,42⟩ ++ [10]) = none := by decide
-
-end
+      exitStatus = [0,42,255,0,255,45,211] := by decide
 
 open Lean
-private def qualify (wire : Json) (needsEntry : Bool) (expected : Option (Int × UInt8)) : Bool := Id.run do
-  let .ok req := ResourceSource.Wire.check wire needsEntry | return false
-  match ExitFunction.compile req header, expected with
-  | some a, some (value, status) =>
-    return a.literal.value == value && ExitMain.evaluate a.toModule == status.toUInt32 &&
-      ExitMain.parse (ExitMain.print a.toModule) == some a.toModule
-  | none, none => return true
-  | _, _ => return false
+/-- What the checker builds for a request: the value of the entry, its status
+and whether the entry returns a bare status. -/
+private def built (wire : Json) (needsEntry : Bool) : Option (Int × UInt8 × Bool) := Id.run do
+  let .ok (.program a text parsed) := Emission.check wire header needsEntry | return none
+  let .evaluated run := a.run | return none
+  let _ := parsed
+  unless ExactFlow.parse text.toUTF8.data.toList == some a.model do return none
+  return some (run.value, exitStatus run.value, (a.model.entry.bind (a.model.functions[·]?)).any (·.result == .status))
 
 #eval RegressionSupport.check "literal main" "checked entry in check and build modes" (Id.run do
   let big := 340282366920938463463374607431768211501
   for needsEntry in [true,false] do
-    for (fixture, expected) in [("positive", some (big,45)), ("negative", some (-big,211)),
-        ("modulus", some (256,0)), ("sum", none), ("extra", none)] do
-      unless qualify (RegressionRequest.physical fixture) needsEntry expected do return false
+    for (fixture, expected) in [("positive", (big,45)), ("negative", (-big,211)), ("modulus", (256,0))] do
+      unless built (RegressionRequest.physical fixture) needsEntry == some (expected.1, expected.2, true) do return false
+    -- The folded sum of literals is one literal, and a function that `main` does not call stays in the module.
+    for fixture in ["sum", "extra"] do
+      unless (built (RegressionRequest.physical fixture) needsEntry).any (·.2.2) do return false
   return true)
 
-private def boxed : ExactLibrary.Code :=
-  ⟨header,[.nat,.int],.int,[.apply .natIntDiv [0,1],.apply (.int .add) [2,2]],3⟩
+/-! Libraries: exported and internal functions without an entry. -/
+section Libraries
+open ExactFlow
+
+private def library (functions : Array Func) (tables : Array FiniteTable := #[]) : Code :=
+  ⟨header, functions, none, #[], #[], tables, #[]⟩
+
+private def line (result : ExactLibrary.Kind) (params : List ExactLibrary.Kind) (ops : List Op) (slot : Nat)
+    (name : Option String) : Func := ⟨result, #[⟨params, ops, .ret slot⟩], name⟩
+
+private def text (c : Code) : String := String.fromUTF8! ⟨c.print.toArray⟩
+private def read (s : String) : Option Code := parse s.toUTF8.data.toList
+
+/-- Each edit changes the text, and the reader refuses it. -/
+private def refuses (c : Code) (edits : List (String × String)) : Bool :=
+  edits.all fun (old,new) => (text c).replace old new != text c && (read ((text c).replace old new)).isNone
+
+private def half (name : Option String) : Func :=
+  line .int [.nat,.int] [.exact (.apply .natIntDiv [0,1]), .exact (.apply (.int .add) [2,2])] 3 name
 
 #eval RegressionSupport.check "boxed library" "typed calls, ownership and complete bytes" (Id.run do
-  unless ExactLibrary.parse boxed.print == some boxed do return false
-  for forged in [{boxed with params := [.int,.nat]}, {boxed with resultType := .nat},
-                 {boxed with steps := [.apply .natIntDiv [0,2]]},
-                 {boxed with steps := [.apply .natIntDiv [0]]}] do
-    unless (ExactLibrary.parse forged.print).isNone do return false
-  let some text := String.fromUTF8? ⟨boxed.print.toArray⟩ | return false
-  let drop := "  call void @vastitas_release_v1(ptr %v2)\n"
-  for changed in [text.replace drop "",text.replace drop (drop ++ drop),
-                  text.replace "ptr %v2, ptr %v2" "ptr %v2, ptr %v0",
-                  text.replace "declare ptr" "declare noalias ptr",text ++ "\n"] do
-    unless changed != text && (ExactLibrary.parse changed.toUTF8.data.toList).isNone do return false
-  return true)
+  let boxed := library #[half (some "half")]
+  unless parse boxed.print == some boxed && boxed.entryValue.isNone && !boxed.exhausted do return false
+  for forged in [line .int [.int,.nat] [.exact (.apply .natIntDiv [0,1])] 2 none,
+                 line .nat [.nat,.int] [.exact (.apply .natIntDiv [0,1])] 2 none,
+                 line .int [.nat,.int] [.exact (.apply .natIntDiv [0,2])] 2 none,
+                 line .int [.nat,.int] [.exact (.apply .natIntDiv [0])] 2 none] do
+    unless (parse (library #[forged]).print).isNone do return false
+  let drop := "  call void @vastitas_release_v1(ptr %b0v2)\n"
+  return refuses boxed [(drop, ""), (drop, drop ++ drop), ("ptr %b0v2, ptr %b0v2", "ptr %b0v2, ptr %b0v0"),
+    ("declare ptr", "declare noalias ptr"), ("define ptr @vq_f0", "define internal ptr @vq_f0"),
+    ("define ptr @vq_f0", "define ptr @half"), ("; public half\n", ""), ("}\n", "}\n\n")])
 
 #eval RegressionSupport.check "scalar predicate ABI" "operand types, return width and exact cleanup" (Id.run do
-  let code : ExactLibrary.Code := ⟨header,[.int,.int],.bool,
-    [.int 256,.apply (.int .sub) [0,2],.compare .int .le 3 1],4⟩
-  unless ExactLibrary.parse code.print == some code && code.releases == [3,2] do return false
-  let unused : ExactLibrary.Code := ⟨header,[.nat,.nat],.nat,[.compare .nat .eq 0 1],0⟩
-  unless ExactLibrary.parse unused.print == some unused && unused.releases.isEmpty do return false
-  for wrong in [{code with resultType := .int}, {code with params := [.nat,.int]},
-                {code with steps := [.compare .int .lt 0 2]}, {unused with result := 2}] do
-    unless (ExactLibrary.parse wrong.print).isNone do return false
-  let some text := String.fromUTF8? ⟨code.print.toArray⟩ | return false
-  for (a,b) in [("declare i32","declare zeroext i8"),("ret i32","ret ptr"),
-                ("  ret i32","  call void @vastitas_release_v1(ptr %v4)\n  ret i32"),
-                ("  call void @vastitas_release_v1(ptr %v3)\n",""),
-                ("call i32 @vastitas_int_le_v1","call i32 @vastitas_nat_le_v1")] do
-    let changed := text.replace a b
-    unless changed != text && (ExactLibrary.parse changed.toUTF8.data.toList).isNone do return false
-  return true)
+  let ops : List Op := [.exact (.int 256), .exact (.apply (.int .sub) [0,2]), .exact (.compare .int .le 3 1)]
+  let code := library #[line .bool [.int,.int] ops 4 (some "fits")]
+  unless parse code.print == some code do return false
+  let unused := library #[line .nat [.nat,.nat] [.exact (.compare .nat .eq 0 1)] 0 (some "first")]
+  -- The caller keeps its argument, so the function returns a new reference to it.
+  unless parse unused.print == some unused && ((text unused).splitOn "call void @vastitas_retain_v1(ptr %b0v0)").length == 2 &&
+    ((text unused).splitOn "call void @vastitas_release_v1").length == 1 do return false
+  for wrong in [line .int [.int,.int] ops 4 none, line .bool [.nat,.int] ops 4 none,
+                line .bool [.int,.int] [.exact (.compare .int .lt 0 2)] 2 none,
+                line .nat [.nat,.nat] [.exact (.compare .nat .eq 0 1)] 2 none] do
+    unless (parse (library #[wrong]).print).isNone do return false
+  return refuses code [("declare i32","declare zeroext i8"), ("ret i32","ret ptr"),
+    ("  ret i32","  call void @vastitas_release_v1(ptr %b0v4)\n  ret i32"),
+    ("  call void @vastitas_release_v1(ptr %b0v3)\n",""),
+    ("call i32 @vastitas_int_le_v1","call i32 @vastitas_nat_le_v1")])
+
+private def swap : FiniteTable := ⟨[3], [1,0,1]⟩
+private def finite : Code := library (tables := #[swap, ⟨[0], []⟩]) #[
+  line .finite [.finite] [.lookup 0 [0]] 1 (some "swap"), line .finite [.finite] [.lookup 1 [0]] 1 none,
+  line .finite [.finite] [.invoke 0 [0], .invoke 0 [1], .invoke 1 [2]] 2 (some "twice")]
+
+private def called (c : Code) (f : Nat) (arg : Nat) : Option Nat := do
+  ordinal? (← ((invoke c c.functions.size f [.natural arg]).run' maxWork).toOption)
+
+#eval RegressionSupport.check "finite library" "rows, calls and the word outside a table" (Id.run do
+  unless parse finite.print == some finite && !finite.boxed do return false
+  unless [0,1,2,3,4095,0xffffffff].map (called finite 0) == [some 1,some 0,some 1].map id ++ List.replicate 3 (some TableLoad.missing) do
+    return false
+  unless [0,1,2,3].map (called finite 2) == [some 0,some 1,some 0,some TableLoad.missing] do return false
+  unless (called finite 1 0) == some TableLoad.missing do return false
+  -- A finite library calls no runtime function.
+  unless ((text finite).splitOn "@vastitas_").length == 1 && ((text finite).splitOn "define i32 @vq_f").length == 3 do return false
+  return refuses finite [("; table 3\n", "; table 4\n"), ("[4 x i32]", "[3 x i32]"),
+    (", i32 4294967295]", "]"), ("i32 4294967295]", "i32 4294967294]"), ("icmp ult i32 %b0v0, 3", "icmp ule i32 %b0v0, 3"),
+    ("icmp ult i32 %b0v0, 3", "icmp ult i32 %b0v0, 4"), ("i32 %b0v0, i32 3\n", "i32 %b0v0, i32 2\n"),
+    ("getelementptr i32,", "getelementptr i8,"), ("; public twice", "; public swap\n"),
+    ("@vq_f1", "@vq_f0"), ("; table 3\n", "")])
+
+#eval RegressionSupport.check "library frame" "an entry, an export and an output" (Id.run do
+  let status := line .status [] [.status 7] 0 none
+  let program (functions : Array Func) : Code := ⟨header, functions, some 0, #[], #[], #[], #[]⟩
+  unless parse (program #[status]).print == some (program #[status]) do return false
+  -- A program exports nothing, and a name is one line.
+  unless (parse (program #[{status with exported := some "main"}]).print).isNone do return false
+  unless ["half\nret", "half\r"].all fun name => !(library #[half (some name)]).valid do return false
+  unless !{library #[half none] with outputs := #[(0, none)]}.valid do return false
+  -- A module without functions is a library, and so is one without a public function.
+  return parse (library #[]).print == some (library #[]) && parse (library #[half none]).print == some (library #[half none]))
+
+end Libraries
 
 end VastitasKernel.LLVM.Regression

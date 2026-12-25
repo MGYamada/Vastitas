@@ -78,8 +78,7 @@ The kernel action `census`, with no arguments, checks the request as `check`
 does and answers with a `census` object whose `origins` hold the census of the
 checked input whatever an LLVM profile decides. It omits only the native
 instructions and the MidIR operations, which exist only for an accepted
-program. The rejected rows of the MidIR coverage ledger name programs that
-check, that the preview refuses and whose `census` contains them.
+program.
 
 The census reads names only from printed constructors. Text of the input,
 such as a path or a symbol, prints as a string literal, a character literal or
@@ -1440,6 +1439,11 @@ diagnostics. The identity is a build-consistency check, not a semantic proof.
 It covers the kernel executable, not the files that a native build compiles.
 The driver validates the LLVM report against the requested target, rejects
 obsolete source fields and compares the exact bytes before object generation.
+The field `kind` of the `llvm` object names the form of the module: `program`
+or `library`. The field `runtime` lists the runtimes that the module calls,
+such as `storage` and `gemm`. The field `loops` tells whether a function
+has a backward edge, and the field `stops` whether the run that the kernel
+evaluated ends at a false test of a run-time extent.
 Notes carry related source locations, including object introduction sites. They
 are diagnostic metadata, not trusted identity evidence. Current backends emit
 an empty array when there are no notes; drivers also accept omitted notes.
@@ -1516,10 +1520,9 @@ it, and a source dependency cannot resolve through it. The declaration and
 profile, authority, Fn/dispatch and Core checks run on every program.
 Internal Core formats are not alternative wire protocols.
 
-The public `llvm-build` response identifies its runtime by artifact kind.
-Nominal typing is established before erasure. An accepted indexed request
-can still lack an LLVM lowering. In that case the compiler returns
-`E_UNSUPPORTED` and does not invoke a second generator.
+The public `llvm-build` response lists the runtimes of its module.
+Nominal typing is established before erasure. A program beyond a limit of the
+translation is `E_LIMIT`. The compiler does not invoke a second generator.
 The Lean runtime definitions for indexed points, morphisms, algebra and
 smooth maps remain available for evaluation proofs and standalone tests.
 The [finite migration acceptance map](internals/indexed-checker.md#finite-geometry-migration-acceptance) records checked
@@ -1933,7 +1936,7 @@ acceptance.
 assembler, all-key footprints, every applied/unapplied body, independent Fn
 audits and both Core checks therefore run before success. For a build,
 the kernel validates the LLVM translation of the checked program. A
-missing translation is `E_UNSUPPORTED`.
+translation beyond a limit is `E_LIMIT`.
 See [source syntax and limitations](indexed-source.md).
 
 ## Other versions

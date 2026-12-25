@@ -3,7 +3,7 @@
 
 Development only. This runs the generation half of verify.py: the public
 --llvm-proof-input publication, read_sources, Capture.lean, the declaration and
-authority modules, the flow helpers and the certificate. With
+authority modules, the helper modules and the certificate. With
 --require-source-program Capture.lean also traces each package manifest, and
 the public source-program modules are generated. Nothing is elaborated
 or checked. The JSON fixture records the inputs those generators consumed and
@@ -80,10 +80,7 @@ def dump(args, work):
             source_texts.setdefault(text, len(source_texts))
         source_program.check_source_texts((text for path, _, text in sources.files if path not in manifest_paths),
                                           bool(args.manifest_path), request)
-    graph = {"boxed-control-flow": "flow", "boxed-exact-program": "program", "finite-program": "finite",
-             "storage-program": "storage", "storage-gemm-program": "storage", "entry-status": "entry",
-             "assembled-bool": "dispatch", "boxed-exact-library": "library", "static-call": "forward",
-             "unary-lookup": "lookup", "binary-lookup": "binary"}[llvm["kind"]]
+    graph = verify.PUBLISHED[llvm["kind"]]
     data = llvm["ir"].encode("utf-8")
     traces, scan_traces, trace_arguments, _ = verify.source_traces(
         work, sources.files, manifest_paths if args.require_source_program else set(), args.require_source_program,
@@ -104,22 +101,8 @@ def dump(args, work):
     modules = list(chain(declaration_modules(revision["input"]),
                          verify.authority_modules(revision, model, args.target_triple, args.data_layout, data,
                                                   sources, source_texts)))
-    helpers = [list(helper) for helper in verify.helper_modules(model)]
-    module, proof, goal = "Authority", verify.PROOF, verify.GOAL
-    if graph == "flow":
-        module, proof = "FlowEvaluation", verify.FLOW_PROOF
-    elif graph == "finite":
-        module, proof = "FinitePrinting", verify.FINITE_PROOF
-    elif graph == "storage":
-        module, proof = "StorageGraph", verify.STORAGE_PROOF
-    elif graph == "entry":
-        module, proof = "EntryPrinting", verify.ENTRY_PROOF
-    elif graph == "dispatch":
-        module, proof = "DispatchPrinting", verify.ENTRY_PROOF
-    elif graph == "library":
-        module, proof = "LibraryPrinting", verify.LIBRARY_PROOF
-    elif graph in verify.TABLE_PRINTERS:
-        module, proof = verify.TABLE_PRINTERS[graph][0], verify.TABLE_PROOF
+    helpers = [list(helper) for helper in verify.program_helper_modules(model)]
+    module, proof, goal = "FlowEvaluation", verify.PROOF, verify.GOAL
     source_proof = {}
     if args.require_source_program:
         # The source-program phase of verify(): one cursor trace per manifest

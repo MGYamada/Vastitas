@@ -1,4 +1,5 @@
 import VastitasOracle.ExactFlow
+import VastitasOracle.HostRun
 import VastitasOracle.PrimitiveCall
 import VastitasOracle.FiniteLookupLayout
 
@@ -14,11 +15,16 @@ values, a result of an execution function is represented by the result of its
 translation. For a module without runtime calls, each result of the
 translation also represents a result of the execution function. The evaluator
 of the compiler (`Code.evaluate`) returns only values of this model: its limits
-turn a value into an error, never into another value. -/
+turn a value into an error, never into another value.
+
+The entry of a resource program also calls the storage runtime. `hostBlocks`
+runs the model under any runtime (`HostRun`), and the model performs the calls
+of the execution phase in the same order. -/
 namespace VastitasOracle.FlowRefinement
 open VastitasKernel VastitasKernel.LLVM
 open VastitasKernel.LLVM.ExactFlow (Op Block Func Code Exit Edge FiniteTable evalOp branchEdge translateOp
-  translateBlock translateFn translate slotOf flowKind)
+  translateBlock translateFn translate slotOf flowKind StorageCall)
+open HostRun (Host Outcome accept)
 open VastitasKernel.Indexed (Environment FiniteSort)
 open VastitasKernel.Indexed.Core.Semantics
 
@@ -51,6 +57,11 @@ theorem bind {x : Option α} {y : Option β} {f : α → Option γ} {g : β → 
     obtain ⟨a, ea, rel⟩ := h.back ok b eb
     obtain ⟨c, ec, out⟩ := (next a b rel).back ok d ed
     exact ⟨c, by rw [ea]; exact ec, out⟩
+
+theorem map {x : Option α} {y : Option β} {f : α → γ} {g : β → δ} (h : Agree exact R x y)
+    (k : ∀ a b, R a b → S (f a) (g b)) : Agree exact S (x.map f) (y.map g) := by
+  rw [Option.map_eq_bind, Option.map_eq_bind]
+  exact h.bind fun a b rel => .some (k a b rel)
 
 theorem mono {R' : α → β → Prop} {x : Option α} {y : Option β} (h : Agree exact R x y)
     (weaker : ∀ a b, R a b → R' a b) : Agree exact R' x y :=
@@ -298,7 +309,7 @@ theorem lookup_operands {sorts : List FiniteSort} : ∀ {domains : List (List St
     refine ⟨tag :: key, n :: digits, by simp [lookupKey, guard, read], rfl, ?_⟩
     simp [Indexed.FiniteLookup.decodeKey, List.getElem?_eq_getElem inside, isTag, decoded]
 
-private theorem digits_back : ∀ digits : List Nat,
+theorem digits_back : ∀ digits : List Nat,
     (digits.map Value.natural).mapM LLVM.ExactFlow.ordinal? = some digits
   | [] => rfl
   | n :: rest => by simp [List.mapM_cons, LLVM.ExactFlow.ordinal?, digits_back rest]
@@ -336,6 +347,7 @@ structure Data (m : VastitasKernel.MidIR.Module .execution) (c : Code) (table : 
   packages : ∀ {call index}, table.packages.lookup call = some index → c.primitives[index]? = some call
   lookups : ∀ {site index}, table.lookups.lookup site = some index →
     ∃ rows, LLVM.ExactFlow.finiteTable? m.env site = some rows ∧ c.tables[index]? = some rows
+  diagonals : table.diagonals = c.diagonals
 
 private theorem read_one {vs : Array Value} {a : Nat} {ws : List Value} (read : [a].mapM (vs[·]?) = some ws) :
     ∃ x, ws = [x] ∧ vs[a]? = some x := by
@@ -697,6 +709,7 @@ def runOps (call : Nat → List Value → Option Value) (c : Code) : List Op →
   | [], values => some values
   | op :: ops, values => (evalOp call values op c.primitives c.tables).bind fun v => runOps call c ops (values.push v)
 
+/-- The value of a run in which every storage call succeeds. -/
 def runBlocks (call : Nat → List Value → Option Value) (c : Code) (f : Func) :
     Nat → Nat → List Value → Option Value
   | 0, _, _ => none
@@ -708,7 +721,174 @@ def runBlocks (call : Nat → List Value → Option Value) (c : Code) (f : Func)
     match b.exit with
     | .ret r => values[r]?
     | .jump e => go e
+    | .invoke call e _ => (call.words values).bind fun _ => go e
     | .branch r yes no => (branchEdge values r yes no).bind go
+    | .fail _ => none
+
+/-- The physical call that a storage call of the model performs, from the values
+of its block. -/
+def physicalCall (c : Code) (call : StorageCall) (values : Array Value) :
+    Option VastitasKernel.MidIR.StorageEffects.Call :=
+  (call.words values).map fun words =>
+    ⟨call.target, words, call.diagonals.map fun (i, uniform) => ⟨uniform, c.diagonals[i]?.getD []⟩⟩
+
+theorem physicalCall_site {c : Code} {call : StorageCall} {site : VastitasKernel.MidIR.StorageEffects.Site Nat}
+    (h : call.site c.diagonals = some site) (values : Array Value) :
+    physicalCall c call values =
+      site.call fun slot => (values[slot]?).bind VastitasKernel.MidIR.Evaluation.extent? := by
+  simp only [StorageCall.site, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨tables, read, rfl⟩ := h
+  simp only [physicalCall, StorageCall.words, VastitasKernel.MidIR.StorageEffects.Site.call, Option.pure_def,
+    Option.bind_eq_bind, Option.map_eq_bind]
+  refine congrArg _ (funext fun words => congrArg some ?_)
+  simp only [VastitasKernel.MidIR.StorageEffects.Call.mk.injEq, true_and]
+  generalize call.diagonals = ds at read
+  induction ds generalizing tables with
+  | nil => cases Option.some.inj read; rfl
+  | cons d ds ih =>
+    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.map_eq_some_iff, Option.some.injEq] at read
+    obtain ⟨_, ⟨words, found, rfl⟩, rest, more, rfl⟩ := read
+    simp [found, ih rest more]
+
+/-- Run the blocks of a function under a storage runtime. -/
+def hostBlocks {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code) (f : Func) :
+    Nat → Nat → List Value → σ → Option (Outcome Value)
+  | 0, _, _, _ => none
+  | fuel + 1, i, args, state => do
+    let b ← f.blocks[i]?
+    guard (args.length = b.params.length)
+    let values ← runOps call c b.ops args.toArray
+    let go (e : Edge) (state : σ) :=
+      (e.args.mapM (values[·]?)).bind fun args => hostBlocks host call c f fuel e.dest args state
+    match b.exit with
+    | .ret r => values[r]?.map fun value => ([], some value)
+    | .jump e => go e state
+    | .branch r yes no => (branchEdge values r yes no).bind (go · state)
+    | .invoke storage normal failed => (physicalCall c storage values).bind fun physical =>
+      (go (if (host state physical).2 then normal else failed) (host state physical).1).map fun out =>
+        (physical :: out.1, out.2)
+    | .fail _ => some ([], none)
+
+private theorem hostBlocks_stop {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code)
+    {f : Func} {e : Edge} (stops : f.stops e = true) (fuel : Nat) (state : σ) :
+    e.args = [] ∧ hostBlocks host call c f (fuel + 1) e.dest [] state = some ([], none) := by
+  simp only [LLVM.ExactFlow.Func.stops, Bool.and_eq_true, List.isEmpty_iff, beq_iff_eq] at stops
+  refine ⟨stops.1, ?_⟩
+  simp [hostBlocks, stops.2, runOps, guard]
+
+/-- A run of a function in which every storage call succeeds determines the run
+under each runtime: the same calls in order up to the first failure, then the
+same end when there was none. -/
+theorem host_of_accept {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code) {f : Func}
+    (stops : ∀ (i : Nat) b storage normal failed, f.blocks[i]? = some b → b.exit = .invoke storage normal failed →
+      f.stops failed = true) :
+    ∀ (fuel i : Nat) (args : List Value) (state : σ) (calls : List VastitasKernel.MidIR.StorageEffects.Call) (v : Option Value),
+      hostBlocks accept call c f fuel i args () = some (calls, v) →
+      hostBlocks host call c f fuel i args state = some (HostRun.runCalls host v state calls)
+  | 0, _, _, _, _, _, h => by simp [hostBlocks] at h
+  | fuel + 1, i, args, state, calls, v, h => by
+    simp only [hostBlocks, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨b, at_, _, arity, values, ran, h⟩ := h
+    have follow {e : Edge} {calls : List VastitasKernel.MidIR.StorageEffects.Call} (state : σ)
+        (h : ((e.args.mapM (values[·]?)).bind fun args => hostBlocks accept call c f fuel e.dest args ()) =
+          some (calls, v)) :
+        ((e.args.mapM (values[·]?)).bind fun args => hostBlocks host call c f fuel e.dest args state) =
+          some (HostRun.runCalls host v state calls) := by
+      obtain ⟨xs, read, h⟩ := Option.bind_eq_some_iff.mp h
+      rw [read]
+      exact host_of_accept host call c stops fuel _ xs state calls v h
+    simp only [hostBlocks, Option.bind_eq_bind, at_, arity, ran, Option.bind_some]
+    cases exit : b.exit with
+    | ret r =>
+      simp only [exit, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      obtain ⟨_, read, rfl, rfl⟩ := h
+      simp [read, HostRun.runCalls]
+    | jump e =>
+      simp only [exit] at h
+      exact follow state h
+    | branch r yes no =>
+      simp only [exit] at h
+      obtain ⟨e, chosen, h⟩ := Option.bind_eq_some_iff.mp h
+      simp only [chosen, Option.bind_some]
+      exact follow state h
+    | invoke storage normal failed =>
+      simp only [exit, accept, ite_true] at h
+      obtain ⟨physical, formed, after⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨⟨rest, out⟩, taken, same⟩ := Option.map_eq_some_iff.mp after
+      simp only [Prod.mk.injEq] at same
+      obtain ⟨rfl, rfl⟩ := same
+      simp only [HostRun.runCalls, formed, Option.bind_some]
+      cases answer : host state physical with
+      | mk next ok =>
+        cases ok with
+        | true => simp only [ite_true, follow next taken, Option.map_some]
+        | false =>
+          obtain ⟨k, rfl⟩ : ∃ k, fuel = k + 1 := by
+            cases fuel with
+            | zero =>
+              obtain ⟨_, _, none⟩ := Option.bind_eq_some_iff.mp taken
+              simp [hostBlocks] at none
+            | succ k => exact ⟨k, rfl⟩
+          obtain ⟨none, stop⟩ := hostBlocks_stop host call c (stops i b storage normal failed at_ exit) k next
+          simp [none, stop]
+    | fail refusal =>
+      simp only [exit, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      rfl
+
+/-- A function without a storage call and without a first-error exit performs no
+call, and a run of it that ends returns a value. -/
+theorem hostBlocks_plain {σ : Type} (host : Host σ) (call : Nat → List Value → Option Value) (c : Code) {f : Func}
+    (plain : f.effects = false) : ∀ (fuel i : Nat) (args : List Value) (state : σ) (out : Outcome Value),
+      hostBlocks host call c f fuel i args state = some out → out.1 = [] ∧ out.2.isSome = true
+  | 0, _, _, _, _, h => by simp [hostBlocks] at h
+  | fuel + 1, i, args, state, out, h => by
+    simp only [hostBlocks, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨b, at_, _, _, values, _, h⟩ := h
+    have none := List.any_eq_false.mp plain b (Array.mem_toList_iff.mpr (Array.mem_of_getElem? at_))
+    have follow {e : Edge} (h : ((e.args.mapM (values[·]?)).bind fun args =>
+        hostBlocks host call c f fuel e.dest args state) = some out) : out.1 = [] ∧ out.2.isSome = true := by
+      obtain ⟨xs, _, h⟩ := Option.bind_eq_some_iff.mp h
+      exact hostBlocks_plain host call c plain fuel _ xs state out h
+    cases exit : b.exit with
+    | ret r =>
+      simp only [exit, Option.map_eq_some_iff] at h
+      obtain ⟨_, _, rfl⟩ := h
+      exact ⟨rfl, rfl⟩
+    | jump e => simp only [exit] at h; exact follow h
+    | branch r yes no =>
+      simp only [exit] at h
+      obtain ⟨e, _, h⟩ := Option.bind_eq_some_iff.mp h
+      exact follow h
+    | invoke | fail => simp [exit] at none
+
+theorem runBlocks_accept (call : Nat → List Value → Option Value) (c : Code) (f : Func) :
+    ∀ (fuel i : Nat) (args : List Value),
+      runBlocks call c f fuel i args = (hostBlocks accept call c f fuel i args ()).bind Prod.snd
+  | 0, _, _ => rfl
+  | fuel + 1, i, args => by
+    simp only [runBlocks, hostBlocks, Option.bind_eq_bind, Option.bind_assoc]
+    refine congrArg _ (funext fun b => congrArg _ (funext fun _ => congrArg _ (funext fun values => ?_)))
+    have go (e : Edge) : (e.args.mapM (values[·]?)).bind (runBlocks call c f fuel e.dest) =
+        ((e.args.mapM (values[·]?)).bind fun args => hostBlocks accept call c f fuel e.dest args ()).bind
+          Prod.snd := by
+      rw [Option.bind_assoc]
+      exact congrArg _ (funext fun args => runBlocks_accept call c f fuel e.dest args)
+    cases b.exit with
+    | ret r => dsimp only; cases values[r]? <;> rfl
+    | jump e => exact go e
+    | branch r yes no =>
+      dsimp only
+      rw [Option.bind_assoc]
+      exact congrArg _ (funext go)
+    | invoke storage normal failed =>
+      simp only [accept, ite_true, physicalCall, Option.bind_map, Option.bind_assoc]
+      refine congrArg _ (funext fun words => ?_)
+      rw [go normal, Function.comp, Option.bind_map]
+      rfl
+    | fail => rfl
 
 /-- The value of a call of function `i`. -/
 def invoke (c : Code) : Nat → Nat → List Value → Option Value
@@ -809,6 +989,8 @@ private theorem runBlocks_runs (calls : ∀ i args, Runs (call i args) (call' i 
         | ret r => exact Runs.lift _
         | jump e => exact go e
         | branch r yes no => exact (Runs.lift _).bind fun e _ => go e
+        | invoke _ e _ => exact (Runs.lift _).bind fun _ _ => go e
+        | fail => exact Runs.stop _
       · exact Runs.stop _
     · simp only [beq_eq_false_iff_ne.mpr len, Bool.false_eq_true, ↓reduceIte]
       exact Runs.stop _
@@ -1064,12 +1246,47 @@ def EdgeOf (extra : Array (List Ref)) (slot : Ref → Option Nat) (e : VastitasK
   e'.dest = e.dest ∧ ∃ live, extra[e.dest]? = some live ∧ (e.args ++ live).mapM slot = some e'.args
 
 /-- The exit of the model for a terminator of the execution phase. -/
-inductive ExitOf (extra : Array (List Ref)) (slot : Ref → Option Nat) :
+inductive ExitOf (extra : Array (List Ref)) (slot : Ref → Option Nat) (diagonals : Array (List UInt64)) :
     Terminator → LLVM.ExactFlow.Exit → Prop
-  | ret {token r k} : slot r = some k → ExitOf extra slot (.ret token r) (.ret k)
-  | jump {e e'} : EdgeOf extra slot e e' → ExitOf extra slot (.jump e) (.jump e')
+  | ret {token r k} : slot r = some k → ExitOf extra slot diagonals (.ret token r) (.ret k)
+  | jump {e e'} : EdgeOf extra slot e e' → ExitOf extra slot diagonals (.jump e) (.jump e')
   | branch {r k yes no yes' no'} : slot r = some k → EdgeOf extra slot yes yes' → EdgeOf extra slot no no' →
-      ExitOf extra slot (.branch r yes no) (.branch k yes' no')
+      ExitOf extra slot diagonals (.branch r yes no) (.branch k yes' no')
+  | invoke {site site' call normal failed normal' failed'} : site.mapM slot = some site' →
+      call.site diagonals = some site' → EdgeOf extra slot normal normal' → EdgeOf extra slot failed failed' →
+      ExitOf extra slot diagonals (.invoke site normal failed) (.invoke call normal' failed')
+  | fail {token refusal} : ExitOf extra slot diagonals (.fail token refusal) (.fail refusal)
+
+/-- A site and its translation perform one call when the values that the site
+reads give the same extents. -/
+theorem site_call {α β : Type} {slot : α → Option β} {read : α → Option Nat} {read' : β → Option Nat}
+    {site : VastitasKernel.MidIR.StorageEffects.Site α} {site' : VastitasKernel.MidIR.StorageEffects.Site β}
+    (h : site.mapM slot = some site') (same : ∀ r ∈ site.reads, ∀ k, slot r = some k → read r = read' k) :
+    site.call read = site'.call read' := by
+  obtain ⟨target, arguments, diagonals⟩ := site
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.mapM, Option.pure_def, Option.bind_eq_bind,
+    Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨arguments', mapped, rfl⟩ := h
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.call, Option.pure_def, Option.bind_eq_bind]
+  refine congrArg (Option.bind · _) ?_
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.reads] at same
+  induction arguments generalizing arguments' with
+  | nil => cases Option.some.inj mapped; rfl
+  | cons a rest ih =>
+    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq] at mapped
+    obtain ⟨a', one, rest', more, rfl⟩ := mapped
+    have tail := ih (fun r mem => same r (by
+      obtain ⟨x, inside, value⟩ := List.mem_filterMap.mp mem
+      exact List.mem_filterMap.mpr ⟨x, List.mem_cons_of_mem _ inside, value⟩)) rest' more
+    have head : a.word read = a'.word read' := by
+      cases a with
+      | constant n => cases Option.some.inj one; rfl
+      | extent x =>
+        obtain ⟨k, found, rfl⟩ := Option.map_eq_some_iff.mp one
+        simp only [VastitasKernel.MidIR.StorageEffects.Argument.word]
+        rw [same x (List.mem_filterMap.mpr ⟨.extent x, List.mem_cons_self, rfl⟩) k found]
+    rw [List.mapM_cons, List.mapM_cons, head, tail]
 
 private theorem mapM_types {kind : VastitasKernel.MidIR.Ty → Option ExactLibrary.Kind} : ∀ {live : List Ref} {ks},
     live.mapM (fun r => (f.typeOf r).bind kind) = some ks → ∃ ts, live.mapM f.typeOf = some ts
@@ -1099,7 +1316,7 @@ theorem translate_block {extra : Array (List Ref)} {b : VastitasKernel.MidIR.Blo
         translateOp op.code (← op.args.mapM (slotOf pc b.params.size live.length
           (Std.HashMap.ofList (live.zipIdx b.params.size)))) table) = some blk.ops ∧
       ExitOf extra (slotOf pc b.params.size live.length (Std.HashMap.ofList (live.zipIdx b.params.size)))
-        b.term blk.exit := by
+        table.diagonals b.term blk.exit := by
   simp only [LLVM.ExactFlow.translateBlock, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.some.injEq] at h
   obtain ⟨live, captured, kinds, own, kinds', others, ops, lowered, exit, last, rfl⟩ := h
@@ -1122,8 +1339,22 @@ theorem translate_block {extra : Array (List Ref)} {b : VastitasKernel.MidIR.Blo
       obtain ⟨k, slot, yes, first, no, second, rfl⟩ := last
       exact .branch slot (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using first))
         (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using second))
-    · cases last
-    · cases last
+    · rename_i eq
+      rw [eq]
+      simp only [Option.bind_eq_some_iff, Option.some.injEq] at last
+      obtain ⟨call, found, normal, first, failed, second, rfl⟩ := last
+      simp only [LLVM.ExactFlow.translateCall, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.some.injEq, guard] at found
+      obtain ⟨site', mapped, _, _, _, resolved, rfl⟩ := found
+      refine .invoke mapped ?_ (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using first))
+        (edge_of (by simpa only [Option.bind_eq_some_iff, Option.some.injEq] using second))
+      split at resolved
+      · assumption
+      · cases resolved
+    · rename_i eq
+      rw [eq]
+      cases Option.some.inj last
+      exact .fail
 
 /-- The checks of one block. -/
 theorem typed_block (h : f.typed env = true) {b : VastitasKernel.MidIR.Block .execution}
@@ -1134,8 +1365,9 @@ theorem typed_block (h : f.typed env = true) {b : VastitasKernel.MidIR.Block .ex
     | .ret _ value => f.typeOf value = some f.result
     | .jump edge => f.passes edge = true
     | .branch condition yes no => f.typeOf condition = some .bool ∧ f.passes yes = true ∧ f.passes no = true
-    | .invoke _ normal failure => f.passes normal = true ∧ f.passes failure = true
-    | .fail _ => True := by
+    | .invoke site normal failure => (∀ r ∈ site.reads, f.typeOf r = some .int) ∧ f.passes normal = true ∧
+      f.passes failure = true ∧ f.stops failure = true
+    | .fail .. => True := by
   simp only [Function.typed, Bool.and_eq_true, List.all_eq_true] at h
   have here := h.2 (b, pc) (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using at_))
   refine ⟨fun j op found => ?_, ?_⟩
@@ -1149,8 +1381,14 @@ private def choose {β : Type} (yes no : β) : Value → Option β
   | .boolean bit => some (if bit then yes else no)
   | _ => none
 
-/-- The run of the blocks of one function from a related entry. -/
-theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.Table} (data : Data m c table)
+/-- Two runs that performed the same calls in the same order. Both stopped at a
+failed call, or both returned, with related values. -/
+def Ran (env : Environment) (t : VastitasKernel.MidIR.Ty) (x y : Outcome Value) : Prop :=
+  x.1 = y.1 ∧ Option.Rel (Represents env t) x.2 y.2
+
+/-- The run of the blocks of one function from a related entry, under any
+storage runtime. -/
+theorem graph_agree {σ : Type} (host : Host σ) {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.Table} (data : Data m c table)
     {exact : Prop} (plain : exact → c.primitives = #[]) {resolver : Resolver}
     (primitives : resolver.primitive = VastitasKernel.MidIR.Evaluation.primitiveValue m)
     {call : Nat → List Value → Option Value} {extra : Array (List Ref)} {fn : Func}
@@ -1162,13 +1400,14 @@ theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.T
     (calls : ∀ (pc : Nat) b, f.blocks[pc]? = some b → ∀ op ∈ b.ops.toList, ∀ t, op.code.callee? = some t →
       ∀ xs ws, Values m.env t.params xs ws →
         Agree exact (Represents m.env t.result) (resolver.call t xs) (call t.symbol ws)) :
-    ∀ fuel pc F xs ws, Enters m.env f extra pc F xs ws →
-      Agree exact (Represents m.env f.result)
-        (runGraph.go (f.blocks.map (observeBlock resolver m.env)) fuel pc F xs) (runBlocks call c fn fuel pc ws)
-  | 0, _, _, _, _, _ => by
-    rw [runGraph.go, runBlocks]
+    ∀ fuel pc F xs ws state, Enters m.env f extra pc F xs ws →
+      Agree exact (Ran m.env f.result)
+        (HostRun.go host (f.blocks.map (observeBlock resolver m.env)) fuel pc F xs state)
+        (hostBlocks host call c fn fuel pc ws state)
+  | 0, _, _, _, _, _, _ => by
+    rw [HostRun.go, hostBlocks]
     exact .none
-  | fuel + 1, pc, F, xs, ws, enters => by
+  | fuel + 1, pc, F, xs, ws, state, enters => by
     obtain ⟨b, live, _, _, _, _, at_, captured, _⟩ := id enters
     obtain ⟨blk, place, lowered⟩ := blocks pc b at_
     obtain ⟨live', captured', arity, _, ops, exit⟩ := translate_block lowered
@@ -1176,10 +1415,10 @@ theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.T
     obtain ⟨F₀, bind, bound⟩ := args_loop pc xs 0 F
     obtain ⟨len, len', frames⟩ := frames_enter at_ captured enters bound
     obtain ⟨checked, last⟩ := typed_block typed at_
-    rw [runGraph.go, runBlocks]
-    simp only [Array.getElem?_map, at_, Option.map_some, observeBlock, place, len, len', arity, guard, beq_self_eq_true,
+    rw [HostRun.go, hostBlocks]
+    simp only [HostRun.blockValues, Array.getElem?_map, at_, Option.map_some, observeBlock, place, len, len', arity, guard, beq_self_eq_true,
       ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Array.toList_map, List.zipIdx_map,
-      List.forIn_map, bind]
+      List.forIn_map, bind, Option.bind_fun_some]
     refine Agree.bind (ops_agree data plain primitives at_ (call := call) (live := live.length)
       (positions := Std.HashMap.ofList (live.zipIdx b.params.size))
       (fun j op found => ⟨(checked j op found).1, (checked j op found).2.1, (checked j op found).2.2,
@@ -1189,11 +1428,11 @@ theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.T
     · intro _ _ _; rfl
     simp only [Nat.zero_add, Array.length_toList] at after
     have go {e : VastitasKernel.MidIR.Edge} {e' : Edge} (ok : f.passes e = true)
-        (edge : EdgeOf extra (slotOf pc b.params.size live.length (Std.HashMap.ofList (live.zipIdx b.params.size))) e e') :
-        Agree exact (Represents m.env f.result)
+        (edge : EdgeOf extra (slotOf pc b.params.size live.length (Std.HashMap.ofList (live.zipIdx b.params.size))) e e')
+        (state : σ) : Agree exact (Ran m.env f.result)
           ((e.args.mapM (F₁[·]?)).bind fun xs =>
-            runGraph.go (f.blocks.map (observeBlock resolver m.env)) fuel e.dest F₁ xs)
-          ((e'.args.mapM (vs₁[·]?)).bind (runBlocks call c fn fuel e'.dest)) := by
+            HostRun.go host (f.blocks.map (observeBlock resolver m.env)) fuel e.dest F₁ xs state)
+          ((e'.args.mapM (vs₁[·]?)).bind fun ws => hostBlocks host call c fn fuel e'.dest ws state) := by
       obtain ⟨dest, live', captured, slots⟩ := edge
       have passes := ok
       simp only [Function.passes, Option.any_eq_true] at passes
@@ -1203,7 +1442,7 @@ theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.T
       cases Option.some.inj (captured.symm.trans captured₂)
       obtain ⟨xs, ws, hxs, hws, enters⟩ := edge_enters at_ after ok captured types slots
       rw [hxs, hws, dest]
-      exact graph_agree data plain primitives blocks named typed calls fuel e.dest F₁ xs ws enters
+      exact graph_agree host data plain primitives blocks named typed calls fuel e.dest F₁ xs ws state enters
     have reads {r : Ref} {k t} (type : f.typeOf r = some t)
         (slot : slotOf pc b.params.size live.length (Std.HashMap.ofList (live.zipIdx b.params.size)) r = some k) :
         ∃ v w, F₁[r]? = some v ∧ vs₁[k]? = some w ∧ Represents m.env t v w :=
@@ -1214,8 +1453,8 @@ theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.T
     | ret slot =>
       obtain ⟨v, w, hv, hw, rel⟩ := reads last slot
       simp only [hv, hw]
-      exact .some rel
-    | jump edge => simpa only [Option.bind_some] using go last edge
+      exact .some ⟨rfl, .some rel⟩
+    | jump edge => exact go last edge state
     | branch slot yes no =>
       obtain ⟨v, w, hv, hw, rel⟩ := reads last.1 slot
       have same : choose true false v = choose true false w := by
@@ -1229,13 +1468,31 @@ theorem graph_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.T
           have : bit = bit' := by cases bit <;> cases bit' <;> first | rfl | cases same
           subst this
           cases bit
-          · exact go last.2.2 no
-          · exact go last.2.1 yes
+          · exact go last.2.2 no state
+          · exact go last.2.1 yes state
         | _ => cases same
       | _ =>
         cases w with
         | boolean => cases same
         | _ => exact .none
+    | invoke mapped resolved normal failed =>
+      rw [data.diagonals] at resolved
+      have formed := site_call (read := VastitasKernel.MidIR.Evaluation.readExtent F₁)
+        (read' := fun slot => (vs₁[slot]?).bind VastitasKernel.MidIR.Evaluation.extent?) mapped
+        fun r mem k slot => by
+          obtain ⟨v, w, hv, hw, rel⟩ := reads (last.1 r mem) slot
+          simp only [VastitasKernel.MidIR.Evaluation.readExtent, hv, hw, Option.bind_some]
+          refine scalar_same VastitasKernel.MidIR.Evaluation.extent? (fun v o => ?_) rel
+          rcases opaque_cases o with ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, y, rfl⟩ <;> rfl
+      simp only [physicalCall_site resolved, formed]
+      refine Agree.bind (R := Eq) ⟨fun v e => ⟨v, e, rfl⟩, fun _ v e => ⟨v, e, rfl⟩⟩ fun physical _ same => ?_
+      subst same
+      refine Agree.map (R := Ran m.env f.result) ?_ fun _ _ same =>
+        ⟨congrArg (List.cons _) same.1, same.2⟩
+      split
+      · exact go last.2.1 normal _
+      · exact go last.2.2.1 failed _
+    | fail => exact .some ⟨rfl, .none⟩
 
 private theorem guarded {p : Prop} [Decidable p] {u : Unit} (h : (if p then some () else failure) = some u) : p := by
   split at h
@@ -1243,8 +1500,8 @@ private theorem guarded {p : Prop} [Decidable p] {u : Unit} (h : (if p then some
   · cases h
 
 /-- The translated blocks of a function, one for each block. -/
-theorem translate_function {table : LLVM.ExactFlow.Table} {fn : Func}
-    (h : LLVM.ExactFlow.translateFn env f table = some fn) :
+theorem translate_function {table : LLVM.ExactFlow.Table} {exported : Option String} {fn : Func}
+    (h : LLVM.ExactFlow.translateFn env f table exported = some fn) :
     f.typed env = true ∧ ∃ extra, extra[0]? = some [] ∧ fn.blocks.size = f.blocks.size ∧
       ∀ (pc : Nat) b, f.blocks[pc]? = some b →
         ∃ blk, fn.blocks[pc]? = some blk ∧ LLVM.ExactFlow.translateBlock f extra b pc table = some blk := by
@@ -1293,12 +1550,36 @@ private theorem steps_equal {extra : Array (List Ref)} {fn : Func} {table : LLVM
       exact ⟨_, pc, ⟨_, at_, rfl⟩, (back lowered).trans yes⟩
   simp only [graphSteps, same, LLVM.ExactFlow.Func.steps, Array.size_map, size]
 
+/-- One translated function under any storage runtime, given its calls. -/
+theorem function_host {σ : Type} (host : Host σ) {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.Table} (data : Data m c table)
+    {exact : Prop} (plain : exact → c.primitives = #[]) {resolver : Resolver}
+    (primitives : resolver.primitive = VastitasKernel.MidIR.Evaluation.primitiveValue m)
+    {call : Nat → List Value → Option Value} {exported : Option String} {fn : Func}
+    (lowered : LLVM.ExactFlow.translateFn m.env f table exported = some fn)
+    (named : ∀ (pc : Nat) blk, fn.blocks[pc]? = some blk → ∀ op ∈ blk.ops,
+      op.validPrimitive c.primitives.size c.tables = true)
+    (calls : ∀ (pc : Nat) b, f.blocks[pc]? = some b → ∀ op ∈ b.ops.toList, ∀ t, op.code.callee? = some t →
+      ∀ xs ws, Values m.env t.params xs ws →
+        Agree exact (Represents m.env t.result) (resolver.call t xs) (call t.symbol ws))
+    {xs ws : List Value} (h : Values m.env f.params.toList xs ws) (state : σ) :
+    Agree exact (Ran m.env f.result)
+      (HostRun.go host (f.blocks.map (observeBlock resolver m.env))
+        (graphSteps (f.blocks.map (observeBlock resolver m.env))) 0 {} xs state)
+      (hostBlocks host call c fn fn.steps 0 ws state) := by
+  obtain ⟨typed, extra, first, size, blocks⟩ := translate_function lowered
+  have entry := typed
+  simp only [Function.typed, Bool.and_eq_true, Option.any_eq_true, beq_iff_eq] at entry
+  obtain ⟨⟨⟨start, at_, params⟩, _⟩, _⟩ := entry
+  rw [steps_equal size blocks]
+  exact graph_agree host data plain primitives blocks named typed calls _ 0 _ xs ws state
+    ⟨start, [], ws, [], [], [], at_, first, by simp, params ▸ h, rfl, rfl, .nil⟩
+
 /-- One translated function, given its calls. -/
 theorem function_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.Table} (data : Data m c table)
     {exact : Prop} (plain : exact → c.primitives = #[]) {resolver : Resolver}
     (primitives : resolver.primitive = VastitasKernel.MidIR.Evaluation.primitiveValue m)
-    {call : Nat → List Value → Option Value} {fn : Func}
-    (lowered : LLVM.ExactFlow.translateFn m.env f table = some fn)
+    {call : Nat → List Value → Option Value} {exported : Option String} {fn : Func}
+    (lowered : LLVM.ExactFlow.translateFn m.env f table exported = some fn)
     (named : ∀ (pc : Nat) blk, fn.blocks[pc]? = some blk → ∀ op ∈ blk.ops,
       op.validPrimitive c.primitives.size c.tables = true)
     (calls : ∀ (pc : Nat) b, f.blocks[pc]? = some b → ∀ op ∈ b.ops.toList, ∀ t, op.code.callee? = some t →
@@ -1307,13 +1588,13 @@ theorem function_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlo
     {xs ws : List Value} (h : Values m.env f.params.toList xs ws) :
     Agree exact (Represents m.env f.result) (VastitasKernel.MidIR.Evaluation.runWith m.env f resolver xs)
       (runBlocks call c fn fn.steps 0 ws) := by
-  obtain ⟨typed, extra, first, size, blocks⟩ := translate_function lowered
-  have entry := typed
-  simp only [Function.typed, Bool.and_eq_true, Option.any_eq_true, beq_iff_eq] at entry
-  obtain ⟨⟨⟨start, at_, params⟩, _⟩, _⟩ := entry
-  simp only [VastitasKernel.MidIR.Evaluation.runWith, runGraph, steps_equal size blocks]
-  exact graph_agree data plain primitives blocks named typed calls _ 0 _ xs ws
-    ⟨start, [], ws, [], [], [], at_, first, by simp, params ▸ h, rfl, rfl, .nil⟩
+  rw [VastitasKernel.MidIR.Evaluation.runWith, HostRun.runGraph_accept, runBlocks_accept]
+  refine (function_host accept data plain primitives lowered named calls h ()).bind fun x y same => ?_
+  obtain ⟨_, x⟩ := x
+  obtain ⟨_, y⟩ := y
+  cases same.2 with
+  | some rel => exact .some rel
+  | none => exact .none
 
 /-! ## Modules -/
 
@@ -1332,21 +1613,21 @@ private theorem lookup_position {α : Type} [BEq α] [LawfulBEq α] {a : α} {i 
       exact found
 
 /-- The parts of a translated module. -/
-theorem translate_module {m : Module .execution} {header outputs} {c : Code}
-    (h : LLVM.ExactFlow.translate m header outputs = some c) :
+theorem translate_module {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) :
     m.linked = true ∧ (∀ f, Data m c ((LLVM.ExactFlow.Table.of m).for m outputs f)) ∧
-      (∀ fn ∈ c.functions.toList, fn.validData c.primitives.size c.tables = true) ∧
-      m.functions.mapM (fun f => LLVM.ExactFlow.translateFn m.env f ((LLVM.ExactFlow.Table.of m).for m outputs f)) =
-        some c.functions := by
+      (∀ fn ∈ c.functions.toList, fn.validData c.primitives.size c.tables c.diagonals = true) ∧
+      m.functions.mapM (fun f => LLVM.ExactFlow.translateFn m.env f ((LLVM.ExactFlow.Table.of m).for m outputs f)
+        names[f.coreId]?.join) = some c.functions := by
   simp only [LLVM.ExactFlow.translate, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.some.injEq, guard] at h
-  obtain ⟨_, symbols, _, _, calls, selected, tables, dense, functions, lowered, entry, _, _, valid, rfl⟩ := h
+  obtain ⟨_, symbols, _, _, calls, selected, tables, dense, functions, lowered, _, valid, rfl⟩ := h
   have symbols := guarded symbols
   have valid := guarded valid
   simp only [Bool.and_eq_true, VastitasKernel.MidIR.validSymbols] at symbols
   simp only [LLVM.ExactFlow.Code.valid, LLVM.ExactFlow.validFunctions, Bool.and_eq_true, List.all_eq_true] at valid
   have count := (Support.mapM_some_index selected).1
-  refine ⟨symbols.2.1, fun f => ⟨?_, ?_, ?_⟩, fun fn mem => (valid.2 fn mem).1, lowered⟩
+  refine ⟨symbols.2.1, fun f => ⟨?_, ?_, ?_, rfl⟩, fun fn mem => (valid.2 fn mem).1, lowered⟩
   · intro declaration operands result slots op lowered
     obtain ⟨index, inputs, kind, named, call, rfl, found, made, at_⟩ :=
       VastitasOracle.ExactFlow.translated_primitive (m := m) selected
@@ -1370,10 +1651,55 @@ theorem translate_module {m : Module .execution} {header outputs} {c : Code}
     obtain ⟨rows, here, made⟩ := Support.mapM_some_getElem? dense found
     exact ⟨rows, made, by simpa using here⟩
 
+/-- A translated module passes the checks of the model. -/
+theorem translate_valid {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) : c.valid = true := by
+  simp only [LLVM.ExactFlow.translate, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, valid, rfl⟩ := h
+  exact guarded valid
+
+/-- The function at an index of a valid module stops at a failed storage call. -/
+theorem stops_of_valid {c : Code} (valid : c.valid = true) {i : Nat} {f : Func} (at_ : c.functions[i]? = some f) :
+    ∀ (i : Nat) b storage normal failed, f.blocks[i]? = some b → b.exit = .invoke storage normal failed →
+      f.stops failed = true := by
+  intro i b storage normal failed place exit
+  simp only [LLVM.ExactFlow.Code.valid, LLVM.ExactFlow.validFunctions, Bool.and_eq_true, List.all_eq_true] at valid
+  have data := (valid.2 f (Array.mem_toList_iff.mpr (Array.mem_of_getElem? at_))).1
+  simp only [LLVM.ExactFlow.Func.validData, List.all_eq_true, Bool.and_eq_true] at data
+  have last := (data b (Array.mem_toList_iff.mpr (Array.mem_of_getElem? place))).2
+  simp only [exit, Bool.and_eq_true] at last
+  exact last.2
+
+/-- A translated module keeps the target, the entry and the output blocks. -/
+theorem translate_frame {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) :
+    c.header = header ∧ c.entry = m.entry ∧ c.outputs = outputs := by
+  simp only [LLVM.ExactFlow.translate, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
+  exact ⟨rfl, rfl, rfl⟩
+
+private theorem named_at {c : Code} {fn : Func} {i : Nat}
+    (valid : ∀ fn ∈ c.functions.toList, fn.validData c.primitives.size c.tables c.diagonals = true)
+    (found : c.functions[i]? = some fn) {pc : Nat} {blk : Block} (place : fn.blocks[pc]? = some blk) :
+    ∀ op ∈ blk.ops, op.validPrimitive c.primitives.size c.tables = true := by
+  have valid := valid fn (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found))
+  simp only [LLVM.ExactFlow.Func.validData, List.all_eq_true, Bool.and_eq_true] at valid
+  exact (valid blk (Array.mem_toList_iff.mpr (Array.mem_of_getElem? place))).1
+
+private theorem callee_at {m : Module .execution} (linked : m.linked = true) {i : Nat}
+    (at_ : m.functions[i]? = some f) {b : VastitasKernel.MidIR.Block .execution} (place : f.blocks[pc]? = some b)
+    {op : VastitasKernel.MidIR.Op .execution} (mem : op ∈ b.ops.toList) {t : VastitasKernel.MidIR.CallTarget}
+    (called : op.code.callee? = some t) : ∃ g, m.functions[t.symbol]? = some g ∧ g.target = t := by
+  simp only [Module.linked, Array.all_eq_true_iff_forall_mem] at linked
+  have link := linked f (Array.mem_of_getElem? at_) b (Array.mem_of_getElem? place) op (by simpa using mem)
+  simpa only [called, Option.all_some, Option.any_eq_true, decide_eq_true_eq] using link
+
 /-- Each function of a translated module agrees with its function of the
 execution phase, for all arguments of the types of its parameters. -/
-theorem module_agree {m : Module .execution} {header outputs} {c : Code}
-    (h : LLVM.ExactFlow.translate m header outputs = some c) {exact : Prop} (plain : exact → c.primitives = #[]) :
+theorem module_agree {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) {exact : Prop} (plain : exact → c.primitives = #[]) :
     ∀ (depth : Nat) (t : VastitasKernel.MidIR.CallTarget) (f : Function .execution),
       m.functions[t.symbol]? = some f → f.target = t → ∀ xs ws, Values m.env t.params xs ws →
         Agree exact (Represents m.env t.result) (VastitasKernel.MidIR.Evaluation.invoke m depth t xs)
@@ -1387,16 +1713,32 @@ theorem module_agree {m : Module .execution} {header outputs} {c : Code}
     subst same
     simp only [VastitasKernel.MidIR.Evaluation.invoke, invoke, at_, found, guard, Option.bind_eq_bind,
       Option.bind_some, decide_true, ↓reduceIte, Option.pure_def]
-    refine function_agree (data f) plain rfl lowered (fun pc blk place op mem => ?_)
+    refine function_agree (data f) plain rfl lowered (fun _ _ place => named_at valid found place)
       (fun pc b place op mem t called xs ws rel => ?_) rel
-    · have valid := valid fn (Array.mem_toList_iff.mpr (Array.mem_of_getElem? found))
-      simp only [LLVM.ExactFlow.Func.validData, List.all_eq_true] at valid
-      exact valid blk (Array.mem_toList_iff.mpr (Array.mem_of_getElem? place)) op mem
-    · simp only [Module.linked, Array.all_eq_true_iff_forall_mem] at linked
-      have link := linked f (Array.mem_of_getElem? at_) b (Array.mem_of_getElem? place) op (by simpa using mem)
-      simp only [called, Option.all_some, Option.any_eq_true, decide_eq_true_eq] at link
-      obtain ⟨g, at', same⟩ := link
-      exact module_agree h plain depth t g at' same xs ws rel
+    obtain ⟨g, at', same⟩ := callee_at linked at_ place mem called
+    exact module_agree h plain depth t g at' same xs ws rel
+
+/-- Each function of a translated module performs the storage calls of its
+function of the execution phase under every storage runtime. Both runs stop at
+the same failed call, or both return with related values. -/
+theorem translate_host {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) {exact : Prop} (plain : exact → c.primitives = #[])
+    {i : Nat} {f : Function .execution} (at_ : m.functions[i]? = some f) :
+    ∃ fn, c.functions[i]? = some fn ∧ ∀ {σ : Type} (host : Host σ) (depth : Nat) (state : σ) (xs ws : List Value),
+      Values m.env f.params.toList xs ws →
+        let blocks := f.blocks.map (observeBlock ⟨VastitasKernel.MidIR.Evaluation.invoke m depth,
+          VastitasKernel.MidIR.Evaluation.primitiveValue m⟩ m.env)
+        Agree exact (Ran m.env f.result) (HostRun.go host blocks (graphSteps blocks) 0 {} xs state)
+          (hostBlocks host (invoke c depth) c fn fn.steps 0 ws state) := by
+  obtain ⟨linked, data, valid, functions⟩ := translate_module h
+  obtain ⟨fn, found, lowered⟩ := Support.mapM_some_getElem? (Support.array_list_mapM functions)
+    (index := i) (by simpa using at_)
+  simp only [Array.getElem?_toList] at found
+  refine ⟨fn, found, fun host depth state xs ws rel => ?_⟩
+  refine function_host host (data f) plain rfl lowered (fun _ _ place => named_at valid found place)
+    (fun pc b place op mem t called xs ws rel => ?_) rel state
+  obtain ⟨g, at', same⟩ := callee_at linked at_ place mem called
+  exact module_agree h plain depth t g at' same xs ws rel
 
 /-- What a translated module says about its functions, for every argument list
 of the parameter types and every call depth. A value of the execution phase
@@ -1412,12 +1754,126 @@ def Computes (m : Module .execution) (c : Code) : Prop :=
         ∃ v, VastitasKernel.MidIR.Evaluation.invoke m d t xs = some v ∧ Represents m.env t.result v w) ∧
       ∀ s w s', LLVM.ExactFlow.invoke c d t.symbol ws s = .ok (w, s') → invoke c d t.symbol ws = some w
 
-theorem translate_computes {m : Module .execution} {header outputs} {c : Code}
-    (h : LLVM.ExactFlow.translate m header outputs = some c) : Computes m c := by
+theorem translate_computes {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) : Computes m c := by
   intro t f at_ same xs ws rel d
   have agree := module_agree h (exact := c.primitives = #[]) id d t f at_ same xs ws rel
   exact ⟨agree.forward, fun plain w e => agree.back plain w e, fun s w s' run => invoke_runs c d t.symbol ws s w s' run⟩
 
+/-! ## Storage calls -/
+
+private theorem calls_of_blocks {α β γ δ : Type} (f : α → Option γ) (g : β → Option δ) (r : δ → Option γ) :
+    ∀ (xs : List α) (ys : List β), ys.length = xs.length →
+      (∀ (i : Nat) (x : α) (y : β), xs[i]? = some x → ys[i]? = some y →
+        (f x = none ∧ g y = none) ∨ ∃ a b, f x = some a ∧ g y = some b ∧ r b = some a) →
+      (ys.filterMap g).mapM r = some (xs.filterMap f)
+  | [], [], _, _ => rfl
+  | x :: xs, y :: ys, len, each => by
+    have rest := calls_of_blocks f g r xs ys (by simpa using len) fun i x y hx hy =>
+      each (i + 1) x y (by simpa using hx) (by simpa using hy)
+    rcases each 0 x y rfl rfl with ⟨hx, hy⟩ | ⟨a, b, hx, hy, same⟩
+    · simp [hx, hy, rest]
+    · simp [hx, hy, List.mapM_cons, same, rest]
+
+private theorem shape_of_mapM {α β : Type} {slot : α → Option β} {site : VastitasKernel.MidIR.StorageEffects.Site α}
+    {site' : VastitasKernel.MidIR.StorageEffects.Site β} (h : site.mapM slot = some site') : site'.shape = site.shape := by
+  obtain ⟨target, arguments, diagonals⟩ := site
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.mapM, Option.pure_def, Option.bind_eq_bind,
+    Option.bind_eq_some_iff, Option.some.injEq] at h
+  obtain ⟨arguments', mapped, rfl⟩ := h
+  simp only [VastitasKernel.MidIR.StorageEffects.Site.shape, VastitasKernel.MidIR.StorageEffects.Site.mk.injEq,
+    true_and, and_true]
+  induction arguments generalizing arguments' with
+  | nil => cases Option.some.inj mapped; rfl
+  | cons a rest ih =>
+    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.some.injEq] at mapped
+    obtain ⟨a', one, rest', more, rfl⟩ := mapped
+    rw [List.map_cons, List.map_cons, ih rest' more]
+    cases a with
+    | constant n => cases Option.some.inj one; rfl
+    | extent x =>
+      obtain ⟨k, _, rfl⟩ := Option.map_eq_some_iff.mp one
+      rfl
+
+/-- A translated function has the storage calls of the execution phase in the
+order of its blocks, with the same constant operands, the same places of the
+extents that it reads and the same coefficient tables. -/
+theorem translate_storage {table : LLVM.ExactFlow.Table} {exported : Option String} {fn : Func}
+    (h : LLVM.ExactFlow.translateFn env f table exported = some fn) :
+    fn.storageCalls.mapM (fun call => (call.site table.diagonals).map (·.shape)) =
+      some ((VastitasKernel.MidIR.StorageEntry.calls f).map (·.shape)) := by
+  obtain ⟨_, extra, _, size, blocks⟩ := translate_function h
+  rw [VastitasKernel.MidIR.StorageEntry.calls, List.map_filterMap]
+  refine calls_of_blocks _ _ _ _ _ (by simpa using size) fun i b blk hb hblk => ?_
+  obtain ⟨blk', found, lowered⟩ := blocks i b (by simpa using hb)
+  cases Option.some.inj ((by simpa using hblk : fn.blocks[i]? = some blk).symm.trans found)
+  obtain ⟨_, _, _, _, _, exit⟩ := translate_block lowered
+  simp only [VastitasKernel.MidIR.StorageEntry.Block.site?]
+  generalize b.term = term at exit
+  generalize blk.exit = out at exit
+  cases exit with
+  | invoke mapped resolved => exact .inr ⟨_, _, rfl, rfl, by rw [resolved, Option.map_some, shape_of_mapM mapped]⟩
+  | _ => exact .inl ⟨rfl, rfl⟩
+
 end Blocks
+
+/-! ## Larger call depths -/
+
+section Depth
+open StageValidation (Extends)
+
+private theorem evalOp_mono {call call' : Nat → List Value → Option Value}
+    (more : ∀ i args, Extends (call i args) (call' i args)) (vs : Array Value) (op : Op)
+    (table : Array PrimitiveCall) (tables : Array FiniteTable) :
+    Extends (evalOp call vs op table tables) (evalOp call' vs op table tables) := by
+  cases op with
+  | exact o => cases o <;> exact Extends.refl _
+  | invoke i args => exact Extends.bind (Extends.refl _) fun _ => more i _
+  | _ => exact Extends.refl _
+
+private theorem runOps_mono {call call' : Nat → List Value → Option Value}
+    (more : ∀ i args, Extends (call i args) (call' i args)) (c : Code) :
+    ∀ (ops : List Op) (vs : Array Value), Extends (runOps call c ops vs) (runOps call' c ops vs)
+  | [], _ => Extends.refl _
+  | op :: ops, vs => Extends.bind (evalOp_mono more vs op _ _) fun _ => runOps_mono more c ops _
+
+/-- The blocks of a function keep their outcome when its calls have more values. -/
+theorem hostBlocks_mono {σ : Type} (host : Host σ) {call call' : Nat → List Value → Option Value}
+    (more : ∀ i args, Extends (call i args) (call' i args)) (c : Code) (f : Func) :
+    ∀ (fuel i : Nat) (args : List Value) (state : σ),
+      Extends (hostBlocks host call c f fuel i args state) (hostBlocks host call' c f fuel i args state)
+  | 0, _, _, _ => Extends.none _
+  | fuel + 1, i, args, state => by
+    rw [hostBlocks, hostBlocks]
+    refine Extends.bind (Extends.refl _) fun b => Extends.bind (Extends.refl _) fun _ =>
+      Extends.bind (runOps_mono more c b.ops _) fun vs => ?_
+    have go (e : Edge) (state : σ) :
+        Extends ((e.args.mapM (vs[·]?)).bind fun args => hostBlocks host call c f fuel e.dest args state)
+          ((e.args.mapM (vs[·]?)).bind fun args => hostBlocks host call' c f fuel e.dest args state) :=
+      Extends.bind (Extends.refl _) fun _ => hostBlocks_mono host more c f fuel _ _ _
+    cases b.exit with
+    | ret r => exact Extends.refl _
+    | jump e => exact go e state
+    | branch r yes no => exact Extends.bind (Extends.refl _) fun e => go e state
+    | invoke storage normal failed =>
+      refine Extends.bind (Extends.refl _) fun _ => ?_
+      rw [Option.map_eq_bind, Option.map_eq_bind]
+      exact Extends.bind (go _ _) fun _ => Extends.refl _
+    | fail => exact Extends.refl _
+
+theorem runBlocks_mono {call call' : Nat → List Value → Option Value}
+    (more : ∀ i args, Extends (call i args) (call' i args)) (c : Code) (f : Func) (fuel i : Nat) (args : List Value) :
+    Extends (runBlocks call c f fuel i args) (runBlocks call' c f fuel i args) := by
+  rw [runBlocks_accept, runBlocks_accept]
+  exact Extends.bind (hostBlocks_mono accept more c f fuel i args ()) fun _ => Extends.refl _
+
+/-- A value of the model stays at every larger call depth. -/
+theorem invoke_stable (c : Code) : ∀ (depth i : Nat) (args : List Value),
+    Extends (invoke c depth i args) (invoke c (depth + 1) i args)
+  | 0, _, _ => Extends.none _
+  | depth + 1, _, _ => Extends.bind (Extends.refl _) fun f => runBlocks_mono (invoke_stable c depth) c f _ _ _
+
+end Depth
 
 end VastitasOracle.FlowRefinement

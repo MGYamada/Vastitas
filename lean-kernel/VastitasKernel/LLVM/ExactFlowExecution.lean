@@ -1,4 +1,5 @@
 import VastitasKernel.LLVM.ExactFlow
+import VastitasKernel.LLVM.TableLoad
 import VastitasKernel.MidIR.Evaluation
 import VastitasKernel.PrimitiveCost
 
@@ -24,10 +25,6 @@ def boolean2 (vs : Array Value) (a b : Nat) (op : Bool → Bool → Bool) : Opti
   let .boolean y ← vs[b]? | none
   return .boolean (op x y)
 
-/-- The result of the function of a finite table outside its domain. No checked
-finite value has this ordinal. -/
-def missing : Nat := 0xffffffff
-
 def ordinal? : Value → Option Nat
   | .natural n => some n
   | _ => none
@@ -36,7 +33,7 @@ def ordinal? : Value → Option Nat
 def FiniteTable.lookup (table : FiniteTable) (args : List Value) : Option Value := do
   let digits ← args.mapM ordinal?
   let row := ((FiniteLookup.Layout.ofWidths table.dims).address digits).bind (table.rows[·]?)
-  return .natural (row.getD missing)
+  return .natural (row.getD TableLoad.missing)
 
 /-- Two ordinals. -/
 def ordinal2 (vs : Array Value) (a b : Nat) (op : Nat → Nat → Bool) : Option Value := do
@@ -90,10 +87,17 @@ def branchEdge (values : Array Value) (slot : Nat) (yes no : Edge) : Option Edge
   let .boolean bit ← values[slot]? | none
   return if bit then yes else no
 
+/-- The words of a storage call, from the values of its block. A value outside
+the range of an extent has none. -/
+def StorageCall.words (call : StorageCall) (values : Array Value) : Option (List Nat) :=
+  call.arguments.mapM (·.word fun slot => (values[slot]?).bind Evaluation.extent?)
+
 inductive EvalError where
   | invalid
   | work
   | bits
+  /-- The run reached a first-error exit. -/
+  | stopped
 
 abbrev Eval := StateT Nat (Except EvalError)
 
@@ -140,8 +144,13 @@ def runBlocks (call : Nat → List Value → Eval Value)
     let values ← b.ops.foldlM (runOp call table tables) args.toArray
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
+      -- The value of a program is the one of a run in which each storage call succeeds.
       | .jump e => pure e
+      | .invoke call e _ => do
+        let _ ← liftM (call.words values)
+        pure e
       | .branch r yes no => liftM (branchEdge values r yes no)
+      | .fail _ => throw .stopped
     runBlocks call table tables f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 def invoke (c : Code) : Nat → Nat → List Value → Eval Value
@@ -151,7 +160,8 @@ def invoke (c : Code) : Nat → Nat → List Value → Eval Value
     runBlocks (invoke c depth) c.primitives c.tables f f.steps 0 args
 
 def Code.evaluate (c : Code) : Except EvalError Int := do
-  let .integer n ← (invoke c c.functions.size c.entry []).run' maxWork | throw .invalid
+  let entry ← liftM c.entry
+  let .integer n ← (invoke c c.functions.size entry []).run' maxWork | throw .invalid
   return n
 
 /-- The entry needs more work than one compilation spends, or an integer above
@@ -159,7 +169,10 @@ def Code.evaluate (c : Code) : Except EvalError Int := do
 def Code.exhausted (c : Code) : Bool :=
   match c.evaluate with
   | .error .work | .error .bits => true
-  | .ok _ | .error .invalid => false
+  | .ok _ | .error .invalid | .error .stopped => false
+
+/-- The entry ends at a first-error exit when every storage call succeeds. -/
+def Code.stopped (c : Code) : Bool := c.evaluate matches .error .stopped
 
 def Code.entryValue (c : Code) : Option Int := c.evaluate.toOption
 

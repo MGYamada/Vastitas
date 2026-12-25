@@ -6,80 +6,34 @@ model of the LLVM module, its printed lines and the obligation. Only closed
 data enters the text. All identifiers and all proof syntax are fixed here. -/
 namespace Vastitas.Host.Verification
 
-/-! ## The certificate of a kind of model -/
+/-! ## The certificate -/
 
 /-- The theorem of `Certificate.lean` and its goal. -/
 def goal := "VastitasProof.sourceObligation"
 def theorem_ := "VastitasProof.checked"
 
 /-- The module that ends the proof of the stage model. -/
-def Kind.last : Kind → String
-  | .boxed => "Authority"
-  | .flow => "FlowEvaluation"
-  | .finite => "FinitePrinting"
-  | .storage => "StorageGraph"
-  | .entry => "EntryPrinting"
-  | .dispatch => "DispatchPrinting"
-  | .library => "LibraryPrinting"
-  | .forward => "ForwardPrinting"
-  | .lookup => "LookupPrinting"
-  | .binary => "BinaryPrinting"
+def lastModule := "FlowEvaluation"
 
 /-- The proof of the obligation of the stage model. -/
-def Kind.proof (k : Kind) : String :=
-  let inputs := "rfl, physicalInputs, packageOwners, sourceDecoded, rfl"
-  let printed := s!"VastitasOracle.{k.namespace}.printedLines code headerBytes lines rfl linesChecked"
-  "by\n  " ++ match k with
-  | .boxed | .flow => s!"refine ⟨{inputs}, typed, evaluated, ?_⟩\n  exact {printed}"
-  | .finite => s!"exact ⟨{inputs}, typed, evaluated, printed⟩"
-  | .storage => s!"exact ⟨{inputs}, graphChecked, statusChecked,\n    {printed}⟩"
-  | .entry | .dispatch => s!"exact ⟨{inputs}, evaluated, printed⟩"
-  | .library => s!"exact ⟨{inputs},\n    {printed}⟩"
-  | .forward | .lookup | .binary => s!"exact ⟨{inputs}, printed⟩"
+def stageProof : String :=
+  "by\n  refine ⟨rfl, physicalInputs, packageOwners, sourceDecoded, rfl, typed, evaluated, ?_⟩\n  exact " ++
+    s!"VastitasOracle.{certificateNamespace}.printedLines code headerBytes lines rfl linesChecked"
 
 /-- The roots of the export of the authority. -/
-def Kind.roots (k : Kind) : Array String :=
-  let evidence := match k with
-    | .boxed | .flow => #["linesChecked", "typed", "evaluated"]
-    | .entry | .dispatch => #["evaluated", "printed"]
-    | .finite => #["typed", "evaluated", "printed"]
-    | .storage => #["linesChecked", "graphChecked", "statusChecked"]
-    | .library => #["linesChecked"]
-    | .forward | .lookup | .binary => #["printed"]
-  let oracle := (s!"VastitasOracle.{k.namespace}.{·}")
-  -- The kernel compares the octets of these modules, without a line lemma.
-  let octets := k == .finite || k == .entry || k == .dispatch || k.table
-  #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id", oracle "Valid.mk"] ++
-    (if octets then #[] else #[oracle "printedLines"]) ++
-    (#["packageOwners", "physicalInputs", "sourceDecoded", "obligation"] ++ evidence).map
+def authorityRoots : Array String :=
+  let oracle := (s!"VastitasOracle.{certificateNamespace}.{·}")
+  #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id", oracle "Valid.mk", oracle "printedLines"] ++
+    #["packageOwners", "physicalInputs", "sourceDecoded", "obligation", "linesChecked", "typed", "evaluated"].map
       ("VastitasProof." ++ ·) ++
     #["And.intro", "VastitasProof.publicSource", goal]
-
-/-- The kernel prints a module in time and memory that grow with its bytes. A
-larger module of these kinds is outside the certified fragment until printing
-in the kernel is cheaper (#1050, #1077). The lines of a library of 15 KB took
-3.2 GB on an Apple-silicon Mac. -/
-def Kind.checkSize (k : Kind) (bytes : Nat) : Gen Unit := do
-  let (limit,work) := match k with
-    | .storage => (10240, "prints storage LLVM modules")
-    | .library | .forward | .lookup | .binary => (16384, "prints library LLVM modules")
-    | .dispatch => (8192, "prints Bool dispatch modules")
-    | .finite => (8192, "evaluates finite LLVM modules")
-    | .boxed | .flow | .entry => (bytes, "")
-  require (bytes ≤ limit) <| "the program is outside the certified fragment: the kernel " ++
-    s!"{work} of at most {limit} bytes, and this one has {bytes}"
 
 /-! ## Modules -/
 
 private structure Chain where
-  kind : Kind
   modules : Array Module := #[]
   /-- The module that the next one imports. -/
-  last : String
-
-private def Chain.of (kind : Kind) : Chain :=
-  let subject := if kind == .boxed then "" else ".Subject"
-  { kind, last := s!"VastitasOracle.{kind.namespace}{subject}" }
+  last : String := s!"VastitasOracle.{certificateNamespace}.Subject"
 
 private def Chain.push (c : Chain) (name body : String) (imports : Array String := #[]) : Chain :=
   let text := s!"{lines ((#[c.last] ++ imports).map ("import " ++ ·))}
@@ -88,7 +42,7 @@ set_option autoImplicit false
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 namespace VastitasProof
-open Lean VastitasKernel VastitasKernel.LLVM VastitasOracle.{c.kind.namespace}
+open Lean VastitasKernel VastitasKernel.LLVM VastitasOracle.{certificateNamespace}
 {body}
 end VastitasProof
 "
@@ -130,29 +84,21 @@ private def Sections.of (body : Array String) (bounds : Array Nat) : Sections :=
   sections := (bounds.zip (bounds.extract 1 bounds.size)).map fun (a,b) => body.extract a b
   closing := body.extract bounds.back! body.size }
 
-/-- One section for each function, and `main`, where the reader of the kernel
-splits them. A function starts with the comment `heading`. -/
-private def functionSections (body : Array String) (count : Nat) (heading : String) : Gen Sections := do
+/-- One section for each function, where the reader of the kernel splits them,
+and the `main` of a program. -/
+private def functionSections (body : Array String) (count : Nat) (hosted : Bool) : Gen Sections := do
   let positions := fun (p : String → Bool) => (Array.range body.size).filter (p body[·]!)
-  let starts := positions (·.startsWith heading)
+  let starts := positions (·.startsWith "; flow -> ")
   let mains := positions (· == "define i32 @main() {")
-  require (starts.size == count && mains.size == 1 && starts.back?.all (· < mains[0]!))
-    "unexpected boxed function lines"
-  return Sections.of body (starts ++ mains)
+  require (starts.size == count && mains.size == (if hosted then 1 else 0) &&
+    mains.all fun line => starts.all (· < line)) "unexpected function lines"
+  return Sections.of body (starts.push (mains[0]?.getD body.size))
 
 /-- One section for each finite table after the prelude, and no end. -/
 private def tableSections (prelude_ : Array String) (count : Nat) : Gen Sections := do
-  let starts := (Array.range prelude_.size).filter (prelude_[·]!.startsWith "; table ")
+  let starts := (Array.range prelude_.size).filter (prelude_[·]!.startsWith "; table")
   require (starts.size == count) "unexpected finite table lines"
   return Sections.of prelude_ (starts.push prelude_.size)
-
-/-- One section for each step of a storage module, and the exits. -/
-private def stepSections (body : Array String) (count : Nat) : Gen Sections := do
-  let labels := (numbered "next" (count + 1)).map (· ++ ":")
-  let set := labels.foldl (·.insert ·) ({} : Std.HashSet String)
-  let bounds := (Array.range body.size).filter (set.contains body[·]!)
-  require (bounds.map (body[·]!) == labels) "unexpected storage step lines"
-  return Sections.of body bounds
 
 /-- Consecutive sections of at most `budget` bytes. A larger one is alone. -/
 private def Sections.chunks (s : Sections) (budget : Nat) : Array (Nat × Nat) :=
@@ -164,165 +110,68 @@ private def Sections.term (s : Sections) (start stop : Nat) : String :=
 /-- The kernel compares the printed lines of consecutive functions of at most
 this many bytes of LLVM text in one declaration and module (#1061). -/
 def lineChunkBytes := 16384
-/-- The same for consecutive storage steps. -/
-def storageChunkBytes := 4096
-/-- The instructions of a long function that one module checks. -/
-def opsPerPiece := 96
-
-/-- One function can exceed the limit on its own. Check its instructions in
-consecutive pieces, and then compare the assembled lines with the section of
-the LLVM module. The oracle proves the order of the global values, the calls
-and the releases (#1068). -/
-def printedFunction (chunk id : Nat) (f : Json) (printed : String) : Gen (Array Module) := do
-  let params ← (← f.arrField "params").mapM valueKind
-  let result ← valueKind (← f.field "result")
-  let slot ← natural (← f.field "slot")
-  let ops ← (← f.arrField "ops").mapM instruction
-  let bounds := blocks ops.size opsPerPiece
-  require (!bounds.isEmpty) "empty split function"
-  let names := numbered s!"{chunk}_" bounds.size
-  let pieces := (bounds.zip names).map fun ((start,stop),name) => (s!"LLVMOps{name}",
-    s!"def ops{name} : List ExactProgram.Instruction := [{commas (ops.extract start stop)}]\n" ++
-    s!"def piece{name} := kernel_decode% (VastitasOracle.BoxedLines.spell {id} {slot} " ++
-    s!"{params.size + start} ops{name})")
-  let proof := nested (names.map (s!"(VastitasOracle.BoxedLines.checked piece{·})"))
-    "(VastitasOracle.BoxedLines.append " " kernel_rfl% " ")"
-  return pieces.push (s!"LLVMLines{chunk}",
-    s!"def llvmFn{chunk} : ExactProgram.Function := " ++
-    s!"⟨[{commas params}], {result}, {appended (names.map ("ops" ++ ·))}, {slot}⟩\n" ++
-    s!"def llvmFns{chunk} : List ExactProgram.Function := [llvmFn{chunk}]\n" ++
-    s!"def linesChunk{chunk} : List String := boxed_lines% {printed}\n" ++
-    s!"theorem printedChunk{chunk} : ExactProgram.functionsLines llvmFns{chunk} {id} = " ++
-    s!"linesChunk{chunk} :=\n  VastitasOracle.BoxedLines.single (f := llvmFn{chunk}) {proof} kernel_rfl%")
-
-private def octets := "headerBytes ++ (\"\\n\" ++ String.intercalate \"\\n\" lines ++ \"\\n\").toUTF8.data.toList"
-
-/-- The proof that joins the comparisons of all chunks. -/
-private def chained (kind : Kind) (count : Nat) : String :=
-  nested (numbered "printedChunk" count)
-    s!"(VastitasOracle.{kind.namespace}.lines_append " " kernel_rfl% " ")"
-
 /-- The definition of `code` with its lines, and the term of its bytes. A
 model with chunks of lines first checks them in modules of their own. -/
-private def codeOf (c : Chain) (model : Json) (ir : String) (printed : Printed) :
+private def codeOf (c : Chain) (kind : Kind) (model : Json) (printed : Printed) :
     Gen (Chain × String × String) := do
   let header := s!"\ndef headerBytes : List UInt8 := {printed.header}"
-  let all := s!"\ndef lines : List String := {stringsLiteral printed.body}"
-  let parts := fun (s : Sections) (last count : _) =>
-    s!"\ndef linesPrelude : List String := {stringsLiteral s.prelude_}\n" ++
-    s!"def {last} : List String := {stringsLiteral s.closing}\n" ++
-    s!"def lines : List String := linesPrelude ++ ({appended (numbered "linesChunk" count)}) ++ {last}\n" ++
-    "theorem linesChecked : code.bodyLines = lines :=\n  " ++
-    s!"VastitasOracle.{c.kind.namespace}.bodyLines_of_parts"
-  -- The kernel compares the printed module with these octets.
-  let whole := fun type fields =>
-    (c, s!"def code : {type} := ⟨{fields}⟩\ndef bytes : List UInt8 := {bytesTerm ir.toUTF8}", "bytes")
-  match c.kind with
-  | .library =>
-    -- The kernel compares the printed body with these lines.
-    return (c, s!"def code : VastitasKernel.LLVM.ExactLibrary.Code := ⟨header, {← libraryFields model}⟩" ++
-      header ++ all, octets)
-  | .forward => return whole "VastitasKernel.LLVM.ForwardCall.Module" s!"⟨{← tableFields model}⟩"
-  | .lookup => return whole "VastitasKernel.LLVM.TableSwitch.Module" (← tableFields model)
-  | .binary => return whole "VastitasKernel.LLVM.BinaryTable.Module" (← binaryFields model)
-  | .entry => return whole "ExitMain.Module" s!"header, {← statusByte (← model.field "status")}"
-  | .dispatch => return whole "DispatchBool.Module" s!"header, {← dispatchFields model}"
-  | .finite =>
-    let functions ← (← model.arrField "functions").mapM finiteFunction
-    return whole "FiniteModule.Code" s!"header, [{commas functions}]"
-  | .flow =>
-    let models ← model.arrField "functions"
-    let functions ← models.mapM flowFunction
-    let tables ← flowTables model
-    let s ← functionSections printed.body functions.size "; flow -> "
-    let t ← tableSections s.prelude_ tables.size
-    let entry ← natural (← model.field "entry")
-    -- The other functions enter the checks of a function through these rows.
-    let mut c := c.push "LLVMSignatures" <|
-      s!"def signatures : Array ExactFlow.Signature := #[{commas (← models.mapM flowSignature)}]\n" ++
-      s!"def outputs : Array (Nat × Option String) := {← outputSites model}"
-    let groups := t.chunks lineChunkBytes
-    for ((start,stop),i) in groups.zipIdx do
-      let term := s!"ExactFlow.tablesLines llvmTables{i} {start}"
-      c := c.push s!"LLVMTables{i}" <| s!"def llvmTables{i} : List ExactFlow.FiniteTable := " ++
-        s!"[{commas (tables.extract start stop)}]\n" ++
-        s!"def tablesChunk{i} : List ExactFlow.Line := flow_lines% ({term}) {t.term start stop}\n" ++
-        s!"theorem printedTables{i} : {term} = tablesChunk{i} := kernel_rfl%"
-    let rows := if groups.isEmpty then "([] : List ExactFlow.FiniteTable)" else
-      appended (numbered "llvmTables" groups.size)
-    -- The checks of a lookup read the sizes of all tables.
-    c := c.push "LLVMTables" s!"def tables : Array ExactFlow.FiniteTable := ⟨{rows}⟩"
-    let chunks := s.chunks lineChunkBytes
-    for ((start,stop),i) in chunks.zipIdx do
-      let term := s!"ExactFlow.functionsLines signatures {entry} outputs llvmFns{i} {start}"
-      c := c.push s!"LLVMLines{i}" <| s!"def llvmFns{i} : List ExactFlow.Func := " ++
-        s!"[{commas (functions.extract start stop)}]\n" ++
-        s!"def linesChunk{i} : List ExactFlow.Line := flow_lines% ({term}) {s.term start stop}\n" ++
-        s!"theorem printedChunk{i} : {term} = linesChunk{i} := kernel_rfl%\n" ++
-        s!"theorem validChunk{i} : ExactFlow.validFunctions signatures 0 tables llvmFns{i} = true := kernel_rfl%"
-    let fns := appended (numbered "llvmFns" chunks.size)
-    let body := appended (numbered "linesChunk" chunks.size)
-    let printedRows := if groups.isEmpty then "rfl" else
-      nested (numbered "printedTables" groups.size) "(VastitasOracle.FlowLines.tables_append " " kernel_rfl% " ")"
-    let lineRows := if groups.isEmpty then "([] : List ExactFlow.Line)" else
-      appended (numbered "tablesChunk" groups.size)
-    return (c, s!"def code : ExactFlow.Code := ⟨header, ⟨{fns}⟩, {entry}, outputs, #[], tables⟩" ++ header ++
-      s!"\ndef linesPrelude : List ExactFlow.Line := flow_lines% (code.preludeLines) {stringsLiteral t.prelude_}\n" ++
-      s!"def linesMain : List ExactFlow.Line := flow_lines% (code.mainLines) {stringsLiteral s.closing}\n" ++
-      s!"def lines : List ExactFlow.Line := linesPrelude ++ {lineRows} ++ ({body}) ++ linesMain\n" ++
-      "theorem signed : code.signatures = signatures := kernel_rfl%\n" ++
-      "theorem linesChecked : code.bodyLines = lines :=\n  VastitasOracle.FlowLines.bodyLines_of_parts " ++
-      s!"(ts := {rows}) (fs := {fns}) (tables := {lineRows})\n    (body := {body}) (closing := linesMain) " ++
-      s!"signed rfl rfl kernel_rfl%\n    {printedRows}\n    " ++
-      nested (numbered "printedChunk" chunks.size) "(VastitasOracle.FlowLines.lines_append " " kernel_rfl% " ")" ++
-      " kernel_rfl%\n" ++
-      s!"theorem typed : code.valid = true :=\n  VastitasOracle.FlowLines.valid_of_parts (fs := {fns}) signed rfl " ++
-      "kernel_rfl%\n    " ++
-      nested (numbered "validChunk" chunks.size) "(VastitasOracle.FlowLines.valid_append " " " ")",
-      "LLVM.ExactFlow.assemble headerBytes lines")
-  | .storage =>
-    let ops ← (← model.arrField "steps").mapM storageOp
-    let status ← natural (← model.field "status")
-    let checks := "\ntheorem statusChecked : code.status = ExitMain.statusOf " ++
-      s!"({← decimal (← model.field "value")} : Int) := by decide"
-    if ops.isEmpty then
-      return (c, s!"def code : StorageModule.Code := ⟨header, [], {status}⟩" ++ header ++ all ++
-        "\ntheorem linesChecked : code.bodyLines = lines := kernel_rfl%" ++ checks, octets)
-    let s ← stepSections printed.body ops.size
-    let chunks := s.chunks storageChunkBytes
-    let steps := appended (numbered "storageOps" chunks.size)
-    let mut c := c.push "StorageSteps" <| lines <| (chunks.mapIdx fun i (start,stop) =>
-        s!"def storageOps{i} : List MidIR.StorageEffects.Op := [{commas (ops.extract start stop)}]").push
-      s!"def storagePool : DiagonalConstant.Pool := StorageModule.constantsOf ({steps})"
-    for ((start,stop),i) in chunks.zipIdx do
-      c := c.push s!"StorageLines{i}" <| s!"def linesChunk{i} : List String := {s.term start stop}\n" ++
-        s!"theorem printedChunk{i} : StorageModule.stepLines storagePool {start} storageOps{i} = " ++
-        s!"linesChunk{i} := kernel_rfl%"
-    return (c, s!"def code : StorageModule.Code := ⟨header, {steps}, {status}⟩" ++ header ++
-      parts s "linesClosing" chunks.size ++ s!" (ops := {steps}) (pool := storagePool)\n    " ++
-      s!"rfl rfl rfl kernel_rfl%\n    {chained c.kind chunks.size} kernel_rfl%" ++ checks, octets)
-  | .boxed =>
-    let models ← model.arrField "functions"
-    let functions ← models.mapM boxedFunction
-    let s ← functionSections printed.body functions.size "; boxed ("
-    let chunks := s.chunks lineChunkBytes
-    let mut c := c
-    for ((start,stop),i) in chunks.zipIdx do
-      let printed := s.term start stop
-      if stop == start + 1 && (← models[start]!.arrField "ops").size > opsPerPiece then
-        for (name,body) in ← printedFunction i start models[start]! printed do c := c.push name body
-      else
-        c := c.push s!"LLVMLines{i}" <| s!"def llvmFns{i} : List ExactProgram.Function := " ++
-          s!"[{commas (functions.extract start stop)}]\n" ++
-          s!"def linesChunk{i} : List String := boxed_lines% {printed}\n" ++
-          s!"theorem printedChunk{i} : ExactProgram.functionsLines llvmFns{i} {start} = " ++
-          s!"linesChunk{i} := kernel_rfl%"
-    let fns := appended (numbered "llvmFns" chunks.size)
-    return (c, s!"def code : VastitasKernel.LLVM.ExactProgram.Code := ⟨header, ⟨{fns}⟩, " ++
-      s!"{← natural (← model.field "entry")}⟩" ++ header ++ parts s "linesMain" chunks.size ++
-      s!" (fs := {fns}) (prelude := linesPrelude)\n    " ++
-      s!"(body := {appended (numbered "linesChunk" chunks.size)}) (closing := linesMain) rfl " ++
-      s!"kernel_rfl%\n    {chained c.kind chunks.size} kernel_rfl%", octets)
+  let models ← model.arrField "functions"
+  let functions ← models.mapM flowFunction
+  let tables ← flowTables model
+  let entry ← flowEntry model
+  require ((entry != "none") == (kind == .program)) "a program has an entry, and a library has none"
+  let s ← functionSections printed.body functions.size (kind == .program)
+  let t ← tableSections s.prelude_ tables.size
+  -- The other functions enter the checks of a function through these rows.
+  let mut c := c.push "LLVMSignatures" <|
+    s!"def signatures : Array ExactFlow.Signature := #[{commas (← models.mapM flowSignature)}]\n" ++
+    s!"def outputs : Array (Nat × Option String) := {← outputSites model}"
+  let groups := t.chunks lineChunkBytes
+  for ((start,stop),i) in groups.zipIdx do
+    let term := s!"ExactFlow.tablesLines llvmTables{i} {start}"
+    c := c.push s!"LLVMTables{i}" <| s!"def llvmTables{i} : List ExactFlow.FiniteTable := " ++
+      s!"[{commas (tables.extract start stop)}]\n" ++
+      s!"def tablesChunk{i} : List ExactFlow.Line := flow_lines% ({term}) {t.term start stop}\n" ++
+      s!"theorem printedTables{i} : {term} = tablesChunk{i} := kernel_rfl%"
+  let rows := if groups.isEmpty then "([] : List ExactFlow.FiniteTable)" else
+    appended (numbered "llvmTables" groups.size)
+  -- The lines and the checks of a lookup read the sizes of its table, and
+  -- those of a storage call read its coefficient tables.
+  c := c.push "LLVMTables" (s!"def tables : Array ExactFlow.FiniteTable := ⟨{rows}⟩\n" ++
+    s!"def diagonals : Array (List UInt64) := {← flowDiagonals model}")
+  let chunks := s.chunks lineChunkBytes
+  for ((start,stop),i) in chunks.zipIdx do
+    let term := s!"ExactFlow.functionsLines signatures tables diagonals {entry} outputs llvmFns{i} {start}"
+    c := c.push s!"LLVMLines{i}" <| s!"def llvmFns{i} : List ExactFlow.Func := " ++
+      s!"[{commas (functions.extract start stop)}]\n" ++
+      s!"def linesChunk{i} : List ExactFlow.Line := flow_lines% ({term}) {s.term start stop}\n" ++
+      s!"theorem printedChunk{i} : {term} = linesChunk{i} := kernel_rfl%\n" ++
+      s!"theorem validChunk{i} : ExactFlow.validFunctions signatures 0 tables diagonals llvmFns{i} = true := " ++
+      "kernel_rfl%"
+  -- A library may declare no function.
+  let functionless := chunks.isEmpty
+  let fns := if functionless then "([] : List ExactFlow.Func)" else appended (numbered "llvmFns" chunks.size)
+  let body := if functionless then "([] : List ExactFlow.Line)" else
+    appended (numbered "linesChunk" chunks.size)
+  let printedFns := if functionless then "rfl" else
+    nested (numbered "printedChunk" chunks.size) "(VastitasOracle.FlowLines.lines_append " " kernel_rfl% " ")"
+  let validFns := if functionless then "rfl" else
+    nested (numbered "validChunk" chunks.size) "(VastitasOracle.FlowLines.valid_append " " " ")"
+  let printedRows := if groups.isEmpty then "rfl" else
+    nested (numbered "printedTables" groups.size) "(VastitasOracle.FlowLines.tables_append " " kernel_rfl% " ")"
+  let lineRows := if groups.isEmpty then "([] : List ExactFlow.Line)" else
+    appended (numbered "tablesChunk" groups.size)
+  return (c, s!"def code : ExactFlow.Code := ⟨header, ⟨{fns}⟩, {entry}, outputs, #[], tables, diagonals⟩" ++ header ++
+    s!"\ndef linesPrelude : List ExactFlow.Line := flow_lines% (code.preludeLines) {stringsLiteral t.prelude_}\n" ++
+    s!"def linesMain : List ExactFlow.Line := flow_lines% (code.mainLines) {stringsLiteral s.closing}\n" ++
+    s!"def lines : List ExactFlow.Line := linesPrelude ++ {lineRows} ++ ({body}) ++ linesMain\n" ++
+    "theorem signed : code.signatures = signatures := kernel_rfl%\n" ++
+    "theorem linesChecked : code.bodyLines = lines :=\n  VastitasOracle.FlowLines.bodyLines_of_parts " ++
+    s!"(ts := {rows}) (fs := {fns}) (tables := {lineRows})\n    (body := {body}) (closing := linesMain) " ++
+    s!"signed rfl rfl kernel_rfl%\n    {printedRows}\n    {printedFns} kernel_rfl%\n" ++
+    s!"theorem typed : code.valid = true :=\n  VastitasOracle.FlowLines.valid_of_parts (fs := {fns}) signed rfl " ++
+    s!"kernel_rfl%\n    {validFns}",
+    "LLVM.ExactFlow.assemble headerBytes lines")
 
 /-- The proofs that relate the header of the request and its packages to the
 rows of the declaration modules, when these rows have names of their own. -/
@@ -425,7 +274,7 @@ def authorityModules (revision model : Json) (triple layout ir : String)
   scans := scans.filter fun text _ => quiet text
   -- One module holds the proofs of a small program. In a larger one each
   -- module imports the one before it, so the export keeps every checked row.
-  let mut c := Chain.of kind
+  let mut c : Chain := {}
   for (body,i) in (textModules sized scans).zipIdx do
     let scanned := i == 0 && sized.order.any fun (text,_) => scans.contains text
     c := c.push s!"PhysicalText{i}" body (if scanned then #[scanner] else #[])
@@ -435,13 +284,13 @@ def authorityModules (revision model : Json) (triple layout ir : String)
   for (items,count,name) in [(projections,packageRowsPerModule,"PackageProjection"),
       (keys,packageRowsPerModule,"ManifestKeys"), (proof.batches,1,"PhysicalBatch")] do
     (c,pending) := c.split pending items count name fieldsOf
-  let (chain,definition,bytes) ← codeOf c model ir printed
-  -- A library has no integer result, and its subject has no field for one.
+  let (chain,definition,bytes) ← codeOf c kind model printed
   let value ← model.field "value"
-  let result ← if kind.noMain then do
+  let result ← match kind with
+    | .library => do
       require (value == .null) "a library has no integer result"
-      pure ""
-    else pure s!", {← decimal value}"
+      pure "none"
+    | .program => pure s!"some ({← decimal value})"
   pending := pending.push s!"{proof.rows}
 def wire : Json := {request}
 def revision : Json := Json.mkObj [{commas fields}]
@@ -450,7 +299,7 @@ def packages : VastitasOracle.CertificatePackages.Graph := {graph}
 def header : TargetHeader := {target}
 {definition}
 def subject : Subject := ⟨wire, revision, sources, packages, header, code,
-  {bytes}{result}⟩
+  {bytes}, {result}⟩
 {proof.evidence}
 {header.theorem_}
 theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true := by
@@ -459,60 +308,27 @@ theorem sourceDecoded : (ResourceSource.Wire.sourceCandidate wire).isOk = true :
 theorem packageOwners : VastitasOracle.CertificatePackages.read wire = .ok packages := {header.graph}
 def obligation : Prop := Valid subject
 "
-  if kind == .boxed then
-    -- Keep type checking and evaluation in distinct kernel declarations.
-    pending := pending.push "theorem typed : code.valid = true := kernel_rfl%
-theorem evaluated : code.entryValue = some subject.value := kernel_rfl%
-"
   return (chain.push "Authority" (lines pending) #["SourceOperators"]).modules
 
-/-- The modules after `Authority` that check, run or print a model that has a
-certificate of its own. Each proof is a kernel computation that enters the
-export, so both checkers repeat it. -/
+/-- The module after `Authority` that runs a program. Its proof is a kernel
+computation that enters the export, so both checkers repeat it. -/
 def helperModules (model : Json) : Gen (Array Module) := do
-  let kind := Kind.of model
-  let decided := "by decide +kernel"
-  let status := do
-    return s!"VastitasKernel.LLVM.ExitMain.statusOf ({← decimal (← model.field "value")} : Int)"
-  let print := fun name => s!"theorem printed : VastitasKernel.LLVM.{name}.print code = subject.bytes := {decided}"
-  let theorems ← match kind with
-    | .boxed => pure #[]
-    | .flow =>
+  let evaluated ← match Kind.of model with
+    | .program =>
       -- The kernel evaluates the calls. It also computes with represented
       -- scalars, whose rounding uses divisions that the elaborator does not
       -- unfold.
       let value ← decimal (← model.field "value")
-      pure #[("FlowEvaluation", s!"theorem evaluated : code.entryValue = some ({value} : Int) := {decided}")]
-    | .finite => pure #[
-        ("FiniteTyping", s!"theorem typed : code.valid = true := {decided}"),
-        ("FiniteEvaluation",
-          s!"theorem evaluated : code.entryStatus = some ({← status}).toUInt32 := {decided}"),
-        ("FinitePrinting", s!"theorem printed : code.print = subject.bytes := {decided}")]
-    | .storage => pure #[("StorageGraph",
-        s!"theorem graphChecked : VastitasKernel.MidIR.StorageEffects.validGraph code.steps = true := {decided}")]
-    | .entry => pure #[("EntryPrinting",
-        s!"theorem evaluated : code.status = {← status} := {decided}\n{print "ExitMain"}")]
-    | .dispatch => pure #[("DispatchPrinting",
-        s!"theorem evaluated : VastitasKernel.LLVM.DispatchBool.evaluate code = ({← status}).toUInt32 := " ++
-          s!"{decided}\n{print "DispatchBool"}")]
-    | .library => pure #[("LibraryPrinting",
-        s!"theorem linesChecked : VastitasOracle.LibraryCertificate.libraryLines code = lines := {decided}")]
-    | .forward => pure #[("ForwardPrinting", print "ForwardCall")]
-    | .lookup => pure #[("LookupPrinting", print "TableSwitch")]
-    | .binary => pure #[("BinaryPrinting", print "BinaryTable")]
-  let mut last := "Authority"
-  let mut out := #[]
-  for (name,theorem_) in theorems do
-    out := out.push (name, s!"import {last}
+      pure s!"theorem evaluated : code.entryValue = some ({value} : Int) := by decide +kernel"
+    | .library => pure "theorem evaluated : code.entry = none := rfl"
+  return #[(lastModule, s!"import Authority
 set_option autoImplicit false
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 namespace VastitasProof
-{theorem_}
+{evaluated}
 end VastitasProof
-")
-    last := name
-  return out
+")]
 
 /-- The certificate: `checked : goal` in the environment of `module`, with its
 axioms printed. -/

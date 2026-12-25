@@ -115,8 +115,8 @@ def build(name, work, args, environment):
                       if line.split("=", 1)[0] in ("triple", "layout"))
     module = json.loads(capture([args.frontend, "check", source, "--llvm-proof-input",
                                  "--target-triple", triple, "--data-layout", layout]))["llvm"]
-    if module["kind"] != "boxed-loop-flow":
-        raise ValueError(f"unexpected LLVM profile {module['kind']}")
+    if module["kind"] != "program" or module["loops"] is not True:
+        raise ValueError(f"expected a program with a loop, not {module['kind']}")
     sdk = ["-isysroot", environment["SDKROOT"]] if sys.platform == "darwin" else []
     libraries = ([f"-L{linux_runtime_libraries(args.lean_prefix, work)}", "-lm", "-lpthread"]
                  if sys.platform.startswith("linux") else [])

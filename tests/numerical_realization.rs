@@ -315,7 +315,7 @@ fn check_llvm_identity(s: &common::Scratch, scalar: u8) -> Vec<u8> {
     assert_eq!(ir.matches("call i32 @vq_storage_expect(").count(), 2);
     assert_eq!(
         ir.matches("call void @vstorage_delete(ptr %arena)").count(),
-        2
+        1
     );
     assert!(!ir.contains("fastcc") && !ir.contains("inbounds"));
     #[cfg(feature = "llvm-native")]

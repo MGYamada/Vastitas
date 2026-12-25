@@ -50,6 +50,13 @@ theorem finiteTag (module : Module) (values : Values) (carrier : FiniteSort) (ta
   intro fuel enough
   cases fuel <;> simp_all [eval]
 
+theorem finiteLookup {module : Module} {values : Values} {site : FiniteLookup} {symbols : List Nat} {value : Value}
+    (found : evalFiniteLookup module.declarations.indexed values site symbols = some value) :
+    Evaluates module values (.finiteLookup site symbols) value := by
+  refine ⟨1, ?_⟩
+  intro fuel enough
+  cases fuel <;> simp_all [eval]
+
 theorem natural (module : Module) (values : Values) (value : Nat) :
     Evaluates module values (.natural value) (.natural value) := by
   refine ⟨1, ?_⟩

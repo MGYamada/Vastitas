@@ -77,7 +77,9 @@ fn proof_input_pairs_the_complete_revision_with_the_same_llvm_publication() {
             bundle["llvm"]["ir"].as_str().unwrap().as_bytes(),
             assembly.stdout
         );
-        assert_eq!(bundle["llvm"]["kind"], "boxed-control-flow");
+        assert_eq!(bundle["llvm"]["kind"], "program");
+        assert_eq!(bundle["llvm"]["runtime"], serde_json::json!(["exact"]));
+        assert_eq!(bundle["llvm"]["loops"], false);
         assert_eq!(bundle["llvm"]["official_kernel_checked"], false);
     }
     for conflicting in [
@@ -100,6 +102,25 @@ fn proof_input_pairs_the_complete_revision_with_the_same_llvm_publication() {
 
 const LITERAL_COMPARISON: &str = include_str!("../llvm/fixtures/LiteralComparison.vast");
 const BOXED_PAIRS: &str = include_str!("../llvm/fixtures/BoxedPairs.vast");
+
+/// The text of a module whose entry returns the literal `value`.
+fn literal_program(value: &str, status: u8) -> String {
+    format!(
+        "; flow -> Status
+define internal i32 @vq_f0() {{
+; block ()
+b0:
+  %b0v0 = sub i32 {status}, 0 ; status {value}
+  ret i32 %b0v0
+}}
+define i32 @main() {{
+entry:
+  %status = call i32 @vq_f0()
+  ret i32 %status
+}}
+"
+    )
+}
 
 fn assembled_selectors(parent: &str, child: &str) -> String {
     format!(
@@ -137,8 +158,10 @@ fn assembled_selector_hierarchy_binds_the_winner_on_every_kernel_route() {
     assert_ne!(a["method"], b["method"]);
     for (ir, value) in [(&warm_ir, 1), (&cold_ir, 0)] {
         assert!(ir.contains(&format!(
-            "define internal i1 @vq_selected(i1 %arg) {{\nentry:\n  ret i1 {value}\n}}"
+            "define internal i32 @vq_f0(i32 %b0v0) {{\n; block (Bool)\nb0:\n  %b0v1 = or i32 0, {value}\n  ret i32 %b0v1\n}}"
         )));
+        assert_eq!(ir.matches("call i32 @vq_f").count(), 2);
+        assert!(ir.contains("call i32 @vq_f0(i32 %b0v0)"));
     }
     cold["expected_function_revision"] = revision;
     common::assert_wire_rejected(&common::kernel(&cold, "check"), "E_FUNCTION_REVISION");
@@ -357,15 +380,9 @@ fn check_native_status(source: &str, status: i32) {
 fn executable_actions_return_one_artifact_for_the_same_wire_and_target() {
     let project = Scratch::empty("shared executable artifact");
     for (source, kind) in [
-        (
-            include_str!("../llvm/fixtures/ExitStatus.vast"),
-            "entry-status",
-        ),
-        (ASSEMBLED, "assembled-bool"),
-        (
-            "resource fn main() -> Int { value { -1 } }",
-            "storage-program",
-        ),
+        (include_str!("../llvm/fixtures/ExitStatus.vast"), "program"),
+        (ASSEMBLED, "program"),
+        ("resource fn main() -> Int { value { -1 } }", "program"),
     ] {
         project.write_package("app", source, "");
         let wire = project.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
@@ -400,7 +417,7 @@ fn executable_actions_return_one_artifact_for_the_same_wire_and_target() {
 }
 
 #[test]
-fn only_a_root_main_selects_the_executable_checker() {
+fn only_a_root_main_selects_a_program() {
     let project = Scratch::empty("library entry scope");
     project.write_package("lib", "pub fn main() -> Int { 19 }", "");
     for (source, dependencies) in [
@@ -414,12 +431,17 @@ fn only_a_root_main_selects_the_executable_checker() {
         project.write_package("app", &source, dependencies);
         let wire = project.captured("app/Vastitas.toml", common::CURRENT_PROTOCOL);
         let check = common::kernel_with_args(&wire, &["llvm-check", TARGET[2], TARGET[4]]);
-        if source == TABLE && dependencies.is_empty() {
-            assert_eq!(check["llvm"]["kind"], "unary-lookup", "{check}");
-        } else {
-            // The finite lookup library profile accounts for every definition.
-            common::assert_wire_rejected(&check, "E_UNSUPPORTED");
-        }
+        // A library contains every function of the root package and those that
+        // they call. It has no process entry.
+        assert_eq!(check["llvm"]["kind"], "library", "{check}");
+        let text = check["llvm"]["ir"].as_str().unwrap();
+        assert!(!text.contains("@main("), "{text}");
+        assert_eq!(
+            text.matches("define ").count(),
+            1 + usize::from(source != TABLE),
+            "{text}"
+        );
+        assert_eq!(text.matches("; public pick\ndefine i32 @vq_f").count(), 1);
         let build = common::kernel_with_args(&wire, &["llvm-build", TARGET[2], TARGET[4]]);
         common::assert_wire_rejected(&build, "E_MAIN");
         assert!(build.get("llvm").is_none());
@@ -430,28 +452,29 @@ fn only_a_root_main_selects_the_executable_checker() {
 fn exact_exit_status_and_library_bytes_come_from_checked_public_core() {
     let s = Scratch::empty("LLVM check");
     for (literal, status) in [
-        ("0", "00"),
-        ("42", "2A"),
-        ("256", "00"),
-        ("-257", "FF"),
-        ("340282366920938463463374607431768211498", "2A"),
+        ("0", 0),
+        ("42", 42),
+        ("256", 0),
+        ("-257", 255),
+        ("340282366920938463463374607431768211498", 42),
     ] {
         let out = preview(&s, &format!("fn main() -> Int {{ {literal} }}"));
         success(&out);
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(text.starts_with("target triple = "), "{text}");
         assert!(
-            text.ends_with(&format!(
-                "define i32 @main() {{\nentry:\n  ret i32 u0x{status}\n}}\n"
-            )),
+            text.ends_with(&format!("\n\n{}", literal_program(literal, status))),
             "{text}"
         );
-        assert_eq!(text.matches("define ").count(), 1);
+        assert_eq!(text.matches("define ").count(), 2);
+        assert!(!text.contains("declare "), "{text}");
     }
     let a = preview(&s, TABLE);
     success(&a);
     let leaf = String::from_utf8(a.stdout).unwrap();
-    assert!(leaf.contains("k0000:\n  ret i32 u0x0001\nk0001:\n  ret i32 u0x0000\n"));
+    assert!(leaf.contains(
+        "; table 2\n@vq_t0 = private unnamed_addr constant [3 x i32] [i32 1, i32 0, i32 4294967295]\n"
+    ));
     let b = preview(
         &s,
         &format!("{TABLE}\npub fn forward(a: A<>) -> A<> {{ pick(a) }}"),
@@ -459,7 +482,10 @@ fn exact_exit_status_and_library_bytes_come_from_checked_public_core() {
     success(&b);
     let linked = String::from_utf8(b.stdout).unwrap();
     assert!(linked.starts_with(&leaf));
-    assert!(linked.ends_with("  %result = call i32 @vq_lookup(i32 %tag)\n  ret i32 %result\n}\n"));
+    assert!(linked.ends_with(
+        "; public forward\ndefine i32 @vq_f1(i32 %b0v0) {\n; block (Finite)\nb0:\n  \
+         %b0v1 = call i32 @vq_f0(i32 %b0v0)\n  ret i32 %b0v1\n}\n"
+    ));
 }
 
 #[test]
@@ -478,27 +504,36 @@ fn binary_lookup_preserves_nominal_axes_and_composition_order() {
     let output = emit(group, layout);
     success(&output);
     let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("define i32 @vq_lookup2(i32 %row, i32 %col)"));
-    // (1,2) and (2,1) have different products in S3.
+    assert!(text.contains("; public composeArrow\ndefine i32 @vq_f0(i32 %b0v0, i32 %b0v1)"));
+    // (1,2) and (2,1) have different products in S3. The last cell is the
+    // ordinal of every pair outside the table.
     let cells = text
-        .split_once("@vq_table = private constant [0036 x i32] [")
+        .split_once("; table 6 6\n@vq_t0 = private unnamed_addr constant [37 x i32] [")
         .unwrap()
         .1
-        .strip_suffix("], align 4\n")
+        .split_once("]\n")
         .unwrap()
+        .0
         .split(", ")
         .collect::<Vec<_>>();
-    assert_eq!(cells.len(), 36);
-    assert_eq!(cells[8], "i32 u0x0004");
-    assert_eq!(cells[13], "i32 u0x0003");
-    assert!(text.contains("%cell = getelementptr i32, ptr @vq_table, i32 %index"));
+    assert_eq!(cells.len(), 37);
+    assert_eq!(cells[8], "i32 4");
+    assert_eq!(cells[13], "i32 3");
+    assert_eq!(cells[36], "i32 4294967295");
+    let row = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| l.split_once("_2_"))
+            .filter_map(|(_, l)| l.split_once("icmp ult i32 "))
+            .map(|(_, l)| l.to_owned())
+            .collect()
+    };
+    assert_eq!(row(&text), ["%b0v0, 6", "%b0v1, 6"]);
     let swapped = group.replace(">(g, f)", ">(f, g)");
     let reversed = emit(&swapped, layout);
     success(&reversed);
-    assert!(
-        String::from_utf8(reversed.stdout)
-            .unwrap()
-            .contains("define i32 @vq_lookup2(i32 %col, i32 %row)")
+    assert_eq!(
+        row(&String::from_utf8(reversed.stdout).unwrap()),
+        ["%b0v1, 6", "%b0v0, 6"]
     );
     let rectangular = "indexed finite A { a; b; }
 indexed finite B { x; y; z; }
@@ -509,46 +544,44 @@ pub fn pick(i: A<>, j: B<>) -> A<> { finite::lookup::<t>(i,j) }";
     let output = emit(rectangular, layout);
     success(&output);
     let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("icmp ult i32 %row, u0x0002"));
-    assert!(text.contains("icmp ult i32 %col, u0x0003"));
-    assert!(text.contains("mul i32 %row, u0x0003"));
+    assert_eq!(row(&text), ["%b0v0, 2", "%b0v1, 3"]);
+    assert!(text.contains(" = mul i32 %b0v0, 3\n"));
     let empty = "indexed finite A {} indexed finite B { x; }
 indexed table t(B,A) -> B {} pub fn pick(i: B<>, j: A<>) -> B<> { finite::lookup::<t>(i,j) }";
     let output = emit(empty, layout);
     success(&output);
     let text = String::from_utf8(output.stdout).unwrap();
-    assert!(text.contains("icmp ult i32 %col, u0x0000"));
-    assert!(text.contains("miss:\n  ret i32 -1\n"));
-    assert!(text.ends_with("@vq_table = private constant [0000 x i32] [], align 4\n"));
-    // Previewing a target with a narrow pointer index keeps the pointer-free ABI.
-    let portable = emit(group, "e-p:32:32:32:8");
-    success(&portable);
-    let portable = String::from_utf8(portable.stdout).unwrap();
-    assert!(portable.contains("switch i32 %index"));
-    assert!(!portable.contains("getelementptr"));
+    assert_eq!(row(&text), ["%b0v0, 1", "%b0v1, 0"]);
+    assert!(text.contains(
+        "; table 1 0\n@vq_t0 = private unnamed_addr constant [1 x i32] [i32 4294967295]\n"
+    ));
 }
 
 #[test]
 fn closed_exact_operators_retain_method_keys_and_unbounded_values() {
     let s = Scratch::empty("LLVM canonical arithmetic");
     let big = "340282366920938463463374607431768211457";
-    for (expression, expected) in [
-        ("int(2 - 9)", "00"),
-        ("int(4 * 70)", "18"),
-        ("let n: Nat = 7; let d: Nat = 2; int(n / d)", "03"),
-        ("let n: Nat = 7; let d: Int = -3; n / d", "FE"),
-        ("let n: Nat = 3; -7 / n", "FD"),
-        ("let n: Nat = 0; -7 / n", "00"),
-        ("-7 / 0", "00"),
-        ("std::operator::neg(-17)", "11"),
-        (&format!("({big} * {big}) - ({big} + 1)"), "FF"),
+    for (expression, value, status) in [
+        ("int(2 - 9)", "0", 0),
+        ("int(4 * 70)", "280", 24),
+        ("let n: Nat = 7; let d: Nat = 2; int(n / d)", "3", 3),
+        ("let n: Nat = 7; let d: Int = -3; n / d", "-2", 254),
+        ("let n: Nat = 3; -7 / n", "-3", 253),
+        ("let n: Nat = 0; -7 / n", "0", 0),
+        ("-7 / 0", "0", 0),
+        ("std::operator::neg(-17)", "17", 17),
+        (
+            &format!("({big} * {big}) - ({big} + 1)"),
+            "115792089237316195423570985008687907853610267032561502502920958615344897851391",
+            255,
+        ),
     ] {
         let output = preview(&s, &format!("fn main() -> Int {{ {expression} }}"));
         success(&output);
         assert!(
             String::from_utf8(output.stdout)
                 .unwrap()
-                .ends_with(&format!("  ret i32 u0x{expected}\n}}\n")),
+                .ends_with(&literal_program(value, status)),
             "{expression}"
         );
     }
@@ -603,9 +636,12 @@ fn boxed_integer_exports_bind_their_argument_order_and_full_revision() {
     let out = preview(&s, source);
     success(&out);
     let text = String::from_utf8(out.stdout).unwrap();
-    assert!(text.contains("; boxed (Nat, Int) -> Int"));
-    assert!(text.contains("call ptr @vastitas_nat_int_div_v1(ptr %v3, ptr %v1)"));
-    assert!(text.contains("call ptr @vastitas_int_add_v1(ptr %v4, ptr %v4)"));
+    assert!(text.contains(
+        "; flow -> Int\n; public quotient\n@c0_0_2 = private constant [2 x i8] c\"5\\00\"\n\
+         define ptr @vq_f0(ptr %b0v0, ptr %b0v1) {\n; block (Nat, Int)\n"
+    ));
+    assert!(text.contains("call ptr @vastitas_nat_int_div_v1(ptr %b0v3, ptr %b0v1)"));
+    assert!(text.contains("call ptr @vastitas_int_add_v1(ptr %b0v4, ptr %b0v4)"));
     let revision = s
         .command("check", "app/Vastitas.toml")
         .arg("--print-function-revision")
@@ -620,7 +656,7 @@ fn boxed_integer_exports_bind_their_argument_order_and_full_revision() {
     assert!(
         String::from_utf8(other.stdout)
             .unwrap()
-            .contains("call ptr @vastitas_int_nat_div_v1(ptr %v1, ptr %v3)")
+            .contains("call ptr @vastitas_int_nat_div_v1(ptr %b0v1, ptr %b0v3)")
     );
     let stale = s
         .command("check", "app/Vastitas.toml")
@@ -631,13 +667,25 @@ fn boxed_integer_exports_bind_their_argument_order_and_full_revision() {
         .unwrap();
     expect_code(&stale, "E_FUNCTION_REVISION");
     assert!(stale.stdout.is_empty());
-    for hidden in [
-        source.replace("pub fn", "fn"),
-        format!("{source} fn sibling(x: Int) -> Int {{ x }}"),
+    // A function without `pub` stays in the module under internal linkage.
+    for (hidden, function) in [
+        (
+            source.replace("pub fn", "fn"),
+            "define internal ptr @vq_f0(ptr %b0v0, ptr %b0v1) {",
+        ),
+        (
+            format!("{source} fn sibling(x: Int) -> Int {{ x }}"),
+            "; flow -> Int\ndefine internal ptr @vq_f1(ptr %b0v0) {",
+        ),
     ] {
         let result = preview(&s, &hidden);
-        expect_code(&result, "E_UNSUPPORTED");
-        assert!(result.stdout.is_empty());
+        success(&result);
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains(function), "{text}");
+        assert_eq!(
+            text.matches("; public ").count(),
+            hidden.matches("pub fn").count()
+        );
     }
 }
 
@@ -648,9 +696,9 @@ fn integer_predicate_binds_operand_order_and_scalar_result_to_its_revision() {
     let original = preview(&s, source);
     success(&original);
     let text = String::from_utf8(original.stdout).unwrap();
-    assert!(text.contains("define i32 @vq_exact(ptr %v0, ptr %v1)"));
-    assert!(text.contains("call i32 @vastitas_int_le_v1(ptr %v3, ptr %v1)"));
-    assert!(text.contains("ret i32 %v4"));
+    assert!(text.contains("define i32 @vq_f0(ptr %b0v0, ptr %b0v1)"));
+    assert!(text.contains("call i32 @vastitas_int_le_v1(ptr %b0v3, ptr %b0v1)"));
+    assert!(text.contains("ret i32 %b0v4"));
 
     let revision = s
         .command("check", "app/Vastitas.toml")
@@ -666,7 +714,7 @@ fn integer_predicate_binds_operand_order_and_scalar_result_to_its_revision() {
     assert!(
         String::from_utf8(changed.stdout)
             .unwrap()
-            .contains("call i32 @vastitas_int_le_v1(ptr %v1, ptr %v3)")
+            .contains("call i32 @vastitas_int_le_v1(ptr %b0v1, ptr %b0v3)")
     );
     let stale = s
         .command("check", "app/Vastitas.toml")
@@ -687,8 +735,8 @@ fn boxed_program_preserves_call_targets_and_borrowed_returns() {
     success(&out);
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(text.matches("define internal ptr ").count(), 4);
-    assert!(text.contains("call void @vastitas_retain_v1(ptr %v0)\n  ret ptr %v0"));
-    assert!(text.contains("%v3 = call ptr @vq_f2(ptr %v1, ptr %v2)"));
+    assert!(text.contains("call void @vastitas_retain_v1(ptr %b0v0)\n  ret ptr %b0v0"));
+    assert!(text.contains("%b0v3 = call ptr @vq_f2(ptr %b0v1, ptr %b0v2)"));
     assert!(text.contains("call i32 @vastitas_exit_status_v1(ptr %result)"));
     let revision = s
         .command("check", "app/Vastitas.toml")
@@ -816,15 +864,15 @@ fn assembled_calls_keep_the_selected_target_and_ordered_nested_arguments() {
     let mut calls = llvm.lines().filter(|line| line.contains("call ptr @vq_f"));
     assert_eq!(
         calls.next().unwrap().trim(),
-        "%v2 = call ptr @vq_f0(ptr %v0, ptr %v1)"
+        "%b0v2 = call ptr @vq_f0(ptr %b0v0, ptr %b0v1)"
     );
     assert_eq!(
         calls.next().unwrap().trim(),
-        "%v5 = call ptr @vq_f0(ptr %v3, ptr %v4)"
+        "%b0v5 = call ptr @vq_f0(ptr %b0v3, ptr %b0v4)"
     );
     assert_eq!(
         calls.next().unwrap().trim(),
-        "%v6 = call ptr @vq_f1(ptr %v2, ptr %v5)"
+        "%b0v6 = call ptr @vq_f1(ptr %b0v2, ptr %b0v5)"
     );
     let revision = s
         .command("check", "app/Vastitas.toml")
@@ -895,8 +943,9 @@ fn main() -> Int { relay(keep(42)) }";
     success(&forwarded);
     assert_eq!(forwarded.stdout, original.stdout);
     let text = std::str::from_utf8(&forwarded.stdout).unwrap();
-    assert_eq!(text.matches("; boxed (Int) -> Int").count(), 3);
-    assert_eq!(text.matches("ret ptr %v0").count(), 3);
+    assert_eq!(text.matches("; flow -> Int").count(), 4);
+    assert_eq!(text.matches("; block (Int)").count(), 3);
+    assert_eq!(text.matches("ret ptr %b0v0\n").count(), 3);
     let stale = project
         .command("check", "app/Vastitas.toml")
         .args(TARGET)
@@ -914,13 +963,25 @@ fn boxed_pair_results_bind_both_methods_to_the_revision() {
     success(&original);
     let text = std::str::from_utf8(&original.stdout).unwrap();
     assert_eq!(text.matches("define internal ptr ").count(), 5);
-    for signature in [
-        "(Nat) -> Pair<Nat>",
-        "(Int) -> Pair<Int>",
-        "(Pair<Int>) -> Pair<Int>",
-    ] {
-        assert!(text.contains(&format!("; boxed {signature}")));
-    }
+    let signatures: Vec<_> = text
+        .split("; flow -> ")
+        .skip(1)
+        .map(|function| {
+            let (result, rest) = function.split_once('\n').unwrap();
+            let params = rest.split_once("; block (").unwrap().1;
+            format!("({} -> {result}", params.split_once('\n').unwrap().0)
+        })
+        .collect();
+    assert_eq!(
+        signatures,
+        [
+            "(Nat) -> Pair<Nat>",
+            "(Pair<Int>) -> Pair<Int>",
+            "(Int) -> Pair<Int>",
+            "() -> Int",
+            "(Int) -> Pair<Int>",
+        ]
+    );
     let receipt = s
         .command("check", "app/Vastitas.toml")
         .arg("--print-function-revision")
@@ -1267,12 +1328,7 @@ fn closed_constant_folding_limits_expansion_through_bindings() {
         let rejected = preview(&s, &source);
         success(&s.command("check", "app/Vastitas.toml").output().unwrap());
         let why = expect_code(&rejected, "E_LIMIT");
-        let expected = if source.starts_with("resource") {
-            "bits for this folded storage result"
-        } else {
-            "4096 bits"
-        };
-        assert!(why.contains(expected), "{why}");
+        assert!(why.contains("4096 bits"), "{why}");
         assert!(rejected.stdout.is_empty());
     }
 }
@@ -1312,6 +1368,14 @@ fn repeated_direct_calls_pay_for_each_finite_table_lookup() {
     }
 }
 
+/// `head`, a body that squares 2^64 six times, which passes 4096 bits, and `tail`.
+fn oversized(head: &str, tail: &str) -> String {
+    let squares: String = (1..=7)
+        .map(|i| format!("let x{i} = x{} * x{}; ", i - 1, i - 1))
+        .collect();
+    format!("{head} let x0 = 18446744073709551616; {squares}if x7 == 0 {{ 0 }} else {{ 1 }} {tail}")
+}
+
 #[test]
 fn llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing() {
     let s = Scratch::empty("LLVM preview rejected");
@@ -1335,21 +1399,25 @@ fn llvm_preview_rejects_unsupported_bodies_and_stale_revisions_before_printing()
             .unwrap()
             .contains("call ptr (ptr, i32, ...) @vastitas_primitive_indexed_v1(")
     );
-    for source in [
-        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
-        "pub fn pick(a: Bool) -> Bool { !a }",
+    let o = preview(&s, &oversized("resource fn main() -> Int { value {", "} }"));
+    success(&s.command("check", "app/Vastitas.toml").output().unwrap());
+    expect_code(&o, "E_LIMIT");
+    assert!(
+        o.stdout.is_empty(),
+        "partial bytes for an integer over the limit"
+    );
+    for (result, body) in [
+        ("a", "  ret i32 %b0v0\n}\n"),
+        ("!a", "  %b0v1 = xor i32 %b0v0, 1\n  ret i32 %b0v1\n}\n"),
     ] {
-        let o = preview(&s, source);
-        success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-        expect_code(&o, "E_UNSUPPORTED");
-        assert!(o.stdout.is_empty(), "partial bytes for {source}");
+        let library = preview(&s, &format!("pub fn pick(a: Bool) -> Bool {{ {result} }}"));
+        success(&library);
+        let text = String::from_utf8(library.stdout).unwrap();
+        assert!(text.contains(&format!(
+            "define i32 @vq_f0(i32 %b0v0) {{\n; block (Bool)\nb0:\n{body}"
+        )));
+        assert!(!text.contains("vastitas_retain") && !text.contains("vastitas_release"));
     }
-    let identity = preview(&s, "pub fn pick(a: Bool) -> Bool { a }");
-    success(&identity);
-    let text = String::from_utf8(identity.stdout).unwrap();
-    assert!(text.contains("define i32 @vq_exact(i32 %v0)"));
-    assert!(text.contains("ret i32 %v0"));
-    assert!(!text.contains("vastitas_retain") && !text.contains("vastitas_release"));
 
     let original = "fn main() -> Int { 7 }";
     s.write_package("app", original, "");
@@ -1409,10 +1477,11 @@ fn linked_closure_program_preserves_kleisli_calls_and_both_exit_edges() {
         let result = check();
         success(&result);
         let text = std::str::from_utf8(&result.stdout).unwrap();
-        assert_eq!(text.matches("define internal i32 @f").count(), 6);
+        assert_eq!(text.matches("define internal i32 @vq_f").count(), 6);
         assert!(text.contains("phi i32 ["));
-        assert!(text.contains("switch i32"));
-        assert!(text.contains("and i1"));
+        assert!(text.contains("@vq_t0 = private unnamed_addr constant ["));
+        assert!(text.contains("and i32"));
+        assert!(text.contains(&format!("sub i32 {status}, 0 ; status {status}\n")));
         let mut forged = revision.clone();
         let symbols = forged["pure"]["symbols"].as_array_mut().unwrap();
         let mut operations = Vec::new();
@@ -1475,27 +1544,36 @@ fn a_declaration_without_an_instance_adds_no_function() {
     }
 }
 
-/// The emitters of a library export every source function of the root package,
-/// and none of them prints a resource function.
+/// A library contains every pure function and exports the public functions of
+/// the root module. A generic function without an instance has no body to print.
+/// The checker accepts a resource function of a library, which adds no code: no
+/// entry reaches it.
 #[test]
-fn every_declared_function_of_a_library_must_belong_to_the_preview_module() {
+fn a_library_contains_every_pure_function_and_no_resource_function() {
     let s = Scratch::empty("LLVM library exports");
     let caller = "pub fn forward(a: A<>) -> A<> { pick(a) }";
     let template = "pub fn extra(f: Fn<Int, Int>) -> Int { f(1) }";
     let resource = "resource fn extra() -> Unit { allocate d: F64<RR>[1]; drop(d); value { () } }";
-    for (module, extra) in [
-        (TABLE.into(), template),
-        (format!("{TABLE}\n{caller}"), template),
-        (TABLE.into(), resource),
-        ("pub fn twice(n: Int) -> Int { n + n }".into(), template),
-        ("pub fn twice(n: Int) -> Int { n + n }".into(), resource),
-        ("resource fn main() -> Int { value { 0 } }".into(), template),
+    for module in [
+        TABLE.to_string(),
+        format!("{TABLE}\n{caller}"),
+        "pub fn twice(n: Int) -> Int { n + n }".into(),
     ] {
-        let result = preview(&s, &format!("{module}\n{extra}"));
-        success(&s.command("check", "app/Vastitas.toml").output().unwrap());
-        expect_code(&result, "E_UNSUPPORTED");
-        assert!(result.stdout.is_empty());
+        let alone = preview(&s, &module);
+        success(&alone);
+        let generic = preview(&s, &format!("{module}\n{template}"));
+        success(&generic);
+        assert_eq!(generic.stdout, alone.stdout);
+        let with_resource = preview(&s, &format!("{module}\n{resource}"));
+        success(&with_resource);
+        assert_eq!(with_resource.stdout, alone.stdout);
     }
+    let entry = "resource fn main() -> Int { value { 0 } }";
+    let alone = preview(&s, entry);
+    success(&alone);
+    let generic = preview(&s, &format!("{entry}\n{template}"));
+    success(&generic);
+    assert_eq!(generic.stdout, alone.stdout);
 }
 
 #[test]
@@ -1551,11 +1629,16 @@ fn assembled_bool_uses_the_checked_contribution_and_keeps_the_other_body() {
     let original = preview(&s, ASSEMBLED);
     success(&original);
     let text = std::str::from_utf8(&original.stdout).unwrap();
-    assert_eq!(text.matches("define ").count(), 3);
-    assert!(text.contains("call i1 @vq_selected(i1 0)"));
-    assert!(text.contains("phi i32 [ u0x3A, %yes ], [ u0x09, %no ]"));
-    assert!(text.contains("define internal i1 @vq_selected(i1 %arg) {\nentry:\n  ret i1 %arg"));
-    assert!(text.contains("define internal i1 @vq_method0000(i1 %arg) {\nentry:\n  ret i1 0"));
+    assert_eq!(text.matches("define ").count(), 4);
+    assert!(text.contains("  %b0v0 = or i32 0, 0\n  %b0v1 = call i32 @vq_f0(i32 %b0v0)\n"));
+    assert!(text.contains("b1:\n  %b1v0 = sub i32 58, 0 ; status 314\n"));
+    assert!(text.contains("b2:\n  %b2v0 = sub i32 9, 0 ; status 9\n"));
+    assert!(text.contains("phi i32 [ %b1v0, %e1_3 ], [ %b2v0, %e2_3 ]"));
+    let method = |index, body: &str| {
+        format!("define internal i32 @vq_f{index}(i32 %b0v0) {{\n; block (Bool)\nb0:\n{body}\n}}\n")
+    };
+    assert!(text.contains(&method(0, "  ret i32 %b0v0")));
+    assert!(text.contains(&method(2, "  %b0v1 = or i32 0, 0\n  ret i32 %b0v1")));
 
     let receipt = s
         .command("check", "app/Vastitas.toml")
@@ -1615,7 +1698,7 @@ fn assembled_bool_uses_the_checked_contribution_and_keeps_the_other_body() {
     assert!(
         std::str::from_utf8(&changed.stdout)
             .unwrap()
-            .contains("define internal i1 @vq_method0000(i1 %arg) {\nentry:\n  ret i1 1")
+            .contains(&method(2, "  %b0v1 = or i32 0, 1\n  ret i32 %b0v1"))
     );
 }
 
@@ -1705,7 +1788,7 @@ fn a_program_that_returns_literals_links_no_runtime() {
         let run = std::process::Command::new(&program).output().unwrap();
         assert_eq!(run.status.code(), Some(status));
         let record = common::native_build_record(&program);
-        assert_eq!(record["artifact"], "boxed-control-flow");
+        assert_eq!(record["artifact"], "program");
         let linked = record["link_inputs"]["sha256"].as_object().unwrap();
         assert_eq!(linked.len(), inputs, "{linked:?}");
         let text = record["llvm"]["ir"].as_str().unwrap();
@@ -1748,7 +1831,7 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
     assert_eq!(Command::new(&output).status().unwrap().code(), Some(255));
     let record = common::native_build_record(&output);
     assert_eq!(record["schema"], "vastitas.native-build.v1");
-    assert_eq!(record["artifact"], "entry-status");
+    assert_eq!(record["artifact"], "program");
     let llvm = &record["llvm"];
     let assembly = s
         .command("check", "app/Vastitas.toml")
@@ -1788,12 +1871,9 @@ fn checked_llvm_executable_installs_atomically_and_rejects_unsupported_replaceme
         .output()
         .unwrap();
     expect_code(&overwrite_source, "E_OUTPUT");
-    s.write(
-        "app/main.vast",
-        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
-    );
-    let unsupported = build().output().unwrap();
-    expect_code(&unsupported, "E_UNSUPPORTED");
+    s.write("app/main.vast", &oversized("fn main() -> Int {", "}"));
+    let refused = build().output().unwrap();
+    expect_code(&refused, "E_LIMIT");
     assert_eq!(fs::read(&output).unwrap(), saved);
 }
 
@@ -2030,14 +2110,14 @@ fn storage_entry_returns_the_checked_literal_after_its_effects() {
     let empty = preview(&s, "resource fn main() -> Int { value { -1 } }");
     success(&empty);
     let text = std::str::from_utf8(&empty.stdout).unwrap();
-    assert!(text.ends_with("  ret i32 255\n}\n"));
+    assert!(text.contains("  %b0v0 = sub i32 255, 0 ; status -1\n  ret i32 %b0v0\n"));
     assert!(!text.contains("storage_new"));
     let source = "resource fn main() -> Int { allocate a: F32<RR>[1]; borrow w = write(a, layout(0,1,1,1,false)); fill(w, f32_bits(17)); release(w); borrow r = read(a, layout(0,1,1,1,false)); expect(r,0,0,f32_bits(18)); release(r); drop(a); value { 42 } }";
     let output = preview(&s, source);
     success(&output);
     let text = std::str::from_utf8(&output.stdout).unwrap();
     assert!(text.contains("call i32 @vq_storage_fill("));
-    assert!(text.contains("  ret i32 42"));
+    assert!(text.contains(" = sub i32 42, 0 ; status 42\n"));
     #[cfg(feature = "llvm-native")]
     {
         let host = s
@@ -2074,7 +2154,7 @@ fn storage_entry_folds_the_resource_value_pass_after_checked_effects() {
         success(&output);
         let ir = std::str::from_utf8(&output.stdout).unwrap();
         assert!(ir.contains("call i32 @vq_storage_expect("));
-        assert!(ir.contains("ret i32 254"));
+        assert!(ir.contains(" = sub i32 254, 0 ; status 55340232221128654846\n"));
         let control = scratch.build_and_run("app/Vastitas.toml");
         assert_eq!(control.status, status, "{control:?}");
         #[cfg(feature = "llvm-native")]
@@ -2127,32 +2207,69 @@ fn storage_entry_folds_the_resource_value_pass_after_checked_effects() {
         .unwrap();
     expect_code(&replay, "E_FUNCTION_REVISION");
     assert!(replay.stdout.is_empty());
-    let unsupported = source.replace("big * 3", "if true { big } else { 0 }");
-    let rejected = preview(&scratch, &unsupported);
-    expect_code(&rejected, "E_UNSUPPORTED");
-    assert!(rejected.stdout.is_empty());
+    // A branch is no closed arithmetic: the program computes its value.
+    let branching = source.replace("big * 3", "if true { big } else { 0 }");
+    let computed = preview(&scratch, &branching);
+    success(&computed);
+    let ir = std::str::from_utf8(&computed.stdout).unwrap();
+    assert!(ir.contains("call i32 @vastitas_exit_status_v1("), "{ir}");
+    let run = scratch.build_and_run("app/Vastitas.toml");
+    // 2^64 + 1 - 5 + int(3 - 5), whose Nat subtraction is 0.
+    assert_eq!(run, common::exits(252));
 }
 
+/// The values of resource functions are pure functions of the same module. A
+/// value that no step needs adds no code, and every other one keeps its value.
 #[test]
-fn inlined_resource_calls_only_erase_reached_literal_unit_returns() {
+fn resource_values_and_calls_use_the_same_module_as_pure_functions() {
     let s = Scratch::empty("LLVM resource unit returns");
     let source = "resource fn touch() -> Unit { value { () } }
 resource fn main() -> Int { call touch() -> (); value { 42 } }";
     let output = preview(&s, source);
     success(&output);
-    assert!(
-        std::str::from_utf8(&output.stdout)
-            .unwrap()
-            .ends_with("  ret i32 42\n}\n")
-    );
-    for unsupported in [
+    for silent in [
         source.replace("call touch() -> ();", ""),
         source.replace("value { () }", "value { if true { () } else { () } }"),
-        format!("fn spare() -> Unit {{ () }}\n{source}"),
     ] {
-        let rejected = preview(&s, &unsupported);
-        common::expect_code(&rejected, "E_UNSUPPORTED");
-        assert!(rejected.stdout.is_empty());
+        let other = preview(&s, &silent);
+        success(&other);
+        assert_eq!(other.stdout, output.stdout, "{silent}");
+        assert_eq!(s.build_and_run("app/Vastitas.toml"), common::exits(42));
+    }
+    // A pure function that no value calls stays in the module, as in every
+    // other program.
+    let spare = preview(&s, &format!("fn spare() -> Unit {{ () }}\n{source}"));
+    success(&spare);
+    let text = String::from_utf8(spare.stdout).unwrap();
+    assert_eq!(text.matches("define internal ").count(), 2, "{text}");
+    assert_eq!(s.build_and_run("app/Vastitas.toml"), common::exits(42));
+    // Values computed at run time decide a branch between two storage effects.
+    // Both arms join, and the program returns what the callee computed.
+    for (n, status) in [(3, 13), (4, 24)] {
+        let program = format!(
+            "fn half(n: Int) -> Int {{ let mut r = 0; for i in 0..n {{ r = r + i; }} r }}
+resource fn pick(n: Int) -> Int {{ let h: Int = value {{ half(n) }}; value {{ h + 10 }} }}
+resource fn main() -> Int {{
+    let n: Int = value {{ {n} }};
+    let picked: Int = call pick(n) -> ();
+    let odd: Bool = value {{ picked == 13 }};
+    allocate cell: F64<RR>[1];
+    borrow w = write(cell, layout(0, 1, 1, 1, false));
+    if odd {{ fill(w, f64(3)); }} else {{ fill(w, f64(4)); }}
+    release(w);
+    borrow r = read(cell, layout(0, 1, 1, 1, false));
+    if odd {{ expect(r, 0, 0, f64(3)); }} else {{ expect(r, 0, 0, f64(4)); }}
+    release(r);
+    drop(cell);
+    value {{ if odd {{ picked }} else {{ picked + 8 }} }}
+}}"
+        );
+        let checked = preview(&s, &program);
+        success(&checked);
+        let text = String::from_utf8(checked.stdout).unwrap();
+        assert_eq!(text.matches("call i32 @vq_storage_fill(").count(), 2);
+        assert_eq!(text.matches("call i32 @vq_storage_expect(").count(), 2);
+        assert_eq!(s.build_and_run("app/Vastitas.toml"), common::exits(status));
     }
 }
 
@@ -2176,11 +2293,16 @@ fn storage_branch_preserves_both_arms_and_executes_the_selected_path() {
         let output = preview(&scratch, &program);
         success(&output);
         let ir = std::str::from_utf8(&output.stdout).unwrap();
-        assert!(ir.contains(&format!("br i1 {outer}, label %next2, label %next9")));
-        assert!(ir.contains(&format!("br i1 {inner}, label %next5, label %next7")));
+        for (block, literal, yes, no) in [(1, outer, 2, 10), (4, inner, 5, 7)] {
+            assert!(ir.contains(&format!(
+                "  %b{block}v0 = or i32 0, {}\n  %cond{block} = icmp ne i32 %b{block}v0, 0\n  br i1 %cond{block}, label %e{block}_{yes}, label %e{block}_{no}\n",
+                i32::from(literal)
+            )));
+        }
         assert_eq!(ir.matches("call i32 @vq_storage_fill(").count(), 3);
         assert_eq!(ir.matches("call i32 @vq_storage_allocate(").count(), 3);
-        assert_eq!(ir.matches("call void @vstorage_delete(").count(), 2);
+        // One release follows the entry's return on every path.
+        assert_eq!(ir.matches("call void @vstorage_delete(").count(), 1);
         let control = scratch.build_and_run("app/Vastitas.toml");
         assert_eq!(control.status, status);
         if status == 1 {
@@ -2209,7 +2331,7 @@ fn storage_branch_preserves_both_arms_and_executes_the_selected_path() {
 }
 
 #[test]
-fn storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_decision() {
+fn storage_branch_checks_the_cold_arm_and_decides_by_the_computed_value() {
     let source = include_str!("../llvm/fixtures/StorageBranch.vast");
     let scratch = Scratch::empty("LLVM checked branch revision");
     success(&preview(&scratch, source));
@@ -2238,16 +2360,19 @@ fn storage_branch_checks_the_cold_arm_and_never_uses_a_slot_projection_as_a_deci
     let malformed = preview(&scratch, &source.replace("drop(second);", ""));
     expect_code(&malformed, "E_RESOURCE_JOIN");
     assert!(malformed.stdout.is_empty());
-    let dynamic = source.replace("if true {", "let flag: Bool = value { true }; if flag {");
-    let rejected = preview(&scratch, &dynamic);
-    expect_code(&rejected, "E_UNSUPPORTED");
-    assert!(rejected.stdout.is_empty());
-    success(
-        &scratch
-            .command("check", "app/Vastitas.toml")
-            .output()
-            .unwrap(),
-    );
+    // The flag is the result of a value block. The arm that it does not select
+    // stays in the code.
+    for (flag, status) in [("1 < 2", 42), ("2 < 1", 1)] {
+        let dynamic = source.replace(
+            "if true {",
+            &format!("let flag: Bool = value {{ {flag} }}; if flag {{"),
+        );
+        let checked = preview(&scratch, &dynamic);
+        success(&checked);
+        let ir = std::str::from_utf8(&checked.stdout).unwrap();
+        assert_eq!(ir.matches("call i32 @vq_storage_fill(").count(), 3);
+        assert_eq!(scratch.build_and_run("app/Vastitas.toml").status, status);
+    }
 }
 
 /// Count runtime calls in the LLVM preview. The separate MidIR dump test

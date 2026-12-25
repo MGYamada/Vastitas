@@ -1,0 +1,293 @@
+import VastitasKernel.LLVM.ExactFlowProgram
+import VastitasOracle.FiniteEntryEvaluation
+import VastitasOracle.PackageLink
+import VastitasOracle.StageValidation
+
+set_option autoImplicit false
+
+/-! The entry of a resource program as a function of its MidIR module.
+
+`MidIR.StorageEntry` adds the entry after the linked functions. The entry calls
+them and none calls it, so they keep their values (`invoke_withEntry`). A run in
+which every storage call succeeds gives the calls of a run under every storage
+runtime (`trace_host`). -/
+namespace VastitasOracle.StorageEntry
+open VastitasKernel VastitasKernel.MidIR VastitasKernel.MidIR.StorageEntry
+open VastitasKernel.Indexed.Core.Semantics
+open PackageLink (Request Linked callIds callSymbol?)
+open Evaluation (observeBlock graphSteps Resolver)
+open StageValidation (Extends)
+
+/-! ## The run of a schedule -/
+
+/-- A schedule keeps its result when its scalar bodies have more values. -/
+theorem run_extends {call call' : Nat → List Value → Option Value}
+    (more : ∀ i args, Extends (call i args) (call' i args)) (frame : Option Storage.Shapes.Frame)
+    (slots : List (Storage.Symbol × Value)) (flow : List Storage.ValueFlow.Statement) :
+    Extends (run call frame slots flow) (run call' frame slots flow) := by
+  induction frame, slots, flow using run.induct call with
+  | case1 | case2 => simp only [run]; exact Extends.refl _
+  | case3 frame slots event rest ih =>
+    simp only [run]
+    refine Extends.bind (Extends.refl _) fun next => ?_
+    split
+    · exact Extends.bind (ih next.1) fun _ => Extends.refl _
+    · exact Extends.refl _
+  | case4 frame slots action rest ih =>
+    simp only [run]
+    exact Extends.bind ih fun _ => Extends.refl _
+  | case5 frame slots name fragment arguments rest ih =>
+    simp only [run]
+    exact Extends.bind (Extends.refl _) fun args => Extends.bind (more fragment args) fun value => ih value
+  | case6 frame slots yes no rest bit first after second | case7 frame slots yes no rest name first after second =>
+    simp only [run]
+    refine Extends.bind (Extends.refl _) fun choice => ?_
+    split
+    · exact Extends.bind first fun _ => Extends.bind after fun _ => Extends.refl _
+    · exact Extends.bind second fun _ => Extends.bind after fun _ => Extends.refl _
+    · exact Extends.refl _
+
+theorem scalarValue_extends {json main} (req : Request json main) (fuel fragment : Nat) (args : List Value) :
+    Extends (scalarValue req fuel fragment args) (scalarValue req (fuel + 1) fragment args) := by
+  simp only [scalarValue]
+  exact Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun _ =>
+    Extends.bind (Extends.refl _) fun _ _ => FiniteEntryEvaluation.eval_succ
+
+/-- What a source run leaves stays at every larger fuel. -/
+theorem source_stable {json main} {req : Request json main} {entry : Nat} {selected : req.input.entry = some entry}
+    {result : Storage.Symbol} {fuel : Nat} {out : Option Value × List Storage.Statement}
+    (ran : source req entry selected result fuel = some out) (n : Nat) (enough : fuel ≤ n) :
+    source req entry selected result n = some out := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le enough
+  clear enough
+  induction d with
+  | zero => exact ran
+  | succ d ih =>
+    exact Extends.bind (run_extends (scalarValue_extends req (fuel + d)) _ _ _) (fun _ => Extends.refl _) _ ih
+
+/-- A plan without the conditions of its branches. -/
+def unselected : List Storage.Statement → List Storage.Statement
+  | [] => []
+  | .action action :: rest => .action action :: unselected rest
+  | .branch _ yes no :: rest => .branch true (unselected yes) (unselected no) :: unselected rest
+
+/-- Without run-time extents, a run does not stop, and its plan is the plan that
+the storage checker accepted for the entry, with the condition of the run at
+each branch that the run reached. -/
+theorem run_plan {call : Nat → List Value → Option Value} (frame : Option Storage.Shapes.Frame)
+    (slots : List (Storage.Symbol × Value)) (flow : List Storage.ValueFlow.Statement) {out : Outcome}
+    (static : Storage.Shapes.Flow.contains flow = false) (ran : run call frame slots flow = some out) :
+    out.slots.isSome = true ∧ unselected out.plan = unselected (Storage.ValueFlow.project flow) := by
+  induction frame, slots, flow using run.induct call generalizing out with
+  | case1 => simp only [run, Option.some.injEq] at ran; simp [← ran, Storage.ValueFlow.project]
+  | case2 => simp [run] at ran
+  | case3 => simp [Storage.Shapes.Flow.contains] at static
+  | case4 frame slots action rest ih =>
+    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+    obtain ⟨after, ran, rfl⟩ := ran
+    have := ih (by simpa [Storage.Shapes.Flow.contains] using static) ran
+    simp [unselected, Storage.ValueFlow.project, this]
+  | case5 frame slots name fragment arguments rest ih =>
+    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+    obtain ⟨_, _, value, _, ran⟩ := ran
+    have := ih value (by simpa [Storage.Shapes.Flow.contains] using static) ran
+    simp [Storage.ValueFlow.project, this]
+  | case6 frame slots yes no rest bit first after second | case7 frame slots yes no rest name first after second =>
+    simp only [Storage.Shapes.Flow.contains, Bool.or_eq_false_iff] at static
+    simp only [run, Option.bind_eq_bind, Option.bind_eq_some_iff] at ran
+    obtain ⟨choice, _, ran⟩ := ran
+    split at ran
+    all_goals first
+      | (simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at ran
+         obtain ⟨taken, arm, tail, ran, rfl⟩ := ran)
+      | cases ran
+    · simp [unselected, Storage.ValueFlow.project, first static.1.1 arm, after static.2 ran]
+    · simp [unselected, Storage.ValueFlow.project, second static.1.2 arm, after static.2 ran]
+
+/-! ## The linked functions -/
+
+private theorem denote_congr {p : Phase} (env : Indexed.Environment) (op : Opcode p) (args : List Value)
+    {r s : Resolver} (calls : ∀ t, op.callee? = some t → r.call t = s.call t)
+    (primitives : r.primitive = s.primitive) : Evaluation.denote env op args r = Evaluation.denote env op args s := by
+  cases op <;> first
+    | rfl
+    | exact congrFun (calls _ rfl) _
+    | exact congrFun (congrFun primitives _) _
+
+/-- A function reads a resolver only at the callees of its operations. -/
+theorem runWith_congr {p : Phase} (env : Indexed.Environment) (f : MidIR.Function p) (args : List Value)
+    {r s : Resolver} (calls : ∀ b ∈ f.blocks, ∀ op ∈ b.ops, ∀ t, op.code.callee? = some t → r.call t = s.call t)
+    (primitives : r.primitive = s.primitive) : Evaluation.runWith env f r args = Evaluation.runWith env f s args := by
+  have blocks : f.blocks.map (observeBlock r env) = f.blocks.map (observeBlock s env) := by
+    refine Array.map_congr_left fun b hb => ?_
+    have ops : b.ops.map (Evaluation.observeOp r env) = b.ops.map (Evaluation.observeOp s env) :=
+      Array.map_congr_left fun op hop => congrArg (Evaluation.SemanticOp.mk op.args)
+        (funext fun vs => denote_congr env op.code vs (calls b hb op hop) primitives)
+    simp only [observeBlock, ops]
+  simp only [Evaluation.runWith, blocks]
+
+private theorem invoke_step {p : Phase} (m : Module p) (depth : Nat) (t : CallTarget) (args : List Value) :
+    Evaluation.invoke m (depth + 1) t args = (m.functions[t.symbol]?).bind fun f =>
+      if f.target = t then
+        Evaluation.runWith m.env f ⟨Evaluation.invoke m depth, Evaluation.primitiveValue m⟩ args else none := by
+  rw [Evaluation.invoke]
+  refine congrArg _ (funext fun f => ?_)
+  by_cases same : f.target = t <;> simp [same, guard]
+
+/-- A module and the same module with a further entry give each linked function
+one value for all arguments, at every call depth. The entry can call the linked
+functions, and none of them calls it. -/
+theorem invoke_withEntry {p : Phase} (m : Module p) (entry : MidIR.Function p)
+    (closed : ∀ f ∈ m.functions, ∀ i ∈ callIds f, i < m.functions.size) (depth : Nat) :
+    ∀ t : CallTarget, t.symbol < m.functions.size →
+      Evaluation.invoke (withEntry m entry) depth t = Evaluation.invoke m depth t := by
+  induction depth with
+  | zero => intro _ _; rfl
+  | succ depth ih =>
+    intro t inside
+    have at_ : (withEntry m entry).functions[t.symbol]? = m.functions[t.symbol]? := by
+      simp [withEntry, Array.getElem?_push, Nat.ne_of_lt inside]
+    have primitives : Evaluation.primitiveValue (withEntry m entry) = Evaluation.primitiveValue m := rfl
+    funext args
+    rw [invoke_step, invoke_step, at_, primitives]
+    cases found : m.functions[t.symbol]? with
+    | none => rw [Option.bind_none, Option.bind_none]
+    | some f =>
+      rw [Option.bind_some, Option.bind_some]
+      split
+      · refine runWith_congr m.env f args (fun b hb op hop callee called => ?_) rfl
+        refine ih callee (closed f (Array.mem_of_getElem? found) _ ?_)
+        refine List.mem_flatMap.mpr ⟨b, Array.mem_toList_iff.mpr hb,
+          List.mem_filterMap.mpr ⟨op, Array.mem_toList_iff.mpr hop, ?_⟩⟩
+        simp [callSymbol?, called]
+      · rfl
+
+/-! ## The run of the entry -/
+
+/-- In a typed function, a failed storage call leads to an empty block that ends
+in `fail`. -/
+theorem stops_of_typed {p : Phase} {env : Indexed.Environment} {f : MidIR.Function p} (typed : f.typed env = true)
+    (resolver : Resolver) : HostRun.Stops (f.blocks.map (observeBlock resolver env)) := by
+  intro i block site normal failed at_ term
+  simp only [Array.getElem?_map, Option.map_eq_some_iff] at at_
+  obtain ⟨b, at_, rfl⟩ := at_
+  simp only [observeBlock] at term
+  simp only [Function.typed, Bool.and_eq_true, List.all_eq_true] at typed
+  have here := (typed.2 (b, i) (List.mk_mem_zipIdx_iff_getElem?.mpr (by simpa using at_))).2
+  simp only [term, Bool.and_eq_true, Function.stops, List.isEmpty_iff, Option.any_eq_true] at here
+  obtain ⟨_, noArgs, target, found, ⟨noParams, noOps⟩, stop⟩ := here
+  refine ⟨noArgs, ?_⟩
+  split at stop
+  next token last =>
+    refine ⟨token, ?_⟩
+    obtain ⟨params, ops, term⟩ := target
+    simp only [Array.isEmpty_iff] at noParams noOps last
+    subst noParams noOps last
+    simp [found, observeBlock]
+  next => cases stop
+
+/-- A run of a typed function in which every storage call succeeds gives its
+run under every storage runtime: the calls in the same order up to the first
+failure, and the same end when no call fails. -/
+theorem trace_host {env : Indexed.Environment} {f : MidIR.Function .execution} (typed : f.typed env = true)
+    {resolver : Resolver} {args : List Value} {t : Evaluation.Trace}
+    (trace : Evaluation.traceWith env f resolver args = some t) {σ : Type} (host : HostRun.Host σ) (state : σ) :
+    HostRun.go host (f.blocks.map (observeBlock resolver env))
+      (graphSteps (f.blocks.map (observeBlock resolver env))) 0 {} args state =
+        some (HostRun.runCalls host t.value state t.calls) := by
+  obtain ⟨calls, same, runs⟩ := HostRun.go_trace (stops_of_typed typed resolver) _ _ _ _ _ _ trace
+  have same : t.calls = calls := same
+  subst same
+  exact runs host state
+
+private theorem guard_true {p : Prop} [Decidable p] {u : Unit} (h : (guard p : Option Unit) = some u) : p := by
+  simp only [guard] at h
+  split at h
+  · assumption
+  · cases h
+
+/-- The execution phase keeps the declaration, the signature and the symbol of
+the entry, and both phases pass the checks of a function. -/
+theorem perform_identity {env : Indexed.Environment} {f : MidIR.Function .optimization}
+    {places : List (StorageEffects.Site Storage.Symbol)} {out : MidIR.Function .execution}
+    (h : Function.perform env f places = some out) :
+    out.target = f.target ∧ out.params = f.params ∧ out.result = f.result ∧ validFunction env f = true ∧
+      validFunction env out = true := by
+  simp only [Function.perform, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
+  obtain ⟨_, valid, state, _, _, _, h⟩ := h
+  have valid := guard_true valid
+  split at h
+  all_goals
+    simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨_, checked, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, valid, guard_true checked⟩
+
+/-- The value of a traced entry is the value of the entry of the module. An
+entry that stops has none. -/
+theorem entry_of_trace {p : Phase} {m : Module p} {depth : Nat} {t : Evaluation.Trace}
+    (own : ∀ i f, m.entry = some i → m.functions[i]? = some f → f.target.symbol = i)
+    (trace : traceEntry m depth = some t) : PackageLink.runEntry m depth = t.value := by
+  cases depth with
+  | zero => cases trace
+  | succ depth =>
+    simp only [traceEntry, Option.bind_eq_bind, Option.bind_eq_some_iff] at trace
+    obtain ⟨i, entry, f, at_, trace⟩ := trace
+    simp only [PackageLink.runEntry, entry, at_, Option.bind_eq_bind, Option.bind_some]
+    rw [invoke_step, own i f entry at_, at_, Option.bind_some, ite_eq_left rfl]
+    exact congrArg (Option.bind · Evaluation.Trace.value) trace
+
+/-- Both phases of a linked module have the same number of functions. -/
+theorem linked_size {json main} {req : Request json main} (linked : Linked req) :
+    linked.exe.functions.size = linked.opt.functions.size := by
+  have executed := linked.executed
+  simp only [Module.execute, Option.bind_eq_bind, Option.bind_eq_some_iff] at executed
+  obtain ⟨_, _, functions, mapped, out⟩ := executed
+  rw [← Option.some.inj out]
+  simpa using (Support.mapM_some_index (Support.array_list_mapM mapped)).1
+
+private theorem own_symbol {p : Phase} (m : Module p) (f : MidIR.Function p) (symbol : f.target.symbol = m.functions.size) :
+    ∀ i g, (withEntry m f).entry = some i → (withEntry m f).functions[i]? = some g → g.target.symbol = i := by
+  intro i g entry at_
+  cases Option.some.inj entry
+  simp only [withEntry, Array.getElem?_push_size, Option.some.injEq] at at_
+  exact at_ ▸ symbol
+
+variable {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+
+theorem performed_symbol (s : Checked linked) : s.performed.target.symbol = linked.exe.functions.size := by
+  rw [(perform_identity s.phase).1, linked_size]
+  rfl
+
+/-- The source and both phases of a resource entry return one integer, or none of
+them has a value because a guard stops the source run. The source keeps its end
+and its plan at every larger fuel. -/
+theorem entry_values {s : Checked linked} {fuel : Nat} {value : Option Int} (r : Performed s fuel value) :
+    (∀ n ≥ fuel, source req s.entry s.selected s.result n = some (value.map .integer, r.plan)) ∧
+    PackageLink.runEntry s.opt fuel = value.map .integer ∧ PackageLink.runEntry s.exe fuel = value.map .integer :=
+  ⟨source_stable r.ran, (entry_of_trace (own_symbol _ _ rfl) r.optRan).trans r.optValue,
+    (entry_of_trace (own_symbol _ _ (performed_symbol s)) r.exeRan).trans r.exeValue⟩
+
+/-- The storage calls of an entry under every storage runtime. The execution
+phase performs the calls that the storage checker resolves for the plan of the
+source run, in order, up to the first failure. Without a failure it ends as the
+source does: with its value, or at a guard. -/
+theorem entry_host {s : Checked linked} {fuel : Nat} {value : Option Int} (r : Performed s fuel value) :
+    ∃ depth, fuel = depth + 1 ∧ ∀ {σ : Type} (host : HostRun.Host σ) (state : σ),
+      let blocks := s.performed.blocks.map
+        (observeBlock ⟨Evaluation.invoke s.exe depth, Evaluation.primitiveValue s.exe⟩ s.exe.env)
+      HostRun.go host blocks (graphSteps blocks) 0 {} [] state =
+        some (HostRun.runCalls host (value.map .integer) state r.calls) := by
+  have trace := r.exeRan
+  cases fuel with
+  | zero => cases trace
+  | succ depth =>
+    refine ⟨depth, rfl, fun host state => ?_⟩
+    have at_ : s.exe.functions[linked.exe.functions.size]? = some s.performed := Array.getElem?_push_size
+    simp only [traceEntry, show s.exe.entry = some linked.exe.functions.size from rfl, Option.bind_eq_bind,
+      Option.bind_some, at_] at trace
+    have valid := (perform_identity s.phase).2.2.2.2
+    simp only [validFunction, Bool.and_eq_true] at valid
+    have env : s.exe.env = linked.opt.env := (execute_identity _ _ linked.executed).1
+    exact (trace_host (env ▸ valid.1.1) trace host state).trans (by rw [r.performed, r.exeValue])
+
+end VastitasOracle.StorageEntry

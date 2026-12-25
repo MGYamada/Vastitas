@@ -699,7 +699,7 @@ fn native_cells_follow_the_written_linear_implementation() {
     let s = common::example_package("native physical tensor representation", TENSOR_FIXTURE, &[]);
     let real_profile = real_profile();
     let real_product = real_product();
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let check = |backend: &[&str]| {
         for (profile, product, expected, wrong, observed) in [
             (

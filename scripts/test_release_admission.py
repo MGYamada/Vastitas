@@ -141,15 +141,15 @@ class AdmissionTests(unittest.TestCase):
             ('duplicate', LEDGER.replace('"version": 1,', '"version": 1,\n  "version": 1,', 1), False),
             ('stale policy', LEDGER.replace(policy, '0' * 64, 1), False),
             ('null certificates', ledger_with(dict.fromkeys(every)), False),
-            ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'binary-lookup'}), False),
-            ('another certificate', ledger_with({**every, 'binary-lookup': 'VastitasOracle.LookupCertificate'}),
+            ('missing kind', ledger_with({k: v for k, v in every.items() if k != 'library'}), False),
+            ('another certificate', ledger_with({**every, 'library': 'VastitasOracle.StageValidation'}),
              False),
         ):
             with self.subTest(label=label):
                 self.write_ledger(text)
                 errors = self.errors(claims=claims)
                 self.assertEqual(errors == [], accepted, errors)
-        self.write_ledger(ledger_with({'storage-program': 'VastitasOracle.StorageCertificate'}))
+        self.write_ledger(ledger_with({'program': 'VastitasOracle.FlowCertificate'}))
         resources = self.data['row'][names.index('resources')]['dimension']['fast']
         cell.update(state='partial')
         resources.update(state='complete')
@@ -159,7 +159,7 @@ class AdmissionTests(unittest.TestCase):
     def test_every_row_names_its_fast_kinds(self):
         self.assertEqual(set(admission.ROW_KINDS), set(admission.ROWS))
         self.assertEqual(set(admission.ROW_KINDS['edition-verification']), set(admission.PREVIEW_KINDS))
-        self.assertIn('boxed-control-flow', admission.ROW_KINDS['scalar-indexed'])
+        self.assertIn('program', admission.ROW_KINDS['scalar-indexed'])
         for name, kinds in admission.ROW_KINDS.items():
             self.assertLessEqual(set(kinds), set(admission.PREVIEW_KINDS), name)
             self.assertEqual(bool(kinds), name != 'type-names', name)

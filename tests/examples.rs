@@ -24,17 +24,6 @@ fn documented_build(inputs: &[&str], build_options: &[&str], expected: Run) {
         .arg("build")
         .args(inputs)
         .args(build_options);
-    // These resource entries have no static translation.
-    let pending = [
-        "examples/packages/storage/storage/app/Vastitas.toml",
-        "examples/packages/storage/runtime-extents/Vastitas.toml",
-        "examples/packages/storage/runtime-shapes/Vastitas.toml",
-        "examples/packages/storage/resource-values/Vastitas.toml",
-    ];
-    if inputs.iter().any(|path| pending.contains(path)) {
-        common::unsupported_build(&mut build, &program);
-        return;
-    }
     build.arg("-o").arg(&program);
     success(&build.output().unwrap());
     let output = Command::new(&program).output().unwrap();
@@ -803,12 +792,11 @@ fn runtime_shapes_package_checks_without_blas() {
     );
 }
 
-// Even with the pinned provider, runtime shapes still need an LLVM lowering.
+// docs/guide/numerical.md: the dimensions of this package are values of the run.
 #[test]
 #[ignore = "requires pinned sequential LP64 OpenBLAS"]
-fn runtime_shapes_package_refuses_generation_even_with_openblas() {
-    // As tests/runtime_shape_source.rs builds runtime shapes: with `cc` named.
-    let options = common::numerical_build_options(Some("cc"));
+fn the_runtime_shapes_package_builds_and_runs() {
+    let options = common::numerical_build_options();
     let options: Vec<&str> = options.iter().map(String::as_str).collect();
     documented_build(
         &[
@@ -827,7 +815,7 @@ fn runtime_shapes_package_refuses_generation_even_with_openblas() {
 #[ignore = "requires pinned sequential LP64 OpenBLAS"]
 fn book_numerical_packages_print_their_output() {
     // As tests/numerical_source.rs builds the same sources.
-    let options = common::numerical_build_options(None);
+    let options = common::numerical_build_options();
     let options: Vec<&str> = options.iter().map(String::as_str).collect();
     for manifest in BOOK_NUMERICAL_PACKAGES {
         documented_build(&["--manifest-path", manifest], &options, common::exits(0));

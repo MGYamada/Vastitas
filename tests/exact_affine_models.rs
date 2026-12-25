@@ -72,7 +72,7 @@ fn static_model_selection_preserves_the_complete_constant_entry_module() {
     assert!(
         std::str::from_utf8(&with_models)
             .unwrap()
-            .ends_with("  ret i32 u0x2A\n}\n")
+            .contains("  %b0v0 = sub i32 42, 0 ; status 42\n  ret i32 %b0v0\n}\n")
     );
     p.write("app/main.vast", "fn main() -> Int { 42 }");
     assert_eq!(preview(), with_models);

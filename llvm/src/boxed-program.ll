@@ -9,39 +9,43 @@ declare ptr @vastitas_int_add_v1(ptr, ptr)
 declare ptr @vastitas_int_nat_div_v1(ptr, ptr)
 declare ptr @vastitas_int_decimal_v1(ptr)
 declare ptr @vastitas_nat_decimal_v1(ptr)
-; boxed (Int) -> Int
-define internal ptr @vq_f0(ptr %v0) {
-entry:
-  call void @vastitas_retain_v1(ptr %v0)
-  ret ptr %v0
+; flow -> Int
+define internal ptr @vq_f0(ptr %b0v0) {
+; block (Int)
+b0:
+  call void @vastitas_retain_v1(ptr %b0v0)
+  ret ptr %b0v0
 }
-; boxed (Int) -> Int
-define internal ptr @vq_f1(ptr %v0) {
-entry:
-  %v1 = call ptr @vq_f0(ptr %v0)
-  %v2 = call ptr @vastitas_int_add_v1(ptr %v1, ptr %v0)
-  call void @vastitas_release_v1(ptr %v1)
-  ret ptr %v2
+; flow -> Int
+define internal ptr @vq_f1(ptr %b0v0) {
+; block (Int)
+b0:
+  %b0v1 = call ptr @vq_f0(ptr %b0v0)
+  %b0v2 = call ptr @vastitas_int_add_v1(ptr %b0v1, ptr %b0v0)
+  call void @vastitas_release_v1(ptr %b0v1)
+  ret ptr %b0v2
 }
-; boxed (Int, Nat) -> Int
-define internal ptr @vq_f2(ptr %v0, ptr %v1) {
-entry:
-  %v2 = call ptr @vastitas_int_nat_div_v1(ptr %v0, ptr %v1)
-  ret ptr %v2
+; flow -> Int
+define internal ptr @vq_f2(ptr %b0v0, ptr %b0v1) {
+; block (Int, Nat)
+b0:
+  %b0v2 = call ptr @vastitas_int_nat_div_v1(ptr %b0v0, ptr %b0v1)
+  ret ptr %b0v2
 }
-; boxed () -> Int
-@c3_0 = private constant [41 x i8] c"-340282366920938463463374607431768211457\00"
-@c3_2 = private constant [2 x i8] c"3\00"
+; flow -> Int
+@c3_0_0 = private constant [41 x i8] c"-340282366920938463463374607431768211457\00"
+@c3_0_2 = private constant [2 x i8] c"3\00"
 define internal ptr @vq_f3() {
-entry:
-  %v0 = call ptr @vastitas_int_decimal_v1(ptr @c3_0)
-  %v1 = call ptr @vq_f1(ptr %v0)
-  %v2 = call ptr @vastitas_nat_decimal_v1(ptr @c3_2)
-  %v3 = call ptr @vq_f2(ptr %v1, ptr %v2)
-  call void @vastitas_release_v1(ptr %v2)
-  call void @vastitas_release_v1(ptr %v1)
-  call void @vastitas_release_v1(ptr %v0)
-  ret ptr %v3
+; block ()
+b0:
+  %b0v0 = call ptr @vastitas_int_decimal_v1(ptr @c3_0_0)
+  %b0v1 = call ptr @vq_f1(ptr %b0v0)
+  %b0v2 = call ptr @vastitas_nat_decimal_v1(ptr @c3_0_2)
+  %b0v3 = call ptr @vq_f2(ptr %b0v1, ptr %b0v2)
+  call void @vastitas_release_v1(ptr %b0v2)
+  call void @vastitas_release_v1(ptr %b0v1)
+  call void @vastitas_release_v1(ptr %b0v0)
+  ret ptr %b0v3
 }
 define i32 @main() {
 entry:

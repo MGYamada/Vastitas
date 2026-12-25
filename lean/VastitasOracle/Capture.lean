@@ -1,13 +1,4 @@
-import VastitasOracle.BoxedCertificate
 import VastitasOracle.FlowCertificate
-import VastitasOracle.FiniteCertificate
-import VastitasOracle.StorageCertificate
-import VastitasOracle.EntryCertificate
-import VastitasOracle.DispatchCertificate
-import VastitasOracle.LibraryCertificate
-import VastitasOracle.ForwardCertificate
-import VastitasOracle.LookupCertificate
-import VastitasOracle.BinaryCertificate
 import VastitasOracle.CertificatePublicSource
 import VastitasOracle.ManifestCursor
 import VastitasOracle.SourceIdentity
@@ -264,23 +255,17 @@ private def traceRequests (file trace : String) : IO Unit := do
 end ScanTrace
 
 open Lean VastitasKernel VastitasKernel.LLVM
-open VastitasOracle.BoxedCertificate
 
-private def instruction : ExactProgram.Instruction → Json
-  | .primitive (.nat n) => toJson ["nat", toString n]
-  | .primitive (.int n) => toJson ["int", toString n]
-  | .primitive (.apply op refs) => Json.arr #[toJson "apply", toJson op.name, toJson refs]
-  | .primitive (.compare sort op left right) =>
+private def step : ExactLibrary.Step → Json
+  | .nat n => toJson ["nat", toString n]
+  | .int n => toJson ["int", toString n]
+  | .apply op refs => Json.arr #[toJson "apply", toJson op.name, toJson refs]
+  | .compare sort op left right =>
     Json.arr #[toJson "compare", toJson sort.label, toJson op.tag, toJson left, toJson right]
-  | .invoke callee refs => Json.arr #[toJson "invoke", toJson callee, toJson refs]
-
-private def body (f : ExactProgram.Function) := Json.mkObj [
-  ("params", toJson (f.params.map ExactLibrary.Kind.name)), ("result", toJson f.output.name),
-  ("ops", toJson (f.ops.map instruction)), ("slot", toJson f.result)]
 
 private def flowOp : ExactFlow.Op → Json
-  | .exact s => instruction (.primitive s)
-  | .invoke i args => instruction (.invoke i args)
+  | .exact s => step s
+  | .invoke callee refs => Json.arr #[toJson "invoke", toJson callee, toJson refs]
   | .unit => Json.arr #[toJson "unit"]
   | .boolean b => Json.arr #[toJson "bool",toJson b]
   | .boolNot a => Json.arr #[toJson "not",toJson a]
@@ -302,6 +287,11 @@ private def flowOp : ExactFlow.Op → Json
   | .lookup table args => Json.arr #[toJson "lookup",toJson table,toJson args]
   | .view a => Json.arr #[toJson "view",toJson a]
 
+/-- A word of a storage call: a constant, or the slot of an extent of the run. -/
+private def argument : MidIR.StorageEffects.Argument Nat → Json
+  | .constant n => toJson n
+  | .extent slot => Json.arr #[toJson "extent",toJson slot]
+
 private def edge (e : ExactFlow.Edge) := Json.arr #[toJson e.dest,toJson e.args]
 
 private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
@@ -309,67 +299,18 @@ private def flowBlock (b : ExactFlow.Block) := Json.mkObj [
   ("exit",match b.exit with
     | .ret r => Json.arr #[toJson "ret",toJson r]
     | .jump e => Json.arr #[toJson "jump",edge e]
-    | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n])]
+    | .branch r y n => Json.arr #[toJson "branch",toJson r,edge y,edge n]
+    | .invoke call y n => Json.arr #[toJson "invoke",toJson call.target.name,
+        Json.arr (call.arguments.map argument).toArray,
+        toJson call.diagonals,edge y,edge n]
+    | .fail none => Json.arr #[toJson "fail"]
+    | .fail (some .extent) => Json.arr #[toJson "fail",toJson "extent"]
+    | .fail (some .guard) => Json.arr #[toJson "fail",toJson "guard"])]
 
-private def flowFunction (f : ExactFlow.Func) := Json.mkObj [
-  ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))]
-
-section FiniteModel
-open VastitasKernel.LLVM.FiniteModule
-
-private def width : Width → Json | .bit => toJson "bit" | .word => toJson "word"
-
-private def operand : Operand → Json
-  | .reg n => Json.arr #[toJson "reg", toJson n]
-  | .literal n => Json.arr #[toJson "lit", toJson n.toNat]
-
-private def finiteInstr : Instr → Json
-  | .binary d k t a b =>
-    let op := match k with | .band => "and" | .bor => "or" | .add => "add" | .mul => "mul"
-    Json.arr #[toJson "binary", toJson d, toJson op, width t, operand a, operand b]
-  | .compare d k t a b =>
-    let p := match k with | .eq => "eq" | .ne => "ne" | .ult => "ult"
-    Json.arr #[toJson "compare", toJson d, toJson p, width t, operand a, operand b]
-  | .call d t callee args =>
-    Json.arr #[toJson "call", toJson d, width t, toJson callee,
-      Json.arr (args.map fun a => Json.arr #[width a.ty, operand a.value]).toArray]
-  | .phi d t xs =>
-    Json.arr #[toJson "phi", toJson d, width t,
-      Json.arr (xs.map fun (v, l) => Json.arr #[operand v, toJson l]).toArray]
-
-private def finiteExit : Exit → Json
-  | .ret a => Json.arr #[toJson "ret", width a.ty, operand a.value]
-  | .jump l => Json.arr #[toJson "jump", toJson l]
-  | .branch c y n => Json.arr #[toJson "branch", operand c, toJson y, toJson n]
-  | .switch v miss cases =>
-    Json.arr #[toJson "switch", operand v, toJson miss,
-      Json.arr (cases.map fun (k, l) => Json.arr #[toJson k.toNat, toJson l]).toArray]
-
-private def finiteFunction (f : Func) := Json.mkObj [
-  ("name", toJson f.name), ("internal", toJson f.internal), ("result", width f.result),
-  ("params", Json.arr (f.params.map fun (t, n) => Json.arr #[width t, toJson n]).toArray),
-  ("blocks", Json.arr (f.blocks.map fun b => Json.mkObj [("label", toJson b.label),
-    ("ops", Json.arr (b.ops.map finiteInstr).toArray), ("exit", finiteExit b.exit)]).toArray)]
-
-end FiniteModel
-
-section StorageModel
-open VastitasKernel.MidIR.StorageEffects
-
-/-- One step of a storage module: a call with its words and coefficient
-tables, a constant branch, or a jump. -/
-private def storageStep : Op → Json
-  | .call c => Json.arr #[toJson "call", toJson c.target.name, toJson c.arguments,
-    Json.arr (c.diagonals.map fun d => Json.arr #[toJson d.uniform, toJson (d.entries.map UInt64.toNat)]).toArray]
-  | .branch condition target => Json.arr #[toJson "branch", toJson condition, toJson target]
-  | .jump target => Json.arr #[toJson "jump", toJson target]
-
-end StorageModel
-
-/-- The body of a selected or sibling Bool method. -/
-private def dispatchBody : VastitasKernel.LLVM.DispatchBool.Body → Json
-  | .argument => toJson "argument"
-  | .constant b => toJson b
+/-- An exported function also has the name of its source function. -/
+private def flowFunction (f : ExactFlow.Func) := Json.mkObj ([
+  ("result",toJson f.result.name), ("blocks",toJson (f.blocks.map flowBlock))] ++
+    (f.exported.map fun name => ("exported",toJson name)).toList)
 
 /-- Print independent witness data from the actual linked program. The
 driver compares its entire revision and bytes with the public CLI capture. -/
@@ -379,73 +320,22 @@ private def captureModel (file triple layout kind : String) : IO Unit := do
   let wire ← IO.ofExcept (rev.getObjVal? "input")
   let some t := checkTargetText .triple triple.toUTF8.data.toList | throw (IO.userError "invalid target")
   let some l := checkTargetText .dataLayout layout.toUTF8.data.toList | throw (IO.userError "invalid layout")
+  let flow := fun requireMain => do
+    let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ requireMain
+      | throw (IO.userError s!"expected a checked {kind}")
+    -- A program returns an integer, and a library has no entry.
+    unless s.value.isSome == requireMain do throw (IO.userError s!"expected a checked {kind}")
+    return (s.revision,s.bytes,toJson s.code.entry,s.value,s.code.functions.map flowFunction,
+      some (Json.mkObj [("outputs", toJson s.code.outputs),
+        ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows])),
+        ("diagonals", toJson (s.code.diagonals.map (·.map UInt64.toNat)))]))
   let (revision,bytes,entry,value,functions,extra) ← match kind with
-    | "flow" => do
-      let some ⟨s,_⟩ := VastitasOracle.FlowCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked control-flow program")
-      pure (s.revision,s.bytes,s.code.entry,some s.value,s.code.functions.map flowFunction,
-        some (Json.mkObj [("outputs", toJson s.code.outputs),
-          ("tables", toJson (s.code.tables.map fun t => [t.dims, t.rows]))]))
-    | "finite" => do
-      let some ⟨s,_⟩ := VastitasOracle.FiniteCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked finite program")
-      let entry := (s.code.functions.findIdx? (·.name == "main")).getD s.code.functions.length
-      pure (s.revision,s.bytes,entry,some s.value,s.code.functions.toArray.map finiteFunction,none)
-    | "storage" => do
-      let some ⟨s,_⟩ := VastitasOracle.StorageCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked storage program")
-      pure (s.revision,s.bytes,0,some s.value,#[],
-        some (Json.mkObj [("steps", Json.arr (s.code.steps.map storageStep).toArray),
-          ("status", toJson s.code.status.toNat)]))
-    | "entry" => do
-      let some ⟨s,_⟩ := VastitasOracle.EntryCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked exit-status entry")
-      pure (s.revision,s.bytes,0,some s.value,#[toJson "main"],
-        some (Json.mkObj [("status", toJson s.code.status.toNat)]))
-    | "dispatch" => do
-      let some ⟨s,_⟩ := VastitasOracle.DispatchCertificate.capture wire ⟨t,l⟩ true
-        | throw (IO.userError "expected a checked Bool dispatch")
-      let c := s.code
-      pure (s.revision,s.bytes,0,some s.value,
-        #[toJson "main", toJson "vq_selected"] ++ (List.range c.siblings.length).toArray.map
-          (fun i => toJson ("vq_method" ++ String.ofList ([i / 4096, (i / 256) % 16, (i / 16) % 16, i % 16].map
-            fun d => Char.ofNat (VastitasKernel.LLVM.Bytes.hexDigit d).toNat))),
-        some (Json.mkObj [("public", toJson c.selectedPublic), ("selected", dispatchBody c.selected),
-          ("siblings", Json.arr (c.siblings.map dispatchBody).toArray), ("argument", toJson c.argument),
-          ("yes", toJson c.yes.toNat), ("no", toJson c.no.toNat)]))
-    | "library" => do
-      -- A library has no entry and no integer result.
-      let some ⟨s,_⟩ := VastitasOracle.LibraryCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked boxed exact library")
-      let c := s.code
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_exact"],
-        some (Json.mkObj [("params", toJson (c.params.map ExactLibrary.Kind.name)),
-          ("result", toJson c.resultType.name), ("steps", toJson (c.steps.map (instruction ∘ .primitive))),
-          ("slot", toJson c.result)]))
-    | "forward" => do
-      let some ⟨s,_⟩ := VastitasOracle.ForwardCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked static forwarding call")
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_lookup", toJson "vq_forward"],
-        some (Json.mkObj [("outputs", toJson (s.code.lookup.outputs.map (·.val)))]))
-    | "lookup" => do
-      let some ⟨s,_⟩ := VastitasOracle.LookupCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked unary table lookup")
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_lookup"],
-        some (Json.mkObj [("outputs", toJson (s.code.outputs.map (·.val)))]))
-    | "binary" => do
-      let some ⟨s,_⟩ := VastitasOracle.BinaryCertificate.capture wire ⟨t,l⟩
-        | throw (IO.userError "expected a checked binary table lookup")
-      let c := s.code
-      pure (s.revision,s.bytes,0,none,#[toJson "vq_lookup2"],
-        some (Json.mkObj [("height", toJson c.height.val), ("width", toJson c.width.val),
-          ("outputs", toJson (c.outputs.map (·.val))), ("swapped", toJson c.swapped)]))
-    | "program" => do
-      let some ⟨s,_⟩ := capture wire ⟨t,l⟩ true | throw (IO.userError "expected a checked boxed program")
-      pure (s.revision,s.bytes,s.code.entry,some s.value,s.code.functions.map body,none)
+    | "program" => flow true
+    | "library" => flow false
     | _ => throw (IO.userError "unknown graph kind")
   unless revision.compress == rev.compress do throw (IO.userError "different complete function revision")
   let some text := String.fromUTF8? ⟨bytes.toArray⟩ | throw (IO.userError "invalid LLVM bytes")
-  let fields := [("oracle",toJson oracle_source_digest%), ("kind",toJson kind), ("ir",toJson text), ("entry",toJson entry),
+  let fields := [("oracle",toJson oracle_source_digest%), ("kind",toJson kind), ("ir",toJson text), ("entry",entry),
     ("value",match value with | some v => toJson (toString v) | none => Json.null),
     ("functions",toJson functions)]
   IO.println (Json.mkObj (fields ++ match extra with

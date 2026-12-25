@@ -64,6 +64,8 @@ inductive Signature where
   | instance
   /-- The object, package and field types that the payload names. -/
   | nominal
+  /-- One integer for each extent that the payload names; Unit. -/
+  | extents
   /-- Edge arguments match the parameters of their target blocks. -/
   | edges
   /-- The fixed word signature of a storage call at the C boundary. -/
@@ -75,7 +77,7 @@ inductive Signature where
 def Signature.name : Signature → String
   | .fixed .. => "fixed" | .carrier => "carrier" | .lookup => "lookup"
   | .comparison => "comparison" | .target => "target" | .declared => "declared"
-  | .instance => "instance" | .nominal => "nominal"
+  | .instance => "instance" | .nominal => "nominal" | .extents => "extents"
   | .edges => "edges" | .words => "words" | .receipt => "receipt"
 
 /-- How the execution phase realizes an optimization-phase entry. -/
@@ -151,6 +153,7 @@ def opcodes : List Entry :=
   comparisons.map (fun k => both k.tag .pure .comparison) ++
   [both "static.call.v1" .pure .target,
    ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩,
+   ⟨"storage.shaped.v1", .memory, [.optimization], .ordered, .extents, .plan⟩,
    both "indexed.primitive.v1" .indexed .declared,
    both "reverse.pullback.v1" .reverse .target,
    both "object.view.v1" .indexed .nominal,
@@ -182,6 +185,7 @@ def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
   | .compare k _ => both k.tag .pure .comparison
   | .call _ => both "static.call.v1" .pure .target
   | .storage .. => ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩
+  | .shaped _ => ⟨"storage.shaped.v1", .memory, [.optimization], .ordered, .extents, .plan⟩
   | .primitive .. => both "indexed.primitive.v1" .indexed .declared
   | .pullback .. => both "reverse.pullback.v1" .reverse .target
   | .view .. => both "object.view.v1" .indexed .nominal
@@ -216,6 +220,9 @@ def Signature.admits {p : Phase} : Signature → Opcode p → Bool
       op.operands == t.params.map (·.rename substitution) && op.result == t.result.rename substitution
     | _ => false
   | .nominal, op => op.operands.all nominalType && nominalType op.result
+  | .extents, op => match op with
+    | .shaped effect => op.operands == effect.slots.map (fun _ => .int) && op.result == .unit
+    | _ => false
   | .edges, _ | .words, _ | .receipt, _ => false
 
 namespace Opcode
@@ -267,6 +274,7 @@ theorem execute_lowering {env : Indexed.Environment} {op : Opcode .optimization}
       · simp [hc, ht] at h; subst out; rfl
       · simp [hc, ht] at h
   | storage s m => simp [Opcode.execute] at h
+  | shaped e => simp [Opcode.execute] at h
   | real f bits => cases f <;> simp [Opcode.execute] at h <;> (subst out; rfl)
   | _ => simp [Opcode.execute] at h <;> (subst out; rfl)
 
@@ -283,23 +291,24 @@ theorem opcode_tags_unique : (opcodes.map Entry.tag).Nodup := by decide
 /-- Find the unique entry of a tag. -/
 def find (tag : String) : Option Entry := opcodes.find? (·.tag == tag)
 
-/-! Terminators. `invoke` and `fail` occur only in the execution phase, where
-the checked translation of a storage plan produces them; `validFunction`
-rejects them in the optimization phase. -/
+/-! Terminators. `invoke` occurs only in the execution phase, where the checked
+translation of a storage plan produces it, with the `fail` of its failed calls;
+`validFunction` rejects both in the optimization phase. A `fail` with a refusal
+ends a false guard in both phases. -/
 
 def terminatorEntry : Terminator → Entry
   | .ret .. => ⟨"control.ret.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
   | .jump _ => ⟨"control.jump.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
   | .branch .. => ⟨"control.branch.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
   | .invoke .. => ⟨"control.invoke.v1", .control, [.execution], .transfer, .words, .image⟩
-  | .fail _ => ⟨"control.fail.v1", .control, [.execution], .transfer, .edges, .image⟩
+  | .fail .. => ⟨"control.fail.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩
 
 def terminators : List Entry :=
   [⟨"control.ret.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩,
    ⟨"control.jump.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩,
    ⟨"control.branch.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩,
    ⟨"control.invoke.v1", .control, [.execution], .transfer, .words, .image⟩,
-   ⟨"control.fail.v1", .control, [.execution], .transfer, .edges, .image⟩]
+   ⟨"control.fail.v1", .control, [.optimization, .execution], .transfer, .edges, .same⟩]
 
 theorem terminator_registered (t : Terminator) : terminatorEntry t ∈ terminators := by
   cases t <;> simp [terminatorEntry, terminators]
@@ -429,6 +438,16 @@ theorem operand_used (o : StorageEffects.Operand) :
     ∃ c ∈ StorageEffects.Callee.all, o ∈ c.signature := by
   cases o <;> decide
 
+/-- A valid site of a registered call reads an extent of the run only where the
+call takes an extent. Its other words are constants. -/
+theorem argument_used {α : Type} (s : StorageEffects.Site α) (valid : s.valid = true) :
+    ∀ word ∈ s.target.signature.zip s.arguments, ∀ x, word.2 = .extent x → word.1 = .extent := by
+  intro (kind, word) found x read
+  simp only [StorageEffects.Site.valid, Bool.and_eq_true, List.all_eq_true] at valid
+  have typed := valid.2 _ found
+  cases read
+  cases kind <;> simp_all
+
 /-- A folded entry literal, signed or not, is one registered `int.const.v1`
 operation in either phase. -/
 theorem intLiteral_registered (lit : IntLiteral) (p : Phase) :
@@ -438,15 +457,15 @@ theorem intLiteral_registered (lit : IntLiteral) (p : Phase) :
 /-! The tags a module uses. They are an observation of the lowered module, not
 evidence: the coverage tests compare them with the fixtures of admitted rows. -/
 
-/-- The tag of an operation and of each nominal storage operation it keeps. -/
+/-- The tag of an operation and of the nominal storage operation it keeps. -/
 def opTags : {p : Phase} → Opcode p → List String
-  | _, .storage statements meanings =>
-    (Opcode.storage statements meanings).tag :: meanings.map fun placed => (meaningEntry placed.2).tag
+  | _, .storage actions meaning =>
+    (Opcode.storage actions meaning).tag :: meaning.toList.map fun meaning => (meaningEntry meaning).tag
   | _, op => [op.tag]
 
 /-- The tag of a terminator and, for an `invoke`, of its storage call. -/
 def terminatorTags : Terminator → List String
-  | .invoke call normal failure => [(terminatorEntry (.invoke call normal failure)).tag, (calleeEntry call.target).tag]
+  | .invoke site normal failure => [(terminatorEntry (.invoke site normal failure)).tag, (calleeEntry site.target).tag]
   | t => [(terminatorEntry t).tag]
 
 /-- Every registry tag of the operations, terminators, storage calls and

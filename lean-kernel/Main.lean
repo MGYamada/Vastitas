@@ -54,7 +54,8 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       | .error d => return failureJson d
       | .ok artifact =>
         let evidence := Lean.Json.mkObj [
-          ("kind", artifact.kind), ("ir", artifact.text),
+          ("kind", artifact.kind), ("runtime", .arr (artifact.runtime.map Lean.toJson).toArray),
+          ("loops", artifact.loops), ("stops", artifact.stops), ("ir", artifact.text),
           ("triple", String.ofList (header.triple.bytes.map fun b => Char.ofNat b.toNat)),
           ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),
           ("verification_endpoint", "modeled-llvm-bytes"), ("verifier", "compiled-lean-checker"),
@@ -72,11 +73,10 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       | .error d => return failureJson d
       | .ok output =>
         let (opt, exe) := output.midir
-        let kind : MidIR.Dump.Kind := if let .storage .. := output then .storage else .program
-        let (some _, some _) := (MidIR.Dump.print kind opt, MidIR.Dump.print kind exe)
+        let (some _, some _) := (MidIR.Dump.print opt, MidIR.Dump.print exe)
           | return failureJson {code := "E_LIMIT", message :=
               s!"MidIR dump exceeds its {MidIR.Dump.maxBytes}-byte or {MidIR.Dump.maxDepth}-level bound"}
-        let (some optimization, some execution) := (MidIR.Dump.roundTrips kind opt, MidIR.Dump.roundTrips kind exe)
+        let (some optimization, some execution) := (MidIR.Dump.roundTrips opt, MidIR.Dump.roundTrips exe)
           | return failureJson {code := "E_INTERNAL_DUMP", message := "a MidIR dump does not read back as its module"}
         -- The registry tags both modules use: an observation for the
         -- coverage fixtures, with no more authority than the dumps.

@@ -2,30 +2,31 @@
   "status": "passed",
   "target": {
     "llvm": "23.1.4",
-    "triple": "arm64-apple-darwin27.2.0",
-    "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
+    "triple": "arm64-apple-darwin27.3.0",
+    "layout": "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32",
+    "codegen": "LLVMCodeGenLevelDefault"
   },
   "llvm_sys": "231.0.1",
   "lean_commit": "eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
   "source": "examples/packages/finite-kleisli/src/main.vast",
   "source_sha256": "4e9258ea1ba65273c7b7fd158e2f2be3e7addc103c11e9afbc0fa594172cd94b",
-  "kleisli_library_sha256": "cdc70a407ee7a17314631fb8a02cea19c676f8d68f8d0b0c8cc34fd3c7ba1a61",
+  "kleisli_library_sha256": "fbf9bdbd8e09321e3417c1ba08ae0e1577b5e9775f1c87d0a31f160bdf371fc3",
   "complete_llvm": {
-    "bytes": 4463,
-    "sha256": "99805878008d38ae7c70fee86140c46bc2529dfcdd742c917369f8f8db576888",
+    "bytes": 4785,
+    "sha256": "598ac684429c938e30d5d3cbf2f1dbe9b50e48639396602df2ea3b1cbb5f4ad0",
     "instructions": {
       "specializations": 6,
-      "lookup_helpers": 8,
+      "tables": 3,
       "calls_to_specializations_including_main_wrapper": 6,
-      "lookup_calls": 8,
+      "table_loads": 8,
       "equality": 5,
-      "and_including_table_guards": 9,
+      "table_bounds": 13,
       "phi": 1,
-      "switches": 8,
-      "branches": 6
+      "selects": 8,
+      "branches": 1
     }
   },
-  "object_bytes": 2760,
+  "object_bytes": 1872,
   "dependencies": [
     "libSystem.B.dylib"
   ],
@@ -66,12 +67,12 @@
     "local_entry": 5,
     "modeled_exit": 0,
     "observation_fuel": 107,
-    "original_symbols": 33,
+    "original_symbols": 49,
     "retained": [
       {
         "body_module": [],
         "body_package": "finite_kleisli_example",
-        "definition": 15,
+        "definition": 30,
         "indices": [],
         "local_symbol": 0,
         "owner": {
@@ -80,14 +81,14 @@
           "package": "finite_kleisli_example",
           "version": "0.1.0"
         },
-        "source_symbol": 15
+        "source_symbol": 28
       },
       {
         "body_module": [
           "kleisli"
         ],
         "body_package": "vastitas_monad",
-        "definition": 29,
+        "definition": 48,
         "indices": [
           {
             "monad": {
@@ -116,14 +117,14 @@
           "package": "vastitas_monad",
           "version": "0.1.0"
         },
-        "source_symbol": 16
+        "source_symbol": 29
       },
       {
         "body_module": [
           "kleisli"
         ],
         "body_package": "vastitas_monad",
-        "definition": 30,
+        "definition": 49,
         "indices": [
           {
             "monad": {
@@ -170,14 +171,14 @@
           "package": "vastitas_monad",
           "version": "0.1.0"
         },
-        "source_symbol": 17
+        "source_symbol": 30
       },
       {
         "body_module": [
           "kleisli"
         ],
         "body_package": "vastitas_monad",
-        "definition": 31,
+        "definition": 50,
         "indices": [
           {
             "monad": {
@@ -224,14 +225,14 @@
           "package": "vastitas_monad",
           "version": "0.1.0"
         },
-        "source_symbol": 18
+        "source_symbol": 31
       },
       {
         "body_module": [
           "kleisli"
         ],
         "body_package": "vastitas_monad",
-        "definition": 32,
+        "definition": 51,
         "indices": [
           {
             "monad": {
@@ -269,12 +270,12 @@
           "package": "vastitas_monad",
           "version": "0.1.0"
         },
-        "source_symbol": 19
+        "source_symbol": 32
       },
       {
         "body_module": [],
         "body_package": "finite_kleisli_example",
-        "definition": 16,
+        "definition": 31,
         "indices": [],
         "local_symbol": 5,
         "owner": {
@@ -283,10 +284,10 @@
           "package": "finite_kleisli_example",
           "version": "0.1.0"
         },
-        "source_symbol": 20
+        "source_symbol": 33
       }
     ],
-    "source_entry": 20
+    "source_entry": 33
   },
   "original": {
     "expected": 0,
@@ -298,7 +299,7 @@
   "alternate": {
     "source_change": "u != C::up",
     "source_sha256": "b741b4f9754598640908479a12a72a869a9ddd9f682cc4d45ec404aa253a8bfc",
-    "llvm_sha256": "083924bc79029cce14acd492fe7af5b5ba1a1e736234d53565a44a03bbf2a0d9",
+    "llvm_sha256": "cbfcd398413a94d735890ce08d7bf91f5eed452fbd73acf2ebb9342c2cadffe0",
     "model": 1,
     "lean_c": 1,
     "public_native": 1
@@ -306,9 +307,9 @@
   "extension": {
     "source_call": "monad::kleisli::extend::<Triple, Obj::lo, Obj::hi>(C::up)",
     "source_sha256": "a55becd19c1ffef85b55515ba9ccb94a4ae8693573b2a42129c5311d436dd7c4",
-    "llvm_sha256": "5d8c8713b17c6f2440f7b8c9c6e1b0d8114993282640db96ede019543619edbc",
-    "llvm_bytes": 5326,
-    "object_bytes": 3176,
+    "llvm_sha256": "8bede4e40bf1c688db6682e215bda0ac84ce0c91dd3e82de53a47dd8df872307",
+    "llvm_bytes": 5613,
+    "object_bytes": 2056,
     "model": 42,
     "core_and_midir_integer": 42,
     "lean_c": 42,
@@ -320,7 +321,7 @@
         "kleisli"
       ],
       "body_package": "vastitas_monad",
-      "definition": 32,
+      "definition": 51,
       "indices": [
         {
           "monad": {
@@ -358,7 +359,7 @@
         "package": "vastitas_monad",
         "version": "0.1.0"
       },
-      "source_symbol": 19
+      "source_symbol": 32
     },
     "function": {
       "local_symbol": 4,
@@ -431,15 +432,26 @@
       5,
       0
     ],
-    "action_helper": "t4_0_2",
-    "composition_helper": "t4_0_3",
+    "action_table": "vq_t0",
+    "composition_table": "vq_t1",
     "llvm_body": [
-      "define internal i32 @f4 ( i32 %v0_0 ) {",
+      "define internal i32 @vq_f4(i32 %b0v0) {",
+      "; block (Finite)",
       "b0:",
-      "  %v0_1 = add i32 0 , 0",
-      "  %v0_2 = call i32 @t4_0_2 ( i32 %v0_0 )",
-      "  %v0_3 = call i32 @t4_0_3 ( i32 %v0_1 , i32 %v0_2 )",
-      "  ret i32 %v0_3",
+      "  %b0v1 = sub i32 0, 0",
+      "  %ok0_2_0 = icmp ult i32 %b0v0, 1",
+      "  %row0_2 = select i1 %ok0_2_0, i32 %b0v0, i32 1",
+      "  %cell0_2 = getelementptr i32, ptr @vq_t0, i32 %row0_2",
+      "  %b0v2 = load i32, ptr %cell0_2",
+      "  %ok0_3_0 = icmp ult i32 %b0v1, 1",
+      "  %ok0_3_1 = icmp ult i32 %b0v2, 1",
+      "  %in0_3_1 = and i1 %ok0_3_0, %ok0_3_1",
+      "  %base0_3_1 = mul i32 %b0v1, 1",
+      "  %index0_3_1 = add i32 %base0_3_1, %b0v2",
+      "  %row0_3 = select i1 %in0_3_1, i32 %index0_3_1, i32 1",
+      "  %cell0_3 = getelementptr i32, ptr @vq_t1, i32 %row0_3",
+      "  %b0v3 = load i32, ptr %cell0_3",
+      "  ret i32 %b0v3",
       "}"
     ]
   },
@@ -587,41 +599,41 @@
     "features": []
   },
   "seconds": {
-    "original_revision": 1.69069,
-    "original_check": 0.396386,
-    "original_public_native_build": 1.779387,
-    "original_public_native_execute": 0.294124,
-    "original_lean_c_build": 7.595368,
-    "original_lean_c_execute": 0.138195,
-    "original_source_revision_midir_bytes": 43.087445,
-    "alternate_revision": 1.410849,
-    "alternate_check": 0.24237,
-    "alternate_public_native_build": 0.52399,
-    "alternate_public_native_execute": 0.211599,
-    "alternate_lean_c_build": 3.858867,
-    "alternate_lean_c_execute": 0.508649,
-    "alternate_source_revision_midir_bytes": 11.187557,
-    "extension_revision": 0.32704,
-    "extension_check": 0.255689,
-    "extension_public_native_build": 0.37305,
-    "extension_public_native_execute": 0.22218,
-    "extension_lean_c_build": 3.841642,
-    "extension_lean_c_execute": 0.242913,
-    "extension_source_revision_midir_bytes": 23.251984,
-    "adapter_read_compare_parse_verify_object": 0.162869,
-    "host_link": 0.450829,
-    "host_execute": 0.196278,
-    "extension_adapter_object": 0.037178,
-    "extension_control_link": 0.113084,
-    "extension_control_execute": 0.192521,
-    "comparison-reversed_control_object": 0.035909,
-    "comparison-reversed_control_link": 0.112611,
-    "comparison-reversed_control_execute": 0.192981,
-    "branch-reversed_control_object": 0.049069,
-    "branch-reversed_control_link": 0.126592,
-    "branch-reversed_control_execute": 0.235547,
-    "lean_model_bytes_and_mutations": 11.916894,
-    "independent_closure_reference": 2.974867,
-    "independent_extension_reference": 2.719663
+    "original_revision": 0.046199,
+    "original_check": 0.059362,
+    "original_public_native_build": 0.090654,
+    "original_public_native_execute": 0.034836,
+    "original_lean_c_build": 0.090716,
+    "original_lean_c_execute": 0.025688,
+    "original_source_revision_midir_bytes": 1.063561,
+    "alternate_revision": 0.046895,
+    "alternate_check": 0.061346,
+    "alternate_public_native_build": 0.091028,
+    "alternate_public_native_execute": 0.310428,
+    "alternate_lean_c_build": 0.091224,
+    "alternate_lean_c_execute": 0.02537,
+    "alternate_source_revision_midir_bytes": 1.016756,
+    "extension_revision": 0.04841,
+    "extension_check": 0.0566,
+    "extension_public_native_build": 0.091753,
+    "extension_public_native_execute": 0.183563,
+    "extension_lean_c_build": 0.092764,
+    "extension_lean_c_execute": 0.026761,
+    "extension_source_revision_midir_bytes": 1.034429,
+    "adapter_read_compare_parse_verify_object": 0.009469,
+    "host_link": 0.031173,
+    "host_execute": 0.257075,
+    "extension_adapter_object": 0.008595,
+    "extension_control_link": 0.02829,
+    "extension_control_execute": 0.188773,
+    "comparison-reversed_control_object": 0.008183,
+    "comparison-reversed_control_link": 0.028858,
+    "comparison-reversed_control_execute": 0.183093,
+    "branch-reversed_control_object": 0.007871,
+    "branch-reversed_control_link": 0.02853,
+    "branch-reversed_control_execute": 0.416423,
+    "lean_model_bytes_and_mutations": 0.538467,
+    "independent_closure_reference": 0.234569,
+    "independent_extension_reference": 0.213083
   }
 }

@@ -1,7 +1,8 @@
-import VastitasOracle.MidIR
+import VastitasOracle.HostRun
 import VastitasOracle.PackageLink
 import VastitasOracle.FiniteEntryEvaluation
-import VastitasKernel.LLVM.ExitMain
+import VastitasKernel.LLVM.ExitStatus
+import VastitasKernel.MidIR.StorageEntry
 
 set_option autoImplicit false
 
@@ -63,40 +64,84 @@ private theorem denote_extends {p : Phase} (env : Environment) (op : Opcode p) (
   | primitive d _ _ => exact h.primitive _ _ _ hv
   | _ => exact hv
 
-private theorem go_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Block p))
-    {r s : Evaluation.Resolver} (h : ResolverExtends r s) (fuel pc : Nat)
-    (frame : Std.HashMap Ref Value) (args : List Value) :
-    Extends (Evaluation.runGraph.go (bs.map (Evaluation.observeBlock r env)) fuel pc frame args)
-      (Evaluation.runGraph.go (bs.map (Evaluation.observeBlock s env)) fuel pc frame args) := by
-  induction fuel generalizing pc frame args with
-  | zero => intro v h; simp [Evaluation.runGraph.go] at h
-  | succ fuel ih =>
-    rw [Evaluation.runGraph.go, Evaluation.runGraph.go]
+private theorem blockValues_extends {p : Phase} (env : Environment) (b : MidIR.Block p)
+    {r s : Evaluation.Resolver} (h : ResolverExtends r s) (pc : Nat) (frame : HostRun.Frame) (args : List Value) :
+    Extends (HostRun.blockValues (Evaluation.observeBlock r env b) pc frame args)
+      (HostRun.blockValues (Evaluation.observeBlock s env b) pc frame args) := by
+  simp only [HostRun.blockValues, Evaluation.observeBlock, Evaluation.observeOp, Array.toList_map, List.zipIdx_map,
+    List.forIn_map, Prod.map, Option.bind_eq_bind]
+  refine Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun _ => ?_
+  refine Extends.bind (forIn_extends _ _ fun x _ => ?_) fun values => Extends.refl _
+  obtain ⟨op, _⟩ := x
+  exact Extends.bind (Extends.refl _) fun vals =>
+    Extends.bind (denote_extends env op.code vals h) fun _ => Extends.refl _
+
+private theorem map_extends {α β : Type} {x y : Option α} (f : α → β) (h : Extends x y) :
+    Extends (x.map f) (y.map f) := by
+  intro v e
+  obtain ⟨a, found, rfl⟩ := Option.map_eq_some_iff.mp e
+  rw [h _ found]
+  rfl
+
+/-- A run under a storage runtime keeps its outcome when its operations may
+resolve more. -/
+theorem go_extends {p : Phase} {σ : Type} (host : HostRun.Host σ) (env : Environment) (bs : Array (MidIR.Block p))
+    {r s : Evaluation.Resolver} (h : ResolverExtends r s) :
+    ∀ (fuel pc : Nat) (frame : HostRun.Frame) (args : List Value) (state : σ),
+      Extends (HostRun.go host (bs.map (Evaluation.observeBlock r env)) fuel pc frame args state)
+        (HostRun.go host (bs.map (Evaluation.observeBlock s env)) fuel pc frame args state)
+  | 0, _, _, _, _ => Extends.none _
+  | fuel + 1, pc, frame, args, state => by
+    rw [HostRun.go, HostRun.go]
     simp only [Array.getElem?_map]
     cases bs[pc]? with
     | none => exact Extends.none _
     | some b =>
-      simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some]
-      simp only [Evaluation.observeBlock, Evaluation.observeOp, Array.toList_map, List.zipIdx_map,
-        List.forIn_map, Prod.map]
-      refine Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun _ => ?_
-      refine Extends.bind (forIn_extends _ _ fun x _ => ?_) fun values => ?_
-      · obtain ⟨op, _⟩ := x
-        exact Extends.bind (Extends.refl _) fun vals =>
-          Extends.bind (denote_extends env op.code vals h) fun _ => Extends.refl _
-      · have jp : ∀ edge : Edge, Extends
-            ((List.mapM (fun x => values[x]?) edge.args).bind fun a =>
-              Evaluation.runGraph.go (bs.map (Evaluation.observeBlock r env)) fuel edge.dest values a)
-            ((List.mapM (fun x => values[x]?) edge.args).bind fun a =>
-              Evaluation.runGraph.go (bs.map (Evaluation.observeBlock s env)) fuel edge.dest values a) :=
-          fun edge => Extends.bind (Extends.refl _) fun _ => ih _ _ _
-        cases b.term with
-        | ret _ _ => exact Extends.refl _
-        | jump edge => exact jp edge
-        | branch choice yes no =>
-          refine Extends.bind (Extends.refl _) fun x => ?_
-          cases x <;> first | exact jp _ | exact Extends.none _
-        | invoke _ _ _ | fail _ => exact Extends.none _
+      simp only [Option.map_some, Option.bind_some]
+      refine Extends.bind (blockValues_extends env b h pc frame args) fun values => ?_
+      have next (edge : Edge) (state : σ) := Extends.bind (Extends.refl (edge.args.mapM (values[·]?))) fun args =>
+        go_extends host env bs h fuel edge.dest values args state
+      simp only [Evaluation.observeBlock]
+      cases b.term with
+      | ret _ _ => exact Extends.refl _
+      | jump edge => exact next edge state
+      | branch choice yes no =>
+        dsimp only
+        split
+        · exact next _ _
+        · exact Extends.none _
+      | invoke site normal failed => exact Extends.bind (Extends.refl _) fun _ => map_extends _ (next _ _)
+      | fail => exact Extends.refl _
+
+/-- What a run leaves stays when its operations may resolve more. -/
+theorem trace_extends {p : Phase} (env : Environment) (bs : Array (MidIR.Block p)) {r s : Evaluation.Resolver}
+    (h : ResolverExtends r s) :
+    ∀ (fuel pc : Nat) (frame : HostRun.Frame) (args : List Value) (seen : Evaluation.Trace),
+      Extends (Evaluation.traceGraph.go (bs.map (Evaluation.observeBlock r env)) fuel pc frame args seen)
+        (Evaluation.traceGraph.go (bs.map (Evaluation.observeBlock s env)) fuel pc frame args seen)
+  | 0, _, _, _, _ => Extends.none _
+  | fuel + 1, pc, frame, args, seen => by
+    rw [HostRun.trace_step, HostRun.trace_step]
+    simp only [Array.getElem?_map]
+    cases bs[pc]? with
+    | none => exact Extends.none _
+    | some b =>
+      simp only [Option.map_some, Option.bind_some]
+      refine Extends.bind (blockValues_extends env b h pc frame args) fun values => ?_
+      have next (edge : Edge) (seen : Evaluation.Trace) :=
+        Extends.bind (Extends.refl (edge.args.mapM (values[·]?))) fun args =>
+          trace_extends env bs h fuel edge.dest values args seen
+      simp only [Evaluation.observeBlock]
+      cases b.term with
+      | ret _ _ => exact Extends.refl _
+      | jump edge => exact next edge _
+      | invoke _ edge _ => exact Extends.bind (Extends.refl _) fun _ => next edge _
+      | branch choice yes no =>
+        dsimp only
+        split
+        · exact next _ _
+        · exact Extends.none _
+      | fail => exact Extends.refl _
 
 /-- The step bound of a graph depends on its jumps only. -/
 theorem graphSteps_observed {p : Phase} (env : Environment) (bs : Array (MidIR.Block p)) (r s : Evaluation.Resolver) :
@@ -110,8 +155,8 @@ theorem runWith_extends {p : Phase} (env : Environment) (f : MidIR.Function p)
     {r s : MidIR.Resolver} (h : ResolverExtends r s) (args : List Value) :
     Extends (MidIR.runWith env f r args) (MidIR.runWith env f s args) := by
   rw [← MidIR.checked_runWith, ← MidIR.checked_runWith]
-  simp only [Evaluation.runWith, Evaluation.runGraph, graphSteps_observed env f.blocks r s]
-  exact go_extends env f.blocks h _ _ _ _
+  simp only [Evaluation.runWith, HostRun.runGraph_accept, graphSteps_observed env f.blocks r s]
+  exact Extends.bind (go_extends HostRun.accept env f.blocks h _ _ _ _ _) fun _ => Extends.refl _
 
 /-- A successful invocation keeps its value at every larger call depth. -/
 theorem invoke_extends {p : Phase} (m : MidIR.Module p) (depth : Nat) (target : CallTarget)
@@ -122,6 +167,45 @@ theorem invoke_extends {p : Phase} (m : MidIR.Module p) (depth : Nat) (target : 
     simp only [MidIR.invoke]
     refine Extends.bind (Extends.refl _) fun f => Extends.bind (Extends.refl _) fun _ => ?_
     exact runWith_extends m.env f (r := ⟨MidIR.invoke m depth, MidIR.primitiveValue m⟩) (s := ⟨MidIR.invoke m (depth + 1), MidIR.primitiveValue m⟩) ⟨fun t a => ih t a, fun _ _ => Extends.refl _⟩ args
+
+private theorem resolver_extends {p : Phase} (m : MidIR.Module p) (depth : Nat) :
+    ResolverExtends ⟨Evaluation.invoke m depth, Evaluation.primitiveValue m⟩
+      ⟨Evaluation.invoke m (depth + 1), Evaluation.primitiveValue m⟩ :=
+  ⟨fun t a => by
+    dsimp only
+    rw [MidIR.checked_invoke, MidIR.checked_invoke]
+    exact invoke_extends m depth t a, fun _ _ => Extends.refl _⟩
+
+/-- The run of the entry of a module stays at every larger call depth. -/
+theorem traceEntry_extends {p : Phase} (m : MidIR.Module p) : ∀ depth,
+    Extends (StorageEntry.traceEntry m depth) (StorageEntry.traceEntry m (depth + 1))
+  | 0 => Extends.none _
+  | depth + 1 => by
+    refine Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun f => ?_
+    simp only [Evaluation.traceWith, Evaluation.traceGraph,
+      graphSteps_observed m.env f.blocks ⟨Evaluation.invoke m depth, Evaluation.primitiveValue m⟩
+        ⟨Evaluation.invoke m (depth + 1), Evaluation.primitiveValue m⟩]
+    exact trace_extends m.env f.blocks (resolver_extends m depth) _ _ _ _ _
+
+/-- The run of the entry of a module under a storage runtime. As in
+`Evaluation.invoke`, the entry takes one level of the call depth. -/
+def hostEntry {σ : Type} (host : HostRun.Host σ) (m : MidIR.Module .execution) (state : σ) :
+    Nat → Option (HostRun.Outcome Value)
+  | 0 => none
+  | depth + 1 => do
+    let f ← m.functions[← m.entry]?
+    let blocks := f.blocks.map (Evaluation.observeBlock ⟨Evaluation.invoke m depth, Evaluation.primitiveValue m⟩ m.env)
+    HostRun.go host blocks (Evaluation.graphSteps blocks) 0 {} [] state
+
+theorem hostEntry_extends {σ : Type} (host : HostRun.Host σ) (m : MidIR.Module .execution) (state : σ) : ∀ depth,
+    Extends (hostEntry host m state depth) (hostEntry host m state (depth + 1))
+  | 0 => Extends.none _
+  | depth + 1 => by
+    refine Extends.bind (Extends.refl _) fun _ => Extends.bind (Extends.refl _) fun f => ?_
+    dsimp only
+    rw [graphSteps_observed m.env f.blocks ⟨Evaluation.invoke m depth, Evaluation.primitiveValue m⟩
+      ⟨Evaluation.invoke m (depth + 1), Evaluation.primitiveValue m⟩]
+    exact go_extends host m.env f.blocks (resolver_extends m depth) _ _ _ _ _
 
 /-! ## Observers, refinement and the generic validator -/
 
@@ -250,7 +334,7 @@ def mid (p : Phase) : Observer (MidIR.Module p) Value where
 
 /-- The process status of a returned Int: its residue modulo 256. -/
 def status : Value → Option UInt32
-  | .integer n => some (LLVM.ExitMain.statusOf n).toUInt32
+  | .integer n => some (LLVM.exitStatus n).toUInt32
   | _ => none
 
 /-- An observer that ignores its budget, for an artifact evaluated in full. -/

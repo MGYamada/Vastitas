@@ -39,6 +39,8 @@ def walk (resolve : Nat → Option CallTarget) (ctx : List (Nat × Nat)) : Core.
   | .natural n, s => expect (.natural n) [] s
   | .integer n, s => expect (.integer n) [] s
   | .boolean b, s => expect (.boolean b) [] s
+  | .finiteTag sort tag, s => expect (.finiteTag sort tag) [] s
+  | .finiteLookup site symbols, s => do expect (.lookupTag site) (← symbols.mapM fun x => ctx.lookup x) s
   | .variable x _, s => (ctx.lookup x).map (·, s)
   | .scope body, s => walk resolve ctx body s
   | .ascribe _ body, s => walk resolve ctx body s
@@ -88,22 +90,14 @@ def walkArgs (resolve : Nat → Option CallTarget) (ctx : List (Nat × Nat)) :
     return (a :: as, s)
 end
 
-/-- Opcodes with a value for every operand list of their declared types. -/
+/-- Opcodes with a value for every operand list of their declared types. A
+finite lookup of a checked module has a complete table. -/
 def total : Opcode .optimization → Bool
   | .natural _ | .integer _ | .boolean _ | .exactOp _ | .boolNot | .boolAnd | .boolOr => true
+  | .finiteTag .. | .lookupTag _ => true
   | .compare _ .nat | .compare _ .int => true
+  | .compare k .bool | .compare k (.finite _) => k == .eq || k == .ne
   | _ => false
-
-/-- Every instruction is total and reads slots of the first block, defined
-earlier, of its declared operand types. `types` holds the type of each slot
-defined so far. -/
-def typedFrom (types : List Ty) : List (Op .optimization) → Bool
-  | [] => true
-  | op :: rest => total op.code && op.args.all (·.block == 0) &&
-      op.args.map (fun r => types[r.slot]?) == op.code.operands.map some &&
-      typedFrom (types ++ [op.code.result]) rest
-
-def typed (b : Block .optimization) : Bool := typedFrom b.params.toList b.ops.toList
 
 /-- The let slots, in binding order, of a matched function whose calls name
 the targets that `resolve` selects. -/
@@ -117,25 +111,11 @@ def matchedWith (resolve : Nat → Option CallTarget) (f : Core.Function) (g : F
   guard (slot == result && s.ops.isEmpty)
   return s.lets.reverse
 
-/-- The let slots, in binding order, of a matched function without calls
-whose instructions are typed. -/
-def matched (f : Core.Function) (g : Function .optimization) : Option (List Nat) := do
-  let [b] := g.blocks.toList | none
-  guard (typed b)
-  matchedWith (fun _ => none) f g
-
 /-- A function without parameters whose Int body folds to one literal. -/
 def folded (f : Core.Function) (g : Function .optimization) : Bool :=
   f.parameters.isEmpty && g.params.isEmpty && match ExactFold.integer f.body with
     | some n => decide (g.blocks = #[(IntLiteral.integer n.val).block .optimization])
     | none => false
-
-def validate (f : Core.Function) (g : Function .optimization) (w : List Nat) : Bool :=
-  decide (matched f g = some w) || (folded f g && w.isEmpty)
-
-/-- The witness the kernel supplies. -/
-def witness (f : Core.Function) (g : Function .optimization) : List Nat :=
-  (matched f g).getD []
 
 /-- The validator of a function whose calls name the targets that `resolve`
 selects. The Oracle proves it sound relative to the Core functions of those
@@ -147,5 +127,114 @@ def validateWith (resolve : Nat → Option CallTarget) (f : Core.Function) (g : 
 def witnessWith (resolve : Nat → Option CallTarget) (f : Core.Function) (g : Function .optimization) :
     List Nat :=
   (matchedWith resolve f g).getD []
+
+/-! ## The straight functions of a linked module
+
+A Core function is straight when its body lies in the fragment that `walk`
+matches, with total instructions, and every callee is straight. The fragment
+is a property of the checked Core alone. The levels are data: zero for any
+other function, else more than the level of each callee. The check recomputes
+every condition, and for each straight function it demands that the validator
+accepts the optimization function. So a lowering that the validator does not
+follow fails the build of the program. -/
+
+mutual
+/-- The terms that `walk` matches and whose instructions are total. -/
+def simple : Core.Term → Bool
+  | .natural _ | .integer _ | .boolean _ | .finiteTag .. | .finiteLookup .. | .variable .. => true
+  | .scope body | .ascribe _ body | .natToInt body | .project _ _ body => simple body
+  | .letE _ rhs body | .pair _ rhs body => simple rhs && simple body
+  | .unary op arg ann => (op == .neg && (IntLiteral.inspect (.unary .neg arg ann)).isSome) ||
+      total (unaryCode .optimization op arg.result.type) && simple arg
+  | .binary op l r _ => (ExactFold.literalComparison op l r).isSome ||
+      (binaryCode op l.result.type r.result.type).any total && simple l && simple r
+  | .call _ arguments [] _ => simpleArgs arguments
+  | _ => false
+
+def simpleArgs : List Core.Term → Bool
+  | [] => true
+  | t :: ts => simple t && simpleArgs ts
+end
+
+/-- Every instruction reads slots of the first block, defined earlier, of its
+declared operand types. It is total or a call that `callee` accepts. -/
+def callsFrom (callee : CallTarget → Bool) (types : List Ty) : List (Op .optimization) → Bool
+  | [] => true
+  | op :: rest => (match op.code with | .call t => callee t | code => total code) && op.args.all (·.block == 0) &&
+      op.args.map (fun r => types[r.slot]?) == op.code.operands.map some &&
+      callsFrom callee (types ++ [op.code.result]) rest
+
+/-- One block with typed instructions returns a value of the declared result. -/
+def shaped (callee : CallTarget → Bool) (g : Function .optimization) : Bool :=
+  match g.blocks.toList with
+  | [b] => b.params == g.params && callsFrom callee b.params.toList b.ops.toList && match b.term with
+    | .ret _ ⟨0, r⟩ => (b.params.toList ++ b.ops.toList.map (·.code.result))[r]? == some g.result
+    | _ => false
+  | _ => false
+
+/-- The target of the optimization function of a Core symbol: `locals`
+maps the original symbol of each local function to its index. -/
+def resolver (locals : Std.HashMap Nat Nat) (originals : Array Nat) (opt : Module .optimization) (id : Nat) :
+    Option CallTarget := do
+  let i ← locals[id]?
+  guard (originals[i]? == some id)
+  return (← opt.functions[i]?).target
+
+/-- The level of a Core symbol. -/
+def levelOf (levels : Array Nat) (id : Nat) : Nat := (levels[id]?).getD 0
+
+/-- The condition of the level of one function. `skip` is the symbol of an
+entry with observed bindings, whose lowering is not the one of its body. -/
+def levelAt (skip : Option Nat) (originals : Array Nat) (resolve : Nat → Option CallTarget) (levels : Array Nat)
+    (id : Nat) (f : Core.Function) (g : Function .optimization) : Bool :=
+  match levelOf levels id with
+  | 0 => skip == some id || !(simple f.body && f.body.callIds.all (levelOf levels · != 0))
+  | n + 1 => shaped (fun t => (originals[t.symbol]?).any fun c => levelOf levels c != 0 && levelOf levels c ≤ n) g &&
+      validateWith resolve f g (witnessWith resolve f g)
+
+/-- The condition of each level. `fs` holds each Core function at its symbol. -/
+def leveled (fs : Array Core.Function) (skip : Option Nat) (originals : Array Nat) (opt : Module .optimization)
+    (levels : Array Nat) : Bool :=
+  let resolve := resolver (Std.HashMap.ofList originals.toList.zipIdx) originals opt
+  opt.functions.toList.zipIdx.all fun (g, i) => match originals[i]? with
+    | none => false
+    | some id => (fs[id]?).any fun f => levelAt skip originals resolve levels id f g
+
+/-- The levels of a module. Each function waits for its callees. -/
+def levels (fs : Array Core.Function) (skip : Option Nat) (originals : Array Nat) : Array Nat := Id.run do
+  let size := fs.size
+  let mut waits : Array Nat := Array.replicate size 0
+  let mut callers : Array (List Nat) := Array.replicate size []
+  let mut ready : List Nat := []
+  for id in originals do
+    let some f := fs[id]? | continue
+    unless skip != some id && simple f.body do continue
+    let callees := f.body.callIds
+    waits := waits.set! id callees.length
+    for callee in callees do callers := callers.modify callee (id :: ·)
+    if callees.isEmpty then ready := id :: ready
+  let mut out : Array Nat := Array.replicate size 0
+  let mut next : Array Nat := Array.replicate size 1
+  for _ in [:size] do
+    let id :: rest := ready | break
+    ready := rest
+    let level := next[id]!
+    out := out.set! id level
+    for caller in callers[id]! do
+      next := next.modify caller (max · (level + 1))
+      waits := waits.modify caller (· - 1)
+      if waits[caller]! == 0 then ready := caller :: ready
+  return out
+
+/-- Levels that satisfy their conditions. -/
+structure Levels (fs : Array Core.Function) (skip : Option Nat) (originals : Array Nat)
+    (opt : Module .optimization) where
+  of : Array Nat
+  checked : leveled fs skip originals opt of = true
+
+def Levels.compute (fs : Array Core.Function) (skip : Option Nat) (originals : Array Nat)
+    (opt : Module .optimization) : Option (Levels fs skip originals opt) :=
+  let found := levels fs skip originals
+  if checked : leveled fs skip originals opt found = true then some ⟨found, checked⟩ else none
 
 end VastitasKernel.MidIR.StraightLine

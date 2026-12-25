@@ -14,7 +14,7 @@ declarations. -/
 theorem bodyLines_of_parts {c : Code} {signatures : Array Signature} {ts : List FiniteTable} {fs : List Func}
     {prelude tables body closing : List Line} (signed : c.signatures = signatures) (data : c.tables.toList = ts)
     (functions : c.functions.toList = fs) (first : c.preludeLines = prelude) (rows : tablesLines ts 0 = tables)
-    (printed : functionsLines signatures c.entry c.outputs fs 0 = body)
+    (printed : functionsLines signatures c.tables c.diagonals c.entry c.outputs fs 0 = body)
     (last : c.mainLines = closing) : c.bodyLines = prelude ++ tables ++ body ++ closing := by
   unfold Code.bodyLines
   rw [first, signed, data, rows, functions, printed, last]
@@ -26,25 +26,26 @@ theorem tables_append {xs ys : List FiniteTable} {start next : Nat} {firstLines 
   rw [tablesLines_append, first, count, rest]
 
 /-- Functions printed in two separate declarations print their concatenation. -/
-theorem lines_append {signatures : Array Signature} {entry : Nat} {sites : Array (Nat × Option String)}
-    {xs ys : List Func} {start next : Nat} {firstLines restLines : List Line}
-    (first : functionsLines signatures entry sites xs start = firstLines) (count : start + xs.length = next)
-    (rest : functionsLines signatures entry sites ys next = restLines) :
-    functionsLines signatures entry sites (xs ++ ys) start = firstLines ++ restLines := by
+theorem lines_append {signatures : Array Signature} {data : Array FiniteTable} {diagonals : Array (List UInt64)}
+    {entry : Option Nat} {sites : Array (Nat × Option String)} {xs ys : List Func} {start next : Nat} {firstLines restLines : List Line}
+    (first : functionsLines signatures data diagonals entry sites xs start = firstLines) (count : start + xs.length = next)
+    (rest : functionsLines signatures data diagonals entry sites ys next = restLines) :
+    functionsLines signatures data diagonals entry sites (xs ++ ys) start = firstLines ++ restLines := by
   rw [functionsLines_append, first, count, rest]
 
 /-- The checks of a module whose functions `fs` have their checks in other
 declarations. -/
 theorem valid_of_parts {c : Code} {signatures : Array Signature} {fs : List Func}
     (signed : c.signatures = signatures) (functions : c.functions.toList = fs) (frame : c.validFrame = true)
-    (checked : validFunctions signatures c.primitives.size c.tables fs = true) : c.valid = true := by
+    (checked : validFunctions signatures c.primitives.size c.tables c.diagonals fs = true) : c.valid = true := by
   unfold Code.valid
   rw [frame, signed, functions, checked, Bool.and_self]
 
-theorem valid_append {signatures : Array Signature} {count : Nat} {tables : Array FiniteTable} {xs ys : List Func}
-    (first : validFunctions signatures count tables xs = true)
-    (rest : validFunctions signatures count tables ys = true) :
-    validFunctions signatures count tables (xs ++ ys) = true := by
+theorem valid_append {signatures : Array Signature} {count : Nat} {tables : Array FiniteTable}
+    {diagonals : Array (List UInt64)} {xs ys : List Func}
+    (first : validFunctions signatures count tables diagonals xs = true)
+    (rest : validFunctions signatures count tables diagonals ys = true) :
+    validFunctions signatures count tables diagonals (xs ++ ys) = true := by
   unfold validFunctions at *
   rw [List.all_append, first, rest, Bool.and_self]
 

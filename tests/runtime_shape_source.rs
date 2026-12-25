@@ -234,7 +234,7 @@ fn literal_runtime_guards_reject_contradictions_and_erase_true_checks() {
     let emitted = response["lean_source"].as_str().unwrap();
     assert!(!emitted.contains("runtimeLayoutValid"), "{emitted}");
     assert!(!emitted.contains("E_RUNTIME_GUARD:"), "{emitted}");
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.build_and_run("Vastitas.toml"), common::exits(0));
 
     for invalid in [
         LITERAL_SHAPES.replace("RealSmooth, 2)", "RealSmooth, 3)"),
@@ -539,9 +539,8 @@ fn kernel_rejects_forged_runtime_metadata() {
 
 #[test]
 #[ignore = "requires pinned sequential LP64 OpenBLAS"]
-fn runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents() {
-    // As examples.rs builds the runtime shapes package: with `cc` named.
-    let options = common::numerical_build_options(Some("cc"));
+fn runtime_shapes_build_and_run_with_padded_empty_and_invalid_extents() {
+    let options = common::numerical_build_options();
     let mut positive = [false, true]
         .map(|complex| common::binary32_fixture(&source(complex, 2, 3, 2, 2)))
         .to_vec();
@@ -570,17 +569,29 @@ fn runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents() {
             )
         ));
     }
-    for source in positive {
-        let scratch = fixture(&source);
+    let run = |source: &str| {
+        let scratch = fixture(source);
         success(&command(&scratch, "check").output().unwrap());
         let program = scratch.0.join("program");
-        common::unsupported_build(command(&scratch, "build").args(&options), &program);
+        let mut build = command(&scratch, "build");
+        success(
+            &build
+                .args(&options)
+                .arg("-o")
+                .arg(&program)
+                .output()
+                .unwrap(),
+        );
+        common::ran(&Command::new(program).output().unwrap())
+    };
+    for source in positive {
+        assert_eq!(run(&source), common::exits(42), "{source}");
     }
-    // These invalid caller shapes remain valid source. Preserve the expected
-    // preflight failures for the port. LLVM must refuse them before linking.
+    // Only the run knows that these shapes of the caller are invalid. The
+    // program stops before the operation that needs them.
     let valid = source(false, 2, 3, 2, 0);
     let padded = source(false, 2, 3, 2, 1);
-    for (source, _future_preflight_error) in [
+    for (source, code) in [
         (
             common::checked_replace(&valid, "value { m + 0 }", "value { 1 }"),
             "E_RUNTIME_GUARD",
@@ -610,10 +621,83 @@ fn runtime_shapes_check_but_llvm_refuses_padded_empty_and_invalid_extents() {
             "E_RUNTIME_GUARD",
         ),
     ] {
-        let scratch = fixture(&source);
-        let program = scratch.0.join("invalid-runtime");
-        success(&command(&scratch, "check").output().unwrap());
-        common::unsupported_build(command(&scratch, "build").args(&options), &program);
+        assert_eq!(run(&source), common::stops(code), "{source}");
+    }
+}
+
+/// A program with one extent, which is the value of `extent`, and one checked
+/// cell in the row `row`.
+fn column(extent: &str, row: u64, expected: &str) -> String {
+    format!(
+        r#"resource fn main() -> Int {{
+    let n: Int = value {{ {extent} }};
+    runtime_allocate data: F64<RR>[n] runtime_layout(n, 1, n, false);
+    runtime_borrow output = write(data);
+    runtime_fill(output, f64(1));
+    runtime_release(output);
+    runtime_borrow input = read(data);
+    runtime_expect(input, {row}, 0, f64({expected}));
+    runtime_release(input);
+    runtime_drop(data);
+    value {{ 42 }}
+}}
+"#
+    )
+}
+
+#[test]
+fn an_extent_of_the_run_is_tested_before_the_operation_that_needs_it() {
+    for (extent, row, code) in [
+        ("2 + 1", 2, None),
+        // The largest row count of one GEMM dimension is also the largest here.
+        ("2147483647", 0, None),
+        ("2147483648", 0, Some("E_RUNTIME_GUARD")),
+        ("4611686018427387904", 0, Some("E_RUNTIME_GUARD")),
+        ("9223372036854775807", 0, Some("E_RUNTIME_GUARD")),
+        // The leading dimension of a layout is at least one.
+        ("1 - 1", 0, Some("E_RUNTIME_GUARD")),
+        ("2 + 1", 3, Some("E_RUNTIME_GUARD")),
+        ("1 - 2", 0, Some("E_RUNTIME_EXTENT")),
+        ("9223372036854775807 + 1", 0, Some("E_RUNTIME_EXTENT")),
+        ("0 - 9223372036854775808", 0, Some("E_RUNTIME_EXTENT")),
+        ("0 - 18446744073709551615", 0, Some("E_RUNTIME_EXTENT")),
+        ("18446744073709551616 + 3", 0, Some("E_RUNTIME_EXTENT")),
+    ] {
+        let run = fixture(&column(extent, row, "1")).check_build_and_run("Vastitas.toml");
+        let expected = code.map_or(common::exits(42), common::stops);
+        assert_eq!(run, expected, "extent {extent}, row {row}");
+    }
+    // The checked cell holds another value: the operation itself fails.
+    let run = fixture(&column("3", 2, "2")).check_build_and_run("Vastitas.toml");
+    assert_eq!((run.status, run.stdout.as_str()), (1, ""));
+    assert!(run.stderr.contains("E_NATIVE_EXPECT"), "{}", run.stderr);
+}
+
+#[test]
+fn proof_modes_refuse_only_the_runs_that_stop_at_a_test_of_an_extent() {
+    for (extent, stops) in [("3", false), ("1 - 2", true), ("2", true)] {
+        let scratch = fixture(&column(extent, 2, "1"));
+        let output = command(&scratch, "check")
+            .args([
+                "--llvm-proof-input",
+                "--target-triple",
+                "aarch64-apple-darwin",
+            ])
+            .args(["--data-layout", "e-m:o-i64:64-n32:64-S128"])
+            .output()
+            .unwrap();
+        success(&output);
+        let record: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(record["llvm"]["stops"], stops, "extent {extent}");
+        if stops {
+            let refused = command(&scratch, "check")
+                .args(["--mode=fast", "--target-triple", "aarch64-apple-darwin"])
+                .args(["--data-layout", "e-m:o-i64:64-n32:64-S128"])
+                .output()
+                .unwrap();
+            let message = common::expect_code(&refused, "E_VERIFY");
+            assert!(message.contains("stops at a guard"), "{message}");
+        }
     }
 }
 
@@ -644,7 +728,7 @@ resource fn main() -> Int {
     assert_eq!(response["numerical_runtime"], false);
     let source = response["lean_source"].as_str().unwrap();
     assert!(!source.contains("VastitasGemmNative"));
-    scratch.unsupported_manifest("Vastitas.toml");
+    assert_eq!(scratch.build_and_run("Vastitas.toml"), common::exits(42));
 }
 
 #[test]

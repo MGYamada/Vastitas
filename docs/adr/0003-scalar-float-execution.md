@@ -29,22 +29,24 @@ proofs hold of it:
 - Assumed: the four premises of §3, as
   [one entry](../spec/assumptions.md#assumption.scalar-float-instructions) of
   the registry of assumptions.
-- Implemented and Tested: part 1 of step 3. `MidIR.PackageLink.link` is the
-  one entry from a checked request to MidIR for its pure functions.
+- Implemented and Tested: parts 1, 2, 3, 5 and 6 of step 3.
+  `MidIR.PackageLink.link` is the one entry from a checked request to MidIR,
+  and `LLVM.ExactFlow` prints every module that it returns.
 - Proved (oracle): `link` returns every linked value that meets its conditions,
   in `link_complete` of
   [`PackageLink.lean`](https://github.com/MGYamada/Vastitas/blob/main/lean/VastitasOracle/PackageLink.lean).
-- Planned: parts 2 to 6 of step 3, and `F32<CC>` and `F64<CC>` as values.
+- Planned: part 4 of step 3, and `F32<CC>` and `F64<CC>` as values.
 
 ## Record
 
 - **Status:** Accepted for steps 1 and 2 of the order of delivery and for
-  part 1 of step 3. On 2026-12-24 the maintainer admitted the five instructions
+  parts 1, 2, 3, 5 and 6 of step 3. On 2026-12-24 the maintainer admitted the five instructions
   of §2, the block of §5, the rejection of mixed operands and the totalized
   division, and put the one lowering before the `CC` values. On 2026-12-25 the
   maintainer set the conditions that
-  [complete part 2](#what-completes-part-2). The design of part 2, parts 3 to 6
-  of step 3, and step 4 await review.
+  [complete part 2](#what-completes-part-2) and asked for one lowering without
+  an exception, which parts 3, 5 and 6 complete. Part 4 of step 3, and step 4,
+  await review.
 - **Date:** 2026-12-24.
 - **Scope:** scalar values, their arithmetic and comparisons, and the monad
   that sequences them. Buffers, GEMM and OpenBLAS keep their rules.
@@ -351,7 +353,7 @@ module for every program that `check` accepts. It does so in these cases:
 | A retained function uses an object, such as `Affine(QQ, 2)` | The type `object` holds the implementation domain and the reference that names the object. `object.view.v1` changes only these two, never the value |
 | A retained function uses a package value | `package.pack.v1` builds it. `package.witness.v1` and `package.field.v1` open it, and all fields of one opening read one package |
 | A call passes an object | `static.call.objects.v1` holds the substitution of the callee's references |
-| The root package declares a function without an instance, such as a function that takes a function and is never called | The link lists the declaration in `Linked.omitted` |
+| The root package declares a function without an instance, such as a function that takes a function and is never called | The link lists the declaration in `Linked.omitted`, and the module has no function for it. For a library the output names each public one, and the driver prints a note |
 | A pure `main` stands beside a resource function that it does not call | The link lists the resource function in the same place |
 
 A value of an opened package keeps the identity of its witness. The validator

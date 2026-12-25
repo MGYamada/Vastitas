@@ -555,6 +555,56 @@ indexed table t(B,A) -> B {} pub fn pick(i: B<>, j: A<>) -> B<> { finite::lookup
     assert!(text.contains(
         "; table 1 0\n@vq_t0 = private unnamed_addr constant [1 x i32] [i32 4294967295]\n"
     ));
+    // A pointer index of 8 bits cannot address the rows, so this target gets a
+    // module that reads the table without a pointer.
+    for (source, rows) in [(group, 36), (rectangular, 6), (empty, 0)] {
+        let output = emit(source, "e-p:32:32:32:8");
+        success(&output);
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains("  switch i32 %row, label %miss ["), "{text}");
+        assert!(!text.contains("getelementptr"), "{text}");
+        assert_eq!(text.matches(", label %r").count(), rows, "{text}");
+        let wide = emit(source, "e-p:32:32:32:32");
+        success(&wide);
+        let wide = String::from_utf8(wide.stdout).unwrap();
+        assert!(wide.contains("getelementptr") && !wide.contains("switch"));
+    }
+}
+
+/// The limit on the blocks of one function holds for a program with storage and
+/// for one without it, and it is above the statements of one function.
+#[test]
+fn many_branches_and_many_values_stay_within_the_limits() {
+    let s = Scratch::empty("LLVM growth");
+    let conditions = |n: usize| -> String {
+        let steps: String = (1..=n)
+            .map(|i| format!("    let x{i} = if b {{ x{} }} else {{ a }};\n", i - 1))
+            .collect();
+        format!(
+            "fn f(a: Int, b: Bool) -> Int {{\n    let x0 = 1;\n{steps}    x{n}\n}}\n\
+             fn main() -> Int {{ f(3, true) }}"
+        )
+    };
+    for n in [100, 1400] {
+        let output = preview(&s, &conditions(n));
+        success(&output);
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.matches("  br i1 ").count() >= n);
+    }
+    // One value and the calls of the storage runtime. The emission takes
+    // time in proportion to the size of the program.
+    let values = |n: usize| -> String {
+        let steps: String = (0..n)
+            .map(|i| format!("    let v{i}: Int = value {{ {i} + {i} }};\n"))
+            .collect();
+        format!(
+            "resource fn main() -> Int {{\n{steps}    allocate x: F64<RR>[1];\n    drop(x);\n    value {{ 0 }}\n}}"
+        )
+    };
+    // Work that grows with the square of the values takes half a minute here.
+    let start = std::time::Instant::now();
+    success(&preview(&s, &values(400)));
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
 }
 
 #[test]
@@ -1597,9 +1647,17 @@ fn a_library_contains_every_pure_function_and_no_resource_function() {
     ] {
         let alone = preview(&s, &module);
         success(&alone);
+        assert!(alone.stderr.is_empty());
         let generic = preview(&s, &format!("{module}\n{template}"));
         success(&generic);
         assert_eq!(generic.stdout, alone.stdout);
+        // The command names the public function that has no symbol.
+        let notes = String::from_utf8(generic.stderr).unwrap();
+        assert_eq!(
+            notes,
+            "note: the library has no symbol for the public function `extra`: it takes static \
+             arguments, and each call selects an instance\n"
+        );
         let with_resource = preview(&s, &format!("{module}\n{resource}"));
         success(&with_resource);
         assert_eq!(with_resource.stdout, alone.stdout);
@@ -1610,6 +1668,40 @@ fn a_library_contains_every_pure_function_and_no_resource_function() {
     let generic = preview(&s, &format!("{entry}\n{template}"));
     success(&generic);
     assert_eq!(generic.stdout, alone.stdout);
+}
+
+/// The instances of a public function that takes a function are private: a
+/// public name with several instances does not say which one a symbol is. The
+/// methods of a function are public, and their arguments tell them apart.
+#[test]
+fn a_library_exports_no_instance_of_a_generic_function() {
+    let s = Scratch::empty("LLVM library instances");
+    let output = preview(
+        &s,
+        "fn inc(x: Int) -> Int { x + 1 }\nfn dec(x: Int) -> Int { x - 1 }\n\
+         pub fn twice(f: Fn<Int, Int>, x: Int) -> Int { f(f(x)) }\n\
+         pub fn both(x: Int) -> Int { twice(inc, x) * twice(dec, x) }",
+    );
+    success(&output);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let public: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("; public "))
+        .collect();
+    assert_eq!(public, ["both"], "{text}");
+    assert_eq!(text.matches("\ndefine ptr @").count(), 1, "{text}");
+    let notes = String::from_utf8(output.stderr).unwrap();
+    assert!(notes.contains("public function `twice`"), "{notes}");
+    let methods = preview(
+        &s,
+        "pub fn size(x: Int) -> Int { x }\npub fn size(b: Bool) -> Int { if b { 1 } else { 0 } }",
+    );
+    success(&methods);
+    assert!(methods.stderr.is_empty());
+    let text = String::from_utf8(methods.stdout).unwrap();
+    for line in ["\n; public size\n", "\ndefine ptr @"] {
+        assert_eq!(text.matches(line).count(), 2, "{text}");
+    }
 }
 
 #[test]

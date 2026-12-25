@@ -33,10 +33,11 @@ def Passes.pure {json main} (req : Request json main) : Passes req :=
   ⟨[], src.lifted, src.compiler, src.prepareFrom, _, src.executable, src.compiled⟩
 
 /-- The passes of the source functions with the scalar bodies of the resource
-functions. -/
+functions. The checked request holds the list of these bodies, so a lookup in it
+does not lower the resource functions again. -/
 def Passes.values {json main} (req : Request json main) : Passes req :=
   let src := req.checked.values
-  ⟨req.input.pureFragments, src.lifted, src.compiler, src.prepareFrom, false, src.executable, src.compiled⟩
+  ⟨req.checked.lowered.fragments, src.lifted, src.compiler, src.prepareFrom, false, src.executable, src.compiled⟩
 
 /-- A resource entry runs the bodies of its resource functions. Every other
 request uses only its source functions. -/

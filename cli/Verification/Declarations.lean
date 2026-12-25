@@ -158,10 +158,13 @@ A label `name@version/Vastitas.toml` holds no `:`, so evaluation decides it
 private def identityProof := "(by cbv)"
 
 /-- The kernel decodes the declarations of one module, without its functions,
-as one row. Its compiled literal takes memory that grows with its Lean text: a
-finite table of 24 × 24 rows is a row of 440 KB and took 5.5 GB on an
-Apple-silicon Mac, and a table of 28 × 28 rows does not compile. -/
-def declarationRowBytes := 393216
+as one row. Its compiled literal takes memory that grows with its Lean text.
+On an Apple-silicon Mac a finite table of 25 × 25 rows is a row of 491,130
+bytes and took 6.0 GiB, and the one of a table of 26 × 26 rows, with 531,278
+bytes, exceeded the heap limit of the worker. The bound lies between them, so
+it refuses early only what no worker compiles. A host that needs more memory
+for each worker can reach the heap limit below the bound. -/
+def declarationRowBytes := 524288
 
 /-- Check that the row of each module is within the certified fragment. -/
 def checkDeclarations (wire : Json) : Gen Unit := do

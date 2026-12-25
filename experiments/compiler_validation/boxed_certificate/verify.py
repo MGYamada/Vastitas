@@ -1093,10 +1093,12 @@ end VastitasProof
         f"def outputs : Array (Nat × Option String) := #[{', '.join(outputs)}]"]))
     dependency = "LLVMSignatures"
     append = lambda a, b: f"{a} ++ ({b})"
+    # On a target with a narrow index, each table is a function (`Code.narrow`).
+    narrow = str(any(line.startswith("define internal i32 @vq_t") for rows in table_lines for line in rows)).lower()
     table_chunks = line_chunks(table_lines)
     for c, members in enumerate(table_chunks):
         name = f"LLVMTables{c}"
-        term = f"ExactFlow.tablesLines llvmTables{c} {members[0]}"
+        term = f"ExactFlow.tablesLines {narrow} llvmTables{c} {members[0]}"
         yield name, module_source(dependency, "\n".join([
             f"def llvmTables{c} : List ExactFlow.FiniteTable := [{', '.join(tables[i] for i in members)}]",
             f"def tablesChunk{c} : List ExactFlow.Line := flow_lines% ({term}) "
@@ -1120,7 +1122,8 @@ end VastitasProof
     chunks = line_chunks(sections)
     for c, members in enumerate(chunks):
         name = f"LLVMLines{c}"
-        term = f"ExactFlow.functionsLines signatures tables diagonals {flow_entry} outputs llvmFns{c} {members[0]}"
+        term = (f"ExactFlow.functionsLines {narrow} signatures tables diagonals {flow_entry} outputs llvmFns{c} "
+                f"{members[0]}")
         yield name, module_source(dependency, "\n".join([
             f"def llvmFns{c} : List ExactFlow.Func := [{', '.join(functions[i] for i in members)}]",
             f"def linesChunk{c} : List ExactFlow.Line := flow_lines% ({term}) "
@@ -1164,7 +1167,7 @@ end VastitasProof
             "theorem signed : code.signatures = signatures := kernel_rfl%\n"
             "theorem linesChecked : code.bodyLines = lines :=\n"
             f"  VastitasOracle.FlowLines.bodyLines_of_parts (ts := {rows_term}) (fs := {fns}) (tables := {row_lines})\n"
-            f"    (body := {chunk_lines}) (closing := linesMain) signed rfl rfl kernel_rfl%\n"
+            f"    (body := {chunk_lines}) (closing := linesMain) kernel_rfl% signed rfl rfl kernel_rfl%\n"
             f"    {printed_rows}\n    {chained} kernel_rfl%\n"
             "theorem typed : code.valid = true :=\n"
             f"  VastitasOracle.FlowLines.valid_of_parts (fs := {fns}) signed rfl kernel_rfl%\n    {valid}")

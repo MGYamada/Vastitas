@@ -166,7 +166,7 @@ fn main() -> Int {{
     assert_ne!(text, altered);
     wire = serde_json::from_str(&altered).unwrap();
     let response = common::kernel_with_args(&wire, &["llvm-check", TRIPLE, LAYOUT]);
-    assert_eq!(response["ok"], false, "{response}");
+    common::assert_wire_rejected(&response, "E_FINITE_SOURCE");
 }
 
 #[test]

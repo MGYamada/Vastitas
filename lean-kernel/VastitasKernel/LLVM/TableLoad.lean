@@ -7,7 +7,12 @@ set_option autoImplicit false
 a constant array of `i32`, followed by one cell with the missing ordinal. A read
 compares every argument with the size of its axis and computes the row-major
 index. It selects the last cell when an argument is outside its axis, so its one
-load is always inside the array, and it needs no branch. -/
+load is always inside the array, and it needs no branch.
+
+An address reads the row as a signed integer with the index width of the target.
+A target can give its pointers an index narrower than an `i32`, which would cut
+the row. There the table is a function with a `switch` on the row, and the read
+calls it. -/
 namespace VastitasKernel.LLVM.TableLoad
 
 /-- The result of a read outside the domain. No checked finite value has this
@@ -71,6 +76,13 @@ def address : List Nat → List Instr × Operand
 /-- The cells of the array of a table. -/
 def cells (rows : List Nat) : List Nat := rows ++ [missing]
 
+/-- The cases of the function of a table: each row with its ordinal. -/
+def cases (rows : List Nat) : List (Nat × Nat) := rows.zipIdx.map fun (ordinal, row) => (row, ordinal)
+
+/-- The result of the function of a table. A row without a case gives the
+missing ordinal. -/
+def switched (rows : List Nat) (row : Nat) : Nat := ((cases rows).lookup row).getD missing
+
 /-! ## Execution
 
 The words and bits follow the LLVM language reference: unsigned comparison, and
@@ -123,5 +135,13 @@ def run (dims rows : List Nat) (args : List UInt32) : Option UInt32 := do
   let regs ← steps args (fun _ => none) instrs
   let n ← readWord args regs row
   return (← (cells rows)[n.toNat]?).toUInt32
+
+/-- Run a read that calls the function of its table. -/
+def runSwitch (dims rows : List Nat) (args : List UInt32) : Option UInt32 := do
+  if args.length ≠ dims.length then none else
+  let (instrs, row) := address dims
+  let regs ← steps args (fun _ => none) instrs
+  let n ← readWord args regs row
+  return (switched rows n.toNat).toUInt32
 
 end VastitasKernel.LLVM.TableLoad

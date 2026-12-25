@@ -1,6 +1,6 @@
 # Lean-verified LLVM IR corpus
 
-The corpus contains 40 complete LLVM assembly files from edition 2026 Vastitas source. Lean proves parser acceptance for eight files and equality with a canonical model printout for the other 32. Replay parses each of those 32 files and evaluates its executable models. The structured lookup and direct Kleisli operand each have macOS arm64 and x86-64 Linux files. The other samples target macOS arm64. The table gives the size of each file. A measured run below names the bytes that it read, and a run of an earlier emitter names other sizes. [Files](../src/) · [Concrete proofs](../Corpus.lean)
+The corpus contains 41 complete LLVM assembly files from edition 2026 Vastitas source. Lean proves for each file that its bytes are the printout of a model. Replay parses each file back to its model and evaluates the models that have an entry. The structured lookup and direct Kleisli operand each have macOS arm64 and x86-64 Linux files. The other samples target macOS arm64. The table gives the size of each file. A measured run below names the bytes that it read, and a run of an earlier emitter names other sizes. [Files](../src/) · [Concrete proofs](../Corpus.lean)
 
 ## Modules
 
@@ -337,7 +337,7 @@ the binding itself. In Lean 4.35.0, `declareVars` visits each `FnBody.vdecl`
 and `declareVar` allocates a prologue slot. On the ordinary declaration path
 `emitBlock` calls `emitVDecl` on the initializer before visiting the rest of
 the body. This comparison uses the pinned upstream source. The retained
-4,157 bytes come from the Vastitas emitter.
+4,371 bytes come from the Vastitas emitter.
 
 The typed-forwarding regression replaces a direct parameter return with a
 typed local in a singleton, a selected method and its fallback. Both versions
@@ -425,8 +425,8 @@ control calls `lean_int_neg` and then drops its owned argument. Clang 23.1.4, `l
 
 The spectral action fixture reads the ordered entry of `J − 2I` for a two-dimensional
 Jordan block. Its Lean/C executable returned 1, then 7 after editing the upper-right
-coefficient, and 0 after interchanging the basis names. The boxed LLVM preview reports
-`E_UNSUPPORTED` for this operation. On macOS arm64 the separate Lean 4.35.0
+coefficient, and 0 after interchanging the basis names. The executables of
+`vastitas build` return the same three values. On macOS arm64 the separate Lean 4.35.0
 matrix control produced the same three results after C emission, Clang 23.1.4 IR
 generation, assembly, verification, object emission and linking. The control's generated
 C selects the row and column using `lean_ctor_get`. Lean's `emitProj` passes the field
@@ -442,7 +442,8 @@ Removing the assembly's `apply` selects the sibling that reads field zero.
 The physical primitive comparison covers a used coordinate as well. In the
 frames package, `frame_component(Coords, 0)` and `frame_component(Coords, 1)`
 selected 7 and 19 from the same frame vector on the Lean/C native path.
-The public LLVM preview returned `E_UNSUPPORTED` for this frame program.
+The LLVM module makes the same selection with a runtime call that takes the
+index.
 Lean 4.35.0's `emitProj` passes the static field index to `lean_ctor_get`.
 In a separate two-field `Nat × Nat` control, Lean-generated C used indices
 0 and 1. Clang 23.1.4 at `-O1` lowered the payload reads to byte offsets 8
@@ -460,7 +461,7 @@ to `lean_int_add` and one to `lean_int_mul`. On macOS arm64, Clang 23.1.4
 emitted the LLVM module from its generated C. LLVM assembled and verified
 that module, and the linked control returned the same three results. In the
 Lean emitter, standard external calls construct a function type from retained
-arguments in order. The Vastitas LLVM preview reports `E_UNSUPPORTED` for the
+arguments in order. The LLVM module of Vastitas calls its own runtime for the
 used frame operation. [Native frame regression](../../tests/indexed_definition_source.rs) · [Lean external call emission](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Compiler/IR/EmitLLVM.lean#L656-L682)
 
 The two-object isomorphism module passes the two arrows to the composition
@@ -488,7 +489,7 @@ printed bytes. [Source and Core correspondence](../../lean/VastitasOracle/Resour
 
 Two valid affine isomorphisms can exchange their forward and inverse maps.
 A Cartesian square can also select a second declaration of the same inverse
-map. With an entry returning 10, all three source variants reproduce the 374
+map. With an entry returning 10, all three source variants reproduce the 523
 bytes of the folded-arithmetic module. Mixing the physical source and decoded
 witness from different variants fails before emission. The witnesses are
 checked during elaboration and leave no calls in this closed entry. In Lean
@@ -497,7 +498,8 @@ checked during elaboration and leave no calls in this closed entry. In Lean
 
 An edition-2026 package declaring an exact complex affine plane and returning
 the integer 42 emits the same complete module as the constant entry alone.
-On the retained macOS target it has 374 bytes and ends in `ret i32 u0x2A`.
+On the retained macOS target it has 523 bytes, and its entry holds
+`sub i32 42, 0 ; status 42`.
 The declarations select a mathematical model during checking. This example
 exercises their erasure from a closed entry. Lean 4.35.0's hosted main obtains
 the result of a call and unboxes its status. [Public regression](../../tests/exact_affine_models.rs)

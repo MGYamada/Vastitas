@@ -255,6 +255,49 @@ theorem run_exact {dims rows : List Nat} (count : rows.length = dims.prod) (rows
       simp only [row, Bool.false_eq_true, ite_false, end_, cells]
       simp
 
+private theorem cases_lookup (row : Nat) : ∀ (rows : List Nat) (start : Nat), start ≤ row →
+    ((rows.zipIdx start).map fun (ordinal, i) => (i, ordinal)).lookup row = rows[row - start]?
+  | [], _, _ => rfl
+  | n :: rows, start, low => by
+    simp only [List.zipIdx_cons, List.map_cons, List.lookup_cons]
+    by_cases same : row = start
+    · subst same
+      simp
+    · have next : row - start = (row - (start + 1)) + 1 := by omega
+      rw [beq_eq_false_iff_ne.mpr same, cases_lookup row rows (start + 1) (by omega), next]
+      rfl
+
+/-- The function of a table gives the cell that the array holds at the same row.
+So a read has one result on every target, whatever the index width of its
+pointers is. -/
+theorem run_switch {dims rows : List Nat} {args : List UInt32} {word : UInt32}
+    (loaded : run dims rows args = some word) : runSwitch dims rows args = some word := by
+  unfold run at loaded
+  unfold runSwitch
+  split at loaded
+  · cases loaded
+  next arity =>
+    rw [ite_eq_right arity]
+    simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at loaded ⊢
+    obtain ⟨regs, ran, n, read, cell, at_, same⟩ := loaded
+    refine ⟨regs, ran, n, read, ?_⟩
+    rw [← same]
+    congr 1
+    have found : (cases rows).lookup n.toNat = rows[n.toNat]? := by
+      simpa [cases] using cases_lookup n.toNat rows 0 (Nat.zero_le _)
+    unfold switched
+    rw [found]
+    unfold cells at at_
+    rcases Nat.lt_or_ge n.toNat rows.length with low | high
+    · rw [List.getElem?_append_left low] at at_
+      rw [at_]
+      rfl
+    · rw [List.getElem?_append_right high] at at_
+      rw [List.getElem?_eq_none high]
+      cases rest : n.toNat - rows.length with
+      | zero => simpa [rest] using at_
+      | succ k => simp [rest] at at_
+
 /-- Every word outside the domain gives the missing ordinal. -/
 theorem run_missing {dims rows : List Nat} (count : rows.length = dims.prod) (rowsBound : rows.length ≤ 4096)
     (widths : ∀ w ∈ dims, w ≤ 4096) {words : List UInt32} (arity : words.length = dims.length)

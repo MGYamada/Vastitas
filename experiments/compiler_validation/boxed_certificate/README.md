@@ -255,7 +255,7 @@ tables and functions and print their lines, `Authority` joins the groups, and
 `FlowEvaluation` runs the entry to the integer result. The publication theorem
 relates that integer to the original Core and both MidIR phases. The kernel
 decodes the declarations of one module, such as a finite table, from at most
-393,216 bytes of Lean text, and a longer one is rejected before any proof
+524,288 bytes of Lean text, and a longer one is rejected before any proof
 ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)).
 [Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FlowCertificate.lean)
 

@@ -263,6 +263,26 @@ theorem published_calls {s : Subject} (v : Valid s) {requireMain : Bool}
     same, llvm, (by rwa [← llvm, ← same]), counts, rev, (corresponds v p).2.1⟩
 
 open VastitasKernel.MidIR Indexed.FunctionSource.Compiler in
+/-- The method that a dispatched call selects is an applied instance. Its body is
+the one of an ordinary method of the source, or of a contribution that the
+assembly applied with its authority. -/
+theorem dispatch_provenance {json main} (req : PackageLink.Request json main) (call : DispatchCall)
+    (recorded : call ∈ (PackageLink.passes req).executable.lowered.dispatchCalls) :
+    let authority := req.checked.pureProgram.authority
+    ∃ entry ∈ authority.applied, entry.method = call.method ∧ entry.key = call.key ∧
+      ∃ source, authority.headers.methods[call.method]? = some source ∧
+        entry.owner = source.method.target.owner ∧ entry.scope = source.method.scope ∧
+        ((∃ ordinal, source.origin = .ordinary ordinal) ∨
+          ∃ application ∈ authority.headers.assembled.state.applied,
+            VastitasKernel.Authority.AppliedAuthorized authority.headers.assembled.prepared
+              authority.headers.assembled.state application ∧
+            ∃ ordinal, source.origin = .contribution application.contribution.id ordinal) := by
+  obtain ⟨_, _, _, _, definition⟩ :=
+    (IndexedDispatch.dispatch_call_selected (PackageLink.passes req).executable call recorded).2.2.2
+  rw [IndexedFunctions.prepared_dispatch (PackageLink.passes req).prepareFrom] at definition
+  exact IndexedAuthority.definition_provenance req.checked.pureProgram definition
+
+open VastitasKernel.MidIR Indexed.FunctionSource.Compiler in
 /-- A retained dispatch callee has the method and specialization selected by
 assembly in the revision of these published bytes. -/
 theorem published_dispatch_method {s : Subject} (v : Valid s) {requireMain : Bool}

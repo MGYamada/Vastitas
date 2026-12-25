@@ -193,13 +193,15 @@ def main : IO Unit := do
   let finite := row finiteTagRegistryRow ``VastitasOracle.MidIR.finite_tag_constructor_coverage
   let lookup := row lookupRegistryRow ``VastitasOracle.MidIR.finite_lookup_constructor_coverage
   let conversion := row natToIntRegistryRow ``VastitasOracle.MidIR.nat_to_int_constructor_coverage
-  let call := row staticCallRegistryRow ``VastitasOracle.MidIR.static_call_constructor_coverage
   let primitive := row primitiveRegistryRow ``VastitasOracle.MidIR.primitive_constructor_coverage
   let storageRows := StorageEffects.Callee.all.map storageRow
   let structural (origin proof : Name) := Json.mkObj [
     ("origin", toJson origin.toString), ("opcode", Json.null), ("theorem", toJson proof.toString)]
   let alternatives (origin : Name) (tags : List String) (proof : Name) := Json.mkObj [
     ("origin", toJson origin.toString), ("opcode", toJson tags), ("theorem", toJson proof.toString)]
+  let call := alternatives staticCallRegistryRow.1 [staticCallRegistryRow.2, "static.call.objects.v1"]
+    ``VastitasOracle.MidIR.static_call_constructor_coverage
+  let ascription := row (``Core.Term.ascribe, "object.view.v1") ``VastitasOracle.MidIR.ascription_constructor_coverage
   let alternativesRows := [
     alternatives ``Core.Term.real VastitasOracle.MidIR.realLiteralTags
       ``VastitasOracle.MidIR.real_literal_constructor_coverage,
@@ -226,9 +228,8 @@ def main : IO Unit := do
     structural ``Core.Flow.loop ``VastitasOracle.MidIR.loop_constructor_coverage,
     structural ``Core.Term.variable ``VastitasOracle.MidIR.variable_constructor_coverage,
     structural ``Core.Term.scope ``VastitasOracle.MidIR.scope_constructor_coverage,
-    structural ``Core.Term.ascribe ``VastitasOracle.MidIR.ascription_constructor_coverage,
     structural ``Core.Term.letE ``VastitasOracle.MidIR.let_constructor_coverage]
-  let lowerings := literals ++ [finite, lookup, call, primitive, conversion] ++ alternativesRows ++ packageRows ++ binaryRows ++ structureRows ++ storageRows
+  let lowerings := literals ++ [finite, lookup, call, ascription, primitive, conversion] ++ alternativesRows ++ packageRows ++ binaryRows ++ structureRows ++ storageRows
   -- `evidence_tags` proves that the evidence list follows the registry order.
   let registry := (Registry.all.zip VastitasOracle.MidIRRegistry.evidence).map fun (e, _, names) => entryJson e names
   IO.println (Json.mkObj [("lowerings", toJson lowerings), ("registry", toJson registry),

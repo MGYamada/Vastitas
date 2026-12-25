@@ -108,7 +108,11 @@ EXACT_MAPPINGS = {
         "pair projection", ["midir.nat_pair_first.v1", "midir.nat_pair_second.v1",
                             "midir.int_pair_first.v1", "midir.int_pair_second.v1"],
         "VastitasOracle.MidIR.projection_constructor_coverage"),
-    STATIC_CALL_ORIGIN: ("static call", "midir.static.call.v1", STATIC_CALL_THEOREM),
+    STATIC_CALL_ORIGIN: (
+        "static call", ["midir.static.call.v1", "midir.static.call.objects.v1"], STATIC_CALL_THEOREM),
+    # An annotation of the type of its value forwards the value and has no instruction.
+    "VastitasKernel.Indexed.Core.Term.ascribe": (
+        "ascription", "midir.object.view.v1", "VastitasOracle.MidIR.ascription_constructor_coverage"),
     PRIMITIVE_ORIGIN: ("indexed primitive", "midir.indexed.primitive.v1", PRIMITIVE_THEOREM),
     "VastitasKernel.Indexed.Core.Term.pack": (
         "package construction", "midir.package.pack.v1", "VastitasOracle.MidIR.pack_constructor_coverage"),
@@ -138,7 +142,7 @@ EXACT_MAPPINGS = {
 STRUCTURAL_THEOREMS = {
     "VastitasKernel.Indexed.Core." + origin: "VastitasOracle.MidIR." + theorem + "_constructor_coverage"
     for origin, theorem in [
-        ("Term.variable", "variable"), ("Term.scope", "scope"), ("Term.ascribe", "ascription"), ("Term.letE", "let"),
+        ("Term.variable", "variable"), ("Term.scope", "scope"), ("Term.letE", "let"),
         ("Term.branch", "branch"), ("Term.region", "region"), ("Flow.jump", "jump"), ("Flow.branch", "flow_branch"),
         ("Flow.letE", "flow_let"), ("Flow.join", "join"), ("Flow.loop", "loop")]
 }

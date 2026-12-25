@@ -450,7 +450,8 @@ Tests:
 
 The driver gets the native target triple and layout from libLLVM.
 The kernel action `llvm-build` requires an entry and checks the module.
-An unsupported program produces `E_UNSUPPORTED`. The driver rejects a
+A program beyond a [limit](../language/limits.md#limits-of-llvm-builds)
+produces `E_LIMIT`. The driver rejects a
 library, another target, a malformed report and obsolete Lean source fields.
 With `--mode` it compares the complete LLVM report with that of the proof
 input before replay. An error at any stage prevents installation.

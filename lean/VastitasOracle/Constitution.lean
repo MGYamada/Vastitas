@@ -286,6 +286,12 @@ structure StorageSafe {json : Lean.Json} {main : Bool} (req : Wire.CheckedInput 
     (r : MidIR.StorageEntry.Performed s fuel value),
       (∀ visited, Visits 4096 {} r.plan visited → SafeState visited) ∧
       (value.isSome = true → ∀ actions, Path r.plan actions → OwnersLinear actions)
+  /-- A program without storage of run-time extents and without a loop ran within
+  the limits of its compilation, so the fields about a run apply to it. -/
+  ran : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)
+    (s : MidIR.StorageEntry.Checked a.linked), a.assembled = .entry s →
+    Storage.Shapes.Flow.contains (MidIR.StorageEntry.context req s.entry s.selected).flow.toList = false →
+    a.model.looping = false → Nonempty (LLVM.ExactFlow.Evaluated a.assembled a.model)
   /-- Each run of a program with storage calls that ends has released its arena,
   for any foreign responses. -/
   released : ∀ (header : LLVM.TargetHeader) (a : LLVM.ExactFlow.Program req header)

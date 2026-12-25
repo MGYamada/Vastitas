@@ -11,26 +11,31 @@ open VastitasKernel.LLVM ExactFlow
 
 /-- The body lines of a module whose functions `fs` print as `body` in other
 declarations. -/
-theorem bodyLines_of_parts {c : Code} {signatures : Array Signature} {ts : List FiniteTable} {fs : List Func}
-    {prelude tables body closing : List Line} (signed : c.signatures = signatures) (data : c.tables.toList = ts)
-    (functions : c.functions.toList = fs) (first : c.preludeLines = prelude) (rows : tablesLines ts 0 = tables)
-    (printed : functionsLines signatures c.tables c.diagonals c.entry c.outputs fs 0 = body)
+theorem bodyLines_of_parts {c : Code} {narrow : Bool} {signatures : Array Signature} {ts : List FiniteTable}
+    {fs : List Func} {prelude tables body closing : List Line} (form : c.narrow = narrow)
+    (signed : c.signatures = signatures) (data : c.tables.toList = ts)
+    (functions : c.functions.toList = fs) (first : c.preludeLines = prelude) (rows : tablesLines narrow ts 0 = tables)
+    (printed : functionsLines narrow signatures c.tables c.diagonals c.entry c.outputs fs 0 = body)
     (last : c.mainLines = closing) : c.bodyLines = prelude ++ tables ++ body ++ closing := by
   unfold Code.bodyLines
-  rw [first, signed, data, rows, functions, printed, last]
+  rw [first, form, signed, data, rows, functions, printed, last]
 
 /-- Tables printed in two separate declarations print their concatenation. -/
-theorem tables_append {xs ys : List FiniteTable} {start next : Nat} {firstLines restLines : List Line}
-    (first : tablesLines xs start = firstLines) (count : start + xs.length = next)
-    (rest : tablesLines ys next = restLines) : tablesLines (xs ++ ys) start = firstLines ++ restLines := by
+theorem tables_append {narrow : Bool} {xs ys : List FiniteTable} {start next : Nat}
+    {firstLines restLines : List Line}
+    (first : tablesLines narrow xs start = firstLines) (count : start + xs.length = next)
+    (rest : tablesLines narrow ys next = restLines) :
+    tablesLines narrow (xs ++ ys) start = firstLines ++ restLines := by
   rw [tablesLines_append, first, count, rest]
 
 /-- Functions printed in two separate declarations print their concatenation. -/
-theorem lines_append {signatures : Array Signature} {data : Array FiniteTable} {diagonals : Array (List UInt64)}
-    {entry : Option Nat} {sites : Array (Nat × Option String)} {xs ys : List Func} {start next : Nat} {firstLines restLines : List Line}
-    (first : functionsLines signatures data diagonals entry sites xs start = firstLines) (count : start + xs.length = next)
-    (rest : functionsLines signatures data diagonals entry sites ys next = restLines) :
-    functionsLines signatures data diagonals entry sites (xs ++ ys) start = firstLines ++ restLines := by
+theorem lines_append {narrow : Bool} {signatures : Array Signature} {data : Array FiniteTable}
+    {diagonals : Array (List UInt64)} {entry : Option Nat} {sites : Array (Nat × Option String)} {xs ys : List Func}
+    {start next : Nat} {firstLines restLines : List Line}
+    (first : functionsLines narrow signatures data diagonals entry sites xs start = firstLines)
+    (count : start + xs.length = next)
+    (rest : functionsLines narrow signatures data diagonals entry sites ys next = restLines) :
+    functionsLines narrow signatures data diagonals entry sites (xs ++ ys) start = firstLines ++ restLines := by
   rw [functionsLines_append, first, count, rest]
 
 /-- The checks of a module whose functions `fs` have their checks in other

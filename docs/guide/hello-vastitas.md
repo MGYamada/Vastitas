@@ -35,7 +35,7 @@ built target/hello
 
 The shell prints the exit status. The executable writes nothing.
 The kernel checks every function. A file without `main` can pass `check`,
-but `build` needs an entry point and a supported LLVM translation.
+but `build` needs an entry point.
 A failed build leaves an existing output in place.
 
 ## Printing a value

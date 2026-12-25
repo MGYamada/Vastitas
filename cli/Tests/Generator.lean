@@ -274,7 +274,7 @@ private def namedModule (bytes : Nat) : Gen Unit := checkDeclarations <| json <|
   let empty := "(Json.mkObj [(\"functions\", .arr #[]), (\"path\", .str \"\")])".utf8ByteSize
   !fails (namedModule (declarationRowBytes - empty)) &&
     (failure (namedModule (declarationRowBytes - empty + 1))).any
-      (·.endsWith s!"at most 393216 bytes of Lean text, and one module has {declarationRowBytes + 1}")
+      (·.endsWith s!"at most 524288 bytes of Lean text, and one module has {declarationRowBytes + 1}")
 
 /-! ## Models -/
 

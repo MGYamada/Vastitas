@@ -19,6 +19,24 @@ theorem bind_success {action : Except ε α} {next : α → Except ε β} {outpu
   | error problem => cases accepted
   | ok value => exact ⟨value, rfl, accepted⟩
 
+/-- A property that each step of a successful `for` loop keeps holds at its end. -/
+theorem forIn_invariant {γ : Type w} {δ : Type w} {xs : List γ} {init : δ} {f : γ → δ → Except ε (ForInStep δ)} {result : δ}
+    (P : δ → Prop) (start : P init) (step : ∀ x ∈ xs, ∀ b r, P b → f x b = .ok r → P r.value)
+    (accepted : forIn xs init f = .ok result) : P result := by
+  induction xs generalizing init with
+  | nil =>
+    cases accepted
+    exact start
+  | cons x xs ih =>
+    rw [List.forIn_cons] at accepted
+    obtain ⟨r, first, rest⟩ := bind_success accepted
+    have holds := step x List.mem_cons_self init r start first
+    cases r with
+    | done b =>
+      cases rest
+      exact holds
+    | yield b => exact ih holds (fun y member => step y (List.mem_cons_of_mem _ member)) rest
+
 /-- Every output of a successful `List.mapM` is the image of an input. -/
 theorem mapM_ok_mem {f : α → Except ε β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys → ∀ y ∈ ys, ∃ x ∈ xs, f x = .ok y

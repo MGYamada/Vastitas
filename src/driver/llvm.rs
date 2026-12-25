@@ -58,6 +58,27 @@ pub(super) struct Artifact<'a> {
     runtime: Runtime,
 }
 
+/// Report each public function of a library that has no symbol.
+pub(super) fn omitted(response: &Value) -> impl Iterator<Item = String> + '_ {
+    let names = response["llvm"]["omitted"].as_array().into_iter().flatten();
+    names.filter_map(Value::as_str).map(|name| {
+        format!(
+            "note: the library has no symbol for the public function `{name}`: \
+             it takes static arguments, and each call selects an instance"
+        )
+    })
+}
+
+/// The names of a list. A program has none.
+fn names(field: &Value, allowed: bool) -> bool {
+    field.as_array().is_some_and(|names| {
+        (allowed || names.is_empty())
+            && names
+                .iter()
+                .all(|name| name.as_str().is_some_and(|name| !name.is_empty()))
+    })
+}
+
 pub(super) fn checked_bytes<'a>(
     response: &'a Value,
     target: &'a Target,
@@ -73,6 +94,7 @@ pub(super) fn checked_bytes<'a>(
     let runtime = Runtime::read(&artifact["runtime"]);
     if !supported
         || runtime.is_none()
+        || !names(&artifact["omitted"], kind == Some("library"))
         || !artifact["loops"].is_boolean()
         || !artifact["stops"].is_boolean()
         || artifact["triple"] != target.triple.as_str()

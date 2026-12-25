@@ -158,6 +158,27 @@ private def called (c : Code) (f : Nat) (arg : Nat) : Option Nat := do
     ("getelementptr i32,", "getelementptr i8,"), ("; public twice", "; public swap\n"),
     ("@vq_f1", "@vq_f0"), ("; table 3\n", "")])
 
+/-- A target with a pointer index of `bits` bits in address space 0. -/
+private def indexed (bits : String) : Code :=
+  { finite with header := { header with
+      dataLayout := (checkTargetText .dataLayout (ascii s!"e-p:64:64:64:{bits}")).getD header.dataLayout } }
+
+-- An index of less than 32 bits cannot address the rows by the word, so the
+-- module reads them without a pointer. The reader takes one form for a target.
+#eval RegressionSupport.check "narrow pointer index" "one block for each row and no address" (Id.run do
+  let narrow := indexed "8"
+  unless parse narrow.print == some narrow && ((text narrow).splitOn "getelementptr").length == 1 &&
+    ((text narrow).splitOn "define internal i32 @vq_t0(i32 %row) {").length == 2 do return false
+  unless [0,1,2,3,0xffffffff].map (called narrow 0) == [0,1,2,3,0xffffffff].map (called finite 0) do return false
+  let body (c : Code) := (((text c).splitOn "\n").drop 2)
+  for wide in ["32", "64"] do
+    unless parse (indexed wide).print == some (indexed wide) && body (indexed wide) == body finite do return false
+  for (own, other) in [(narrow, finite), (finite, narrow)] do
+    let head := ((text own).splitOn "\n").take 2
+    unless (read ("\n".intercalate (head ++ body other))).isNone do return false
+  return refuses narrow [("i32 2, label %r2", "i32 3, label %r2"), ("i32 4294967295\n", "i32 0\n"), ("; table 3\n", "; table 4\n"),
+    ("switch i32 %row", "switch i32 0")])
+
 #eval RegressionSupport.check "library frame" "an entry, an export and an output" (Id.run do
   let status := line .status [] [.status 7] 0 none
   let program (functions : Array Func) : Code := ⟨header, functions, some 0, #[], #[], #[], #[]⟩

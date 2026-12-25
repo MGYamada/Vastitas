@@ -11,7 +11,7 @@ PACKAGES = "VastitasOracle.CertificatePackages"
 FUNCTION_CHUNK_BYTES = 49152
 # The kernel decodes the other declarations of a module as one row. Its
 # compiled literal takes memory that grows with this text.
-DECLARATION_ROW_BYTES = 393216
+DECLARATION_ROW_BYTES = 524288
 
 
 def json_object(fields, replacements, quote=official.lean_string):

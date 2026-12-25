@@ -100,6 +100,11 @@ private def tableSections (prelude_ : Array String) (count : Nat) : Gen Sections
   require (starts.size == count) "unexpected finite table lines"
   return Sections.of prelude_ (starts.push prelude_.size)
 
+/-- The module reads its tables without a pointer, as `Code.narrow` tells. The
+kernel compares the two. -/
+private def Sections.narrow (s : Sections) : Bool :=
+  s.sections.any (·.any (·.startsWith "define internal i32 @vq_t"))
+
 /-- Consecutive sections of at most `budget` bytes. A larger one is alone. -/
 private def Sections.chunks (s : Sections) (budget : Nat) : Array (Nat × Nat) :=
   runs (s.sections.map fun rows => rows.foldl (fun n row => n + row.utf8ByteSize + 1) 0) budget
@@ -122,13 +127,14 @@ private def codeOf (c : Chain) (kind : Kind) (model : Json) (printed : Printed) 
   require ((entry != "none") == (kind == .program)) "a program has an entry, and a library has none"
   let s ← functionSections printed.body functions.size (kind == .program)
   let t ← tableSections s.prelude_ tables.size
+  let narrow := toString t.narrow
   -- The other functions enter the checks of a function through these rows.
   let mut c := c.push "LLVMSignatures" <|
     s!"def signatures : Array ExactFlow.Signature := #[{commas (← models.mapM flowSignature)}]\n" ++
     s!"def outputs : Array (Nat × Option String) := {← outputSites model}"
   let groups := t.chunks lineChunkBytes
   for ((start,stop),i) in groups.zipIdx do
-    let term := s!"ExactFlow.tablesLines llvmTables{i} {start}"
+    let term := s!"ExactFlow.tablesLines {narrow} llvmTables{i} {start}"
     c := c.push s!"LLVMTables{i}" <| s!"def llvmTables{i} : List ExactFlow.FiniteTable := " ++
       s!"[{commas (tables.extract start stop)}]\n" ++
       s!"def tablesChunk{i} : List ExactFlow.Line := flow_lines% ({term}) {t.term start stop}\n" ++
@@ -141,7 +147,7 @@ private def codeOf (c : Chain) (kind : Kind) (model : Json) (printed : Printed) 
     s!"def diagonals : Array (List UInt64) := {← flowDiagonals model}")
   let chunks := s.chunks lineChunkBytes
   for ((start,stop),i) in chunks.zipIdx do
-    let term := s!"ExactFlow.functionsLines signatures tables diagonals {entry} outputs llvmFns{i} {start}"
+    let term := s!"ExactFlow.functionsLines {narrow} signatures tables diagonals {entry} outputs llvmFns{i} {start}"
     c := c.push s!"LLVMLines{i}" <| s!"def llvmFns{i} : List ExactFlow.Func := " ++
       s!"[{commas (functions.extract start stop)}]\n" ++
       s!"def linesChunk{i} : List ExactFlow.Line := flow_lines% ({term}) {s.term start stop}\n" ++
@@ -168,7 +174,7 @@ private def codeOf (c : Chain) (kind : Kind) (model : Json) (printed : Printed) 
     "theorem signed : code.signatures = signatures := kernel_rfl%\n" ++
     "theorem linesChecked : code.bodyLines = lines :=\n  VastitasOracle.FlowLines.bodyLines_of_parts " ++
     s!"(ts := {rows}) (fs := {fns}) (tables := {lineRows})\n    (body := {body}) (closing := linesMain) " ++
-    s!"signed rfl rfl kernel_rfl%\n    {printedRows}\n    {printedFns} kernel_rfl%\n" ++
+    s!"kernel_rfl% signed rfl rfl kernel_rfl%\n    {printedRows}\n    {printedFns} kernel_rfl%\n" ++
     s!"theorem typed : code.valid = true :=\n  VastitasOracle.FlowLines.valid_of_parts (fs := {fns}) signed rfl " ++
     s!"kernel_rfl%\n    {validFns}",
     "LLVM.ExactFlow.assemble headerBytes lines")

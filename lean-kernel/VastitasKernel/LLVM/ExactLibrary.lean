@@ -77,9 +77,11 @@ def strip (s left right : String) : Option String := do
   guard (s.startsWith left && s.endsWith right && s.length ≥ left.length + right.length)
   return ((s.drop left.length).dropEnd right.length).toString
 
+/-- A decimal index after a prefix. A block index has at most five digits, and
+every other index has at most four. -/
 def indexOf (s pre : String) : Option Nat := do
   let digits ← strip s pre ""
-  guard (digits.length ≤ 4)
+  guard (digits.length ≤ 5)
   digits.toNat?
 
 def fields (s : String) := if s.isEmpty then [] else s.splitOn ", "

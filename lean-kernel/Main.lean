@@ -55,6 +55,7 @@ private def process (mode : Action) (input : String) : Lean.Json := Id.run do
       | .ok artifact =>
         let evidence := Lean.Json.mkObj [
           ("kind", artifact.kind), ("runtime", .arr (artifact.runtime.map Lean.toJson).toArray),
+          ("omitted", .arr (artifact.omitted.map Lean.toJson).toArray),
           ("loops", artifact.loops), ("stops", artifact.stops), ("ir", artifact.text),
           ("triple", String.ofList (header.triple.bytes.map fun b => Char.ofNat b.toNat)),
           ("layout", String.ofList (header.dataLayout.bytes.map fun b => Char.ofNat b.toNat)),

@@ -165,6 +165,35 @@ def check_assembled_readback(work, preview, backend):
     print("Both assembled programs executed; each rejected the other's one-byte readback", flush=True)
 
 
+def check_narrow_table(work, preview, layout, compile_text):
+    """Run the module of a target whose pointers have an 8-bit index.
+
+    It reads its tables without a pointer, so its body has the same meaning for
+    the host, whose layout replaces the one of the header."""
+    source = (ROOT / "llvm/fixtures/S3Composition.vast").read_text()
+    (work / "main.vast").write_text(source)
+    (work / "tables.c").write_text(
+        "#include <stdint.h>\nextern uint32_t vq_f0(uint32_t, uint32_t);\n#include <stdio.h>\n"
+        "int main(void) { static const uint32_t w[] = {0, 1, 2, 3, 4, 5, 6, 255, 256, 4294967295u};\n"
+        '  for (int i = 0; i < 10; i++) for (int j = 0; j < 10; j++) printf("%u\\n", vq_f0(w[i], w[j]));\n'
+        "  return 0; }\n")
+    printed = []
+    for name, requested in [("wide", layout), ("narrow", "e-p:64:64:64:8")]:
+        command = [requested if part == layout else part for part in preview]
+        text = subprocess.check_output(command, cwd=ROOT, text=True).split("\n")
+        body = "\n".join(text[2:])
+        if ("getelementptr" in body) != (name == "wide") or ("switch i32 %row" in body) != (name == "narrow"):
+            raise ValueError(f"the {name} module reads its table in the wrong form")
+        header = printed[0][0] if printed else text[:2]
+        (work / f"{name}-table.ll").write_text("\n".join(header) + "\n" + body)
+        compile_text(f"{name}-table.ll", f"{name}-table.o")
+        subprocess.run(["cc", "tables.c", f"{name}-table.o", "-o", f"{name}-table"], cwd=work, check=True)
+        printed.append((header, output([work / f"{name}-table"], cwd=work).split("\n")))
+    if printed[0][1] != printed[1][1] or printed[0][1].count("4294967295") != 64:
+        raise ValueError("the two forms of a table give different ordinals")
+    print("Both forms of a finite table gave the same 36 ordinals and 64 misses", flush=True)
+
+
 def native(args, work):
     prefix = Path(output(["lean", "--print-prefix"], cwd=ROOT))
     sdk = ["-isysroot", output(["xcrun", "--show-sdk-path"])] if sys.platform == "darwin" else []
@@ -216,8 +245,15 @@ def native(args, work):
         (work / "main.vast").write_text(source)
         emit_preview(preview, obj)
 
+    def compile_text(path, obj):
+        if args.backend:
+            run([args.backend, "emit", path, path, obj])
+        else:
+            run([clang, "-Werror=override-module", "-c", path, "-o", obj])
+
     if args.backend:
         check_assembled_readback(work, preview, args.backend)
+    check_narrow_table(work, preview, target["layout"], compile_text)
     check_comparison_control(prefix, sdk, work, emit)
     count = examples = 0
     for kinds, result, vast_expr, lean_expr, evaluate in cases():

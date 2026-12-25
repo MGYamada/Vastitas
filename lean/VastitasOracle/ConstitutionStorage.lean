@@ -694,6 +694,13 @@ theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire
     have stops : (HostRun.runCalls host (none : Option UInt8) state r.calls).2 = none := by
       rcases ends.2 with ⟨h, _⟩ | ⟨h, _⟩ <;> exact h
     simp [ResourceProgram.processCalls, stops]
+  ran _ a s resource constant loopless := by
+    cases a.run with
+    | evaluated run => exact ⟨run⟩
+    | stopped run =>
+      have r : MidIR.StorageEntry.Performed s run.fuel none := cast (congrArg (·.Refused run.fuel) resource) run.stages
+      exact absurd ((ResourceProgram.source_run r).2.1 constant).1 (by simp)
+    | exhausted run => exact absurd run.looping (by simp [loopless])
   released _ a s resource stored _ state host depth calls exit ran := by
     obtain ⟨f, found, effects⟩ := stored
     have lowered := a.lowered

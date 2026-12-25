@@ -207,15 +207,16 @@ def Block.slotKinds (b : Block) (fs : Array Signature) : Option (Array Kind) := 
 def maxSlots := 4096
 def maxLabelBytes := 4194304
 
-/-- The blocks of one function. The storage checker bounds a schedule to 4096
-statements. A call ends one block, and a branch needs three. An action on storage
-with run-time extents needs five: two tests, their exits and its call. -/
-def blockLimit (effects : Bool) : Nat := if effects then 5 * maxSlots + 2 else maxSlots
+/-- The blocks of one function. The storage checker bounds the schedule of a
+resource entry to 4096 statements. A call ends one block, and a branch needs
+three. An action on storage with run-time extents needs five: two tests, their
+exits and its call. -/
+def maxBlocks := 5 * maxSlots + 2
 
 /-- Every block reads its own parameters only, so a jump back to a block after
 the entry keeps each slot defined. Each such block has one latch. -/
 private def validFn (fs : Array Signature) (f : Func) : Bool := Id.run do
-  unless 0 < f.blocks.size && f.blocks.size ≤ blockLimit f.effects do return false
+  unless 0 < f.blocks.size && f.blocks.size ≤ maxBlocks do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut headers : List Nat := []
   let mut work := 0
@@ -379,7 +380,7 @@ private def capturePass (f : MidIR.Function .execution) (later : Array (List Ref
 edges. A pass carries the needs of each header one loop further inwards, so a
 function whose loops nest to depth `n` settles after `n + 1` passes. -/
 private def captures (f : MidIR.Function .execution) : Option (Array (List Ref)) := do
-  guard (f.blocks.size ≤ blockLimit !pureTerminators f)
+  guard (f.blocks.size ≤ maxBlocks)
   let (first, spent) ← capturePass f (Array.replicate f.blocks.size []) 0
   unless f.looping do return first
   let mut result := first
@@ -599,8 +600,7 @@ def sizeFailure? (m : MidIR.Module .execution) (outputs : Array (Nat × Option S
     return some s!"at most {maxLabelBytes} bytes of output labels"
   if let some why := lookupFailure? m then return some why
   for f in m.functions do
-    let blocks := blockLimit !pureTerminators f
-    if f.blocks.size > blocks then return some s!"at most {blocks} blocks per function"
+    if f.blocks.size > maxBlocks then return some s!"at most {maxBlocks} blocks per function"
     unless validFunction m.env f do return none
     let some extra := captures f | return some s!"at most {Limits.elaborationWork} capture work units per function"
     let mut work := 0

@@ -581,8 +581,8 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.CoverageError, "recursive payload"):
             guard.validate(carry("VastitasKernel.Indexed.Core.Term.pack", "VastitasKernel.Indexed.Core.Term.scope"),
                            ledger["schema"])
-        # The ascription payload holds every data type, but the type lowering
-        # refuses an object type, so no compiled row carries it.
+        # The ascription payload holds every data type. The compiled row of an
+        # object type cites the theorem of its own lowering and not this one.
         forged = carry("VastitasKernel.Indexed.Core.DataType.object", "VastitasKernel.Indexed.Core.Term.ascribe")
         guard.validate(forged, forged["schema"])
         with self.assertRaisesRegex(guard.CoverageError, "compiled carrier differs"):
@@ -637,7 +637,7 @@ class RepositoryTests(unittest.TestCase):
             rows = [{**r, **changed} if r is call else r for r in ledger["coverage"]]
             with self.subTest(changed=changed), self.assertRaisesRegex(guard.CoverageError, "static call"):
                 guard.validate({**ledger, "coverage": rows}, ledger["schema"])
-        fake = {**call, "origin": "VastitasKernel.Term.call"}
+        fake = {**call, "origin": "VastitasKernel.Term.call", "opcode": call["opcode"][0]}
         rows = [fake if r["origin"] == fake["origin"] else r for r in ledger["coverage"]]
         with self.assertRaisesRegex(guard.CoverageError, "missing checked local lowering"):
             guard.validate({**ledger, "coverage": rows}, ledger["schema"])

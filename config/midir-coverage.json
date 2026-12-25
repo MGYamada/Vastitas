@@ -5983,15 +5983,16 @@
       "origin": "VastitasKernel.Indexed.Core.Term.ascribe",
       "disposition": "admitted",
       "owner": "#750",
-      "opcode": null,
+      "opcode": "midir.object.view.v1",
       "evidence": [
         "VastitasOracle.MidIR.ascription_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/fixtures/BoxedArithmetic.vast"
+        "llvm/fixtures/BoxedArithmetic.vast",
+        "package.geometry.indexed-objects"
       ],
-      "reason": "Check the exact Core type before forwarding the child action. A mismatched annotation fails."
+      "reason": "An annotation equal to the type of its value forwards the value without an instruction. An annotation that names a wider domain of an object emits one instruction, which changes the type and keeps the object. Any other annotation has no lowering, and the Core checker rejects it."
     },
     {
       "origin": "VastitasKernel.Indexed.Core.Term.binary",
@@ -6075,13 +6076,17 @@
       "origin": "VastitasKernel.Indexed.Core.Term.call",
       "disposition": "admitted",
       "owner": "#751",
-      "opcode": "midir.static.call.v1",
+      "opcode": [
+        "midir.static.call.v1",
+        "midir.static.call.objects.v1"
+      ],
       "evidence": [
         "VastitasOracle.MidIR.static_call_constructor_coverage"
       ],
       "carrier": null,
       "fixtures": [
-        "llvm/fixtures/AssembledBool.vast"
+        "llvm/fixtures/AssembledBool.vast",
+        "package.geometry.indexed-objects"
       ],
       "reason": "For a resolved compatible result, the builder lowers actuals in order and appends the selected target. A call with object arguments records its substitution, which no value depends on. Both phase invokers agree with Core given the callee body correspondence."
     },

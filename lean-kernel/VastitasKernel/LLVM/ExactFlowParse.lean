@@ -183,6 +183,10 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
           ops := ops.push (.lookup (← table) read.toList)
           table := none
           read := #[]
+        else if rhs.startsWith "call i32 @vq_t" then
+          let id :: _ := (← strip rhs "call i32 @vq_t" "").splitOn "(" | none
+          ops := ops.push (.lookup (← indexOf id "") read.toList)
+          read := #[]
         else ops := ops.push (← readOp (c.getD i {}) fn i slot line rhs)
     else if line.startsWith "  %cond" then
       cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
@@ -210,7 +214,7 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
 /-- Read one function from its kind to its last line. -/
 def readFunction (s : String) (fn : Nat) : Option Func := do
   let heading :: sections := s.splitOn "; block (" | none
-  guard (0 < sections.length && sections.length ≤ blockLimit true)
+  guard (0 < sections.length && sections.length ≤ maxBlocks)
   let ret :: lines := heading.splitOn "\n" | none
   let result ← readKind ret
   let exported := (lines.head?.filter (·.startsWith "; public ")).map fun line => (line.drop 9).toString
@@ -265,10 +269,11 @@ private def readPrimitives (prelude : String) : Option (Array Indexed.Core.Seman
   return calls
 
 /-- Read the sizes and the rows of the finite tables. The canonical text decides
-the last cell of each array. -/
+the last cell of each array, and the cases and the last block of each function. -/
 private def readTables (prelude : String) : Option (Array FiniteTable) := do
   let mut tables := #[]
   let mut dims : Option (List Nat) := none
+  let mut returned : Option (Array Nat) := none
   for line in prelude.splitOn "\n" do
     if line.startsWith "; table" then
       dims := some (← ((← strip line "; table" "").splitOn " ").tail.mapM (indexOf · ""))
@@ -278,6 +283,16 @@ private def readTables (prelude : String) : Option (Array FiniteTable) := do
       let rows := ((← strip cells "" "]").splitOn ", ").dropLast
       tables := tables.push ⟨← dims, ← rows.mapM (indexOf · "i32 ")⟩
       dims := none
+    else if line.startsWith "define internal i32 @vq_t" then
+      guard (tables.size < 4096)
+      returned := some #[]
+    else if let some rows := returned then
+      if line == "miss:" then
+        tables := tables.push ⟨← dims, rows.toList⟩
+        dims := none
+        returned := none
+      else if line.startsWith "  ret i32 " then
+        returned := some (rows.push (← indexOf line "  ret i32 "))
   return tables
 
 /-- Read the coefficient tables of the storage calls. -/

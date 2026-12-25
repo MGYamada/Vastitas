@@ -153,10 +153,12 @@ the build under the host linker and system library assumptions.
 With `--llvm-preview`, a library gives a module without `main`. The module
 contains every function of the library that has an instance, and every function
 that they call. A public function of the root module is an external function
-`@vq_f<n>`. The comment line `; public <name>` before it gives the source name,
-and the comments `; flow -> …` and `; block (…)` give the kinds of the result
-and the arguments. The number of a symbol can change with the source, and the
-preview promises no stable ABI.
+`@vq_f<n>`. The comment line `; public <name>` before it gives the source name.
+A function with several methods has one symbol for each method, and the kinds of
+the arguments tell them apart. A public function that takes static arguments has
+no symbol, and the command names it in a note. The comments `; flow -> …` and
+`; block (…)` give the kinds of the result and the arguments. The number of a
+symbol can change with the source, and the preview promises no stable ABI.
 
 | Kind | Argument | Result |
 | --- | --- | --- |
@@ -288,9 +290,10 @@ Rules:
 - A mode certifies a program and a library without `main`. The rules below name
   the modules of the preview that no mode certifies. The declarations of one
   module, such as its types and finite tables but not its functions, may have
-  at most 393,216 bytes in the text that the kernel decodes. A table of
-  22 × 22 rows fits: on an Apple-silicon Mac its declarations took the kernel
-  19 seconds and 4.8 GB
+  at most 524,288 bytes in the text that the kernel decodes. A table of
+  25 × 25 rows fits: on an Apple-silicon Mac its declarations took the kernel
+  6.0 GiB, close to the limit of a worker, and a host that needs more memory
+  can fail there with `E_VERIFY`
   ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). The kernel
   checks the lines of a program or a library in parts, and one function is in
   one part. The entry of a `resource fn main` is one such function, with every
@@ -331,9 +334,10 @@ Rules:
   ([#1062](https://github.com/MGYamada/Vastitas/issues/1062)). The text of a
   manifest may contain either word without a scan.
 - The proof decodes groups of functions once and uses those results when
-  assembling the module. For a long boxed function the proof of its LLVM
-  text splits the instructions into groups of at most 96. It checks the
-  order of the calls and releases against the entire function. Each mode
+  assembling the module. The proof of the LLVM text compares consecutive
+  functions of at most 16,384 bytes together in one proof module, and
+  consecutive tables likewise. A longer function or table has a module of its
+  own. Each mode
   still replays the whole sealed export in a single process
   ([#1061](https://github.com/MGYamada/Vastitas/issues/1061)).
 - The [capacity tests](../development/validation.md) cover flat programs
@@ -438,7 +442,7 @@ also cover finite category composition and Kleisli calls.
 
 Each output statement adds one control-flow block. The
 [LLVM build limits](../language/limits.md#limits-of-llvm-builds) include
-4096 blocks per function and 4096 bits per executed integer. A program
+20,482 blocks per function and 4096 bits per executed integer. A program
 outside these limits can still pass source checking. For an integer beyond
 the limit, the diagnostic points to the operation that computes it, gives its
 length in bits and lists the calls that led there.

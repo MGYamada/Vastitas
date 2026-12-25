@@ -161,11 +161,12 @@ Ordinary `check` does not generate LLVM. `build`, LLVM previews and verification
 modes run additional checks. A failed optimization leaves the plain
 translation. For example, a constant expression too large to fold runs as
 arithmetic at run time. An exhausted execution budget reports `E_LIMIT` and
-names the bound. Unsupported operations report `E_UNSUPPORTED`.
+names the bound. Every program that `check` accepts has a translation, so
+these limits are the only reason to refuse a build of it.
 
 | LLVM path | Bound |
 | --- | --- |
-| Executable | 4096 functions, 4096 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
+| Executable | 4096 functions, 20,482 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
 | Control flow | 1,000,000 units per function for live captures and separately for slots and outgoing arguments |
 | Execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block. A program with a loop may exceed this limit |
 | Execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |

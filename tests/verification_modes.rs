@@ -154,7 +154,7 @@ fn build_modes_install_nothing_outside_the_certified_fragment() {
         for (input, expected) in [
             (
                 &["--manifest-path", "app/Vastitas.toml"][..],
-                "from at most 393216 bytes of Lean text",
+                "from at most 524288 bytes of Lean text",
             ),
             (&["library.vast", "--lib", "lib.vast"], budget.as_str()),
             (
@@ -404,11 +404,11 @@ fn finite_table(values: usize) -> String {
 }
 
 /// The kernel decodes the declarations of a module as one row of at most
-/// 393,216 bytes. An addition table on 28 values has a longer row.
+/// 524,288 bytes. An addition table on 26 values has a longer row.
 #[test]
 fn declarations_beyond_the_kernel_bound_fail_before_any_proof() {
     let s = Scratch::empty("verification mode declaration bound");
-    s.write_package("app", &finite_table(28), "");
+    s.write_package("app", &finite_table(26), "");
     for mode in ["--mode=fast", "--mode=official"] {
         let output = s
             .cli()
@@ -418,7 +418,7 @@ fn declarations_beyond_the_kernel_bound_fail_before_any_proof() {
             .unwrap();
         let stderr = expect_code(&output, "E_VERIFY");
         assert!(
-            stderr.contains("from at most 393216 bytes of Lean text"),
+            stderr.contains("from at most 524288 bytes of Lean text"),
             "{stderr}"
         );
         assert!(output.stdout.is_empty());
@@ -769,12 +769,13 @@ fn longer_libraries_prove_within_the_worker_limits() {
 }
 
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
-/// proof jobs of CI run it. Both modes prove a program whose addition table on
-/// 22 values fills the bound on the declarations of a module, 380 KB of 393 KB.
-/// Every proof worker stays within its time and memory budget.
+/// proof jobs of CI run it. Both modes prove a program with an addition table on
+/// 22 values, whose declarations have 380 KB of Lean text. Every proof worker
+/// stays within its time and memory budget. Larger tables come close to the
+/// memory limit of a worker, so the hosts of CI do not run them.
 #[test]
 #[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
-fn finite_tables_prove_up_to_the_declaration_bound() {
+fn a_large_finite_table_proves_within_the_worker_limits() {
     let s = Scratch::empty("verification mode finite budget");
     s.write_package("app", &finite_table(22), "");
     let receipt = |mode| {

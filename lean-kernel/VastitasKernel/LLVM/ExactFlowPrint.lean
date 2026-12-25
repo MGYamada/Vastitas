@@ -89,8 +89,30 @@ def stepLine (step : Step) (fn b dst : Nat) : Line :=
     | _ => ["ptr " :: constantName fn b dst]
   "  " :: reg b dst ++ [" = call ", step.abi, " "] ++ stepSymbol step ++ "(" :: separated ", " args ++ [")"]
 
-/-- The lines of a read of a finite table. -/
-def lookupLines (assign : Line) (b dst : Nat) (reg : Nat → Line) (table : Nat) (dims args : List Nat) : List Line :=
+/-- The octets between the occurrences of `mark`. -/
+def pieces (mark : UInt8) : List UInt8 → List (List UInt8)
+  | [] => [[]]
+  | b :: rest => if b == mark then [] :: pieces mark rest else match pieces mark rest with
+    | first :: more => (b :: first) :: more
+    | [] => [[b]]
+
+/-- A decimal field of a data layout is at least 32. -/
+def wideField (field : List UInt8) : Bool :=
+  !field.isEmpty && field.all (fun b => 48 ≤ b && b ≤ 57) &&
+    32 ≤ field.foldl (fun n b => 10 * n + (b.toNat - 48)) 0
+
+/-- The index of every pointer that a data layout names has at least 32 bits.
+The component of a pointer is `p[n]:size:abi[:preferred[:index]]`, and the size
+is the default of the index. A pointer without a component has 64 bits. -/
+def wideIndex (header : TargetHeader) : Bool :=
+  (pieces 45 header.dataLayout.bytes).all fun component =>
+    component.head? != some 112 ||
+      let fields := pieces 58 component
+      ((fields[4]?).orElse fun _ => fields[1]?).any wideField
+
+/-- The lines of a read of a finite table. On a target with a narrow index the
+read calls the function of the table. -/
+def lookupLines (narrow : Bool) (assign : Line) (b dst : Nat) (reg : Nat → Line) (table : Nat) (dims args : List Nat) : List Line :=
   let place := [toString b, "_", toString dst]
   let register : TableLoad.Reg → Line
     | .ok axis => "%ok" :: place ++ ["_", toString axis]
@@ -112,12 +134,12 @@ def lookupLines (assign : Line) (b dst : Nat) (reg : Nat → Line) (table : Nat)
     | .select dst condition x y =>
       "  " :: register dst ++ " = select i1 " :: operand condition ++ ", i32 " :: operand x ++ ", i32 " :: operand y
   let (instrs, row) := TableLoad.address dims
-  instrs.map instr ++
+  instrs.map instr ++ if narrow then [assign ++ "call i32 " :: tableName table ++ "(i32 " :: operand row ++ [")"]] else
     ["  %cell" :: place ++ " = getelementptr i32, ptr " :: tableName table ++ ", i32 " :: operand row,
      assign ++ "load i32, ptr %cell" :: place]
 
 /-- Instruction lines inserted in the containing block, before its terminator. -/
-def opLines (fs : Array Signature) (tables : Array FiniteTable) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List Line :=
+def opLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List Line :=
   let assign := "  " :: reg b dst ++ [" = "]
   let comparison (predicate : String) (a c : Nat) (note : Line := []) : List Line :=
     ["  " :: cmpReg b dst ++ [" = icmp ", predicate, " i32 "] ++ reg b a ++ ", " :: reg b c ++ note,
@@ -138,7 +160,7 @@ def opLines (fs : Array Signature) (tables : Array FiniteTable) (kinds : Array K
   | .status value => [assign ++ ["sub i32 ", toString (exitStatus value).toNat, ", 0 ; status ", toString value]]
   | .finiteEq a c => comparison "eq" a c [" ; finite"]
   | .finiteNe a c => comparison "ne" a c [" ; finite"]
-  | .lookup table args => lookupLines assign b dst (reg b) table ((tables[table]?).map FiniteTable.dims |>.getD []) args
+  | .lookup table args => lookupLines narrow assign b dst (reg b) table ((tables[table]?).map FiniteTable.dims |>.getD []) args
   | .view a => [assign ++ "bitcast ptr " :: reg b a ++ [" to ptr"],
       "  call void " :: runtime "retain" ++ "(ptr " :: reg b dst ++ [")"]]
   | .real f bits => [assign ++ ["bitcast i", toString f.width, " ", toString bits, " to ", realType f]]
@@ -234,7 +256,7 @@ def refusalCode : Refusal → Nat
 def refusalLine (refusal : Refusal) : Line :=
   ["  call void @vq_storage_refuse(i32 ", toString (refusalCode refusal), ")"]
 
-private def blockLines (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64)) (fn i : Nat)
+private def blockLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64)) (fn i : Nat)
     (result : Kind) (b : Block) (incoming : List (Nat × Array Nat)) (output : Option (Option String)) : List Line := Id.run do
   let kinds := (b.slotKinds fs).getD #[]
   let phis := if i == 0 then [] else b.params.zipIdx.map fun (k,s) =>
@@ -244,7 +266,7 @@ private def blockLines (fs : Array Signature) (tables : Array FiniteTable) (diag
   let writes := match output, b.params with
     | some label, k :: _ => [outputCall i k label]
     | _, _ => []
-  let ops := (b.ops.zipIdx b.params.length).flatMap fun (op,dst) => opLines fs tables kinds fn i dst op
+  let ops := (b.ops.zipIdx b.params.length).flatMap fun (op,dst) => opLines narrow fs tables kinds fn i dst op
   let transfer (args : List Nat) :=
     let (retained, released) := exitSlots i b.params.length kinds args
     retained.map (rc "retain" i) ++ released.map (rc "release" i)
@@ -264,7 +286,7 @@ private def blockLines (fs : Array Signature) (tables : Array FiniteTable) (diag
     [edgeLabel i e.dest ++ [":"]] ++ transfer e.args ++ [["  br label %b", toString e.dest]]
   return ["; block (" :: names b.params ++ [")"], ["b", toString i, ":"]] ++ phis ++ writes ++ ops ++ control ++ edges
 
-private def functionLines (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64))
+private def functionLines (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64))
     (fn : Nat) (f : Func)
     (sites : Array (Nat × Option String)) : List Line := Id.run do
   -- Use the dense block indices so lookup reduces in the proof of the printed bytes.
@@ -278,7 +300,7 @@ private def functionLines (fs : Array Signature) (tables : Array FiniteTable) (d
       let value ← step.literal
       return constantName fn i dst ++ [" = private constant [", toString (value.length + 1), " x i8] c\"", value, "\\00\""]
   let incoming := predecessors f
-  let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines fs tables diagonals fn i f.result b
+  let body := f.blocks.toList.zipIdx.flatMap fun (b,i) => blockLines narrow fs tables diagonals fn i f.result b
     (incoming[i]?.getD []) (outputs[i]?.join)
   let arena : List Line := if f.effects then [["ptr %arena"]] else []
   let params := arena ++ (f.params.getD []).zipIdx.map fun (k,j) => k.abi :: " " :: reg 0 j
@@ -291,22 +313,22 @@ private def functionLines (fs : Array Signature) (tables : Array FiniteTable) (d
 
 /-- The lines of consecutive functions from the index `start`, given the
 signatures of all functions and all tables. -/
-def functionsLines (signatures : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64))
+def functionsLines (narrow : Bool) (signatures : Array Signature) (tables : Array FiniteTable) (diagonals : Array (List UInt64))
     (entry : Option Nat) (sites : Array (Nat × Option String)) : List Func → Nat → List Line
   | [], _ => []
   | f :: rest, start =>
-    functionLines signatures tables diagonals start f (if entry == some start then sites else #[]) ++
-      functionsLines signatures tables diagonals entry sites rest (start + 1)
+    functionLines narrow signatures tables diagonals start f (if entry == some start then sites else #[]) ++
+      functionsLines narrow signatures tables diagonals entry sites rest (start + 1)
 
-theorem functionsLines_append (signatures : Array Signature) (tables : Array FiniteTable)
+theorem functionsLines_append (narrow : Bool) (signatures : Array Signature) (tables : Array FiniteTable)
     (diagonals : Array (List UInt64)) (entry : Option Nat)
     (sites : Array (Nat × Option String)) (ys : List Func) : ∀ (xs : List Func) (start : Nat),
-      functionsLines signatures tables diagonals entry sites (xs ++ ys) start =
-        functionsLines signatures tables diagonals entry sites xs start ++
-          functionsLines signatures tables diagonals entry sites ys (start + xs.length)
+      functionsLines narrow signatures tables diagonals entry sites (xs ++ ys) start =
+        functionsLines narrow signatures tables diagonals entry sites xs start ++
+          functionsLines narrow signatures tables diagonals entry sites ys (start + xs.length)
   | [], _ => rfl
   | x :: xs, start => by
-    simp only [List.cons_append, functionsLines, functionsLines_append signatures tables diagonals entry sites ys xs,
+    simp only [List.cons_append, functionsLines, functionsLines_append narrow signatures tables diagonals entry sites ys xs,
       List.append_assoc, List.length_cons, Nat.add_assoc, Nat.add_comm 1]
 
 /-- A runtime declaration depends on its operation and scalar sort. Literal
@@ -330,23 +352,32 @@ private def primitiveLines (c : Code) : List Line :=
   results.eraseDups.map fun result => ["declare ", result.abi, " "] ++ primitiveSymbol result ++ ["(ptr, i32, ...)"]
 
 /-- The size of each axis of a table, and its cells in row-major order. The last
-cell is the result of every read outside the domain. -/
-def tableLines (id : Nat) (t : FiniteTable) : List Line :=
+cell is the result of every read outside the domain. On a target with a narrow
+index the table is a function of the row. -/
+def tableLines (narrow : Bool) (id : Nat) (t : FiniteTable) : List Line :=
+  let sizes : Line := "; table" :: t.dims.flatMap fun n => [" ", toString n]
+  if narrow then
+    let cases := TableLoad.cases t.rows
+    [sizes, "define internal i32 " :: tableName id ++ ["(i32 %row) {"], ["  switch i32 %row, label %miss ["]] ++
+      cases.map (fun (row, _) => ["    i32 ", toString row, ", label %r", toString row]) ++ [["  ]"]] ++
+      cases.flatMap (fun (row, ordinal) => [["r", toString row, ":"], ["  ret i32 ", toString ordinal]]) ++
+      [["miss:"], ["  ret i32 ", toString TableLoad.missing], ["}"]]
+  else
   let cells := TableLoad.cells t.rows
-  ["; table" :: t.dims.flatMap fun n => [" ", toString n],
+  [sizes,
    tableName id ++ [" = private unnamed_addr constant [", toString cells.length, " x i32] ["] ++
      separated ", " (cells.map fun n => ["i32 ", toString n]) ++ ["]"]]
 
 /-- The lines of consecutive tables from the index `start`. -/
-def tablesLines : List FiniteTable → Nat → List Line
+def tablesLines (narrow : Bool) : List FiniteTable → Nat → List Line
   | [], _ => []
-  | t :: rest, start => tableLines start t ++ tablesLines rest (start + 1)
+  | t :: rest, start => tableLines narrow start t ++ tablesLines narrow rest (start + 1)
 
-theorem tablesLines_append (ys : List FiniteTable) : ∀ (xs : List FiniteTable) (start : Nat),
-    tablesLines (xs ++ ys) start = tablesLines xs start ++ tablesLines ys (start + xs.length)
+theorem tablesLines_append (narrow : Bool) (ys : List FiniteTable) : ∀ (xs : List FiniteTable) (start : Nat),
+    tablesLines narrow (xs ++ ys) start = tablesLines narrow xs start ++ tablesLines narrow ys (start + xs.length)
   | [], _ => rfl
   | x :: xs, start => by
-    simp only [List.cons_append, tablesLines, tablesLines_append ys xs, List.append_assoc, List.length_cons,
+    simp only [List.cons_append, tablesLines, tablesLines_append narrow ys xs, List.append_assoc, List.length_cons,
       Nat.add_assoc, Nat.add_comm 1]
 
 /-- A module links the Lean runtime when a slot holds a value of it. -/
@@ -420,9 +451,12 @@ def Code.mainLines (c : Code) : List Line := (c.entry.map fun entry =>
     else call "()" :: exit
   [["define i32 @main() {"], ["entry:"]] ++ start ++ body ++ [["}"]]).getD []
 
+/-- The module reads tables on a target with a narrow index. -/
+def Code.narrow (c : Code) : Bool := !c.tables.isEmpty && !wideIndex c.header
+
 def Code.bodyLines (c : Code) : List Line :=
-  c.preludeLines ++ tablesLines c.tables.toList 0 ++
-    functionsLines c.signatures c.tables c.diagonals c.entry c.outputs c.functions.toList 0 ++ c.mainLines
+  c.preludeLines ++ tablesLines c.narrow c.tables.toList 0 ++
+    functionsLines c.narrow c.signatures c.tables c.diagonals c.entry c.outputs c.functions.toList 0 ++ c.mainLines
 
 /-- The bytes of a module with the given header and lines. -/
 def assemble (header : List UInt8) (lines : List Line) : List UInt8 :=

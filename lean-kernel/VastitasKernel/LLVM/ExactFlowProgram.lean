@@ -19,15 +19,28 @@ them, so the straight-line validator does not follow it. -/
 def observedEntry {json : Lean.Json} {main : Bool} (req : Request json main) : Option Nat :=
   if req.checked.observations.isEmpty then none else (core req).main
 
+/-- The public top-level functions and generic functions of the root package. -/
+def publicOwners {json : Lean.Json} {main : Bool} (req : Request json main) : List Indexed.DeclId :=
+  req.input.pureProgram.source.headers.indexed.declarations.filterMap fun d =>
+    if d.owner.scope.path.isEmpty && d.owner.scope.package.source == req.input.root &&
+      (d.kind == .function || d.kind == .generic) && d.isPublic then some d.owner else none
+
 /-- A library exports each public top-level function of the root package under
-its index in the module. A program exports none. -/
+its index in the module. An instance for static arguments is not the function
+of the source, so it has no public name. A program exports none. -/
 def exportNames {json : Lean.Json} {main : Bool} (req : Request json main) (m : Module .execution) :
     Array (Option String) :=
   if m.entry.isSome then #[] else
-    let owners := Std.HashSet.ofList (req.input.pureProgram.source.headers.indexed.declarations.filterMap fun d =>
-      if d.owner.scope.path.isEmpty && d.owner.scope.package.source == req.input.root && d.kind == .function &&
-        d.isPublic then some d.owner else none)
-    m.functions.map fun f => if owners.contains f.id.owner then some f.id.owner.name else none
+    let owners := Std.HashSet.ofList (publicOwners req)
+    m.functions.map fun f =>
+      if f.specialization.targets.isEmpty && owners.contains f.id.owner then some f.id.owner.name else none
+
+/-- The public functions that a library does not export. Each of them takes
+static arguments, such as a function or a type, and has only instances. -/
+def unexported {json : Lean.Json} {main : Bool} (req : Request json main) (names : Array (Option String)) :
+    List String :=
+  let exported := Std.HashSet.ofList (names.toList.filterMap id)
+  (publicOwners req).filterMap fun owner => if exported.contains owner.name then none else some owner.name
 
 /-- The MidIR modules of a request: its linked functions, with the resource
 entry as one more function when the request has one. -/

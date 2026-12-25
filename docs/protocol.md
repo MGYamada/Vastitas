@@ -1441,7 +1441,10 @@ The driver validates the LLVM report against the requested target, rejects
 obsolete source fields and compares the exact bytes before object generation.
 The field `kind` of the `llvm` object names the form of the module: `program`
 or `library`. The field `runtime` lists the runtimes that the module calls,
-such as `storage` and `gemm`. The field `loops` tells whether a function
+such as `storage` and `gemm`. The field `omitted` lists the public functions of
+a library that have no symbol, because they take static arguments such as a
+function or a type. The driver reports each of them on the standard error, and
+the list of a program is empty. The field `loops` tells whether a function
 has a backward edge, and the field `stops` whether the run that the kernel
 evaluated ends at a false test of a run-time extent.
 Notes carry related source locations, including object introduction sites. They

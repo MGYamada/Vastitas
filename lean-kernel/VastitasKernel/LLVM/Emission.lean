@@ -43,6 +43,11 @@ def Output.runtime {json header} : Output json header → List String
   | .program a .. => runtimeOf a.model
   | .library a .. => runtimeOf a.model
 
+/-- The public functions of a library without a symbol. -/
+def Output.omitted {json header} : Output json header → List String
+  | .program .. => []
+  | .library (req := req) a .. => ExactFlow.unexported req (ExactFlow.exportNames req a.exe)
+
 /-- Whether a function of the module has a backward edge. -/
 def Output.loops {json header} : Output json header → Bool
   | .program a .. => a.model.looping

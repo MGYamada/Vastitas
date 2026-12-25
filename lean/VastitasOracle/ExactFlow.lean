@@ -164,11 +164,11 @@ theorem arithmetic_call (op : BinaryOp) (x y : VastitasKernel.MidIR.ExactFold.Sc
     (atB : values[b]? = some (VastitasOracle.ExactFold.scalarValue y))
     (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
     (tables : Array LLVM.ExactFlow.FiniteTable)
-    (fs : Array LLVM.ExactFlow.Signature) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    (narrow : Bool) (fs : Array LLVM.ExactFlow.Signature) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.exact (.apply selected [a,b])
     binaryCode (phase := .execution) op x.type y.type = some (.exactOp selected) ∧
     LLVM.ExactFlow.translateOp (.exactOp selected) [a,b] = some instr ∧
-    (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (LLVM.ExactFlow.opLines narrow fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       ["  " ++ (LLVM.ExactFlow.reg block dst).text ++ " = call ptr " ++ ExactLibrary.symbol selected.name ++
         "(ptr " ++ (LLVM.ExactFlow.reg block a).text ++ ", ptr " ++ (LLVM.ExactFlow.reg block b).text ++ ")"] ∧
     (LLVM.ExactFlow.evalOp call values instr table tables).run fuel =
@@ -195,16 +195,16 @@ theorem real_arithmetic (op : BinaryOp) (arithmetic : Arithmetic) (f : BinaryFlo
     (atA : values[a]? = some (.real f x)) (atB : values[b]? = some (.real f y))
     (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
     (tables : Array LLVM.ExactFlow.FiniteTable)
-    (fs : Array LLVM.ExactFlow.Signature) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    (narrow : Bool) (fs : Array LLVM.ExactFlow.Signature) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.realOp f (.binary arithmetic) [a,b]
     let assign := "  " ++ (LLVM.ExactFlow.reg block dst).text ++ " = "
     let operands := LLVM.ExactFlow.realType f ++ " " ++ (LLVM.ExactFlow.reg block a).text ++ ", " ++
       (LLVM.ExactFlow.reg block b).text
     binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.realOp f (.binary arithmetic)) ∧
     LLVM.ExactFlow.translateOp (.realOp f (.binary arithmetic)) [a,b] = some instr ∧
-    (arithmetic ≠ .div → (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (arithmetic ≠ .div → (LLVM.ExactFlow.opLines narrow fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       [assign ++ "f" ++ arithmetic.name ++ " " ++ operands]) ∧
-    (arithmetic = .div → (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (arithmetic = .div → (LLVM.ExactFlow.opLines narrow fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       let place := s!"{block}_{dst}"
       ["  %zero" ++ place ++ " = fcmp oeq " ++ LLVM.ExactFlow.realType f ++ " " ++ (LLVM.ExactFlow.reg block b).text ++ ", 0.0",
        "  %product" ++ place ++ " = fmul " ++ operands, "  %quotient" ++ place ++ " = fdiv " ++ operands,
@@ -233,11 +233,11 @@ theorem real_comparison (op : BinaryOp) (k : Comparison) (f : BinaryFloat.Format
     (atA : values[a]? = some (.real f x)) (atB : values[b]? = some (.real f y))
     (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
     (tables : Array LLVM.ExactFlow.FiniteTable)
-    (fs : Array LLVM.ExactFlow.Signature) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    (narrow : Bool) (fs : Array LLVM.ExactFlow.Signature) (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
     let instr := LLVM.ExactFlow.Op.realCompare f k a b
     binaryCode (phase := .execution) op (.pure (.real f)) (.pure (.real f)) = some (.compare k (.real f)) ∧
     LLVM.ExactFlow.translateOp (.compare k (.real f)) [a,b] = some instr ∧
-    (LLVM.ExactFlow.opLines fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+    (LLVM.ExactFlow.opLines narrow fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
       ["  " ++ (LLVM.ExactFlow.cmpReg block dst).text ++ " = fcmp " ++ LLVM.ExactFlow.realPredicate k ++ " " ++
         LLVM.ExactFlow.realType f ++ " " ++ (LLVM.ExactFlow.reg block a).text ++ ", " ++ (LLVM.ExactFlow.reg block b).text,
        "  " ++ (LLVM.ExactFlow.reg block dst).text ++ " = " ++ "zext i1 " ++ (LLVM.ExactFlow.cmpReg block dst).text ++
@@ -251,6 +251,24 @@ theorem real_comparison (op : BinaryOp) (k : Comparison) (f : BinaryFloat.Format
     simp [LLVM.ExactFlow.evalOp, atA, atB, liftM, StateT.run, VastitasKernel.MidIR.Evaluation.compareValues,
       Comparison.reals, evalBinary, evalRealBinary, guard]
     rfl
+
+open VastitasKernel.MidIR Indexed.Core.Semantics in
+/-- An integer literal that only the process status observes. Its one line holds
+the literal modulo 256, which an `i32` represents, and the whole literal in a
+comment. The model gives the integer of the source. -/
+theorem status_literal (n : Int) (values : Array Value) (fuel : Nat)
+    (call : Nat → List Value → StateT Nat Option Value) (table : Array PrimitiveCall)
+    (tables : Array LLVM.ExactFlow.FiniteTable) (narrow : Bool) (fs : Array LLVM.ExactFlow.Signature)
+    (kinds : Array ExactLibrary.Kind) (fn block dst : Nat) :
+    let instr := LLVM.ExactFlow.Op.status n
+    LLVM.ExactFlow.translateOp (.integer n) [] {status := true} = some instr ∧
+    (LLVM.ExactFlow.opLines narrow fs tables kinds fn block dst instr).map LLVM.ExactFlow.Line.text =
+      ["  " ++ (LLVM.ExactFlow.reg block dst).text ++ " = sub i32 " ++ toString (n % 256).toNat ++ ", 0 ; status " ++
+        toString n] ∧
+    (n % 256).toNat < 256 ∧
+    (LLVM.ExactFlow.evalOp call values instr table tables).run fuel = some (.integer n, fuel) := by
+  refine ⟨rfl, ?_, by omega, rfl⟩
+  line_texts [exitStatus_exact]
 
 private theorem mapM_calls {α β : Type} {step : α → Option β} (left : α → Option Nat)
     (right : β → Option Nat) (agree : ∀ x y, step x = some y → left x = right y)

@@ -81,7 +81,7 @@ private def header : TargetHeader :=
     dataLayout := ⟨"e-m:o-i64:64-n32:64-S128".toUTF8.data.toList, by decide⟩ }
 
 private def program (primitives : Array PrimitiveCall) (ops : List ExactFlow.Op) : ExactFlow.Code :=
-  { header, functions := #[⟨.int, #[⟨[], ops, .ret (ops.length - 1)⟩]⟩], entry := 0, outputs := #[], primitives }
+  { header, functions := #[{result := .int, blocks := #[⟨[], ops, .ret (ops.length - 1)⟩]}], entry := some 0, outputs := #[], primitives }
 
 private def dimension : ExactFlow.Code := program #[.descriptor, .dimension]
   [.exact (.nat 3), .primitive 0 [.nat] .indexed [0], .primitive 1 [.indexed] .nat [1], .exact (.apply .natToInt [2])]

@@ -6,20 +6,18 @@ is fixed here. A model gives only names from a closed list, numerals and
 checked identifiers, and anything else is an error. -/
 namespace Vastitas.Host.Verification
 
-/-- The certificate that covers a model. -/
+/-- The kind of a model: a program, a storage program, or a library without
+`main`. -/
 inductive Kind where
-  | program | storage | library | forward | lookup | binary
+  | program | storage | library
   deriving BEq
 
-/-- The certificate of a kind of LLVM publication. No certificate covers the
-other kinds. -/
+/-- The model of a kind of LLVM publication. No certificate covers the other
+kinds. -/
 def Kind.published : String → Option Kind
   | "program" => some .program
   | "storage-program" | "storage-gemm-program" => some .storage
-  | "boxed-exact-library" => some .library
-  | "static-call" => some .forward
-  | "unary-lookup" => some .lookup
-  | "binary-lookup" => some .binary
+  | "library" => some .library
   | _ => none
 
 /-- The name of the model for the capture worker. -/
@@ -27,40 +25,25 @@ def Kind.name : Kind → String
   | .program => "program"
   | .storage => "storage"
   | .library => "library"
-  | .forward => "forward"
-  | .lookup => "lookup"
-  | .binary => "binary"
 
 def Kind.named : String → Kind
   | "storage" => .storage
   | "library" => .library
-  | "forward" => .forward
-  | "lookup" => .lookup
-  | "binary" => .binary
   | _ => .program
 
 /-- The kind of a captured model. -/
 def Kind.of (model : Json) : Kind := (model.get "kind").str?.elim .program Kind.named
 
-/-- The Oracle namespace of the certificate. -/
+/-- The Oracle namespace of the certificate. One certificate covers a program
+and a library. -/
 def Kind.namespace : Kind → String
-  | .program => "FlowCertificate"
+  | .program | .library => "FlowCertificate"
   | .storage => "StorageCertificate"
-  | .library => "LibraryCertificate"
-  | .forward => "ForwardCertificate"
-  | .lookup => "LookupCertificate"
-  | .binary => "BinaryCertificate"
-
-/-- A table lookup, unary, binary or behind a forwarding call. -/
-def Kind.table (k : Kind) : Bool := k == .forward || k == .lookup || k == .binary
-
-/-- A library without `main` has no integer result. -/
-def Kind.noMain (k : Kind) : Bool := k == .library || k.table
 
 private def mapped (items : Array Json) (term : Json → Gen String) : Gen String :=
   commas <$> items.mapM term
 
-/-! ## Exact programs -/
+/-! ## Programs and libraries -/
 
 private def kindTerm : String → Option String
   | "Int" => some ".int"
@@ -133,55 +116,49 @@ private def comparison : String → Option String
   | "exact.ge.v1" => some ".ge"
   | _ => none
 
-/-- An operation of a control-flow block without its constructor, and whether
-it is exact. -/
-private def flowOperation (step : Json) : Gen (Bool × String) := do
+/-- An operation of a control-flow block. -/
+def flowOp (step : Json) : Gen String := do
   let binary := fun name (a b : Json) =>
-    return (false, s!".bool{name} {← natural a} {← natural b}")
+    return s!".bool{name} {← natural a} {← natural b}"
   match step with
   | .arr #[.str "nat", value] => do
     let literal ← decimal value
     require (!literal.startsWith "-") "negative natural literal"
-    return (true, s!"(.nat ({literal}))")
-  | .arr #[.str "int", value] => return (true, s!"(.int ({← decimal value}))")
+    return s!".exact (.nat ({literal}))"
+  | .arr #[.str "int", value] => return s!".exact (.int ({← decimal value}))"
   | .arr #[.str "invoke", callee, refs] =>
-    return (false, s!".invoke {← natural callee} [{← naturals refs}]")
+    return s!".invoke {← natural callee} [{← naturals refs}]"
   | .arr #[.str "apply", op, refs] => do
     let some op := op.str?.bind operator | throw "unknown operator"
-    return (true, s!"(.apply {op} [{← naturals refs}])")
+    return s!".exact (.apply {op} [{← naturals refs}])"
   | .arr #[.str "compare", .str sort, op, a, b] =>
     unless sort == "Nat" || sort == "Int" do throw "unsupported instruction"
     let some op := op.str?.bind comparison | throw "unknown comparison"
-    return (true, s!"(.compare {← valueKind (.str sort)} {op} {← natural a} {← natural b})")
-  | .arr #[.str "unit"] => return (false, ".unit")
-  | .arr #[.str "bool", .bool value] => return (false, s!".boolean {value}")
-  | .arr #[.str "not", a] => return (false, s!".boolNot {← natural a}")
+    return s!".exact (.compare {← valueKind (.str sort)} {op} {← natural a} {← natural b})"
+  | .arr #[.str "unit"] => return ".unit"
+  | .arr #[.str "bool", .bool value] => return s!".boolean {value}"
+  | .arr #[.str "not", a] => return s!".boolNot {← natural a}"
   | .arr #[.str "and", a, b] => binary "And" a b
   | .arr #[.str "or", a, b] => binary "Or" a b
   | .arr #[.str "eq", a, b] => binary "Eq" a b
   | .arr #[.str "ne", a, b] => binary "Ne" a b
-  | .arr #[.str "finite", n] => return (false, s!".finite {← natural n}")
-  | .arr #[.str "status", n] => return (false, s!".status ({← decimal n})")
-  | .arr #[.str "finite_eq", a, b] => return (false, s!".finiteEq {← natural a} {← natural b}")
-  | .arr #[.str "finite_ne", a, b] => return (false, s!".finiteNe {← natural a} {← natural b}")
-  | .arr #[.str "lookup", table, refs] => return (false, s!".lookup {← natural table} [{← naturals refs}]")
+  | .arr #[.str "finite", n] => return s!".finite {← natural n}"
+  | .arr #[.str "status", n] => return s!".status ({← decimal n})"
+  | .arr #[.str "finite_eq", a, b] => return s!".finiteEq {← natural a} {← natural b}"
+  | .arr #[.str "finite_ne", a, b] => return s!".finiteNe {← natural a} {← natural b}"
+  | .arr #[.str "lookup", table, refs] => return s!".lookup {← natural table} [{← naturals refs}]"
   | .arr #[.str "real", kind, bits] => do
     let (format,width) ← format kind
     let literal ← decimal bits
     require (literal.toNat?.any (· < 2 ^ width)) "invalid floating-point literal"
-    return (false, s!".real {format} {literal}")
+    return s!".real {format} {literal}"
   | .arr #[.str "real_op", op, refs] => do
     let some op := op.str?.bind realOperator | throw "unknown floating-point operator"
-    return (false, s!".realOp {op} [{← naturals refs}]")
+    return s!".realOp {op} [{← naturals refs}]"
   | .arr #[.str "real_compare", kind, op, a, b] => do
     let some op := op.str?.bind comparison | throw "unknown comparison"
-    return (false, s!".realCompare {(← format kind).1} {op} {← natural a} {← natural b}")
+    return s!".realCompare {(← format kind).1} {op} {← natural a} {← natural b}"
   | _ => throw "unsupported instruction"
-
-/-- An operation of a control-flow block. -/
-def flowOp (step : Json) : Gen String := do
-  let (exact,term) ← flowOperation step
-  return if exact then ".exact " ++ term else term
 
 private def flowEdge : Json → Gen String
   | .arr #[target, refs] => return s!"⟨{← natural target}, [{← naturals refs}]⟩"
@@ -198,10 +175,15 @@ def flowBlock (block : Json) : Gen String := do
   return s!"⟨[{← mapped (← block.arrField "params") valueKind}], " ++
     s!"[{← mapped (← block.arrField "ops") flowOp}], {exit}⟩"
 
-/-- A function of a control-flow model. -/
-def flowFunction (f : Json) : Gen String :=
+/-- A function of a control-flow model. An exported function has the name of
+its source function. -/
+def flowFunction (f : Json) : Gen String := do
+  let exported ← match f.get? "exported" with
+    | none => pure "none"
+    | some (.str name) => pure s!"some {stringLiteral name}"
+    | _ => throw "invalid exported name"
   return s!"⟨{← valueKind (← f.field "result")}, " ++
-    s!"#[{← mapped (← f.arrField "blocks") flowBlock}]⟩"
+    s!"#[{← mapped (← f.arrField "blocks") flowBlock}], {exported}⟩"
 
 /-- The parameters and the result that the callers of a function read. -/
 def flowSignature (f : Json) : Gen String := do
@@ -231,46 +213,18 @@ def flowTables (model : Json) : Gen (Array String) := do
     | .arr #[dims, rows] => return s!"⟨[{← naturals dims}], [{← naturals rows}]⟩"
     | _ => throw "invalid finite table"
 
-/-- The fields of a boxed exact library after its header. -/
-def libraryFields (model : Json) : Gen String := do
-  let params ← mapped (← model.arrField "params") valueKind
-  let result ← valueKind (← model.field "result")
-  let steps ← mapped (← model.arrField "steps") fun step => do
-    let (exact,term) ← flowOperation step
-    require exact "unsupported library step"
-    return term
-  return s!"[{params}], {result}, [{steps}], {← natural (← model.field "slot")}"
+/-- The entry of a control-flow model. A library has none. -/
+def flowEntry (model : Json) : Gen String := do
+  match ← model.field "entry" with
+  | .null => return "none"
+  | entry => return s!"(some {← natural entry})"
 
-/-! ## Tables -/
+/-! ## Storage programs -/
 
 private def below (bound : Nat) (j : Json) (message : String) : Gen Nat := do
   let some n := j.nat? | throw message
   require (n < bound) message
   return n
-
-private def outputTags (model : Json) : Gen (Array String) := do
-  (← model.arrField "outputs").mapM fun tag => return toString (← below 4096 tag "invalid output tag")
-
-/-- The fields of a unary table, with the kernel's proof that it has at most
-4096 rows. -/
-def tableFields (model : Json) : Gen String := do
-  let outputs ← outputTags model
-  require (outputs.size ≤ 4096) "a table has at most 4096 rows"
-  return s!"header, [{commas outputs}], by decide"
-
-/-- The fields of a binary table, with the kernel's proofs that it is
-rectangular and has at most 4096 entries. -/
-def binaryFields (model : Json) : Gen String := do
-  let side := fun key => do below 4097 (← model.field key) s!"invalid table {key}"
-  let height ← side "height"
-  let width ← side "width"
-  let outputs ← outputTags model
-  require (outputs.size == height * width && outputs.size ≤ 4096)
-    "a binary table has height times width entries, at most 4096"
-  let .bool swapped := model.get "swapped" | throw "invalid table orientation"
-  return s!"header, {height}, {width}, [{commas outputs}], by decide, by decide, {swapped}"
-
-/-! ## Storage programs -/
 
 /-- The callee of a storage call, named by the end of its ABI name. -/
 private def storageCallee : Json → Gen String

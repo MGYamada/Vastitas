@@ -32,15 +32,14 @@ def main (files : List String) : IO Unit := do
       throw (IO.userError s!"{file}: expected the selected method to produce exit 42")
     let text := String.fromUTF8! bytes
     checkTable model 5
-    let row := "case5:\n  ret i32 5\n"
-    let table := "; table 2 3 2 : 0 1 2 3 4 5 6 7"
-    unless (text.splitOn row).length == 2 && (text.splitOn table).length == 2 do
-      throw (IO.userError s!"{file}: expected one return for the unused fifth ordinal")
-    let otherReturn := text.replace row "case5:\n  ret i32 6\n"
-    let otherTable := text.replace table "; table 2 3 2 : 0 1 2 3 4 6 6 7"
-    unless (parse otherReturn).isNone && (parse otherTable).isNone do
-      throw (IO.userError s!"{file}: the row and the return of a table may differ")
-    let some otherRow := parse (otherReturn.replace table "; table 2 3 2 : 0 1 2 3 4 6 6 7")
+    let row := ", i32 4, i32 5, i32 6, "
+    unless (text.splitOn row).length == 2 do
+      throw (IO.userError s!"{file}: expected one cell for the unused fifth ordinal")
+    for (old,new) in [("; table 2 3 2\n", "; table 3 2 2\n"), ("; table 2 3 2\n", "; table 12\n"),
+        ("i32 11, i32 4294967295]", "i32 11, i32 11]"), ("[13 x i32]", "[12 x i32]")] do
+      unless (text.splitOn old).length == 2 && (parse (text.replace old new)).isNone do
+        throw (IO.userError s!"{file}: the sizes and the last cell of a table may differ from its reads")
+    let some otherRow := parse (text.replace row ", i32 4, i32 6, i32 6, ")
       | throw (IO.userError s!"{file}: changing one table row produced invalid LLVM")
     unless otherRow.entryValue == some 42 do
       throw (IO.userError s!"{file}: the entry unexpectedly visited the changed row")

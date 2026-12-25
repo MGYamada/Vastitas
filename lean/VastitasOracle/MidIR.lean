@@ -250,7 +250,7 @@ def invoke {p : Phase} (m : Module p) : Nat → CallTarget → List Value → Op
 /-- What the operations of a function body resolve at a call depth. -/
 abbrev resolver {p : Phase} (m : Module p) (depth : Nat) : Resolver := ⟨invoke m depth, primitiveValue m⟩
 
-private theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value) :
+theorem checked_lookupKey (sorts : List FiniteSort) (values : List Value) :
     Evaluation.lookupKey sorts values = lookupKey sorts values := by
   induction sorts generalizing values with
   | nil => cases values <;> rfl

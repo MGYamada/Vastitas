@@ -14,7 +14,7 @@ declarations. -/
 theorem bodyLines_of_parts {c : Code} {signatures : Array Signature} {ts : List FiniteTable} {fs : List Func}
     {prelude tables body closing : List Line} (signed : c.signatures = signatures) (data : c.tables.toList = ts)
     (functions : c.functions.toList = fs) (first : c.preludeLines = prelude) (rows : tablesLines ts 0 = tables)
-    (printed : functionsLines signatures c.entry c.outputs fs 0 = body)
+    (printed : functionsLines signatures c.tables c.entry c.outputs fs 0 = body)
     (last : c.mainLines = closing) : c.bodyLines = prelude ++ tables ++ body ++ closing := by
   unfold Code.bodyLines
   rw [first, signed, data, rows, functions, printed, last]
@@ -26,11 +26,11 @@ theorem tables_append {xs ys : List FiniteTable} {start next : Nat} {firstLines 
   rw [tablesLines_append, first, count, rest]
 
 /-- Functions printed in two separate declarations print their concatenation. -/
-theorem lines_append {signatures : Array Signature} {entry : Nat} {sites : Array (Nat × Option String)}
+theorem lines_append {signatures : Array Signature} {data : Array FiniteTable} {entry : Option Nat} {sites : Array (Nat × Option String)}
     {xs ys : List Func} {start next : Nat} {firstLines restLines : List Line}
-    (first : functionsLines signatures entry sites xs start = firstLines) (count : start + xs.length = next)
-    (rest : functionsLines signatures entry sites ys next = restLines) :
-    functionsLines signatures entry sites (xs ++ ys) start = firstLines ++ restLines := by
+    (first : functionsLines signatures data entry sites xs start = firstLines) (count : start + xs.length = next)
+    (rest : functionsLines signatures data entry sites ys next = restLines) :
+    functionsLines signatures data entry sites (xs ++ ys) start = firstLines ++ restLines := by
   rw [functionsLines_append, first, count, rest]
 
 /-- The checks of a module whose functions `fs` have their checks in other

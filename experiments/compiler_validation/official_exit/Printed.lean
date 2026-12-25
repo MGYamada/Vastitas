@@ -16,7 +16,7 @@ attribute [local cbv_eval] guardOption
 attribute [local cbv_opaque] entryText
 
 private theorem functionBytes (s : String) (same : s.toByteArray = entryText.toByteArray) :
-    ExactFlow.readFunction s 0 = some ⟨.status, #[⟨[], [.status value], .ret 0⟩]⟩ := by
+    ExactFlow.readFunction s 0 = some ⟨.status, #[⟨[], [.status value], .ret 0⟩], none⟩ := by
   rw [String.toByteArray_inj.mp same]
   exact functionRead
 

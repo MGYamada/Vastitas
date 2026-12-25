@@ -1,6 +1,5 @@
 import VastitasOracle.Constitution
 import VastitasOracle.FiniteOpposite
-import VastitasOracle.BinaryFunction
 
 set_option autoImplicit false
 
@@ -349,8 +348,8 @@ theorem opposite_sound {json : Lean.Json} {main : Bool} (req : ResourceSource.Wi
       fun f => M.map_row f⟩
 
 /-- The returned Core module keeps the checked indexed declarations. -/
-theorem core_indexed {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput json false) :
-    (LLVM.UnaryFunction.checkedCore req).declarations.indexed = declarations req := by
+theorem core_indexed {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main) :
+    (MidIR.PackageLink.core req).declarations.indexed = declarations req := by
   have env : req.checked.pureProgram.executable.core.module.declarations =
       VastitasKernel.Indexed.FunctionSource.Compiler.withProjections
         req.checked.pureProgram.authority.headers.declarations.resolved.declarations
@@ -362,25 +361,39 @@ theorem core_indexed {json : Lean.Json} (req : ResourceSource.Wire.CheckedInput 
   rw [(IndexedReverseCore.compiled_shape req.checked.pureProgram.compiled).1, env]
   rfl
 
-/-- Every emitted composite table of a named opposite returns the opposite
-composite, in its Core function and in its parsed module. -/
+/-- Every library function over the composite of a named opposite returns the
+opposite composite, in its Core function and in its parsed module. -/
 theorem lookup_sound {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput json false}
-    {owner : Namespace.FunctionId} {header : LLVM.TargetHeader} (a : LLVM.BinaryFunction.Artifact req owner header) :
-    LookupSound a := by
-  intro category schema base fields g site named selected
+    {header : LLVM.TargetHeader} (a : LLVM.ExactFlow.Library req header) : LookupSound a := by
+  intro i id fn site atId found params body category schema base fields g named_ named selected
   let checked := req.checked.pureProgram.authority.headers.declarations
   have valid : (declarations req).Valid := ((Core.Typing.validDeclarations_iff _).mp checked.accepted).indexed
   let B : FiniteHom.View checked.resolved.declarations.indexed base := ⟨valid, fields, g, selected⟩
   refine ⟨viewCategory checked B, viewNames checked B, ?_⟩
-  intro bytes parsed row col x y z h f fuel hrow hcol
-  obtain ⟨_, tag, _, hit, word, core, _, _⟩ :=
-    BinaryFunction.correspondence a bytes parsed row col _ _ hrow hcol fuel
-  obtain ⟨fields', opposite⟩ := opposite_view valid named selected
+  intro _ _ row col x y z h f hrow hcol
   have env : a.linked.exe.env = declarations req := a.linked.executedEnvironment.trans (core_indexed req)
+  -- A library has no entry, so its lowering keeps no binding of one.
+  have plain : LLVM.ExactFlow.observedEntry req ≠ some id := by
+    have closed : a.linked.opt.entry = none := by
+      have entry : a.linked.exe.entry = a.linked.opt.entry := by
+        have executed := a.linked.executed
+        simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at executed
+        obtain ⟨_, _, _, _, out⟩ := executed
+        rw [← Option.some.inj out]
+      rw [← entry, ← (FlowRefinement.translate_frame a.lowered).2.1]
+      exact a.closed
+    have none : (MidIR.PackageLink.core req).main = none := by
+      have := a.linked.entered.1
+      simpa [closed] using this
+    unfold LLVM.ExactFlow.observedEntry
+    split <;> simp [none]
+  obtain ⟨plan, tag, n, hit, position, core, word⟩ := BinaryTable.correspondence a.toArtifact site atId found plain
+    params body row col _ _ (env ▸ hrow) (env ▸ hcol)
+  obtain ⟨fields', opposite⟩ := opposite_view valid named selected
   have chosen : FiniteSort.selected a.linked.exe.env category = some (fields', g.opposite) := by
     rw [env, FiniteCategoryView.selected_eq_view]
     exact opposite
-  have general : ∀ (s : LLVM.BinaryFunction.Site) (plan : FiniteLookup.Plan a.linked.exe.env s.lookup),
+  have general : ∀ (s : BinaryTable.Site) (plan : FiniteLookup.Plan a.linked.exe.env s.lookup),
       s.category = some category → plan.atKey [h.tag, f.tag] = some tag →
       g.opposite.composition[[h.tag, f.tag]]? = some tag := by
     intro s plan hs found
@@ -388,12 +401,12 @@ theorem lookup_sound {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput 
     simp only at hs
     subst hs
     exact FiniteCategoryExecution.plan_atKey_selected chosen plan found
-  have reversed := general a.site a.plan site hit
+  have reversed := general site plan named_ hit
   rw [FiniteOpposite.reversed_row] at reversed
   have same : tag = (FiniteCategoryExecution.compose checked f h).tag :=
     Option.some.inj (reversed.symm.trans (FiniteCategoryExecution.compose_uses_selected_row checked f h))
   subst same
-  exact ⟨core, word⟩
+  exact ⟨core, n, env ▸ position, word⟩
 
 /-! ## S3 -/
 
@@ -487,6 +500,6 @@ theorem distinguishes : ∃ (g : Graph) (B : Category) (nb : Names g B), B.Lawfu
 end S3
 /-- **CF_fin** holds. -/
 theorem cf_fin : CFFin :=
-  ⟨fun _ _ req _ => opposite_sound req, fun _ _ _ _ a _ => lookup_sound a, S3.distinguishes⟩
+  ⟨fun _ _ req _ => opposite_sound req, fun _ _ _ a _ => lookup_sound a, S3.distinguishes⟩
 
 end VastitasOracle.Constitution

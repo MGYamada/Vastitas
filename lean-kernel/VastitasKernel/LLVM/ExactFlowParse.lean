@@ -65,16 +65,11 @@ private def readReal (i : Nat) (rhs : String) : Option Op := do
   let op ← [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == name)
   return .realOp f (.binary op) [a,b]
 
-private def readLookup (i : Nat) (call : String) : Option Op := do
-  let [id,args] := call.splitOn "(" | none
-  return .lookup (← indexOf id "") (← (fields (← strip args "" ")")).mapM (readArg i))
-
 private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
   if let [_,value] := rhs.splitOn " ; status " then return .status (← value.toInt?)
   if rhs.startsWith "sub i32 " then return .finite (← indexOf (← strip rhs "sub i32 " ", 0") "")
   if rhs.startsWith "bitcast ptr " then return .view (← readSlot i (← strip rhs "bitcast ptr " " to ptr"))
-  if let [_,call] := rhs.splitOn "call i32 @vq_t" then return ← readLookup i call
   if rhs.startsWith "or i32 0, " then
     match ← strip rhs "or i32 0, " "" with
     | "0" => return .boolean false | "1" => return .boolean true | _ => none
@@ -103,6 +98,9 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
   let mut ops := #[]
   let mut comparison : Option Op := none
   let mut quotient : Option Op := none
+  -- The arguments of a table read come in the order of their bounds.
+  let mut read : Array Nat := #[]
+  let mut table : Option Nat := none
   let mut cond := none
   let mut inputs := inputs
   let dest := fun str => indexOf str (s!"label %e{i}_")
@@ -130,6 +128,17 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
       | "eq" => comparison := some (if ordinals then .finiteEq a b else .boolEq a b)
       | "ne" => comparison := some (if ordinals then .finiteNe a b else .boolNe a b)
       | _ => return ← none
+    else if line.startsWith "  %ok" then
+      let [_,bound] := line.splitOn " = icmp ult i32 " | none
+      let [arg,_] := bound.splitOn ", " | none
+      read := read.push (← readSlot i arg)
+    else if line.startsWith "  %cell" then
+      let [_,cell] := line.splitOn " = getelementptr i32, ptr @vq_t" | none
+      let [id,_] := cell.splitOn ", i32 " | none
+      table := some (← indexOf id "")
+    else if ["  %in", "  %base", "  %row"].any (line.startsWith ·) then
+      -- The canonical text of the read decides these lines.
+      continue
     else if line.startsWith "  %zero" || line.startsWith "  %product" then
       -- The canonical text of the division decides these two lines.
       continue
@@ -148,6 +157,10 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
         if rhs.startsWith "select " then
           ops := ops.push (← quotient)
           quotient := none
+        else if rhs.startsWith "load " then
+          ops := ops.push (.lookup (← table) read.toList)
+          table := none
+          read := #[]
         else ops := ops.push (← readOp (c.getD i {}) fn i slot line rhs)
     else if line.startsWith "  %cond" then
       cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
@@ -166,6 +179,7 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
   guard (0 < sections.length && sections.length ≤ 4096)
   let ret :: lines := heading.splitOn "\n" | none
   let result ← readKind ret
+  let exported := (lines.head?.filter (·.startsWith "; public ")).map fun line => (line.drop 9).toString
   let mut constants : Constants := {}
   for line in lines do
     if line.startsWith "@c" then
@@ -183,7 +197,7 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
     let attach (e : Edge) := { e with args := (wires.getD (i,e.dest) #[]).toList }
     { b with exit := match b.exit with
       | .ret r => .ret r | .jump e => .jump (attach e) | .branch r y n => .branch r (attach y) (attach n) }
-  return ⟨result,connected⟩
+  return ⟨result,connected,exported⟩
 
 /-- Read the output descriptors in order. The final canonical byte check
 also verifies each use, including placement, ABI, length and stream. -/
@@ -215,16 +229,20 @@ private def readPrimitives (prelude : String) : Option (Array Indexed.Core.Seman
       calls := calls.push (← Indexed.Core.Semantics.PrimitiveCall.decode (← strip quoted "" "\\00\""))
   return calls
 
-/-- Read the data of the finite tables. The canonical text of a table decides
-its function. -/
+/-- Read the sizes and the rows of the finite tables. The canonical text decides
+the last cell of each array. -/
 private def readTables (prelude : String) : Option (Array FiniteTable) := do
-  let numbers (text : String) := if text.isEmpty then some [] else (text.splitOn " ").mapM (indexOf · "")
   let mut tables := #[]
+  let mut dims : Option (List Nat) := none
   for line in prelude.splitOn "\n" do
-    if line.startsWith "; table " then
-      let [dims,rows] := (← strip line "; table " "").splitOn " : " | none
+    if line.startsWith "; table" then
+      dims := some (← ((← strip line "; table" "").splitOn " ").tail.mapM (indexOf · ""))
+    else if line.startsWith "@vq_t" then
+      let [_,cells] := line.splitOn " x i32] [" | none
       guard (tables.size < 4096)
-      tables := tables.push ⟨← numbers dims, ← numbers rows⟩
+      let rows := ((← strip cells "" "]").splitOn ", ").dropLast
+      tables := tables.push ⟨← dims, ← rows.mapM (indexOf · "i32 ")⟩
+      dims := none
   return tables
 
 /-- The texts between the occurrences of `mark`, from left to right. `skip`
@@ -241,15 +259,20 @@ def cut (mark : List UInt8) : List UInt8 → (skip : Nat := 0) → (piece : List
 def readModule (bytes : List UInt8) : Option Code := do
   guard (bytes.length ≤ ExactLibrary.maxBytes)
   let (header,rest) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
-  let [body,main] := cut "define i32 @main() {".toUTF8.data.toList (rest ++ bytes.drop TargetHeader.maxBytes) | none
+  let body :: main := cut "define i32 @main() {".toUTF8.data.toList (rest ++ bytes.drop TargetHeader.maxBytes) | none
   let prelude :: sections := cut "; flow -> ".toUTF8.data.toList body | none
   guard (sections.length ≤ 4096)
   let text (part : List UInt8) := String.fromUTF8? ⟨part.toArray⟩
   let prelude ← text prelude
   let funcs ← sections.zipIdx.mapM fun (s,i) => do readFunction (← text s) i
-  let [_,tail] := (← text main).splitOn " @vq_f" | none
-  let [entry,_] := tail.splitOn "()\n" | none
-  return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude,← readPrimitives prelude,← readTables prelude⟩
+  let entry ← match main with
+    | [] => some none
+    | [main] => do
+      let [_,tail] := (← text main).splitOn " @vq_f" | none
+      let [entry,_] := tail.splitOn "()\n" | none
+      some (some (← indexOf entry ""))
+    | _ => none
+  return ⟨header,funcs.toArray,entry,← readOutputs prelude,← readPrimitives prelude,← readTables prelude⟩
 
 def parse (bytes : List UInt8) : Option Code :=
   match readModule bytes with

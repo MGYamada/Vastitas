@@ -114,10 +114,7 @@ private def environment (modules : List String) : Option (List String) :=
   ("program", "VastitasOracle.FlowCertificate"),
   ("storage-program", "VastitasOracle.StorageCertificate"),
   ("storage-gemm-program", "VastitasOracle.StorageCertificate"),
-  ("boxed-exact-library", "VastitasOracle.LibraryCertificate"),
-  ("unary-lookup", "VastitasOracle.LookupCertificate"),
-  ("binary-lookup", "VastitasOracle.BinaryCertificate"),
-  ("static-call", "VastitasOracle.ForwardCertificate")]
+  ("library", "VastitasOracle.FlowCertificate")]
 
 private def entry := Coverage.entry Coverage.ledger
 private def failsWith (r : Except String α) (reason : String) : Bool :=
@@ -127,8 +124,8 @@ private def failsWith (r : Except String α) (reason : String) : Bool :=
 
 #guard (entry "program" "VastitasOracle.FlowCertificate").toOption == some (.obj #[
   ("version", .nat 1), ("sha256", .str (Sha256.digest Coverage.ledger.toUTF8))])
-#guard failsWith (entry "program" "VastitasOracle.LibraryCertificate")
-  "the Fast coverage ledger names another certificate for program"
+#guard failsWith (entry "library" "VastitasOracle.StorageCertificate")
+  "the Fast coverage ledger names another certificate for library"
 #guard failsWith (entry "native-object" "VastitasOracle.EntryCertificate")
   "the program is outside the certified fragment: the Fast coverage ledger version 1 does not cover the LLVM publication native-object"
 

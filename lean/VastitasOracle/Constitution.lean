@@ -1,6 +1,7 @@
 import VastitasOracle.ResourceSource
 import VastitasOracle.IndexedAuthority
 import VastitasOracle.CompositionAcceptance
+import VastitasOracle.BinaryTable
 import VastitasOracle.StorageSafety
 import VastitasOracle.IndexedReverseCore
 
@@ -375,38 +376,44 @@ structure OppositeSound {json : Lean.Json} {main : Bool} (req : Wire.CheckedInpu
         (∀ x, m.objects[[nb.object x]]? = some (nd.object (F.obj x))) ∧
         ∀ {x y : B.Obj} (f : B.Hom y x), m.arrows[[nb.arrow f]]? = some (nd.arrow (F.map (C := B.op) f))
 
-/-- An emitted binary table over the composite of a named opposite gives the
-opposite composite for every pair of arrows, in its returned Core function
-and in the module that its bytes parse to: the row argument is the arrow
-applied after, the column argument the one before. -/
-def LookupSound {json : Lean.Json} {req : Wire.CheckedInput json false} {owner : Namespace.FunctionId}
-    {header : LLVM.TargetHeader} (a : LLVM.BinaryFunction.Artifact req owner header) : Prop :=
+/-- A library function whose Core body reads the composite of a named opposite
+at its two parameters gives the opposite composite for every pair of arrows, in
+its returned Core function and in the module that its bytes parse to: the row
+argument is the arrow applied after, the column argument the one before. The
+word of an argument is the position of its arrow in the sort of the parameter.
+The word of the result is the position of the composite in the sort of the
+output, at every call depth. -/
+def LookupSound {json : Lean.Json} {req : Wire.CheckedInput json false} {header : LLVM.TargetHeader}
+    (a : LLVM.ExactFlow.Library req header) : Prop :=
+  ∀ (i id : Nat) (fn : Core.Function) (site : BinaryTable.Site), a.linked.originals[i]? = some id →
+    (MidIR.PackageLink.functions req)[id]? = some fn → fn.parameters = site.params → fn.body = site.body →
   ∀ category schema base fields g,
-    a.site.category = some category →
+    site.category = some category →
     FiniteCategories.view (declarations req) category = some (.finiteOpposite schema base) →
     FiniteCategories.categoryView (FiniteCategories.view (declarations req)) base = some (fields, g) →
-    ∃ (B : Category) (nb : Names g B), ∀ (bytes : List UInt8), LLVM.BinaryTable.parse bytes = some a.image.code →
-      ∀ (row col : UInt32) {x y z : B.Obj} (h : B.Hom z y) (f : B.Hom y x) (fuel : Nat),
-      a.image.rows[row.toNat]? = some (nb.arrow h) → a.image.cols[col.toNat]? = some (nb.arrow f) →
-      ((Core.Semantics.bindArguments a.source.parameters
-          (a.site.order (.finiteTag a.site.after (nb.arrow h)) (.finiteTag a.site.before (nb.arrow f)))).bind
-        fun values => Core.Semantics.eval (LLVM.UnaryFunction.checkedCore req) (fuel + 4) values a.source.body) =
-        some (.finiteTag a.site.output (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f))) ∧
-      LLVM.BinaryTable.evaluate a.image.code (BinaryFunction.foreignArgs a.site row col).1
-        (BinaryFunction.foreignArgs a.site row col).2 =
-        ((a.plan.range.idxOf? (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f))).map Nat.toUInt32).getD 0xFFFFFFFF
+    ∃ (B : Category) (nb : Names g B), ∀ (bytes : List UInt8), LLVM.ExactFlow.parse bytes = some a.model →
+      ∀ (row col : Nat) {x y z : B.Obj} (h : B.Hom z y) (f : B.Hom y x),
+      (FiniteSort.tags (declarations req) site.after).bind (·[row]?) = some (nb.arrow h) →
+      (FiniteSort.tags (declarations req) site.before).bind (·[col]?) = some (nb.arrow f) →
+      (∀ fuel, ((Core.Semantics.bindArguments fn.parameters
+          (site.order (.finiteTag site.after (nb.arrow h)) (.finiteTag site.before (nb.arrow f)))).bind
+        fun values => Core.Semantics.eval (MidIR.PackageLink.core req) (fuel + 4) values fn.body) =
+        some (.finiteTag site.output (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f)))) ∧
+      ∃ n, (FiniteSort.tags (declarations req) site.output).bind
+          (·.idxOf? (nb.arrow (B.op.comp (x := x) (y := y) (z := z) h f))) = some n ∧
+        ∀ d, FlowRefinement.invoke a.model (d + 1) i (site.order (.natural row) (.natural col)) = some (.natural n)
 
 /-- **CF_fin.** Every accepted request's functors from named opposites are
-lawful functors out of the opposite category, and every emitted composite
-table of a named opposite returns the opposite composite. Non-vacuity: some
+lawful functors out of the opposite category, and every library function over
+the composite of a named opposite returns the opposite composite. Non-vacuity: some
 lawful category (S3 on one object) is named by a finite graph with two
 endomorphisms whose composite and opposite composite differ, and the
 opposite graph's table returns the opposite composite. -/
 def CFFin : Prop :=
   (∀ (json : Lean.Json) (main : Bool) (req : Wire.CheckedInput json main),
     Wire.check json main = .ok req → OppositeSound req) ∧
-  (∀ (json : Lean.Json) (req : Wire.CheckedInput json false) (owner : Namespace.FunctionId)
-    (header : LLVM.TargetHeader) (a : LLVM.BinaryFunction.Artifact req owner header),
+  (∀ (json : Lean.Json) (req : Wire.CheckedInput json false) (header : LLVM.TargetHeader)
+    (a : LLVM.ExactFlow.Library req header),
     Wire.check json false = .ok req → LookupSound a) ∧
   ∃ (g : FiniteCategories.Graph) (B : Category) (nb : Names g B), B.Lawful ∧
     ∃ (x : B.Obj) (h f : B.Hom x x), nb.arrow (B.comp h f) ≠ nb.arrow (B.op.comp h f) ∧

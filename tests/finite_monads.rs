@@ -890,7 +890,12 @@ fn kleisli_bind_and_compose_preserve_noncommuting_s3_order() {
         .unwrap();
     common::success(&preview);
     let ll = std::str::from_utf8(&preview.stdout).unwrap();
-    assert!(ll.contains("switch i32"));
+    // Each table is a constant array, and a read selects its row by the bounds.
+    assert!(ll.contains(" = private unnamed_addr constant ["));
+    assert_eq!(
+        ll.matches(" = getelementptr i32, ptr @vq_t").count(),
+        ll.matches(" = select i1 ").count()
+    );
     let checked = kernel(p.captured(MANIFEST, 10), "function-revision");
     let pure = &checked["function_revision"]["pure"];
     let sites = pure["finite_forwards"].as_array().unwrap();

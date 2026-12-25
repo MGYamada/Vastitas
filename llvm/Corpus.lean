@@ -1,6 +1,4 @@
 import Lean.Elab.Term
-import VastitasOracle.BinaryFunction
-import VastitasOracle.CallFunction
 import VastitasOracle.StorageProgram
 import VastitasKernel.LLVM.ExactFlowParse
 import VastitasOracle.FlowCertificate.Subject
@@ -13,28 +11,16 @@ open VastitasKernel.LLVM
 
 set_option maxRecDepth 8192
 
+private def ascii (text : String) : List UInt8 := text.toUTF8.data.toList
+
 def header : TargetHeader :=
-  ⟨⟨TableSwitch.ascii "arm64-apple-darwin27.2.0", by decide⟩,
-   ⟨TableSwitch.ascii "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32", by decide⟩⟩
+  ⟨⟨ascii "arm64-apple-darwin27.2.0", by decide⟩,
+   ⟨ascii "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32", by decide⟩⟩
 
 def linuxHeader : TargetHeader :=
-  ⟨⟨TableSwitch.ascii "x86_64-unknown-linux-gnu", by decide⟩,
-   ⟨TableSwitch.ascii "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", by decide⟩⟩
+  ⟨⟨ascii "x86_64-unknown-linux-gnu", by decide⟩,
+   ⟨ascii "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", by decide⟩⟩
 
-def emptyModel : TableSwitch.Module := ⟨header, [], by decide⟩
-def lookupModel : TableSwitch.Module := ⟨header, [1, 0, 1], by decide⟩
-def closureUnitModel : TableSwitch.Module := ⟨header, [1, 2], by decide⟩
-def compositionModel : BinaryTable.Module :=
-  ⟨header, 6, 6, [
-  0, 1, 2, 3, 4, 5,
-  1, 0, 4, 5, 2, 3,
-  2, 3, 0, 1, 5, 4,
-  3, 2, 5, 4, 0, 1,
-  4, 5, 1, 0, 3, 2,
-  5, 4, 3, 2, 1, 0], by decide, by decide, false⟩
-def emptyBytes := TableSwitch.ascii (include_str "src" / "empty-lookup.ll")
-def lookupBytes := TableSwitch.ascii (include_str "src" / "unary-table.ll")
-def closureUnitBytes := TableSwitch.ascii (include_str "src" / "closure-unit.ll")
 /-- Embed raw octets directly so the kernel compares list constructors without
 reducing a conversion of the whole UTF-8 string. -/
 elab "corpus_bytes " file:str : term => do
@@ -43,9 +29,7 @@ elab "corpus_bytes " file:str : term => do
   let bytes ← IO.FS.readBinFile (dir / file.getString)
   return Lean.toExpr bytes.data.toList
 
-def boxedBytes := corpus_bytes "src/boxed-arithmetic.ll"
-
-/-! ## Programs
+/-! ## Programs and libraries
 
 Each model below is written from its source. `retained` proves that the file
 holds the canonical print of the model. -/
@@ -82,16 +66,16 @@ macro "retained " code:ident " := " file:str : command => do
         kernel_rfl% kernel_rfl%).symm)
 
 private def program (functions : Array Func) (entry : Nat) (tables : Array FiniteTable := #[]) : Code :=
-  ⟨header, functions, entry, #[], #[], tables⟩
+  ⟨header, functions, some entry, #[], #[], tables⟩
 
 /-- A function of one block. -/
 private def straight (params : List ExactLibrary.Kind) (result : ExactLibrary.Kind) (ops : List Op)
-    (slot : Nat) : Func := ⟨result, #[⟨params, ops, .ret slot⟩]⟩
+    (slot : Nat) : Func := ⟨result, #[⟨params, ops, .ret slot⟩], none⟩
 
 /-- An entry that returns one of two literals after its condition. -/
 private def choose (ops : List Op) (condition : Nat) (yes no : Int) : Func := ⟨.status, #[
   ⟨[], ops, .branch condition ⟨1,[]⟩ ⟨2,[]⟩⟩, ⟨[], [.status yes], .jump ⟨3,[0]⟩⟩,
-  ⟨[], [.status no], .jump ⟨3,[0]⟩⟩, ⟨[.status], [], .ret 0⟩]⟩
+  ⟨[], [.status no], .jump ⟨3,[0]⟩⟩, ⟨[.status], [], .ret 0⟩], none⟩
 
 private def nat (n : Nat) : Op := .exact (.nat n)
 private def int (n : Int) : Op := .exact (.int n)
@@ -108,14 +92,14 @@ def assembledComparison : Code :=
   let predicate (a b : Nat) := straight [.int,.int] .bool [.exact (.compare .int .lt a b)] 2
   let entry : Func := ⟨.int, #[
     ⟨[],[int (-(2^128 + 1)), int (-1), .invoke 0 [0,1]],.branch 2 ⟨1,[]⟩ ⟨2,[]⟩⟩,
-    ⟨[],[int 42],.jump ⟨3,[0]⟩⟩, ⟨[],[int 7],.jump ⟨3,[0]⟩⟩, ⟨[.int],[],.ret 0⟩]⟩
+    ⟨[],[int 42],.jump ⟨3,[0]⟩⟩, ⟨[],[int 7],.jump ⟨3,[0]⟩⟩, ⟨[.int],[],.ret 0⟩], none⟩
   program #[predicate 0 1, entry, predicate 1 0] 1
 
 def boolComparison : Code :=
   let predicate (op : Op) := straight [.bool,.bool] .bool [op] 2
   let weight : Func := ⟨.int, #[
     ⟨[.bool,.bool,.int],[.invoke 0 [0,1]],.branch 3 ⟨1,[2]⟩ ⟨2,[]⟩⟩,
-    ⟨[.int],[],.jump ⟨3,[0]⟩⟩, ⟨[],[int 0],.jump ⟨3,[0]⟩⟩, ⟨[.int],[],.ret 0⟩]⟩
+    ⟨[.int],[],.jump ⟨3,[0]⟩⟩, ⟨[],[int 0],.jump ⟨3,[0]⟩⟩, ⟨[.int],[],.ret 0⟩], none⟩
   let add (a b : Nat) := apply (.int .add) [a,b]
   let entry := straight [] .int [
     int (2^128+1), int 0, .exact (.compare .int .lt 0 1), int 0, .exact (.compare .int .gt 0 3),
@@ -218,7 +202,7 @@ def finiteIso : Code :=
     ⟨[], [.invoke 0 [], .invoke 1 [], .invoke 2 [1,0], .finite 0, .finiteEq 2 3], .branch 4 ⟨1,[0,1]⟩ ⟨5,[]⟩⟩,
     ⟨[.finite,.finite], [.invoke 3 [0,1], .finite 0, .finiteEq 2 3], .branch 4 ⟨2,[]⟩ ⟨3,[]⟩⟩,
     ⟨[], [.status 42], .jump ⟨4,[0]⟩⟩, ⟨[], [.status 7], .jump ⟨4,[0]⟩⟩, ⟨[.status], [], .jump ⟨6,[0]⟩⟩,
-    ⟨[], [.status 9], .jump ⟨6,[0]⟩⟩, ⟨[.status], [], .ret 0⟩]⟩
+    ⟨[], [.status 9], .jump ⟨6,[0]⟩⟩, ⟨[.status], [], .ret 0⟩], none⟩
   program #[reader 0 0, reader 1 0, reader 2 2, reader 3 2, entry] 4
     #[⟨[],[0]⟩, ⟨[],[0]⟩, ⟨[1,1],[0]⟩, ⟨[1,1],[0]⟩]
 
@@ -309,58 +293,44 @@ retained literalComparison := "src/literal-comparison.ll"
 retained structuredLookup := "src/structured-lookup.ll"
 retained structuredLookupLinux := "src/structured-lookup-linux-x86_64.ll"
 
-/-! ## Libraries and storage programs -/
+/-- A library: a module without an entry. Each public function has the name of
+its source. -/
+private def library (functions : Array Func) (tables : Array FiniteTable := #[]) : Code :=
+  ⟨header, functions, none, #[], #[], tables⟩
 
-def integerPredicate : ExactLibrary.Code :=
-  ⟨header,[.int,.int],.bool,[.int 256,.apply (.int .sub) [0,2],.compare .int .le 3 1],4⟩
+/-- `finite::lookup` at the parameters of the function, in their order. -/
+private def lookupFunction (name : String) (arity : Nat) : Func :=
+  ⟨.finite, #[⟨List.replicate arity .finite, [.lookup 0 (List.range arity)], .ret arity⟩], some name⟩
 
-def integerPredicateBytes := corpus_bytes "src/integer-predicate.ll"
+def emptyLookup : Code := library #[lookupFunction "empty" 1] #[⟨[0], []⟩]
+def unaryTable : Code := library #[lookupFunction "pick" 1] #[⟨[3], [1, 0, 1]⟩]
+def closureUnit : Code := library #[lookupFunction "unitAt" 1] #[⟨[2], [1, 2]⟩]
+def staticCall : Code := library #[lookupFunction "pick" 1,
+  ⟨.finite, #[⟨[.finite], [.invoke 0 [0]], .ret 1⟩], some "forward"⟩] #[⟨[3], [1, 0, 1]⟩]
+def composition : Code := library #[lookupFunction "composeArrow" 2] #[⟨[6, 6], [
+  0, 1, 2, 3, 4, 5,
+  1, 0, 4, 5, 2, 3,
+  2, 3, 0, 1, 5, 4,
+  3, 2, 5, 4, 0, 1,
+  4, 5, 1, 0, 3, 2,
+  5, 4, 3, 2, 1, 0]⟩]
+def integerPredicate : Code := library #[⟨.bool, #[⟨[.int, .int],
+  [.exact (.int 256), .exact (.apply (.int .sub) [0, 2]), .exact (.compare .int .le 3 1)], .ret 4⟩], some "before"⟩]
+def boxedArithmetic : Code := library #[⟨.int, #[⟨[.nat, .int],
+  [.exact (.nat 5), .exact (.apply (.nat .sub) [0, 2]), .exact (.apply .natIntDiv [3, 1]),
+    .exact (.apply (.int .add) [4, 4])], .ret 5⟩], some "quotient"⟩]
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 2000000 in
-theorem integer_predicate_verified : integerPredicateBytes = integerPredicate.print := by rfl
+retained emptyLookup := "src/empty-lookup.ll"
+retained unaryTable := "src/unary-table.ll"
+retained closureUnit := "src/closure-unit.ll"
+retained staticCall := "src/static-call.ll"
+retained composition := "src/s3-composition.ll"
+retained integerPredicate := "src/integer-predicate.ll"
+retained boxedArithmetic := "src/boxed-arithmetic.ll"
 
-def boxedModel : ExactLibrary.Code :=
-  ⟨header,[.nat,.int],.int,[.nat 5,.apply (.nat .sub) [0,2],.apply .natIntDiv [3,1],
-    .apply (.int .add) [4,4]],5⟩
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 2000000 in
-theorem boxed_arithmetic_verified : boxedBytes = boxedModel.print := by rfl
-
-def compositionBytes := corpus_bytes "src/s3-composition.ll"
-def callBytes := TableSwitch.ascii (include_str "src" / "static-call.ll")
-
-theorem empty_lookup_verified : TableSwitch.parse emptyBytes = some emptyModel :=
-  (TableSwitch.parse_iff _ _).mpr rfl
-
-theorem unary_table_verified : TableSwitch.parse lookupBytes = some lookupModel :=
-  (TableSwitch.parse_iff _ _).mpr rfl
-
-theorem closure_unit_verified : TableSwitch.parse closureUnitBytes = some closureUnitModel :=
-  (TableSwitch.parse_iff _ _).mpr rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 2000000 in
-theorem s3_composition_verified : BinaryTable.parse compositionBytes = some compositionModel :=
-  (BinaryTable.parse_iff _ _).mpr rfl
-
-theorem static_call_verified : ForwardCall.parse callBytes = some ⟨lookupModel⟩ :=
-  (ForwardCall.parse_iff _ _).mpr rfl
-
-private def forLookup {bytes model} (_ : TableSwitch.parse bytes = some model) : ByteArray :=
-  ⟨bytes.toArray⟩
-
-private def forCall {bytes model} (_ : ForwardCall.parse bytes = some model) : ByteArray :=
-  ⟨bytes.toArray⟩
-
-private def forBinary {bytes model} (_ : BinaryTable.parse bytes = some model) : ByteArray :=
-  ⟨bytes.toArray⟩
+/-! ## Storage programs -/
 
 private def forProgram {bytes : List UInt8} {code : Code}
-    (_ : bytes = code.print) : ByteArray := ⟨bytes.toArray⟩
-
-private def forExact {bytes : List UInt8} {code : ExactLibrary.Code}
     (_ : bytes = code.print) : ByteArray := ⟨bytes.toArray⟩
 
 /-- Two coordinate buffers and a standard chart with one complex or real
@@ -551,12 +521,12 @@ def checkedFiles : List (String × ByteArray) :=
    ("singleton-power.ll", forProgram singletonPower.verified),
    ("borrowed-operator.ll", forProgram borrowedOperator.verified),
    ("uncalled-operator.ll", forProgram uncalledOperator.verified),
-   ("integer-predicate.ll", forExact integer_predicate_verified),
-   ("boxed-arithmetic.ll", forExact boxed_arithmetic_verified),
+   ("integer-predicate.ll", forProgram integerPredicate.verified),
+   ("boxed-arithmetic.ll", forProgram boxedArithmetic.verified),
    ("assembled-bool.ll", forProgram assembledBool.verified),
-   ("empty-lookup.ll", forLookup empty_lookup_verified),
-   ("unary-table.ll", forLookup unary_table_verified),
-   ("closure-unit.ll", forLookup closure_unit_verified),
+   ("empty-lookup.ll", forProgram emptyLookup.verified),
+   ("unary-table.ll", forProgram unaryTable.verified),
+   ("closure-unit.ll", forProgram closureUnit.verified),
    ("gemm-coefficients.ll", forStorage gemm_coefficients_verified),
    ("storage-branch.ll", forStorage storage_branch_verified),
    ("diagonal-adjoint.ll", forStorage diagonal_adjoint_verified),
@@ -576,8 +546,8 @@ def checkedFiles : List (String × ByteArray) :=
    ("finite-projection.ll", forProgram finiteProjection.verified),
    ("static-selection.ll", forProgram staticSelection.verified),
    ("literal-comparison.ll", forProgram literalComparison.verified),
-   ("s3-composition.ll", forBinary s3_composition_verified),
-   ("static-call.ll", forCall static_call_verified)]
+   ("s3-composition.ll", forProgram composition.verified),
+   ("static-call.ll", forProgram staticCall.verified)]
 
 end Vastitas.LLVMCorpus
 
@@ -610,6 +580,24 @@ private def programs : List (String × List UInt8 × ExactFlow.Code × Int) := [
   ("static-selection.ll", staticSelection.bytes, staticSelection, 42),
   ("literal-comparison.ll", literalComparison.bytes, literalComparison, 42)]
 
+open Vastitas.LLVMCorpus VastitasKernel.LLVM in
+/-- The reader returns each library, which has no entry, and its last function
+has these values. Words outside a table give the missing ordinal. -/
+private def libraries : List (String × List UInt8 × ExactFlow.Code ×
+    List (List VastitasKernel.Indexed.Core.Semantics.Value × VastitasKernel.Indexed.Core.Semantics.Value)) :=
+  let words := fun ws (w : Nat) => (ws.map VastitasKernel.Indexed.Core.Semantics.Value.natural, VastitasKernel.Indexed.Core.Semantics.Value.natural w)
+  let missing := 0xffffffff
+  [("empty-lookup.ll", emptyLookup.bytes, emptyLookup, [words [0] missing, words [missing] missing]),
+   ("unary-table.ll", unaryTable.bytes, unaryTable, [words [0] 1, words [1] 0, words [2] 1, words [3] missing]),
+   ("closure-unit.ll", closureUnit.bytes, closureUnit, [words [0] 1, words [1] 2, words [2] missing]),
+   ("static-call.ll", staticCall.bytes, staticCall, [words [0] 1, words [1] 0, words [2] 1, words [3] missing]),
+   ("s3-composition.ll", composition.bytes, composition,
+    [words [1, 2] 4, words [2, 1] 3, words [5, 5] 0, words [6, 0] missing, words [0, 6] missing]),
+   ("integer-predicate.ll", integerPredicate.bytes, integerPredicate,
+    [([.integer 256, .integer 0], .boolean true), ([.integer (2^128), .integer (2^128 - 257)], .boolean false)]),
+   ("boxed-arithmetic.ll", boxedArithmetic.bytes, boxedArithmetic,
+    [([.natural (2^64 + 5), .integer (-3)], .integer (2 * (Int.ediv (2^64) (-3)))), ([.natural 3, .integer 7], .integer 0)])]
+
 private def readProgram (text : String) : Option VastitasKernel.LLVM.ExactFlow.Code :=
   VastitasKernel.LLVM.ExactFlow.parse text.toUTF8.data.toList
 
@@ -629,8 +617,12 @@ private def damages : List (String × List (String × String)) := [
     ("@vq_f0(ptr %b0v0, ptr %b0v1)", "@vq_f0(i32 %b0v0, ptr %b0v1)"),
     ("call void @vastitas_release_v1(ptr %b0v0)", "call void @vastitas_retain_v1(ptr %b0v0)"),
     ("e1_3:\n", "e1_3:\n  call void @vastitas_retain_v1(ptr %b1v0)\n")]),
-  ("opposite-s3.ll", [("; table 6 : 0 1 2 4 3 5", "; table 6 : 0 1 2 3 4 5"), ("; table 6 : 0 1 2 4 3 5\n", ""),
-    ("icmp ult i32 %y, 6", "icmp ult i32 %y, 7")])]
+  ("opposite-s3.ll", [("; table 6\n", "; table 7\n"), ("; table 6\n", ""), ("[7 x i32]", "[6 x i32]"),
+    (", 6\n  %in", ", 7\n  %in")]),
+  ("static-call.ll", [("; public forward\n", ""), ("; public pick\n", "; public pick\r\n"), ("i32 4294967295]", "i32 0]"), ("  %b0v1 = load i32", "  %b0v1 = load volatile i32"),
+    ("call i32 @vq_f0(", "call i32 @vq_f1(")]),
+  ("boxed-arithmetic.ll", [("call void @vastitas_release_v1(ptr %b0v2)", "call void @vastitas_retain_v1(ptr %b0v2)"),
+    ("define ptr @vq_f0(", "define internal ptr @vq_f0(")])]
 
 def main (args : List String) : IO Unit := do
   let root :: expected := args | throw (IO.userError "expected corpus directory and filenames")
@@ -639,8 +631,17 @@ def main (args : List String) : IO Unit := do
     unless VastitasKernel.LLVM.ExactFlow.parse bytes == some code && code.entryValue == some value do
       throw (IO.userError s!"{name}: another module or full integer")
     return (name,String.fromUTF8! ⟨bytes.toArray⟩)
+  let libraryTexts ← libraries.mapM fun (name,bytes,code,points) => do
+    unless VastitasKernel.LLVM.ExactFlow.parse bytes == some code && code.entry.isNone do
+      throw (IO.userError s!"{name}: another library")
+    let last := code.functions.size - 1
+    for ((args,value),i) in points.zipIdx do
+      unless ((VastitasKernel.LLVM.ExactFlow.invoke code code.functions.size last args).run'
+          VastitasKernel.LLVM.ExactFlow.maxWork).toOption == some value do
+        throw (IO.userError s!"{name}: another value at point {i}")
+    return (name,String.fromUTF8! ⟨bytes.toArray⟩)
   for (name,edits) in damages do
-    let some (_,text) := texts.find? (·.1 == name) | throw (IO.userError s!"{name}: no such program")
+    let some (_,text) := (texts ++ libraryTexts).find? (·.1 == name) | throw (IO.userError s!"{name}: no such program")
     for (old,new) in edits do
       let damaged := text.replace old new
       unless damaged != text && (readProgram damaged).isNone do
@@ -650,11 +651,6 @@ def main (args : List String) : IO Unit := do
     | throw (IO.userError "bool-comparison.ll: valid predicate change did not parse")
   unless mutated != Vastitas.LLVMCorpus.boolComparison && mutated.entryValue == some (2^128+7) do
     throw (IO.userError "bool-comparison.ll: predicate change did not change the observed full integer")
-  unless VastitasKernel.LLVM.ExactLibrary.parse Vastitas.LLVMCorpus.integerPredicateBytes ==
-      some Vastitas.LLVMCorpus.integerPredicate do
-    throw (IO.userError "integer-predicate.ll: different typed comparison or release schedule")
-  unless VastitasKernel.LLVM.ExactLibrary.parse Vastitas.LLVMCorpus.boxedBytes == some Vastitas.LLVMCorpus.boxedModel do
-    throw (IO.userError "boxed-arithmetic.ll: different typed call graph or ownership schedule")
   let some branch := VastitasKernel.LLVM.StorageModule.parse Vastitas.LLVMCorpus.storageBranchBytes
     | throw (IO.userError "storage branch: cannot parse the complete module")
   unless decide (branch = Vastitas.LLVMCorpus.storageBranch) &&

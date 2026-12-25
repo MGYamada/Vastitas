@@ -1,5 +1,5 @@
 import VastitasOracle.FlowCertificate.Subject
-import VastitasOracle.ExactFlow
+import VastitasOracle.CompositionAcceptance
 import VastitasOracle.Support
 import VastitasOracle.ResourceSource
 import VastitasOracle.IndexedDispatch
@@ -11,17 +11,31 @@ set_option autoImplicit false
 namespace VastitasOracle.FlowCertificate
 open VastitasKernel VastitasKernel.LLVM
 
-/-- Witnesses that this particular subject came from the exact public result,
-for a program that runs within the limits of one compilation. -/
+/-- The public result behind an artifact and its text, with the integer that
+the module returns: a program that runs within the limits of one compilation,
+or a library, which has no entry. -/
+inductive Returned (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
+    {main : Bool} → {req : ResourceSource.Wire.CheckedInput wire main} →
+      LLVM.ExactFlow.Artifact req header → String → Option Int → Type
+  | program {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main} (a : LLVM.ExactFlow.Program req header)
+      (text : String) (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model)
+      (run : LLVM.ExactFlow.Evaluated a.linked a.model) (ran : a.run = .evaluated run)
+      (returned : Emission.check wire header requireMain = .ok (.program a text parsed)) :
+      Returned wire header requireMain a.toArtifact text (some run.value)
+  | library {req : ResourceSource.Wire.CheckedInput wire false} (a : LLVM.ExactFlow.Library req header)
+      (text : String) (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model)
+      (returned : Emission.check wire header requireMain = .ok (.library a text parsed)) :
+      Returned wire header requireMain a.toArtifact text none
+
+/-- Witnesses that this particular subject came from the exact public result:
+a program that runs within the limits of one compilation, or a library. -/
 structure Publication (s : Subject) (requireMain : Bool) where
   main : Bool
   req : ResourceSource.Wire.CheckedInput s.wire main
-  artifact : LLVM.ExactFlow.Program req s.header
+  artifact : LLVM.ExactFlow.Artifact req s.header
   text : String
-  run : LLVM.ExactFlow.Evaluated artifact.linked artifact.model
   parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some artifact.model
-  returned : Emission.check s.wire s.header requireMain = .ok (.program artifact text parsed)
-  ran : artifact.run = .evaluated run
+  returned : Returned s.wire s.header requireMain artifact text s.value
   revision : artifact.linked.exe.revision = s.revision
   graph : artifact.model = s.code
   /-- No certificate covers a generated reverse function. -/
@@ -37,43 +51,73 @@ theorem published_packages {s : Subject} (v : Valid s) {requireMain : Bool} (p :
 publication equation stays available to the composition theorem. -/
 def capture (wire : Lean.Json) (header : TargetHeader) (requireMain : Bool) :
     Option ((s : Subject) × Publication s requireMain) :=
+  let subject {main : Bool} {req : ResourceSource.Wire.CheckedInput wire main}
+      (a : LLVM.ExactFlow.Artifact req header) (text : String)
+      (parsed : LLVM.ExactFlow.parse text.toUTF8.data.toList = some a.model) {value : Option Int}
+      (returned : Returned wire header requireMain a text value) : Option ((s : Subject) × Publication s requireMain) :=
+    if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then
+      (PhysicalSources.layout wire).toOption.map fun sources =>
+        let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input, header,
+          a.model, text.toUTF8.data.toList, value⟩
+        ⟨s, ⟨main, req, a, text, parsed, returned, rfl, rfl, plain⟩⟩
+    else none
   match h : Emission.check wire header requireMain with
-  | .ok (.program (main := m) (req := req) a text parsed) =>
+  | .ok (.program a text parsed) =>
     match ran : a.run with
-    | .evaluated run =>
-      if plain : VastitasKernel.MidIR.PackageLink.reverseSites req = [] then (PhysicalSources.layout wire).toOption.map fun sources =>
-        let s : Subject := ⟨wire, a.linked.exe.revision, sources, CertificatePackages.ofProgram req.input, header, a.model, text.toUTF8.data.toList, run.value⟩
-        ⟨s, ⟨m, req, a, text, run, parsed, h, ran, rfl, rfl, plain⟩⟩
-      else none
+    | .evaluated run => subject a.toArtifact text parsed (.program a text parsed run ran h)
     | .exhausted _ => none
+  | .ok (.library a text parsed) => subject a.toArtifact text parsed (.library a text parsed h)
   | _ => none
 
-/-- A valid subject with a publication has the published bytes and module. Its
-integer is the value of the Core entry at every sufficient fuel and of both
-MidIR phases, and the process status is its low byte. -/
+/-- What the entry of a published subject returns. The integer is the value of
+the Core entry at every sufficient fuel and of both MidIR phases, and the
+process status is its low byte. A library has no entry. -/
+def Entry {s : Subject} {requireMain : Bool} (p : Publication s requireMain) : Option Int → Prop
+  | some n => ∃ fuel,
+    (∀ k ≥ fuel, FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core p.req) k = some (.integer n)) ∧
+    PackageLink.entry p.artifact.linked.opt fuel = some (.integer n) ∧
+    PackageLink.entry p.artifact.linked.exe fuel = some (.integer n) ∧
+    s.code.entryValue.map (fun n => (exitStatus n).toNat) = some ((n % 256).toNat)
+  | none => s.code.entry = none
+
+private theorem returned_entry {wire : Lean.Json} {header : TargetHeader} {requireMain main : Bool}
+    {req : ResourceSource.Wire.CheckedInput wire main} {a : LLVM.ExactFlow.Artifact req header} {text : String} {n : Int} :
+    Returned wire header requireMain a text (some n) → ∃ fuel,
+      (∀ k ≥ fuel, FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) k = some (.integer n)) ∧
+      PackageLink.entry a.linked.opt fuel = some (.integer n) ∧
+      PackageLink.entry a.linked.exe fuel = some (.integer n)
+  | .program a _ _ run _ _ => by
+    obtain ⟨core, opt, exe, _⟩ := ExactFlow.correspondence a run
+    exact ⟨run.fuel, core, opt, exe⟩
+
+/-- A valid subject with a publication has the published bytes and module, and
+its integer is the value of the entry. Every function of the module, called or
+not, has the statements of `Composition.Published` at these bytes: it computes
+its MidIR function for all arguments, a straight function computes its Core
+function, and a table or forwarding function has a contract for every word of
+a foreign caller. -/
 theorem corresponds {s : Subject} (valid : Valid s) {requireMain : Bool} (p : Publication s requireMain) :
     p.text.toUTF8.data.toList = s.bytes ∧
     LLVM.ExactFlow.parse s.bytes = some s.code ∧
     p.artifact.linked.exe.revision = s.revision ∧
-    (∀ n ≥ p.run.fuel,
-      FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core p.req) n = some (.integer s.value)) ∧
-    PackageLink.entry p.artifact.linked.opt p.run.fuel = some (.integer s.value) ∧
-    PackageLink.entry p.artifact.linked.exe p.run.fuel = some (.integer s.value) ∧
-    s.code.entryValue.map (fun n => (exitStatus n).toNat) = some ((s.value % 256).toNat) ∧
+    Entry p s.value ∧
+    Composition.Published p.artifact s.bytes ∧
     PhysicalSources.layout s.wire = .ok s.sources ∧
     s.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput s.wire) p.req.checked := by
   have obs := ExactFlow.published p.artifact _ p.parsed
-  obtain ⟨core, opt, exe, _⟩ := ExactFlow.correspondence p.artifact p.run
   have bytes := obs.1.trans ((congrArg LLVM.ExactFlow.Code.print p.graph).trans valid.printed)
-  have value : p.run.value = s.value := Option.some.inj
-    (p.run.modeled.symm.trans ((congrArg LLVM.ExactFlow.Code.entryValue p.graph).trans valid.evaluated))
-  refine ⟨bytes, bytes ▸ p.graph ▸ p.parsed, p.revision, ?_, ?_, ?_, ?_, valid.physical,
-    p.revision.symm.trans obs.2.2.2.1⟩
-  · exact value ▸ core
-  · exact value ▸ opt
-  · exact value ▸ exe
-  · simp [valid.evaluated, exitStatus_exact]
+  refine ⟨bytes, bytes ▸ p.graph ▸ p.parsed, p.revision, ?_, bytes ▸ Composition.published p.artifact _ p.parsed,
+    valid.physical, p.revision.symm.trans obs.2.2.2.1⟩
+  have evaluated := valid.evaluated
+  have returned := p.returned
+  unfold Subject.Evaluated at evaluated
+  cases value : s.value with
+  | none => exact (by simpa only [value] using evaluated : s.code.entry = none)
+  | some n =>
+    simp only [value] at evaluated
+    obtain ⟨fuel, core, opt, exe⟩ := returned_entry (value ▸ returned)
+    exact ⟨fuel, core, opt, exe, by simp [evaluated, exitStatus_exact]⟩
 
 /-- The physical file of each package root belongs to the source layout of
 this published graph and its complete LLVM bytes. -/
@@ -108,13 +152,12 @@ theorem published_function {s : Subject} (v : Valid s) {requireMain : Bool}
       p.artifact.linked.opt.functions[i]? = some opt ∧ opt.target = {target with symbol := i} ∧
       p.artifact.linked.exe.functions[i]? = some exe ∧ exe.target = opt.target ∧
       LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe) = some body ∧
+        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe)
+        (LLVM.ExactFlow.exportNames p.req p.artifact.linked.exe)[exe.coreId]?.join = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
-  have mapped := p.artifact.lowered
-  simp only [LLVM.ExactFlow.translate, bind, Option.bind_eq_some_iff] at mapped
-  obtain ⟨_, _, _, _, _, _, _, _, funcs, hf, _, _, _, _, endFlow⟩ := mapped
-  rw [← p.graph, ← Option.some.inj endFlow] at emitted
+  obtain ⟨-, -, -, hf⟩ := FlowRefinement.translate_module p.artifact.lowered
+  rw [← p.graph] at emitted
   obtain ⟨exe, atExe, lowered⟩ := Option.bind_eq_some_iff.mp ((map_at hf i).trans emitted)
   obtain ⟨id, orig, key, target, opt, original, found, same, origin, valid, signature, atOpt, relocated, targetEq⟩ :=
     PackageLink.executed_origin ⟨p.artifact.linked, p.noReverse⟩ atExe
@@ -171,7 +214,8 @@ theorem published_dispatch_method {s : Subject} (v : Valid s) {requireMain : Boo
       p.artifact.linked.opt.functions[i]? = some opt ∧ p.artifact.linked.exe.functions[i]? = some exe ∧
       exe.target = opt.target ∧ exe.target.family = ⟨orig.definition⟩ ∧ exe.target.symbol = i ∧
       exe.target.key = Key.mk call.definition [] ∧ LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe) = some body ∧
+        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe)
+        (LLVM.ExactFlow.exportNames p.req p.artifact.linked.exe)[exe.coreId]?.join = some body ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   let src := p.req.checked.pureProgram.executable
@@ -201,10 +245,8 @@ private theorem published_size {s : Subject} {requireMain : Bool} (p : Publicati
   have ex := p.artifact.linked.executed
   simp only [Module.execute, bind, Option.bind_eq_some_iff] at ex
   obtain ⟨_, _, _, hfs, endExec⟩ := ex
-  have tr := p.artifact.lowered
-  simp only [LLVM.ExactFlow.translate, bind, Option.bind_eq_some_iff] at tr
-  obtain ⟨_, _, _, _, _, _, _, _, _, hllvm, _, _, _, _, endFlow⟩ := tr
-  rw [← p.graph, ← Option.some.inj endFlow]
+  obtain ⟨-, -, -, hllvm⟩ := FlowRefinement.translate_module p.artifact.lowered
+  rw [← p.graph]
   exact (map_size hllvm).trans (by rw [← Option.some.inj endExec]; exact (map_size hfs).trans aligned.1.symm)
 
 open VastitasKernel.MidIR Indexed.FunctionSource.Compiler in
@@ -233,7 +275,8 @@ theorem published_dispatch_call {s : Subject} (v : Valid s) {requireMain : Bool}
       p.artifact.linked.exe.functions[slot]? = some exe ∧ exe.target = opt.target ∧
       exe.target.key = Key.mk call.definition [] ∧ exe.target.symbol = slot ∧
       LLVM.ExactFlow.translateFn p.artifact.linked.exe.env exe
-        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe) = some callee ∧
+        ((LLVM.ExactFlow.Table.of p.artifact.linked.exe).for p.artifact.linked.exe p.artifact.linked.outputs exe)
+        (LLVM.ExactFlow.exportNames p.req p.artifact.linked.exe)[exe.coreId]?.join = some callee ∧
       p.artifact.linked.opt.revision = s.revision ∧ p.artifact.linked.exe.revision = s.revision ∧
       p.text.toUTF8.data.toList = s.bytes := by
   obtain ⟨callerId, caller, _, _, _, atCaller, found, _, _, _, _, mapped, perm, _, _⟩ :=

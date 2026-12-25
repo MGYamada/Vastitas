@@ -39,6 +39,8 @@ def walk (resolve : Nat → Option CallTarget) (ctx : List (Nat × Nat)) : Core.
   | .natural n, s => expect (.natural n) [] s
   | .integer n, s => expect (.integer n) [] s
   | .boolean b, s => expect (.boolean b) [] s
+  | .finiteTag sort tag, s => expect (.finiteTag sort tag) [] s
+  | .finiteLookup site symbols, s => do expect (.lookupTag site) (← symbols.mapM fun x => ctx.lookup x) s
   | .variable x _, s => (ctx.lookup x).map (·, s)
   | .scope body, s => walk resolve ctx body s
   | .ascribe _ body, s => walk resolve ctx body s
@@ -88,22 +90,14 @@ def walkArgs (resolve : Nat → Option CallTarget) (ctx : List (Nat × Nat)) :
     return (a :: as, s)
 end
 
-/-- Opcodes with a value for every operand list of their declared types. -/
+/-- Opcodes with a value for every operand list of their declared types. A
+finite lookup of a checked module has a complete table. -/
 def total : Opcode .optimization → Bool
   | .natural _ | .integer _ | .boolean _ | .exactOp _ | .boolNot | .boolAnd | .boolOr => true
+  | .finiteTag .. | .lookupTag _ => true
   | .compare _ .nat | .compare _ .int => true
+  | .compare k .bool | .compare k (.finite _) => k == .eq || k == .ne
   | _ => false
-
-/-- Every instruction is total and reads slots of the first block, defined
-earlier, of its declared operand types. `types` holds the type of each slot
-defined so far. -/
-def typedFrom (types : List Ty) : List (Op .optimization) → Bool
-  | [] => true
-  | op :: rest => total op.code && op.args.all (·.block == 0) &&
-      op.args.map (fun r => types[r.slot]?) == op.code.operands.map some &&
-      typedFrom (types ++ [op.code.result]) rest
-
-def typed (b : Block .optimization) : Bool := typedFrom b.params.toList b.ops.toList
 
 /-- The let slots, in binding order, of a matched function whose calls name
 the targets that `resolve` selects. -/
@@ -117,25 +111,11 @@ def matchedWith (resolve : Nat → Option CallTarget) (f : Core.Function) (g : F
   guard (slot == result && s.ops.isEmpty)
   return s.lets.reverse
 
-/-- The let slots, in binding order, of a matched function without calls
-whose instructions are typed. -/
-def matched (f : Core.Function) (g : Function .optimization) : Option (List Nat) := do
-  let [b] := g.blocks.toList | none
-  guard (typed b)
-  matchedWith (fun _ => none) f g
-
 /-- A function without parameters whose Int body folds to one literal. -/
 def folded (f : Core.Function) (g : Function .optimization) : Bool :=
   f.parameters.isEmpty && g.params.isEmpty && match ExactFold.integer f.body with
     | some n => decide (g.blocks = #[(IntLiteral.integer n.val).block .optimization])
     | none => false
-
-def validate (f : Core.Function) (g : Function .optimization) (w : List Nat) : Bool :=
-  decide (matched f g = some w) || (folded f g && w.isEmpty)
-
-/-- The witness the kernel supplies. -/
-def witness (f : Core.Function) (g : Function .optimization) : List Nat :=
-  (matched f g).getD []
 
 /-- The validator of a function whose calls name the targets that `resolve`
 selects. The Oracle proves it sound relative to the Core functions of those
@@ -161,7 +141,7 @@ follow fails the build of the program. -/
 mutual
 /-- The terms that `walk` matches and whose instructions are total. -/
 def simple : Core.Term → Bool
-  | .natural _ | .integer _ | .boolean _ | .variable .. => true
+  | .natural _ | .integer _ | .boolean _ | .finiteTag .. | .finiteLookup .. | .variable .. => true
   | .scope body | .ascribe _ body | .natToInt body | .project _ _ body => simple body
   | .letE _ rhs body | .pair _ rhs body => simple rhs && simple body
   | .unary op arg ann => (op == .neg && (IntLiteral.inspect (.unary .neg arg ann)).isSome) ||

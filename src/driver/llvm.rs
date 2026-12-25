@@ -66,9 +66,7 @@ pub(super) fn checked_bytes<'a>(
     let kind = artifact["kind"].as_str();
     let supported = match kind {
         Some("program" | "storage-program" | "storage-gemm-program") => true,
-        Some("unary-lookup" | "binary-lookup" | "static-call" | "boxed-exact-library") => {
-            !executable
-        }
+        Some("library") => !executable,
         _ => false,
     };
     let runtime = Runtime::read(&artifact["runtime"]);

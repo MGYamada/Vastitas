@@ -53,7 +53,7 @@ def main (args : List String) : IO Unit := do
         ("operations", toJson ops)])]
     | _ => throw (IO.userError "unexpected focus arguments")
   let fields : List (String × Json) := [("original_symbols", a.linked.dispositions.size),
-    ("source_entry", a.linked.sourceEntry), ("local_entry", a.linked.entry),
+    ("source_entry", toJson (MidIR.PackageLink.core req).main), ("local_entry", toJson a.linked.exe.entry),
     ("retained", toJson kept), ("calls", toJson calls), ("observation_fuel", run.fuel),
     ("core_and_midir_integer", toJson run.value),
     ("modeled_exit", toJson (a.model.entryValue.map fun n => (exitStatus n).toNat))]

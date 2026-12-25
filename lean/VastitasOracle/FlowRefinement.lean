@@ -298,7 +298,7 @@ theorem lookup_operands {sorts : List FiniteSort} : ∀ {domains : List (List St
     refine ⟨tag :: key, n :: digits, by simp [lookupKey, guard, read], rfl, ?_⟩
     simp [Indexed.FiniteLookup.decodeKey, List.getElem?_eq_getElem inside, isTag, decoded]
 
-private theorem digits_back : ∀ digits : List Nat,
+theorem digits_back : ∀ digits : List Nat,
     (digits.map Value.natural).mapM LLVM.ExactFlow.ordinal? = some digits
   | [] => rfl
   | n :: rest => by simp [List.mapM_cons, LLVM.ExactFlow.ordinal?, digits_back rest]
@@ -1243,8 +1243,8 @@ private theorem guarded {p : Prop} [Decidable p] {u : Unit} (h : (if p then some
   · cases h
 
 /-- The translated blocks of a function, one for each block. -/
-theorem translate_function {table : LLVM.ExactFlow.Table} {fn : Func}
-    (h : LLVM.ExactFlow.translateFn env f table = some fn) :
+theorem translate_function {table : LLVM.ExactFlow.Table} {exported : Option String} {fn : Func}
+    (h : LLVM.ExactFlow.translateFn env f table exported = some fn) :
     f.typed env = true ∧ ∃ extra, extra[0]? = some [] ∧ fn.blocks.size = f.blocks.size ∧
       ∀ (pc : Nat) b, f.blocks[pc]? = some b →
         ∃ blk, fn.blocks[pc]? = some blk ∧ LLVM.ExactFlow.translateBlock f extra b pc table = some blk := by
@@ -1297,8 +1297,8 @@ private theorem steps_equal {extra : Array (List Ref)} {fn : Func} {table : LLVM
 theorem function_agree {m : Module .execution} {c : Code} {table : LLVM.ExactFlow.Table} (data : Data m c table)
     {exact : Prop} (plain : exact → c.primitives = #[]) {resolver : Resolver}
     (primitives : resolver.primitive = VastitasKernel.MidIR.Evaluation.primitiveValue m)
-    {call : Nat → List Value → Option Value} {fn : Func}
-    (lowered : LLVM.ExactFlow.translateFn m.env f table = some fn)
+    {call : Nat → List Value → Option Value} {exported : Option String} {fn : Func}
+    (lowered : LLVM.ExactFlow.translateFn m.env f table exported = some fn)
     (named : ∀ (pc : Nat) blk, fn.blocks[pc]? = some blk → ∀ op ∈ blk.ops,
       op.validPrimitive c.primitives.size c.tables = true)
     (calls : ∀ (pc : Nat) b, f.blocks[pc]? = some b → ∀ op ∈ b.ops.toList, ∀ t, op.code.callee? = some t →
@@ -1332,15 +1332,15 @@ private theorem lookup_position {α : Type} [BEq α] [LawfulBEq α] {a : α} {i 
       exact found
 
 /-- The parts of a translated module. -/
-theorem translate_module {m : Module .execution} {header outputs} {c : Code}
-    (h : LLVM.ExactFlow.translate m header outputs = some c) :
+theorem translate_module {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) :
     m.linked = true ∧ (∀ f, Data m c ((LLVM.ExactFlow.Table.of m).for m outputs f)) ∧
       (∀ fn ∈ c.functions.toList, fn.validData c.primitives.size c.tables = true) ∧
-      m.functions.mapM (fun f => LLVM.ExactFlow.translateFn m.env f ((LLVM.ExactFlow.Table.of m).for m outputs f)) =
-        some c.functions := by
+      m.functions.mapM (fun f => LLVM.ExactFlow.translateFn m.env f ((LLVM.ExactFlow.Table.of m).for m outputs f)
+        names[f.coreId]?.join) = some c.functions := by
   simp only [LLVM.ExactFlow.translate, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.some.injEq, guard] at h
-  obtain ⟨_, symbols, _, _, calls, selected, tables, dense, functions, lowered, entry, _, _, valid, rfl⟩ := h
+  obtain ⟨_, symbols, _, _, calls, selected, tables, dense, functions, lowered, _, valid, rfl⟩ := h
   have symbols := guarded symbols
   have valid := guarded valid
   simp only [Bool.and_eq_true, VastitasKernel.MidIR.validSymbols] at symbols
@@ -1370,10 +1370,19 @@ theorem translate_module {m : Module .execution} {header outputs} {c : Code}
     obtain ⟨rows, here, made⟩ := Support.mapM_some_getElem? dense found
     exact ⟨rows, made, by simpa using here⟩
 
+/-- A translated module keeps the target, the entry and the output blocks. -/
+theorem translate_frame {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) :
+    c.header = header ∧ c.entry = m.entry ∧ c.outputs = outputs := by
+  simp only [LLVM.ExactFlow.translate, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- Each function of a translated module agrees with its function of the
 execution phase, for all arguments of the types of its parameters. -/
-theorem module_agree {m : Module .execution} {header outputs} {c : Code}
-    (h : LLVM.ExactFlow.translate m header outputs = some c) {exact : Prop} (plain : exact → c.primitives = #[]) :
+theorem module_agree {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) {exact : Prop} (plain : exact → c.primitives = #[]) :
     ∀ (depth : Nat) (t : VastitasKernel.MidIR.CallTarget) (f : Function .execution),
       m.functions[t.symbol]? = some f → f.target = t → ∀ xs ws, Values m.env t.params xs ws →
         Agree exact (Represents m.env t.result) (VastitasKernel.MidIR.Evaluation.invoke m depth t xs)
@@ -1412,8 +1421,8 @@ def Computes (m : Module .execution) (c : Code) : Prop :=
         ∃ v, VastitasKernel.MidIR.Evaluation.invoke m d t xs = some v ∧ Represents m.env t.result v w) ∧
       ∀ s w s', LLVM.ExactFlow.invoke c d t.symbol ws s = .ok (w, s') → invoke c d t.symbol ws = some w
 
-theorem translate_computes {m : Module .execution} {header outputs} {c : Code}
-    (h : LLVM.ExactFlow.translate m header outputs = some c) : Computes m c := by
+theorem translate_computes {m : Module .execution} {header outputs names} {c : Code}
+    (h : LLVM.ExactFlow.translate m header outputs names = some c) : Computes m c := by
   intro t f at_ same xs ws rel d
   have agree := module_agree h (exact := c.primitives = #[]) id d t f at_ same xs ws rel
   exact ⟨agree.forward, fun plain w e => agree.back plain w e, fun s w s' run => invoke_runs c d t.symbol ws s w s' run⟩

@@ -110,7 +110,8 @@ From v0.1.1, `build` always generates LLVM. The preview flag remains
 available for inspecting assembly. A program can pass `check` and still
 fail to build with `E_UNSUPPORTED`. No failure triggers another backend.
 
-Every program with a pure `main` that passes `check` has a translation. Its
+Every program with a pure `main` that passes `check` has a translation, and so
+has every library without a `resource fn`. Their
 functions can hold numbers, finite values, objects, packages and values of
 indexed families, such as morphisms and covectors, in any combination. A
 differential or a cotangent pullback calls the reverse function that the kernel
@@ -123,8 +124,7 @@ Two kinds of program do not build yet:
 - a `resource fn main` that computes a scalar value on the way, branches on a
   `Bool`, or takes an extent that is known only at run time
   ([#1015](https://github.com/MGYamada/Vastitas/issues/1015));
-- a library, which only the preview translates, unless it has one function or
-  one function that calls another.
+- a library with a `resource fn`. Only the preview translates a library.
 
 The kernel runs the program once within a budget before it accepts the build,
 and the work of each primitive counts toward that budget. A program beyond it
@@ -148,41 +148,35 @@ programs include the OpenBLAS headers and archive. The record describes
 the build under the host linker and system library assumptions.
 [Native generation](../spec/compiler-ir.md#compiler-ir.backend)
 
-With `--llvm-preview`, a library
-can export one unary finite table lookup, optionally followed by one static
-forwarding function. It can also export one binary finite lookup, including
-the composition of two arrows of a selected category. Both arguments keep
-their nominal fibers during checking. The foreign function `vq_lookup2`
-accepts two unsigned 32-bit ordinals and returns the output ordinal, or
-`UINT32_MAX` if either argument is out of range. An executable can define a single `main` returning an
-`Int` literal or a closed expression over `Nat` and `Int`. The checker can
-fold exact addition, subtraction, multiplication, division, signed negation,
-local bindings and explicit `int` conversion. It checks the selected
-operator and operand types against the compilation revision. Constant folding
-has a size bound on intermediate integers. The entry uses the residue modulo
-256 for the process exit status.
+With `--llvm-preview`, a library gives a module without `main`. The module
+contains every function of the library that has an instance, and every function
+that they call. A public function of the root module is an external function
+`@vq_f<n>`. The comment line `; public <name>` before it gives the source name,
+and the comments `; flow -> …` and `; block (…)` give the kinds of the result
+and the arguments. The number of a symbol can change with the source, and the
+preview promises no stable ABI.
 
-A library may also export one straight-line function over `Nat` and `Int`.
+| Kind | Argument | Result |
+| --- | --- | --- |
+| `Bool` | `i32`, 0 or 1 | `i32`, 0 or 1 |
+| Finite value | `i32`, its ordinal in the declaration | `i32`, the ordinal |
+| `F32<RR>`, `F64<RR>` | `float`, `double` | `float`, `double` |
+| `Nat`, `Int`, a pair, an object, a package or an indexed value | A borrowed Lean object | An owned Lean object |
+
 For example, `pub fn difference(a: Nat, b: Nat) -> Nat { a - b }`
-generates a call to the saturating subtraction routine. The exported symbol
-is `vq_exact`. Pass integers and pairs as borrowed Lean objects. A returned
-object carries one owned reference. For a Boolean parameter or result, the
-foreign ABI uses a C `uint32_t` with value 0 or 1. A straight-line export
-can forward a Boolean parameter. All six comparisons on
-two `Nat` or two `Int` values call the runtime on the complete integers.
-The signature comment gives the argument and result kinds.
-The checker ties every arithmetic site to its selected method, reconstructs
-the SSA operands from the printed module and checks the retain/release calls.
-This library form supports expressions, local bindings and explicit `int`
-conversion. It requires an initialized Lean runtime and the boxed integer shim
-when a foreign caller links the resulting module.
+generates a call to the saturating subtraction routine. A finite lookup reads a
+constant array. An ordinal outside its axis gives `UINT32_MAX`, so a caller of
+another language can pass every word. A foreign caller initializes the Lean
+runtime and links the runtime objects of the calls that the module declares.
 
 One emitter writes the module of every program whose `main` is an ordinary
-function. The functions can call other checked functions. The module keeps
-each direct call, borrows the callee's arguments, and returns one owned object
-per call that gives a `Nat`, an `Int` or a pair. The hosted
+function and of every library. The functions can call other checked functions.
+The module keeps each direct call, borrows the callee's arguments, and returns
+one owned object per call that gives a `Nat`, an `Int` or a pair. The hosted
 `main` initializes the pinned Lean runtime and consumes the returned `Int`
-to obtain the exit status. The preview checks the closed entry at Core, both
+to obtain the exit status. The entry uses the residue modulo 256 for the
+process exit status. The checker evaluates the entry at build time with a size
+bound on intermediate integers. The preview checks the closed entry at Core, both
 MidIR phases and the parsed module. It also validates each function without a
 branch, a loop or a finite value against its Core body, with each call matched
 to its callee. Its evaluation budget
@@ -275,15 +269,8 @@ endpoint `execution model and complete LLVM bytes`. Its field `runtime_abi`
 tells whether the module calls the runtime of unbounded integers. For a storage program, the Lean kernel checks
 the graph of its storage calls and prints every byte of the module from that
 graph; the receipt names the endpoint `checked storage call schedule and
-complete LLVM bytes`. A library without `main` has no integer result, and its receipt
-gives `integer_result` as `null`. For a library of one boxed integer function,
-the Lean kernel compares the printed lines of the module with the lines of its
-bytes, and the receipt names the endpoint `boxed execution model and complete
-LLVM bytes`. For a library of one unary table lookup, or of a static call
-that forwards to one, and for a library of one binary table lookup, the Lean
-kernel prints every byte of the table module. The receipt names the endpoint
-`unary table lookup model and complete LLVM bytes` or `binary table lookup
-model and complete LLVM bytes`. The proof also covers the source files and manifests,
+complete LLVM bytes`. A library without `main` has the endpoint of a program and
+no integer result: its receipt gives `integer_result` as `null`. The proof also covers the source files and manifests,
 which the command reads again from disk: the public decoder of the wire
 program accepts them, and a Lean proof checks every step of the manifest
 reader. Before the proof the command loads and parses the program a second time
@@ -305,10 +292,9 @@ Rules:
   at most 393,216 bytes in the text that the kernel decodes. A table of
   22 × 22 rows fits: on an Apple-silicon Mac its declarations took the kernel
   19 seconds and 4.8 GB
-  ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). A library module may have at most 16,384 bytes: on a
-  16 GiB Apple-silicon Mac, the lines of a 15 KB boxed library took the kernel
-  9 seconds and 3.3 GB, and a binary table of 14.5 KB took 9 seconds and
-  2.2 GB ([#1077](https://github.com/MGYamada/Vastitas/issues/1077)). A storage
+  ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). The kernel
+  checks the lines of a program or a library in parts, and one function is in
+  one part. A storage
   program allocates, borrows and fills storage, and calls numerical and
   tensor operations on it. Its module may have at most 10,240 bytes
   ([#1071](https://github.com/MGYamada/Vastitas/issues/1071)), and the

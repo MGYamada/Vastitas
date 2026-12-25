@@ -167,9 +167,7 @@ class CoverageTests(unittest.TestCase):
 
     KINDS = {
         "program": "FlowCertificate", "storage-program": "StorageCertificate",
-        "storage-gemm-program": "StorageCertificate", "boxed-exact-library": "LibraryCertificate",
-        "unary-lookup": "LookupCertificate", "binary-lookup": "BinaryCertificate",
-        "static-call": "ForwardCertificate",
+        "storage-gemm-program": "StorageCertificate", "library": "FlowCertificate",
     }
 
     def setUp(self):

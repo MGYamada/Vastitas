@@ -248,7 +248,7 @@ functions. A trace whose call of that number has another function finds nothing.
 def locateWork (source : FunctionSource.Program) (m : Core.Module) (code : ExactFlow.Code) (symbols : Array Nat)
     (diagnostic : Diagnostic) : Diagnostic := Id.run do
   let cap := if code.primitives.isEmpty then meterLimit else ExactFlow.maxWork
-  let (result, used) := (meter code cap code.functions.size code.entry []).run.run {}
+  let (result, used) := (meter code cap code.functions.size (code.entry.getD 0) []).run.run {}
   let diagnostic := if !code.primitives.isEmpty then diagnostic else
     let amount := if result.isOk then s!"{used.spent}" else s!"more than {min used.spent cap}"
     { diagnostic with message := s!"{diagnostic.message}; this program needs {amount}" }

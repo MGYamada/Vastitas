@@ -43,6 +43,14 @@ def workload_sources(load):
     return [load.fixture, load.corpus, load.probe, load.control, *([load.runtime] if load.runtime else [])]
 
 
+def measured(load, source):
+    """The file that a record timed under the path `source`. The records hold the
+    modules of release 0.1.0. The corpus follows the compiler of this tree."""
+    if source == getattr(load, "corpus", None):
+        return "experiments/compiler_validation/performance/results/modules/" + Path(source).name
+    return source
+
+
 def phase_names(load):
     if isinstance(load, harness.Program):
         names = {"check", "check_and_emission", "llvm_object", "execute_llvm", "execute_plain_c"}
@@ -80,7 +88,7 @@ def validate(record, budgets, root=harness.ROOT):
     require(record["target"].get("llvm") == version and f"clang version {version} " in record["clang"] + " ",
             "both arms need the pinned LLVM and Clang")
     for source in workload_sources(load):
-        require(record["sources"].get(source) == harness.digest(root / source),
+        require(record["sources"].get(source) == harness.digest(root / measured(load, source)),
                 f"{source} changed after the record was taken")
     phases = record["phases"]
     require(set(phases) == phase_names(load), "the record lacks a phase or has an extra one")

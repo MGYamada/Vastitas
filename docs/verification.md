@@ -324,16 +324,17 @@ child module to its declaration in the parent file. The loader supplies the
 manifest dependency mapping and the file contents.
 
 `VastitasOracle.ExactFlow.published` and `VastitasOracle.ExactFlow.correspondence`
-apply to the public checker route when it returns the artifact of a program and
-the complete input bytes parse to its modeled module. The first identifies those
-bytes with the canonical printer, the target header with the requested header,
-and the execution revision with that of the checked protocol 10 request. The
-second is about a program that runs within the limits of one compilation.
+apply to the public checker route when it returns the artifact of a program or a
+library and the complete input bytes parse to its modeled module. The first
+identifies those bytes with the canonical printer, the target header with the
+requested header, and the execution revision with that of the checked protocol 10
+request. The second is about a program that runs within the limits of one
+compilation.
 
 The original Core entry evaluates to the same mathematical integer at every
 fuel at or above its certified bound. Both MidIR phases evaluate to that
-integer at the bound. The modeled public LLVM entry executes its calls,
-switches and phi nodes and returns the integer's residue modulo 256. The
+integer at the bound. The modeled public LLVM entry executes its calls, table
+reads and phi nodes and returns the integer's residue modulo 256. The
 package linkage records each original symbol and its disposition. Removing
 unused dependency functions preserves evaluation of the retained Core
 bodies at every fuel. Linking, machine execution and checking individual

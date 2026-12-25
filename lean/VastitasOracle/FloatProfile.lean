@@ -198,7 +198,7 @@ def ExactRealization.thenDo {f g : Carrier p.model → Carrier p.model}
     change decode p ((next.impl _).run c).value = _
     rw [next.correct, first.correct, Option.map_map]
   flags a c := by
-    change (Local.flags _).merge (Local.flags _) = _
+    change (VastitasKernel.BinaryFloat.Local.flags _).merge (VastitasKernel.BinaryFloat.Local.flags _) = _
     rw [first.flags, next.flags, SafeFloat.flags_left_unit]
 
 def negBits (p : Profile) : Rep p → Rep p :=

@@ -22,6 +22,18 @@ executable links as compiled Lean code. LLVM compiles everything else in a
 Vastitas program. Native refinement remains unproved.
 """
 
+[assumption.scalar-float-instructions]
+title = "Scalar floating-point instructions"
+statement = """
+LLVM 23.1.4 and its code generator implement `fadd`, `fsub`, `fmul`, `fdiv` and
+`fcmp` on `float` and `double` as the LLVM Language Reference states for the
+default floating-point environment: each result has the bits of the reference
+operation, apart from the sign and the payload of a NaN. The process runs with
+rounding to nearest, masked traps and subnormal numbers preserved, and no
+linked library changes this. The target machine fuses no two instructions. The
+hosts are macOS arm64 and Linux x86-64.
+"""
+
 [assumption.lean-rat-gmp]
 title = "Lean core Rat and GMP"
 statement = """

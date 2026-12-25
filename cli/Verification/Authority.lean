@@ -431,8 +431,9 @@ def helperModules (model : Json) : Gen (Array Module) := do
     | .flow =>
       -- The kernel reduces repeated calls. In Lean 4.35.0 `cbv` can generate
       -- an ill-typed application of `ite_true` for a guard of this
-      -- computation.
-      let mut repeated := false
+      -- computation. The kernel also computes with represented scalars, whose
+      -- rounding uses divisions that the elaborator does not unfold.
+      let mut reduced := false
       for f in ← model.arrField "functions" do
         for block in ← f.arrField "blocks" do
           let mut calls := 0
@@ -440,10 +441,11 @@ def helperModules (model : Json) : Gen (Array Module) := do
             let .arr op := op | throw "invalid control-flow operation"
             let some tag := op[0]? | throw "invalid control-flow operation"
             if tag == .str "invoke" then calls := calls + 1
-          if calls > 1 then repeated := true
+            if tag == .str "real_op" || tag == .str "real_compare" then reduced := true
+          if calls > 1 then reduced := true
       let value ← decimal (← model.field "value")
       pure #[("FlowEvaluation", s!"theorem evaluated : code.entryValue = some ({value} : Int) := " ++
-          if repeated then decided else "rfl"),
+          if reduced then decided else "rfl"),
         ("FlowPrinting", "theorem printed : code.print = subject.bytes :=\n  " ++
           "VastitasOracle.FlowCertificate.printedLines code headerBytes lines rfl (by with_unfolding_all rfl)")]
     | .finite => pure #[

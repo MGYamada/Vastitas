@@ -137,7 +137,7 @@ mutual
       Decidable (HasType env functions ctx term) := by
     cases term with
     | finiteLookup | finiteTag => unfold HasType; infer_instance
-    | natural | integer | boolean | unit => unfold HasType; infer_instance
+    | natural | integer | boolean | unit | real => unfold HasType; infer_instance
     | «variable» symbol result =>
       unfold HasType
       simp only [← index.get?_eq]

@@ -553,7 +553,7 @@ coverage check instead of silently inheriting admission.
 """
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.coverage)"
 example = "Adding a Core constructor without an admitted mapping or rejection prevents the coverage ledger from passing."
-example_not_executed = "The source-schema guard, thirty-six instruction mappings and five structural mappings run in CI, which requires a disposition for every constructor. Whole-module acceptance of each admitted row remains a separate obligation."
+example_not_executed = "The source-schema guard, thirty-seven instruction mappings and five structural mappings run in CI, which requires a disposition for every constructor. Whole-module acceptance of each admitted row remains a separate obligation."
 
 [property."compiler-ir.coverage".claim.ledger]
 status = "tested"
@@ -565,7 +565,7 @@ evidence = [
   "tests/midir_coverage.rs::rejected_rows_occur_in_programs_the_preview_refuses",
 ]
 note = """
-The ledger at config/midir-coverage.json gives every one of the 663 constructors
+The ledger at config/midir-coverage.json gives every one of the 672 constructors
 a disposition and has no pending row; CI runs the coverage check with
 `--require-complete`, which also compares every row with the compiled Lean
 export. An admitted row names its fixtures, its opcode, whose registry entry
@@ -611,7 +611,7 @@ note = """
 This claim covers the reviewed constructor signatures, referenced record schemas
 and runtime manifest closure in config/midir-coverage.json. The guard rejects
 source drift, incomplete inventories and JSON-only promotion to admission.
-Four ground literals, finite tags, finite lookups, explicit Nat-to-Int conversion, homogeneous pairs and projections, unary Boolean and integer operations, binary operators, first-order static calls and indexed primitive calls have local lowering proofs.
+Four ground literals, represented literals, finite tags, finite lookups, explicit Nat-to-Int conversion, homogeneous pairs and projections, unary Boolean, integer and represented operations, binary operators, first-order static calls and indexed primitive calls have local lowering proofs.
 Variable references, scopes, typed ascriptions, let bindings, conditionals, regions and the five forms of structured control flow have structural
 mappings without an opcode. A constructor with several opcodes names every alternative in registry order.
 The two physical storage packing instructions preserve source and destination layouts, dimensions and, for regrouping, both axis orders and splits in the execution call.
@@ -652,7 +652,7 @@ note = "The numerical coverage audit of the public check refuses a schedule that
 status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.binary_constructor_coverage", "VastitasOracle.MidIR.binary_operator_coverage", "VastitasOracle.MidIR.binary_operator_tags_witnessed"]
 premises = ["the Core operator has an admitted signature and the supplied operands have its declared types"]
-note = "The actual builder folds pure literal equality and inequality. On the instruction path it evaluates the left and right operands in order and appends at the second operand's live exit. The typed selector covers Boolean operations, equality on nominal finite tags and Unit, all six Nat and Int comparisons, arithmetic and both orders of mixed division. In both MidIR phases the unbounded result agrees with Core. The compiled registry assigns the nineteen opcode alternatives to their twelve source operators. Only equality and inequality include a folded Boolean constant. Mixed Nat/Int signatures appear only under division. Each listed tag occurs for a well-typed scalar signature or a folded literal comparison. The LLVM byte claims `boxed-library` and `boxed-control-flow` cover the emitted predicates: the straight-line library emitter supports all six numerical predicates, and the hosted boxed graph consumes their 32-bit Boolean result in a conditional branch."
+note = "The actual builder folds pure literal equality and inequality. On the instruction path it evaluates the left and right operands in order and appends at the second operand's live exit. The typed selector covers Boolean operations, equality on nominal finite tags and Unit, all six comparisons of Nat, Int and each represented scalar type, arithmetic on these types and both orders of mixed Nat/Int division. In both MidIR phases the unbounded result, or the bits of the represented one, agree with Core. The compiled registry assigns the twenty-seven opcode alternatives to their twelve source operators. Only equality and inequality include a folded Boolean constant. Mixed Nat/Int signatures appear only under division. Each listed tag occurs for a well-typed scalar signature or a folded literal comparison. The LLVM byte claims `boxed-library` and `boxed-control-flow` cover the emitted predicates: the straight-line library emitter supports all six numerical predicates, and the hosted boxed graph consumes their 32-bit Boolean result in a conditional branch."
 
 [property."compiler-ir.coverage".claim.branch-lowering]
 status = "proved-oracle"
@@ -666,6 +666,7 @@ evidence = ["VastitasOracle.MidIR.unary_constructor_coverage", "VastitasOracle.M
 premises = ["the linked method has one parameter and negates that parameter under a checked function revision"]
 note = """
 The builder lowers each Boolean operand once. Integer negation uses the boxed opcode or folds an exact signed literal.
+Negation of a represented scalar is one operation of its format and folds nothing.
 Both phases preserve the Core value and reject wrong operand types and arities. Linked Core calls and both MidIR
 invokers agree for Boolean and integer parameter negation at every call depth. The assembled integer fixture
 returns the negative of 2^128 + 43. Its identity sibling returns the positive value under a different revision.
@@ -838,7 +839,7 @@ evidence = [
   "scripts/test_check_midir_coverage.py::RegistryTests::test_compiled_registry_must_equal_the_reviewed_copy",
 ]
 note = """
-The registry has one entry for each of the 39 opcode tags, 5 terminators, 12 storage calls and 9 nominal storage operations.
+The registry has one entry for each of the 51 opcode tags, 5 terminators, 12 storage calls and 9 nominal storage operations.
 Each entry records its versioned tag, family, legal phases, effect, typing rule and lowering to the execution phase.
 Kernel theorems check every opcode against its entry: its tag, its phase, its typing rule and its phase conversion.
 The dump reader admits each operation in exactly its registered phases.
@@ -869,6 +870,19 @@ status = "proved-oracle"
 evidence = ["VastitasOracle.MidIR.exact_binary_from_core", "VastitasOracle.MidIR.exact_unary_from_core"]
 premises = ["Arguments have the exact Nat/Int sorts in the opcode signature."]
 note = "Both MidIR phases preserve unbounded addition, subtraction, multiplication and division. Nat subtraction saturates. Mixed division has a distinct opcode for each operand order. Negation and explicit conversion have unary signatures."
+
+[property."compiler-ir.registry".claim.represented-arithmetic]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.MidIR.real_literal_constructor_coverage",
+  "VastitasOracle.MidIR.real_binary_from_core",
+  "VastitasOracle.MidIR.real_neg_from_core",
+  "VastitasOracle.MidIR.real_mixed",
+  "VastitasOracle.ExactFlow.real_arithmetic",
+  "VastitasOracle.ExactFlow.real_comparison",
+]
+premises = ["The operands are bit patterns of one represented scalar type, F32<RR> or F64<RR>. For the emitted text the two operands occupy slots of the current block."]
+note = "A literal emits the constant opcode of its width with the checked bits. Addition, subtraction, multiplication, totalized division and negation have one opcode for each width, and both MidIR phases return the bits that Core returns. Operands of two widths have no value. The flow emitter prints one fadd, fsub or fmul for the first three operations. For division it prints one fcmp oeq of the divisor with zero, one fmul, one fdiv and a select. A comparison prints one fcmp. Each printed line reads the operands in source order and carries no flag. The model of these instructions uses the reference definitions; that LLVM returns the same results is the assumption `scalar-float-instructions`."
 
 [property."compiler-ir.registry".claim.pair-operations]
 status = "proved-oracle"
@@ -1011,16 +1025,17 @@ status = "planned"
 issue = 753
 
 [property."compiler-ir.float-carrier"]
-title = "Floating carriers stay in the resource layer"
+title = "Each representation has its own values and buffers"
 subject = "numerical representations"
 statement = """
 The four admitted representations are F32<RR>, F64<RR>, F32<CC> and F64<CC>.
-Each value is a resource-layer buffer with an explicit representation,
+Each stored value is a resource-layer buffer with an explicit representation,
 component width, component count, element byte size and realization identity.
 Allocation, literals, maps, vectors, tensors, packing, receipts and ABI
 arguments retain that identity; the coefficient alone does not choose a
-precision. Accepted pure Core gains no floating scalar, heterogeneous product
-or sum for this feature. Float and SafeFloat laws are Lean reference-model
+precision. Accepted pure Core has one value type for each representation, whose
+operators take two operands of that type. The two RR types come before the two
+CC types. Core gains no heterogeneous product or sum for this feature. Float and SafeFloat laws are Lean reference-model
 statements. A public Float Monad instance, executable SafeFloat, its lift and
 Result-based safediv wait for the separately admitted ADT profile. F64-first
 is an implementation order, not permission to omit either F32 representation.
@@ -1037,6 +1052,20 @@ issue = 686
 status = "tested"
 evidence = ["tests/resource_source.rs::edition_2026_storage_requires_an_explicit_supported_representation", "tests/resource_source.rs::binary32_payloads_preserve_bits_and_use_the_selected_element_width"]
 note = "Both precisions of RR and CC have typed buffers and exact component payloads. Storage rejects cross-representation access, unknown tags and oversized binary32 payloads."
+
+[property."compiler-ir.float-carrier".claim.scalar-values]
+status = "tested"
+evidence = [
+  "tests/scalar_float.rs::operators_need_the_block_and_operands_of_one_type",
+  "tests/scalar_float.rs::a_changed_literal_operator_or_block_does_not_match_its_source",
+  "tests/scalar_float.rs::an_integer_of_the_source_is_no_floating_point_literal",
+  "VastitasPublicTest.ScalarFloatRegression",
+]
+note = "Functions compute with F32<RR> and F64<RR> inside a `float NativeFast` block. Mixed widths, integers and operators outside the block are rejected in the source and in Core. A literal is rounded once when the program is checked, and the kernel reads it again from the source text. The two CC types remain buffer types only."
+
+[property."compiler-ir.float-carrier".claim.complex-scalars]
+status = "planned"
+issue = 749
 
 [property."compiler-ir.float-carrier".claim.reference-laws]
 status = "proved-oracle"
@@ -1257,12 +1286,16 @@ note = "Every executed receipt identifies the lexical run, its declared identity
 title = "NativeFast preserves calls and reports unavailable flags"
 subject = "native floating profile"
 statement = """
-The v0.1.0 native numerical profile is NativeFast. Emitted LLVM contains no
-floating arithmetic instruction, constrained floating operation or fast-math
-flag. Floating values cross it as bit patterns and adapter-call arguments.
-Class (i) adapters execute a fixed-order graph with separately rounded
-operations and are compared with the binary32 or binary64 reference; an
-arithmetic NaN is specified as a NaN without a fixed sign or payload.
+The native numerical profile is NativeFast. Emitted LLVM contains no
+floating-point operation other than fadd, fsub, fmul, fdiv and fcmp, and these
+carry no fast-math flag, contract included. It contains no floating-point
+intrinsic, constrained operation or attribute that relaxes floating-point
+semantics. Scalars cross it as float and double values, and buffers as
+pointers and adapter-call arguments. Class (i) holds the scalar instructions
+and the adapters that execute a fixed-order graph. Their operations are rounded
+separately in source order and are compared with the binary32 or binary64
+reference; an arithmetic NaN is specified as a NaN without a fixed sign or
+payload.
 Class (ii) OpenBLAS calls are deterministic for one pinned build on one host
 under a foreign premise. No ideal tensor accuracy or error bound follows.
 Native flags are Unavailable, never empty. NativeFast does not specify the
@@ -1273,6 +1306,18 @@ NativeFast is distinct from an opt-in fastfloat profile.
 specified_in = "[Compiler IR v1](spec/compiler-ir.md#compiler-ir.native-fast)"
 example = "A program requesting observable hardware IEEE flags is rejected instead of receiving fabricated empty flags."
 example_not_executed = "All four identity representations have public rejection, flags and storage evidence. Arithmetic adapter calls remain pending on the LLVM path."
+
+[property."compiler-ir.native-fast".claim.scalar-run]
+status = "tested"
+evidence = [
+  "tests/scalar_float.rs::binary64_operations_equal_the_host_on_every_sampled_pair",
+  "tests/scalar_float.rs::binary32_operations_equal_the_host_on_every_sampled_pair",
+  "tests/scalar_float.rs::a_product_is_rounded_before_the_sum",
+  "tests/scalar_float.rs::the_module_holds_only_the_admitted_floating_instructions",
+  "VastitasPublicTest.ScalarFloatRegression",
+]
+assumes = ["rust-frontend", "scalar-float-instructions"]
+note = "Executables compare the four operations and the six comparisons with the arithmetic of the host on 288 pairs for each width, among them zeros, subnormal and extreme values. A product whose exact value lies below the last place shows that no operation is fused, and the disassembled functions hold no fused instruction. The kernel regression changes the emitted text: each fast-math flag, another instruction, an intrinsic, a changed literal bit, exchanged operands and a missing zero test are rejected."
 
 [property."compiler-ir.native-fast".claim.profile]
 status = "planned"
@@ -2799,8 +2844,9 @@ runtime library under a labeled foreign premise. A C shim exposes operations
 that the runtime offers only inline. Each admitted Nat or Int operation is a
 call in this profile.
 
-Represented floating values stay in the resource layer and cross LLVM as
-bits and arguments to adapter calls. All four F32/RR, F64/RR, F32/CC and
+Represented scalars are values of pure functions and cross LLVM as float and
+double. Represented buffers stay in the resource layer and cross LLVM as
+pointers and arguments to adapter calls. All four F32/RR, F64/RR, F32/CC and
 F64/CC representations are required. GEMM uses the pinned sequential LP64
 OpenBLAS 0.3.34 adapter for sgemm, dgemm, cgemm and zgemm under a labeled
 host/build-specific premise, with the corresponding real or interleaved complex
@@ -2812,19 +2858,20 @@ bounds and numerical correctness claims need their own evidence. The
 NativeFast flags observation is unavailable. Its storage expectation uses
 IEEE equality and a NaN expectation tests for NaN. Preserve foreign-call
 identity, argument bits and order even where an observation abstracts the
-result. The modeled LLVM subset emits no floating-point instructions and
-rejects strict, LLVM-default and unadmitted sign-observing profiles.
+result. The modeled LLVM subset emits the floating-point instructions fadd,
+fsub, fmul, fdiv and fcmp without flags and no other one. It rejects strict,
+LLVM-default and unadmitted sign-observing profiles.
 
 Admitted division is totalized. The ordered same-precision scaled complex
 quotient uses totalized real divisions and fixes the order and effects of the
 graph, with inverse through the same graph. Emit no fallback, FMA or raw CUDA
-division substitution. Float values gain no public pure-Core float carrier.
-SafeFloat and the Result forms of safe division wait for the Result language
+division substitution. A scalar division tests its divisor with fcmp and
+selects the product for a zero. SafeFloat and the Result forms of safe division wait for the Result language
 support.
 """
 specified_in = "[LLVM compiler path](development/architecture.md#llvm-compiler-path)"
 example = "A complex GEMM lowers to the selected adapter symbol with the original layouts and arguments, while the receipt records flags as unavailable."
-example_not_executed = "Public LLVM builds execute all four identity copies and fixed-layout matrix products. Public scalar arithmetic and the complete four native realization rows remain pending."
+example_not_executed = "Public LLVM builds execute all four identity copies and fixed-layout matrix products. Scalar arithmetic runs for the two RR types. The CC types and the complete four native realization rows remain pending."
 
 [property."compiler-ir.native.contract".claim.operations]
 status = "planned"

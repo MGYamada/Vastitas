@@ -284,13 +284,40 @@ fn main() -> Int { let callback = inc; invoke(callback, ()) }",
     );
 }
 
+/// The certificate computes with the bits of represented scalars, division
+/// and rounding included. One call per block needs no repeated-call rule.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn both_modes_replay_represented_scalars() {
+    let s = Scratch::empty("verification scalars");
+    s.copy_sources(&common::root().join("monad"), "monad", &[]);
+    s.copy_stdlib(&["src/category"], &[]);
+    s.write_package(
+        "app",
+        "use monad::float;
+fn third(x: F64<RR>) -> F64<RR> { float NativeFast { x / 3.0 } }
+fn main() -> Int {
+    let single: F32<RR> = 16777216.0;
+    float NativeFast { if third(1.0) == 0x1.5555555555555p-2 && single + 1.0 == single { 42 } else { 0 } }
+}",
+        r#"monad = { path = "../monad" }"#,
+    );
+    replay(&s, &["--manifest-path", "app/Vastitas.toml"]);
+}
+
 fn replay_flow(source: &str) {
     let s = Scratch::empty("verification output");
     s.write("main.vast", source);
+    replay(&s, &["main.vast"]);
+}
+
+/// Both modes certify a program whose `main` returns 42.
+fn replay(s: &Scratch, input: &[&str]) {
     let receipt = |mode: &str| {
         let output = s
             .cli()
-            .args(["check", "main.vast"])
+            .arg("check")
+            .args(input)
             .arg(format!("--mode={mode}"))
             .args(TARGET)
             .output()

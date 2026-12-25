@@ -13,7 +13,7 @@ def bounded : Value → Bool
   | .natural n => n.log2 < maxBits | .integer n => n.natAbs.log2 < maxBits
   | .pairNat a b => a.log2 < maxBits && b.log2 < maxBits
   | .pairInt a b => a.natAbs.log2 < maxBits && b.natAbs.log2 < maxBits
-  | .boolean _ | .unit => true
+  | .boolean _ | .unit | .real .. => true
   -- The work of the call that made the value bounds its size.
   | .object _ | .indexed _ => true
   | _ => false
@@ -38,6 +38,10 @@ def evalOp {m : Type → Type} [Monad m] [MonadLiftT Option m] (call : Nat → L
     liftM (do Evaluation.compareValues op (pairScalar k) (← vs[a]?) (← vs[b]?))
   | .invoke i args => do call i (← liftM (args.mapM (vs[·]?)))
   | .unit => pure .unit
+  | .real f bits => pure (.real f bits)
+  | .realOp f op args => liftM (do Evaluation.realResult f op (← args.mapM (vs[·]?)))
+  | .realCompare f k a b =>
+    liftM (do Evaluation.compareValues k (.real f) (← vs[a]?) (← vs[b]?))
   | .boolean b => pure (.boolean b)
   | .boolNot a => liftM (do
     let .boolean x ← vs[a]? | none

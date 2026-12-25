@@ -1,5 +1,6 @@
 import VastitasKernel.FiniteFunctionCall
 import VastitasKernel.IndexedLoopRanks
+import VastitasKernel.FloatLiteral
 
 namespace VastitasKernel.Indexed.FunctionSource.Compiler
 
@@ -9,10 +10,25 @@ ordinary call. Qualified and imported operators have the same literal rules
 as their glyphs, including inside a comparison or branch. -/
 private abbrev OperatorLookup := Source.Path → M (Option String)
 
+/-- The text of a floating-point literal. A function of its own: a pattern
+below `-` makes a proof that evaluates the compiler unfold the digits of each
+integer literal there. -/
+private def floatText? : Expr → Option String
+  | .float value _ => some value
+  | _ => none
+
+/-- A tree of floating-point literals takes its width from its context. -/
+private def floatLike : Expr → Bool
+  | .float .. => true
+  | .unary "-" value _ => floatLike value
+  | .binary op left right _ => ["+", "-", "*", "/"].contains op && floatLike left && floatLike right
+  | _ => false
+
 private def literalLike (lookup : OperatorLookup) : Expr → M Bool
-  | .integer .. => pure true
+  | .integer .. | .float .. => pure true
   | .unary "-" value _ => literalLike lookup value
   | .binary op left right _ => do
+    if op == "/" then return floatLike left && floatLike right
     unless ["+", "-", "*"].contains op do return false
     unless ← literalLike lookup left do return false
     literalLike lookup right
@@ -291,30 +307,75 @@ private def probeResult (input : Input) (type : Signature) (span : Span) : M Val
   | .function .. => return ⟨.unit, some (← probe type), none⟩
   | .data (.pure .nat) => return ⟨.natural 0, none, none⟩
   | .data (.pure .int) => return ⟨.integer 0, none, none⟩
+  | .data (.pure (.real format)) => return ⟨.real format 0, none, none⟩
   | .data (.pure .bool) => return ⟨.boolean false, none, none⟩
   | .data (.pure .unit) => return ⟨.unit, none, none⟩
   | .data ty@(.finite (.hom ..)) => return ⟨← probeVariable input ty span, none, none⟩
   | _ => error span "E_INTERNAL_FUNCTION" "invalid signature probe result"
 
+private def representedHelp : String :=
+  "an operator on `F32<RR>` or `F64<RR>` belongs to `monad::float`; with `use monad::float;`, write `float NativeFast { … }` around the expression"
+
+/-- An operand of the wrong type may be a represented scalar without its block. -/
+private def outsideBlock (native : Bool) (failure : Diagnostic) : Diagnostic :=
+  if native || !failure.message.endsWith "<RR>" || !failure.notes.isEmpty then failure
+  else { failure with notes := [{ span := failure.span, message := "help: " ++ representedHelp }] }
+
+private def explained (explain : Diagnostic → Diagnostic) : Work α → Work α
+  | .done value state => .done value state
+  | .failed diagnostic => .failed (explain diagnostic)
+  | .request definition targets span state resume =>
+    .request definition targets span state fun compiled state => explained explain (resume compiled state)
+
+private def mixedDivision : String :=
+  "a `newmath` block and a `float` block do not nest: each selects its own division by zero"
+
+/-- A literal of the context's width, or of `F64<RR>`. A sign belongs to the
+literal, so `-0.0` is the negative zero. -/
+private def realLiteral (value : String) (negative : Bool) (span : Span) (expected : Option Core.DataType) :
+    M Core.Term := do
+  let format := match expected with | some (.pure (.real format)) => format | _ => .binary64
+  match FloatLiteral.round format value with
+  | .error message => error span "E_LITERAL" message
+  | .ok bits => return .real format (if negative then bits + BinaryFloat.signBit format else bits)
+
+/-- Resolve the profile that a block names. Its value has one element, so the
+call itself never reaches Core. -/
+private def enterNative (input : Input) (scope : Namespace.Scope) (ctx : Context) (callee : Source.Path) : M Input := do
+  if ctx.any (·.source.name.startsWith "$newmath_") then error callee.span "E_UNSUPPORTED" mixedDivision
+  let target ← body (Source.Bodies.lookupPath input.body.index scope callee)
+  let some id := input.named[target.owner]? | error callee.span "E_NAME" "`float::native_fast` is not a function"
+  let profile ← prepared input id callee.span
+  unless profile.paramTypes.isEmpty && profile.result == .pure .unit do
+    error callee.span "E_TYPE" "`float::native_fast` is not the profile of a `float` block"
+  return { input with native := true }
+
 /-- Exact scalar methods are closed, pure and keyed by the operands. The
 shared elaborator is used by the glyph, its qualified name and import aliases.
 Only division embeds a Nat operand when a pair has mixed integer types. -/
-private def exactOperator (lookup : OperatorLookup) (op : String) (args : List Expr) (span : Span)
-    (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) : M Value := do
+private def exactOperator (input : Input) (lookup : OperatorLookup) (op : String) (args : List Expr) (span : Span)
+    (expected : Option Core.DataType) (visit : Expr → Option Core.DataType → M Value) (glyph := false) :
+    M Value := do
+  let native := input.native && glyph
+  let expected := expected.filter fun type => Source.Bodies.integerType type || type.represented
   if op == "neg" then
     let [arg] := args | error span "E_ARITY" "std::operator::neg expects one argument"
-    let v ← data (← visit arg (some (.pure .int))) span
+    let real := native && (floatLike arg || !(← literalLike lookup arg))
+    let hint := if real then expected.filter (·.represented) else some (.pure .int)
+    let v ← data (← fun state => explained (outsideBlock native) (visit arg hint state)) span
+    if v.result.type.represented then return ⟨.unary .neg v ⟨v.result.type, none⟩, none, none⟩
+    let v ← body (Source.Bodies.expect input.body (some (.pure .int)) v span)
     return ⟨.unary .neg v ⟨.pure .int, none⟩, none, none⟩
   let [a, b] := args | error span "E_ARITY" s!"std::operator::{op} expects two arguments"
   let operator ← match op with
     | "add" => pure BinaryOp.add | "sub" => pure .sub | "mul" => pure .mul | "div" => pure .div
     | _ => error span "E_OPERATOR" "unknown exact operator family"
-  let hint := expected.filter Source.Bodies.integerType
-  let (l, r) ← if operator == .div then do
-    -- Key the method on independently elaborated operands, without using
-    -- the caller's return type to choose Nat division versus Int.ediv.
-    let l ← data (← visit a none) span
-    let r ← data (← visit b none) span
+  -- Key a division on independently elaborated operands, without using the
+  -- caller's return type to choose Nat division versus Int.ediv.
+  let hint := if operator == .div then expected.filter (·.represented) else expected
+  let (l, r) ← if operator == .div && !(hint.isNone && floatLike a && !floatLike b) then do
+    let l ← data (← visit a hint) span
+    let r ← data (← visit b (some l.result.type |>.filter (·.represented))) span
     pure (l, r)
   else if ← inferFromRight lookup a b hint then do
     let r ← data (← visit b none) span
@@ -324,6 +385,9 @@ private def exactOperator (lookup : OperatorLookup) (op : String) (args : List E
     let l ← data (← visit a hint) span
     let r ← data (← visit b (some l.result.type)) span
     pure (l, r)
+  if (l.result.type.represented || r.result.type.represented) && !native then
+    error span "E_OPERATOR" (if glyph then representedHelp else
+      s!"`std::operator::{op}` is an operator of `Nat` and `Int`; on `F32<RR>` and `F64<RR>` write the operator itself inside `float NativeFast \{ … }`")
   let output := if operator == .div && r.result.type == .pure .int then .pure .int else l.result.type
   unless Core.Typing.BinaryTyping operator l.result.type r.result.type output do
     error span "E_OPERATOR" (Core.Typing.operandMessage operator l.result.type r.result.type)
@@ -463,6 +527,7 @@ mutual
             let term ← Source.Bodies.integerLiteral value span expected
             Source.Bodies.expect input.body expected term span)
           pure ⟨term, none, none⟩
+      | .float value _ => pure ⟨← realLiteral value false span expected, none, none⟩
       | .boolean value _ => pure ⟨.boolean value, none, none⟩
       | .unit _ => pure ⟨.unit, none, none⟩
       | .variable name _ => do
@@ -493,15 +558,17 @@ mutual
             | none => do invokeTarget fuel input scope ctx (← target callee span) arguments span
           let symbol ← fresh
           pure (wrap [(symbol, callee.term)] value)
-      | .unary "-" operand _ => exactOperator (literalOperator input scope ctx) "neg" [operand] span expected (expression fuel input scope ctx)
+      | .unary "-" operand _ => match floatText? operand with
+          | some value => pure ⟨← realLiteral value true span expected, none, none⟩
+          | none => exactOperator input (literalOperator input scope ctx) "neg" [operand] span expected (expression fuel input scope ctx) true
       | .unary "!" operand _ => do
           let value ← data (← expression fuel input scope ctx operand (some (.pure .bool))) span
           pure ⟨.unary .not value ⟨.pure .bool, none⟩, none, none⟩
       | .unary _ _ _ => error span "E_OPERATOR" "unsupported unary operator"
-      | .binary "+" l r _ => exactOperator (literalOperator input scope ctx) "add" [l,r] span expected (expression fuel input scope ctx)
-      | .binary "-" l r _ => exactOperator (literalOperator input scope ctx) "sub" [l,r] span expected (expression fuel input scope ctx)
-      | .binary "*" l r _ => exactOperator (literalOperator input scope ctx) "mul" [l,r] span expected (expression fuel input scope ctx)
-      | .binary "/" l r _ => exactOperator (literalOperator input scope ctx) "div" [l,r] span expected (expression fuel input scope ctx)
+      | .binary "+" l r _ => exactOperator input (literalOperator input scope ctx) "add" [l,r] span expected (expression fuel input scope ctx) true
+      | .binary "-" l r _ => exactOperator input (literalOperator input scope ctx) "sub" [l,r] span expected (expression fuel input scope ctx) true
+      | .binary "*" l r _ => exactOperator input (literalOperator input scope ctx) "mul" [l,r] span expected (expression fuel input scope ctx) true
+      | .binary "/" l r _ => exactOperator input (literalOperator input scope ctx) "div" [l,r] span expected (expression fuel input scope ctx) true
       | .binary operator left right _ => do
           let some operator := BinaryOp.ofString? operator | error span "E_OPERATOR" "unsupported binary operator"
           let boolean := operator == .and || operator == .or
@@ -514,6 +581,8 @@ mutual
             let left ← data (← expression fuel input scope ctx left hint) span
             let right ← data (← expression fuel input scope ctx right (some left.result.type)) span
             pure (left, right)
+          if (left.result.type.represented || right.result.type.represented) && !input.native then
+            error span "E_OPERATOR" representedHelp
           let output := Core.DataType.pure .bool
           unless Core.Typing.BinaryTyping operator left.result.type right.result.type output do
             error span "E_OPERATOR" (Core.Typing.operandMessage operator left.result.type right.result.type)
@@ -619,7 +688,7 @@ mutual
       if let some (_, template) := input.templates[resolved.owner]? then
         return ← invokeFinite input scope path resolved template none arguments (fun arg => expression fuel input scope ctx arg none)
       if resolved.owner.scope == Namespace.operatorScope && resolved.kind == .generic then
-        return ← exactOperator (literalOperator input scope ctx) resolved.owner.name arguments span expected (expression fuel input scope ctx)
+        return ← exactOperator input (literalOperator input scope ctx) resolved.owner.name arguments span expected (expression fuel input scope ctx)
       if resolved.kind == .generic then
         return ← invokeFamily fuel input scope ctx (← familyRef scope path resolved) arguments span expected
       if resolved.kind == .indexedDeclaration then
@@ -643,7 +712,7 @@ mutual
         | error span "E_STAGE" "function has no checked finite dispatch environment"
       unless arguments.length == family.raw.params.length do error span "E_ARITY" "wrong generic argument count"
       let values ← if ref.target.owner.scope == Namespace.operatorScope then do
-        let op ← exactOperator (literalOperator input scope ctx) ref.target.owner.name arguments span expected
+        let op ← exactOperator input (literalOperator input scope ctx) ref.target.owner.name arguments span expected
           (expression fuel input scope ctx)
         match op.term with
         | .unary _ a _ => pure [Value.mk a none none]
@@ -729,11 +798,14 @@ mutual
         let value ← statementsThen fuel input scope inner rest output expected blockSpan
         return { value with term := piece.term value.term }
     | fuel + 1, input, scope, ctx, .letE name type value span :: rest, output, expected, blockSpan => do
+        if let some callee := nativeFloat name type value span then
+          return ← statementsThen fuel (← enterNative input scope ctx callee) scope ctx rest output expected blockSpan
         -- MethodBodyText independently replays the header and each slash.
         -- A print uses a synthetic binding that never enters the lexical context.
         let printing := printBinding name type span
         if printing then pure ()
         else if (divisionPolicyKey? name type value span).isSome then
+          if input.native then error span "E_UNSUPPORTED" mixedDivision
           if ctx.any (·.source.name == name) then error span "E_DUPLICATE" "duplicate division policy"
         else body (Source.Bodies.bindName input.body scope ctx.data name span)
         let resolved ← type.mapM fun t => body (resolveType input.body scope ctx.data t span)
@@ -805,7 +877,7 @@ mutual
       let changing (name : String) (type : Core.DataType) : M Unit := do
         unless mutableType type do
           let label ← body (Source.Bodies.typeLabel input.body type)
-          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
+          error span "E_TYPE" s!"a mutable variable holds a Bool, Nat, Int, F32<RR>, F64<RR>, Pair<Nat> or Pair<Int>; '{name}' has the type {label}"
       match stmt with
       | .letE name type (.loopE inner place) _ | .mutE name type (.loopE inner place) _ => do
           let hint ← match ← declared name type with
@@ -883,6 +955,11 @@ mutual
         let place := match rest with | next :: _ => next.span | [] => result.span
         error place "E_UNSUPPORTED" "control never reaches this statement: every path before it ends in `break` or `continue`"
       match first with
+      | .letE name type value span => do
+          if let some callee := nativeFloat name type value span then
+            return ← flowThen fuel (← enterNative input scope ctx callee) scope ctx exits rest result
+          let (piece, inner) ← statement fuel input scope ctx (some exits) first
+          return piece.flow (← flowThen fuel input scope inner exits rest result)
       | .breakE value span =>
           let some leave := exits.leave | misplaced "break" span
           leave value span ctx

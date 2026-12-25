@@ -27,7 +27,7 @@ private def mentions (leaf : Term → List α) (term : Term) : List α :=
   | .branch c a b _ => mentions leaf c ++ mentions leaf a ++ mentions leaf b
   | .pack _ witness fields => mentions leaf witness ++ fields.flatMap (mentions leaf)
   | .region _ _ flow b => flow.terms.flatMap (mentions leaf) ++ mentions leaf b
-  | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+  | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .real .. | .variable .. => []
 decreasing_by flow_decreasing
 
 private def primitiveIds := mentions (fun term => match term with | .primitive id .. => [id] | _ => [])
@@ -78,6 +78,7 @@ private def renderType (env : Declarations) : DataType → Except String String
   | .pure .unit => .ok "Unit"
   | .pure (.pair .nat) => .ok "(Prod Nat Nat)"
   | .pure (.pair .int) => .ok "(Prod Int Int)"
+  | .pure (.real _) => .error "represented scalars have no generated Lean value"
   | .object _ => .ok (runtime "Object")
   | .indexed application => match lookup env.indexed application.family with
     | some (.family family) => .ok (match family.representation with
@@ -143,6 +144,7 @@ private def renderTerm (env : Declarations) (ctx : RenderContext) (lookups : Loo
   | .integer value => .ok s!"({value} : Int)"
   | .boolean value => .ok (if value then "true" else "false")
   | .unit => .ok "()"
+  | .real .. => .error "represented scalars have no generated Lean value"
   | .variable symbol _ => .ok (variableName symbol)
   | .unary operator value _ => do
       let value ← renderTerm env ctx lookups value

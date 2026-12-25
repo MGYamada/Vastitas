@@ -89,6 +89,8 @@ inductive Ty where
   | indexedApply (family : Path) (arguments : Array Argument)
   | named (name : String)
   | pair (element : String)
+  /-- `F32<RR>` or `F64<RR>`, by its width. -/
+  | real (format : String)
   | function (params : Array Ty) (result : Ty)
   | point (target source : Index)
   | morphism (source target : Index)
@@ -120,6 +122,8 @@ mutual
 
   inductive ExprKind where
     | integer (value : String)
+    /-- The text of a floating-point literal. The kernel rounds it. -/
+    | floating (value : String)
     | boolean (value : Bool)
     | unit
     | variable (name : String)

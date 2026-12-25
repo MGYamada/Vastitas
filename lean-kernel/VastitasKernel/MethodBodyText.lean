@@ -19,6 +19,19 @@ private structure Stream where
 
 private abbrev Parser := ReaderT File (EStateM String Stream)
 
+/-- The end of a number whose first digits run from `start` to `stop`. A point
+or an exponent makes it a floating-point literal. In `0..n` the points belong
+to the range. -/
+private def number (s : ManifestMetadata.Reader) (start stop : String.Pos.Raw) : String.Pos.Raw := Id.run do
+  let exponent (marks : List Char) (p : String.Pos.Raw) := Id.run do
+    unless (s.peek p).any marks.contains do return p
+    let next := s.next p
+    return s.skip Char.isDigit (if (s.peek next).any ['+','-'].contains then s.next next else next)
+  if s.extract start stop == "0" && (s.peek stop).any ['x','X'].contains then
+    return exponent ['p','P'] (s.skip (fun c => c.isHexDigit || c == '.') (s.next stop))
+  let point := s.peek stop == some '.' && s.peek (s.next stop) != some '.'
+  return exponent ['e','E'] (if point then s.skip Char.isDigit (s.next stop) else stop)
+
 private def look : Parser (String × Token) := do
   let state ← get
   if let some pair := state.ahead then return pair
@@ -30,15 +43,15 @@ private def look : Parser (String × Token) := do
     | .separator => pure ("::", t)
     | .symbol ch => do
       if ch.isDigit then
-        let stop := f.input.skip Char.isDigit t.after.pos
+        let first : String.Pos.Raw := ⟨t.span.start - f.base⟩
+        let stop := number f.input first (f.input.skip Char.isDigit t.after.pos)
         let suffix := f.input.peek stop
         -- `0..n` is a range. The first point does not belong to the number.
         if suffix.any (fun ch => ch.isAlpha || ch == '_' || ch == '.') &&
             !(suffix == some '.' && f.input.peek (f.input.next stop) == some '.') then
           throw "unexpected suffix on a method integer"
-        let start : String.Pos.Raw := ⟨t.span.start - f.base⟩
         let after := t.after.ascii (stop.byteIdx - t.after.pos.byteIdx)
-        pure (f.input.extract start stop, {t with after, span := {t.span with «end» := f.base + stop.byteIdx}})
+        pure (f.input.extract first stop, {t with after, span := {t.span with «end» := f.base + stop.byteIdx}})
       else pure (String.singleton ch, t)
     | _ => throw "unexpected token in family method"
   set {state with ahead := some pair}
@@ -134,6 +147,7 @@ private def dataType : Source.DataType → Parser Unit
   | .pure .unit => takeText "Unit"
   | .pure (.pair elem) => do
     spell ["Pair", "<", (match elem with | .nat => "Nat" | .int => "Int"), ">"]
+  | .pure (.real format) => spell [format.label, "<", "RR", ">"]
   | .legacy (.named name) => identifier name
   | .legacy (.point a b) => twoArgs "Point" (rawIndex a) (rawIndex b)
   | .legacy (.morphism a b) => twoArgs "Morphism" (rawIndex a) (rawIndex b)
@@ -240,6 +254,14 @@ private def policyHeader (stmt : Stmt) : Parser (String × Bool) := do
   sameSpan start header
   return (name, active)
 
+/-- Replay the marker let of a `float NativeFast { … }` block. -/
+private def floatHeader (stmt : Stmt) : Parser Unit := do
+  let start ← here
+  let .letE name annotation value header := stmt | throw "expected the first let of a float block"
+  if (nativeFloat name annotation value header).isNone then throw "invalid float block"
+  spell ["float", "NativeFast"]
+  sameSpan start header
+
 /-- Only a call with the innermost generated key can replay as infix slash.
 Explicit library calls still consume their full written path and arguments. -/
 private def slashView (policies : List (String × Bool)) (e : Expr) : Except String (Expr × Option Span) := do
@@ -280,6 +302,7 @@ mutual
       let required := if grouped > 0 then 0 else minPower
       match e with
       | .integer n _ => decimal n
+      | .float text _ => takeText text
       | .boolean b _ => takeText (if b then "true" else "false")
       | .unit _ => unless grouped > 0 do throw "expected a unit expression"
       | .variable name _ => variableName name
@@ -356,6 +379,10 @@ mutual
           let .mk (header :: rest) result span := body | throw "missing division policy binding"
           let policy ← policyHeader header
           withPolicies (policy :: (← get).policies) (block [] fuel (.mk rest result span))
+        else if (← peek) == "float" then
+          let .mk (header :: rest) result span := body | throw "missing float block"
+          floatHeader header
+          block [] fuel (.mk rest result span)
         else block [] fuel body
       | .pack ty witness fields _ =>
         takeText "pack"

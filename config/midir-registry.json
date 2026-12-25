@@ -856,6 +856,292 @@
       "tag": "reverse.pullback.v1"
     },
     {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_literal_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "F32<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f32.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_literal_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [],
+        "result": "F64<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f64.const.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_neg_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F32<RR>"
+        ],
+        "result": "F32<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f32_neg.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F32<RR>",
+          "F32<RR>"
+        ],
+        "result": "F32<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f32_add.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F32<RR>",
+          "F32<RR>"
+        ],
+        "result": "F32<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f32_sub.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F32<RR>",
+          "F32<RR>"
+        ],
+        "result": "F32<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f32_mul.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F32<RR>",
+          "F32<RR>"
+        ],
+        "result": "F32<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f32_div.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_neg_from_core",
+        "VastitasOracle.MidIR.unary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F64<RR>"
+        ],
+        "result": "F64<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f64_neg.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F64<RR>",
+          "F64<RR>"
+        ],
+        "result": "F64<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f64_add.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F64<RR>",
+          "F64<RR>"
+        ],
+        "result": "F64<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f64_sub.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F64<RR>",
+          "F64<RR>"
+        ],
+        "result": "F64<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f64_mul.v1"
+    },
+    {
+      "effect": "value",
+      "evidence": [
+        "VastitasOracle.MidIR.real_binary_from_core",
+        "VastitasOracle.ExactFlow.real_arithmetic",
+        "VastitasOracle.MidIR.binary_constructor_coverage"
+      ],
+      "family": "pure",
+      "lowering": {
+        "rule": "same"
+      },
+      "phases": [
+        "optimization",
+        "execution"
+      ],
+      "signature": {
+        "operands": [
+          "F64<RR>",
+          "F64<RR>"
+        ],
+        "result": "F64<RR>",
+        "rule": "fixed"
+      },
+      "tag": "f64_div.v1"
+    },
+    {
       "effect": "transfer",
       "evidence": [
         "VastitasOracle.MidIR.execute_run_with",
@@ -1360,6 +1646,10 @@
     {
       "declaration": "VastitasKernel.MidIR.Comparison",
       "theorem": "VastitasKernel.MidIR.Registry.comparisons_complete"
+    },
+    {
+      "declaration": "VastitasKernel.MidIR.RealOp",
+      "theorem": "VastitasKernel.MidIR.Registry.realOps_complete"
     },
     {
       "declaration": "VastitasKernel.MidIR.IntLiteral",

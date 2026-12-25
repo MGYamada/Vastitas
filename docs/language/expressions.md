@@ -9,7 +9,7 @@ have arbitrary precision, so arithmetic never overflows.
 >
 > ```text
 > Expression -> LiteralExpression | UnitExpression | PathExpression
->     | GroupedExpression | BlockExpression | NewmathExpression | IfExpression | CallExpression
+>     | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | CallExpression
 >     | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression | FiniteCallExpression
 > ```
 
@@ -18,13 +18,15 @@ have arbitrary precision, so arithmetic never overflows.
 > **Syntax**
 >
 > ```text
-> LiteralExpression -> INTEGER_LITERAL | `true` | `false`
+> LiteralExpression -> INTEGER_LITERAL | FLOAT_LITERAL | `true` | `false`
 > UnitExpression -> `(` `)`
 > ```
 
 `true` and `false` have type `Bool`, and `()` is the value of type `Unit`.
 An [integer literal](lexical-structure.md#integer-literals) has type `Nat` or
-`Int`, as the rules below decide. The **expected type** of an expression is the
+`Int`, as the rules below decide. A
+[floating-point literal](lexical-structure.md#other-literals) has type
+`F32<RR>` or `F64<RR>`. The **expected type** of an expression is the
 type that its position requires:
 
 - for the expression of a `let` statement, its annotation;
@@ -60,6 +62,20 @@ Rules:
   `let n: Nat = -1;` is an error (`E_TYPE`).
 - The arguments of [`pair`](#built-in-functions) take no expected type from
   the call.
+- A floating-point literal has type `F32<RR>` where the expected type is
+  `F32<RR>`, and type `F64<RR>` otherwise. The rules for integer expressions
+  apply to it in the same way: for `x: F32<RR>`, the operations `x + 0.5` and
+  `0.5 + x` have type `F32<RR>`.
+- The value of a floating-point literal is the exact number that it writes,
+  rounded once to its type, to nearest with ties to even. A number that rounds
+  to an infinity is an error (`E_LITERAL`). A number too small for the format
+  rounds to a subnormal number or to zero.
+- An integer literal is never a represented scalar, and a floating-point
+  literal is never an integer: `let x: F64<RR> = 1;` and `let n: Int = 1.0;`
+  are errors (`E_TYPE`).
+- A floating-point literal in a pure expression is valid only in manifest mode.
+  In flat mode it is an error (`E_UNSUPPORTED`). A literal that begins with
+  `.`, such as `.5`, or that has a suffix is an error (`E_LITERAL`) there.
 
 ```vast
 let a: Nat = 2 * 3 + 1;  // Nat
@@ -175,6 +191,75 @@ is an error (`E_PARSE`).
 {{#include ../../examples/packages/newmath/src/main.vast:choices}}
 ```
 
+## Floating-point blocks with `float`
+
+> **Syntax**
+>
+> ```text
+> FloatExpression -> `float` `NativeFast` BlockExpression
+> ```
+
+In manifest mode, `use monad::float;` brings the
+[floating-point library](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/float.md)
+into scope. The block selects the profile `NativeFast`, and its value is the
+value of the block. Inside the block these operators accept two operands of
+one [represented scalar type](types.md#represented-scalar-types) `T`:
+
+| Operator | Result | Value |
+| --- | --- | --- |
+| `+` `-` `*` | `T` | The exact result, rounded once to nearest with ties to even |
+| `/` | `T` | The rounded quotient, and `a * b` where the divisor `b` is a zero of either sign |
+| Unary `-` | `T` | The operand with the other sign |
+| `==` `<` `<=` `>` `>=` | `Bool` | The comparison of the two numbers, `false` where an operand is a NaN |
+| `!=` | `Bool` | `true` where the numbers differ or an operand is a NaN |
+
+The two zeros are equal. `1.0 / 0.0` is `0.0`, as `1 / 0` is 0. An infinity
+divided by zero is a NaN.
+
+```vast
+{{#include ../../examples/packages/float/src/main.vast:functions}}
+```
+
+The bindings below are `true`, `false`, `true` and `true`:
+
+```vast
+{{#include ../../examples/packages/float/src/main.vast:results}}
+```
+
+Rules:
+
+- Outside a block, an operator on a represented scalar is an error
+  (`E_OPERATOR`, and `E_TYPE` for unary `-`). The help names the block.
+- The two operands must have the same type. `F32<RR>` with `F64<RR>`, and
+  either of them with `Nat` or `Int`, are errors (`E_TYPE`).
+- The block is lexical. A function that it calls and a lambda inside it have
+  no block of their own: the body of a lambda needs its own `float` block.
+- The block changes no operator on another type. `1 / 0` in it is the integer
+  0.
+- Another word in place of `NativeFast` is an error (`E_UNSUPPORTED`).
+- A `newmath` block inside a `float` block, and the reverse, is an error
+  (`E_UNSUPPORTED`), because each selects its own division by zero.
+- A represented scalar is no argument of `show!` and `println!` (`E_TYPE`).
+  Neither `std::operator::add` nor another family of `std::operator` accepts
+  one (`E_OPERATOR`).
+- `float` is no reserved name. The word begins a block only before a name
+  and `{`. In flat mode the block form is an error (`E_PARSE`).
+
+The exact result of each operation is the one of the
+[reference definitions](https://github.com/MGYamada/Vastitas/blob/main/lean-kernel/VastitasKernel/BinaryFloat.lean).
+The compiler keeps the source order of the operations. It neither regroups nor
+fuses them, so `a * x + b` rounds twice.
+[Floating-point values](guarantees.md#floating-point-values) says what an
+executable guarantees. This expression is an error outside a block:
+
+```vast
+{{#include ../../examples/reject/packages/float-outside/main.vast}}
+```
+
+```text
+{{#include ../../examples/reject/packages/float-outside.stderr}}
+```
+
 ## `if` expressions
 
 > **Syntax**
@@ -283,6 +368,9 @@ Each operator accepts the operand types in this table:
 | `==` `!=` | Two `Nat`, two `Int`, two `Bool` or two `Unit` | `Bool` |
 | `<` `<=` `>` `>=` | Two `Nat`, or two `Int` | `Bool` |
 | `&&` `\|\|` | Two `Bool` | `Bool` |
+
+Inside a [`float` block](#floating-point-blocks-with-float) the arithmetic
+operators and the comparisons also accept represented scalars.
 
 `!a` is `true` when `a` is `false`. `a && b` is `true` when both operands are
 `true`, and `a || b` is `true` when at least one operand is `true`.

@@ -109,7 +109,8 @@ columns. Resource calls and copies require the same representation even when
 two representations have the same byte width. Bare `F64` and
 the old `Complex<F64>` element spelling are rejected. Selecting a storage
 element type does not realize an exact mathematical object or execute a
-floating operation.
+floating operation. A value of a pure function has its own type, a
+[represented scalar](../language/types.md#represented-scalar-types).
 
 `layout(offset, rows, columns, leading, transposed)` describes a view of an
 allocation in column-major order. `offset` is the first byte of the view in

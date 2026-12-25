@@ -10,6 +10,9 @@ open Indexed Indexed.Core.Semantics
 def compareValues (k : Comparison) : VastitasKernel.MidIR.Ty → Value → Value → Option Value
   | .nat, .natural a, .natural b => some (.boolean (k.numbers a b))
   | .int, .integer a, .integer b => some (.boolean (k.numbers a b))
+  | .real f, .real l a, .real r b => do
+    guard (f == l && f == r)
+    return .boolean (k.reals (BinaryFloat.fromBits f a) (BinaryFloat.fromBits f b))
   | .unit, .unit, .unit => .boolean <$> k.equality true
   | .bool, .boolean a, .boolean b => .boolean <$> k.equality (a == b)
   | .finite s, .finiteTag l a, .finiteTag r b => do
@@ -53,6 +56,20 @@ def exactValue : ExactOp → List Value → Option Value
   | .project e first, [p] => evalProject e first p
   | _, _ => none
 
+/-- The reference operation of an instruction sequence. Division is totalized. -/
+def realResult (f : BinaryFloat.Format) : RealOp → List Value → Option Value
+  | .neg, [.real l a] => do
+    guard (f == l)
+    return realValue (BinaryFloat.neg (BinaryFloat.fromBits f a))
+  | .binary op, [.real l a, .real r b] => do
+    guard (f == l && f == r)
+    let a := BinaryFloat.fromBits f a
+    let b := BinaryFloat.fromBits f b
+    return realValue (match op with
+      | .add => BinaryFloat.add a b | .sub => BinaryFloat.sub a b
+      | .mul => BinaryFloat.mul a b | .div => BinaryFloat.realDiv a b)
+  | _, _ => none
+
 def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
     (resolve : Resolver := ⟨fun _ _ => none, fun _ _ => none⟩) : Option Value :=
   match op with
@@ -61,6 +78,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .natural n => if args.isEmpty then some (.natural n) else none
   | .exactOp op => Evaluation.exactValue op args
   | .integer n => if args.isEmpty then some (.integer n) else none
+  | .real f bits => if args.isEmpty then some (.real f bits) else none
+  | .realOp f op => realResult f op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty

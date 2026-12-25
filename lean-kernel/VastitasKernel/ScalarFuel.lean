@@ -52,7 +52,7 @@ end EvalOutcome
 /-- The profile is checked on actual Core syntax, independently of annotations
 and namespace spelling. Both arms and all nested terms must be supported. -/
 def supported : Term → Bool
-  | .natural _ | .integer _ | .boolean _ | .unit | .variable _ _ => true
+  | .natural _ | .integer _ | .boolean _ | .unit | .real .. | .variable _ _ => true
   | .unary _ value _ | .project _ _ value | .natToInt value
   | .ascribe _ value | .scope value => supported value
   | .binary _ left right _ | .pair _ left right | .letE _ left right =>
@@ -70,6 +70,7 @@ def evalFuel : Nat → Values → Term → EvalOutcome Value
     | .integer value => .success (.integer value)
     | .boolean value => .success (.boolean value)
     | .unit => .success .unit
+    | .real format bits => .success (.real format bits)
     | .variable symbol _ => .ofOption (.missingVariable symbol) (values symbol)
     | .unary op value _ => (evalFuel fuel values value).bind fun value =>
         .ofOption .invalidOperand (evalUnary op value)
@@ -103,6 +104,7 @@ def El : PureType → Type
   | .unit => Unit
   | .pair .nat => Nat × Nat
   | .pair .int => Int × Int
+  | .real format => BinaryFloat.Scalar format
 
 def encode : (type : PureType) → El type → Value
   | .nat, x => .natural x
@@ -111,6 +113,7 @@ def encode : (type : PureType) → El type → Value
   | .unit, _ => .unit
   | .pair .nat, x => .pairNat x.1 x.2
   | .pair .int, x => .pairInt x.1 x.2
+  | .real format, x => .real format x.bits.toNat
 
 def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .nat, .natural x => .success x
@@ -119,6 +122,9 @@ def decode : (type : PureType) → Value → EvalOutcome (El type)
   | .unit, .unit => .success ()
   | .pair .nat, .pairNat x y => .success (x, y)
   | .pair .int, .pairInt x y => .success (x, y)
+  | .real format, .real actual bits =>
+    if actual = format ∧ bits < 2 ^ format.width then .success (BinaryFloat.fromBits format bits)
+    else .failure .invalidOperand
   | _, _ => .failure .invalidOperand
 
 def parameter (type : PureType) : Parameter := ⟨0, ⟨.pure type, none⟩⟩

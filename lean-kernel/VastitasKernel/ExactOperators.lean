@@ -12,11 +12,14 @@ def Selection.scalarKey (s : Selection) : List String :=
   s.key.map fun t => match t with | .pure .nat => "Nat" | .pure .int => "Int" | _ => "invalid"
 
 def selection? : Core.Term → Option Selection
-  | .unary .neg arg _ => some ⟨Namespace.operatorId "neg", [arg.result.type]⟩
+  -- An operator on a represented scalar belongs to `monad::float`.
+  | .unary .neg arg _ =>
+    if arg.result.type.represented then none else some ⟨Namespace.operatorId "neg", [arg.result.type]⟩
   | .binary op a b _ => do
     let name ← match op with
       | .add => some "add" | .sub => some "sub" | .mul => some "mul" | .div => some "div" | _ => none
-    return ⟨Namespace.operatorId name, [a.result.type, b.result.type]⟩
+    if a.result.type.represented then none
+    else some ⟨Namespace.operatorId name, [a.result.type, b.result.type]⟩
   | _ => none
 
 /-- Ordered exact operator sites within a checked function body. -/
@@ -28,7 +31,7 @@ def collect (t : Core.Term) : List Selection :=
   | .branch c a b _ => collect c ++ collect a ++ collect b
   | .pack _ w fs => collect w ++ fs.flatMap collect
   | .region _ _ flow b => flow.terms.flatMap collect ++ collect b
-  | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => []
+  | .finiteLookup .. | .finiteTag .. | .natural _ | .integer _ | .boolean _ | .unit | .real .. | .variable .. => []
 decreasing_by flow_decreasing
 
 def selections (m : Core.Module) : List (Nat × Selection) :=

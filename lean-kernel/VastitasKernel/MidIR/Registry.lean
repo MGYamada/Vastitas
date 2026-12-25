@@ -106,6 +106,17 @@ def exactOps : List ExactOp :=
    .natIntDiv, .intNatDiv, .neg, .natToInt, .pair .nat, .pair .int,
    .project .nat true, .project .nat false, .project .int true, .project .int false]
 
+def formats : List BinaryFloat.Format := [.binary32, .binary64]
+
+/-- Every operation on represented real scalars, for each width in order. -/
+def realOps : List (BinaryFloat.Format × RealOp) :=
+  formats.flatMap fun f => [RealOp.neg, .binary .add, .binary .sub, .binary .mul, .binary .div].map (f, ·)
+
+theorem realOps_complete (f : BinaryFloat.Format) (op : RealOp) : (f, op) ∈ realOps := by
+  cases f <;> cases op with
+  | neg => decide
+  | binary a => cases a <;> decide
+
 def comparisons : List Comparison := [.eq, .ne, .lt, .le, .gt, .ge]
 
 theorem exactOps_complete (op : ExactOp) : op ∈ exactOps := by
@@ -135,7 +146,10 @@ def opcodes : List Entry :=
   [both "static.call.v1" .pure .target,
    ⟨"storage.statement.v1", .memory, [.optimization], .ordered, .fixed [] .unit, .plan⟩,
    both "indexed.primitive.v1" .indexed .declared,
-   both "reverse.pullback.v1" .reverse .target]
+   both "reverse.pullback.v1" .reverse .target] ++
+  [both "f32.const.v1" .pure (.fixed [] (.real .binary32)),
+   both "f64.const.v1" .pure (.fixed [] (.real .binary64))] ++
+  realOps.map (fun (f, op) => both (op.name f ++ ".v1") .pure (.fixed (List.replicate op.arity (.real f)) (.real f)))
 
 /-- The entry of each opcode. Its tag is the opcode's tag. -/
 def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
@@ -144,6 +158,9 @@ def _root_.VastitasKernel.MidIR.Opcode.entry {p : Phase} : Opcode p → Entry
   | .natural _ => both "nat.const.v1" .pure (.fixed [] .nat)
   | .integer _ => both "int.const.v1" .pure (.fixed [] .int)
   | .exactOp op => both (op.name ++ ".v1") .pure (.fixed op.operands op.result)
+  | .real .binary32 _ => both "f32.const.v1" .pure (.fixed [] (.real .binary32))
+  | .real .binary64 _ => both "f64.const.v1" .pure (.fixed [] (.real .binary64))
+  | .realOp f op => both (op.name f ++ ".v1") .pure (.fixed (List.replicate op.arity (.real f)) (.real f))
   | .finiteTag .. => ⟨"finite.tag.v1", .pure, [.optimization], .value, .carrier, .resolve "finite.ordinal.v1"⟩
   | .finiteOrdinal .. => ⟨"finite.ordinal.v1", .pure, [.execution], .value, .carrier, .image⟩
   | .lookupTag _ => ⟨"finite.lookup.tag.v1", .pure, [.optimization], .value, .lookup, .resolve "finite.lookup.ordinal.v1"⟩
@@ -179,22 +196,31 @@ namespace Opcode
 variable {p : Phase}
 
 theorem entry_tag (op : Opcode p) : op.entry.tag = op.tag := by
-  cases op <;> rfl
+  cases op with
+  | real f _ => cases f <;> rfl
+  | _ => rfl
 
 theorem entry_registered (op : Opcode p) : op.entry ∈ opcodes := by
   cases op with
   | exactOp op =>
-    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
-      (List.mem_append_right _ (List.mem_map_of_mem (exactOps_complete op)))))
+    exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (exactOps_complete op)))))))
   | compare k t =>
-    exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (comparisons_complete k)))
+    exact List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (comparisons_complete k)))))
+  | real f _ => cases f <;> simp [Opcode.entry, opcodes, both]
+  | realOp f op => exact List.mem_append_right _ (List.mem_map_of_mem (realOps_complete f op))
   | _ => simp [Opcode.entry, opcodes, both]
 
 theorem entry_phase (op : Opcode p) : p ∈ op.entry.phases := by
-  cases op <;> simp [Opcode.entry, both] <;> cases p <;> simp
+  cases op with
+  | real f _ => cases f <;> cases p <;> simp [Opcode.entry, both]
+  | _ => simp [Opcode.entry, both] <;> cases p <;> simp
 
 theorem entry_signature (op : Opcode p) : op.entry.signature.admits op = true := by
-  cases op <;> simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result]
+  cases op with
+  | real f _ => cases f <;> simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result]
+  | _ => simp [Opcode.entry, both, Signature.admits, Opcode.operands, Opcode.result]
 
 /-- Phase conversion follows the lowering of the entry: the same tag, or the
 registered execution tag of a resolved declaration. A storage statement has
@@ -215,11 +241,14 @@ theorem execute_lowering {env : Indexed.Environment} {op : Opcode .optimization}
       · simp [hc, ht] at h; subst out; rfl
       · simp [hc, ht] at h
   | storage s m => simp [Opcode.execute] at h
+  | real f bits => cases f <;> simp [Opcode.execute] at h <;> (subst out; rfl)
   | _ => simp [Opcode.execute] at h <;> (subst out; rfl)
 
 theorem plan_unexecuted {env : Indexed.Environment} (op : Opcode .optimization)
     (h : op.entry.lowering = .plan) : op.execute env = none := by
-  cases op <;> simp_all [Opcode.entry, both, Opcode.execute]
+  cases op with
+  | real f _ => cases f <;> simp_all [Opcode.entry, both]
+  | _ => simp_all [Opcode.entry, both, Opcode.execute]
 
 end Opcode
 

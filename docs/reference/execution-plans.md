@@ -598,7 +598,8 @@ adds no Domain Checker or constitutional theorem, and does not close #303.
 
 The Python reference exercises the fixed binary64 profile. The independent Lean
 reference defines sequencing over represented binary32 and binary64 operations.
-The compiler uses the protected float module for resource realization.
+The compiler uses the protected float module for resource realization. A pure
+function computes with real scalars in a [`float` block](../language/expressions.md#floating-point-blocks-with-float).
 SafeFloat errors and sequencing are proof-only in this edition.
 [#318](https://github.com/MGYamada/Vastitas/issues/318) · [#322](https://github.com/MGYamada/Vastitas/issues/322) · [Resource programs](../storage/resource-programs.md)
 The Python complex graph follows [#855](https://github.com/MGYamada/Vastitas/issues/855).
@@ -840,8 +841,8 @@ site-observing profile requires its own explicit trace-refinement theorem.
 | Executable reference | Python covers binary64. Lean covers binary32 and binary64 conversion, raw arithmetic, checked division and lazy branches. |
 | Lean sequencing proofs | Flag union has an identity and is associative, commutative and idempotent. Both bind operations satisfy their unit and associativity laws, and lift preserves pure and bind. The signed-zero guard rejects both zero bit patterns. The first error retains previously executed events and flags and skips every continuation. |
 | Lean arithmetic proofs | For non-NaN real inputs differing only in zero signs, one addition, subtraction, multiplication or totalized division preserves the result observation and all five flags. Equality and strict order agree. Infinity times zero can produce a NaN. When all NaNs count as one observation, the values stay related through any sequence of these operations and comparisons, for all inputs. The flags do not, because only a signaling operand raises `invalid`. Recovering a failed real zero guard with the original operands’ product agrees with totalized division for all bits. General IEEE refinement remains open. |
-| Production Source/Core connection | The smooth real and exact complex identities bind chart and graph to checked resource storage at both widths. Public SafeFloat sequencing and public floating Monad instances remain outside the edition. |
-| Native refinement | NativeFast identity copies report flags as unavailable for all four representations. Direct C quotient and inverse tests cover both widths. General source-to-native numerical refinement remains open. |
+| Production Source/Core connection | The smooth real and exact complex identities bind chart and graph to checked resource storage at both widths. A pure function computes with `F32<RR>` and `F64<RR>` in a `float NativeFast` block, and `monad::float` has `unit` and `bind` for `F64<RR>`. Public SafeFloat sequencing and generic floating Monad instances remain outside the edition. |
+| Native refinement | NativeFast identity copies report flags as unavailable for all four representations. Scalar operations on `F32<RR>` and `F64<RR>` run as single LLVM instructions and are tested against the host. Direct C quotient and inverse tests cover both widths. General source-to-native numerical refinement remains open. |
 | Mathematical accuracy/certification | **Not implemented.** Selected ideal RR/CC specifications, error/enclosure proofs and ideal nonzero evidence remain distinct obligations under #244/#313. |
 
 Any future execution profile that exposes flags or the first failure site must

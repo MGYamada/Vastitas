@@ -6,8 +6,9 @@ The assumption registry lists the trusted components that claims rest on. A clai
 
 | Assumption | Claims that cite it |
 | --- | --- |
-| [Source parsing](#assumption.rust-frontend) | 83 |
+| [Source parsing](#assumption.rust-frontend) | 84 |
 | [Lean-to-C toolchain and C compiler](#assumption.lean-to-c) | 5 |
+| [Scalar floating-point instructions](#assumption.scalar-float-instructions) | 1 |
 | [Lean core Rat and GMP](#assumption.lean-rat-gmp) | 0 |
 | [mathlib](#assumption.mathlib) | 19 |
 | [Promotion fixture reflection](#assumption.promotion-reflection) | 7 |
@@ -37,6 +38,7 @@ Cited by:
 - [`compiler-ir.storage`](compiler-ir.md#compiler-ir.storage) (`static-effects`)
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`standard-real-chart`)
 - [`compiler-ir.realization`](compiler-ir.md#compiler-ir.realization) (`identity-origin`)
+- [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`scalar-run`)
 - [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`identity-run`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`category-equations`)
 - [`compiler-ir.finite-models`](compiler-ir.md#compiler-ir.finite-models) (`functor-equations`)
@@ -121,6 +123,18 @@ Cited by:
 - [`compiler-ir.composition`](compiler-ir.md#compiler-ir.composition) (`theorem`)
 - [`compiler-ir.check-build`](compiler-ir.md#compiler-ir.check-build) (`preview`)
 - [`compiler-ir.backend`](compiler-ir.md#compiler-ir.backend) (`build-record`)
+
+<a id="assumption.scalar-float-instructions"></a>
+
+## Scalar floating-point instructions
+
+- Assumption: `scalar-float-instructions`
+
+LLVM 23.1.4 and its code generator implement `fadd`, `fsub`, `fmul`, `fdiv` and `fcmp` on `float` and `double` as the LLVM Language Reference states for the default floating-point environment: each result has the bits of the reference operation, apart from the sign and the payload of a NaN. The process runs with rounding to nearest, masked traps and subnormal numbers preserved, and no linked library changes this. The target machine fuses no two instructions. The hosts are macOS arm64 and Linux x86-64.
+
+Cited by:
+
+- [`compiler-ir.native-fast`](compiler-ir.md#compiler-ir.native-fast) (`scalar-run`)
 
 <a id="assumption.lean-rat-gmp"></a>
 

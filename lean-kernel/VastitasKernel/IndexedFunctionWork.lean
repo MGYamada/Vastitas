@@ -19,7 +19,7 @@ mutual
     | .block body _ => 1 + block body
     | .pack _ witness fields _ => 1 + expression witness + (fields.map expression).sum
     | .loopE body _ => 1 + block body
-    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 1
+    | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 1
   def statement : Stmt → Nat
     | .letE _ _ value _ | .mutE _ _ value _ | .assign _ value _ | .breakE (some value) _ => 1 + expression value
     | .unpack value _ fields _ => 2 + fields.length + expression value

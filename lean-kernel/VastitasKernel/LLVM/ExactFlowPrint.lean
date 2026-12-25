@@ -3,7 +3,7 @@ import VastitasKernel.LLVM.ExactFlow
 set_option autoImplicit false
 
 namespace VastitasKernel.LLVM.ExactFlow
-open ExactLibrary
+open ExactLibrary MidIR
 
 def reg (b s : Nat) := s!"%b{b}v{s}"
 def edgeLabel (src dst : Nat) := s!"e{src}_{dst}"
@@ -18,9 +18,34 @@ def cmpReg (block slot : Nat) := s!"%cmp{block}_{slot}"
 /-- The tag of a value that a call passes to the runtime with its kind. -/
 def kindTag : Kind → Nat
   | .int => 0 | .nat => 1 | .bool => 2 | .unit => 3 | .pair .int => 4 | .pair .nat => 5 | .indexed => 6
+  -- No runtime call takes a represented scalar.
+  | .real _ => 7
 
 def primitiveSymbol (result : Kind) : String :=
   symbol ("primitive_" ++ (primitiveResults.lookup result).getD "")
+
+def realType (f : BinaryFloat.Format) : String := (Kind.real f).abi
+
+/-- Without a NaN every predicate means the comparison of its name. With one,
+only `une` holds. -/
+def realPredicate : Comparison → String
+  | .eq => "oeq" | .ne => "une" | .lt => "olt" | .le => "ole" | .gt => "ogt" | .ge => "oge"
+
+/-- The instructions of an operation carry no fast-math flag. A division tests
+its divisor and selects the product when the divisor is a zero. -/
+def realLines (f : BinaryFloat.Format) (assign : String) (b dst : Nat) (reg : Nat → String) :
+    RealOp → List Nat → List String
+  | .neg, [a] => [assign ++ "fsub " ++ realType f ++ " -0.0, " ++ reg a]
+  | .binary .div, [a,c] =>
+    let place := s!"{b}_{dst}"
+    let operands := realType f ++ " " ++ reg a ++ ", " ++ reg c
+    ["  %zero" ++ place ++ " = fcmp oeq " ++ realType f ++ " " ++ reg c ++ ", 0.0",
+     "  %product" ++ place ++ " = fmul " ++ operands,
+     "  %quotient" ++ place ++ " = fdiv " ++ operands,
+     assign ++ "select i1 %zero" ++ place ++ ", " ++ realType f ++ " %product" ++ place ++ ", " ++
+       realType f ++ " %quotient" ++ place]
+  | .binary op, [a,c] => [assign ++ "f" ++ op.name ++ " " ++ realType f ++ " " ++ reg a ++ ", " ++ reg c]
+  | _, _ => []
 
 /-- Instruction lines inserted in the containing block, before its terminator. -/
 def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : List String :=
@@ -40,6 +65,11 @@ def opLines (fs : Array Func) (kinds : Array Kind) (f b dst : Nat) (op : Op) : L
   | .boolOr a c => [assign ++ "or i32 " ++ reg b a ++ ", " ++ reg b c]
   | .boolEq a c => comparison "eq" a c
   | .boolNe a c => comparison "ne" a c
+  | .real f bits => [assign ++ s!"bitcast i{f.width} {bits} to " ++ realType f]
+  | .realOp f op args => realLines f assign b dst (reg b) op args
+  | .realCompare f k a c =>
+    ["  " ++ cmpReg b dst ++ " = fcmp " ++ realPredicate k ++ " " ++ realType f ++ " " ++ reg b a ++ ", " ++ reg b c,
+     assign ++ "zext i1 " ++ cmpReg b dst ++ " to i32"]
   | .primitive index inputs result args =>
     [assign ++ "call " ++ result.abi ++ " (ptr, i32, ...) " ++ primitiveSymbol result ++ s!"(ptr @p{index}, i32 {args.length}" ++
       String.join ((inputs.zip args).map fun (k,a) => s!", i32 {kindTag k}, {k.abi} {reg b a}") ++ ")"]

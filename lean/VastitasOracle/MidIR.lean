@@ -74,6 +74,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .natural n => if args.isEmpty then some (.natural n) else none
   | .exactOp op => Evaluation.exactValue op args
   | .integer n => if args.isEmpty then some (.integer n) else none
+  | .real f bits => if args.isEmpty then some (.real f bits) else none
+  | .realOp f op => Evaluation.realResult f op args
   | .finiteTag c t => if args.isEmpty then some (.finiteTag c t) else none
   | .finiteOrdinal c n => do
     guard args.isEmpty
@@ -109,6 +111,8 @@ theorem execute_denote_with (resolve : Resolver) (env : Environment) (op : Opcod
   | boolean b => cases h; rfl
   | integer n | natural n => cases h; rfl
   | exactOp op => cases h; rfl
+  | real f bits => cases h; rfl
+  | realOp f op => cases h; rfl
   | boolAnd | boolOr | boolNot => cases h; rfl
   | compare k t => cases h; rfl
   | lookupTag s => cases h; rfl
@@ -143,6 +147,24 @@ theorem exact_binary_from_core (op : BinaryOp) (a b : VastitasKernel.MidIR.Exact
 theorem exact_unary_from_core (n : Nat) (i : Int) :
     Evaluation.exactValue .neg [.integer i] = evalUnary .neg (.integer i) ∧
     Evaluation.exactValue .natToInt [.natural n] = some (.integer (Int.ofNat n)) := ⟨rfl, rfl⟩
+
+/-- The operation that the lowering selects for two represented scalars has the
+value of the Core operator, for all bits of both operands. -/
+theorem real_binary_from_core (op : BinaryOp) (arithmetic : Arithmetic) (f : BinaryFloat.Format) (a b : Nat)
+    (choice : Arithmetic.ofCore op = some arithmetic) :
+    Evaluation.realResult f (.binary arithmetic) [.real f a, .real f b] =
+      evalBinary op (.real f a) (.real f b) := by
+  cases op <;> cases choice <;> simp [Evaluation.realResult, evalBinary, evalRealBinary, guard]
+
+theorem real_neg_from_core (f : BinaryFloat.Format) (a : Nat) :
+    Evaluation.realResult f .neg [.real f a] = evalUnary .neg (.real f a) := by
+  simp [Evaluation.realResult, evalUnary, guard]
+
+/-- Operands of two widths have no value in Core and in MidIR. -/
+theorem real_mixed (op : BinaryOp) (arithmetic : Arithmetic) (f g : BinaryFloat.Format) (a b : Nat) (differ : f ≠ g) :
+    evalBinary op (.real f a) (.real g b) = none ∧
+      Evaluation.realResult f (.binary arithmetic) [.real f a, .real g b] = none := by
+  constructor <;> simp [Evaluation.realResult, evalBinary, guard, differ, failure]
 
 /-- At the declared arity, both element sorts use the Core construction and projection rules. -/
 theorem pair_from_core (e : PairElem) (a b p : Value) (first : Bool) :

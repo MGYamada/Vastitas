@@ -142,7 +142,10 @@ def expect (input : Input) (expected : Option Core.DataType) (value : Core.Term)
       fail span "E_TYPE" s!"expected {← typeLabel input expected}, found {← typeLabel input value.result.type}"
         ((← objectNotes input (expected.refs ++ value.result.type.refs)) ++ pairNotes ++
           if expected == .pure .int && value.result.type == .pure .nat then
-            [{ span, message := "help: convert explicitly with int(...); Nat values are never converted implicitly" }] else [])
+            [{ span, message := "help: convert explicitly with int(...); Nat values are never converted implicitly" }]
+          else if expected.represented && (value matches .integer _ | .natural _) then
+            [{ span, message := "help: a floating-point literal has a point or an exponent, as in 1.0; an integer is never converted implicitly" }]
+          else [])
   return value
 
 def integerType : Core.DataType → Bool
@@ -313,7 +316,7 @@ def generatedLets : Core.Term → Nat
   | .letE _ value body => 1 + generatedLets value + generatedLets body
   | .region _ parameters flow body => parameters.length + flow.binders.length +
       (flow.terms.map generatedLets).sum + generatedLets body
-  | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .variable .. => 0
+  | .finiteTag .. | .finiteLookup .. | .natural _ | .integer _ | .boolean _ | .unit | .real .. | .variable .. => 0
 decreasing_by flow_decreasing
 
 end VastitasKernel.Indexed.Source.Bodies

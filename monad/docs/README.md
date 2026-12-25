@@ -6,17 +6,20 @@ its arrow types and operations from a named, checked
 [`std::category::Monad`](../../stdlib/docs/category.md) and its revision.
 
 The [float reference profiles](#float-reference-profiles) below give proofs for the four fixed binary32 and binary64 profiles over the exact real and complex Meadows.
+The module `float` computes with the two real ones.
 
 | Name | Kind | Contract |
 | --- | --- | --- |
 | `kleisli` | module | Apply the unit, bind, composition and lift of the selected Monad. [API and example](kleisli.md) |
+| `float` | module | Compute with `F32<RR>` and `F64<RR>` in one block. [API and example](float.md) |
 | `safediv` | reference module | Divide exact rationals with a single recoverable error. [API and example](safediv.md) |
 | `newmath` | joke library | Choose the value of `1 / 0` for one block. [API and example](newmath.md) |
 
 ## Float reference profiles
 
-These fixed reference profiles are the proof-only design for `monad::float`;
-the package has no `float` module.
+These fixed reference profiles say what the operations of
+[`monad::float`](float.md) return. The module has the two real profiles and
+runs them as `NativeFast`. The two complex profiles are proof-only.
 
 The proof oracle interprets four instances of the profile family in
 [#1002](https://github.com/MGYamada/Vastitas/issues/1002). A profile fixes a

@@ -1,0 +1,43 @@
+use monad::float;
+
+// ANCHOR: functions
+fn axpy(a: F64<RR>, x: F64<RR>, b: F64<RR>) -> F64<RR> { float NativeFast { a * x + b } }
+
+fn halve(x: F64<RR>) -> F64<RR> { float NativeFast { x / 2.0 } }
+
+fn third(x: F32<RR>) -> F32<RR> { float NativeFast { x / 3.0 } }
+// ANCHOR_END: functions
+
+fn logistic(r: F64<RR>, steps: Int) -> F64<RR> {
+    let mut x: F64<RR> = 0.5;
+    float NativeFast {
+        for _ in 0..steps { x = r * x * (1.0 - x); }
+        x
+    }
+}
+
+fn main() -> Int {
+    // ANCHOR: results
+    let line = show!(float NativeFast { axpy(2.0, 3.0, 0.5) == 6.5 });
+    let rounded = show!(float NativeFast { 0.1 + 0.2 == 0.3 });
+    let lost = show!(float NativeFast { (9007199254740992.0 + 1.0) - 9007199254740992.0 == 0.0 });
+    let zero = show!(float NativeFast { 1.0 / 0.0 == 0.0 && 1.0 / -0.0 == 0.0 });
+    // ANCHOR_END: results
+    // ANCHOR: sequence
+    let twice = float::bind(halve(12.0), halve);
+    // ANCHOR_END: sequence
+    let laws = float NativeFast {
+        float::bind(float::unit(5.0), halve) == halve(5.0) && float::bind(5.0, float::unit) == 5.0
+    };
+    // An infinity divided by a zero is a NaN, which differs from itself.
+    let none = float NativeFast { let huge = 1e308 * 10.0; let nan = huge / 0.0; nan != nan && !(nan <= nan) };
+    let narrow: F32<RR> = 16777216.0;
+    let single = float NativeFast {
+        narrow + 1.0 == narrow && -(narrow - 1.0) * 2.0 == -33554430.0
+            && third(1.0) > 0.333333 && third(1.0) < 0.333334
+    };
+    let chaos = float NativeFast { let x = logistic(3.7, 100); 0.0 < x && x < 1.0 };
+    let named = float NativeFast { float::sub(float::mul(2.0, 0.75), float::div(float::neg(1.0), 0.0)) == 1.5 };
+    if line && !rounded && lost && zero && float NativeFast { twice == 3.0 } && laws && none && single && chaos && named
+    { 0 } else { 1 }
+}

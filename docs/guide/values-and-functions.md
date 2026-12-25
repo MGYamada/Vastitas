@@ -184,9 +184,28 @@ how to repair the program:
 
 [Chapter 3](control-flow-and-pairs.md) uses `Bool` for conditions. `Unit` is
 the type of a block without a final expression, such as the empty body of
-`fn nothing() -> Unit {}`. Functions have no floating-point numbers,
-characters or strings. Floating-point numbers appear only in the storage of
-[Chapter 11](storage.md).
+`fn nothing() -> Unit {}`. Functions have no characters or strings.
+
+### Floating-point numbers
+
+A package that depends on the
+[monad package](https://github.com/MGYamada/Vastitas/blob/main/monad/docs/float.md)
+computes with floating-point numbers. `F64<RR>` is a 64-bit number that stands
+for a real number, and `F32<RR>` a 32-bit one. A literal such as `0.5` has a
+point or an exponent. The operators on these numbers need a block that names
+the arithmetic:
+
+```vast
+{{#include ../../examples/packages/float/src/main.vast:functions}}
+```
+
+`axpy(2.0, 3.0, 0.5)` is `6.5`. Each operation rounds, so `0.1 + 0.2 == 0.3`
+is `false`. Division by zero gives zero, as for `Int`. The compiler converts no
+number between `Int`, `F32<RR>` and `F64<RR>`, and `show!` does not print a
+floating-point number.
+[Floating-point blocks](../language/expressions.md#floating-point-blocks-with-float)
+gives the rules. The storage of [Chapter 11](storage.md) holds arrays of these
+numbers, and functions do not reach them.
 
 ## Names and source text
 

@@ -248,6 +248,7 @@ theorem rewrite_formed (env : Declarations) (term : Term) :
   | integer => intro _ _ formed; exact formed
   | boolean => intro _ _ formed; exact formed
   | unit => intro _ _ formed; exact formed
+  | real => intro _ _ formed; exact formed
   | «variable» => intro _ _ formed; exact formed
   | unary _ _ _ ih => intro defs state formed; exact ih defs state formed
   | binary _ left _ _ ihLeft ihRight =>
@@ -706,7 +707,8 @@ theorem evaluates_strip {module : Module} {values : Values} : ∀ (term : Term) 
   | .ascribe _ inner, _ => by
     rw [strip]
     exact (evaluates_strip inner).trans evaluates_ascribe_iff.symm
-  | .finiteLookup .., _ | .finiteTag .., _ | .natural _, _ | .integer _, _ | .boolean _, _ | .unit, _ | .variable _ _, _ | .unary _ _ _, _
+  | .finiteLookup .., _ | .finiteTag .., _ | .natural _, _ | .integer _, _ | .boolean _, _ | .unit, _ | .real _ _, _
+  | .variable _ _, _ | .unary _ _ _, _
   | .binary _ _ _ _, _ | .pair _ _ _, _ | .project _ _ _, _ | .natToInt _, _ | .primitive _ _ _, _
   | .call _ _ _ _, _ | .branch _ _ _ _, _ | .pack _ _ _, _ | .unpack _ _ _ _, _ | .scope _, _
   | .letE _ _ _, _ | .region _ _ _ _, _ => Iff.rfl

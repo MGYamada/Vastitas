@@ -19,24 +19,28 @@ inductive Step where
 inductive Kind where
   | nat | int | bool | unit
   | pair (element : PairElem)
+  /-- A represented real scalar in a register. Only control-flow modules hold one. -/
+  | real (format : BinaryFloat.Format)
   /-- A value of the runtime of the indexed primitives. Only control-flow
   modules hold one. Its Core type stays in the checked MidIR module. -/
   | indexed
   deriving DecidableEq, Repr
 
 def Kind.name : Kind → String
-  | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>" | .indexed => "Indexed"
+  | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .unit => "Unit" | .pair e => s!"Pair<{e.label}>"
+  | .real f => f.label ++ "<RR>" | .indexed => "Indexed"
 def Kind.read : String → Option Kind
   | "Nat" => some .nat | "Int" => some .int | "Bool" => some .bool
   | "Pair<Nat>" => some (.pair .nat) | "Pair<Int>" => some (.pair .int) | _ => none
 def Kind.ofTy : MidIR.Ty → Option Kind
   | .nat => some .nat | .int => some .int | .bool => some .bool | .pair e => some (.pair e) | _ => none
 def Kind.type : Kind → MidIR.Ty
-  | .nat => .nat | .int => .int | .bool => .bool | .unit => .unit | .pair e => .pair e
+  | .nat => .nat | .int => .int | .bool => .bool | .unit => .unit | .pair e => .pair e | .real f => .real f
   | .indexed => .indexed ⟨default, []⟩
 
 /-- C uint32_t represents a Boolean without target-specific byte extension attributes. -/
-def Kind.abi : Kind → String | .bool | .unit => "i32" | _ => "ptr"
+def Kind.abi : Kind → String
+  | .bool | .unit => "i32" | .real .binary32 => "float" | .real .binary64 => "double" | _ => "ptr"
 
 structure Code where
   header : TargetHeader

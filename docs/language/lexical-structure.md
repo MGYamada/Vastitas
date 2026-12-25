@@ -252,10 +252,12 @@ errors of a string literal.
 
 Rules:
 
-- A floating-point literal is valid only as a number of `f32(…)`, `complex32(…)`,
-  `f64(…)` or `complex(…)` in a [payload](../storage/resource-programs.md#payloads) of a
-  resource program. Where an expression begins it is an error
-  (`E_UNSUPPORTED`), and at any other place it is an error (`E_PARSE`).
+- A floating-point literal is valid as an
+  [expression](expressions.md#literal-expressions) in manifest mode, and as a
+  number of `f32(…)`, `complex32(…)`, `f64(…)` or `complex(…)` in a
+  [payload](../storage/resource-programs.md#payloads) of a resource program.
+  In flat mode it is an error (`E_UNSUPPORTED`) where an expression begins, and
+  at any other place it is an error (`E_PARSE`).
 - A string literal is valid only as a
   [recorded text](physical-models.md#recorded-texts): the regime of a
   model, the reference and the revision of a calibration and the

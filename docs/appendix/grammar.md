@@ -177,14 +177,14 @@ Chapter: [Expressions](../language/expressions.md).
 
 ```text
 Expression -> LiteralExpression | UnitExpression | PathExpression
-    | GroupedExpression | BlockExpression | NewmathExpression | IfExpression | CallExpression
+    | GroupedExpression | BlockExpression | NewmathExpression | FloatExpression | IfExpression | CallExpression
     | OperatorExpression | LambdaExpression | PackExpression | FiniteLookupExpression | FiniteCallExpression
 ```
 
 [Literal expressions](../language/expressions.md#literal-expressions):
 
 ```text
-LiteralExpression -> INTEGER_LITERAL | `true` | `false`
+LiteralExpression -> INTEGER_LITERAL | FLOAT_LITERAL | `true` | `false`
 UnitExpression -> `(` `)`
 ```
 
@@ -211,6 +211,12 @@ BlockExpression -> `{` Statement* ( Expression | LoopExpression )? `}`
 
 ```text
 NewmathExpression -> `newmath` `-`? ( INTEGER_LITERAL | IDENTIFIER ) BlockExpression
+```
+
+[Floating-point blocks with `float`](../language/expressions.md#floating-point-blocks-with-float):
+
+```text
+FloatExpression -> `float` `NativeFast` BlockExpression
 ```
 
 [`if` expressions](../language/expressions.md#if-expressions):
@@ -261,13 +267,19 @@ PackFields -> Expression ( `,` Expression )* `,`?
 Chapter: [Types](../language/types.md).
 
 ```text
-Type -> ScalarType | PairType | FunctionType | GeometricType | IndexedType
+Type -> ScalarType | RepresentedType | PairType | FunctionType | GeometricType | IndexedType
 ```
 
 [Scalar types](../language/types.md#scalar-types):
 
 ```text
 ScalarType -> `Nat` | `Int` | `Bool` | `Unit`
+```
+
+[Represented scalar types](../language/types.md#represented-scalar-types):
+
+```text
+RepresentedType -> ( `F32` | `F64` ) `<` `RR` `>`
 ```
 
 [Pair types](../language/types.md#pair-types):

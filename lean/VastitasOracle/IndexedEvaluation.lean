@@ -73,6 +73,12 @@ theorem unit (module : Module) (values : Values) : Evaluates module values .unit
   intro fuel enough
   cases fuel <;> simp_all [eval]
 
+theorem real (module : Module) (values : Values) (format : VastitasKernel.BinaryFloat.Format) (bits : Nat) :
+    Evaluates module values (.real format bits) (.real format bits) := by
+  refine ⟨1, ?_⟩
+  intro fuel enough
+  cases fuel <;> simp_all [eval]
+
 theorem variable_value {module : Module} {values : Values} {symbol : Nat} {result : Result} {value : Value}
     (found : values symbol = some value) : Evaluates module values (.variable symbol result) value := by
   refine ⟨1, ?_⟩

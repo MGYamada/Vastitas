@@ -141,7 +141,7 @@ mutual
     | .branch condition yes no _ => requests condition + blockRequests yes + blockRequests no
     | .pack _ witness fields _ => requests witness + (fields.map requests).sum
     | .loopE body _ => blockRequests body
-    | .integer .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 0
+    | .integer .. | .float .. | .boolean .. | .unit _ | .variable .. | .functionValue .. | .lifted .. => 0
   def blockRequests : Block → Nat
     | .mk statements result _ => (statements.map statementRequests).sum + requests result
   def statementRequests : Stmt → Nat

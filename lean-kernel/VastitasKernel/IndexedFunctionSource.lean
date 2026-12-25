@@ -13,11 +13,11 @@ abbrev SignatureSyntax := Surface.TypeExpr Source.DataType
 abbrev Signature := Surface.TypeExpr Core.DataType
 
 def callableSourceData : Source.DataType → Bool
-  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .finiteHom .. => true
+  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .finiteHom .. => true
   | _ => false
 
 def callableCoreData : Core.DataType → Bool
-  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .finite (.hom ..) => true
+  | .pure .nat | .pure .int | .pure .bool | .pure .unit | .pure (.real _) | .finite (.hom ..) => true
   | _ => false
 
 inductive FnType where
@@ -68,6 +68,8 @@ def StaticArguments.length : StaticArguments → Nat
 mutual
   inductive Expr where
     | integer (value : String) (span : Span)
+    /-- The text of a floating-point literal. -/
+    | float (value : String) (span : Span)
     | boolean (value : Bool) (span : Span)
     | unit (span : Span)
     | variable (name : String) (span : Span)
@@ -118,8 +120,16 @@ def divisionPolicyKey? (name : String) (annotation : Option FnType) (value : Exp
     callee.path == ["newmath", "ask"] && span == header)
   return key
 
+/-- The first let of a `float NativeFast { … }` block. It only marks the block:
+the profile has one environment, so the let leaves nothing in Core. -/
+def nativeFloat (name : String) (annotation : Option FnType) (value : Expr) (header : Span) : Option Source.Path := do
+  let .call callee [] span := value | none
+  guard (annotation.isNone && name == s!"$float_{header.start}" &&
+    callee.path == ["float", "native_fast"] && span == header)
+  return callee
+
 def Expr.span : Expr → Span
-  | .integer _ span | .boolean _ span | .unit span | .variable _ span
+  | .integer _ span | .float _ span | .boolean _ span | .unit span | .variable _ span
   | .finiteCall _ _ _ span | .finiteLookup _ _ span | .functionValue _ span | .call _ _ span
   | .invoke _ _ span | .lambda _ _ _ span
   | .lifted _ span | .unary _ _ span | .binary _ _ _ span | .branch _ _ _ span

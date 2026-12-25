@@ -1,6 +1,6 @@
 import VastitasOracle.BinaryFloat
 
-open VastitasOracle.BinaryFloat
+open VastitasOracle.BinaryFloat VastitasKernel.BinaryFloat
 
 private def runRow (f : Format) (complex conjugateLeft conjugateRight : Bool)
     (count : Nat) (inputs : Array Nat) : List Nat := Id.run do

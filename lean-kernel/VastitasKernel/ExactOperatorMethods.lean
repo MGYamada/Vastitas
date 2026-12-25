@@ -14,23 +14,27 @@ theorem typed_operator_method {env : Core.Declarations} {functions : Core.Typing
   cases t <;> try (simp [selection?] at site)
   case unary op a result =>
     cases op <;> simp at site
-    subst s
+    obtain ⟨exact, rfl⟩ := site
     rw [Core.Typing.HasType.eq_def] at typed
-    obtain ⟨ha, hr⟩ := typed.2.2
+    obtain ⟨ha | ha, hr⟩ := typed.2.2
+    case inr => simp [exact] at ha
     change ∃ ordinal, candidates ⟨_, [a.result.type]⟩ = [(ordinal, result.type)]
-    rw [ha, hr]
+    rw [hr, ha]
     exact ⟨0, rfl⟩
   case binary op a b result =>
     cases op <;> simp at site
-    all_goals subst s
+    all_goals obtain ⟨exact, rfl⟩ := site
     all_goals
       rw [Core.Typing.HasType.eq_def] at typed
       have types := typed.2.2.2
       change ∃ ordinal, candidates ⟨_, [a.result.type, b.result.type]⟩ = [(ordinal, result.type)]
     all_goals first
-      | (obtain ⟨same, h | h, out⟩ := types <;> rw [out, ← same, h] <;> exact ⟨_, rfl⟩)
-      | (rcases types with h | h | h | h <;> obtain ⟨left, right, out⟩ := h <;>
-         rw [left, right, out] <;> exact ⟨_, rfl⟩)
+      | (obtain ⟨same, h | h | h, out⟩ := types <;> first
+          | (simp [exact] at h; done)
+          | (rw [out, ← same, h]; exact ⟨_, rfl⟩))
+      | (rcases types with h | h | h | h | h <;> obtain ⟨left, right, out⟩ := h <;> first
+          | (simp [exact] at left; done)
+          | (rw [left, right, out]; exact ⟨_, rfl⟩))
 
 private def Resolved (sites : List Selection) : Prop :=
   ∀ s ∈ sites, ∃ ordinal result, candidates s = [(ordinal, result)]

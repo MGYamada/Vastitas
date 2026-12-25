@@ -61,7 +61,7 @@ leanOptions = { autoImplicit = false }
 roots = ["VastitasPublicTest.AuthorityRegression", "VastitasPublicTest.SingletonFixtures",
   "VastitasPublicTest.CompatibilityProfileRegression", "VastitasPublicTest.IndexedWireRegression",
   "VastitasPublicTest.LLVM.Regression", "VastitasPublicTest.MidIR.Regression",
-  "VastitasPublicTest.LoopRegression",
+  "VastitasPublicTest.LoopRegression", "VastitasPublicTest.ScalarFloatRegression",
   "VastitasPublicTest.NatureRegression", "VastitasPublicTest.ObservationRegression"]
 needs = ["recipientFixture", "singletonSourceFixture"]
 

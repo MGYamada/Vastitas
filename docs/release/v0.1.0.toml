@@ -395,7 +395,7 @@ document = ""
 [row.dimension.native]
 state = "deferred"
 claims = ["compiler-ir.native-fast@profile", "compiler-ir.native-fast@identity-run", "compiler-ir.storage@static-native", "compiler-ir.storage@gemm-native"]
-note = "The LLVM preview executes the four identity variants and eight static matrix products with pinned OpenBLAS. The Lean/C control agrees. The direct adapter comparisons cover 956 division and inverse inputs and 948 fixed-order one-cell dot updates across all four representations. Public scalar arithmetic remains open. Deferred to v0.2.0 under [#318](https://github.com/MGYamada/Vastitas/issues/318)."
+note = "The LLVM preview executes the four identity variants and eight static matrix products with pinned OpenBLAS. The Lean/C control agrees. The direct adapter comparisons cover 956 division and inverse inputs and 948 fixed-order one-cell dot updates across all four representations. Pure functions compute with `F32<RR>` and `F64<RR>` in LLVM instructions. Scalars of the two CC types remain open. Deferred to v0.2.0 under [#318](https://github.com/MGYamada/Vastitas/issues/318)."
 document = ""
 
 [row.dimension.performance]

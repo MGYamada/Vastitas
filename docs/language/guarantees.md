@@ -30,7 +30,7 @@ program differ in what backs them, and the book keeps them apart.
 | --- | --- | --- |
 | Checker acceptance | The program breaks no rule that the checker enforces | The checker: Implemented, and Tested by the regressions of each construct |
 | Mathematical meaning | A construct denotes the mathematical object that its chapter describes | Proved for the properties that a theorem states, under its premises. [Verification boundaries](../verification.md) states the theorems, and the [specifications](../specifications.md) record some of them as Proved claims. Nothing else is claimed |
-| Floating-point behaviour | The values that an executable computes in binary64 arithmetic | Not guaranteed, apart from the rules of [Floating-point values](#floating-point-values) |
+| Floating-point behaviour | The values that an executable computes in binary32 and binary64 arithmetic | Not guaranteed, apart from the rules of [Floating-point values](#floating-point-values) |
 | Native refinement | The executable computes what the checked program denotes | Not Proved. Tested by the executables that the tests build and run |
 
 **Native refinement** is the statement of the last row: the executable that
@@ -447,6 +447,13 @@ compiled code of the checker.
 
 Rules:
 
+- A [represented scalar](types.md#represented-scalar-types) that a function
+  computes in a [`float` block](expressions.md#floating-point-blocks-with-float)
+  has the bits that the reference definitions give, on both hosts, apart from
+  the sign and the payload of a NaN. No construct of a function reads those
+  two.
+- The compiler rounds the literal of a represented scalar once, when it
+  checks the program.
 - A payload is a binary64 value, exactly. The compiler never rounds a
   payload, and `store` and `fill` write its bits, as
   [Payloads](../storage/resource-programs.md#payloads) says.
@@ -459,8 +466,14 @@ Rules:
   between platforms for a computed cell, as
   [The GEMM contract](../storage-ownership.md#the-gemm-contract) says.
 
-The evidence: the rules on payloads are Implemented and Tested. No theorem
-states a property of a floating-point result.
+The evidence: the rules on payloads are Implemented and Tested. The rules on
+represented scalars are Implemented and Tested, and their statement about the
+checked program is Proved: for finite operands each operation rounds the exact
+result once, and the operations that the compiler emits denote that result. The
+bits of an executable rest on the
+[assumption on scalar instructions](../spec/assumptions.md#assumption.scalar-float-instructions).
+No theorem states a property of a matrix product or of a rounding error that
+several operations accumulate.
 
 ## What is not guaranteed
 

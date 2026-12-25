@@ -23,32 +23,89 @@ theorem result_without_reference {env : Declarations} {world : World} {value : V
   | mk type reference =>
     cases type <;> cases reference <;> simp_all [Result.Valid, ValueHasRef]
 
+theorem represented_format {type : DataType} (represented : type.represented = true) :
+    ∃ format, type = .pure (.real format) := by
+  unfold DataType.represented at represented
+  split at represented
+  · exact ⟨_, rfl⟩
+  · cases represented
+
+/-- The bits of a reference result always fit their format. -/
+theorem realValue_typed (env : Declarations) (world : World) {format : VastitasKernel.BinaryFloat.Format}
+    (result : VastitasKernel.BinaryFloat.Local (VastitasKernel.BinaryFloat.Scalar format)) :
+    ValueHasType env world (realValue result) (.pure (.real format)) :=
+  ⟨rfl, result.value.bits.isLt⟩
+
+theorem real_value {env : Declarations} {world : World} {value : Value} {format : VastitasKernel.BinaryFloat.Format}
+    (typed : ValueHasType env world value (.pure (.real format))) : ∃ bits, value = .real format bits := by
+  cases value <;> simp only [ValueHasType] at typed
+  obtain ⟨rfl, _⟩ := typed
+  exact ⟨_, rfl⟩
+
 theorem unary_total {env : Declarations} {world : World} {operator : UnaryOp}
     {argument result : DataType} {value : Value}
     (rule : UnaryTyping operator argument result) (typed : ValueHasType env world value argument) :
     ∃ output, evalUnary operator value = some output ∧ ValueHasType env world output result := by
-  cases operator <;> obtain ⟨rfl, rfl⟩ := rule <;>
+  cases operator
+  case neg =>
+    obtain ⟨rfl | represented, rfl⟩ := rule
+    · cases value <;> simp_all [ValueHasType, evalUnary]
+    · obtain ⟨format, rfl⟩ := represented_format represented
+      obtain ⟨bits, rfl⟩ := real_value typed
+      exact ⟨_, rfl, realValue_typed env world _⟩
+  case not =>
+    obtain ⟨rfl, rfl⟩ := rule
     cases value <;> simp_all [ValueHasType, evalUnary]
 
+/-- Every operator of a represented scalar has a value: IEEE arithmetic is total,
+and its comparisons decide. -/
+theorem real_binary_total (env : Declarations) (world : World) {operator : BinaryOp} {format : VastitasKernel.BinaryFloat.Format}
+    {result : DataType} (left right : Nat)
+    (rule : BinaryTyping operator (.pure (.real format)) (.pure (.real format)) result) :
+    ∃ output, evalBinary operator (.real format left) (.real format right) = some output ∧
+      ValueHasType env world output result := by
+  simp only [evalBinary, beq_self_eq_true, ite_true]
+  cases operator <;> simp only [BinaryTyping, DataType.represented] at rule
+  case add | sub | mul => obtain ⟨_, _, rfl⟩ := rule; exact ⟨_, rfl, realValue_typed env world _⟩
+  case div =>
+    rcases rule with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, rfl⟩ <;> first
+      | cases h
+      | exact ⟨_, rfl, realValue_typed env world _⟩
+  case eq | ne | lt | le | gt | ge => obtain ⟨_, _, rfl⟩ := rule; exact ⟨_, rfl, trivial⟩
+  case and | or => cases rule.2.1
 theorem binary_total {env : Declarations} {world : World} {operator : BinaryOp}
     {left right result : DataType} {lhs rhs : Value}
     (rule : BinaryTyping operator left right result)
     (leftTyped : ValueHasType env world lhs left) (rightTyped : ValueHasType env world rhs right) :
     ∃ output, evalBinary operator lhs rhs = some output ∧ ValueHasType env world output result := by
+  if represented : left.represented = true then
+    obtain ⟨format, rfl⟩ := represented_format represented
+    have same : right = .pure (.real format) := by
+      cases operator <;> simp only [BinaryTyping] at rule
+      case div => rcases rule with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, h, _⟩ <;> first | exact h | cases h
+      all_goals exact rule.1.symm
+    subst same
+    obtain ⟨a, rfl⟩ := real_value leftTyped
+    obtain ⟨b, rfl⟩ := real_value rightTyped
+    exact real_binary_total env world a b rule
+  else
   cases operator
   case div =>
     have divRefl : (BinaryOp.div == BinaryOp.div) = true := rfl
-    rcases rule with ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ <;>
+    rcases rule with ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨rfl,rfl,rfl⟩ | ⟨h,_⟩ <;>
+      first | exact absurd h represented | skip
+    all_goals
       cases lhs <;> cases rhs <;> simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
   all_goals obtain ⟨same, rule⟩ := rule; subst right
   all_goals rcases rule with ⟨choice, rfl⟩
   case eq | ne =>
-    rcases choice with rfl | rfl | rfl | rfl | finite
+    rcases choice with rfl | rfl | rfl | rfl | finite | h
+    case inr.inr.inr.inr.inr => exact absurd h represented
     all_goals try (cases left <;> first | contradiction | skip)
     all_goals cases lhs <;> cases rhs <;>
       simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
   all_goals first
-    | obtain rfl | rfl := choice
+    | (obtain rfl | rfl | h := choice <;> first | exact absurd h represented | skip)
     | subst left
   all_goals cases lhs <;> cases rhs <;>
     simp_all [ValueHasType, evalBinary, evalNatBinary, evalIntBinary]
@@ -215,14 +272,17 @@ theorem unary_not_object {operator : UnaryOp} {argument result : DataType}
     (rule : UnaryTyping operator argument result) : ∀ type, result ≠ .object type := by
   intro type equal
   rw [equal] at rule
-  cases operator <;> simp [UnaryTyping] at rule
+  cases operator <;> simp only [UnaryTyping] at rule
+  · obtain ⟨h | h, same⟩ := rule <;> rw [← same] at h <;> cases h
+  · cases rule.2
 
 theorem binary_not_object {operator : BinaryOp} {left right result : DataType}
     (rule : BinaryTyping operator left right result) : ∀ type, result ≠ .object type := by
-  intro type equal
-  rw [equal] at rule
-  cases operator <;> simp_all [BinaryTyping]
-  all_goals rcases rule.2.1 with h | h <;> simp_all
+  rintro type rfl
+  cases operator <;> simp only [BinaryTyping] at rule
+  case div => rcases rule with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨represented, _, rfl⟩ <;> contradiction
+  case add | sub | mul => obtain ⟨_, h | h | h, rfl⟩ := rule <;> cases h
+  all_goals cases rule.2.2
 
 theorem descriptor_serial {result : Result} {type : ObjectType} {brand : Nat}
     (converted : result.primitiveType? = some (.object type (.local type brand))) :

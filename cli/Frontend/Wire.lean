@@ -171,6 +171,10 @@ private partial def ty (t : Ty) : Write := do
     field "arguments" (array arguments argument)
   | .named name => tag "named"; field "name" (string name)
   | .pair element => tag "pair"; field "element" (string element)
+  | .real format =>
+    tag "representation"
+    field "format" (string format)
+    field "target" (string "RR")
   | .function params result =>
     tag "function"
     field "params" (array params ty)
@@ -211,6 +215,7 @@ mutual
   private partial def expr (e : Expr) : Write := do
     match e.kind with
     | .integer value => tag "integer"; field "value" (string value)
+    | .floating value => tag "float"; field "value" (string value)
     | .boolean value => tag "boolean"; field "value" (raw (toString value))
     | .unit => tag "unit"
     | .variable name => tag "variable"; field "name" (string name)

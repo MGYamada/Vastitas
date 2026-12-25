@@ -12,7 +12,7 @@ open Indexed.Core
 
 def scalar (type : PureType) : Bool := match type with
   | .nat | .int | .bool | .unit => true
-  | .pair _ => false
+  | .pair _ | .real _ => false
 
 structure Signature where
   parameters : List PureType

@@ -8,6 +8,7 @@ lake -d lean-kernel build \
   VastitasKernel.ResourceCodegen \
   VastitasPublicTest.MidIR.Regression \
   VastitasPublicTest.LoopRegression \
+  VastitasPublicTest.ScalarFloatRegression \
   VastitasKernel.LLVM.StorageRegression \
   VastitasPublicTest.LLVM.Regression \
   VastitasKernel.TypeAuditRegression \

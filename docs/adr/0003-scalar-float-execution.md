@@ -1,11 +1,10 @@
 # Scalar floating-point execution
 
 This chapter is ADR 0003, the architecture decision record "Scalar values of
-`monad::float` and the four floating-point instructions". It proposes how
+`monad::float` and the five floating-point instructions". It states how
 `F32<RR>`, `F64<RR>`, `F32<CC>` and `F64<CC>` become values of ordinary
 functions, and which floating-point instructions the emitted LLVM module may
-hold. The record governs a design. It does not claim that any part of it is
-implemented.
+hold. The record governs a design. The list below says which part of it holds.
 
 It writes its requirements with MUST and MUST NOT. What the compiler and the
 proofs hold of it:
@@ -21,12 +20,23 @@ proofs hold of it:
   `reader-writer` of
   [the float carrier](../spec/compiler-ir.md#compiler-ir.float-carrier) list
   the theorems.
-- Planned: every other requirement below.
+- Implemented, Tested and Proved (oracle) for `F32<RR>` and `F64<RR>`: §1,
+  §2 and §5, which are step 2 of the order of delivery. The claims
+  `represented-arithmetic` of
+  [the registry](../spec/compiler-ir.md#compiler-ir.registry) and `scalar-run`
+  of [the native profile](../spec/compiler-ir.md#compiler-ir.native-fast) list
+  the evidence. The module `monad::float` has its functions for `F64<RR>`.
+- Assumed: the four premises of §3, as
+  [one entry](../spec/assumptions.md#assumption.scalar-float-instructions) of
+  the registry of assumptions.
+- Planned: `F32<CC>` and `F64<CC>` as values, and step 4.
 
 ## Record
 
-- **Status:** Proposed. The maintainer admitted the four instructions of §2
-  on 2026-12-24. The rest of the record awaits review.
+- **Status:** Accepted for steps 1 and 2 of the order of delivery. On
+  2026-12-24 the maintainer admitted the five instructions of §2, the block of
+  §5, the rejection of mixed operands and the totalized division. Steps 3
+  and 4 await review.
 - **Date:** 2026-12-24.
 - **Scope:** scalar values, their arithmetic and comparisons, and the monad
   that sequences them. Buffers, GEMM and OpenBLAS keep their rules.
@@ -43,12 +53,13 @@ proofs hold of it:
 
 ## Context
 
-A program can store the four representations in buffers, copy them and pass
-them to GEMM. A pure function cannot take, return or compute one:
+Before step 2 a program could store the four representations in buffers, copy
+them and pass them to GEMM. A pure function could not take, return or compute
+one:
 
-| Layer | What it has | What a scalar needs |
+| Layer | What it had | What a scalar needs |
 | --- | --- | --- |
-| Frontend | `F64<RR>` as the element type of a buffer. A function type `F64<RR>` and the literal `1.5` in a pure expression are `E_UNSUPPORTED` | A value type, literals and operators |
+| Frontend | `F64<RR>` as the element type of a buffer. A function type `F64<RR>` and the literal `1.5` in a pure expression were `E_UNSUPPORTED` | A value type, literals and operators |
 | Accepted Core | `PureType`: `Nat`, `Int`, `Bool`, `Unit` and pairs of one integer type | One type for each representation |
 | MidIR | `Ty` and `ExactOp` over the same types | A scalar type for each width, and its operations |
 | Modeled LLVM | `i1`, `i8`, `i32`, `i64` and `ptr` | `float`, `double` and the instructions of §2 |
@@ -73,16 +84,16 @@ operation. Decision 5 of #749 keeps floating values out of accepted pure Core.
    operation into the component graph of `BinaryFloat.Complex`, including the
    quotient of [#855](https://github.com/MGYamada/Vastitas/issues/855).
 
-### 2. Four instructions
+### 2. Five instructions
 
-1. An emitted module MAY hold `fadd`, `fsub`, `fmul` and `fdiv` on `float` and
-   `double`. It MUST NOT hold another floating-point instruction, a
+1. An emitted module MAY hold `fadd`, `fsub`, `fmul`, `fdiv` and `fcmp` on
+   `float` and `double`. It MUST NOT hold another floating-point instruction, a
    floating-point intrinsic or a constrained operation.
-2. The four instructions MUST carry no fast-math flag, `contract` included.
+2. The five instructions MUST carry no fast-math flag, `contract` included.
    The module MUST NOT hold a function attribute that relaxes floating-point
    semantics or changes the treatment of subnormal numbers.
 3. The kernel's parser of the modeled module MUST reject every form that rules
-   1 and 2 exclude. Printing and parsing the four instructions MUST round-trip.
+   1 and 2 exclude. Printing and parsing the five instructions MUST round-trip.
 4. Each source operation MUST become its own instruction in source order. The
    compiler MUST NOT reassociate, fuse, drop or duplicate one.
 
@@ -92,20 +103,27 @@ The other scalar operations need no further instruction:
 | --- | --- |
 | Literal | `bitcast` of the integer that holds its bits |
 | `-x` | `fsub` of `x` from negative zero |
-| `a / b` | A test of the divisor on its bits without the sign, then `fmul` when it is zero and `fdiv` otherwise |
-| `a < b`, `a == b` and the other comparisons | Integer comparisons on the bits, which exclude NaN first |
+| `a / b` | `fcmp oeq` of the divisor with zero, `fmul` and `fdiv`, and a `select` between the two results |
+| `a == b`, `a < b`, `a <= b`, `a > b`, `a >= b` | One `fcmp` with `oeq`, `olt`, `ole`, `ogt` or `oge`, false when an operand is a NaN |
+| `a != b` | One `fcmp une`, true when an operand is a NaN |
 
 The division is the totalized division of #318: a zero divisor of either sign
-gives `a * b`. A raw `fdiv` would return an infinity for `1 / 0`.
+gives `a * b`. A raw `fdiv` would return an infinity for `1 / 0`. The unused
+one of the two results has no effect, because the traps are masked and the
+flags are unavailable.
+
+`fcmp` returns an `i1` and never a NaN, so it adds no premise to §3 beyond its
+own meaning. A comparison on the bits with integer instructions returns the
+same result. In an exploratory measurement on arm64 it took 2.1 times as long.
 
 ### 3. What an instruction returns
 
 The [LLVM Language Reference](https://llvm.org/docs/LangRef.html) fixes the
-result of the four instructions up to the bits of a NaN. The sign and the
-payload of a NaN are not fixed, and a signaling NaN may come back unquieted.
-This is the contract that `NativeFast` has for a fixed-order adapter kernel, so
-the profile keeps its name and its observation. The four instructions join
-that class.
+result of the four arithmetic instructions up to the bits of a NaN. The sign
+and the payload of a NaN are not fixed, and a signaling NaN may come back
+unquieted. This is the contract that `NativeFast` has for a fixed-order adapter
+kernel, so the profile keeps its name and its observation. The instructions
+join that class.
 
 1. Two scalars *agree* when they have the same bits or are both NaN. The proof
    MUST relate the result of an instruction to the reference by agreement, not
@@ -124,7 +142,7 @@ that class.
 The theorem rests on these premises, which the
 [list of assumptions](../spec/assumptions.md) MUST name:
 
-- LLVM and its code generator implement the four instructions as the Language
+- LLVM and its code generator implement the five instructions as the Language
   Reference states.
 - The process runs with rounding to nearest, masked traps and subnormal
   numbers preserved, and no linked library changes this.
@@ -186,8 +204,10 @@ float NativeFast { a * x + b }
 
 The page `monad/docs/kleisli.md` takes the order of `monad/docs/newmath.md`: a
 short introduction, a program with its results, the table of names, the
-semantics and the link to the Lean model. `unit`, `bind` and `compose` of
-`monad::float` are described there as another instance of the same triple.
+semantics and the link to the Lean model. `unit` and `bind` of `monad::float`
+are described there as another instance of the same triple. The module has no
+`compose`, because the language reserves that name for morphisms. The
+composite of `f`, then `g` is `bind(f(a), g)`.
 
 ## Order of delivery
 
@@ -217,14 +237,33 @@ Steps 1 to 4 belong before v0.1.7 of the
 rewrites the runtime of both lowerings. A later unification would rewrite it
 again.
 
+## Cost of step 2 against C
+
+An exploratory measurement compared three kernels with C on one arm64 host:
+the logistic map, the iteration of `1 / (x + 1)` and a point of the Mandelbrot
+set. Each ran 128 million steps. The C programs had the same operations in the
+same order, with the zero test of the division, and Apple clang 21 compiled
+them with `-O2 -ffp-contract=off`. All results had the same bits.
+
+| Steps in one pass of the `for` loop | Median time relative to C |
+| --- | --- |
+| 32 | 1.19, 1.09 and 1.17 |
+| 128 | 1.06, 1.02 and 1.06 |
+| 1 (logistic map only, 40 million steps) | 20.3 |
+
+The values stay in registers, and the machine code has the floating-point
+instructions of the C program. The rest of the time belongs to the counter of
+the loop, an unbounded `Int` whose operations call the runtime.
+[#1202](https://github.com/MGYamada/Vastitas/issues/1202) owns this gap. These
+numbers are not a release qualification.
+
 ## Outside this record
 
-- `fcmp`, `fneg` and conversion instructions. The integer form of a comparison
-  is correct without them, but slower than `fcmp`.
+- `fneg` and conversion instructions.
 - Conversion from `Nat` and `Int`, printing a represented scalar, and
   functions such as the square root.
 - Vectorized loops. The backend runs code generation without an LLVM
-  optimization pipeline, so the four instructions give arithmetic in registers
+  optimization pipeline, so the five instructions give arithmetic in registers
   and no vector code.
 - Observable flags, `SafeFloat`, `monad::fastfloat`, fused operations, and the
   formats F16, BF16 and F128.
@@ -232,8 +271,8 @@ again.
 
 ## Negative tests
 
-- A module with `fadd fast`, `fmul contract`, `frem`, `llvm.fma.f64` or a
-  constrained operation is rejected by the kernel.
+- A module with `fadd fast`, `fcmp fast`, `fmul contract`, `frem`,
+  `llvm.fma.f64` or a constrained operation is rejected by the kernel.
 - A changed literal bit, a swapped operand of `fsub` or `fdiv`, and a missing
   zero test are rejected against the accepted Core.
 - `F32<RR>` with `F64<RR>`, `F64<RR>` with `F64<CC>`, and `F64<RR>` with `Int`

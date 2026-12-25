@@ -23,7 +23,9 @@ private def sortTy : PairElem → MidIR.Ty | .nat => .nat | .int => .int
 lists that phase. -/
 theorem dump_phases {q : Phase} (op : Opcode q) (p : Phase) :
     (Dump.opcode p (Dump.data op)).isSome = true ↔ p ∈ op.entry.phases := by
-  cases op <;> cases p <;> simp [Dump.data, Dump.opcode, Opcode.entry, Registry.both]
+  cases op with
+  | real f _ => cases f <;> cases p <;> simp [Dump.data, Dump.opcode, Opcode.entry, Registry.both]
+  | _ => cases p <;> simp [Dump.data, Dump.opcode, Opcode.entry, Registry.both]
 
 /-- The boxed emitter names the registered symbol of every exact operation. -/
 theorem exact_symbols (op : ExactOp) (args : List Nat) :

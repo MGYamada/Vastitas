@@ -246,8 +246,9 @@ unsigned integer. A program writes a negative zero, an infinity or a NaN in
 this form. `f64_bits(4613937818241073152)` in `make` and `f64(3)` are the
 same payload.
 
-Payloads exist only in resource statements. A pure expression has no
-floating-point numbers and no arithmetic on them.
+Payloads exist only in resource statements. The
+[floating-point numbers of a function](values-and-functions.md#floating-point-numbers)
+are separate values, and no statement stores one in a cell.
 
 ## Scalars, calls and branches
 

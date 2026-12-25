@@ -297,7 +297,8 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
 #guard spells flowOp r#"["or", 3, 4]"# ".boolOr 3 4"
 -- Every row of the closed tables. The recorded programs reach only some.
 #guard [("Int", ".int"), ("Nat", ".nat"), ("Bool", ".bool"), ("Unit", ".unit"),
-  ("Pair<Int>", "(.pair .int)"), ("Pair<Nat>", "(.pair .nat)")].all fun (name,term) =>
+  ("Pair<Int>", "(.pair .int)"), ("Pair<Nat>", "(.pair .nat)"),
+  ("F32<RR>", "(.real .binary32)"), ("F64<RR>", "(.real .binary64)")].all fun (name,term) =>
     spells valueKind s!"\"{name}\"" term
 #guard [("int_add", "(.int .add)"), ("int_sub", "(.int .sub)"), ("int_mul", "(.int .mul)"),
   ("int_div", "(.int .div)"), ("nat_add", "(.nat .add)"), ("nat_sub", "(.nat .sub)"),
@@ -314,6 +315,20 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   ("[\"and\", 3, 4]", ".boolAnd 3 4"), ("[\"eq\", 3, 4]", ".boolEq 3 4"),
   ("[\"ne\", 3, 4]", ".boolNe 3 4"), ("[\"invoke\", 6, [1, 0]]", ".invoke 6 [1, 0]")].all
     fun (source,term) => spells flowOp source term
+#guard [("32", "0"), ("32", "4294967295"), ("64", "18446744073709551615")].all fun (width,bits) =>
+  spells flowOp s!"[\"real\", \"F{width}<RR>\", \"{bits}\"]" s!".real .binary{width} {bits}"
+#guard ["32", "64"].all fun width =>
+  spells flowOp s!"[\"real_op\", \"f{width}_neg\", [3]]" s!".realOp .binary{width} .neg [3]" &&
+  ["add", "sub", "mul", "div"].all fun op =>
+    spells flowOp s!"[\"real_op\", \"f{width}_{op}\", [4, 2]]" s!".realOp .binary{width} (.binary .{op}) [4, 2]"
+#guard ["eq", "ne", "lt", "le", "gt", "ge"].all fun op => ["32", "64"].all fun width =>
+  spells flowOp s!"[\"real_compare\", \"F{width}<RR>\", \"exact.{op}.v1\", 1, 2]"
+    s!".realCompare .binary{width} .{op} 1 2"
+#guard rejects flowOp [r#"["real", "F64<CC>", "1"]"#, r#"["real", "F32<RR>", "4294967296"]"#,
+  r#"["real", "F64<RR>", "18446744073709551616"]"#, r#"["real", "F64<RR>", "-1"]"#, r#"["real", "F64<RR>", 1]"#,
+  r#"["real_op", "f64_rem", [0, 1]]"#, r#"["real_op", "f64_add", 0]"#,
+  r#"["real_compare", "F64<RR>", "exact.cmp.v1", 1, 2]"#, r#"["real_compare", "Int", "exact.eq.v1", 1, 2]"#]
+#guard rejects instruction [r#"["real", "F64<RR>", "1"]"#, r#"["real_op", "f64_add", [0, 1]]"#]
 #guard [("allocate", "allocate"), ("drop", "drop"), ("fill", "fill"), ("store", "store"),
   ("expect", "expect"), ("copy", "copy"), ("gemm", "gemm"), ("pack3", "pack3"), ("regroup3", "regroup3"),
   ("diagonal_scale", "diagonalScale"), ("diagonal_adjoint", "diagonalAdjoint"),
@@ -418,6 +433,13 @@ private def helper (model : String) : Option Module :=
     r#"[{"ops": [["invoke", 1, []], ["int", "1"], ["invoke", 1, []]]}]}]}"#)) with
   | .ok modules => contains modules[0]!.2 "code.entryValue = some (-3 : Int) := by decide +kernel"
   | .error _ => false
+-- It also rounds, and it evaluates every other block by unfolding.
+#guard [(r#"["real_op", "f64_div", [0, 1]]"#, "by decide +kernel"),
+    (r#"["real_compare", "F32<RR>", "exact.lt.v1", 0, 1]"#, "by decide +kernel"), (r#"["int", "1"]"#, "rfl")].all
+  fun (op, proof) => match helperModules (json (r#"{"kind": "flow", "value": "0", "functions": [{"blocks": [{"ops": ["# ++
+      op ++ "]}]}]}")) with
+    | .ok modules => contains modules[0]!.2 s!"code.entryValue = some (0 : Int) := {proof}"
+    | .error _ => false
 #guard fails (helperModules
   (json r#"{"kind": "flow", "value": "1", "functions": [{"blocks": [{"ops": [[]]}]}]}"#))
 

@@ -6,7 +6,7 @@ set_option autoImplicit false
 namespace VastitasOracle.BinaryFloat
 
 namespace Complex
-open VastitasKernel
+open VastitasKernel VastitasKernel.BinaryFloat
 
 private def localResult {α : Type} (r : Local α) : ComplexDivision.Local α :=
   ⟨r.value, r.flags.mask⟩

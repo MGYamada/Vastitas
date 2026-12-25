@@ -32,6 +32,8 @@ inductive Ty where
   | nat
   | int
   | pair (element : PairElem)
+  /-- `F32<RR>` or `F64<RR>`. -/
+  | real (format : BinaryFloat.Format)
   | finite (carrier : FiniteSort)
   /-- A value of an indexed family, such as a smooth map or a covector, with
   its family and nominal object indices. Equal dimensions never make two
@@ -40,7 +42,7 @@ inductive Ty where
   deriving BEq, ReflBEq, LawfulBEq, DecidableEq, Repr
 
 def Ty.valid (env : Environment) : Ty → Bool
-  | .unit | .bool | .nat | .int | .pair _ => true
+  | .unit | .bool | .nat | .int | .pair _ | .real _ => true
   | .finite c => (FiniteSort.tags env c).isSome
   | .indexed application => validApplication env application
 
@@ -50,6 +52,7 @@ def Ty.ofCore : Core.DataType → Option Ty
   | .pure .nat => some .nat
   | .pure .int => some .int
   | .pure (.pair e) => some (.pair e)
+  | .pure (.real f) => some (.real f)
   | .finite c => some (.finite c)
   | .indexed application => some (.indexed application)
   | _ => none
@@ -118,6 +121,19 @@ def ExactOp.name : ExactOp → String
   | .project .nat true => "nat_pair_first" | .project .nat false => "nat_pair_second"
   | .project .int true => "int_pair_first" | .project .int false => "int_pair_second"
 
+/-- An operation on represented real scalars of one width. It has a sequence
+of floating-point instructions and no call of the runtime. -/
+inductive RealOp where
+  | neg
+  | binary (op : Arithmetic)
+  deriving DecidableEq, Repr
+
+def RealOp.arity : RealOp → Nat | .neg => 1 | .binary _ => 2
+
+def RealOp.name (f : BinaryFloat.Format) (op : RealOp) : String :=
+  (match f with | .binary32 => "f32_" | .binary64 => "f64_") ++
+    match op with | .neg => "neg" | .binary op => op.name
+
 inductive Comparison where
   | eq | ne | lt | le | gt | ge
   deriving DecidableEq, Repr
@@ -139,6 +155,13 @@ def Comparison.numbers {α : Type} [BEq α] [LT α] [LE α] [DecidableLT α] [De
   | .eq => a == b | .ne => a != b
   | .lt => decide (a < b) | .le => decide (a ≤ b)
   | .gt => decide (a > b) | .ge => decide (a ≥ b)
+
+/-- The IEEE comparisons. Only `ne` holds when an operand is a NaN. -/
+def Comparison.reals {f : BinaryFloat.Format} (k : Comparison) (a b : BinaryFloat.Scalar f) : Bool :=
+  match k with
+  | .eq => BinaryFloat.eqIEEE a b | .ne => !BinaryFloat.eqIEEE a b
+  | .lt => BinaryFloat.ltIEEE a b | .le => BinaryFloat.leIEEE a b
+  | .gt => BinaryFloat.ltIEEE b a | .ge => BinaryFloat.leIEEE b a
 
 /-- A total table on one nominal carrier with a nominal result. The table
 identity is retained even if another declaration has identical rows. -/
@@ -216,6 +239,8 @@ inductive Opcode : Phase → Type where
   | natural {p} (value : Nat) : Opcode p
   | exactOp {p} (op : ExactOp) : Opcode p
   | integer {p} (value : Int) : Opcode p
+  | real {p} (format : BinaryFloat.Format) (bits : Nat) : Opcode p
+  | realOp {p} (format : BinaryFloat.Format) (op : RealOp) : Opcode p
   | finiteTag (carrier : FiniteSort) (tag : String) : Opcode .optimization
   | finiteOrdinal (carrier : FiniteSort) (ordinal : Nat) : Opcode .execution
   | lookupTag (s : FiniteLookup) : Opcode .optimization
@@ -239,6 +264,9 @@ def tag : Opcode p → String
   | .natural _ => "nat.const.v1"
   | .exactOp op => op.name ++ ".v1"
   | .integer _ => "int.const.v1"
+  | .real .binary32 _ => "f32.const.v1"
+  | .real .binary64 _ => "f64.const.v1"
+  | .realOp f op => op.name f ++ ".v1"
   | .finiteTag .. => "finite.tag.v1"
   | .finiteOrdinal .. => "finite.ordinal.v1"
   | .lookupTag _ => "finite.lookup.tag.v1"
@@ -258,6 +286,7 @@ def operands : Opcode p → List Ty
   | .boolNot => [.bool]
   | .compare _ t => [t, t]
   | .exactOp op => op.operands
+  | .realOp f op => List.replicate op.arity (.real f)
   | .call t | .pullback _ t => t.params
   | .primitive _ operands _ => operands
   | _ => []
@@ -270,16 +299,18 @@ def result : Opcode p → Ty
   | .natural _ => .nat
   | .exactOp op => op.result
   | .integer _ => .int
+  | .real f _ | .realOp f _ => .real f
   | .call t | .pullback _ t => t.result
   | .storage .. => .unit
   | .primitive _ _ result => result
 
 def valid (env : Environment) : Opcode p → Bool
-  | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .boolAnd | .boolOr | .boolNot => true
+  | .unit | .boolean _ | .natural _ | .exactOp _ | .integer _ | .realOp .. | .boolAnd | .boolOr | .boolNot => true
+  | .real f bits => bits < 2 ^ f.width
   | .finiteTag c t => (FiniteSort.tags env c).any (·.contains t)
   | .finiteOrdinal c n => (FiniteSort.tags env c).any (n < ·.length)
   | .lookupTag s | .lookupOrdinal s => (s.plan? env).isSome
-  | .compare _ .nat | .compare _ .int => true
+  | .compare _ .nat | .compare _ .int | .compare _ (.real _) => true
   | .compare _ (.pair _) => false
   | .compare .eq t | .compare .ne t => t.valid env
   | .compare _ _ => false
@@ -299,6 +330,8 @@ def execute (env : Environment) : Opcode .optimization → Option (Opcode .execu
   | .natural n => some (.natural n)
   | .exactOp op => some (.exactOp op)
   | .integer n => some (.integer n)
+  | .real f bits => some (.real f bits)
+  | .realOp f op => some (.realOp f op)
   | .boolAnd => some .boolAnd
   | .boolOr => some .boolOr
   | .boolNot => some .boolNot

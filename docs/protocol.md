@@ -525,6 +525,24 @@ with an `indices` object containing exactly the paths `using` and
 operation. The checker resolves both selectors in the caller's scope
 and rechecks the metric owner and evidence before instantiation.
 
+**Represented scalars.** The type `F64<RR>` of a parameter, a result or a
+binding is `{"kind": "representation", "format": "F64", "target": "RR"}`, and
+`F32<RR>` has the format `F32`. Another format or target is `E_PROTOCOL`. A
+[floating-point literal](language/expressions.md#literal-expressions) is
+`{"kind": "float", "value": String, "span"}`, where `value` is the text of the
+literal. The kernel reads that text again from the source, rounds it to the
+type of its context and keeps the bits. A request never carries the bits.
+
+A [`float` block](language/expressions.md#floating-point-blocks-with-float) is
+an ordinary block whose first statement is a `let`. Its name is `$float_`
+followed by the byte offset of the word `float`, which no source name can
+equal, and its value is the call `float::native_fast()` with the span of the
+header. The kernel resolves that callee, admits operators on represented
+scalars in the rest of the block and removes the statement. Without the
+statement the operators of the block are rejected, a binary one with
+`E_OPERATOR` and a negation with `E_TYPE`. If the block has no operator, the
+request is `E_FUNCTION_SOURCE`. The statement in another block is `E_NAME`.
+
 <a id="observations-of-show"></a>
 
 **Observations of `show!` and `println!`.** A pure function may carry a

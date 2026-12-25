@@ -439,6 +439,25 @@ fn a_changed_literal_operator_or_block_does_not_match_its_source() {
     }
 }
 
+/// An integer of the source that a request calls a floating-point literal would
+/// be rounded, and here change the result of a comparison.
+#[test]
+fn an_integer_of_the_source_is_no_floating_point_literal() {
+    let s = project(
+        "use monad::float; fn main() -> Int { let same: Bool = float NativeFast { 9007199254740993 == 9007199254740992 }; if same { 1 } else { 0 } }",
+    );
+    let original = s.captured(MANIFEST, CURRENT_PROTOCOL);
+    assert_eq!(kernel(&original, "check")["ok"], true);
+    let mut bad = original.clone();
+    for value in ["9007199254740993", "9007199254740992"] {
+        let integer = json!({"kind": "integer", "value": value});
+        assert!(change(&mut bad, &integer, &json!({"kind": "float"})));
+    }
+    for mode in ["check", "check-entry", "function-revision"] {
+        assert_wire_rejected(&kernel(&bad, mode), "E_LITERAL");
+    }
+}
+
 /// Set the fields of the first record that has the fields `found`.
 fn change(value: &mut Value, found: &Value, fields: &Value) -> bool {
     let found_here = |value: &Value| {

@@ -65,7 +65,7 @@ pub(super) fn checked_bytes<'a>(
     let artifact = &response["llvm"];
     let kind = artifact["kind"].as_str();
     let supported = match kind {
-        Some("program" | "storage-program" | "storage-gemm-program") => true,
+        Some("program") => true,
         Some("library") => !executable,
         _ => false,
     };

@@ -259,20 +259,16 @@ decodes the declarations of one module, such as a finite table, from at most
 ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)).
 [Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FlowCertificate.lean)
 
-A storage program, one that allocates, borrows and fills storage and calls
-numerical and tensor operations on it, also has a certificate of its own. Its
-subject holds the checked graph of storage calls, branches and jumps that the
-module makes. One module states the steps. Each further module has the kernel
-print the lines of consecutive steps, of at most `STORAGE_CHUNK_BYTES` of
-LLVM text, and compare them with the module. A helper module checks the
-graph. The publication theorem relates the steps to the checked physical
-schedule and the integer to the original Core. A storage module of more than
-`STORAGE_MODULE_BYTES` (10,240) bytes is rejected before any proof
-([#1071](https://github.com/MGYamada/Vastitas/issues/1071)).
-`regression.py --suite storage` proves the payloads example in both modes and
-has the kernel reject a changed byte of a step, a changed integer result and
-a backward jump whose printed lines match the changed bytes.
-[Certificate subject](../../../lean/VastitasOracle/StorageCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/StorageCertificate.lean)
+A program with a `resource fn main` has the same certificate. Its entry is one
+more function of the module: each block ends in one storage call, whose failure
+goes to the block that reports it. `LLVMTables` also states the coefficient
+tables of the diagonal operations. The publication theorem relates the calls of
+a run to the checked physical schedule, for every point at which the runtime
+can fail, and the integer to the original Core. `regression.py --suite storage`
+proves the payloads example in both modes. The kernel then rejects a changed
+byte of a call test, a changed payload, a changed integer result, and a call
+whose failure is ignored although the printed lines match the changed bytes.
+[Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Storage entry](../../../lean/VastitasOracle/StorageEntry.lean)
 
 On macOS arm64, the uncalled-operator package replayed 11,680 declarations and
 all 1,829 LLVM bytes with a 1,536 MiB Lean allocator limit and a 120-second

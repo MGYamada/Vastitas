@@ -97,7 +97,7 @@ private def agrees (m : Core.Module) (value : Int) : Bool := Id.run do
   let some opt := lower checked.module | return false
   let some exe := opt.execute | return false
   return expected m == some (.integer value) && run opt == some (.integer value) && run exe == some (.integer value) &&
-    (Dump.roundTrips .program opt).isSome && (Dump.roundTrips .program exe).isSome
+    (Dump.roundTrips opt).isSome && (Dump.roundTrips exe).isSome
 
 private def tags (m : Core.Module) : List String :=
   ((lower m).map fun opt => opt.functions.toList.flatMap fun f =>

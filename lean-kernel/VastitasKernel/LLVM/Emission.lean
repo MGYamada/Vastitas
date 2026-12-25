@@ -1,5 +1,4 @@
 import VastitasKernel.LLVM.ExactFlowProgram
-import VastitasKernel.LLVM.StorageProgram
 import VastitasKernel.LLVM.BitLimit
 
 set_option autoImplicit false
@@ -11,9 +10,6 @@ namespace VastitasKernel.LLVM.Emission
 open Lean ResourceSource
 
 inductive Output (json : Json) (header : TargetHeader) where
-  | storage {main : Bool} {req : Wire.CheckedInput json main}
-      (a : StorageProgram.Artifact req header) (text : String)
-      (parsed : StorageModule.parse text.toUTF8.data.toList = some a.model)
   | program {main : Bool} {req : Wire.CheckedInput json main}
       (a : ExactFlow.Program req header) (text : String)
       (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model)
@@ -22,28 +18,28 @@ inductive Output (json : Json) (header : TargetHeader) where
       (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model)
 
 def Output.text {json header} : Output json header → String
-  | .storage _ s _ | .program _ s _ | .library _ s _ => s
+  | .program _ s _ | .library _ s _ => s
 
 /-- Revision carried by the same artifact whose canonical text is published. -/
 def Output.revision {json header} : Output json header → Json
-  | .storage a .. => a.revision
-  | .program a .. => a.linked.exe.revision
-  | .library a .. => a.linked.exe.revision
+  | .program a .. => a.exe.revision
+  | .library a .. => a.exe.revision
 
 def Output.kind {json header} : Output json header → String
-  | .storage a .. => if a.model.calls.any (fun c => c.target == .gemm || c.target == .diagonalPair) then "storage-gemm-program" else "storage-program"
   | .program .. => "program"
   | .library .. => "library"
 
-/-- The runtime sources whose symbols a pure module calls. A module of finite
-values and registers calls none. -/
+/-- The runtime sources whose symbols a module calls. A module of finite values
+and registers calls none. -/
 private def runtimeOf (c : ExactFlow.Code) : List String :=
+  let calls := c.storageCalls.map (·.target)
   (if c.boxed || !c.outputs.isEmpty then ["exact"] else []) ++
-    (if c.outputs.isEmpty then [] else ["output"]) ++ if c.primitives.isEmpty then [] else ["primitive"]
+    (if c.outputs.isEmpty then [] else ["output"]) ++ (if c.primitives.isEmpty then [] else ["primitive"]) ++
+    (if calls.isEmpty then [] else ["storage"]) ++
+    if calls.any (fun callee => callee == .gemm || callee == .diagonalPair) then ["gemm"] else []
 
 /-- The runtime sources whose symbols the module calls. -/
 def Output.runtime {json header} : Output json header → List String
-  | .storage a .. => if a.model.calls.any (fun c => c.target == .gemm || c.target == .diagonalPair) then ["storage", "gemm"] else ["storage"]
   | .program a .. => runtimeOf a.model
   | .library a .. => runtimeOf a.model
 
@@ -51,12 +47,10 @@ def Output.runtime {json header} : Output json header → List String
 def Output.loops {json header} : Output json header → Bool
   | .program a .. => a.model.looping
   | .library a .. => a.model.looping
-  | .storage .. => false
 
 /-- Reparse a candidate buffer as the specific model in the public output. -/
 def Output.Decodes {json header} (o : Output json header) (bytes : List UInt8) : Prop :=
   match o with
-  | .storage a .. => StorageModule.parse bytes = some a.model
   | .program a .. => ExactFlow.parse bytes = some a.model
   | .library a .. => ExactFlow.parse bytes = some a.model
 
@@ -74,7 +68,6 @@ sufficient for the candidate to decode to the published model, for every emitter
 theorem Output.decodes_iff {json header} (o : Output json header) (bytes : List UInt8) :
     o.Decodes bytes ↔ bytes = o.text.toUTF8.data.toList := by
   match o with
-  | .storage _ _ h => exact sameReadback (fun _ p => StorageModule.parse_sound p) h
   | .program _ _ h => exact sameReadback (fun _ p => (ExactFlow.parse_sound p).2) h
   | .library _ _ h => exact sameReadback (fun _ p => (ExactFlow.parse_sound p).2) h
 
@@ -84,22 +77,13 @@ private def checkedText {α : Type} [DecidableEq α] (m : α) (print : α → Li
   if h : parse s.toUTF8.data.toList = some m then return ⟨s,h⟩ else none
 
 private def app {json main} (req : Wire.CheckedInput json main) (header : TargetHeader) :
-    Option (Output json header) :=
-  if req.input.entry.isSome then do
-    let a ← StorageProgram.compile req header
-    let s ← a.model.render
-    if parsed : StorageModule.parse s.toUTF8.data.toList = some a.model then
-      return .storage a s parsed
-    else none
-  else do
-    let a ← ExactFlow.compile req header
-    let ⟨s, parsed⟩ ← checkedText a.model ExactFlow.Code.print ExactFlow.parse
-    return .program a s parsed
+    Option (Output json header) := do
+  let a ← ExactFlow.compile req header
+  let ⟨s, parsed⟩ ← checkedText a.model ExactFlow.Code.print ExactFlow.parse
+  return .program a s parsed
 
 private def library {json} (req : Wire.CheckedInput json false) (header : TargetHeader) :
     Option (Output json header) := do
-  -- The module has no lowering of a resource function.
-  guard req.checked.lowered.functions.isEmpty
   let a ← ExactFlow.library req header
   let ⟨s, parsed⟩ ← checkedText a.model ExactFlow.Code.print ExactFlow.parse
   return .library a s parsed
@@ -109,9 +93,8 @@ optimization module from the checked lowering and the execution module that
 the emitter translated. -/
 def Output.midir {json : Json} {header : TargetHeader} :
     Output json header → MidIR.Module .optimization × MidIR.Module .execution
-  | .storage a .. => (a.optimized, a.executed)
-  | .program a .. => (a.linked.opt, a.linked.exe)
-  | .library a .. => (a.linked.opt, a.linked.exe)
+  | .program a .. => (a.opt, a.exe)
+  | .library a .. => (a.opt, a.exe)
 
 private def unsupported (detail : String) : Diagnostic :=
   {code := "E_UNSUPPORTED", message := "checked module is outside the supported LLVM subset: " ++ detail}
@@ -137,15 +120,11 @@ private def sizeLimit : Diagnostic := limit s!"at most {ExactLibrary.maxBytes} b
 /-- Diagnose a request without a program. This path never publishes an artifact or substitutes for a checked stage. -/
 private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetHeader) :
     Diagnostic := Id.run do
-  if req.input.entry.isSome then
-    if let some bits := StorageProgram.terminalLimit? req then
-      return limit s!"at most {bits} bits for this folded storage result"
-    if let some a := StorageProgram.compile req header then
-      if a.model.render.isNone then return limit s!"at most {StorageModule.byteLimit} bytes of static storage LLVM"
-    return unsupported "resource entry has no static storage translation"
   let some linked := MidIR.PackageLink.link req true
-    | return unsupported "cannot lower the checked entry and its retained definitions to pure LLVM functions"
-  let m := linked.exe
+    | return unsupported "cannot lower the checked entry and its retained definitions to LLVM functions"
+  let some assembled := ExactFlow.withResources linked
+    | return unsupported "the schedule of the resource entry has no translation"
+  let m := assembled.exe
   let core := MidIR.PackageLink.core req
   let source := req.input.pureProgram.source
   let costLimit := BitLimit.locateExpansion source core true
@@ -153,7 +132,7 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
   let some model := ExactFlow.translate m header linked.outputs | return untranslated m linked.outputs
   if model.looping && model.primitives.isEmpty && model.exhausted then
     return if model.print.length > ExactLibrary.maxBytes then sizeLimit else unsupported "the loop failed validation"
-  if (FiniteCost.entryWith true core).isNone then return costLimit
+  if assembled.cost.isNone then return costLimit
   match model.evaluate with
   | .error .work =>
     return BitLimit.locateWork source core model (m.functions.map (·.coreId))
@@ -168,8 +147,6 @@ private def refusal {json} (req : Wire.CheckedInput json true) (header : TargetH
 
 /-- Diagnose a request without a library. -/
 private def libraryRefusal {json} (req : Wire.CheckedInput json false) (header : TargetHeader) : Diagnostic := Id.run do
-  unless req.checked.lowered.functions.isEmpty do
-    return unsupported "a library with resource functions has no LLVM translation"
   let some linked := MidIR.PackageLink.link req true
     | return unsupported "cannot lower the checked functions of the library to pure LLVM functions"
   let some model := ExactFlow.translate linked.exe header linked.outputs (ExactFlow.exportNames req linked.exe)
@@ -214,12 +191,11 @@ private theorem check_of_decoded {json : Json} {p : ResourceSource.Program} (dec
     cases Except.ok.inj (h.symm.trans decoded)
     rfl
 
-/-- The program of an accepted pure executable request is the public result,
+/-- The program of an accepted executable request is the public result,
 with the UTF-8 string accepted by its parser. This proof applies to the current
 wire result without reducing a concrete program's manifest, Core or revision. -/
 theorem check_program {json : Json} {header : TargetHeader} {req : Wire.CheckedInput json true}
     {requireExecutable : Bool} (accepted : Wire.check json true = .ok req) (declared : declaresEntry req.input = true)
-    (pureEntry : req.input.entry.isSome = false)
     (a : ExactFlow.Program req header) (compiled : ExactFlow.compile req header = some a)
     (text : String) (parsed : ExactFlow.parse text.toUTF8.data.toList = some a.model) :
     check json header requireExecutable = .ok (.program a text parsed) := by
@@ -231,7 +207,7 @@ theorem check_program {json : Json} {header : TargetHeader} {req : Wire.CheckedI
   have parseBytes : ExactFlow.parse text.toByteArray.data.toList = some a.model := parsed
   rw [Wire.check_of_decoded req.decoded] at accepted
   rw [check_of_decoded req.decoded]
-  simp [checkInput, declared, accepted, app, pureEntry, compiled, checkedText, rendered, parseBytes, supported,
+  simp [checkInput, declared, accepted, app, compiled, checkedText, rendered, parseBytes, supported,
     bind, Except.bind, Option.bind]
 
 /-- Both commands apply the executable entry rule before considering any LLVM

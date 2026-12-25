@@ -349,17 +349,22 @@ theorem opposite_sound {json : Lean.Json} {main : Bool} (req : ResourceSource.Wi
 
 /-- The returned Core module keeps the checked indexed declarations. -/
 theorem core_indexed {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main) :
-    (MidIR.PackageLink.core req).declarations.indexed = declarations req := by
-  have env : req.checked.pureProgram.executable.core.module.declarations =
-      VastitasKernel.Indexed.FunctionSource.Compiler.withProjections
-        req.checked.pureProgram.authority.headers.declarations.resolved.declarations
-        req.checked.pureProgram.compiler.projections := by
-    rw [req.checked.pureProgram.executable.coreInput,
-      IndexedFunctions.pass_env req.checked.pureProgram.executable.reconstructed]
-    exact IndexedFunctions.prepared_env req.checked.pureProgram.prepareFrom
-  show req.checked.pureProgram.compiled.core.module.declarations.indexed = _
-  rw [(IndexedReverseCore.compiled_shape req.checked.pureProgram.compiled).1, env]
-  rfl
+    (MidIR.PackageLink.core req).declarations.indexed = declarations req :=
+  (PackageLink.core_declarations req).1
+
+/-- The Core of a module without an entry has no `main`. -/
+private theorem library_main {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    {linked : MidIR.PackageLink.Linked req} (a : LLVM.ExactFlow.Assembled linked) (closed : a.exe.entry = none) :
+    (MidIR.PackageLink.core req).main = none := by
+  cases a with
+  | functions =>
+    have same : linked.exe.entry = linked.opt.entry := by
+      have executed := linked.executed
+      simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at executed
+      obtain ⟨_, _, _, _, out⟩ := executed
+      rw [← Option.some.inj out]
+    simpa [← same, show linked.exe.entry = none from closed] using linked.entered.1
+  | entry => cases closed
 
 /-- Every library function over the composite of a named opposite returns the
 opposite composite, in its Core function and in its parsed module. -/
@@ -371,29 +376,21 @@ theorem lookup_sound {json : Lean.Json} {req : ResourceSource.Wire.CheckedInput 
   let B : FiniteHom.View checked.resolved.declarations.indexed base := ⟨valid, fields, g, selected⟩
   refine ⟨viewCategory checked B, viewNames checked B, ?_⟩
   intro _ _ row col x y z h f hrow hcol
-  have env : a.linked.exe.env = declarations req := a.linked.executedEnvironment.trans (core_indexed req)
+  have env : a.exe.env = declarations req :=
+    ((ExactFlow.assembled_identity a.assembled).2.2.1.trans a.linked.environment).trans (core_indexed req)
   -- A library has no entry, so its lowering keeps no binding of one.
   have plain : LLVM.ExactFlow.observedEntry req ≠ some id := by
-    have closed : a.linked.opt.entry = none := by
-      have entry : a.linked.exe.entry = a.linked.opt.entry := by
-        have executed := a.linked.executed
-        simp only [MidIR.Module.execute, bind, Option.bind_eq_some_iff] at executed
-        obtain ⟨_, _, _, _, out⟩ := executed
-        rw [← Option.some.inj out]
-      rw [← entry, ← (FlowRefinement.translate_frame a.lowered).2.1]
-      exact a.closed
-    have none : (MidIR.PackageLink.core req).main = none := by
-      have := a.linked.entered.1
-      simpa [closed] using this
+    have closed : a.exe.entry = none := (FlowRefinement.translate_frame a.lowered).2.1.symm.trans a.closed
+    have none : (MidIR.PackageLink.core req).main = none := library_main a.assembled closed
     unfold LLVM.ExactFlow.observedEntry
     split <;> simp [none]
   obtain ⟨plan, tag, n, hit, position, core, word⟩ := BinaryTable.correspondence a.toArtifact site atId found plain
     params body row col _ _ (env ▸ hrow) (env ▸ hcol)
   obtain ⟨fields', opposite⟩ := opposite_view valid named selected
-  have chosen : FiniteSort.selected a.linked.exe.env category = some (fields', g.opposite) := by
+  have chosen : FiniteSort.selected a.exe.env category = some (fields', g.opposite) := by
     rw [env, FiniteCategoryView.selected_eq_view]
     exact opposite
-  have general : ∀ (s : BinaryTable.Site) (plan : FiniteLookup.Plan a.linked.exe.env s.lookup),
+  have general : ∀ (s : BinaryTable.Site) (plan : FiniteLookup.Plan a.exe.env s.lookup),
       s.category = some category → plan.atKey [h.tag, f.tag] = some tag →
       g.opposite.composition[[h.tag, f.tag]]? = some tag := by
     intro s plan hs found

@@ -266,6 +266,30 @@ compared with the size of its axis, and a `select` takes the last cell when a
 comparison fails. The read has no branch and no call. A `switch` for the same
 composition table of 36 rows took 1.6 times the time of the C program.
 
+### The module of a program with a resource entry
+
+Parts 3 and 5 add the entry of a `resource fn main` to that module as one more
+function. The other functions are the pure functions that the entry calls,
+directly or through a value of a called `resource fn`. `ExactFlow` prints all of
+them, and no other emitter for storage remains.
+
+1. A scalar body, such as that of `value { … }`, is a function of the module.
+   The entry calls it and keeps the result in a register. A body that is a
+   constant needs no function.
+2. A call of a `resource fn` is expanded into the entry, because the storage
+   checker resolves its loans and owners at the call site.
+3. Each physical storage call ends its block with a test of its status. The
+   failure edge releases the integers that are live and leaves the entry.
+4. A branch on a computed `Bool` has both arms in the module, with the calls
+   that the storage checker resolves for each arm.
+5. `main` creates the arena, calls the entry and releases the arena once, on
+   success and on failure. A program without a storage call creates no arena.
+
+The entry returns its exit status or a pointer to an integer, by the rule for a
+pure `main`. The storage checker remains the only authority on ownership,
+initialization and overlap. The lowering takes the calls from its result and
+decides none of these questions.
+
 ### What completes part 2
 
 Part 2 is complete because `ExactFlow` translates the three kinds of program

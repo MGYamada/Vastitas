@@ -107,8 +107,9 @@ arms of a branch. The checker can accept schedules beyond the LLVM subset.
 For example, a caller-supplied runtime shape passes source checking but
 requires a lowering that the LLVM backend does not provide.
 
-For supported static schedules, `llvm-build` returns the checked LLVM
-artifact. Its field `runtime` names the runtimes that the module calls, and
+For a schedule with fixed layouts, `llvm-build` returns the checked LLVM
+artifact, in which the entry is one more function of the module of the pure
+functions that its values call. Its field `runtime` names the runtimes that the module calls, and
 the driver links these alone. A storage program needs the storage ABI, and one
 that calls GEMM also the numerical adapter and pinned OpenBLAS. A program whose
 `main` returns only literals needs none. The driver rejects responses containing

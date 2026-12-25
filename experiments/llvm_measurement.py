@@ -66,7 +66,7 @@ def checked_ir(checked, response, protocol, ir):
         raise ValueError("kernel build changed between check-entry and llvm-build")
     triple, layout = target_header(ir.decode("ascii"))
     llvm = response.get("llvm")
-    if (not isinstance(llvm, dict) or llvm.get("kind") != "storage-gemm-program"
+    if (not isinstance(llvm, dict) or llvm.get("kind") != "program"
             or llvm.get("verification_endpoint") != "modeled-llvm-bytes"
             or llvm.get("triple") != triple or llvm.get("layout") != layout
             or not isinstance(llvm.get("ir"), str) or llvm["ir"].encode() != ir):
@@ -93,45 +93,52 @@ def target_header(ir):
     return target
 
 
-ENTRY = """entry:
+ENTRY = "define internal i32 @vq_f0(ptr %arena) {\n"
+MAIN = """define i32 @main() {
+entry:
   %arena = call ptr @vq_storage_new(i64 9223372036854775807)
   %created = icmp ne ptr %arena, null
-  br i1 %created, label %next0, label %unavailable
-"""
-CLEANUP = """  call void @vstorage_delete(ptr %arena)
-  ret i32 0
-failed:
+  br i1 %created, label %run, label %failed
+run:
+  %status = call i32 @vq_f0(ptr %arena)
   call void @vstorage_delete(ptr %arena)
-  ret i32 1
-unavailable:
+  ret i32 %status
+failed:
   ret i32 1
 }
 """
 
 
+def result_blocks(n):
+    """The normal return after `n` calls, and the exit of a failed call."""
+    return (f"; block ()\nb{n}:\n  %b{n}v0 = sub i32 0, 0 ; status 0\n  ret i32 %b{n}v0\n"
+            f"; block ()\nb{n + 1}:\n  ret i32 1\n}}\n")
+
+
 def boundaries(ir, family):
     """Fail closed on a changed control flow, operation order or cleanup."""
     count, operations, checks = PROFILES[family]
-    declaration = "define i32 @main() {\n"
-    if ir.count("define ") != 1 or declaration not in ir:
-        raise ValueError("expected one storage entry")
-    header, body = ir.split(declaration)
+    if ir.count("define ") != 2 or ir.count(ENTRY) != 1 or not ir.endswith(MAIN):
+        raise ValueError("expected one storage entry with its allocation and cleanup")
+    header, body = ir[:-len(MAIN)].split(ENTRY)
     target_header(header)
-    if not body.startswith(ENTRY) or not body.endswith(CLEANUP):
-        raise ValueError("unexpected allocation or cleanup")
-    lines = body[len(ENTRY):-len(CLEANUP)].splitlines()
-    if len(lines) % 4 != 1 or lines[-1] != f"next{len(lines) // 4}:":
-        raise ValueError("unexpected final block")
-    calls = []
-    for i in range(len(lines) // 4):
-        label, call, status, branch = lines[i * 4:i * 4 + 4]
-        match = re.fullmatch(rf"  %status{i} = call i32 @vq_storage_([a-z0-9_]+)"
-                             r"\(ptr %arena, i64 ([0-9]+)(?:, i64 [0-9]+)*\)", call)
-        if (not match or label != f"next{i}:" or status != f"  %ok{i} = icmp eq i32 %status{i}, 0"
-                or branch != f"  br i1 %ok{i}, label %next{i + 1}, label %failed"):
+    calls = [(match[1], int(match[2])) for match in re.finditer(
+        r"^  %status[0-9]+ = call i32 @vq_storage_([a-z0-9_]+)\(ptr %arena, i64 ([0-9]+)", body, re.M)]
+    n = len(calls)
+    # Block i makes call i, and both edges of its test have a block of their own.
+    lines = body.splitlines(keepends=True)
+    if len(lines) != 9 * n + len(result_blocks(n).splitlines()) or "".join(lines[9 * n:]) != result_blocks(n):
+        raise ValueError("unexpected final blocks")
+    for i, (op, first) in enumerate(calls):
+        call = lines[9 * i + 2]
+        rest = (f"  %done{i} = icmp eq i32 %status{i}, 0\n"
+                f"  br i1 %done{i}, label %e{i}_{i + 1}, label %e{i}_{n + 1}\n"
+                f"e{i}_{i + 1}:\n  br label %b{i + 1}\ne{i}_{n + 1}:\n  br label %b{n + 1}\n")
+        if (lines[9 * i:9 * i + 2] != ["; block ()\n", f"b{i}:\n"] or "".join(lines[9 * i + 3:9 * i + 9]) != rest
+                or not re.fullmatch(rf"  %status{i} = call i32 @vq_storage_{op}"
+                                    rf"\(ptr %arena, i64 {first}(?:, i64 [0-9]+)*\)\n", call)):
             raise ValueError(f"unexpected LLVM storage block {i}")
-        calls.append((match[1], int(match[2])))
-    end = len(calls) - count - checks
+    end = n - count - checks
     start = end - len(operations)
     if (start < count or any(op not in ("allocate", "fill", "store") for op, _ in calls[:start])
             or [i for op, i in calls[:start] if op == "allocate"] != list(range(count))
@@ -141,13 +148,24 @@ def boundaries(ir, family):
     return header, body, start, end
 
 
+def entry(name, body, arguments=""):
+    """The process entry as the function `generated_<name>`, whose body is a
+    function of its own. Both take the same further arguments."""
+    names = "".join(", " + argument.split()[0] + " " + argument.split()[-1]
+                    for argument in arguments.split(", ") if argument)
+    main = MAIN.replace("@main()", f"@generated_{name}({arguments})").replace(
+        "@vq_f0(ptr %arena)", f"@body_{name}(ptr %arena{names})")
+    parameters = f", {arguments}" if arguments else ""
+    return f"define internal i32 @body_{name}(ptr %arena{parameters}) {{\n{body}{main}"
+
+
 def instrument(ir, family):
     """Preserve the full lifecycle. Loop only the checked compute blocks in reuse mode."""
     header, body, start, end = boundaries(ir, family)
     begin = f"""  call void @bench_begin(i32 %scope, i64 %reps, i8 zeroext %checking)
   br label %repeat
 repeat:
-  %iteration = phi i64 [ 0, %next{start} ], [ %following, %next{end} ]
+  %iteration = phi i64 [ 0, %b{start} ], [ %following, %b{end} ]
 """
     stop = """  %following = add i64 %iteration, 1
   %more = icmp ult i64 %following, %reps
@@ -158,12 +176,11 @@ verified:
 """
     reused = body
     for i, extra in ((start, begin), (end, stop)):
-        mark = f"next{i}:\n"
+        mark = f"\nb{i}:\n"
         reused = reused.replace(mark, mark + extra, 1)
     return (header + "declare void @bench_begin(i32, i64, i8 zeroext)\n"
-            "declare void @bench_stop()\ndeclare void @bench_verify(ptr, i64)\n\n"
-            "define i32 @generated_once() {\n" + body +
-            "\ndefine i32 @generated_reuse(i32 %scope, i64 %reps, i8 zeroext %checking) {\n" + reused)
+            "declare void @bench_stop()\ndeclare void @bench_verify(ptr, i64)\n\n" + entry("once", body) +
+            "\n" + entry("reuse", reused, "i32 %scope, i64 %reps, i8 zeroext %checking"))
 
 
 def instrument_tree_failure(normal, failure):
@@ -176,7 +193,7 @@ def instrument_tree_failure(normal, failure):
     prefix, real, imag = args.rsplit(", i64 ", 2)
     if failure != f"{before}{first}{prefix}, i64 {int(real) ^ 1}, i64 {imag}){after}":
         raise ValueError("unexpected failure program")
-    return instrument(normal, "contraction_trees") + "\ndefine i32 @generated_failure() {\n" + failed
+    return instrument(normal, "contraction_trees") + "\n" + entry("failure", failed)
 
 
 def compile_ir(runner, work, ir):

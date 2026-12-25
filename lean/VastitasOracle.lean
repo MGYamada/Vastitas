@@ -11,7 +11,7 @@ import VastitasOracle.ExactComplex
 import VastitasOracle.ExactComplexField
 import VastitasOracle.ExactAffine
 import VastitasOracle.Emission
-import VastitasOracle.StorageProgram
+import VastitasOracle.HostRun
 import VastitasOracle.AlgebraBasis
 import VastitasOracle.AffineDeclarations
 import VastitasOracle.AffineMorphisms
@@ -84,7 +84,8 @@ import VastitasOracle.PrimitiveCall
 import VastitasOracle.FlowCertificate
 import VastitasOracle.FlowOrigins
 import VastitasOracle.FlowRefinement
-import VastitasOracle.StorageCertificate
+import VastitasOracle.StorageEntry
+import VastitasOracle.ResourceProgram
 import VastitasOracle.Capture
 import VastitasOracle.MidIRRegression
 import VastitasOracle.MidIRRegistry

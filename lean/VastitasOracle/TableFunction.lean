@@ -201,13 +201,13 @@ private theorem modeled (a : LLVM.ExactFlow.Artifact req header) {i : Nat} {f : 
     (atSlot : a.linked.exe.functions[i]? = some f) {code : Opcode .execution} {slots : List Nat}
     (block : Applies f code slots) (inside : ∀ k ∈ slots, k < f.params.size) :
     ∃ op, LLVM.ExactFlow.translateOp code slots
-        ((LLVM.ExactFlow.Table.of a.linked.exe).for a.linked.exe a.linked.outputs f) = some op ∧
+        ((LLVM.ExactFlow.Table.of a.exe).for a.exe a.linked.outputs f) = some op ∧
       ∀ (words : List Indexed.Core.Semantics.Value), words.length = f.params.size → ∀ d,
         FlowRefinement.invoke a.model (d + 1) i words =
           LLVM.ExactFlow.evalOp (FlowRefinement.invoke a.model d) words.toArray op a.model.primitives a.model.tables := by
   obtain ⟨-, -, -, functions⟩ := FlowRefinement.translate_module a.lowered
   obtain ⟨fn, found, lowered⟩ := Support.mapM_some_getElem? (Support.array_list_mapM functions)
-    (index := i) (by simpa using atSlot)
+    (index := i) (by simpa using (ExactFlow.assembled_functions a.assembled).2 i f atSlot)
   simp only [Array.getElem?_toList] at found
   obtain ⟨-, extra, first, size, blocks⟩ := FlowRefinement.translate_function lowered
   obtain ⟨token, shape⟩ := block
@@ -306,7 +306,7 @@ that the checked table selects for the named operands. It returns `0xFFFFFFFF`
 when a word is outside its domain. -/
 def Selects (a : LLVM.ExactFlow.Artifact req header) (i : Nat) (fn : Core.Function) (site : FiniteLookup)
     (operands : List (Nat × Nat × Core.Result)) : Prop :=
-  ∃ (plan : Plan a.linked.exe.env site) (slots : List Nat), site.plan? a.linked.exe.env = some plan ∧
+  ∃ (plan : Plan a.exe.env site) (slots : List Nat), site.plan? a.exe.env = some plan ∧
     operands.mapM (fun o => position fn.parameters o.2.1) = some slots ∧
     ∀ words : List Nat, words.length = fn.parameters.length → ∃ digits, slots.mapM (words[·]?) = some digits ∧
       ∀ d, FlowRefinement.invoke a.model (d + 1) i (words.map .natural) =

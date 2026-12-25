@@ -76,10 +76,10 @@ theorem correspondence {json : Lean.Json} {main : Bool} {req : ResourceSource.Wi
     (found : (VastitasKernel.MidIR.PackageLink.functions req)[id]? = some fn)
     (plain : LLVM.ExactFlow.observedEntry req ≠ some id) (params : fn.parameters = site.params)
     (body : fn.body = site.body) (row col : Nat) (x y : String)
-    (hx : (FiniteSort.tags a.linked.exe.env site.after).bind (·[row]?) = some x)
-    (hy : (FiniteSort.tags a.linked.exe.env site.before).bind (·[col]?) = some y) :
-    ∃ (plan : Plan a.linked.exe.env site.lookup) (tag : String) (n : Nat), plan.atKey [x, y] = some tag ∧
-      (FiniteSort.tags a.linked.exe.env site.output).bind (·.idxOf? tag) = some n ∧
+    (hx : (FiniteSort.tags a.exe.env site.after).bind (·[row]?) = some x)
+    (hy : (FiniteSort.tags a.exe.env site.before).bind (·[col]?) = some y) :
+    ∃ (plan : Plan a.exe.env site.lookup) (tag : String) (n : Nat), plan.atKey [x, y] = some tag ∧
+      (FiniteSort.tags a.exe.env site.output).bind (·.idxOf? tag) = some n ∧
       (∀ fuel, ((bindArguments fn.parameters (site.order (.finiteTag site.after x) (.finiteTag site.before y))).bind
         fun values => eval (VastitasKernel.MidIR.PackageLink.core req) (fuel + 4) values fn.body) =
           some (.finiteTag site.output tag)) ∧
@@ -118,9 +118,9 @@ theorem correspondence {json : Lean.Json} {main : Bool} {req : ResourceSource.Wi
   obtain ⟨tag, member, hit⟩ := FiniteLookup.decoded_total plan key
   obtain ⟨n, position⟩ : ∃ n, plan.range.idxOf? tag = some n :=
     Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr member)
-  refine ⟨plan, tag, n, hit, by simpa [show FiniteSort.tags a.linked.exe.env site.output = some plan.range from plan.toOutput]
+  refine ⟨plan, tag, n, hit, by simpa [show FiniteSort.tags a.exe.env site.output = some plan.range from plan.toOutput]
     using position, fun fuel => ?_, fun d => ?_⟩
-  · rw [params, activation, Option.bind_some, body, core_body, ← a.linked.executedEnvironment, MidIR.lookupValue, planned]
+  · rw [params, activation, Option.bind_some, body, core_body, ← (show a.exe.env = _ from (ExactFlow.assembled_identity a.assembled).2.2.1.trans a.linked.environment), MidIR.lookupValue, planned]
     simp [MidIR.lookupKey, Site.lookup, guard]
     change (plan.atKey [x, y]).bind _ = _
     rw [hit]

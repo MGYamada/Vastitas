@@ -91,7 +91,7 @@ section Libraries
 open ExactFlow
 
 private def library (functions : Array Func) (tables : Array FiniteTable := #[]) : Code :=
-  ⟨header, functions, none, #[], #[], tables⟩
+  ⟨header, functions, none, #[], #[], tables, #[]⟩
 
 private def line (result : ExactLibrary.Kind) (params : List ExactLibrary.Kind) (ops : List Op) (slot : Nat)
     (name : Option String) : Func := ⟨result, #[⟨params, ops, .ret slot⟩], name⟩
@@ -160,7 +160,7 @@ private def called (c : Code) (f : Nat) (arg : Nat) : Option Nat := do
 
 #eval RegressionSupport.check "library frame" "an entry, an export and an output" (Id.run do
   let status := line .status [] [.status 7] 0 none
-  let program (functions : Array Func) : Code := ⟨header, functions, some 0, #[], #[], #[]⟩
+  let program (functions : Array Func) : Code := ⟨header, functions, some 0, #[], #[], #[], #[]⟩
   unless parse (program #[status]).print == some (program #[status]) do return false
   -- A program exports nothing, and a name is one line.
   unless (parse (program #[{status with exported := some "main"}]).print).isNone do return false

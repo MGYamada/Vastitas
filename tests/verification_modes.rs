@@ -361,24 +361,27 @@ fn replay(s: &Scratch, input: &[&str]) {
 #[test]
 fn both_modes_fail_closed_outside_the_llvm_preview() {
     let s = Scratch::empty("verification mode fragment");
-    s.write_package(
-        "app",
-        "resource fn main() -> Int { value { if true { 3 } else { 4 } } }",
-        "",
-    );
-    for mode in ["--mode=fast", "--mode=official"] {
-        let output = s
-            .cli()
-            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
-            .args(TARGET)
-            .output()
-            .unwrap();
-        let stderr = expect_code(&output, "E_UNSUPPORTED");
-        assert!(
-            stderr.contains("outside the supported LLVM subset"),
-            "{stderr}"
-        );
-        assert!(output.stdout.is_empty());
+    // Six squares of 2^64 pass the limit of 4096 bits per executed integer.
+    let squares: String = (1..=7)
+        .map(|i| format!("let x{i} = x{} * x{}; ", i - 1, i - 1))
+        .collect();
+    let body = format!("let x0 = 18446744073709551616; {squares}if x7 == 0 {{ 0 }} else {{ 1 }}");
+    for source in [
+        format!("fn main() -> Int {{ {body} }}"),
+        format!("resource fn main() -> Int {{ value {{ {body} }} }}"),
+    ] {
+        s.write_package("app", &source, "");
+        for mode in ["--mode=fast", "--mode=official"] {
+            let output = s
+                .cli()
+                .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+                .args(TARGET)
+                .output()
+                .unwrap();
+            let stderr = expect_code(&output, "E_LIMIT");
+            assert!(stderr.contains("LLVM build limit exceeded"), "{stderr}");
+            assert!(output.stdout.is_empty());
+        }
     }
 }
 
@@ -799,32 +802,6 @@ fn finite_tables_prove_up_to_the_declaration_bound() {
     }
 }
 
-/// The kernel prints a storage module of at most 10,240 bytes. The numerical
-/// example of the book prints 13,773 bytes (#1071).
-#[test]
-fn storage_modules_beyond_the_kernel_bound_fail_before_any_proof() {
-    let s = Scratch::empty("verification mode storage bound");
-    s.copy_sources(
-        &common::root().join("examples/packages/numerical/numerical"),
-        "app",
-        &[],
-    );
-    for mode in ["--mode=fast", "--mode=official"] {
-        let output = s
-            .cli()
-            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
-            .args(TARGET)
-            .output()
-            .unwrap();
-        let stderr = expect_code(&output, "E_VERIFY");
-        assert!(
-            stderr.contains("storage LLVM modules of at most 10240 bytes"),
-            "{stderr}"
-        );
-        assert!(output.stdout.is_empty());
-    }
-}
-
 /// Needs the pinned Lean toolchain and the built proof oracle; the compiler
 /// proof jobs of CI run it. Both modes prove two storage programs of the
 /// resources row, owned F64 and complex payloads and a nested literal branch
@@ -877,7 +854,7 @@ fn storage_programs_prove_their_modules_in_both_modes() {
         .unwrap();
     common::success(&publication);
     let proof: serde_json::Value = serde_json::from_slice(&publication.stdout).unwrap();
-    assert_eq!(proof["llvm"]["kind"], "storage-program");
+    assert_eq!(proof["llvm"]["kind"], "program");
     let ir = proof["llvm"]["ir"].as_str().unwrap();
     assert!(ir.contains("call i32 @vq_storage_diagonal_adjoint("));
     let digest = format!("{:x}", sha2::Sha256::digest(ir));
@@ -903,12 +880,9 @@ fn storage_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert_eq!(
                 receipt["endpoint"],
-                "checked storage call schedule and complete LLVM bytes"
+                "execution model and complete LLVM bytes"
             );
-            assert_eq!(
-                receipt["runtime_abi"],
-                "hosted storage runtime calls and i32 exit status"
-            );
+            assert_eq!(receipt["runtime_abi"], "hosted storage runtime calls");
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], value);
             if package == "adjoint" {
@@ -1713,7 +1687,7 @@ fn numerical_identity_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert_eq!(
                 receipt["endpoint"],
-                "checked storage call schedule and complete LLVM bytes"
+                "execution model and complete LLVM bytes"
             );
             assert_eq!(receipt["public_source_program_checked"], true);
             assert_eq!(receipt["integer_result"], "0");

@@ -1,4 +1,5 @@
 import VastitasKernel.LLVM.Emission
+import VastitasOracle.ExactFlow
 import Std.Data.TreeMap.Raw.Lemmas
 
 set_option autoImplicit false
@@ -32,13 +33,11 @@ theorem revision_input {json : Lean.Json} {header : TargetHeader} (o : LLVM.Emis
     by_cases h : c.lowered.realizationSites.isEmpty = true <;>
       simp [ResourceSource.FunctionRevision.artifact, h] <;> rfl
   cases o with
-  | storage a _ _ => exact field _ a.revisionFrom
-  | program a _ _ | library a _ _ => exact field _ a.linked.executedRevision
+  | program a _ _ | library a _ _ => exact field _ (ExactFlow.assembled_identity a.assembled).1
 
 /-- Print the model carried by the public artifact. -/
 def canonicalBytes {wire : Lean.Json} {header : TargetHeader} :
     LLVM.Emission.Output wire header → List UInt8
-  | .storage a .. => a.model.print
   | .program a .. | .library a .. => a.model.print
 
 /-- Each public artifact binds its request, the complete canonical print and
@@ -50,7 +49,6 @@ theorem publication_binding {wire : Lean.Json} {header : TargetHeader}
     (o.Decodes candidate ↔ candidate = canonicalBytes o) := by
   have printed : o.text.toUTF8.data.toList = canonicalBytes o := by
     match o with
-    | .storage _ _ parsed => exact StorageModule.parse_sound parsed
     | .program _ _ parsed | .library _ _ parsed => exact (ExactFlow.parse_sound parsed).2
   exact ⟨revision_input o, printed, printed ▸ o.decodes_iff candidate⟩
 

@@ -24,12 +24,10 @@ fn documented_build(inputs: &[&str], build_options: &[&str], expected: Run) {
         .arg("build")
         .args(inputs)
         .args(build_options);
-    // These resource entries have no static translation.
+    // The extents of these resource entries are values of the running program.
     let pending = [
-        "examples/packages/storage/storage/app/Vastitas.toml",
         "examples/packages/storage/runtime-extents/Vastitas.toml",
         "examples/packages/storage/runtime-shapes/Vastitas.toml",
-        "examples/packages/storage/resource-values/Vastitas.toml",
     ];
     if inputs.iter().any(|path| pending.contains(path)) {
         common::unsupported_build(&mut build, &program);

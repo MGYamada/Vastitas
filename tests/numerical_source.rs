@@ -1516,7 +1516,7 @@ fn typed_transform_metadata_builds_without_openblas_and_checks_unused_helpers() 
         &TRANSFORMS[end..]
     );
     let s = transform_fixture(&source);
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     // Removing calls does not bypass independent checking of invalid bodies.
     s.write(
         "src/main.vast",
@@ -2198,7 +2198,7 @@ fn vector_evaluation_unused_helpers_need_no_blas_but_remain_checked() {
         &EVALUATION[end..]
     );
     let s = evaluation_fixture(&source);
-    s.unsupported_manifest("Vastitas.toml");
+    assert_eq!(s.check_build_and_run("Vastitas.toml"), common::exits(42));
     let binary = std::fs::read(s.0.join("program")).unwrap();
     s.write(
         "src/main.vast",
@@ -2892,7 +2892,7 @@ fn physical_gemm_alpha_changes_the_computed_cells() {
             if !backend.is_empty() && text == source {
                 use sha2::{Digest, Sha256};
                 let record = common::native_build_record(&package.0.join("program"));
-                assert_eq!(record["artifact"], "storage-gemm-program");
+                assert_eq!(record["artifact"], "program");
                 let inputs = &record["link_inputs"]["sha256"];
                 for name in [
                     "include/cblas.h",

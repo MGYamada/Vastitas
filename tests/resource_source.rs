@@ -610,8 +610,10 @@ fn sequential_branch_writes_preserve_only_common_initialization() {
         main.replace("value { true }", "value { false }"),
     ] {
         let s = fixture(&source, OPERATIONS);
-        success(&check(&s));
-        s.unsupported_manifest("app/Vastitas.toml");
+        assert_eq!(
+            s.check_build_and_run("app/Vastitas.toml"),
+            common::exits(42)
+        );
     }
     for offset in [0, 8] {
         rejected(
@@ -750,9 +752,8 @@ fn internal_gemm_cannot_supply_public_mathematical_authority() {
 #[test]
 fn package_resource_entry_builds_owned_returns_and_pure_fn_dispatch_together() {
     let s = fixture(MAIN, OPERATIONS);
-    success(&check(&s));
-    s.unsupported_manifest("app/Vastitas.toml");
-    // A changed runtime assertion is also a valid but unsupported entry.
+    assert_eq!(s.check_build_and_run("app/Vastitas.toml"), common::exits(0));
+    // A changed runtime assertion is also a valid entry. It stops there.
     s.write(
         "buffers/src/operations/mod.vast",
         &OPERATIONS.replace(
@@ -760,7 +761,9 @@ fn package_resource_entry_builds_owned_returns_and_pure_fn_dispatch_together() {
             "expect(input, 0, 0, f64_bits(0))",
         ),
     );
-    s.unsupported_manifest("app/Vastitas.toml");
+    let run = s.check_build_and_run("app/Vastitas.toml");
+    assert_eq!((run.status, run.stdout.as_str()), (1, ""));
+    assert!(run.stderr.contains("E_NATIVE_EXPECT"), "{}", run.stderr);
 }
 
 #[test]

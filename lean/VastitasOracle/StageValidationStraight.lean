@@ -105,17 +105,17 @@ theorem run_block {p : Phase} (env : Environment) (call : Evaluation.Resolver) (
     MidIR.runWith env g call args =
       if args.length = b.params.size then (straightWith env call b.ops.toList args).bind (·[r]?) else none := by
   rw [← MidIR.checked_runWith]
-  simp only [Evaluation.runWith, hb, Array.map_singleton, Evaluation.runGraph]
+  simp only [Evaluation.runWith, hb, Array.map_singleton, HostRun.runGraph_accept]
   rw [show Evaluation.graphSteps #[Evaluation.observeBlock call env b] = 0 + 1 by
-    simp [Evaluation.graphSteps, Evaluation.observeBlock, ht, Terminator.back?], Evaluation.runGraph.go]
-  simp only [Evaluation.observeBlock, ht, Array.getElem?_singleton, ite_true, Option.pure_def,
+    simp [Evaluation.graphSteps, Evaluation.observeBlock, ht, Terminator.back?], HostRun.go]
+  simp only [HostRun.blockValues, Option.bind_assoc, Evaluation.observeBlock, ht, Array.getElem?_singleton, ite_true, Option.pure_def,
     Option.bind_eq_bind, Option.bind_some, Array.toList_map, List.zipIdx_map, List.forIn_map]
   by_cases len : args.length = b.params.size
   · simp only [len, beq_self_eq_true, guard, Option.pure_def, Option.bind_some, ↓reduceIte]
     obtain ⟨F, loop, rep⟩ := args_loop args [] ∅ rep_empty
     simp only [List.length_nil] at loop
     rw [loop, Option.bind_some, List.nil_append] at *
-    exact ops_loop env call b.params.size _ (fun _ _ _ => rfl) _ _ (fun F vals h => by rw [h]; rfl)
+    exact ops_loop env call b.params.size _ (fun _ _ _ => rfl) _ _ (fun F vals h => by rw [h, Option.bind_map]; exact Option.bind_fun_some _)
       b.ops.toList 0 F args rep (by simp [len])
   · simp [len, guard]
 

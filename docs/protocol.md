@@ -1440,10 +1440,10 @@ diagnostics. The identity is a build-consistency check, not a semantic proof.
 It covers the kernel executable, not the files that a native build compiles.
 The driver validates the LLVM report against the requested target, rejects
 obsolete source fields and compares the exact bytes before object generation.
-The field `kind` of the `llvm` object names the form of the module: `program`,
-`library`, `storage-program` or `storage-gemm-program`. The field
-`runtime` lists the runtimes that the module calls, and the field `loops` tells
-whether a function has a backward edge.
+The field `kind` of the `llvm` object names the form of the module: `program`
+or `library`. The field `runtime` lists the runtimes that the module calls,
+such as `storage` and `gemm`, and the field `loops` tells whether a function
+has a backward edge.
 Notes carry related source locations, including object introduction sites. They
 are diagnostic metadata, not trusted identity evidence. Current backends emit
 an empty array when there are no notes; drivers also accept omitted notes.

@@ -16,9 +16,14 @@ def Function.typeOf (f : Function p) (r : Ref) : Option Ty := do (← f.blocks[r
 def Function.passes (f : Function p) (e : Edge) : Bool :=
   (f.blocks[e.dest]?).any fun target => e.args.mapM f.typeOf == some target.params.toList
 
+/-- An edge leads to a first-error exit without an operation before it. -/
+def Function.stops (f : Function p) (e : Edge) : Bool :=
+  e.args.isEmpty && (f.blocks[e.dest]?).any fun target =>
+    target.params.isEmpty && target.ops.isEmpty && target.term matches .fail _
+
 /-- Every operation, edge and return reads values of the types that it
-declares, and an operation reads earlier values of its own block. Whether the
-other blocks ran before is a separate check. -/
+declares, and an operation reads earlier values of its own block. A failed call
+stops the function. Whether the other blocks ran before is a separate check. -/
 def Function.typed (env : Indexed.Environment) (f : Function p) : Bool :=
   (f.blocks[0]?).any (·.params == f.params) && f.result.valid env && f.blocks.toList.zipIdx.all fun (b,i) =>
     b.params.all (·.valid env) &&
@@ -28,7 +33,7 @@ def Function.typed (env : Indexed.Environment) (f : Function p) : Bool :=
     | .ret _ value => f.typeOf value == some f.result
     | .jump edge => f.passes edge
     | .branch condition yes no => f.typeOf condition == some .bool && f.passes yes && f.passes no
-    | .invoke _ normal failure => f.passes normal && f.passes failure
+    | .invoke _ normal failure => f.passes normal && f.passes failure && f.stops failure
     | .fail _ => true
 
 /-- No block performs a storage call or takes the first-error exit. The
@@ -88,6 +93,11 @@ def Function.opens (f : Function p) (args : List Ref) : Bool :=
         op.code matches .packageWitness .. && op.args == [package]
   | _ => false
 
+/-- Each terminator takes the effect token of its own block, so the effects of
+a function have one order on every path. -/
+def Function.threaded (f : Function p) : Bool :=
+  f.blocks.toList.zipIdx.all fun (b, i) => b.term.tokens.all (·.block == i)
+
 /-- The function is typed and its control flow is structured. Block order is topological except for the
 jump from the latch of a loop to its header. Each incoming forward edge
 contributes its dominators; intersection prevents a definition on only one arm
@@ -95,7 +105,7 @@ from reaching a join. A header dominates every block up to its latch, so the
 jump back changes no dominator. At most one parameter or operation introduces
 the brand of a local object, and no loop repeats that operation, so two values
 whose types name one object belong to it. -/
-def validFunction (env : Indexed.Environment) (f : Function p) : Bool := f.typed env && Id.run do
+def validFunction (env : Indexed.Environment) (f : Function p) : Bool := f.typed env && f.threaded && Id.run do
   let some latches := f.latches | return false
   let some parameters := f.brands | return false
   let mut brands := parameters
@@ -116,24 +126,16 @@ def validFunction (env : Indexed.Environment) (f : Function p) : Bool := f.typed
       if let some brand := op.code.brand? then
         if !enclosing.isEmpty || brands.contains brand then return false
         brands := brand :: brands
-    let edges ← match block.term with
-      | .ret token value =>
-        if token.block != i || !defined value then return false
-        pure []
-      | .jump edge => pure [edge]
-      | .branch condition yes no =>
-        if !defined condition || yes.dest == no.dest then return false
-        pure [yes, no]
-      | .invoke call normal failure =>
-        if p != .execution || !call.valid || normal.dest == failure.dest then return false
-        pure [normal, failure]
-      | .fail token =>
-        if p != .execution || token.block != i then return false
-        pure []
+    let passes : Bool := match block.term with
+      | .ret _ value => defined value
+      | .jump _ => true
+      | .branch condition yes no => defined condition && yes.dest != no.dest
+      | .invoke call normal failure => p == .execution && call.valid && normal.dest != failure.dest
+      | .fail _ => p == .execution
+    unless passes do return false
     let nextDom := dom.insert i
-    for edge in edges do
-      unless (i < edge.dest || latches[edge.dest]?.join == some i) && edge.token.block == i &&
-          edge.args.all defined do return false
+    for edge in block.term.edges do
+      unless (i < edge.dest || latches[edge.dest]?.join == some i) && edge.args.all defined do return false
       if edge.dest ≤ i then continue
       let merged := match incoming[edge.dest]?.join with
         | none => nextDom

@@ -153,18 +153,16 @@ COVERAGE_LEDGER = 'config/fast-coverage.json'
 COVERAGE_VERSION = 1
 PREVIEW_CERTIFICATES = {
     'program': 'VastitasOracle.FlowCertificate',
-    'storage-program': 'VastitasOracle.StorageCertificate',
-    'storage-gemm-program': 'VastitasOracle.StorageCertificate',
     'library': 'VastitasOracle.FlowCertificate',
 }
 PREVIEW_KINDS = tuple(PREVIEW_CERTIFICATES)
 ROW_KINDS = {
     'functions': ('program', 'library'),
     'category': ('program', 'library'),
-    'tensor': ('storage-gemm-program',),
-    'numerical': ('storage-program',),
+    'tensor': ('program',),
+    'numerical': ('program',),
     'scalar-indexed': ('program', 'library'),
-    'resources': ('storage-program',),
+    'resources': ('program',),
     'edition-verification': PREVIEW_KINDS,
     'type-names': (),
 }

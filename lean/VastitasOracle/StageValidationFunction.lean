@@ -62,14 +62,14 @@ private theorem point (a : LLVM.ExactFlow.Artifact req header) {i id : Nat} {fn 
     (found : (MidIR.PackageLink.functions req)[id]? = some fn)
     (straight : Straight (MidIR.PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id)
     (bytes : List UInt8) (read : LLVM.ExactFlow.parse bytes = some a.model) {xs ws : List Value}
-    (typed : Typed a.linked.exe.env f.params.toList xs)
-    (rel : FlowRefinement.Values a.linked.exe.env f.params.toList xs ws) :
+    (typed : Typed a.exe.env f.params.toList xs)
+    (rel : FlowRefinement.Values a.exe.env f.params.toList xs ws) :
     ∃ (n : Nat) (o : Value),
       (coreFunction fn xs).run (MidIR.PackageLink.core req) n = some o ∧
-      (midCall .optimization f.target xs).run a.linked.opt n = some o ∧
-      (midCall .execution f.target xs).run a.linked.exe n = some o ∧
-      ((modelCall i ws).map (readBack a.linked.exe.env f.result)).run a.model n = some o ∧
-      ((parsed LLVM.ExactFlow.parse (modelCall i ws)).map (readBack a.linked.exe.env f.result)).run bytes n =
+      (midCall .optimization f.target xs).run a.opt n = some o ∧
+      (midCall .execution f.target xs).run a.exe n = some o ∧
+      ((modelCall i ws).map (readBack a.exe.env f.result)).run a.model n = some o ∧
+      ((parsed LLVM.ExactFlow.parse (modelCall i ws)).map (readBack a.exe.env f.result)).run bytes n =
         some o := by
   obtain ⟨-, v, ⟨fn', act, hit, bound, fuel, core⟩, hv, ⟨depth, phases⟩, model⟩ :=
     (straight_computes a atId atSlot straight).2 xs typed
@@ -79,7 +79,7 @@ private theorem point (a : LLVM.ExactFlow.Artifact req header) {i id : Nat} {fn 
   have hf : fuel ≤ n := Nat.le_max_left ..
   have hd : depth ≤ n := Nat.le_trans (Nat.le_max_left ..) (Nat.le_max_right ..)
   have hh : height ≤ n := Nat.le_trans (Nat.le_max_right ..) (Nat.le_max_right ..)
-  have called : ((modelCall i ws).map (readBack a.linked.exe.env f.result)).run a.model n = some v := by
+  have called : ((modelCall i ws).map (readBack a.exe.env f.result)).run a.model n = some v := by
     simp [Observer.map, modelCall, value n hh, readBack_represents hv rep]
   exact ⟨n, v, by simp [coreFunction, bound, core n hf], (phases n hd).1, (phases n hd).2, called,
     by simpa [Observer.map, parsed, read] using called⟩
@@ -94,16 +94,16 @@ theorem function_validated (a : LLVM.ExactFlow.Artifact req header) {i id : Nat}
     (straight : Straight (MidIR.PackageLink.functions req) (LLVM.ExactFlow.observedEntry req) id)
     (bytes : List UInt8) (read : LLVM.ExactFlow.parse bytes = some a.model)
     (points : List (List Value × List Value))
-    (typed : ∀ x ∈ points, Typed a.linked.exe.env f.params.toList x.1 ∧
-      FlowRefinement.Values a.linked.exe.env f.params.toList x.1 x.2) :
-    let back := readBack a.linked.exe.env f.result
+    (typed : ∀ x ∈ points, Typed a.exe.env f.params.toList x.1 ∧
+      FlowRefinement.Values a.exe.env f.params.toList x.1 x.2) :
+    let back := readBack a.exe.env f.result
     let atModel := fun ws => (modelCall i ws).map back
     let atBytes := fun ws => (parsed LLVM.ExactFlow.parse (modelCall i ws)).map back
     (∃ w, validateAt (coreFunction fn) (midCall .optimization f.target) (points.map fun x => (x.1, x.1))
-      (MidIR.PackageLink.core req) a.linked.opt w = true) ∧
+      (MidIR.PackageLink.core req) a.opt w = true) ∧
     (∃ w, validateAt (midCall .optimization f.target) (midCall .execution f.target) (points.map fun x => (x.1, x.1))
-      a.linked.opt a.linked.exe w = true) ∧
-    (∃ w, validateAt (midCall .execution f.target) atModel points a.linked.exe a.model w = true) ∧
+      a.opt a.exe w = true) ∧
+    (∃ w, validateAt (midCall .execution f.target) atModel points a.exe a.model w = true) ∧
     (∃ w, validateAt atModel atBytes (points.map fun x => (x.2, x.2)) a.model bytes w = true) ∧
     ∀ x ∈ points, Refines (coreFunction fn x.1).Behaves (atBytes x.2).Behaves (MidIR.PackageLink.core req) bytes := by
   have each : ∀ x ∈ points, _ := fun x mem =>
@@ -121,7 +121,7 @@ theorem function_validated (a : LLVM.ExactFlow.Artifact req header) {i id : Nat}
   · obtain ⟨n, o, core, opt, -⟩ := each x mem; exact ⟨n, o, core, opt⟩
   · obtain ⟨n, o, -, opt, exe, -⟩ := each x mem; exact ⟨n, o, opt, exe⟩
   · have := lift (S := Prod.fst) (T := Prod.snd) (F := midCall .execution f.target)
-      (G := fun ws => (modelCall i ws).map (readBack a.linked.exe.env f.result)) (before := a.linked.exe)
+      (G := fun ws => (modelCall i ws).map (readBack a.exe.env f.result)) (before := a.exe)
       (after := a.model) fun x mem => by
         obtain ⟨n, o, -, -, exe, model, -⟩ := each x mem; exact ⟨n, o, exe, model⟩
     simpa using this
@@ -160,12 +160,13 @@ theorem codeToBytes_sound {before : LLVM.ExactFlow.Code} {after : List UInt8} {w
     (parsed LLVM.ExactFlow.parse (modelCall i ws)).Behaves after o ↔ (modelCall i ws).Behaves before o :=
   parsed_behaves _ (of_decide_eq_true h) o
 
-/-- A published program or library passes the later module stages. -/
+/-- A published program or library passes the later module stages. The entry of
+a resource program enters after the first of them. -/
 theorem module_stages_validated (a : LLVM.ExactFlow.Artifact req header) (bytes : List UInt8)
     (read : LLVM.ExactFlow.parse bytes = some a.model) :
     Composition.validate Composition.optToExec a.linked.opt a.linked.exe
       (List.replicate a.linked.opt.functions.size ()) = true ∧
-    execToCode a.linked.exe a.model (LLVM.ExactFlow.exportNames req a.linked.exe) = true ∧
+    execToCode a.exe a.model (LLVM.ExactFlow.exportNames req a.exe) = true ∧
     codeToBytes a.model bytes () = true := by
   refine ⟨(Composition.linked_validated a.linked).1, ?_, decide_eq_true read⟩
   have outputs := (FlowRefinement.translate_frame a.lowered).2.2

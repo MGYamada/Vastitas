@@ -137,8 +137,10 @@ def runBlocks (call : Nat → List Value → Eval Value)
     let values ← b.ops.foldlM (runOp call table tables) args.toArray
     let edge ← match b.exit with
       | .ret r => return ← liftM (values[r]?)
-      | .jump e => pure e
+      -- The value of a program is the one of a run in which each storage call succeeds.
+      | .jump e | .invoke _ e _ => pure e
       | .branch r yes no => liftM (branchEdge values r yes no)
+      | .fail => throw .invalid
     runBlocks call table tables f depth edge.dest (← liftM (edge.args.mapM (values[·]?)))
 
 def invoke (c : Code) : Nat → Nat → List Value → Eval Value

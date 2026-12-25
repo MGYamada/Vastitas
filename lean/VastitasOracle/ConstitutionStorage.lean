@@ -651,27 +651,47 @@ theorem plan_safe {plan : List Statement} (checked : CheckedPlan plan) : PlanSaf
   ⟨fun _ visits => visits_safe visits ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩,
     fun _ path => owners_linear checked path⟩
 
+private theorem performed {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
+    {linked : MidIR.PackageLink.Linked req} {assembled : LLVM.ExactFlow.Assembled linked} {model : LLVM.ExactFlow.Code}
+    {s : MidIR.StorageEntry.Checked linked} (resource : assembled = .entry s)
+    (run : LLVM.ExactFlow.Evaluated assembled model) :
+    Nonempty (MidIR.StorageEntry.Performed s run.fuel run.value) :=
+  ⟨cast (congrArg (·.Stages run.fuel run.value) resource) run.stages⟩
+
 open StageValidation in
 /-- Every request accepted by the public check is storage safe. -/
 theorem storage_safe {json : Lean.Json} {main : Bool} (req : ResourceSource.Wire.CheckedInput json main) :
     StorageSafe req where
   bodies result _ := plan_safe result.resources
   entry entry found := plan_safe (req.checked.execution entry found).checked.resources
-  cleanup _ a nonempty _ state invoke := (StorageProgram.selected_cleanup a nonempty state invoke).2
-  refines _ a bytes nonempty read _ state invoke := by
-    obtain ⟨_, _, _, _, _, all⟩ := published_validated a bytes read nonempty
-    exact (all state invoke).2.2.2.2.1
-  immediate _ a empty := by
-    have none : a.model.steps = [] := List.isEmpty_iff.mp empty
-    have selected : MidIR.StorageEffects.path a.model.steps.toArray = some a.effects.checked.trace := by
-      rw [a.model_steps]; exact a.effects.checked.fromGraph
-    rw [none] at selected
-    have empty : MidIR.StorageEffects.path #[] = some [] := by rw [path_loop]; rfl
-    rw [empty] at selected
-    have trace : a.effects.checked.trace = [] := (Option.some.inj selected).symm
-    refine ⟨trace ▸ published_source a, fun _ state invoke => ?_⟩
-    simp only [LLVM.StorageModule.Code.run, none, List.isEmpty_nil, ite_true]
-    rfl
+  released _ a s resource stored _ state host depth calls exit ran := by
+    obtain ⟨f, found, effects⟩ := stored
+    have lowered := a.lowered
+    rw [resource] at lowered
+    obtain ⟨_, entry, _⟩ := ResourceProgram.entry_run s lowered
+    exact ResourceProgram.process_releases (by simp [entry, found]) effects ran
+  cleanup _ a s resource stored run _ state host := by
+    obtain ⟨f, found, effects⟩ := stored
+    obtain ⟨r⟩ := performed resource run
+    have lowered := a.lowered
+    rw [resource] at lowered
+    obtain ⟨calls, exit, ran, _, released⟩ := ResourceProgram.selected_cleanup s lowered r found effects host state
+    exact ⟨calls, exit, ran, released⟩
+  refines _ a s bytes resource stored run read _ state host := by
+    obtain ⟨r⟩ := performed resource run
+    exact ((published_validated resource r bytes read stored).2.2.2.2 state host).2.2.2.2.1
+  immediate _ a s resource plain run := by
+    obtain ⟨r⟩ := performed resource run
+    have lowered := a.lowered
+    rw [resource] at lowered
+    obtain ⟨f, found, runs⟩ := ResourceProgram.entry_process s lowered
+    have none : f.effects = false := by
+      cases effects : f.effects with
+      | false => rfl
+      | true => exact absurd ⟨f, found, effects⟩ plain
+    have source := published_source r
+    rw [((runs r HostRun.accept).1 none).1] at source
+    exact ⟨source, fun _ arena host => ((runs r host).1 none).2 arena⟩
 
 /-- **MS_fin** holds. -/
 theorem ms_fin : MSFin := fun _ _ req _ => storage_safe req

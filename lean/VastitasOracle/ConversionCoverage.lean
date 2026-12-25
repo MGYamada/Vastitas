@@ -48,7 +48,7 @@ theorem linked_nat_to_int_method {json main} {req : PackageLink.Request json mai
         .scope (.natToInt (.variable symbol ⟨.pure .nat, none⟩)), span⟩) :
     let revision := ResourceSource.FunctionRevision.artifact (ResourceSource.Wire.revisionInput json) req.checked
     a.opt.revision = revision ∧ a.exe.revision = revision ∧
-    ∃ key, req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
+    ∃ key, (PackageLink.passes req).executable.lowered.origins[id]? = some key ∧
       f.target = ⟨⟨owner⟩, i, key, [.nat], .int⟩ ∧
       ∀ (n fuel depth : Nat) (values : Values),
         let expected := some (Value.integer (Int.ofNat n))
@@ -69,7 +69,7 @@ theorem linked_nat_to_int_method {json main} {req : PackageLink.Request json mai
   refine ⟨a.revision, (execute_identity _ _ a.executed).2.trans a.revision, key, atKey, rfl, ?_⟩
   intro n fuel depth values
   have member := List.mem_of_getElem? (by simpa only [List.getElem?_toArray] using shape)
-  have found := IndexedProgramSafety.function_lookup req.checked.pureProgram.compiled.core.typed.uniqueFunctions member
+  have found := IndexedProgramSafety.function_lookup (PackageLink.passes req).compiled.core.typed.uniqueFunctions member
   have coreResult : eval (PackageLink.core req) (fuel+4) values
       (.call id [.natural n] [] ⟨.pure .int, none⟩) = some (.integer (Int.ofNat n)) := by
     rw [eval, found]

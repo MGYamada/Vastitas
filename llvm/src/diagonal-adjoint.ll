@@ -10,46 +10,88 @@ declare i32 @vq_storage_drop(ptr, i64)
 declare i32 @vq_storage_fill(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64)
 declare i32 @vq_storage_expect(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)
 declare i32 @vq_storage_diagonal_adjoint(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, ptr, i64, i64, ptr, i64, i64)
-
+; flow -> Status
+define internal i32 @vq_f0(ptr %arena) {
+; block ()
+b0:
+  %status0 = call i32 @vq_storage_allocate(ptr %arena, i64 0, i64 2, i64 1)
+  %done0 = icmp eq i32 %status0, 0
+  br i1 %done0, label %e0_1, label %e0_8
+e0_1:
+  br label %b1
+e0_8:
+  br label %b8
+; block ()
+b1:
+  %status1 = call i32 @vq_storage_allocate(ptr %arena, i64 1, i64 2, i64 1)
+  %done1 = icmp eq i32 %status1, 0
+  br i1 %done1, label %e1_2, label %e1_8
+e1_2:
+  br label %b2
+e1_8:
+  br label %b8
+; block ()
+b2:
+  %status2 = call i32 @vq_storage_fill(ptr %arena, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 2, i64 1082130432, i64 0)
+  %done2 = icmp eq i32 %status2, 0
+  br i1 %done2, label %e2_3, label %e2_8
+e2_3:
+  br label %b3
+e2_8:
+  br label %b8
+; block ()
+b3:
+  %status3 = call i32 @vq_storage_diagonal_adjoint(ptr %arena, i64 2, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 1, i64 0, i64 1, i64 1, i64 1, i64 0, i64 1, ptr @vq_diag0, i64 8, i64 0, ptr @vq_diag1, i64 8, i64 1)
+  %done3 = icmp eq i32 %status3, 0
+  br i1 %done3, label %e3_4, label %e3_8
+e3_4:
+  br label %b4
+e3_8:
+  br label %b8
+; block ()
+b4:
+  %status4 = call i32 @vq_storage_expect(ptr %arena, i64 1, i64 0, i64 1, i64 1, i64 1, i64 0, i64 0, i64 0, i64 2, i64 3233808384, i64 0)
+  %done4 = icmp eq i32 %status4, 0
+  br i1 %done4, label %e4_5, label %e4_8
+e4_5:
+  br label %b5
+e4_8:
+  br label %b8
+; block ()
+b5:
+  %status5 = call i32 @vq_storage_drop(ptr %arena, i64 0)
+  %done5 = icmp eq i32 %status5, 0
+  br i1 %done5, label %e5_6, label %e5_8
+e5_6:
+  br label %b6
+e5_8:
+  br label %b8
+; block ()
+b6:
+  %status6 = call i32 @vq_storage_drop(ptr %arena, i64 1)
+  %done6 = icmp eq i32 %status6, 0
+  br i1 %done6, label %e6_7, label %e6_8
+e6_7:
+  br label %b7
+e6_8:
+  br label %b8
+; block ()
+b7:
+  %b7v0 = sub i32 0, 0 ; status 0
+  ret i32 %b7v0
+; block ()
+b8:
+  ret i32 1
+}
 define i32 @main() {
 entry:
   %arena = call ptr @vq_storage_new(i64 9223372036854775807)
   %created = icmp ne ptr %arena, null
-  br i1 %created, label %next0, label %unavailable
-next0:
-  %status0 = call i32 @vq_storage_allocate(ptr %arena, i64 0, i64 2, i64 1)
-  %ok0 = icmp eq i32 %status0, 0
-  br i1 %ok0, label %next1, label %failed
-next1:
-  %status1 = call i32 @vq_storage_allocate(ptr %arena, i64 1, i64 2, i64 1)
-  %ok1 = icmp eq i32 %status1, 0
-  br i1 %ok1, label %next2, label %failed
-next2:
-  %status2 = call i32 @vq_storage_fill(ptr %arena, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 2, i64 1082130432, i64 0)
-  %ok2 = icmp eq i32 %status2, 0
-  br i1 %ok2, label %next3, label %failed
-next3:
-  %status3 = call i32 @vq_storage_diagonal_adjoint(ptr %arena, i64 2, i64 0, i64 0, i64 1, i64 1, i64 1, i64 0, i64 1, i64 0, i64 1, i64 1, i64 1, i64 0, i64 1, ptr @vq_diag0, i64 8, i64 0, ptr @vq_diag1, i64 8, i64 1)
-  %ok3 = icmp eq i32 %status3, 0
-  br i1 %ok3, label %next4, label %failed
-next4:
-  %status4 = call i32 @vq_storage_expect(ptr %arena, i64 1, i64 0, i64 1, i64 1, i64 1, i64 0, i64 0, i64 0, i64 2, i64 3233808384, i64 0)
-  %ok4 = icmp eq i32 %status4, 0
-  br i1 %ok4, label %next5, label %failed
-next5:
-  %status5 = call i32 @vq_storage_drop(ptr %arena, i64 0)
-  %ok5 = icmp eq i32 %status5, 0
-  br i1 %ok5, label %next6, label %failed
-next6:
-  %status6 = call i32 @vq_storage_drop(ptr %arena, i64 1)
-  %ok6 = icmp eq i32 %status6, 0
-  br i1 %ok6, label %next7, label %failed
-next7:
+  br i1 %created, label %run, label %failed
+run:
+  %status = call i32 @vq_f0(ptr %arena)
   call void @vstorage_delete(ptr %arena)
-  ret i32 0
+  ret i32 %status
 failed:
-  call void @vstorage_delete(ptr %arena)
-  ret i32 1
-unavailable:
   ret i32 1
 }

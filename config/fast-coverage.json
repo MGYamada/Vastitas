@@ -40,8 +40,6 @@
   },
   "publications": {
     "program": "VastitasOracle.FlowCertificate",
-    "storage-program": "VastitasOracle.StorageCertificate",
-    "storage-gemm-program": "VastitasOracle.StorageCertificate",
     "library": "VastitasOracle.FlowCertificate"
   }
 }

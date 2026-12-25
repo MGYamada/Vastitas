@@ -90,6 +90,25 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
     return ← readReal i rhs
   return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i).text)
 
+/-- Read a call of the storage runtime. -/
+private def readStorageCall (line : String) : Option StorageCall := do
+  let [_,call] := line.splitOn " = call i32 @vq_storage_" | none
+  let [name,args] := call.splitOn "(ptr %arena" | none
+  let callee ← StorageEffects.Callee.all.find? (·.name == name)
+  let "" :: tokens := (← strip args "" ")").splitOn ", " | none
+  guard (tokens.length == callee.arity + 3 * callee.diagonalCount)
+  let arguments ← (tokens.take callee.arity).mapM fun arg => do
+    let word ← strip arg "i64 " ""
+    guard (word.utf8ByteSize ≤ 20)
+    word.toNat?
+  let mut rest := tokens.drop callee.arity
+  let mut diagonals := []
+  for _ in [:callee.diagonalCount] do
+    let pointer :: _ :: uniform :: tail := rest | none
+    diagonals := (← DiagonalConstant.readOperand pointer uniform) :: diagonals
+    rest := tail
+  return ⟨callee, arguments, diagonals.reverse⟩
+
 private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
     Option (Block × PhiInputs) := do
   let signature :: label :: lines := s.splitOn "\n" | none
@@ -102,6 +121,7 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
   let mut read : Array Nat := #[]
   let mut table : Option Nat := none
   let mut cond := none
+  let mut call : Option StorageCall := none
   let mut inputs := inputs
   let dest := fun str => indexOf str (s!"label %e{i}_")
   for line in lines do
@@ -164,6 +184,16 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
         else ops := ops.push (← readOp (c.getD i {}) fn i slot line rhs)
     else if line.startsWith "  %cond" then
       cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
+    else if line.startsWith "  %status" then
+      call := some (← readStorageCall line)
+    else if line.startsWith "  %done" then
+      -- The canonical text of the call decides this line.
+      continue
+    else if line.startsWith "  br i1 %done" then
+      let [yes,no] := (← strip line (s!"  br i1 %done{i}, ") "").splitOn ", " | none
+      return (⟨params,ops.toList,.invoke (← call) ⟨← dest yes,[]⟩ ⟨← dest no,[]⟩⟩, inputs)
+    else if line == "  ret ptr null" || line == "  ret i32 1" then
+      return (⟨params,ops.toList,.fail⟩, inputs)
     else if line.startsWith "  br label " then
       return (⟨params,ops.toList,.jump ⟨← dest (← strip line "  br " ""),[]⟩⟩, inputs)
     else if line.startsWith "  br i1 " then
@@ -176,7 +206,7 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
 /-- Read one function from its kind to its last line. -/
 def readFunction (s : String) (fn : Nat) : Option Func := do
   let heading :: sections := s.splitOn "; block (" | none
-  guard (0 < sections.length && sections.length ≤ 4096)
+  guard (0 < sections.length && sections.length ≤ blockLimit true)
   let ret :: lines := heading.splitOn "\n" | none
   let result ← readKind ret
   let exported := (lines.head?.filter (·.startsWith "; public ")).map fun line => (line.drop 9).toString
@@ -196,7 +226,8 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
   let connected := blocks.mapIdx fun i b =>
     let attach (e : Edge) := { e with args := (wires.getD (i,e.dest) #[]).toList }
     { b with exit := match b.exit with
-      | .ret r => .ret r | .jump e => .jump (attach e) | .branch r y n => .branch r (attach y) (attach n) }
+      | .ret r => .ret r | .jump e => .jump (attach e) | .branch r y n => .branch r (attach y) (attach n)
+      | .invoke call y n => .invoke call (attach y) (attach n) | .fail => .fail }
   return ⟨result,connected,exported⟩
 
 /-- Read the output descriptors in order. The final canonical byte check
@@ -245,6 +276,14 @@ private def readTables (prelude : String) : Option (Array FiniteTable) := do
       dims := none
   return tables
 
+/-- Read the coefficient tables of the storage calls. -/
+private def readDiagonals (prelude : String) : Option (Array (List UInt64)) := do
+  let mut tables := #[]
+  for line in prelude.splitOn "\n" do
+    if line.startsWith "@vq_diag" then
+      tables := tables.push (← DiagonalConstant.readLine tables.size line)
+  return tables
+
 /-- The texts between the occurrences of `mark`, from left to right. `skip`
 counts the octets of the current occurrence that are still ahead. -/
 def cut (mark : List UInt8) : List UInt8 → (skip : Nat := 0) → (piece : List UInt8 := []) →
@@ -269,10 +308,11 @@ def readModule (bytes : List UInt8) : Option Code := do
     | [] => some none
     | [main] => do
       let [_,tail] := (← text main).splitOn " @vq_f" | none
-      let [entry,_] := tail.splitOn "()\n" | none
+      let entry :: _ := tail.splitOn "(" | none
       some (some (← indexOf entry ""))
     | _ => none
-  return ⟨header,funcs.toArray,entry,← readOutputs prelude,← readPrimitives prelude,← readTables prelude⟩
+  return ⟨header,funcs.toArray,entry,← readOutputs prelude,← readPrimitives prelude,← readTables prelude,
+    ← readDiagonals prelude⟩
 
 def parse (bytes : List UInt8) : Option Code :=
   match readModule bytes with

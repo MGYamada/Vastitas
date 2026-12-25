@@ -108,10 +108,9 @@ private def Program.run (p : Program) : IO (Array Module × Option String) := do
     let some (_,bytes) := p.traces.find? (·.1 == name) | fail s!"cannot read a {what}"
     let rest ← IO.mkRef bytes
     Trace.of what <| rest.modifyGet fun b => (b.extract 0 1000, b.extract 1000 b.size)
-  let last := (Kind.of p.model).last
   let write := fun module => out.modify (·.push module)
   try
-    discard <| ((programModules p.sources).run { model := last, trace, write }).run last
+    discard <| ((programModules p.sources).run { model := lastModule, trace, write }).run lastModule
     return (← out.get, none)
   catch e => return (← out.get, some (toString e))
 
@@ -153,7 +152,6 @@ private def readProgram (name : String) : CommandElabM Program := do
 private def compareFixture (name : String) (fixture : Json) : IO Unit := do
   let full := fixture.get "require_source_program" == .bool true
   let p ← IO.ofExcept (Program.of fixture)
-  let kind := Kind.of p.model
   let texts := (items (fixture.get "source_texts")).map (·.str?.get!)
   expect (p.inputs == recordedInputs (fixture.get "physical_inputs")) s!"{name}: physical inputs"
   expect (!full || p.sources.texts == texts) s!"{name}: source texts"
@@ -164,11 +162,11 @@ private def compareFixture (name : String) (fixture : Json) : IO Unit := do
   same name stage (modulesOf (fixture.get "modules"))
   let helpers ← IO.ofExcept (helperModules p.model)
   same name helpers (modulesOf (fixture.get "helper_modules"))
-  expect ((stage ++ helpers).back?.any (·.1 == kind.last)) s!"{name}: the last module"
+  expect ((stage ++ helpers).back?.any (·.1 == lastModule)) s!"{name}: the last module"
   let recorded := fixture.get "certificate"
   let (last,proof,goal) := if full then
-      ("SourceProgram", s!"⟨publicSource, {kind.proof}⟩", "sourceObligation")
-    else (kind.last, kind.proof, "obligation")
+      ("SourceProgram", s!"⟨publicSource, {stageProof}⟩", "sourceObligation")
+    else (lastModule, stageProof, "obligation")
   expect (text recorded "module" == last && text recorded "proof" == proof &&
     text recorded "goal" == goal && text recorded "text" == certificate proof last goal)
     s!"{name}: certificate"
@@ -219,7 +217,7 @@ run_cmd do
       (contains (named "SourcePackage0")[0]!) do throwError "the package of the chunks"
   let ir := text ((json (text fixture "publication")).get "llvm") "ir"
   unless (named "LLVMLines").size == 2 && ir.utf8ByteSize > lineChunkBytes &&
-      ["⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, (some 60), outputs, #[], tables⟩",
+      ["⟨header, ⟨llvmFns0 ++ (llvmFns1)⟩, (some 60), outputs, #[], tables, diagonals⟩",
         "(VastitasOracle.FlowLines.lines_append printedChunk0 kernel_rfl% printedChunk1)",
         "(VastitasOracle.FlowLines.valid_append validChunk0 validChunk1)"].all
         (contains modules.back!.2) do throwError "chunks of lines"
@@ -345,12 +343,14 @@ private def rejectsEdits (term : Json → Gen String) (model : String) (edits : 
   ("expect", "expect"), ("copy", "copy"), ("gemm", "gemm"), ("pack3", "pack3"), ("regroup3", "regroup3"),
   ("diagonal_scale", "diagonalScale"), ("diagonal_adjoint", "diagonalAdjoint"),
   ("diagonal_pair", "diagonalPair")].all fun (name,term) =>
-    spells storageOp s!"[\"call\", \"{name}\", [1, 18446744073709551615], [[true, [7]], [false, []]]]"
-      s!".call ⟨.{term}, [1, 18446744073709551615], [⟨true, [7]⟩, ⟨false, []⟩]⟩"
-#guard [true, false].all fun condition =>
-  spells storageOp s!"[\"branch\", {condition}, 9]" s!".branch {condition} 9"
-#guard rejects storageOp [r#"["call", "free", [], []]"#, r#"["call", "drop", [18446744073709551616], []]"#,
-  r#"["call", "drop", [], [[1, []]]]"#, r#"["branch", 1, 9]"#, r#"["jump", -1]"#]
+    spells flowBlock ("{\"params\": [], \"ops\": [], \"exit\": " ++
+        s!"[\"invoke\", \"{name}\", [1, 18446744073709551615], [[7, true], [0, false]], [2, []], [3, [1]]]}")
+      s!"⟨[], [], .invoke ⟨.{term}, [1, 18446744073709551615], [(7, true), (0, false)]⟩ ⟨2, []⟩ ⟨3, [1]⟩⟩"
+#guard spells flowBlock r#"{"params": ["Int"], "ops": [], "exit": ["fail"]}"# "⟨[.int], [], .fail⟩"
+#guard rejects flowBlock (["[\"invoke\", \"free\", [], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [18446744073709551616], [], [1, []], [2, []]]",
+  "[\"invoke\", \"drop\", [], [[true, 1]], [1, []], [2, []]]", "[\"invoke\", \"drop\", [], [], [1, []]]",
+  "[\"fail\", 0]"].map fun exit => "{\"params\": [], \"ops\": [], \"exit\": " ++ exit ++ "}")
 #guard rejects flowOp [r#"["compare", "Int", "exact.cmp.v1", 1, 2]"#,
   r#"["compare", "Bool", "exact.eq.v1", 1, 2]"#, r#"["bool", 1]"#, r#"["xor", 1, 2]"#,
   r#"["status", 7]"#, r#"["status", "007"]"#]
@@ -369,6 +369,10 @@ private def tablesOf (tables : String) : Option (Array String) := (flowTables (m
 #guard tablesOf "[[[2, 1], [0, 3]], [[], [5]]]" == some #["⟨[2, 1], [0, 3]⟩", "⟨[], [5]⟩"]
 #guard (flowTables (json "{}")).toOption == some #[]
 #guard ["{}", "[[[1]]]", "[[[-1], [0]]]"].all (tablesOf · == none)
+private def diagonalsOf (tables : String) : Option String := (flowDiagonals (modelWith "diagonals" tables)).toOption
+#guard diagonalsOf "[[1, 18446744073709551615], []]" == some "#[[1, 18446744073709551615], []]"
+#guard (flowDiagonals (json "{}")).toOption == some "#[]"
+#guard ["{}", "[1]", "[[-1]]", "[[18446744073709551616]]"].all (diagonalsOf · == none)
 private def entryOf (entry : String) : Option String := (flowEntry (modelWith "entry" entry)).toOption
 #guard entryOf "3" == some "(some 3)" && entryOf "null" == some "none"
 #guard ["-1", "\"3\"", "[3]"].all (entryOf · == none) && (flowEntry (json "{}")).toOption == none
@@ -414,13 +418,8 @@ run_cmd do
       (p.authority (texts := #["a", "a"]), some "repeated source text")] do
     unless failure result == error do throwError "{failure result} is not {error}"
 
--- The limit on the bytes of a storage module, and the kinds without one.
-#guard !fails (Kind.storage.checkSize 10240) && (failure (Kind.storage.checkSize 10241)).any
-  (·.endsWith "modules of at most 10240 bytes, and this one has 10241")
-#guard [Kind.program, .library].all fun kind => !fails (kind.checkSize (2 ^ 30))
-#guard Kind.library.roots == Kind.program.roots
 -- The roots of the export end with the goal of the certificate.
-#guard Kind.program.roots == #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id",
+#guard authorityRoots == #["propext", "Classical.choice", "Quot.sound", "Eq.refl", "id",
   "VastitasOracle.FlowCertificate.Valid.mk", "VastitasOracle.FlowCertificate.printedLines",
   "VastitasProof.packageOwners", "VastitasProof.physicalInputs", "VastitasProof.sourceDecoded",
   "VastitasProof.obligation", "VastitasProof.linesChecked", "VastitasProof.typed",

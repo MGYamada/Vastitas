@@ -1,6 +1,7 @@
 import VastitasKernel.LLVM.FiniteCost
 import VastitasKernel.MidIR.PackageObservation
 import VastitasOracle.IndexedFunctions
+import VastitasOracle.IndexedReverseCore
 import VastitasOracle.MidIR
 import VastitasOracle.Support
 
@@ -141,15 +142,17 @@ theorem retained_body {json main} {req : Request json main} (a : Linked req)
 open Indexed.FunctionSource.Compiler in
 /-- A static use in a retained specialization resolves to a prepared definition
 of its exact Fn type. Every emitted sibling of that definition is retained,
-including when the caller passes the value without invoking it. -/
+including when the caller passes the value without invoking it. The siblings
+are the instances of one declaration, or those of one scalar body of a resource
+function. -/
 theorem retained_static_use {json main} {req : Request json main} (a : Artifact req)
-    (use : StaticUse) (used : use ∈ req.checked.pureProgram.executable.lowered.staticUses)
+    (use : StaticUse) (used : use ∈ (passes req).executable.lowered.staticUses)
     {id : Nat} (retained : id ∈ a.originals) {caller : Key} (atCaller : use.caller = some caller)
-    (origin : req.checked.pureProgram.executable.lowered.origins[id]? = some caller) :
-    ∃ d p, use.target.name = .concrete d ∧ req.checked.pureProgram.compiler.input.prepared[d]? = some p ∧
+    (origin : (passes req).executable.lowered.origins[id]? = some caller) :
+    ∃ d p, use.target.name = .concrete d ∧ (passes req).compiler.input.prepared[d]? = some p ∧
       p.callable = some use.expected ∧ use.target.signature = use.expected ∧
-      ∀ f ∈ (core req).functions, f.definition = p.definition.owner → f.id ∈ a.originals := by
-  let src := req.checked.pureProgram
+      ∀ f ∈ (core req).functions, family req f = (p.definition.owner, body? req d) → f.id ∈ a.originals := by
+  let src := passes req
   obtain ⟨d, concrete⟩ := IndexedFunctions.executable_target_concrete src.executable use used
   obtain ⟨p, prepared, fnType, signature⟩ :=
     IndexedFunctions.target_signature_exact src.executable use used d concrete
@@ -157,10 +160,9 @@ theorem retained_static_use {json main} {req : Request json main} (a : Artifact 
   have checked := a.staticTargets
   simp only [staticClosed, Bool.and_eq_true, List.all_eq_true] at checked
   have covered := checked.2 use used
-  change src.compiler.input.prepared[d]? = some p at prepared
   simp only [atCaller, concrete] at covered
-  change (src.compiler.input.prepared[d]?).any _ = true at covered
-  simp [prepared] at covered
+  rw [show (passes req).compiler.input.prepared[d]? = some p from prepared] at covered
+  simp at covered
   intro f member owner
   apply Classical.byContradiction
   intro omitted
@@ -190,6 +192,41 @@ theorem entry_all_fuel {json main} {req : Request json main} (a : Linked req) (f
       have body := retained_body a f (List.mem_of_find?_eq_some hit) fuel
       simp only [Option.bind_some, body]
 
+/-- The Core of a request keeps the declaration tables that its source resolves
+to, with or without the scalar bodies of its resource functions. Projections and
+reverse sites only add primitives. -/
+theorem core_declarations {json main} (req : Request json main) :
+    let resolved := req.checked.pureProgram.authority.headers.declarations.resolved.declarations
+    (core req).declarations.indexed = resolved.indexed ∧ (core req).declarations.packages = resolved.packages ∧
+      ∀ entry ∈ resolved.primitives, entry ∈ (core req).declarations.primitives := by
+  let src := passes req
+  have env : src.executable.core.module.declarations = FunctionSource.Compiler.withProjections
+      req.checked.pureProgram.authority.headers.declarations.resolved.declarations src.compiler.projections := by
+    rw [src.executable.coreInput, IndexedFunctions.pass_env src.executable.reconstructed]
+    exact IndexedFunctions.prepared_env src.prepareFrom
+  have shape := (IndexedReverseCore.compiled_shape src.compiled).1
+  rw [env] at shape
+  show src.compiled.core.module.declarations.indexed = _ ∧ src.compiled.core.module.declarations.packages = _ ∧
+    ∀ _, _ → _ ∈ src.compiled.core.module.declarations.primitives
+  rw [shape]
+  exact ⟨rfl, rfl, fun entry member => List.mem_append_left _ (List.mem_append_left _ member)⟩
+
+/-- The Core of a request and the Core of its source functions alone have the
+same indexed declarations and packages. -/
+theorem core_source {json main} (req : Request json main) :
+    (core req).declarations.indexed = req.checked.pureProgram.compiled.core.module.declarations.indexed ∧
+      (core req).declarations.packages = req.checked.pureProgram.compiled.core.module.declarations.packages := by
+  let src := req.checked.pureProgram
+  have env : src.executable.core.module.declarations = FunctionSource.Compiler.withProjections
+      src.authority.headers.declarations.resolved.declarations src.compiler.projections := by
+    rw [src.executable.coreInput, IndexedFunctions.pass_env src.executable.reconstructed]
+    exact IndexedFunctions.prepared_env src.prepareFrom
+  have shape := (IndexedReverseCore.compiled_shape src.compiled).1
+  rw [env] at shape
+  obtain ⟨indexed, packages, _⟩ := core_declarations req
+  rw [indexed, packages, shape]
+  exact ⟨rfl, rfl⟩
+
 def entry {p : VastitasKernel.MidIR.Phase} (m : VastitasKernel.MidIR.Module p)
     (depth : Nat) : Option Value := do
   let id ← m.entry
@@ -202,8 +239,8 @@ from its original Core function, including retained uncalled methods. -/
 theorem executed_origin {json main} {req : Request json main} (a : Artifact req)
     {i : Nat} {exe : Function .execution} (atExe : a.exe.functions[i]? = some exe) :
     ∃ id orig key target opt, a.originals[i]? = some id ∧ (core req).functions.toArray[id]? = some orig ∧
-      orig.id = id ∧ req.checked.pureProgram.executable.lowered.origins[id]? = some key ∧
-      validOrigin req.checked.pureProgram orig key = true ∧ CallTarget.ofCore orig key = some target ∧
+      orig.id = id ∧ (passes req).executable.lowered.origins[id]? = some key ∧
+      ownedBy req orig key = true ∧ CallTarget.ofCore orig key = some target ∧
       a.opt.functions[i]? = some opt ∧ opt.target = {target with symbol := i} ∧ exe.target = opt.target := by
   have converted := a.executed
   simp only [Module.execute, bind, Option.bind_eq_some_iff] at converted

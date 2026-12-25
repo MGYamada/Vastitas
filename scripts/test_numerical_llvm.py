@@ -36,16 +36,27 @@ def check_actions(source):
     return seen
 
 
+def checked_replace(text, old, new):
+    if old not in text:
+        raise AssertionError(f'{old!r} does not occur')
+    return text.replace(old, new, 1)
+
+
 def example_ir():
     calls = [('allocate', i) for i in range(3)] + [('gemm', 0)] + [('drop', i) for i in (2, 1, 0)]
-    blocks = ''.join(f'''next{i}:
+    failed = len(calls) + 1
+    blocks = ''.join(f'''; block ()
+b{i}:
   %status{i} = call i32 @vq_storage_{op}(ptr %arena, i64 {buffer})
-  %ok{i} = icmp eq i32 %status{i}, 0
-  br i1 %ok{i}, label %next{i+1}, label %failed
+  %done{i} = icmp eq i32 %status{i}, 0
+  br i1 %done{i}, label %e{i}_{i + 1}, label %e{i}_{failed}
+e{i}_{i + 1}:
+  br label %b{i + 1}
+e{i}_{failed}:
+  br label %b{failed}
 ''' for i, (op, buffer) in enumerate(calls))
-    return ('target triple = "\\61"\ntarget datalayout = "\\62"\n'
-            'define i32 @main() {\n' + measurement.ENTRY + blocks +
-            f'next{len(calls)}:\n' + measurement.CLEANUP)
+    return ('target triple = "\\61"\ntarget datalayout = "\\62"\n; flow -> Status\n' + measurement.ENTRY + blocks +
+            measurement.result_blocks(len(calls)) + measurement.MAIN)
 
 
 class NumericalLLVM(unittest.TestCase):
@@ -69,7 +80,7 @@ class NumericalLLVM(unittest.TestCase):
         kernel = {"lean": "4.35.0", "sources": "abc0123456789def"}
         checked = {"ok": True, "version": 10, "kernel": kernel}
         ir = example_ir()
-        artifact = {"kind": "storage-gemm-program", "triple": "a", "layout": "b",
+        artifact = {"kind": "program", "triple": "a", "layout": "b",
                     "verification_endpoint": "modeled-llvm-bytes", "ir": ir}
         built = dict(checked, llvm=artifact)
         self.assertEqual(measurement.checked_ir(checked, built, 10, ir.encode()), ir)
@@ -87,19 +98,23 @@ class NumericalLLVM(unittest.TestCase):
     def test_loop_preserves_body_releases_and_failure_edges(self):
         ir = example_ir()
         result = measurement.instrument(ir, 'public_gemm')
-        original = ir.split('define i32 @main() {\n')[1]
-        self.assertIn('define i32 @generated_once() {\n' + original, result)
-        self.assertEqual(result.count(measurement.CLEANUP), 2)
+        body = ir.split(measurement.ENTRY)[1].split(measurement.MAIN)[0]
+        self.assertIn('define internal i32 @body_once(ptr %arena) {\n' + body, result)
+        for name, arguments in (('once', ''), ('reuse', ', i32 %scope, i64 %reps, i8 %checking')):
+            self.assertIn(f'  %status = call i32 @body_{name}(ptr %arena{arguments})\n'
+                          '  call void @vstorage_delete(ptr %arena)\n  ret i32 %status\n', result)
+        self.assertEqual(result.count('call void @vstorage_delete(ptr %arena)'), 2)
         loop = result.split('repeat:\n')[1].split('verified:\n')[0]
         self.assertEqual(loop.count('call i32 @vq_storage_'), 1)
         self.assertIn('@vq_storage_gemm(', loop)
-        self.assertIn('label %failed', loop)
+        self.assertIn('label %e3_8', loop)
 
     def test_operation_and_cleanup_drift_fail_closed(self):
         for old, new in (('_gemm(', '_pack3('), ('_drop(ptr %arena, i64 1', '_drop(ptr %arena, i64 2'),
-                         ('label %failed', 'label %next6'), ('  call void @vstorage_delete(ptr %arena)\n', '')):
+                         ('label %e0_8', 'label %e0_1'), ('e3_8:\n  br label %b8', 'e3_8:\n  br label %b4'),
+                         ('  ret i32 1\n', '  ret i32 0\n'), ('  call void @vstorage_delete(ptr %arena)\n', '')):
             with self.subTest(old=old), self.assertRaises(ValueError):
-                measurement.instrument(example_ir().replace(old, new, 1), 'public_gemm')
+                measurement.instrument(checked_replace(example_ir(), old, new), 'public_gemm')
 
     def test_workflows_pass_lake_compiler_to_all_harnesses(self):
         for name in ('public-gemm-experiment', 'tensor-packing-experiment',

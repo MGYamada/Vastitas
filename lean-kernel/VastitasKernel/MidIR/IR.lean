@@ -12,9 +12,9 @@ set_option autoImplicit false
 operations and terminators. Each block receives an ordering token; exactly the
 taken edge, the return or the first-error exit forwards it. Values and token
 references occupy separate namespaces. The optimization phase keeps each
-checked logical storage statement, or the slice of one numerical operation, as
-an ordered effect with its nominal operations; the execution phase replaces
-them with physical calls, each ending its block in an `invoke` whose normal and
+checked logical storage action, or the slice of one numerical operation, as an
+ordered effect with its nominal operation; the execution phase replaces them
+with physical calls, each ending its block in an `invoke` whose normal and
 failure edges carry the token. Values of an indexed family keep the family and
 its nominal object indices. A value of a type `Scheme` or `CInfScheme` keeps
 the reference that names it, and an existential package keeps its family and
@@ -284,10 +284,10 @@ def IntLiteral.body : (term : Core.Term) → Option { l : IntLiteral // term = .
 /-- The opcode constructor fixes its legal phases. All operations except
 `storage` are pure. Exact arithmetic has a boxed runtime ABI at the LLVM
 boundary. Equality compares values of one nominal type. A `storage` operation
-is one logical statement of a plan accepted by the kernel storage checker, or
-the whole slice of one numerical operation, with the nominal operation of each
-numerical instruction slice in it at an address relative to the effect. Its
-slot holds Unit, and its position is its place in the effect order. A
+is one logical action of a plan accepted by the kernel storage checker, or the
+whole slice of one numerical operation with its nominal operation. Its slot
+holds Unit, and its position is its place in the effect order. A branch of the
+plan is a branch of the function. A
 `primitive` operation applies a declared primitive of the module; the module
 checks the call against the declaration. A `pullback` is the call of the
 generated backward function that reverse compilation selected for one site,
@@ -318,7 +318,7 @@ inductive Opcode : Phase → Type where
   | boolNot {p} : Opcode p
   | compare {p} (kind : Comparison) (type : Ty) : Opcode p
   | call {p} (target : CallTarget) : Opcode p
-  | storage (statements : List Storage.Statement) (meanings : List StorageNominal.Placed) : Opcode .optimization
+  | storage (actions : List Storage.Action) (meaning : Option StorageNominal.Meaning) : Opcode .optimization
   | primitive {p} (declaration : DeclId) (operands : List Ty) (result : Ty) : Opcode p
   | pullback {p} (entry : Core.Reverse.Entry) (target : CallTarget) : Opcode p
   | view {p} (source : ObjectType) (before : Option Indexed.ObjectRef) (type : ObjectType) (after : Option Indexed.ObjectRef) : Opcode p
@@ -412,9 +412,9 @@ def valid (env : Environment) : Opcode p → Bool
   | .compare .eq t | .compare .ne t => t.valid env
   | .compare _ _ => false
   | .call t => t.params.all (·.valid env) && t.result.valid env
-  -- Each numerical instruction has one lawful operation at its exact cells.
-  -- Only the storage checker, on the whole plan, decides the statement.
-  | .storage statements meanings => StorageNominal.valid statements meanings
+  -- Each numerical instruction belongs to the exact slice of one lawful
+  -- operation. Only the storage checker, on the whole plan, decides the action.
+  | .storage actions meaning => StorageNominal.valid actions meaning
   | .primitive _ operands result => operands.all (·.valid env) && result.valid env
   | .pullback entry t => t.params.all (·.valid env) && t.result.valid env && t.pullsBack entry
   | .view source before type after =>
@@ -436,8 +436,8 @@ def valid (env : Environment) : Opcode p → Bool
     (Ty.package application).valid env && (Ty.object type none).valid env && validApplication env field
 
 /-- Resolve the ordinal from the exact carrier declaration, in declared order.
-A storage statement has no per-operation execution form: only the checked
-translation of its whole plan yields the physical calls. -/
+A storage effect has no per-operation execution form: only the checker's
+translation of the whole plan yields the physical calls. -/
 def execute (env : Environment) : Opcode .optimization → Option (Opcode .execution)
   | .unit => some .unit
   | .boolean b => some (.boolean b)
@@ -501,6 +501,18 @@ inductive Terminator where
   | invoke (call : StorageEffects.Call) (normal failure : Edge)
   | fail (token : Token)
   deriving Repr, DecidableEq
+
+def Terminator.edges : Terminator → List Edge
+  | .ret .. | .fail _ => []
+  | .jump edge => [edge]
+  | .branch _ yes no => [yes, no]
+  | .invoke _ normal failure => [normal, failure]
+
+/-- The effect tokens that a terminator takes. An exit takes one, and each edge
+carries one to its block. -/
+def Terminator.tokens : Terminator → List Token
+  | .ret token _ | .fail token => [token]
+  | term => term.edges.map (·.token)
 
 structure Block (p : Phase) where
   params : Array Ty

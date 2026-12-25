@@ -104,8 +104,8 @@ def denote {p : Phase} (env : Environment) (op : Opcode p) (args : List Value)
   | .compare k t => do
     let [a, b] := args | none
     compareValues k t a b
-  -- Storage effects have no pure value; the storage model interprets them.
-  | .storage .. => none
+  -- The value of an effect is Unit. The visited blocks give the effects of a run.
+  | .storage .. => if args.isEmpty then some .unit else none
   | .primitive declaration .. => resolve.primitive declaration args
   -- A pullback calls its generated backward function.
   | .pullback _ target => resolve target args
@@ -145,12 +145,14 @@ def graphSteps (blocks : Array SemanticBlock) : Nat :=
 
 private abbrev Frame := Std.HashMap Ref Value
 
-/-- The SSA environment records a value only after its instruction ran. A later
-iteration of a loop replaces it. -/
-def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :=
-  let rec go : Nat → Nat → Frame → List Value → Option Value
-    | 0, _, _, _ => none
-    | fuel + 1, pc, frame, args => do
+/-- The value of a graph and the blocks that its run enters, in order. The SSA
+environment records a value only after its instruction ran. A later iteration of
+a loop replaces it. A storage call succeeds here, and the first-error exit has
+no value. -/
+def traceGraph (blocks : Array SemanticBlock) (args : List Value) : Option (Value × List Nat) :=
+  let rec go : Nat → Nat → Frame → List Value → List Nat → Option (Value × List Nat)
+    | 0, _, _, _, _ => none
+    | fuel + 1, pc, frame, args, visited => do
       let block ← blocks[pc]?
       guard (args.length == block.params.size)
       let mut values := frame
@@ -161,14 +163,17 @@ def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :
         let value ← op.eval vals
         values := values.insert ⟨pc, block.params.size + i⟩ value
       let edge ← match block.term with
-        | .ret _ ref => return ← values[ref]?
-        | .jump edge => pure edge
+        | .ret _ ref => return (← values[ref]?, (pc :: visited).reverse)
+        | .jump edge | .invoke _ edge _ => pure edge
         | .branch choice yes no => do
           let .boolean b ← values[choice]? | none
           pure (if b then yes else no)
-        | .invoke .. | .fail _ => none
-      go fuel edge.dest values (← edge.args.mapM (values[·]?))
-  go (graphSteps blocks) 0 {} args
+        | .fail _ => none
+      go fuel edge.dest values (← edge.args.mapM (values[·]?)) (pc :: visited)
+  go (graphSteps blocks) 0 {} args []
+
+def runGraph (blocks : Array SemanticBlock) (args : List Value) : Option Value :=
+  (traceGraph blocks args).map Prod.fst
 
 def observeOp {p : Phase} (resolve : Resolver) (env : Environment) (op : Op p) : SemanticOp :=
   ⟨op.args, fun vs => denote env op.code vs resolve⟩
@@ -179,6 +184,11 @@ def observeBlock {p : Phase} (resolve : Resolver) (env : Environment) (b : Block
 def runWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
     (args : List Value) : Option Value :=
   runGraph (f.blocks.map (observeBlock resolve env)) args
+
+/-- The value of a function and the blocks that its run enters. -/
+def traceWith {p : Phase} (env : Environment) (f : MidIR.Function p) (resolve : Resolver)
+    (args : List Value) : Option (Value × List Nat) :=
+  traceGraph (f.blocks.map (observeBlock resolve env)) args
 
 /-- The evaluator that the registry entry of a declared primitive gives, as in
 the evaluation of Core. -/

@@ -1,7 +1,5 @@
 import VastitasKernel.StorageMetric
 import VastitasKernel.TensorContraction
-import Std.Data.HashMap
-import Std.Data.HashSet
 
 set_option autoImplicit false
 
@@ -12,8 +10,8 @@ receipt certified. Its operands are maps with their source and target bases,
 vectors, coordinate tensors with their ordered axes, metrics and realization
 plans.
 
-MidIR validation re-checks the nominal law of each operation and that its exact
-slice occupies the cells it claims. Equal dimensions never satisfy a law:
+MidIR validation re-checks the nominal law of each operation and that its slice
+is exactly the actions of its effect. Equal dimensions never satisfy a law:
 bases, dual and conjugate origins and metrics must match. These checks are not
 the checker's acceptance. Only the storage checker, on the whole plan, decides
 the loans, layouts and transitions. -/
@@ -128,7 +126,7 @@ def Meaning.lawful : Meaning → Bool
 /-- A branch path, nearest enclosing arm first, and the offset in that block. -/
 abbrev Address := List (Nat × Bool) × Nat
 
-/-- An operation at an address relative to the statement that holds it. -/
+/-- An operation at the address of its first instruction. -/
 abbrev Placed := Address × Meaning
 
 /-- The instructions that need a recorded operation. -/
@@ -136,85 +134,13 @@ def required : Action → Bool
   | .gemm _ | .diagonalAdjoint _ | .diagonalPair _ => true
   | _ => false
 
-/-- Every kept action of a statement list at its address. Both arms of a
-literal branch have their own blocks. -/
-def cells (keep : Action → Bool) (block : List (Nat × Bool)) (start : Nat) :
-    List Statement → List (Address × Action)
-  | [] => []
-  | .action a :: rest =>
-    let tail := cells keep block (start + 1) rest
-    if keep a then ((block, start), a) :: tail else tail
-  | .branch _ yes no :: rest =>
-    cells keep ((start, true) :: block) 0 yes ++
-      cells keep ((start, false) :: block) 0 no ++ cells keep block (start + 1) rest
-
-/-- The operations of one MidIR storage effect are lawful and occupy their
-exact cells, and each required instruction has exactly one operation. An effect
-of several statements is exactly the slice of its one operation. -/
-def valid (statements : List Statement) (meanings : List Placed) : Bool :=
-  let table : Std.HashMap Address Action := Std.HashMap.ofList (cells (fun _ => true) [] 0 statements)
-  let claimed := meanings.flatMap fun (address, meaning) => cells (fun _ => true) address.1 address.2 meaning.code
-  let instructions := (claimed.filter (required ·.2)).map Prod.fst
-  meanings.all (·.2.lawful) &&
-    claimed.all (fun (address, action) => decide (table[address]? = some action)) &&
-    (Std.HashSet.ofList instructions).size == instructions.length &&
-    instructions.length == (cells required [] 0 statements).length &&
-    match statements, meanings with
-    | [_], _ => true
-    | _ :: _ :: _, [(([], 0), meaning)] => decide (meaning.code = statements)
-    | _, _ => false
-
-/-- The top-level statement that holds an address of a whole plan, and the
-address relative to an effect in which that statement sits at `offset`. -/
-def split (address : Address) (offset : Nat) : Nat × Address :=
-  match address with
-  | ([], start) => (start, ([], offset))
-  | (arm :: inner, start) =>
-    let outer := (arm :: inner).getLast (List.cons_ne_nil arm inner)
-    (outer.1, ((arm :: inner).dropLast ++ [(offset, outer.2)], start))
-
-/-- Group a checked plan into MidIR storage effects. A top-level numerical
-slice becomes one effect with its operation; every other statement is its own
-effect, and a nested operation goes to the effect that holds its statement.
-Every operation must be placed once, and the effects must concatenate to the
-exact plan. -/
-def group (statements : List Statement) (meanings : List Placed) :
-    Option (List (List Statement × List Placed)) := do
-  let plan := statements.toArray
-  let mut starts : Std.HashMap Nat Meaning := {}
-  for (address, meaning) in meanings do
-    if address.1.isEmpty then
-      guard (!starts.contains address.2)
-      starts := starts.insert address.2 meaning
-  let mut effects : Array (List Statement × Array Placed) := #[]
-  let mut owner : Array (Nat × Nat) := #[]
-  let mut opened := 0
-  let mut i := 0
-  for _ in [:plan.size] do
-    if i < plan.size then
-      match starts[i]? with
-      | some meaning =>
-        let k := meaning.code.length
-        guard (0 < k && i + k ≤ plan.size)
-        for j in [:k] do owner := owner.push (effects.size, j)
-        effects := effects.push ((plan.extract i (i + k)).toList, #[(([], 0), meaning)])
-        opened := opened + 1
-        i := i + k
-      | none =>
-        let statement ← plan[i]?
-        owner := owner.push (effects.size, 0)
-        effects := effects.push ([statement], #[])
-        i := i + 1
-  guard (i == plan.size && opened == starts.size)
-  let mut nested := 0
-  for (address, meaning) in meanings do
-    unless address.1.isEmpty do
-      let (g, offset) ← owner[(split address 0).1]?
-      effects := effects.modify g fun (s, placed) => (s, placed.push ((split address offset).2, meaning))
-      nested := nested + 1
-  guard (opened + nested == meanings.length)
-  let grouped := effects.toList.map fun (s, placed) => (s, placed.toList)
-  guard (decide (grouped.flatMap Prod.fst = statements))
-  return grouped
+/-- The operation of one MidIR storage effect is lawful, and its slice is
+exactly the actions of the effect. An action without an operation stands alone,
+and no numerical instruction does. -/
+def valid (actions : List Action) (meaning : Option Meaning) : Bool :=
+  match meaning, actions with
+  | some meaning, _ => meaning.lawful && decide (meaning.code = actions.map Statement.action)
+  | none, [action] => !required action
+  | none, _ => false
 
 end VastitasKernel.MidIR.StorageNominal

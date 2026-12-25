@@ -1,5 +1,6 @@
 import VastitasKernel.MidIR.OperatorSites
 import VastitasKernel.MidIR.PackageObservation
+import VastitasKernel.MidIR.StorageEntry
 import VastitasKernel.MidIR.StraightLine
 import VastitasKernel.LLVM.ExactFlowExecution
 import VastitasKernel.LLVM.ExactFlowParse
@@ -8,7 +9,8 @@ import VastitasKernel.LLVM.FiniteCost
 set_option autoImplicit false
 
 /-! The LLVM module of a checked request: a program with an entry, or a library
-of functions for a foreign caller. -/
+of functions for a foreign caller. The entry is a function of the source or the
+schedule of a resource function. -/
 namespace VastitasKernel.LLVM.ExactFlow
 open MidIR PackageLink
 
@@ -27,28 +29,81 @@ def exportNames {json : Lean.Json} {main : Bool} (req : Request json main) (m : 
         d.isPublic then some d.owner else none)
     m.functions.map fun f => if owners.contains f.id.owner then some f.id.owner.name else none
 
-/-- The module of one request: the linked MidIR modules and their translation.
+/-- The MidIR modules of a request: its linked functions, with the resource
+entry as one more function when the request has one. -/
+inductive Assembled {json : Lean.Json} {main : Bool} {req : Request json main} (linked : Linked req) where
+  | functions (pure : req.input.entry = none)
+  | entry (checked : StorageEntry.Checked linked)
+
+namespace Assembled
+variable {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+
+def opt : Assembled linked → Module .optimization
+  | .functions _ => linked.opt
+  | .entry s => s.opt
+
+def exe : Assembled linked → Module .execution
+  | .functions _ => linked.exe
+  | .entry s => s.exe
+
+/-- The Core evaluation steps that one run of the source entry can need. -/
+def cost : Assembled linked → Option Nat
+  | .functions _ => FiniteCost.entryWith true (core req)
+  | .entry s => do
+    let flow := (StorageEntry.context req s.entry s.selected).flow.toList
+    FiniteCost.functionsWith true (core req)
+      (← (Storage.ValueFlow.fragments flow).mapM fun i => (req.checked.targets.entries[i]?).map (·.function))
+
+end Assembled
+
+/-- Add the resource entry of a request to its linked functions. -/
+def withResources {json : Lean.Json} {main : Bool} {req : Request json main} (linked : Linked req) :
+    Option (Assembled linked) :=
+  if pure : req.input.entry = none then some (.functions pure) else (StorageEntry.check linked).map .entry
+
+/-- The module of one request: the MidIR modules and their translation.
 `straight` has a level for each function whose Core body is straight, and the
 validator accepts each of them. -/
 structure Artifact {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader)
     extends OperatorSites.CheckedSites req where
   linked : Linked req
   straight : StraightLine.Levels (functions req) (observedEntry req) linked.originals linked.opt
+  assembled : Assembled linked
   model : Code
-  lowered : translate linked.exe header linked.outputs (exportNames req linked.exe) = some model
+  lowered : translate assembled.exe header linked.outputs (exportNames req assembled.exe) = some model
   target : model.header = header
 
-/-- The value of the entry within the limits of one compilation. The returned
-Core, both MidIR phases and the model give the same integer. -/
-structure Evaluated {json : Lean.Json} {main : Bool} {req : Request json main} (linked : Linked req)
-    (model : Code) where
-  fuel : Nat
-  cost : FiniteCost.entryWith true (core req) = some fuel
-  value : Int
-  modeled : model.entryValue = some value
+/-- The execution phase of the module of an artifact. -/
+abbrev Artifact.exe {json : Lean.Json} {main : Bool} {req : Request json main} {header : TargetHeader}
+    (a : Artifact req header) : Module .execution := a.assembled.exe
+
+/-- The optimization phase of the module of an artifact. -/
+abbrev Artifact.opt {json : Lean.Json} {main : Bool} {req : Request json main} {header : TargetHeader}
+    (a : Artifact req header) : Module .optimization := a.assembled.opt
+
+/-- The returned Core and both MidIR phases give one integer for the entry. -/
+structure Returned {json : Lean.Json} {main : Bool} {req : Request json main} (linked : Linked req)
+    (fuel : Nat) (value : Int) : Prop where
   core : FiniteCost.coreEntry (core req) fuel = some (.integer value)
   opt : runEntry linked.opt fuel = some (.integer value)
   exe : runEntry linked.exe fuel = some (.integer value)
+
+/-- What the stages before the model agree on in one run: the value, and for a
+resource entry also its storage calls. -/
+def Assembled.Stages {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req} :
+    Assembled linked → Nat → Int → Type
+  | .functions _, fuel, value => PLift (Returned linked fuel value)
+  | .entry s, fuel, value => StorageEntry.Performed s fuel value
+
+/-- The value of the entry within the limits of one compilation. The source,
+both MidIR phases and the model give the same integer. -/
+structure Evaluated {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) where
+  fuel : Nat
+  cost : assembled.cost = some fuel
+  value : Int
+  modeled : model.entryValue = some value
+  stages : assembled.Stages fuel value
 
 /-- A program whose loop runs past the limits of one compilation. Structural
 checks connect its stages: the lowering of the checked Core, the translation of
@@ -60,14 +115,15 @@ structure Exhausted (model : Code) : Prop where
   noPrimitives : model.primitives = #[]
   exhausted : model.exhausted = true
 
-inductive Run {json : Lean.Json} {main : Bool} {req : Request json main} (linked : Linked req) (model : Code) where
-  | evaluated (run : Evaluated linked model)
+inductive Run {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) where
+  | evaluated (run : Evaluated assembled model)
   | exhausted (run : Exhausted model)
 
 /-- The module of an executable request and what one compilation knows of its run. -/
 structure Program {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader)
     extends Artifact req header where
-  run : Run linked model
+  run : Run assembled model
 
 /-- The module of a request without an entry. A foreign caller borrows its
 arguments to an exported function and owns the result. -/
@@ -75,14 +131,20 @@ structure Library {json : Lean.Json} (req : Request json false) (header : Target
     extends Artifact req header where
   closed : model.entry = none
 
-private def evaluate {json : Lean.Json} {main : Bool} {req : Request json main} (linked : Linked req)
-    (model : Code) : Option (Evaluated linked model) := do
-  let ⟨fuel,cost⟩ ← takeChecked (FiniteCost.entryWith true (core req))
+private def stages {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req} :
+    (assembled : Assembled linked) → (fuel : Nat) → (value : Int) → Option (assembled.Stages fuel value)
+  | .functions _, fuel, value => do
+    let ⟨core⟩ ← certify (FiniteCost.coreEntry (core req) fuel = some (.integer value))
+    let ⟨opt⟩ ← certify (runEntry linked.opt fuel = some (.integer value))
+    let ⟨exe⟩ ← certify (runEntry linked.exe fuel = some (.integer value))
+    return ⟨⟨core, opt, exe⟩⟩
+  | .entry s, fuel, value => StorageEntry.Performed.check s fuel value
+
+private def evaluate {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    (assembled : Assembled linked) (model : Code) : Option (Evaluated assembled model) := do
+  let ⟨fuel,cost⟩ ← takeChecked assembled.cost
   let ⟨value,modeled⟩ ← takeChecked model.entryValue
-  let ⟨core⟩ ← certify (FiniteCost.coreEntry (core req) fuel = some (.integer value))
-  let ⟨opt⟩ ← certify (runEntry linked.opt fuel = some (.integer value))
-  let ⟨exe⟩ ← certify (runEntry linked.exe fuel = some (.integer value))
-  return {fuel, cost, value, modeled, core, opt, exe}
+  return ⟨fuel, cost, value, modeled, ← stages assembled fuel value⟩
 
 private def exhaust (model : Code) : Option (PLift (Exhausted model)) := do
   let ⟨looping⟩ ← certify (model.looping = true)
@@ -94,17 +156,18 @@ private def exhaust (model : Code) : Option (PLift (Exhausted model)) := do
 def emit {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader) :
     Option (Artifact req header) := do
   let linked ← link req true
-  let ⟨model,lowered⟩ ← takeChecked (translate linked.exe header linked.outputs (exportNames req linked.exe))
+  let assembled ← withResources linked
+  let ⟨model,lowered⟩ ← takeChecked (translate assembled.exe header linked.outputs (exportNames req assembled.exe))
   let ⟨target⟩ ← certify (model.header = header)
   return {
     toCheckedSites := ← OperatorSites.check req, linked,
     straight := ← StraightLine.Levels.compute (functions req) (observedEntry req) linked.originals linked.opt,
-    model, lowered, target }
+    assembled, model, lowered, target }
 
 def compile {json : Lean.Json} {main : Bool} (req : Request json main) (header : TargetHeader) :
     Option (Program req header) := do
   let a ← emit req header
-  let run ← (.evaluated <$> evaluate a.linked a.model) <|> ((exhaust a.model).map fun h => .exhausted h.down)
+  let run ← (.evaluated <$> evaluate a.assembled a.model) <|> ((exhaust a.model).map fun h => .exhausted h.down)
   return {toArtifact := a, run}
 
 def library {json : Lean.Json} (req : Request json false) (header : TargetHeader) : Option (Library req header) := do
@@ -117,22 +180,36 @@ private theorem taken {α : Type} {x : Option α} {v : α} (h : x = some v) : ta
 
 private theorem certified {P : Prop} [Decidable P] (h : P) : certify P = some ⟨h⟩ := dite_eq_left h
 
-/-- `compile` returns every program whose link and levels are the computed ones
-and that ran within the limits. The other fields leave no choice. A closed
-proof can thus check each part alone. -/
+private theorem stages_complete {json : Lean.Json} {main : Bool} {req : Request json main} {linked : Linked req}
+    {assembled : Assembled linked} {fuel : Nat} {value : Int} (s : assembled.Stages fuel value)
+    (pure : req.input.entry = none) : stages assembled fuel value = some s := by
+  cases assembled with
+  | functions =>
+    obtain ⟨core, opt, exe⟩ := s
+    simp [stages, certified core, certified opt, certified exe]
+    rfl
+  | entry checked => cases pure.symm.trans checked.selected
+
+/-- `compile` returns every program without a resource entry whose link and
+levels are the computed ones and that ran within the limits. The other fields
+leave no choice. A closed proof can thus check each part alone. -/
 theorem compile_complete {json : Lean.Json} {main : Bool} {req : Request json main} {header : TargetHeader}
-    (p : Program req header) (e : Evaluated p.linked p.model) (ran : p.run = .evaluated e)
-    (linked : link req true = some p.linked)
+    (p : Program req header) (e : Evaluated p.assembled p.model) (ran : p.run = .evaluated e)
+    (pure : req.input.entry = none) (linked : link req true = some p.linked)
     (levels : StraightLine.Levels.compute (functions req) (observedEntry req) p.linked.originals p.linked.opt =
       some p.straight) : compile req header = some p := by
-  obtain ⟨⟨checked, linking, straight, model, lowered, target⟩, run⟩ := p
+  obtain ⟨⟨checked, linking, straight, assembled, model, lowered, target⟩, run⟩ := p
   dsimp only at e ran linked levels
   subst ran
-  have evaluated : evaluate linking model = some e := by
-    obtain ⟨fuel, cost, value, modeled, core, opt, exe⟩ := e
-    simp [evaluate, taken cost, taken modeled, certified core, certified opt, certified exe]
+  have evaluated : evaluate assembled model = some e := by
+    obtain ⟨fuel, cost, value, modeled, stages⟩ := e
+    simp [evaluate, taken cost, taken modeled, stages_complete stages pure]
   have sites : OperatorSites.check req = some checked := by
     simp [OperatorSites.check, OperatorSites.ModuleSites.check_complete checked.toModuleSites]
-  simp [compile, emit, linked, taken lowered, certified target, evaluated, sites, levels]
+  have whole : withResources linking = some assembled := by
+    cases assembled with
+    | functions => simp [withResources, pure]
+    | entry checked => cases pure.symm.trans checked.selected
+  simp [compile, emit, linked, whole, taken lowered, certified target, evaluated, sites, levels]
 
 end VastitasKernel.LLVM.ExactFlow

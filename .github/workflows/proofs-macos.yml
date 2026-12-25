@@ -61,6 +61,8 @@ jobs:
         run: cargo test --locked --test verification_modes scanned_texts_prove_in_segments_up_to_the_scan_budget -- --ignored --exact --nocapture
       - name: Prove the finite S3 and closure Monad programs in both modes
         run: cargo test --locked --test verification_modes finite_category_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
+      - name: Prove a finite table at the declaration bound in both modes
+        run: cargo test --locked --test verification_modes finite_tables_prove_up_to_the_declaration_bound -- --ignored --exact --nocapture
       - name: Prove the exit-status entries and the assembled Bool dispatch in both modes
         run: cargo test --locked --test verification_modes entry_and_dispatch_programs_prove_their_modules_in_both_modes -- --ignored --exact --nocapture
       - name: Prove the libraries without main in both modes

@@ -14,8 +14,9 @@ The flat identity uses the protected package `vastitas:compat:flat` and file
 decodes at offset zero and contains all 126 physical bytes. It also proves
 that the wire decoder and integer literal parser recover the source owner
 and signed value. [Printed.lean](Printed.lean)
-proves that the saved bytes parse as the model selected by that value and
-target. [Facts.lean](Facts.lean) combines both equations with the modeled
+proves that the saved bytes parse as the control-flow model of that value and
+target. It reads the one function and the module around it in two lemmas, so
+no kernel reduction covers the whole text. [Facts.lean](Facts.lean) combines both equations with the modeled
 exit observation. The canonical parser theorem rules out every different
 byte sequence for this exact model.
 
@@ -33,7 +34,7 @@ To reproduce from the repository root, use the pinned Lean toolchain and run
 ```sh
 lake -d lean-kernel build vastitas-kernel
 cargo build --locked --bin vastitas
-lake -d lean build VastitasOracle.ExitFunction VastitasKernel.LLVM.Emission
+lake -d lean build VastitasOracle.ExactFlow VastitasKernel.LLVM.Emission
 python3 experiments/compiler_validation/official_exit/run.py --timeout 75
 ```
 
@@ -49,6 +50,9 @@ To refresh the retained input after a reviewed wire change, add
 `--save-inputs experiments/compiler_validation/official_exit/Inputs.lean`.
 The runner checks the entry file against the source text in the public
 revision before serializing both as Lean data, preserving every line ending.
+
+The recorded runs below precede the common control-flow emitter. Their module
+of the same program had 374 bytes, and the retained module has 562.
 
 In the [macOS arm64 run](results/macos-arm64.json), all five named
 module replays succeeded. Replaying the decoder and root source proofs took
@@ -209,14 +213,17 @@ into the result of `link`. Both modules contain the same source owner, symbol
 0 and specialization key, and the primitives that the compatibility profile
 declares. A single integer instruction carries −(2¹²⁸ + 1).
 
-[SignedArtifact.lean](SignedArtifact.lean) identifies the artifact returned by
-`ExitFunction.compile`. [PublicArtifact.lean](PublicArtifact.lean) recovers
+[SignedArtifact.lean](SignedArtifact.lean) identifies the program returned by
+`ExactFlow.compile`. The kernel theorem `ExactFlow.compile_complete` reduces
+this equation to the link, the levels of the straight functions and the run
+within the limits, and the fixture proves each part alone.
+[PublicArtifact.lean](PublicArtifact.lean) recovers
 the exact result of `Emission.check wire target true`. The kernel theorem
-`Emission.check_literal` selects the literal branch from the checked request,
+`Emission.check_program` selects the program branch from the checked request,
 the compiler result and the parser equation. The fixture checks the parser on all
-374 retained bytes. The final `Observes`
+562 retained bytes. The final `Observes`
 theorem uses the accepted request, the Core entry evaluation at every
-sufficient fuel, the two MidIR observations and all 374 bytes of the retained
+sufficient fuel, the two MidIR observations and all 562 bytes of the retained
 LLVM module. The modeled `main` returns status 255. Reproduce the run with
 
 ```sh

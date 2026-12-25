@@ -1,8 +1,7 @@
 import VastitasPublicTest.SingletonFixtures
 import VastitasKernel.LLVM.ExactLibrary
 import VastitasKernel.LLVM.UnaryTable
-import VastitasKernel.LLVM.ExitFunction
-import VastitasKernel.LLVM.FiniteModuleRegression
+import VastitasKernel.LLVM.Emission
 import VastitasKernel.RegressionRequest
 import VastitasKernel.RegressionSupport
 
@@ -89,48 +88,28 @@ theorem wrong_table_breaks_image :
   rw [(TableSwitch.parse_iff _ _).2 rfl]
   decide
 
-/-- Every status has exactly two canonical uppercase hexadecimal digits. -/
-theorem exit_bytes (s : UInt8) : ExitMain.parse (ExitMain.print ⟨header,s⟩) = some ⟨header,s⟩ :=
-  (ExitMain.parse_iff _ _).mpr rfl
-
 theorem exit_status_bounds :
     [0,42,255,256,-1,340282366920938463463374607431768211501,-340282366920938463463374607431768211501].map
-      ExitMain.statusOf = [0,42,255,0,255,45,211] := by decide
-
-theorem changed_exit_fails (actual expected : UInt8) (changed : actual ≠ expected) :
-    ExitMain.parse (ExitMain.print ⟨header,actual⟩) ≠ some ⟨header,expected⟩ := by
-  rw [exit_bytes]
-  simp [changed]
-
-section
-set_option maxRecDepth 4096
-
-theorem exit_rejects_bad_abi : ExitMain.parse
-    (header.print ++ ascii "\ndefine i64 @main() {\nentry:\n  ret i64 u0x2A\n}\n") = none := by decide
-
-theorem exit_rejects_unbounded_return : ExitMain.parse
-    (header.print ++ ascii "\ndefine i32 @main() {\nentry:\n  ret i32 u0x100\n}\n") = none := by decide
-
-theorem exit_rejects_suffix : ExitMain.parse (ExitMain.print ⟨header,42⟩ ++ [10]) = none := by decide
-
-end
+      exitStatus = [0,42,255,0,255,45,211] := by decide
 
 open Lean
-private def qualify (wire : Json) (needsEntry : Bool) (expected : Option (Int × UInt8)) : Bool := Id.run do
-  let .ok req := ResourceSource.Wire.check wire needsEntry | return false
-  match ExitFunction.compile req header, expected with
-  | some a, some (value, status) =>
-    return a.literal.value == value && ExitMain.evaluate a.toModule == status.toUInt32 &&
-      ExitMain.parse (ExitMain.print a.toModule) == some a.toModule
-  | none, none => return true
-  | _, _ => return false
+/-- What the checker builds for a request: the value of the entry, its status
+and whether the entry returns a bare status. -/
+private def built (wire : Json) (needsEntry : Bool) : Option (Int × UInt8 × Bool) := Id.run do
+  let .ok (.program a text parsed) := Emission.check wire header needsEntry | return none
+  let .evaluated run := a.run | return none
+  let _ := parsed
+  unless ExactFlow.parse text.toUTF8.data.toList == some a.model do return none
+  return some (run.value, exitStatus run.value, (a.model.functions[a.model.entry]?).any (·.result == .status))
 
 #eval RegressionSupport.check "literal main" "checked entry in check and build modes" (Id.run do
   let big := 340282366920938463463374607431768211501
   for needsEntry in [true,false] do
-    for (fixture, expected) in [("positive", some (big,45)), ("negative", some (-big,211)),
-        ("modulus", some (256,0)), ("sum", none), ("extra", none)] do
-      unless qualify (RegressionRequest.physical fixture) needsEntry expected do return false
+    for (fixture, expected) in [("positive", (big,45)), ("negative", (-big,211)), ("modulus", (256,0))] do
+      unless built (RegressionRequest.physical fixture) needsEntry == some (expected.1, expected.2, true) do return false
+    -- The folded sum of literals is one literal, and a function that `main` does not call stays in the module.
+    for fixture in ["sum", "extra"] do
+      unless (built (RegressionRequest.physical fixture) needsEntry).any (·.2.2) do return false
   return true)
 
 private def boxed : ExactLibrary.Code :=

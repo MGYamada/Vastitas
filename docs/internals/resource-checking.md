@@ -108,10 +108,10 @@ For example, a caller-supplied runtime shape passes source checking but
 requires a lowering that the LLVM backend does not provide.
 
 For supported static schedules, `llvm-build` returns the checked LLVM
-artifact. Its kind selects the runtime at link time.
-`storage-program` uses the storage ABI and `storage-gemm-program` also
-requires the numerical adapter and pinned OpenBLAS. A scalar entry lowered
-to `entry-status` needs neither. The driver rejects responses containing
+artifact. Its field `runtime` names the runtimes that the module calls, and
+the driver links these alone. A storage program needs the storage ABI, and one
+that calls GEMM also the numerical adapter and pinned OpenBLAS. A program whose
+`main` returns only literals needs none. The driver rejects responses containing
 legacy generated source or runtime flags. See the [protocol](../protocol.md)
 and [CLI reference](../guide/cli.md).
 

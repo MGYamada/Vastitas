@@ -1247,7 +1247,7 @@ fn the_proof_modules_are_files_of_the_private_directory() {
             traced.push(json!([traced.len() + 1, bytes, arguments]));
         }
         assert_eq!(
-            proof_inputs(work, "boxed", package).unwrap(),
+            proof_inputs(work, "program", package).unwrap(),
             json!({"physical_inputs": files.len(), "request": false, "traced": traced})
         );
         let (extension, traces) = if package {
@@ -1310,7 +1310,7 @@ fn the_proof_modules_are_files_of_the_private_directory() {
         // No file of the directory is replaced.
         assert!(generate().is_err_and(|error| error.starts_with("cannot write ")));
         assert!(
-            proof_inputs(work, "boxed", package)
+            proof_inputs(work, "program", package)
                 .is_err_and(|error| error.starts_with("cannot write "))
         );
     }
@@ -1318,19 +1318,19 @@ fn the_proof_modules_are_files_of_the_private_directory() {
 
 #[test]
 fn a_program_outside_the_certified_fragment_has_no_proof_inputs() {
-    let (workspace, fixture) = recorded("source-dependency");
+    let (workspace, fixture) = recorded("storage-payloads");
     let work = workspace.path();
     let mut publication: Value =
         serde_json::from_str(fixture["publication"].as_str().unwrap()).unwrap();
-    publication["llvm"]["ir"] = json!("x".repeat(8193));
+    publication["llvm"]["ir"] = json!("x".repeat(10241));
     fs::write(work.join("proof-input.json"), publication.to_string()).unwrap();
-    let error = proof_inputs(work, "finite", true).unwrap_err();
+    let error = proof_inputs(work, "storage", true).unwrap_err();
     assert!(
-        error.ends_with("modules of at most 8192 bytes, and this one has 8193"),
+        error.ends_with("modules of at most 10240 bytes, and this one has 10241"),
         "{error}"
     );
     assert_eq!(fs::read_dir(work).unwrap().count(), 1);
     fs::remove_file(work.join("proof-input.json")).unwrap();
-    let error = proof_inputs(work, "boxed", true).unwrap_err();
+    let error = proof_inputs(work, "program", true).unwrap_err();
     assert!(error.starts_with("cannot read the proof input"), "{error}");
 }

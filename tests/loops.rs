@@ -605,7 +605,7 @@ resource fn main() -> Int {{ let total: Int = value {{ sum(5) }}; value {{ {valu
 /// repeats, and one that `main` does not reach, leave no backward edge in it.
 #[test]
 fn only_a_loop_that_can_repeat_is_published_as_a_loop() {
-    let kind = |scratch: &Scratch, input: &[&str]| {
+    let loops = |scratch: &Scratch, input: &[&str]| {
         let output = scratch
             .cli()
             .args(["check", "--llvm-proof-input", "--target-triple", "test"])
@@ -615,21 +615,22 @@ fn only_a_loop_that_can_repeat_is_published_as_a_loop() {
             .unwrap();
         success(&output);
         let record: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        record["llvm"]["kind"].as_str().unwrap().to_owned()
+        assert_eq!(record["llvm"]["kind"], "program");
+        record["llvm"]["loops"].as_bool().unwrap()
     };
     let scratch = Scratch::empty("loop kinds");
     scratch.write("once.vast", &main("let mut s = 1; loop { s = 2; break; }"));
     scratch.write("again.vast", &main("for i in 0..3 { }"));
-    assert_ne!(kind(&scratch, &["once.vast"]), "boxed-loop-flow");
-    assert_eq!(kind(&scratch, &["again.vast"]), "boxed-loop-flow");
+    assert!(!loops(&scratch, &["once.vast"]));
+    assert!(loops(&scratch, &["again.vast"]));
     let library = "pub fn plain(n: Int) -> Int { n + 1 }
 pub fn sum(n: Nat) -> Int { let mut s = 0; for k in 0..n { s = s + int(k); } s }";
     scratch.write_package("library", library, "");
     for (call, looping) in [("plain(4)", false), ("sum(4)", true)] {
         let source = format!("fn main() -> Int {{ library::{call} }}");
         scratch.write_package("app", &source, "library = { path = \"../library\" }");
-        let found = kind(&scratch, &["--manifest-path", "app/Vastitas.toml"]);
-        assert_eq!(found == "boxed-loop-flow", looping, "{call}: {found}");
+        let found = loops(&scratch, &["--manifest-path", "app/Vastitas.toml"]);
+        assert_eq!(found, looping, "{call}");
     }
 }
 

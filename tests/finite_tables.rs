@@ -175,10 +175,11 @@ fn changing_a_physical_nullary_table_changes_the_llvm_case_and_revision() {
     let low = preview().output().unwrap();
     assert!(high.status.success() && low.status.success());
     let high = String::from_utf8(high.stdout).unwrap();
-    let high_case = "case0:\n  ret i32 1\n";
-    assert_eq!(high.matches(high_case).count(), 1);
-    assert_eq!(
-        high.replace(high_case, "case0:\n  ret i32 0\n").as_bytes(),
-        low.stdout
-    );
+    let rows = ["; table  : 1\n", "case0:\n  ret i32 1\n"];
+    let mut changed = high;
+    for row in rows {
+        assert_eq!(changed.matches(row).count(), 1);
+        changed = changed.replace(row, &row.replace("1\n", "0\n"));
+    }
+    assert_eq!(changed.as_bytes(), low.stdout);
 }

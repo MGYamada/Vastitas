@@ -1,36 +1,21 @@
-import VastitasKernel.LLVM.FiniteExecution
-import VastitasKernel.LLVM.FiniteModule
+import VastitasKernel.LLVM.LookupFunction
 import VastitasOracle.FiniteLookupLayout
 import VastitasOracle.FiniteOpposite
 
 set_option autoImplicit false
 
-/-! Stage boundaries and case destinations for whole finite LLVM modules.
-Ordered case returns refer to the actual blocks and switch arms in the tree
-that the full-byte parser consumes. -/
-namespace VastitasOracle.FiniteModule
+/-! Case destinations and guarded addresses of the LLVM function of one finite
+table. Ordered case returns refer to the actual blocks and switch arms of the
+function that the full-byte parser consumes. -/
+namespace VastitasOracle.LookupFunction
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.LLVM
-open LLVM.FiniteModule
+open LLVM.LookupFunction
 open Indexed.FiniteLookup (Layout decodeKey)
-
-theorem lowered_bytes {exe : MidIR.Module .execution} {target : TargetHeader} {m : Module}
-    (lowered : lower exe target = some m) (xs : List UInt8) (parsed : parse xs = some m) :
-    translate exe target = some m.code ∧ m.code.valid = true ∧ xs = m.code.print := by
-  unfold lower at lowered
-  cases h : translate exe target with
-  | none => simp [h] at lowered
-  | some c =>
-    simp [h] at lowered
-    unfold certify at lowered
-    split at lowered <;> try contradiction
-    split at lowered <;> try contradiction
-    cases lowered
-    exact ⟨rfl, ‹c.valid = true›, (parse_iff _ _).1 parsed⟩
 
 /-- The instruction model contains the switch at which the computed address
 selects its label and the block that returns the nominal output ordinal. -/
 def CaseReturns (f : Func) (index output : Nat) : Prop :=
-  ∃ (b : Block) (v : LLVM.FiniteModule.Operand) (miss : String) (arms : List (UInt32 × String)) (dst : String),
+  ∃ (b : Block) (v : LLVM.LookupFunction.Operand) (miss : String) (arms : List (UInt32 × String)) (dst : String),
     b ∈ f.blocks ∧ b.exit = .switch v miss arms ∧ arms.lookup index.toUInt32 = some dst ∧
     (⟨dst,[],.ret ⟨.word,.literal output.toUInt32⟩⟩ : Block) ∈ f.blocks
 
@@ -60,7 +45,7 @@ private theorem arm_lookup (label : Nat → String) (rows : List Nat) (base i ou
       simpa only [shift] using step
 
 private theorem case_returns (rows : List Nat) (index out : Nat) (label : Nat → String)
-    (v : LLVM.FiniteModule.Operand) (before after : List Block) (b : Block) (f : Func) (miss : String)
+    (v : LLVM.LookupFunction.Operand) (before after : List Block) (b : Block) (f : Func) (miss : String)
     (bound : rows.length ≤ 4096) (hit : rows[index]? = some out)
     (blocks : f.blocks = before ++ b ::
       (rows.zipIdx.map (fun (r,k) => ⟨label k,[],.ret ⟨.word,.literal r.toUInt32⟩⟩)) ++ after)
@@ -74,21 +59,31 @@ private theorem case_returns (rows : List Nat) (index out : Nat) (label : Nat �
     left; right; right
     exact List.mem_map.mpr ⟨(out,index),member,rfl⟩
 
-private theorem tableLimits {name : String} {dims rows : List Nat} {f : Func}
-    (built : table name dims rows = some f) :
+private theorem tableLimits {dims rows : List Nat} {f : Func}
+    (built : table dims rows = some f) :
     (rows.length == dims.prod && rows.length ≤ 4096 && dims.all (· ≤ 4096) && rows.all (· < 4096)) = true := by
   apply Classical.byContradiction
   intro h
   simp [table,h,guard,failure] at built
 
-private theorem table_arity {name : String} {dims rows : List Nat} {f : Func}
-    (built : table name dims rows = some f) : dims.length ≤ FiniteTables.maxInputs := by
+private theorem table_arity {dims rows : List Nat} {f : Func}
+    (built : table dims rows = some f) : dims.length ≤ FiniteTables.maxInputs := by
   apply Classical.byContradiction
   intro h
   simp [table,tableLimits built,h,guard,failure] at built
 
-private theorem table_case {name : String} {dims rows : List Nat} {f : Func}
-    (built : table name dims rows = some f) {index out : Nat} (hit : rows[index]? = some out) :
+/-- A table within its bounds has a function. -/
+theorem table_total {dims rows : List Nat}
+    (bounds : (rows.length == dims.prod && rows.length ≤ 4096 && dims.all (· ≤ 4096) && rows.all (· < 4096) &&
+      decide (dims.length ≤ FiniteTables.maxInputs)) = true) : ∃ f, table dims rows = some f := by
+  obtain ⟨good, arity⟩ := (Bool.and_eq_true ..).mp bounds
+  unfold table
+  rw [good, guard, ite_eq_left rfl]
+  simp only [guard, of_decide_eq_true arity, ite_true, Option.bind_eq_bind, Option.pure_def, Option.bind_some]
+  exact ⟨_, rfl⟩
+
+private theorem table_case {dims rows : List Nat} {f : Func}
+    (built : table dims rows = some f) {index out : Nat} (hit : rows[index]? = some out) :
     CaseReturns f index out := by
   have good := tableLimits built
   have arity := table_arity built
@@ -112,11 +107,11 @@ private theorem table_case {name : String} {dims rows : List Nat} {f : Func}
 /-- The two checked unsigned comparisons in the actual first block guard the
 multiplication and addition in the switch block. No wraparound can turn an
 out-of-range coordinate into a valid row. -/
-theorem binary_control {name : String} {h w : Nat} {rows : List Nat} {f : Func}
-    (built : table name [h,w] rows = some f) (row col : UInt32) :
+theorem binary_control {h w : Nat} {rows : List Nat} {f : Func}
+    (built : table [h,w] rows = some f) (row col : UInt32) :
     f.blocks.head? = some ⟨"start",[
-      .compare "rowOK" .ult .word (.reg "x") (.literal h.toUInt32),
-      .compare "colOK" .ult .word (.reg "y") (.literal w.toUInt32),
+      .below "rowOK" .word (.reg "x") (.literal h.toUInt32),
+      .below "colOK" .word (.reg "y") (.literal w.toUInt32),
       .binary "both" .band .bit (.reg "rowOK") (.reg "colOK")],
       .branch (.reg "both") "lookup" "miss"⟩ ∧
     (∃ arms, f.blocks[1]? = some ⟨"lookup",[
@@ -223,11 +218,11 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 private theorem run_guarded_blocks (first : Nat) (x : UInt32) (second : Nat × UInt32)
     (rest : List (Nat × UInt32)) (bound : rest.length ≤ 4)
-    (name : String) (arms : List (UInt32 × String)) (leaves : List Block) :
+    (arms : List (UInt32 × String)) (leaves : List Block) :
     let tail := second :: rest
     let dims := first :: tail.map Prod.fst
     let addr := tableAddress first (tail.map Prod.fst)
-    let f : Func := ⟨name,true,.word,dims.zipIdx.map (fun (_,i) => (.word,axisName i)),
+    let f : Func := ⟨dims.zipIdx.map (fun (_,i) => (.word,axisName i)),
       ⟨"start",addr.guards,.branch addr.inside "lookup" "miss"⟩ ::
       ⟨"lookup",addr.arithmetic,.switch addr.index "miss" arms⟩ :: leaves⟩
     f.guardedIndex (x :: tail.map Prod.snd) = checkedWord first x tail := by
@@ -235,7 +230,7 @@ private theorem run_guarded_blocks (first : Nat) (x : UInt32) (second : Nat × U
   all_goals first | (solve | exfalso; simp at bound) | skip
   all_goals
     simp +decide -dsimp [FiniteNames.NameMap.get?_insert, Func.guardedIndex,
-      Machine.bindParams, Machine.read, Machine.write, Machine.assign, Machine.bin, Machine.predicate,
+      Machine.bindParams, Machine.read, Machine.write, Machine.assign, Machine.bin,
       tableAddress, TableAddress.push, axisName, List.zipIdx_cons, List.foldlM, guard,
       checkedWord, addressStep, insideWord]
 
@@ -265,9 +260,9 @@ private theorem checked_word_exact (first : Nat) (x : UInt32) (tail : List (Nat 
 /-- Evaluating the bounds and address instructions of a generated multi-axis
 helper reaches its switch with the mathematical row-major index for every
 in-range tuple and takes the miss edge for every out-of-range tuple. -/
-theorem guarded_index_exact {name : String} {rows : List Nat} {f : Func}
+theorem guarded_index_exact {rows : List Nat} {f : Func}
     (first : Nat) (x : UInt32) (second : Nat × UInt32) (rest : List (Nat × UInt32))
-    (built : table name (first :: (second :: rest).map Prod.fst) rows = some f) :
+    (built : table (first :: (second :: rest).map Prod.fst) rows = some f) :
     (f.guardedIndex (x :: (second :: rest).map Prod.snd)).map (Option.map UInt32.toNat) =
       some ((Layout.ofWidths (first :: (second :: rest).map Prod.fst)).address
         ((x :: (second :: rest).map Prod.snd).map UInt32.toNat)) := by
@@ -285,45 +280,46 @@ theorem guarded_index_exact {name : String} {rows : List Nat} {f : Func}
     _ = (checkedWord first x (second :: rest)).map (Option.map UInt32.toNat) := by
       apply congrArg (Option.map (Option.map UInt32.toNat))
       simp only [List.map_cons,List.cons_append,List.nil_append]
-      exact run_guarded_blocks first x second rest bound name _ _
+      exact run_guarded_blocks first x second rest bound _ _
     _ = _ := by rw [checked_word_exact, Option.map_some, word_address_exact _ _ widths rowsMax]
 
 /-- For every tuple of nominal input tags, its checked output ordinal selects
-an actual return block in this site's emitted helper at the exact row-major
-address. The result applies to ordinary finite tables and dependent Hom maps. -/
-theorem lookup_case {env : Environment} {site : FiniteLookup} {name : String}
-    (image : TableImage env site name) (digits : List Nat) {key : List String} {tag : String} {out : Nat}
-    (input : decodeKey image.plan.domains digits = some key)
-    (row : image.plan.atKey key = some tag) (ordinal : image.plan.range.idxOf? tag = some out) :
-    ∃ i, (Layout.ofWidths (image.plan.domains.map List.length)).address digits = some i ∧
-      CaseReturns image.function i out := by
-  have h := FiniteLookup.dense_atKey image.plan digits key tag image.rows input row image.dense
+an actual return block of the function at the exact row-major address. The
+result applies to ordinary finite tables and dependent Hom maps. -/
+theorem lookup_case {env : Environment} {site : FiniteLookup} (plan : FiniteLookup.Plan env site)
+    {rows : List Nat} (dense : plan.dense? = some rows) {f : Func}
+    (built : table (plan.domains.map List.length) rows = some f) (digits : List Nat) {key : List String}
+    {tag : String} {out : Nat} (input : decodeKey plan.domains digits = some key)
+    (row : plan.atKey key = some tag) (ordinal : plan.range.idxOf? tag = some out) :
+    ∃ i, (Layout.ofWidths (plan.domains.map List.length)).address digits = some i ∧ CaseReturns f i out := by
+  have h := FiniteLookup.dense_atKey plan digits key tag rows input row dense
   rw [ordinal] at h
   obtain ⟨i, addr, hit⟩ := Option.bind_eq_some_iff.mp h
-  exact ⟨i,addr,table_case image.emitted hit⟩
+  exact ⟨i,addr,table_case built hit⟩
 
-/-- Each in-domain pair in an emitted opposite-category table selects the
-block returning the ordinal of the mathematical opposite composite. The
+/-- Each in-domain pair in the function of an opposite-category table selects
+the block returning the ordinal of the mathematical opposite composite. The
 selected public category owns the Hom fibers and the base composition. -/
 theorem opposite_lookup_case {p : Source.Program} (checked : Source.CheckedDeclarations p)
     {base owner table : DeclId} {m : FiniteHom.Model checked.resolved.declarations.indexed base}
     (named : lookup checked.resolved.declarations.indexed owner = some (.finiteOpposite m.schema base))
-    {x y z name : String} (g : FiniteCategoryExecution.Opposite.Hom m.toView y z)
+    {x y z : String} (g : FiniteCategoryExecution.Opposite.Hom m.toView y z)
     (f : FiniteCategoryExecution.Opposite.Hom m.toView x y)
-    (image : TableImage checked.resolved.declarations.indexed
-      ⟨table, some owner, [.hom owner y z, .hom owner x y], .hom owner x z⟩ name)
-    {digits : List Nat} (input : decodeKey image.plan.domains digits = some [g.tag,f.tag]) :
-    ∃ out i, image.plan.range.idxOf? (FiniteCategoryExecution.Opposite.compose checked g f).tag = some out ∧
-      (Layout.ofWidths (image.plan.domains.map List.length)).address digits = some i ∧
-      CaseReturns image.function i out := by
-  obtain ⟨tag, member, row⟩ := FiniteLookup.decoded_total image.plan input
+    (plan : FiniteLookup.Plan checked.resolved.declarations.indexed
+      ⟨table, some owner, [.hom owner y z, .hom owner x y], .hom owner x z⟩)
+    {rows : List Nat} (dense : plan.dense? = some rows) {fn : Func}
+    (built : LLVM.LookupFunction.table (plan.domains.map List.length) rows = some fn)
+    {digits : List Nat} (input : decodeKey plan.domains digits = some [g.tag,f.tag]) :
+    ∃ out i, plan.range.idxOf? (FiniteCategoryExecution.Opposite.compose checked g f).tag = some out ∧
+      (Layout.ofWidths (plan.domains.map List.length)).address digits = some i ∧ CaseReturns fn i out := by
+  obtain ⟨tag, member, row⟩ := FiniteLookup.decoded_total plan input
   have direct : FiniteCategories.view checked.resolved.declarations.indexed base = some (.finiteCategory m.schema m.fields) := by
     simp [FiniteCategories.view, m.declared]
-  have baseRow := FiniteOpposite.plan_reverses named direct m.selected image.plan row
+  have baseRow := FiniteOpposite.plan_reverses named direct m.selected plan row
   have same := Option.some.inj (baseRow.symm.trans (FiniteCategoryExecution.Opposite.compose_row checked g f))
   subst tag
   obtain ⟨out, ordinal⟩ := Option.isSome_iff_exists.mp (List.isSome_idxOf?.mpr member)
-  obtain ⟨i, address, returns⟩ := lookup_case image digits input row ordinal
+  obtain ⟨i, address, returns⟩ := lookup_case plan dense built digits input row ordinal
   exact ⟨out, i, ordinal, address, returns⟩
 
-end VastitasOracle.FiniteModule
+end VastitasOracle.LookupFunction

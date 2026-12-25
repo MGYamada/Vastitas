@@ -254,7 +254,7 @@ fn build_modes_prove_finite_programs_before_installing() {
         assert_eq!(receipt["status"], "passed");
         assert_eq!(
             receipt["endpoint"],
-            "finite execution model and complete LLVM bytes"
+            "execution model and complete LLVM bytes"
         );
         assert_eq!(receipt["integer_result"], "42");
         let path = s.0.join("program");
@@ -400,12 +400,12 @@ fn finite_table(values: usize) -> String {
     source
 }
 
-/// The kernel checks, runs and prints a finite module of at most 8,192 bytes.
-/// An addition table on 14 values has 196 rows and a longer module.
+/// The kernel decodes the declarations of a module as one row of at most
+/// 393,216 bytes. An addition table on 28 values has a longer row.
 #[test]
-fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
-    let s = Scratch::empty("verification mode finite bound");
-    s.write_package("app", &finite_table(14), "");
+fn declarations_beyond_the_kernel_bound_fail_before_any_proof() {
+    let s = Scratch::empty("verification mode declaration bound");
+    s.write_package("app", &finite_table(28), "");
     for mode in ["--mode=fast", "--mode=official"] {
         let output = s
             .cli()
@@ -415,7 +415,7 @@ fn finite_modules_beyond_the_kernel_bound_fail_before_any_proof() {
             .unwrap();
         let stderr = expect_code(&output, "E_VERIFY");
         assert!(
-            stderr.contains("finite LLVM modules of at most 8192 bytes"),
+            stderr.contains("from at most 393216 bytes of Lean text"),
             "{stderr}"
         );
         assert!(output.stdout.is_empty());
@@ -485,7 +485,7 @@ fn finite_category_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert_eq!(
                 receipt["endpoint"],
-                "finite execution model and complete LLVM bytes"
+                "execution model and complete LLVM bytes"
             );
             assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
             assert_eq!(receipt["public_source_program_checked"], true);
@@ -561,7 +561,7 @@ fn entry_and_dispatch_programs_prove_their_modules_in_both_modes() {
             assert_eq!(receipt["status"], "passed", "{receipt}");
             assert_eq!(
                 receipt["endpoint"],
-                "exit-status entry model and complete LLVM bytes"
+                "execution model and complete LLVM bytes"
             );
             assert_eq!(receipt["runtime_abi"], "hosted i32 exit status");
             assert_eq!(receipt["public_source_program_checked"], true);
@@ -796,6 +796,40 @@ fn libraries_prove_up_to_the_kernel_bound() {
         for field in ["llvm_sha256", "revision_sha256", "certificate"] {
             assert_eq!(fast[field], official[field], "{field}");
         }
+    }
+}
+
+/// Needs the pinned Lean toolchain and the built proof oracle; the compiler
+/// proof jobs of CI run it. Both modes prove a program whose addition table on
+/// 22 values fills the bound on the declarations of a module, 380 KB of 393 KB.
+/// Every proof worker stays within its time and memory budget.
+#[test]
+#[ignore = "needs the pinned Lean toolchain and the built proof oracle"]
+fn finite_tables_prove_up_to_the_declaration_bound() {
+    let s = Scratch::empty("verification mode finite budget");
+    s.write_package("app", &finite_table(22), "");
+    let receipt = |mode| {
+        let started = std::time::Instant::now();
+        let output = s
+            .cli()
+            .args(["check", "--manifest-path", "app/Vastitas.toml", mode])
+            .args(TARGET)
+            .output()
+            .unwrap();
+        let seconds = started.elapsed().as_secs_f64();
+        common::success(&output);
+        let receipt: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(receipt["status"], "passed", "{receipt}");
+        assert_eq!(receipt["integer_result"], "1", "{receipt}");
+        let label = format!("table of 22 values {mode}");
+        print_workers(&label, seconds, &receipt);
+        finite_replay_margin(&label, &receipt);
+        receipt
+    };
+    let fast = receipt("--mode=fast");
+    let official = receipt("--mode=official");
+    for field in ["llvm_sha256", "revision_sha256", "certificate"] {
+        assert_eq!(fast[field], official[field], "{field}");
     }
 }
 

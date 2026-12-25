@@ -191,7 +191,7 @@ execution module passes Opt-to-Exec at every function and keeps the
 revision. Each observation of any call of it, at any target and argument
 list, is an observation of the same call of the optimization module. -/
 theorem linked_validated {json : Lean.Json} {main : Bool}
-    {req : VastitasKernel.MidIR.PackageLink.Request json main} (a : VastitasKernel.MidIR.PackageLink.Artifact req) :
+    {req : VastitasKernel.MidIR.PackageLink.Request json main} (a : VastitasKernel.MidIR.PackageLink.Linked req) :
     validate optToExec a.opt a.exe (List.replicate a.opt.functions.size ()) = true ∧
     a.exe.revision = a.opt.revision ∧
     ∀ t args o, (midCall .execution t args).Behaves a.exe o → (midCall .optimization t args).Behaves a.opt o := by

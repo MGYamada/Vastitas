@@ -7,32 +7,36 @@ declare void @vastitas_retain_v1(ptr)
 declare void @vastitas_release_v1(ptr)
 declare ptr @vastitas_int_neg_v1(ptr)
 declare ptr @vastitas_int_decimal_v1(ptr)
-; boxed (Int) -> Int
-define internal ptr @vq_f0(ptr %v0) {
-entry:
-  %v1 = call ptr @vastitas_int_neg_v1(ptr %v0)
-  ret ptr %v1
+; flow -> Int
+define internal ptr @vq_f0(ptr %b0v0) {
+; block (Int)
+b0:
+  %b0v1 = call ptr @vastitas_int_neg_v1(ptr %b0v0)
+  ret ptr %b0v1
 }
-; boxed (Int) -> Int
-define internal ptr @vq_f1(ptr %v0) {
-entry:
-  %v1 = call ptr @vq_f0(ptr %v0)
-  ret ptr %v1
+; flow -> Int
+define internal ptr @vq_f1(ptr %b0v0) {
+; block (Int)
+b0:
+  %b0v1 = call ptr @vq_f0(ptr %b0v0)
+  ret ptr %b0v1
 }
-; boxed () -> Int
-@c2_0 = private constant [40 x i8] c"340282366920938463463374607431768211499\00"
+; flow -> Int
+@c2_0_0 = private constant [40 x i8] c"340282366920938463463374607431768211499\00"
 define internal ptr @vq_f2() {
-entry:
-  %v0 = call ptr @vastitas_int_decimal_v1(ptr @c2_0)
-  %v1 = call ptr @vq_f1(ptr %v0)
-  call void @vastitas_release_v1(ptr %v0)
-  ret ptr %v1
+; block ()
+b0:
+  %b0v0 = call ptr @vastitas_int_decimal_v1(ptr @c2_0_0)
+  %b0v1 = call ptr @vq_f1(ptr %b0v0)
+  call void @vastitas_release_v1(ptr %b0v0)
+  ret ptr %b0v1
 }
-; boxed (Int) -> Int
-define internal ptr @vq_f3(ptr %v0) {
-entry:
-  call void @vastitas_retain_v1(ptr %v0)
-  ret ptr %v0
+; flow -> Int
+define internal ptr @vq_f3(ptr %b0v0) {
+; block (Int)
+b0:
+  call void @vastitas_retain_v1(ptr %b0v0)
+  ret ptr %b0v0
 }
 define i32 @main() {
 entry:

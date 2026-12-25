@@ -160,7 +160,8 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
       return (⟨params,ops.toList,.ret (← readArg i (← strip line "  ret " ""))⟩, inputs)
   none
 
-private def function (s : String) (fn : Nat) : Option Func := do
+/-- Read one function from its kind to its last line. -/
+def readFunction (s : String) (fn : Nat) : Option Func := do
   let heading :: sections := s.splitOn "; block (" | none
   guard (0 < sections.length && sections.length ≤ 4096)
   let ret :: lines := heading.splitOn "\n" | none
@@ -226,20 +227,32 @@ private def readTables (prelude : String) : Option (Array FiniteTable) := do
       tables := tables.push ⟨← numbers dims, ← numbers rows⟩
   return tables
 
-private def decode (bytes : List UInt8) : Option Code := do
+/-- The texts between the occurrences of `mark`, from left to right. `skip`
+counts the octets of the current occurrence that are still ahead. -/
+def cut (mark : List UInt8) : List UInt8 → (skip : Nat := 0) → (piece : List UInt8 := []) →
+    (pieces : List (List UInt8) := []) → List (List UInt8)
+  | [], _, piece, pieces => (piece.reverse :: pieces).reverse
+  | _ :: rest, skip + 1, piece, pieces => cut mark rest skip piece pieces
+  | b :: rest, 0, piece, pieces =>
+    if mark.isPrefixOf (b :: rest) then cut mark rest (mark.length - 1) [] (piece.reverse :: pieces)
+    else cut mark rest 0 (b :: piece) pieces
+
+/-- Read a module without checking that its text is canonical. -/
+def readModule (bytes : List UInt8) : Option Code := do
   guard (bytes.length ≤ ExactLibrary.maxBytes)
   let (header,rest) ← TargetHeader.readPrefix (bytes.take TargetHeader.maxBytes)
-  let text ← String.fromUTF8? ⟨(rest ++ bytes.drop TargetHeader.maxBytes).toArray⟩
-  let [body,main] := text.splitOn "define i32 @main() {" | none
-  let prelude :: sections := body.splitOn "; flow -> " | none
+  let [body,main] := cut "define i32 @main() {".toUTF8.data.toList (rest ++ bytes.drop TargetHeader.maxBytes) | none
+  let prelude :: sections := cut "; flow -> ".toUTF8.data.toList body | none
   guard (sections.length ≤ 4096)
-  let funcs ← sections.zipIdx.mapM fun (s,i) => function s i
-  let [_,tail] := main.splitOn " @vq_f" | none
+  let text (part : List UInt8) := String.fromUTF8? ⟨part.toArray⟩
+  let prelude ← text prelude
+  let funcs ← sections.zipIdx.mapM fun (s,i) => do readFunction (← text s) i
+  let [_,tail] := (← text main).splitOn " @vq_f" | none
   let [entry,_] := tail.splitOn "()\n" | none
   return ⟨header,funcs.toArray,← indexOf entry "",← readOutputs prelude,← readPrimitives prelude,← readTables prelude⟩
 
 def parse (bytes : List UInt8) : Option Code :=
-  match decode bytes with
+  match readModule bytes with
   | some c => if c.valid = true ∧ bytes = c.print then some c else none
   | none => none
 

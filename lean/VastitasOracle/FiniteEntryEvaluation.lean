@@ -98,16 +98,17 @@ theorem stable {m : Module} {k : Nat} {rho : Values} {t : Term} {value : Value}
   | zero => exact observed
   | succ d ih => exact one_step m (k+d) rho t _ ih
 
-theorem entry_stable (m : Module) (r : FiniteCost.Observation m) (fuel : Nat)
-    (enough : r.fuel ≤ fuel) : FiniteCost.coreEntry m fuel = some (.integer r.value) := by
-  have h := r.evaluated
-  simp only [FiniteCost.coreEntry, bind, Option.bind_eq_some_iff] at h ⊢
-  obtain ⟨id, entry, f, found, args, bound, result⟩ := h
+/-- The value of an entry stays at every larger fuel. -/
+theorem entry_stable (m : Module) {k : Nat} {value : Int}
+    (observed : FiniteCost.coreEntry m k = some (.integer value)) (fuel : Nat) (enough : k ≤ fuel) :
+    FiniteCost.coreEntry m fuel = some (.integer value) := by
+  simp only [FiniteCost.coreEntry, bind, Option.bind_eq_some_iff] at observed ⊢
+  obtain ⟨id, entry, f, found, args, bound, result⟩ := observed
   refine ⟨id,entry,f,found,args,bound,?_⟩
   obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le enough
   clear enough
   induction d with
   | zero => exact result
-  | succ d ih => exact one_step m (r.fuel+d) args f.body _ ih
+  | succ d ih => exact one_step m (k+d) args f.body _ ih
 
 end VastitasOracle.FiniteEntryEvaluation

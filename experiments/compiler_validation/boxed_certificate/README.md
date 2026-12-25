@@ -248,14 +248,16 @@ Each verifier includes all these proofs and their dependencies in the regenerate
 declaration prefix. The assembly log
 reports elapsed seconds and peak resident memory for each worker.
 
-A finite program, one that computes with finite carriers and tables, has a
-certificate of its own. Its subject holds the complete finite LLVM module and its
-bytes as one list of octets. Three modules let the kernel check the module,
-run its entry to the exit status of the integer result and print every byte.
-The publication theorem relates that integer to the original Core and both MidIR
-phases. A finite module of more than 8,192 bytes is rejected before any proof
+Every program with an ordinary `main` has the same certificate, whatever values
+it computes. Its subject holds the complete LLVM module and its bytes. The
+modules `LLVMTables` and `LLVMLines` let the kernel check groups of finite
+tables and functions and print their lines, `Authority` joins the groups, and
+`FlowEvaluation` runs the entry to the integer result. The publication theorem
+relates that integer to the original Core and both MidIR phases. The kernel
+decodes the declarations of one module, such as a finite table, from at most
+393,216 bytes of Lean text, and a longer one is rejected before any proof
 ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)).
-[Certificate subject](../../../lean/VastitasOracle/FiniteCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FiniteCertificate.lean)
+[Certificate subject](../../../lean/VastitasOracle/FlowCertificate/Subject.lean) · [Publication theorem](../../../lean/VastitasOracle/FlowCertificate.lean)
 
 A storage program, one that allocates, borrows and fills storage and calls
 numerical and tensor operations on it, also has a certificate of its own. Its
@@ -814,6 +816,6 @@ LLVM byte. Removing that local and replaying its certificate fails because the
 function revision identifies the body that introduced the local. Native integer probes distinguish this result from 2¹²⁸ + 299,
 which has the same exit status. [Conversion source](../../../llvm/fixtures/AssembledConversion.vast) · [LLVM module](../../../llvm/src/assembled-conversion.ll)
 
-The same suite checks a second package that seals the family and returns 7 without calling it. Official and Fast verify the 1,829-byte module, including all five method specializations and the entry. [Uncalled operator package](../../../llvm/fixtures/uncalled-operator/main.vast) · [Checked LLVM](../../../llvm/src/uncalled-operator.ll)
+The same suite checks a second package that seals the family and returns 7 without calling it. Official and Fast verify the 1,756-byte module, including all five method specializations and the entry. [Uncalled operator package](../../../llvm/fixtures/uncalled-operator/main.vast) · [Checked LLVM](../../../llvm/src/uncalled-operator.ll)
 
-The composition theorem takes the dependent publication witness from the public emitter and the checked stage certificate. It connects the returned Core, optimization and execution MidIR, complete LLVM module, parser and hosted status to the same integer. General per-build source admission proofs, additional LLVM profiles and native linking remain separate release obligations. [Composition theorem](../../../lean/VastitasOracle/BoxedCertificate.lean) · [LLVM corpus](../../../llvm/docs/README.md)
+The composition theorem takes the dependent publication witness from the public emitter and the checked stage certificate. It connects the returned Core, optimization and execution MidIR, complete LLVM module, parser and hosted status to the same integer. General per-build source admission proofs, additional LLVM profiles and native linking remain separate release obligations. [Composition theorem](../../../lean/VastitasOracle/FlowCertificate.lean) · [LLVM corpus](../../../llvm/docs/README.md)

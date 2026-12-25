@@ -54,10 +54,10 @@ fn uncalled_root_contribution_and_its_foreign_family_sibling_are_linked() {
     let result = preview(&project);
     success(&result);
     let llvm = String::from_utf8(result.stdout).unwrap();
-    assert_eq!(llvm.matches("define internal i1 @").count(), 2, "{llvm}");
-    assert!(llvm.contains("and i1"), "{llvm}");
-    assert!(llvm.contains("or i1 0 , 0"), "{llvm}");
-    assert_eq!(llvm.matches("call i1").count(), 0, "{llvm}");
+    assert_eq!(llvm.matches("; flow -> Bool\n").count(), 2, "{llvm}");
+    assert!(llvm.contains("and i32"), "{llvm}");
+    assert!(llvm.contains("or i32 0, 0"), "{llvm}");
+    assert_eq!(llvm.matches("call ").count(), 1, "{llvm}");
 }
 
 #[test]
@@ -71,8 +71,10 @@ fn an_uninvoked_borrowed_integer_family_keeps_both_bodies_and_the_revision() {
     let output = preview(&project);
     success(&output);
     let llvm = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(llvm.matches("define internal ptr @vq_f").count(), 6);
-    assert_eq!(llvm.matches("call ptr @vq_f").count(), 1, "{llvm}");
+    // `main` returns its status, and the five operators return integers.
+    assert_eq!(llvm.matches("define internal ptr @vq_f").count(), 5);
+    assert_eq!(llvm.matches("define internal i32 @vq_f").count(), 1);
+    assert_eq!(llvm.matches("call ptr @vq_f").count(), 0, "{llvm}");
     assert!(llvm.contains("call ptr @vastitas_int_add_v1"), "{llvm}");
 
     let revision = project
@@ -151,7 +153,7 @@ fn unapplied_root_contribution_is_audited_without_linking_foreign_family() {
     assert!(
         !String::from_utf8(output.stdout)
             .unwrap()
-            .contains("define internal i1 @")
+            .contains("; flow -> Bool")
     );
 
     let invalid = package("false", "missing", false);
@@ -161,7 +163,7 @@ fn unapplied_root_contribution_is_audited_without_linking_foreign_family() {
 #[test]
 fn an_empty_explicit_seal_retains_the_unused_foreign_family() {
     for (body, expected) in [
-        ("!b", "define internal i1 @"),
+        ("!b", "; flow -> Bool\n"),
         ("let p = pair(1, 2); b", "call ptr @vastitas_int_pair_v1"),
     ] {
         let project = package(body, "b && b", false);
@@ -216,9 +218,9 @@ fn root_borrow_and_apply_retains_a_wholly_foreign_family_and_implementation() {
     let result = preview(&project);
     success(&result);
     let llvm = String::from_utf8(result.stdout).unwrap();
-    assert_eq!(llvm.matches("define internal i1 @").count(), 2, "{llvm}");
-    assert!(llvm.contains("and i1"), "{llvm}");
-    assert_eq!(llvm.matches("call i1").count(), 0, "{llvm}");
+    assert_eq!(llvm.matches("; flow -> Bool\n").count(), 2, "{llvm}");
+    assert!(llvm.contains("and i32"), "{llvm}");
+    assert_eq!(llvm.matches("call ").count(), 1, "{llvm}");
 }
 
 #[test]
@@ -298,13 +300,15 @@ fn assembled_predicate_and_nominal_multi_axis_lookup_share_the_checked_module() 
         let result = preview(&project);
         success(&result);
         let ll = std::str::from_utf8(&result.stdout).unwrap();
-        assert_eq!(ll.matches("define internal i1 @").count(), linked_methods);
-        assert!(ll.contains("switch i32 0 , label %miss"));
+        assert_eq!(ll.matches("; flow -> Bool\n").count(), linked_methods);
+        assert!(ll.contains("switch i32 0, label %miss"));
         assert_eq!(ll.matches("icmp ult i32").count(), 3);
         assert_eq!(ll.matches("mul i32").count(), 2);
         if matches!(expected, 19 | 23) {
-            assert_eq!(ll.matches(" = phi i1 ").count(), 1);
-            assert_eq!(ll.matches(" = phi i32 ").count(), 1);
+            // One join takes the predicate, the other the status.
+            assert_eq!(ll.matches("; block (Bool)\n").count(), 1);
+            assert_eq!(ll.matches("; block (Status)\n").count(), 1);
+            assert_eq!(ll.matches(" = phi i32 ").count(), 2);
         }
         #[cfg(feature = "llvm-native")]
         {
@@ -395,7 +399,7 @@ fn all_admitted_lookup_arities_reach_llvm_in_declared_axis_order() {
     success(&result);
     let ll = std::str::from_utf8(&result.stdout).unwrap();
     assert_eq!(ll.matches("switch i32").count(), 7);
-    assert!(ll.contains("icmp ult i32 %axis5 , 2"));
+    assert!(ll.contains("icmp ult i32 %axis5, 2"));
     #[cfg(feature = "llvm-native")]
     {
         success(

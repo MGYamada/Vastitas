@@ -177,24 +177,27 @@ This library form supports expressions, local bindings and explicit `int`
 conversion. It requires an initialized Lean runtime and the boxed integer shim
 when a foreign caller links the resulting module.
 
-A straight-line integer executable can call other checked functions with
-`Nat` and `Int` arguments. Its LLVM module keeps each direct call, borrows
-the callee's arguments, and returns one owned object per call. The hosted
+One emitter writes the module of every program whose `main` is an ordinary
+function. The functions can call other checked functions. The module keeps
+each direct call, borrows the callee's arguments, and returns one owned object
+per call that gives a `Nat`, an `Int` or a pair. The hosted
 `main` initializes the pinned Lean runtime and consumes the returned `Int`
 to obtain the exit status. The preview checks the closed entry at Core, both
-MidIR phases and the parsed module. It also validates each function against
-its Core body, with each call matched to its callee. Its evaluation budget
+MidIR phases and the parsed module. It also validates each function without a
+branch, a loop or a finite value against its Core body, with each call matched
+to its callee. Its evaluation budget
 allows up to 4,096 bits per intermediate and 32,768 units across calls,
 parameters and operations.
 A source build of this form needs the pinned Lean toolchain to link the shim.
 
-Another executable form calls a selected method of one assembled Boolean
-family on a Boolean literal. Its `main` branches on the result and returns
-an integer literal on each path. Each method returns its argument or a
-Boolean literal. The checker retains the other specializations and checks
-the selected contribution against the current revision.
+When `main` returns only integer literals and the program computes with no other
+`Nat` or `Int`, the module holds each literal as its exit status. Such a
+program calls no Lean runtime, and the build links none. A `main` that calls
+the selected method of an assembled Boolean family and returns a literal on
+each path has this form. The checker retains the other specializations of the
+family and checks the selected contribution against the current revision.
 
-A closed executable can also call functions on finite tags and Booleans
+An executable can also call functions on finite tags and Booleans
 across packages. It can look up tables with zero to six ordered inputs, compare
 tags, combine Boolean values with `!`, `&&` and `||`, take branches and return
 an integer exit status. The compiler folds `==` and `!=` between two integer
@@ -265,17 +268,14 @@ The two modes prove the same obligations. They cover the protocol input, the
 function revision, the typed instruction graph, the integer result and every
 byte of the LLVM module. For a program with output statements, this
 includes the calls and label bytes. Formatting in the C runtime and writes
-to the two streams are covered by native tests. For a finite program, the Lean kernel checks the
-complete module, runs its entry to the exit status of the integer result and
-prints every byte. The receipt then names the endpoint `finite execution
-model and complete LLVM bytes`. For a storage program, the Lean kernel checks
+to the two streams are covered by native tests. For a program whose `main` is
+an ordinary function, the Lean kernel checks the complete module, runs its
+entry to the integer result and prints every byte. The receipt then names the
+endpoint `execution model and complete LLVM bytes`. Its field `runtime_abi`
+tells whether the module calls the runtime of unbounded integers. For a storage program, the Lean kernel checks
 the graph of its storage calls and prints every byte of the module from that
 graph; the receipt names the endpoint `checked storage call schedule and
-complete LLVM bytes`. For an entry that returns one constant exit status,
-and for an assembled Bool method that selects the status, the Lean kernel
-compares the status with the integer result and prints every byte of the
-module. The receipt names the endpoint `exit-status entry model and complete
-LLVM bytes`. A library without `main` has no integer result, and its receipt
+complete LLVM bytes`. A library without `main` has no integer result, and its receipt
 gives `integer_result` as `null`. For a library of one boxed integer function,
 the Lean kernel compares the printed lines of the module with the lines of its
 bytes, and the receipt names the endpoint `boxed execution model and complete
@@ -299,21 +299,21 @@ The modes differ only in the checker that replays the sealed export of the proof
 
 Rules:
 
-- A mode certifies a program whose LLVM module is a boxed integer program, a
-  boxed control-flow program, a finite program, a storage program, a constant
-  exit-status entry or an assembled Bool method, and a library without `main`.
-  The rules below name the modules of the preview that no mode certifies. An assembled Bool module may have
-  at most 8,192 bytes. A library module may have at most 16,384 bytes: on a
+- A mode certifies a program and a library without `main`. The rules below name
+  the modules of the preview that no mode certifies. The declarations of one
+  module, such as its types and finite tables but not its functions, may have
+  at most 393,216 bytes in the text that the kernel decodes. A table of
+  22 × 22 rows fits: on an Apple-silicon Mac its declarations took the kernel
+  19 seconds and 4.8 GB
+  ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). A library module may have at most 16,384 bytes: on a
   16 GiB Apple-silicon Mac, the lines of a 15 KB boxed library took the kernel
   9 seconds and 3.3 GB, and a binary table of 14.5 KB took 9 seconds and
-  2.2 GB ([#1077](https://github.com/MGYamada/Vastitas/issues/1077)). A finite program computes with finite carriers and tables, and its
-  module may have at most 8,192 bytes
-  ([#1050](https://github.com/MGYamada/Vastitas/issues/1050)). A storage
+  2.2 GB ([#1077](https://github.com/MGYamada/Vastitas/issues/1077)). A storage
   program allocates, borrows and fills storage, and calls numerical and
   tensor operations on it. Its module may have at most 10,240 bytes
   ([#1071](https://github.com/MGYamada/Vastitas/issues/1071)), and the
   proof covers no realization statement or exact declaration in its source
-  yet. A longer finite, storage, assembled Bool or library module is an
+  yet. A module beyond one of these bounds is an
   error (`E_VERIFY`) before any proof starts. So is a program that calls an
   indexed primitive: no certificate covers those runtime calls yet
   ([#1176](https://github.com/MGYamada/Vastitas/issues/1176)), and a program

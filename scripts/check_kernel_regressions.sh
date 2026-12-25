@@ -13,13 +13,13 @@ lake -d lean-kernel build \
   VastitasPublicTest.StatusRegression \
   VastitasKernel.LLVM.StorageRegression \
   VastitasPublicTest.LLVM.Regression \
+  VastitasPublicTest.LLVM.LookupRegression \
   VastitasKernel.TypeAuditRegression \
   VastitasKernel.DispatchRegression \
   VastitasKernel.NamespaceRegression \
   VastitasKernel.PairRegression \
   VastitasKernel.OffsetTableRegression \
   VastitasKernel.OrderedDistinctRegression \
-  VastitasKernel.LLVM.FiniteKernelRegression \
   VastitasKernel.JsonDecodeRegression \
   VastitasKernel.AbstractRegression \
   VastitasKernel.AuthorityRegression \

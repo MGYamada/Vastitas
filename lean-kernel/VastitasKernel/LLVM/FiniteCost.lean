@@ -185,17 +185,4 @@ def coreEntry (m : Module) (fuel : Nat) : Option Value := do
   let f ← m.functions.find? (·.id == id)
   eval m fuel (← bindArguments f.parameters []) f.body
 
-structure Observation (m : Module) where
-  fuel : Nat
-  value : Int
-  budget : entry m = some fuel
-  evaluated : coreEntry m fuel = some (.integer value)
-
-def observe (m : Module) : Option (Observation m) :=
-  match h : entry m with
-  | none => none
-  | some fuel => match e : coreEntry m fuel with
-    | some (.integer value) => some ⟨fuel, value, h, e⟩
-    | _ => none
-
 end VastitasKernel.LLVM.FiniteCost

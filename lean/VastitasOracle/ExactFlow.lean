@@ -1,4 +1,5 @@
 import VastitasKernel.LLVM.ExactFlowProgram
+import VastitasOracle.FiniteEntryEvaluation
 import VastitasOracle.PackageLink
 import VastitasOracle.IndexedProgramSafety
 
@@ -7,27 +8,33 @@ set_option autoImplicit false
 namespace VastitasOracle.ExactFlow
 open VastitasKernel VastitasKernel.LLVM
 
-/-- For this checked closed program the original Core, both SSA stages and the
-parsed control-flow module agree on the entire return value before the hosted ABI
-consumes the result and projects it to a process status. -/
-theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInput json main}
-    (a : LLVM.ExactFlow.Artifact req header) (bytes : List UInt8)
+/-- The published bytes are the print of one valid module, translated from the
+execution phase of the request's checked Core. -/
+theorem published {json main header} {req : ResourceSource.Wire.CheckedInput json main}
+    (a : LLVM.ExactFlow.Program req header) (bytes : List UInt8)
     (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
     bytes = a.model.print ∧ a.model.valid = true ∧ a.model.header = header ∧
     a.linked.exe.revision = ResourceSource.FunctionRevision.artifact
       (ResourceSource.Wire.revisionInput json) req.checked ∧
-    FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) a.fuel = some (.integer a.value) ∧
-    PackageLink.entry a.linked.opt a.fuel = some (.integer a.value) ∧
-    PackageLink.entry a.linked.exe a.fuel = some (.integer a.value) ∧
-    a.model.entryValue = some a.value ∧
-    a.model.entryValue.map (fun n => (ExitMain.statusOf n).toNat) = some ((a.value % 256).toNat) := by
+    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model :=
   have checked := LLVM.ExactFlow.parse_sound parsed
-  refine ⟨checked.2, checked.1, a.target,
-    (VastitasKernel.MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision,
-    a.core, ?_, ?_, a.modeled, ?_⟩
-  · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using a.opt
-  · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using a.exe
-  · simp [a.modeled, ExitMain.statusOf_exact]
+  ⟨checked.2, checked.1, a.target, a.linked.executedRevision, a.lowered⟩
+
+/-- For a program that runs within the limits of one compilation, the original
+Core, both SSA stages and the parsed module agree on the entire return value
+before the host consumes the result and projects it to a process status. The
+Core returns that value at every larger fuel. -/
+theorem correspondence {json main header} {req : ResourceSource.Wire.CheckedInput json main}
+    (a : LLVM.ExactFlow.Program req header) (run : LLVM.ExactFlow.Evaluated a.linked a.model) :
+    (∀ n ≥ run.fuel, FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) n = some (.integer run.value)) ∧
+    PackageLink.entry a.linked.opt run.fuel = some (.integer run.value) ∧
+    PackageLink.entry a.linked.exe run.fuel = some (.integer run.value) ∧
+    a.model.entryValue = some run.value ∧
+    a.model.entryValue.map (fun n => (exitStatus n).toNat) = some ((run.value % 256).toNat) := by
+  refine ⟨fun n enough => FiniteEntryEvaluation.entry_stable _ run.core n enough, ?_, ?_, run.modeled, ?_⟩
+  · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using run.opt
+  · simpa only [PackageLink.entry, VastitasKernel.MidIR.PackageLink.runEntry, MidIR.checked_invoke] using run.exe
+  · simp [run.modeled, exitStatus_exact]
 
 /-- A checked `main` returns one integer in Core, at every sufficient fuel.
 Every loop that it runs terminates (`Termination.no_repeat`). -/
@@ -43,25 +50,6 @@ theorem core_entry_total {required : Bool} (checked : Indexed.Core.Typing.Checke
   simp only [FiniteCost.coreEntry, main, found, entry.1, bind, Option.bind_some,
     Indexed.Core.Semantics.bindArguments]
   exact evaluated fuel enough
-
-/-- What holds for a program whose loop runs past the limits of one
-compilation. The published bytes are the print of one valid module, translated
-from the execution phase of the request's checked Core, and that Core returns an
-integer. No theorem states that the module computes the same integer: tests run
-the native programs (`tests/loops.rs`). -/
-theorem loop_correspondence {json main header} {req : ResourceSource.Wire.CheckedInput json main}
-    (a : LLVM.ExactFlow.LoopArtifact req header) (bytes : List UInt8)
-    (parsed : LLVM.ExactFlow.parse bytes = some a.model) :
-    bytes = a.model.print ∧ a.model.valid = true ∧ a.model.header = header ∧
-    a.linked.exe.revision = ResourceSource.FunctionRevision.artifact
-      (ResourceSource.Wire.revisionInput json) req.checked ∧
-    LLVM.ExactFlow.translate a.linked.exe header a.linked.outputs = some a.model ∧
-    ((main && req.input.entry.isNone) = true → ∃ (value : Int) (bound : Nat), ∀ fuel ≥ bound,
-      FiniteCost.coreEntry (VastitasKernel.MidIR.PackageLink.core req) fuel = some (.integer value)) := by
-  have checked := LLVM.ExactFlow.parse_sound parsed
-  exact ⟨checked.2, checked.1, a.target,
-    (VastitasKernel.MidIR.execute_identity _ _ a.linked.executed).2.trans a.linked.revision, a.lowered,
-    core_entry_total req.checked.pureProgram.compiled.core⟩
 
 /-- The boxed ABI represents a Boolean by zero-extending its one-bit result. -/
 def boolWord (b : Bool) : BitVec 32 := (BitVec.ofBool b).zeroExtend 32
@@ -307,21 +295,119 @@ theorem translate_calls {env f table g} (h : LLVM.ExactFlow.translateFn env f ta
   conv => lhs; rw [← List.zipIdx_map_fst 0 f.blocks.toList, List.map_map]
   exact projected
 
-/-- Each taken edge drops exactly one ownership for each boxed local definition.
-The simultaneous phi inputs acquire one reference per boxed argument occurrence,
-including repeated aliases. The entry lends its original parameters to the function. -/
+/-- The positions that a test of the elements selects, in their order. -/
+private theorem positions {α : Type} (xs : List α) (test : α × Nat → Bool) : (xs.zipIdx.filter test).map (·.2) =
+    (List.range xs.length).filter fun s => (xs.zipIdx.map test)[s]? == some true := by
+  have same : xs.zipIdx.filter test =
+      xs.zipIdx.filter ((fun s => (xs.zipIdx.map test)[s]? == some true) ∘ Prod.snd) :=
+    List.filter_congr fun (x,s) mem => by
+      have at_ : xs.zipIdx[s]? = some (x,s) := by
+        simpa using List.mk_mem_zipIdx_iff_getElem?.mp mem
+      simp only [Function.comp, List.getElem?_map, at_, Option.map_some]
+      cases test (x,s) <;> rfl
+  rw [same, ← List.filter_map, List.zipIdx_map_snd, List.range_eq_range']
+
+private theorem owned_slots (block arity : Nat) (kinds : Array ExactLibrary.Kind) :
+    LLVM.ExactFlow.ownedSlots block arity kinds = ((List.range kinds.size).filter fun s =>
+      (LLVM.ExactFlow.heldSlots block arity kinds)[s]? == some true).reverse := by
+  simp only [LLVM.ExactFlow.ownedSlots, LLVM.ExactFlow.heldSlots, positions, Array.length_toList, List.getElem?_toArray]
+
+/-- The balance of one pass over the arguments. -/
+private theorem pass_balance (kinds : Array ExactLibrary.Kind) (s : Nat) : ∀ (args : List Nat) (held : Array Bool),
+    (∀ i : Nat, held[i]? = some true → Option.any (·.abi == "ptr") kinds[i]? = true) →
+    let out := LLVM.ExactFlow.passSlots kinds held args
+    out.1.count s + (if held[s]? = some true then 1 else 0) =
+      (if out.2[s]? = some true then 1 else 0) + if kinds[s]?.any (·.abi == "ptr") then args.count s else 0
+  | [], held, _ => by
+    by_cases h : held[s]? = some true <;> simp [LLVM.ExactFlow.passSlots, h]
+  | a :: rest, held, boxed => by
+    simp only [LLVM.ExactFlow.passSlots]
+    split
+    next holds =>
+      have holds : held[a]? = some true := by simpa using holds
+      have ih := pass_balance kinds s rest (held.setIfInBounds a false) (fun i h => by
+        rw [Array.getElem?_setIfInBounds] at h
+        split at h
+        · split at h <;> simp at h
+        · exact boxed i h)
+      have bound : a < held.size := (Array.getElem?_eq_some_iff.mp holds).1
+      by_cases same : a = s
+      · subst same
+        simp only [Array.getElem?_setIfInBounds, bound, ite_true, holds, boxed a holds, List.count_cons_self] at ih ⊢
+        simp at ih
+        omega
+      · simp only [Array.getElem?_setIfInBounds, same, ite_false] at ih
+        simpa [List.count_cons, same] using ih
+    next free =>
+      have ih := pass_balance kinds s rest held boxed
+      by_cases same : a = s
+      · subst same
+        by_cases pointer : kinds[a]?.any (·.abi == "ptr") = true
+        · simp only [pointer, ite_true, List.count_cons_self] at ih ⊢
+          omega
+        · simpa [pointer] using ih
+      · split <;> simpa [List.count_cons, same] using ih
+
+private theorem pass_left (kinds : Array ExactLibrary.Kind) (s : Nat) : ∀ (args : List Nat) (held : Array Bool),
+    (LLVM.ExactFlow.passSlots kinds held args).2[s]? = some true → held[s]? = some true
+  | [], _, h => h
+  | a :: rest, held, h => by
+    simp only [LLVM.ExactFlow.passSlots] at h
+    split at h
+    · have := pass_left kinds s rest _ h
+      rw [Array.getElem?_setIfInBounds] at this
+      split at this
+      · split at this <;> simp at this
+      · exact this
+    · exact pass_left kinds s rest held h
+
+private theorem pass_size (kinds : Array ExactLibrary.Kind) : ∀ (args : List Nat) (held : Array Bool),
+    (LLVM.ExactFlow.passSlots kinds held args).2.size = held.size
+  | [], _ => rfl
+  | a :: rest, held => by
+    simp only [LLVM.ExactFlow.passSlots]
+    split
+    · simpa using pass_size kinds rest (held.setIfInBounds a false)
+    · exact pass_size kinds rest held
+
+/-- An exit releases the references of the block that it does not pass on. -/
+private theorem exit_slots (block arity : Nat) (kinds : Array ExactLibrary.Kind) (args : List Nat) :
+    let left := (LLVM.ExactFlow.passSlots kinds (LLVM.ExactFlow.heldSlots block arity kinds) args).2
+    (LLVM.ExactFlow.exitSlots block arity kinds args).2 =
+      (LLVM.ExactFlow.ownedSlots block arity kinds).filter fun s => left[s]? == some true := by
+  intro left
+  have size : left.size = kinds.size := by
+    simp [left, pass_size, LLVM.ExactFlow.heldSlots]
+  have flags : left.toList.zipIdx.map (·.1) = left.toList := by simp
+  have released : (LLVM.ExactFlow.exitSlots block arity kinds args).2 =
+      ((left.toList.zipIdx.filter (·.1)).map (·.2)).reverse := rfl
+  rw [released, owned_slots, positions, flags, List.filter_reverse, List.filter_filter, Array.length_toList, size]
+  congr 1
+  refine List.filter_congr fun s _ => ?_
+  rw [Array.getElem?_toList, Bool.eq_iff_iff, Bool.and_eq_true]
+  exact ⟨fun h => ⟨h, by simpa using pass_left kinds s args _ (by simpa using h)⟩, And.left⟩
+
+/-- Every boxed slot of a block except the borrowed parameters of the entry owns
+one reference. An exit turns the references of the block into one for each boxed
+argument occurrence, repeated aliases included: what the block owns together
+with what the exit retains is what the exit passes together with what it
+releases. It releases only references that the block still holds. -/
 theorem edge_ownership (block arity : Nat) (kinds : Array ExactLibrary.Kind) (args : List Nat) :
-    (LLVM.ExactFlow.ownedSlots block arity kinds).Nodup ∧
-    (∀ i, i ∈ LLVM.ExactFlow.ownedSlots block arity kinds ↔
-      i < kinds.size ∧ (block ≠ 0 ∨ arity ≤ i) ∧ kinds[i]?.any (·.abi == "ptr") = true) ∧
-    (∀ i, (LLVM.ExactFlow.retainedSlots args kinds).count i =
-      if kinds[i]?.any (·.abi == "ptr") then args.count i else 0) := by
-  refine ⟨?_, ?_, ?_⟩
-  · refine List.pairwise_reverse.mpr (List.Pairwise.imp Ne.symm (List.Pairwise.sublist
+    let owned := LLVM.ExactFlow.ownedSlots block arity kinds
+    let exit := LLVM.ExactFlow.exitSlots block arity kinds args
+    owned.Nodup ∧
+    (∀ i, i ∈ owned ↔ i < kinds.size ∧ (block ≠ 0 ∨ arity ≤ i) ∧ kinds[i]?.any (·.abi == "ptr") = true) ∧
+    exit.2.Sublist owned ∧
+    ∀ i, owned.count i + exit.1.count i =
+      (if kinds[i]?.any (·.abi == "ptr") then args.count i else 0) + exit.2.count i := by
+  have nodup : (LLVM.ExactFlow.ownedSlots block arity kinds).Nodup := by
+    refine List.pairwise_reverse.mpr (List.Pairwise.imp Ne.symm (List.Pairwise.sublist
       (List.filter_sublist.map Prod.snd) ?_))
     rw [List.zipIdx_map_snd]
     exact List.nodup_range' 1
-  · intro i
+  have member : ∀ i, i ∈ LLVM.ExactFlow.ownedSlots block arity kinds ↔
+      i < kinds.size ∧ (block ≠ 0 ∨ arity ≤ i) ∧ kinds[i]?.any (·.abi == "ptr") = true := by
+    intro i
     simp only [LLVM.ExactFlow.ownedSlots, List.mem_reverse, List.mem_map, List.mem_filter, Prod.exists,
       List.mk_mem_zipIdx_iff_getElem?, Array.getElem?_toList, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq,
       decide_eq_true_eq, exists_eq_right]
@@ -331,9 +417,32 @@ theorem edge_ownership (block arity : Nat) (kinds : Array ExactLibrary.Kind) (ar
     · rintro ⟨-, place, pointer⟩
       obtain ⟨k, found, pointer⟩ := (Option.any_eq_true ..).mp pointer
       exact ⟨k, found, place, pointer⟩
-  · intro i
-    by_cases h : kinds[i]?.any (·.abi == "ptr")
-    · simp [LLVM.ExactFlow.retainedSlots, h]
-    · simp [h, List.count_eq_zero, LLVM.ExactFlow.retainedSlots]
+  have released := exit_slots block arity kinds args
+  refine ⟨nodup, member, by rw [released]; exact List.filter_sublist, fun i => ?_⟩
+  have held (j : Nat) : (LLVM.ExactFlow.heldSlots block arity kinds)[j]? = some true ↔
+      j ∈ LLVM.ExactFlow.ownedSlots block arity kinds := by
+    rw [owned_slots]
+    simp only [List.mem_reverse, List.mem_filter, List.mem_range, beq_iff_eq]
+    refine ⟨fun h => ⟨?_, h⟩, And.right⟩
+    simpa [LLVM.ExactFlow.heldSlots] using (Array.getElem?_eq_some_iff.mp h).1
+  have balance := pass_balance kinds i args (LLVM.ExactFlow.heldSlots block arity kinds)
+    (fun j h => ((member j).mp ((held j).mp h)).2.2)
+  have kept := pass_left kinds i args (LLVM.ExactFlow.heldSlots block arity kinds)
+  simp only [held] at balance kept
+  rw [released, show (LLVM.ExactFlow.exitSlots block arity kinds args).1 = (LLVM.ExactFlow.passSlots kinds
+    (LLVM.ExactFlow.heldSlots block arity kinds) args).1 from rfl]
+  have once : (LLVM.ExactFlow.ownedSlots block arity kinds).count i =
+      if i ∈ LLVM.ExactFlow.ownedSlots block arity kinds then 1 else 0 := by
+    split
+    · exact Nat.le_antisymm (List.nodup_iff_count.mp nodup i) (List.count_pos_iff.mpr ‹_›)
+    · exact List.count_eq_zero.mpr ‹_›
+  generalize LLVM.ExactFlow.passSlots kinds _ args = out at balance kept ⊢
+  by_cases left : out.2[i]? = some true
+  · rw [List.count_filter (by simpa using left), once, ite_eq_left (kept left)]
+    simp only [left, kept left, ite_true] at balance ⊢
+    omega
+  · rw [show (List.filter _ _).count i = 0 from List.count_eq_zero.mpr (by simp [left]), once]
+    simp only [left, ite_false] at balance ⊢
+    omega
 
 end VastitasOracle.ExactFlow

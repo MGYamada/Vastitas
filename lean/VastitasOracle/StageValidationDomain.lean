@@ -1,14 +1,12 @@
 import VastitasOracle.StageValidation
 import VastitasOracle.CallFunction
-import VastitasOracle.DispatchFunction
 
 set_option autoImplicit false
 
 /-! Stage validators for functions over finite domains (#752).
 
-A static call takes a tag of its input carrier, and each method of an
-assembled Boolean family takes a Bool. The validators run at every point of
-the domain. The modeled LLVM functions take and return ABI words: the ordinal
+A static call takes a tag of its input carrier. The validators run at every
+point of the domain. The modeled LLVM functions take and return ABI words: the ordinal
 of a tag in its carrier's declared tag list. The observation at the LLVM level
 reads a returned word back as the tag at that ordinal. -/
 namespace VastitasOracle.StageValidation
@@ -152,131 +150,5 @@ theorem call_validated (a : LLVM.CallFunction.Artifact req l f header) (bytes : 
   exact ((r1.trans r2).trans r3).trans r4
 
 end StaticCall
-
-/-! ## Assembled Boolean methods -/
-
-/-- The Bool that the method at an index of the modeled module's method list
-returns for a Bool input. -/
-def methodModel (i : Nat) (b : Bool) : Observer DispatchBool.Module Value :=
-  total fun m => ((m.selected :: m.siblings)[i]?).map fun body => .boolean (body.eval b)
-
-/-- Each method with each Bool input, on both sides. -/
-def methodPoints {M : Type} (ms : List M) : List ((M × Bool) × (M × Bool)) :=
-  ms.flatMap fun v => [((v, true), (v, true)), ((v, false), (v, false))]
-
-/-- Each method with each Bool input, paired with its index in the modeled method list. -/
-def modelPoints {M : Type} (ms : List M) : List ((M × Bool) × (Nat × Bool)) :=
-  ms.zipIdx.flatMap fun x => [((x.1, true), (x.2, true)), ((x.1, false), (x.2, false))]
-
-/-- Each index of a modeled method list with each Bool input, on both sides. -/
-def indexPoints (n : Nat) : List ((Nat × Bool) × (Nat × Bool)) :=
-  (List.range n).flatMap fun i => [((i, true), (i, true)), ((i, false), (i, false))]
-
-private theorem mem_bool {X Y : Type} {p : (X × Bool) × (Y × Bool)} {x : X} {y : Y}
-    (h : p ∈ [((x, true), (y, true)), ((x, false), (y, false))]) : ∃ b, p = ((x, b), (y, b)) := by
-  rcases List.mem_cons.mp h with rfl | h
-  · exact ⟨true, rfl⟩
-  · exact ⟨false, List.mem_singleton.mp h⟩
-
-section Methods
-variable {json : Lean.Json} {main : Bool} {req : ResourceSource.Wire.CheckedInput json main}
-
-/-- At one method and Bool input all five levels return the same Bool. -/
-private theorem method_point (a : LLVM.DispatchFunction.Artifact req) (header : TargetHeader)
-    (bytes : List UInt8) (read : DispatchBool.parse bytes = some (a.toModule header)) (i : Nat)
-    (v : LLVM.DispatchSource.Member req a.selection.call.target.owner)
-    (at' : (a.selection.selected :: a.selection.siblings)[i]? = some v) (b : Bool) :
-    ∃ o : Value,
-      (coreFunction v.source [.boolean b]).run (LLVM.ExitFunction.core req) 2 = some o ∧
-      (midCall .optimization (LLVM.DispatchFunction.target v) [.boolean b]).run a.linked.opt 1 = some o ∧
-      (midCall .execution (LLVM.DispatchFunction.target v) [.boolean b]).run a.linked.exe 1 = some o ∧
-      (methodModel i b).run (a.toModule header) 0 = some o ∧
-      (parsed DispatchBool.parse (methodModel i b)).run bytes 0 = some o := by
-  obtain ⟨core, opt, exe, bodies⟩ :=
-    DispatchFunction.method_correspondence a header v (List.mem_of_getElem? at') b 0
-  have model : (methodModel i b).run (a.toModule header) 0 = some (.boolean (v.view.body.eval b)) := by
-    simp only [methodModel, total]
-    rw [bodies, List.getElem?_map, at']
-    rfl
-  refine ⟨_, ?_, opt, exe, model, by simp [parsed, read, model]⟩
-  simpa [coreFunction, v.view.params, bindArguments] using core
-
-/-- Each stage of a published assembled Boolean family accepts a witness list
-over every method, the selected one and each nonwinning sibling, at both Bool
-inputs. For each method and input, the bytes refine the Core method. -/
-theorem methods_validated (a : LLVM.DispatchFunction.Artifact req) (header : TargetHeader)
-    (bytes : List UInt8) (read : DispatchBool.parse bytes = some (a.toModule header)) :
-    (∃ w, validateAt (fun x => coreFunction x.1.source [.boolean x.2])
-      (fun x => midCall .optimization (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (methodPoints (a.selection.selected :: a.selection.siblings)) (LLVM.ExitFunction.core req) a.linked.opt w = true) ∧
-    (∃ w, validateAt (fun x => midCall .optimization (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (fun x => midCall .execution (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (methodPoints (a.selection.selected :: a.selection.siblings)) a.linked.opt a.linked.exe w = true) ∧
-    (∃ w, validateAt (fun x => midCall .execution (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (fun x => methodModel x.1 x.2)
-      (modelPoints (a.selection.selected :: a.selection.siblings)) a.linked.exe (a.toModule header) w = true) ∧
-    (∃ w, validateAt (fun x => methodModel x.1 x.2) (fun x => parsed DispatchBool.parse (methodModel x.1 x.2))
-      (indexPoints (a.selection.selected :: a.selection.siblings).length) (a.toModule header) bytes w = true) ∧
-    ∀ (i : Nat) (v : LLVM.DispatchSource.Member req a.selection.call.target.owner),
-      (a.selection.selected :: a.selection.siblings)[i]? = some v → ∀ b : Bool,
-      Refines (coreFunction v.source [.boolean b]).Behaves
-        (parsed DispatchBool.parse (methodModel i b)).Behaves (LLVM.ExitFunction.core req) bytes := by
-  let ms := a.selection.selected :: a.selection.siblings
-  have index : ∀ v ∈ ms, ∃ i, ms[i]? = some v := fun v mem => List.mem_iff_getElem?.mp mem
-  have v1 : validateAt (fun x => coreFunction x.1.source [.boolean x.2])
-      (fun x => midCall .optimization (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (methodPoints ms) (LLVM.ExitFunction.core req) a.linked.opt
-      ((methodPoints ms).map fun p =>
-        ⟨2, 1, ((coreFunction p.1.1.source [.boolean p.1.2]).run (LLVM.ExitFunction.core req) 2).getD .unit⟩) = true := by
-    refine validateAt_of_forall _ _ _ _ _ _ fun p hp => ?_
-    obtain ⟨v, mem, hp⟩ := List.mem_flatMap.mp hp
-    obtain ⟨i, at'⟩ := index v mem
-    obtain ⟨b, rfl⟩ := mem_bool hp
-    obtain ⟨o, hc, ho, -⟩ := method_point a header bytes read i v at' b
-    exact (validate_iff _ _ _ _ _).mpr ⟨by simp [hc], by simp [hc, ho]⟩
-  have v2 : validateAt (fun x => midCall .optimization (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (fun x => midCall .execution (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (methodPoints ms) a.linked.opt a.linked.exe
-      ((methodPoints ms).map fun p =>
-        ⟨1, 1, ((midCall .optimization (LLVM.DispatchFunction.target p.1.1) [.boolean p.1.2]).run a.linked.opt 1).getD .unit⟩) = true := by
-    refine validateAt_of_forall _ _ _ _ _ _ fun p hp => ?_
-    obtain ⟨v, mem, hp⟩ := List.mem_flatMap.mp hp
-    obtain ⟨i, at'⟩ := index v mem
-    obtain ⟨b, rfl⟩ := mem_bool hp
-    obtain ⟨o, -, ho, he, -⟩ := method_point a header bytes read i v at' b
-    exact (validate_iff _ _ _ _ _).mpr ⟨by simp [ho], by simp [ho, he]⟩
-  have v3 : validateAt (fun x => midCall .execution (LLVM.DispatchFunction.target x.1) [.boolean x.2])
-      (fun x => methodModel x.1 x.2) (modelPoints ms) a.linked.exe (a.toModule header)
-      ((modelPoints ms).map fun p =>
-        ⟨1, 0, ((midCall .execution (LLVM.DispatchFunction.target p.1.1) [.boolean p.1.2]).run a.linked.exe 1).getD .unit⟩) = true := by
-    refine validateAt_of_forall _ _ _ _ _ _ fun p hp => ?_
-    obtain ⟨x, mem, hp⟩ := List.mem_flatMap.mp hp
-    have at' := List.mem_zipIdx_iff_getElem?.mp mem
-    obtain ⟨b, rfl⟩ := mem_bool hp
-    obtain ⟨o, -, -, he, hm, -⟩ := method_point a header bytes read x.2 x.1 at' b
-    exact (validate_iff _ _ _ _ _).mpr ⟨by simp [he], by simp [he, hm]⟩
-  have v4 : validateAt (fun x => methodModel x.1 x.2) (fun x => parsed DispatchBool.parse (methodModel x.1 x.2))
-      (indexPoints ms.length) (a.toModule header) bytes
-      ((indexPoints ms.length).map fun p => ⟨0, 0, ((methodModel p.1.1 p.1.2).run (a.toModule header) 0).getD .unit⟩) = true := by
-    refine validateAt_of_forall _ _ _ _ _ _ fun p hp => ?_
-    obtain ⟨i, mem, hp⟩ := List.mem_flatMap.mp hp
-    obtain ⟨v, at'⟩ : ∃ v, ms[i]? = some v :=
-      ⟨ms[i]'(List.mem_range.mp mem), List.getElem?_eq_getElem _⟩
-    obtain ⟨b, rfl⟩ := mem_bool hp
-    obtain ⟨o, -, -, -, hm, hb⟩ := method_point a header bytes read i v at' b
-    exact (validate_iff _ _ _ _ _).mpr ⟨by simp [hm], by simp [hm, hb]⟩
-  refine ⟨⟨_, v1⟩, ⟨_, v2⟩, ⟨_, v3⟩, ⟨_, v4⟩, fun i v at' b => ?_⟩
-  have mem : v ∈ ms := List.mem_of_getElem? at'
-  have lt : i < ms.length := (List.getElem?_eq_some_iff.mp at').1
-  have pm : ((v, b), (v, b)) ∈ methodPoints ms :=
-    List.mem_flatMap.mpr ⟨v, mem, by cases b <;> simp⟩
-  have pe : ((v, b), (i, b)) ∈ modelPoints ms :=
-    List.mem_flatMap.mpr ⟨(v, i), List.mem_zipIdx_iff_getElem?.mpr at', by cases b <;> simp⟩
-  have pb : ((i, b), (i, b)) ∈ indexPoints ms.length :=
-    List.mem_flatMap.mpr ⟨i, List.mem_range.mpr lt, by cases b <;> simp⟩
-  exact (((validateAt_sound _ _ _ _ _ _ v1 _ pm).trans (validateAt_sound _ _ _ _ _ _ v2 _ pm)).trans
-    (validateAt_sound _ _ _ _ _ _ v3 _ pe)).trans (validateAt_sound _ _ _ _ _ _ v4 _ pb)
-
-end Methods
 
 end VastitasOracle.StageValidation

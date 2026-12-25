@@ -164,10 +164,8 @@ def texts {json : Lean.Json} {header : TargetHeader} : Emission.Output json head
   | .storage (req := req) a .. =>
     let (printed, named) := checkedTexts req
     (printed ++ [flat a.effects.checked.instructions] ++ meanings a.optimized, named)
-  | .exactProgram (req := req) .. | .exactFlow (req := req) .. | .exactLoop (req := req) .. | .exactLibrary (req := req) ..
-  | .lookup (req := req) .. | .binary (req := req) .. | .forwarding (req := req) ..
-  | .executable (req := req) .. | .folded (req := req) .. | .dispatch (req := req) ..
-  | .finite (req := req) .. => checkedTexts req
+  | .program (req := req) .. | .exactLibrary (req := req) .. | .lookup (req := req) .. | .binary (req := req) ..
+  | .forwarding (req := req) .. => checkedTexts req
 
 /-- The sorted, unique constructor names of an accepted input, or `none` when
 the printed values exceed `bound` bytes. Time and memory are linear in the

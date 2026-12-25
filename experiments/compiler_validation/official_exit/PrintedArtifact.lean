@@ -17,9 +17,9 @@ theorem completeText : llvmText.toUTF8.data.toList = bytes := by
   rfl
 
 theorem returnedParse (a receipt) :
-    ExitMain.parse llvmText.toUTF8.data.toList = some (actualArtifact a receipt).toModule := by
+    ExactFlow.parse llvmText.toUTF8.data.toList = some (actualArtifact a receipt).model := by
   rw [completeText]
-  rfl
+  exact printed
 
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.completeText

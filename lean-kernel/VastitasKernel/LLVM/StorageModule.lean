@@ -1,4 +1,5 @@
-import VastitasKernel.LLVM.ExitMain
+import VastitasKernel.LLVM.ExitStatus
+import VastitasKernel.LLVM.Syntax
 import VastitasKernel.LLVM.DiagonalConstant
 import VastitasKernel.MidIR.StorageEffects
 

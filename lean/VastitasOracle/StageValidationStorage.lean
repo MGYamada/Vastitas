@@ -134,7 +134,7 @@ def runBlocks {σ : Type} (invoke : σ → Call → σ × Bool) (blocks : Array 
         (boolAt b pc condition).bind fun c =>
           runBlocks invoke blocks fuel (if c then yes.dest else no.dest) state
       | .jump e => runBlocks invoke blocks fuel e.dest state
-      | .ret _ v => (intAt b pc v).map fun n => ([], .success (ExitMain.statusOf n))
+      | .ret _ v => (intAt b pc v).map fun n => ([], .success (exitStatus n))
       | .fail _ => some ([], .failed)
 
 theorem succeeding_extends (blocks : Array (Block .execution)) :
@@ -190,7 +190,7 @@ theorem runBlocks_extends {σ : Type} (invoke : σ → Call → σ × Bool) (blo
 the run performs the calls of `runCalls` and exits as it does. -/
 theorem succeeding_run {σ : Type} (invoke : σ → Call → σ × Bool) (blocks : Array (Block .execution)) :
     ∀ fuel pc state (o : List Call × Int), succeeding blocks fuel pc = some o →
-      runBlocks invoke blocks fuel pc state = some (runCalls invoke (ExitMain.statusOf o.2) state o.1)
+      runBlocks invoke blocks fuel pc state = some (runCalls invoke (exitStatus o.2) state o.1)
   | 0, _, _, _, h => by simp [succeeding] at h
   | fuel + 1, pc, state, o, h => by
     have ih := succeeding_run invoke blocks fuel
@@ -360,7 +360,7 @@ def physical : Observer (MidIR.Module .execution) (List Call × Int) where
     · exact Extends.refl _
 
 /-- The returned Int read as the process status. -/
-def traceStatus (o : List Call × Int) : Option (List Call × UInt8) := some (o.1, ExitMain.statusOf o.2)
+def traceStatus (o : List Call × Int) : Option (List Call × UInt8) := some (o.1, exitStatus o.2)
 
 /-- The selected path and the status of a modeled LLVM module with a step. -/
 def modelTrace : Observer StorageModule.Code (List Call × UInt8) := total fun c =>
@@ -393,7 +393,7 @@ responses. -/
 the first failure, then the failed exit, or the status of the Int. -/
 def outcome {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool) (o : List Call × Int) :
     Option (List Call × Exit) :=
-  some (runCalls invoke (ExitMain.statusOf o.2) state o.1)
+  some (runCalls invoke (exitStatus o.2) state o.1)
 
 /-- The checked plan performs its resolved calls and returns the terminal Int. -/
 def sourceRun {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool) :
@@ -423,7 +423,7 @@ def modelRun {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool) :
 
 theorem physical_run {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool) {m : MidIR.Module .execution}
     {o : List Call × Int} (h : physical.Behaves m o) :
-    (physicalRun state invoke).Behaves m (runCalls invoke (ExitMain.statusOf o.2) state o.1) := by
+    (physicalRun state invoke).Behaves m (runCalls invoke (exitStatus o.2) state o.1) := by
   obtain ⟨b, hb⟩ := h
   have run := hb b (Nat.le_refl _)
   simp only [physical] at run
@@ -477,7 +477,7 @@ theorem physicalToModel_sound {e : MidIR.Module .execution} {c : StorageModule.C
     Refines (physicalRun state invoke).Behaves (modelRun state invoke).Behaves e c := by
   have v := validate_sound _ _ _ _ _ h
   obtain ⟨o, ho, fo⟩ := physical.behaves_of_map traceStatus v.2.1
-  have same : (o.1, ExitMain.statusOf o.2) = w.observation := Option.some.inj fo
+  have same : (o.1, exitStatus o.2) = w.observation := Option.some.inj fo
   have model := model_run state invoke (c := c) v.2.2
   rw [← same] at model
   exact refines_of (physical_run state invoke ho) model
@@ -553,7 +553,7 @@ theorem published_observations {json : Lean.Json} {main : Bool} {req : ResourceS
     storageSource.Behaves (sourceOf a) (a.effects.checked.trace, a.result) ∧
     logical.run a.optimized 0 = some (a.effects.checked.trace, a.result) ∧
     physical.run a.executed (a.model.steps.length + 1) = some (a.effects.checked.trace, a.result) ∧
-    modelTrace.run a.model 0 = some (a.effects.checked.trace, ExitMain.statusOf a.result) := by
+    modelTrace.run a.model 0 = some (a.effects.checked.trace, exitStatus a.result) := by
   obtain ⟨f, groups, n, lowered, hf, hs, he⟩ := execute_parts a.phase
   have exe : physical.Behaves a.executed (lowered.checked.trace, n) :=
     physical.persists (n := (StorageEffects.operations lowered.exe).length + 1) (by
@@ -599,8 +599,8 @@ theorem published_validated {json : Lean.Json} {main : Bool} {req : ResourceSour
       logicalToPhysical a.optimized a.executed
         ⟨0, a.model.steps.length + 1, (a.effects.checked.trace, a.result)⟩ = true ∧
       physicalToModel a.executed a.model
-        ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true ∧
-      modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true ∧
+        ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, exitStatus a.result)⟩ = true ∧
+      modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, exitStatus a.result)⟩ = true ∧
       ∀ {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool),
         Refines (sourceRun state invoke).Behaves (logicalRun state invoke).Behaves (sourceOf a) a.optimized ∧
         Refines (logicalRun state invoke).Behaves (physicalRun state invoke).Behaves a.optimized a.executed ∧
@@ -610,7 +610,7 @@ theorem published_validated {json : Lean.Json} {main : Bool} {req : ResourceSour
         Refines (sourceRun state invoke).Behaves (parsed StorageModule.parse (modelRun state invoke)).Behaves
           (sourceOf a) bytes ∧
         (sourceRun state invoke).Behaves (sourceOf a)
-          (runCalls invoke (ExitMain.statusOf a.result) state a.effects.checked.trace) := by
+          (runCalls invoke (exitStatus a.result) state a.effects.checked.trace) := by
   obtain ⟨⟨bound, src⟩, opt, exe, model⟩ := published_observations a nonempty
   have v1 : sourceToLogical (sourceOf a) a.optimized ⟨bound, 0, (a.effects.checked.trace, a.result)⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨src bound (Nat.le_refl _), opt⟩
@@ -618,9 +618,9 @@ theorem published_validated {json : Lean.Json} {main : Bool} {req : ResourceSour
       ⟨0, a.model.steps.length + 1, (a.effects.checked.trace, a.result)⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨opt, exe⟩
   have v3 : physicalToModel a.executed a.model
-      ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true :=
+      ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, exitStatus a.result)⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨by simp [Observer.map, exe, traceStatus], model⟩
-  have v4 : modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true :=
+  have v4 : modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, exitStatus a.result)⟩ = true :=
     (validate_iff _ _ _ _ _).mpr ⟨model, by simp [parsed, read, model]⟩
   refine ⟨bound, v1, v2, v3, v4, fun state invoke => ?_⟩
   have r1 := sourceToLogical_sound v1 state invoke
@@ -642,8 +642,8 @@ theorem storage_validated {json : Lean.Json} {main : Bool} {req : ResourceSource
       logicalToPhysical a.optimized a.executed
         ⟨0, a.model.steps.length + 1, (a.effects.checked.trace, a.result)⟩ = true ∧
       physicalToModel a.executed a.model
-        ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true ∧
-      modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, ExitMain.statusOf a.result)⟩ = true ∧
+        ⟨a.model.steps.length + 1, 0, (a.effects.checked.trace, exitStatus a.result)⟩ = true ∧
+      modelToBytes a.model bytes ⟨0, 0, (a.effects.checked.trace, exitStatus a.result)⟩ = true ∧
       ∀ {σ : Type} (state : σ) (invoke : σ → Call → σ × Bool),
         Refines (sourceRun state invoke).Behaves (logicalRun state invoke).Behaves (sourceOf a) a.optimized ∧
         Refines (logicalRun state invoke).Behaves (physicalRun state invoke).Behaves a.optimized a.executed ∧
@@ -653,7 +653,7 @@ theorem storage_validated {json : Lean.Json} {main : Bool} {req : ResourceSource
         Refines (sourceRun state invoke).Behaves (parsed StorageModule.parse (modelRun state invoke)).Behaves
           (sourceOf a) bytes ∧
         (sourceRun state invoke).Behaves (sourceOf a)
-          (runCalls invoke (ExitMain.statusOf a.result) state a.effects.checked.trace) :=
+          (runCalls invoke (exitStatus a.result) state a.effects.checked.trace) :=
   published_validated a bytes read (steps_of_calls calls)
 
 /-- At each stage of a published storage program, a witness that claims another
@@ -668,7 +668,7 @@ theorem storage_rejects {json : Lean.Json} {main : Bool} {req : ResourceSource.W
       physicalToModel a.executed a.model w' = false ∧ modelToBytes a.model bytes w' = false := by
   obtain ⟨_, v1, v2, v3, v4, _⟩ := storage_validated a bytes read calls
   have ne : w.observation ≠ (a.effects.checked.trace, a.result) := fun h => other (by rw [h])
-  have ne' : w'.observation ≠ (a.effects.checked.trace, ExitMain.statusOf a.result) :=
+  have ne' : w'.observation ≠ (a.effects.checked.trace, exitStatus a.result) :=
     fun h => other' (by rw [h])
   exact ⟨validate_rejects _ _ _ _ _ _ v1 ne, validate_rejects _ _ _ _ _ _ v2 ne,
     validate_rejects _ _ _ _ _ _ v3 ne', validate_rejects _ _ _ _ _ _ v4 ne'⟩
@@ -683,8 +683,8 @@ theorem dropped_effect_rejects {json : Lean.Json} {main : Bool} {req : ResourceS
     let dropped := a.effects.checked.trace.eraseIdx i
     sourceToLogical (sourceOf a) a.optimized ⟨before, after, (dropped, a.result)⟩ = false ∧
       logicalToPhysical a.optimized a.executed ⟨before, after, (dropped, a.result)⟩ = false ∧
-      physicalToModel a.executed a.model ⟨before, after, (dropped, ExitMain.statusOf a.result)⟩ = false ∧
-      modelToBytes a.model bytes ⟨before, after, (dropped, ExitMain.statusOf a.result)⟩ = false := by
+      physicalToModel a.executed a.model ⟨before, after, (dropped, exitStatus a.result)⟩ = false ∧
+      modelToBytes a.model bytes ⟨before, after, (dropped, exitStatus a.result)⟩ = false := by
   have shorter : a.effects.checked.trace.eraseIdx i ≠ a.effects.checked.trace := fun h => by
     have := congrArg List.length h
     rw [List.length_eraseIdx_of_lt lt] at this

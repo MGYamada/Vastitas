@@ -158,24 +158,21 @@ declaration lists one key, and the limit counts them all:
 ## Limits of LLVM builds
 
 Ordinary `check` does not generate LLVM. `build`, LLVM previews and verification
-modes run additional checks. A failed optimization can still leave another
-valid translation. For example, an exact constant too large to fold can
-run as boxed arithmetic. If no translation succeeds, an exhausted execution
-budget reports `E_LIMIT` and names the bound. Unsupported operations report
-`E_UNSUPPORTED`.
+modes run additional checks. A failed optimization leaves the plain
+translation. For example, a constant expression too large to fold runs as
+arithmetic at run time. An exhausted execution budget reports `E_LIMIT` and
+names the bound. Unsupported operations report `E_UNSUPPORTED`.
 
 | LLVM path | Bound |
 | --- | --- |
-| Boxed executable | 4096 functions, 4096 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
-| Boxed control flow | 1,000,000 units per function for live captures and separately for slots and outgoing arguments |
-| Boxed execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block. A program with a loop may exceed this limit |
-| Boxed execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |
-| Boxed execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
-| Boxed finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
-| Boxed LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
-| Finite lowering | 32,768 work units including generated lookup helpers, 4096 table rows and up to 4096 tags per axis |
-| Finite LLVM text | 8 MiB per module |
-| Finite and boxed Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, and both arms of a branch count |
+| Executable | 4096 functions, 4096 blocks per function and 4096 SSA slots per block, counting parameters and instruction results |
+| Control flow | 1,000,000 units per function for live captures and separately for slots and outgoing arguments |
+| Execution | 32,768 units for the path taken. Each block visit costs one plus its argument and instruction counts. A straight-line function has one block. A program with a loop may exceed this limit |
+| Execution of an indexed primitive | One more unit of the 32,768 for every 256 units of the exact algebra that the call performs, rounded down. One call performs at most 8,000,000 units of the exact algebra |
+| Execution | 4096 bits of magnitude per executed integer, including each component of a pair. A program with a loop may exceed this limit |
+| Finite tables | 4096 rows and 4096 tags per axis for each table, and 16,384 rows for the tables of a module |
+| LLVM text | 16 MiB per module, with at most 4 MiB of `show!` label bytes before escaping |
+| Core entry | 1,000,000 expanded work units. Each call pays its callee's cost again, and both arms of a branch count |
 | Folded storage result | The bit budget is the number of nodes in the terminal Core expression plus the sum of its integer literal widths. Zero counts as one bit. Each binary result must fit |
 | Static storage LLVM text | 16 MiB per module |
 
@@ -187,7 +184,7 @@ units points to the call that reaches the limit, and the error for the
 expanded work points to the call that needs the most. Both give the units that
 the program needs where the compiler counts them.
 
-A program with a loop that exceeds a limit of the boxed execution still
+A program with a loop that exceeds a limit of the execution still
 builds, unless it calls an indexed primitive. The build then compares no value
 of the entry before it links, as
 [Closed finite LLVM executables](../verification.md#closed-finite-llvm-executables)

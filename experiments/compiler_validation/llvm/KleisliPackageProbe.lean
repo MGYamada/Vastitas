@@ -1,4 +1,4 @@
-import VastitasKernel.LLVM.FiniteProgram
+import VastitasKernel.LLVM.ExactFlowProgram
 
 open Lean VastitasKernel VastitasKernel.LLVM
 
@@ -12,6 +12,7 @@ private def index : Indexed.FunctionSource.StaticIndex → Json
   | .category id => Json.mkObj [("category", owner id)]
   | .monad id => Json.mkObj [("monad", owner id)]
   | .object id tag => Json.mkObj [("category", owner id), ("object", tag)]
+  | .global id => Json.mkObj [("declaration", owner id)]
 
 def main (args : List String) : IO Unit := do
   let receiptPath :: sourcePath :: modulePath :: focus := args
@@ -23,9 +24,10 @@ def main (args : List String) : IO Unit := do
   unless source.toUTF8 == (← IO.FS.readBinFile sourcePath) do throw (IO.userError "root source mismatch")
   let .ok req := ResourceSource.Wire.check wire true | throw (IO.userError "wire rejected")
   let bytes := (← IO.FS.readBinFile modulePath).data.toList
-  let some parsed := FiniteModule.parse bytes | throw (IO.userError "complete LLVM bytes rejected")
-  let some a := FiniteProgram.compile req parsed.code.header | throw (IO.userError "finite package rejected")
-  unless a.linked.exe.revision == receipt && a.model == parsed && FiniteModule.print a.model == bytes do
+  let some parsed := ExactFlow.parse bytes | throw (IO.userError "complete LLVM bytes rejected")
+  let some a := ExactFlow.compile req parsed.header | throw (IO.userError "finite package rejected")
+  let .evaluated run := a.run | throw (IO.userError "expected an evaluated program")
+  unless a.linked.exe.revision == receipt && a.model == parsed && a.model.print == bytes do
     throw (IO.userError "revision or LLVM module mismatch")
   let kept := a.linked.dispositions.filterMap fun d => d.localId.map fun localId =>
     Json.mkObj [("source_symbol", d.original), ("local_symbol", localId), ("owner", owner d.owner),
@@ -52,7 +54,7 @@ def main (args : List String) : IO Unit := do
     | _ => throw (IO.userError "unexpected focus arguments")
   let fields : List (String × Json) := [("original_symbols", a.linked.dispositions.size),
     ("source_entry", a.linked.sourceEntry), ("local_entry", a.linked.entry),
-    ("retained", toJson kept), ("calls", toJson calls), ("observation_fuel", a.observed.fuel),
-    ("core_and_midir_integer", toJson a.observed.value),
-    ("modeled_exit", toJson (a.model.code.entryStatus.map UInt32.toNat))]
+    ("retained", toJson kept), ("calls", toJson calls), ("observation_fuel", run.fuel),
+    ("core_and_midir_integer", toJson run.value),
+    ("modeled_exit", toJson (a.model.entryValue.map fun n => (exitStatus n).toNat))]
   IO.println (Json.mkObj (fields ++ focusFields)).compress

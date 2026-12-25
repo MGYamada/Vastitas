@@ -70,13 +70,12 @@ def certifiedAxioms (output : String) : Bool :=
       fun names => (names.toString.splitOn ", ").all fun name =>
         name.isEmpty || Toolchain.axioms.contains name
 
-/-- The endpoint of a certificate and the runtime interface that it assumes. -/
-def Kind.claims : Kind → String × String
-  | .boxed | .flow | .library =>
-    ("boxed execution model and complete LLVM bytes", "boxed integer shim v1")
-  | .finite => ("finite execution model and complete LLVM bytes", "hosted i32 exit status")
-  | .entry | .dispatch =>
-    ("exit-status entry model and complete LLVM bytes", "hosted i32 exit status")
+/-- The endpoint of a certificate and the runtime interface that it assumes. A
+program without a boxed value calls no runtime. -/
+def Kind.claims (runtime : Array Json) : Kind → String × String
+  | .program => ("execution model and complete LLVM bytes",
+      if runtime.contains (.str "exact") then "boxed integer shim v1" else "hosted i32 exit status")
+  | .library => ("boxed execution model and complete LLVM bytes", "boxed integer shim v1")
   | .storage => ("checked storage call schedule and complete LLVM bytes",
       "hosted storage runtime calls and i32 exit status")
   | .forward | .lookup => ("unary table lookup model and complete LLVM bytes",
@@ -92,7 +91,7 @@ private def primitiveCalls := "\ndeclare void @vastitas_initialize_primitives_v1
 certified fragment stops here, before any proof. -/
 def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
   let publication ← llvm.strField "kind"
-  if publication == "boxed-loop-flow" then
+  if llvm.get "loops" == .bool true then
     throw <| "the program is outside the certified fragment: no certificate covers a module with a " ++
       "backward edge, which a loop makes (issue 1200)"
   let some kind := Kind.published publication
@@ -100,7 +99,7 @@ def certifiedKind (llvm : Json) (triple layout : String) : Gen Kind := do
   let expected : List (String × Json) := [("triple", .str triple), ("layout", .str layout),
     ("verification_endpoint", .str "modeled-llvm-bytes"),
     ("verifier", .str "compiled-lean-checker"),
-    ("official_kernel_checked", .bool false), ("native_generated", .bool false)]
+    ("official_kernel_checked", .bool false), ("native_generated", .bool false), ("loops", .bool false)]
   unless expected.all fun (key,value) => llvm.get? key == some value do
     throw "expected the compiled checker's LLVM publication for this target"
   if (← llvm.strField "ir").contains primitiveCalls then
@@ -188,7 +187,7 @@ private def stages (v : Invocation) (work : Path) : Stages Unit := do
   let functions ← IO.ofExcept (model.arrField "functions")
   -- A library has no integer result. The generator checks the numeral.
   let result ← IO.ofExcept (model.field "value")
-  let (endpoint,runtime) := kind.claims
+  let (endpoint,runtime) := kind.claims (← IO.ofExcept (llvm.arrField "runtime"))
   record #[
     ("fast_coverage", coverage),
     ("endpoint", .str endpoint),

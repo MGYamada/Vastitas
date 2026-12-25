@@ -71,7 +71,7 @@ fn inversion_uses_the_covariant_functor_checker_on_the_opposite_of_s3() {
     assert!(
         String::from_utf8(ir.stdout)
             .unwrap()
-            .contains("define i32 @main ( )")
+            .contains("define i32 @main() {")
     );
 
     #[cfg(feature = "llvm-native")]

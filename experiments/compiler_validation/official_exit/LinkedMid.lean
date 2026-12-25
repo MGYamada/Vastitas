@@ -62,9 +62,9 @@ private theorem closureMain (declarations : Core.Declarations) :
 attribute [local cbv_opaque] PackageLink.closure
 attribute [local cbv_eval] edges closureMain
 
-theorem kept (a receipt) : PackageLink.retained (request a receipt) false = some #[0] := by cbv
+theorem kept (a receipt) : PackageLink.retained (request a receipt) true = some #[0] := by cbv
 
-theorem link (a receipt) : PackageLink.link (request a receipt) = some (linked a receipt) :=
-  VastitasOracle.PackageLink.link_complete (linked a receipt) false (kept a receipt) boundedDerivedRevision (by cbv) rfl rfl
+theorem link (a receipt) : PackageLink.link (request a receipt) true = some (linked a receipt) :=
+  VastitasOracle.PackageLink.link_complete (linked a receipt) true (kept a receipt) boundedDerivedRevision (by cbv) rfl rfl
 end VastitasQualification.ExitAdmission
 #print axioms VastitasQualification.ExitAdmission.link

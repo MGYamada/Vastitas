@@ -75,7 +75,9 @@ private def buildC (object source : FilePath) (options : Array String) (inputs :
       "-I", (← getLeanIncludeDir).toString] ++ options
     addPureTrace options "options"
     let art ← buildArtifactUnlessUpToDate object (ext := "o") do
-      compileO object source options hostCC
+      -- `compileO` passes no environment. A header would then select functions of this macOS.
+      createParentDirs object
+      proc { cmd := hostCC, args := #["-c", "-o", object.toString, source.toString] ++ options, env }
     return art.path
 
 /-- Write a file that a later step reads, unless it has this text. -/

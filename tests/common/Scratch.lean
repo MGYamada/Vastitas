@@ -11,9 +11,11 @@ initialize serial : IO.Ref Nat ← IO.mkRef 0
 
 private def discardTree (directory : FilePath) : IO Unit := do
   if let .error _ ← (IO.FS.removeDirAll directory).toBaseIO then
-    -- A test can take its own rights to a directory away.
-    discard <| IO.Process.output { cmd := "chmod", args := #["-R", "u+rwx", directory.toString] }
-    IO.FS.removeDirAll directory
+    -- A test can take its own rights to a directory away. Lean cannot remove a
+    -- file whose name is not UTF-8.
+    for (cmd, options) in [("chmod", #["-R", "u+rwx"]), ("rm", #["-rf"])] do
+      discard <| IO.Process.output { cmd, args := options.push directory.toString }
+    if ← directory.pathExists then throw <| IO.userError s!"cannot remove {directory}"
 
 /-- A directory of a test, which is removed when the test has ended. Its name
 has a space. -/

@@ -637,14 +637,23 @@ theorem safe_join {module : Module} {functions : Signatures} {body rest : Flow} 
     obtain ⟨steps, rfl⟩ : ∃ n, steps = n + 1 := ⟨steps - 1, by omega⟩
     simp [execFlow, arrived fuel steps (by omega) (by omega), here]
 
-/-- A loop whose rank the check accepts ends for every typed state. -/
+/-- A typed context gives the variables of the loop check values of their types. -/
+theorem context_typed {env : Declarations} {world : World} {values : Values} {ctx : Context}
+    (context : ContextHasType env world values ctx) : VastitasOracle.Termination.Typed values ctx := by
+  intro parameter member
+  obtain ⟨v, here, kind⟩ := context parameter member
+  replace kind := kind.1
+  refine ⟨v, here, ?_, ?_⟩ <;> intro same <;> rw [same] at kind <;> cases v <;>
+    first | exact ⟨_, rfl⟩ | exact False.elim kind
+
+/-- A loop whose measures the check accepts ends for every typed state. -/
 theorem iterate_total {module : Module} {functions : Signatures} {ctx : Context} {labels : Labels} {world : World}
-    {values : Values} {label : Nat} {parameters : List Core.Parameter} {rank : Option Rank} {body : Flow}
+    {values : Values} {label : Nat} {parameters : List Core.Parameter} {rank : List Measure} {body : Flow}
     (valid : module.declarations.Valid) (calls : ∀ id ∈ body.callIds, CallReturns module functions id)
     (plain : flowSerials module.declarations body = []) (fresh : Carried ctx parameters)
     (typed : FlowTyped module.declarations functions (parameters ++ ctx)
       ((label, parameters.map Parameter.result) :: labels) body)
-    (accepted : Termination.repeats rank label parameters body = true) (safe : SafeFlow module functions body)
+    (accepted : Termination.repeats rank label ctx parameters body = true) (safe : SafeFlow module functions body)
     (context : ContextHasType module.declarations world values ctx) (state : List Value)
     (types : ResultsHaveTypes module.declarations world state (parameters.map Parameter.result)) :
     ∃ exit results, (∃ bound, ∀ fuel steps count, bound ≤ fuel → bound ≤ steps → bound ≤ count →
@@ -656,38 +665,26 @@ theorem iterate_total {module : Module} {functions : Signatures} {ctx : Context}
   by_cases again : first.label = label
   · rw [again, carries_same, Option.some.injEq] at carried
     subst carried
-    cases rank with
-    | none =>
-      exact absurd again (VastitasOracle.Termination.no_repeat accepted (arrived a a (Nat.le_refl _) (Nat.le_refl _)))
-    | some rank =>
-      have closer := VastitasOracle.Termination.repeat_decreases accepted opening
-        (fun i parameter n here there => by
-          have kind := (results_get types i _ parameter.result there (by simp [here])).1
-          have plainState := (fresh.2 parameter (List.mem_of_getElem? here)).2
-          unfold Result.Plain at plainState
-          split at plainState <;> try contradiction
-          rename_i pure shape
-          rw [shape] at kind ⊢
-          cases pure <;> first | rfl | exact False.elim kind)
-        (arrived a a (Nat.le_refl _) (Nat.le_refl _)) again (by simpa using results_length firstTypes)
-      obtain ⟨exit, results, ⟨b, ended⟩, rest⟩ := iterate_total valid calls plain fresh typed accepted safe context
-        first.values firstTypes
-      refine ⟨exit, results, ⟨max a b + 1, ?_⟩, rest⟩
-      intro fuel steps count enough more long
-      obtain ⟨count, rfl⟩ : ∃ n, count = n + 1 := ⟨count - 1, by omega⟩
-      simp [iterate, opening, arrived fuel steps (by omega) (by omega), again,
-        ended fuel steps count (by omega) (by omega) (by omega)]
+    obtain ⟨next, following, _⟩ := bind_carried context fresh firstTypes
+    have closer := VastitasOracle.Termination.repeat_decreases accepted opening (context_typed inner)
+      (arrived a a (Nat.le_refl _) (Nat.le_refl _)) again following
+    obtain ⟨exit, results, ⟨b, ended⟩, rest⟩ := iterate_total valid calls plain fresh typed accepted safe context
+      first.values firstTypes
+    refine ⟨exit, results, ⟨max a b + 1, ?_⟩, rest⟩
+    intro fuel steps count enough more long
+    obtain ⟨count, rfl⟩ : ∃ n, count = n + 1 := ⟨count - 1, by omega⟩
+    simp [iterate, opening, arrived fuel steps (by omega) (by omega), again,
+      ended fuel steps count (by omega) (by omega) (by omega)]
   · rw [carries_cons again] at carried
     refine ⟨first, results, ⟨a + 1, ?_⟩, carried, firstTypes⟩
     intro fuel steps count enough more long
     obtain ⟨count, rfl⟩ : ∃ n, count = n + 1 := ⟨count - 1, by omega⟩
     simp [iterate, opening, arrived fuel steps (by omega) (by omega), again]
-termination_by match rank with
-  | some rank => VastitasOracle.Termination.remaining rank parameters values state
-  | none => 0
+termination_by VastitasOracle.Termination.below_wellFounded.wrap
+  (VastitasOracle.Termination.remaining rank values parameters state)
 
 theorem safe_loop {module : Module} {functions : Signatures} {initial : List Term} {body : Flow} (label : Nat)
-    (parameters : List Core.Parameter) (rank : Option Rank) (initialSafe : SafeArgs module functions initial)
+    (parameters : List Core.Parameter) (rank : List Measure) (initialSafe : SafeArgs module functions initial)
     (bodySafe : SafeFlow module functions body) :
     SafeFlow module functions (.loop label parameters initial rank body) := by
   intro ctx labels world values valid calls plain typed context

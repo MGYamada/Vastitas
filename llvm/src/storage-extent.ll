@@ -20,7 +20,7 @@ declare void @vq_storage_refuse(i32)
 declare i32 @vq_storage_allocate(ptr, i64, i64, i64)
 declare i32 @vq_storage_drop(ptr, i64)
 declare i32 @vq_storage_fill(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64)
-declare i32 @vq_storage_expect(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)
+declare i32 @vq_storage_expect(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, ptr)
 ; flow -> Int
 @c0_0_0 = private constant [2 x i8] c"2\00"
 @c0_0_2 = private constant [2 x i8] c"0\00"
@@ -34,6 +34,7 @@ declare i32 @vq_storage_expect(ptr, i64, i64, i64, i64, i64, i64, i64, i64, i64,
 @c0_2_13 = private constant [2 x i8] c"4\00"
 @c0_6_1 = private constant [2 x i8] c"2\00"
 @c0_10_0 = private constant [2 x i8] c"0\00"
+@vq_at8 = private constant [13 x i8] c"11:5 in main\00"
 define internal ptr @vq_f0(ptr %arena) {
 ; block ()
 b0:
@@ -157,7 +158,7 @@ b7:
 b8:
   %b8v0 = phi ptr [ %b6v0, %e6_8 ]
   %extent8_0 = call i64 @vastitas_extent_v1(ptr %b8v0)
-  %status8 = call i32 @vq_storage_expect(ptr %arena, i64 0, i64 0, i64 %extent8_0, i64 2, i64 2, i64 0, i64 1, i64 1, i64 0, i64 4607182418800017408, i64 0)
+  %status8 = call i32 @vq_storage_expect(ptr %arena, i64 0, i64 0, i64 %extent8_0, i64 2, i64 2, i64 0, i64 1, i64 1, i64 0, i64 4607182418800017408, i64 0, ptr @vq_at8)
   %done8 = icmp eq i32 %status8, 0
   br i1 %done8, label %e8_9, label %e8_11
 e8_9:

@@ -338,7 +338,7 @@ mutual
     | .loop label parameters initial rank body => Carried ctx parameters ∧
         ArgsTyped env functions ctx initial ∧ initial.map Term.result = parameters.map Parameter.result ∧
         FlowTyped env functions (parameters ++ ctx) ((label, parameters.map Parameter.result) :: labels) body ∧
-        Termination.repeats rank label parameters body = true
+        Termination.repeats rank label ctx parameters body = true
 end
 
 theorem ArgsTyped.each {env : Declarations} {functions : Signatures} {ctx : Context} :

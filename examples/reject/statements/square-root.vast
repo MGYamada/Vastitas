@@ -1,0 +1,8 @@
+fn floor_sqrt(n: Nat) -> Nat {
+    let mut r = n;
+    while r * r > n {
+        let two: Nat = 2;
+        r = (r + n / r) / two;
+    }
+    r
+}

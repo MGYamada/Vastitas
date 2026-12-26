@@ -90,13 +90,23 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
     return ← readReal i rhs
   return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i).text)
 
+/-- Read the report of an `expect`. -/
+private def readReport (line : String) : Option (List StorageEffects.SourcePlace) := do
+  let [_,quoted] := line.splitOn " x i8] c\"" | none
+  ((← strip quoted "" "\\00\"").splitOn ", called at ").mapM fun place => do
+    let [position,name] := place.splitOn " in " | none
+    let [line,column] := position.splitOn ":" | none
+    return ⟨← indexOf line "", ← indexOf column "", name.splitOn "::"⟩
+
 /-- Read the call of the storage runtime of block `i`. -/
-private def readStorageCall (i : Nat) (line : String) : Option StorageCall := do
+private def readStorageCall (i : Nat) (reports : Std.HashMap Nat (List StorageEffects.SourcePlace)) (line : String) :
+    Option StorageCall := do
   let [_,call] := line.splitOn " = call i32 @vq_storage_" | none
   let [name,args] := call.splitOn "(ptr %arena" | none
   let callee ← StorageEffects.Callee.all.find? (·.name == name)
   let "" :: tokens := (← strip args "" ")").splitOn ", " | none
-  guard (tokens.length == callee.arity + 3 * callee.diagonalCount)
+  let reported := callee == .expect
+  guard (tokens.length == callee.arity + 3 * callee.diagonalCount + reported.toNat)
   let arguments ← (tokens.take callee.arity).mapM fun arg => do
     let word ← strip arg "i64 " ""
     if word.startsWith "%extent" then return .extent (← indexOf word s!"%extent{i}_")
@@ -108,9 +118,10 @@ private def readStorageCall (i : Nat) (line : String) : Option StorageCall := do
     let pointer :: _ :: uniform :: tail := rest | none
     diagonals := (← DiagonalConstant.readOperand pointer uniform) :: diagonals
     rest := tail
-  return ⟨callee, arguments, diagonals.reverse⟩
+  return ⟨callee, arguments, diagonals.reverse, if reported then reports.getD i [] else []⟩
 
-private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
+private def readBlock (c : Constants) (reports : Std.HashMap Nat (List StorageEffects.SourcePlace)) (fn i : Nat)
+    (s : String) (inputs : PhiInputs) :
     Option (Block × PhiInputs) := do
   let signature :: label :: lines := s.splitOn "\n" | none
   let params ← (fields (← strip signature "" ")")).mapM readKind
@@ -191,7 +202,7 @@ private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInp
     else if line.startsWith "  %cond" then
       cond := some (← readSlot i (← strip line (s!"  %cond{i} = icmp ne i32 ") ", 0"))
     else if line.startsWith "  %status" then
-      call := some (← readStorageCall i line)
+      call := some (← readStorageCall i reports line)
     else if line.startsWith "  %done" || line.startsWith "  %extent" then
       -- The canonical text of the call decides these lines.
       continue
@@ -219,7 +230,11 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
   let result ← readKind ret
   let exported := (lines.head?.filter (·.startsWith "; public ")).map fun line => (line.drop 9).toString
   let mut constants : Constants := {}
+  let mut reports := {}
   for line in lines do
+    if line.startsWith "@vq_at" then
+      let name :: _ := line.splitOn " = " | none
+      reports := reports.insert (← indexOf name "@vq_at") (← readReport line)
     if line.startsWith "@c" then
       let block :: _ := (← strip line (s!"@c{fn}_") "").splitOn "_" | none
       let i ← indexOf block ""
@@ -228,7 +243,7 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
   let mut blocks := #[]
   let mut wires := {}
   for part in sections do
-    let (b,more) ← readBlock constants fn blocks.size part wires
+    let (b,more) ← readBlock constants reports fn blocks.size part wires
     blocks := blocks.push b
     wires := more
   let connected := blocks.mapIdx fun i b =>

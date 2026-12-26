@@ -37,15 +37,53 @@ Along f(t) = (t, t²) at 3, the seeds (1, 0) and (0, 1) pull back to 1 dt and
 """
 example_not_executed = "No test pulls back a combination of seeds."
 
-[property."differential.pullback.linear".claim.proof]
-status = "planned"
-issue = 649
+[property."differential.pullback.linear".claim.oracle]
+status = "proved-oracle"
+evidence = [
+  "VastitasOracle.SmoothCalculus.pullback_linear",
+  "VastitasOracle.SmoothCalculus.pullback_add",
+  "VastitasOracle.SmoothCalculus.pullback_scale",
+  "VastitasOracle.SmoothCalculus.reverse_add",
+  "VastitasOracle.SmoothCalculus.reverse_scale",
+]
+premises = [
+  "for `pullback_linear`: the program is well typed, and both seeds lie over the image of the point and have one component per target coordinate",
+  "for `reverse_add`: both seeds have the same number of components",
+]
 note = """
-`VastitasBridge.Differential.pullback_getD_eq_fderiv_adjoint` gives component
-j of the result as Σᵢ ηᵢ (Df(x) eⱼ)ᵢ, which is linear in η, but no theorem
-states linearity. The Python reference checks the homogeneity of its own
-pullback in `scripts/test_metric_reference.py`; that test does not run the
-kernel.
+`pullback_linear` states the property in both modes. `pullback_add` and
+`pullback_scale` hold for every program, point and seed, where the sum of two
+fibers over different points, or with different component counts, is the
+failure value ⊥. `reverse_add` and `reverse_scale` are the same laws for the
+components that the reverse pass returns. The Python reference checks the
+homogeneity of its own pullback in `scripts/test_metric_reference.py`; that
+test does not run the kernel.
+"""
+
+[property."differential.pullback.linear".claim.bridge]
+status = "proved-bridge"
+evidence = [
+  "VastitasBridge.Differential.reverse_covector_linear",
+]
+premises = [
+  "the program is well typed, the point has one coordinate per source coordinate, and both seeds have the same number of components",
+]
+assumes = ["mathlib"]
+note = """
+The proof reads the reverse pass as η ∘ Df(x), with mathlib's Fréchet
+derivative, through `reverse_covector_eq_comp_fderiv`. It uses no theorem of
+the oracle claim above.
+"""
+
+[property."differential.pullback.linear".claim.native]
+status = "not-claimed"
+reason = """
+The theorems concern the Lean runtime definitions that the checker shares with
+the generated programs, which call them for opaque steps and for reverse
+passes that the compilation keeps. A compiled reverse pass runs generated Core,
+whose agreement with these definitions is proved per site under premises and
+tested on whole programs ([compiled reverse Core](reverse-core.md)). No claim
+states that the compiled native code refines them. Tests run the native code.
 """
 
 [property."differential.pullback.identity"]

@@ -78,10 +78,10 @@ compared only by the nature checks (`isReadingFamily`,
 `isPhysicalMetricFamily`, `isModelFamily`, `isCalibrationFamily`,
 `isDatasetFamily`, `isComparisonFamily`).
 
-**Boundary.** The declaration statements hold for every class ranking. That
-`classRanks` itself is unchanged is not proved here: its fixpoint loop is
-private to the kernel and takes the environment's length as fuel, so the
-statement about whole environments is not stated. The frame bindings of
+**Boundary.** The declaration statements hold for every class ranking.
+`ClassRanks` proves that `classRanks` itself is unchanged, and
+`EnvironmentWeakening` states the weakening of whole environments (#770). The
+frame bindings of
 Stage 4 read frame declarations, frame-array and frame-map families and fiber
 families, never a nature declaration; their cases follow
 `SmoothMetricWeakening`. -/

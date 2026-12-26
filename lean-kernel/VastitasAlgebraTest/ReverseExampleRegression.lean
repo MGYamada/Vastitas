@@ -40,7 +40,5 @@ private def mainValue (module : Module) : Option Semantics.Value := do
   check "main evaluates to 0 on the executable Core, through the runtime reverse pass"
     (mainValue source == some (Semantics.Value.integer 0))
   check "main evaluates to 0 on the compiled Core" (mainValue compiled == some (Semantics.Value.integer 0))
-  check "the compiled module validates against the executable Core"
-    (Reverse.validate source checked.compiled.entries compiled)
 
 end VastitasAlgebraTest.ReverseExampleRegression

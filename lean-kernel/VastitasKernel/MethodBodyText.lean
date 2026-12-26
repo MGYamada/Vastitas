@@ -465,7 +465,8 @@ mutual
         if complete s then
           let next ← peek
           if (next == "-" || next == "(") && valuedArm s then throw "an operator after a conditional takes its value"
-      unless pending.isEmpty do throw "observation outside the source block"
+      -- An output in the result has the number of the statements.
+      unless pending.isEmpty || pending == [statements.length] do throw "observation outside the source block"
       if (← peek) == "}" then
         let .unit s := result | throw "an empty method block returns Unit"
         unless s == (← here) do throw "invalid implicit Unit span"
@@ -480,10 +481,13 @@ mutual
     | 0, _ => throw "method statement nesting limit"
     | fuel + 1, s => do
       let start ← here
-      if observed && !(s matches .letE ..) then throw "an observation requires a top-level let statement"
+      -- The checker decides where an output can stand. Here an observed
+      -- statement has the text of its form.
       match s with
         | .letE name annotation value span => do
-          if observed && printBinding name annotation span then
+          let printing := printBinding name annotation span
+          let observed := observed && !(value matches .loopE ..)
+          if printing then
             spell ["println", "!", "("]
           else
             takeText "let"
@@ -494,7 +498,7 @@ mutual
             takeText "="
             if observed then spell ["show", "!", "("]
           expr fuel 0 value
-          if observed then takeText ")"
+          if observed || printing then takeText ")"
           takeText ";"
         | .mutE name annotation value _ => do
           spell ["let", "mut"]

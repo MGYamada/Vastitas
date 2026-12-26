@@ -13,7 +13,7 @@ Usage:
   vastitas build --manifest-path Vastitas.toml -o OUTPUT [BUILD-OPTIONS]
   vastitas audit-lean LEAN4EXPORT.ndjson
 
-CHECK-OPTIONS include --llvm-preview, --llvm-proof-input or --mode=fast|official, each with --target-triple TRIPLE --data-layout LAYOUT.
+CHECK-OPTIONS include --native, or one of --llvm-preview, --llvm-proof-input and --mode=fast|official with --target-triple TRIPLE --data-layout LAYOUT.
 BUILD-OPTIONS include [--llvm-preview] [--mode=fast|official] [--openblas-prefix PREFIX] [--native-cc COMPILER].
 
 --lib adds explicitly selected source libraries to the same checked compilation unit.
@@ -21,6 +21,7 @@ Manifest mode accepts local path packages and cannot be mixed with INPUT.vast or
 Numerical builds need sequential LP64 OpenBLAS 0.3.34: --openblas-prefix, or the copy bundled in a native qualification archive.
 --native-cc explicitly selects the compiler/linker for native builds (for example cc on Linux).
 check --print-function-revision prints checked JSON; check/build --expect-function-revision FILE rechecks it.
+check --native also checks the LLVM module that build makes for this computer. It links and installs nothing.
 check --llvm-preview --target-triple TRIPLE --data-layout LAYOUT writes the modeled LLVM bytes.
 check --llvm-proof-input with the same target writes one JSON object containing the LLVM artifact and full function revision.
 check --mode=fast|official with the same target proves the LLVM module and replays the proof with nanoda or the official Lean kernel.
@@ -106,10 +107,10 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
     if flag == "--print-function-revision" then
       if build || printRevision then throw .invalid
       printRevision := true
-    else if flag == "--llvm-preview" || flag == "--llvm-proof-input" then
-      if llvm.isSome || (build && flag == "--llvm-proof-input") then throw .invalid
+    else if flag == "--llvm-preview" || flag == "--llvm-proof-input" || flag == "--native" then
+      if llvm.isSome || (build && flag != "--llvm-preview") then throw .invalid
       llvm := some (if build then "llvm-build" else if flag == "--llvm-preview" then
-        "llvm-check" else "llvm-proof-input")
+        "llvm-check" else if flag == "--native" then "native-check" else "llvm-proof-input")
     else if flag == "--mode" || flag.startsWith "--mode=" then
       skip := flag == "--mode"
       let value := if skip then (args[i + 1]?.map text).getD "" else (flag.drop "--mode=".length).toString
@@ -153,7 +154,7 @@ def parse (args : Array ByteArray) : Except UsageError Command := do
       if llvm.isSome || printRevision then throw .invalid
       llvm := some "llvm-proof-input"
     if req.expectedRevision.isSome then throw .invalid
-  let needsTarget := !build && llvm.isSome
+  let needsTarget := !build && llvm.isSome && llvm != some "native-check"
   if needsTarget != req.triple.isSome || needsTarget != req.layout.isSome ||
       (printRevision && llvm.isSome) then throw .invalid
   let mode := if printRevision then "function-revision" else llvm.getD req.mode

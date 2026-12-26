@@ -1,0 +1,32 @@
+// The greatest common divisor, by Euclid's algorithm.
+// ANCHOR: gcd
+fn gcd(x: Nat, y: Nat) -> Nat {
+    let mut a = x;
+    let mut b = y;
+    while b != 0 {
+        let rest = a - a / b * b;
+        a = b;
+        b = rest;
+    }
+    a
+}
+// ANCHOR_END: gcd
+
+// The largest r with r * r <= n, by bisection.
+// ANCHOR: root
+fn floor_sqrt(n: Int) -> Int {
+    let mut low = 0;
+    let mut high = n + 1;
+    while high - low > 1 {
+        let middle = (low + high) / 2;
+        if middle * middle <= n { low = middle; } else { high = middle; }
+    }
+    low
+}
+// ANCHOR_END: root
+
+fn main() -> Int {
+    println!(gcd(1071, 462));
+    println!(floor_sqrt(2000000));
+    0
+}

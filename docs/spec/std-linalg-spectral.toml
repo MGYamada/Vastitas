@@ -639,18 +639,19 @@ evidence = [
   "VastitasOracle.SpectralCore.spectral_bindings_environment_free",
   "VastitasOracle.SpectralAcceptance.c13_weakening",
   "VastitasOracle.SpectralWeakening.average_weakening",
+  "VastitasOracle.EnvironmentWeakening.environment_spectral_insertion",
 ]
 premises = [
   "the environment with the added declarations has unique ids",
   "for `spectral_weakening_binding`: the binding names none of the added declarations",
   "for `spectral_bindings_frame_free`: the binding names no frame",
+  "for `environment_spectral_insertion`: the other declarations name no spectral declaration",
 ]
 assumes = ["rust-frontend"]
 note = """
-The declaration statements hold for every table of class ranks. That the
-kernel computes the same table of class ranks with and without the added
-declarations is not proved, so the statements are not stated for the
-validity of a whole program. The families of the module are not among
+The declaration statements hold for every table of class ranks.
+`environment_spectral_insertion` states the validity of the whole
+environment, with the table of class ranks that the kernel computes. The families of the module are not among
 the added declarations (#813). The covered declarations are those that
 `NamesNoSpectral` holds for: models, datasets and comparisons read fields,
 branches and averages, so they are left out. Transition averages are

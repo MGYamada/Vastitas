@@ -54,7 +54,7 @@ theorem join_constructor_coverage (term : Values → Core.Term → Option Value)
 
 /-- The rank has no part in the result or in the lowered blocks. -/
 theorem loop_constructor_coverage (term : Values → Core.Term → Option Value) (label : Nat)
-    (parameters : List Core.Parameter) (initial : List Core.Term) (rank : Option Core.Rank)
+    (parameters : List Core.Parameter) (initial : List Core.Term) (rank : List Core.Measure)
     (body : Core.Flow) (values : Values) (fuel : Nat) :
     RepeatsLoop label parameters initial rank body ∧
     execFlow term (fuel+1) values (.loop label parameters initial rank body) =

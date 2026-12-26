@@ -151,13 +151,26 @@ function counts the primes below `n`:
 
 Every loop of an accepted program ends. A `for` ends because its range is
 fixed before the first iteration. For `while` and `loop`, the compiler looks
-for a counter: a variable that each iteration moves by one towards a bound
-that the loop does not change. In `ceil_sqrt`, `i` grows by one and the
+for a number that each iteration makes smaller and that a condition keeps from
+being negative. In `ceil_sqrt` this number is `n - i`: `i` grows and the
 condition `i < n` stops it at `n`.
+
+The number can shrink by more than one at a time. In
+[`examples/book/statements/loops-that-end.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/book/statements/loops-that-end.vast)
+Euclid's algorithm replaces `b` by the remainder of a division by `b`, and a
+bisection halves the distance `high - low`:
+
+```vast
+{{#include ../../examples/book/statements/loops-that-end.vast:gcd}}
+
+{{#include ../../examples/book/statements/loops-that-end.vast:root}}
+```
+
+The program prints `21` and `1414`.
 
 In
 [`examples/reject/statements/no-progress.vast`](https://github.com/MGYamada/Vastitas/blob/main/examples/reject/statements/no-progress.vast)
-one path through the loop leaves the counter as it is:
+one path through the loop leaves `i` as it is:
 
 ```vast
 {{#include ../../examples/reject/statements/no-progress.vast}}
@@ -171,10 +184,10 @@ The diagnostic points at the `continue`. Once `i` is 3, the loop never ends.
 `i = i + 1;` before the `continue` repairs the program, and so does a `for`
 loop over `0..n`.
 
-The compiler also rejects some loops that end. Euclid's algorithm is one,
-because its numbers shrink by more than one at a time.
+The compiler also rejects some loops that end, because it compares only sums of
+variables with integer factors.
 [Loops that end](../language/statements.md#loops-that-end) gives the exact
-rule. A `for` loop with a `break` often does the same work: its range is an
+rule and an example. A `for` loop with a `break` often does the same work: its range is an
 upper bound for the number of steps.
 
 ## No recursion
@@ -268,8 +281,8 @@ type. In [Chapter 8](affine-geometry.md), a pair holds the numerator and
 the denominator of a fraction.
 
 > **What is checked.** The kernel checks that every condition is a `Bool`,
-> that the two blocks of every `if` have one type, that every loop has a
-> counter with a bound, and that no function reaches itself through calls.
+> that the two blocks of every `if` have one type, that every loop makes
+> a number smaller that is not negative, and that no function reaches itself through calls.
 > It checks these rules in every function,
 > including one that `main` never calls.
 > [Termination](../language/guarantees.md#termination) states the guarantee

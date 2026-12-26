@@ -473,7 +473,7 @@
   }
  ],
  "host": {
-  "cpu": "Intel(R) Xeon(R) 6975P-C",
+  "cpu": "AMD EPYC 9V45 96-Core Processor",
   "key": "linux-x86_64",
   "machine": "x86_64",
   "system": "Linux"
@@ -523,7 +523,7 @@
   "arms.h": "50741a79c3372b8738e108e270d89a7fc300e20845f49ec0f2b52ad8cdd8cc7f",
   "counted.c": "bc4ea75cff472cd298ed172e42f13d76aedc04884a2c1e6ff744ce140665b1a8",
   "driver.c": "9cd247ea101b9842595a98ffb3338cdd1ae7848c6d6a994a412ee750ebc95185",
-  "lean-kernel/native/storage.c": "0bdcd36efe3bd4ed172b90d9cf35fcef8c6e34e08cb210516388f7f3011d0cd1",
+  "lean-kernel/native/storage.c": "a9e885687ca42856495fb544a72c9eebe1f55b75b7d6590318363cd152f0d7e0",
   "llvm/runtime/exact.c": "720a9d5788b2b242a3bea1b67cce9155e11a08c33890d5add002ef411e6b584a",
   "measure.py": "6a68a6ad77172a68eba458012bb69dc8db79d6f6233d1824fa5ed033e84e196b",
   "reference.c": "8bf61db839295f084d47d5b85a238e29d3124cfd5dcb2f9718b53a383ecfa799"
@@ -535,546 +535,546 @@
    "n": 8,
    "nanoseconds": [
     {
-     "blocks": 2307909,
-     "c": 1355919,
-     "direct": 1358015,
-     "ordinary": 17114868
+     "blocks": 1957924,
+     "c": 1169130,
+     "direct": 1207729,
+     "ordinary": 13685873
     },
     {
-     "blocks": 2303822,
-     "c": 1355323,
-     "direct": 1355310,
-     "ordinary": 17117055
+     "blocks": 1941660,
+     "c": 1171074,
+     "direct": 1214148,
+     "ordinary": 13634986
     },
     {
-     "blocks": 2316898,
-     "c": 1354632,
-     "direct": 1355712,
-     "ordinary": 17228209
+     "blocks": 1960148,
+     "c": 1176561,
+     "direct": 1196772,
+     "ordinary": 13627285
     },
     {
-     "blocks": 2322984,
-     "c": 1356480,
-     "direct": 1351375,
-     "ordinary": 17123858
+     "blocks": 1930112,
+     "c": 1177143,
+     "direct": 1282732,
+     "ordinary": 13695598
     },
     {
-     "blocks": 2301582,
-     "c": 1354148,
-     "direct": 1350614,
-     "ordinary": 17234048
+     "blocks": 1930453,
+     "c": 1171304,
+     "direct": 1214889,
+     "ordinary": 13743110
     },
     {
-     "blocks": 2316172,
-     "c": 1353651,
-     "direct": 1350612,
-     "ordinary": 17234427
+     "blocks": 1926648,
+     "c": 1168138,
+     "direct": 1220698,
+     "ordinary": 13678231
     },
     {
-     "blocks": 2304931,
-     "c": 1354057,
-     "direct": 1350648,
-     "ordinary": 17153751
+     "blocks": 1952687,
+     "c": 1184223,
+     "direct": 1192256,
+     "ordinary": 13658431
     },
     {
-     "blocks": 2309885,
-     "c": 1350625,
-     "direct": 1350564,
-     "ordinary": 17181783
+     "blocks": 1955791,
+     "c": 1174659,
+     "direct": 1188840,
+     "ordinary": 13561164
     },
     {
-     "blocks": 2314710,
-     "c": 1357580,
-     "direct": 1373474,
-     "ordinary": 17048899
+     "blocks": 1913628,
+     "c": 1153576,
+     "direct": 1228951,
+     "ordinary": 13565581
     },
     {
-     "blocks": 2311315,
-     "c": 1367913,
-     "direct": 1356834,
-     "ordinary": 17241748
+     "blocks": 1915721,
+     "c": 1171484,
+     "direct": 1232226,
+     "ordinary": 13653634
     },
     {
-     "blocks": 2303825,
-     "c": 1357502,
-     "direct": 1350688,
-     "ordinary": 17097177
+     "blocks": 1937424,
+     "c": 1177142,
+     "direct": 1198755,
+     "ordinary": 13646283
     },
     {
-     "blocks": 2305333,
-     "c": 1357381,
-     "direct": 1353643,
-     "ordinary": 17129592
+     "blocks": 1928751,
+     "c": 1169981,
+     "direct": 1191725,
+     "ordinary": 13664861
     },
     {
-     "blocks": 2342898,
-     "c": 1351927,
-     "direct": 1360586,
-     "ordinary": 17059327
+     "blocks": 1909672,
+     "c": 1166987,
+     "direct": 1214899,
+     "ordinary": 13623789
     },
     {
-     "blocks": 2307039,
-     "c": 1351010,
-     "direct": 1360951,
-     "ordinary": 17085396
+     "blocks": 1956102,
+     "c": 1180408,
+     "direct": 1236092,
+     "ordinary": 13627284
     },
     {
-     "blocks": 2318721,
-     "c": 1358153,
-     "direct": 1351498,
-     "ordinary": 17170367
+     "blocks": 1915361,
+     "c": 1162570,
+     "direct": 1216101,
+     "ordinary": 13664140
     },
     {
-     "blocks": 2315314,
-     "c": 1350652,
-     "direct": 1371894,
-     "ordinary": 17110016
+     "blocks": 1917814,
+     "c": 1164473,
+     "direct": 1227409,
+     "ordinary": 13437577
     },
     {
-     "blocks": 2316994,
-     "c": 1350672,
-     "direct": 1360991,
-     "ordinary": 17084124
+     "blocks": 1885605,
+     "c": 1143752,
+     "direct": 1163582,
+     "ordinary": 13376735
     },
     {
-     "blocks": 2326673,
-     "c": 1383422,
-     "direct": 1362231,
-     "ordinary": 17212406
+     "blocks": 1888870,
+     "c": 1143161,
+     "direct": 1190673,
+     "ordinary": 13398788
     },
     {
-     "blocks": 2363761,
-     "c": 1350539,
-     "direct": 1366528,
-     "ordinary": 17159596
+     "blocks": 1899366,
+     "c": 1151544,
+     "direct": 1171323,
+     "ordinary": 13463907
     },
     {
-     "blocks": 2309992,
-     "c": 1353440,
-     "direct": 1351126,
-     "ordinary": 17119225
+     "blocks": 1895711,
+     "c": 1150692,
+     "direct": 1215380,
+     "ordinary": 13474333
     },
     {
-     "blocks": 2314091,
-     "c": 1360077,
-     "direct": 1350898,
-     "ordinary": 17088599
+     "blocks": 1907668,
+     "c": 1167127,
+     "direct": 1183472,
+     "ordinary": 13519942
     },
     {
-     "blocks": 2302205,
-     "c": 1374415,
-     "direct": 1356515,
-     "ordinary": 17078587
+     "blocks": 1890002,
+     "c": 1148609,
+     "direct": 1171774,
+     "ordinary": 13501143
     },
     {
-     "blocks": 2308436,
-     "c": 1372526,
-     "direct": 1368415,
-     "ordinary": 17131088
+     "blocks": 1893027,
+     "c": 1140657,
+     "direct": 1217393,
+     "ordinary": 13473832
     },
     {
-     "blocks": 2298365,
-     "c": 1353727,
-     "direct": 1357574,
-     "ordinary": 17301305
+     "blocks": 1884774,
+     "c": 1145435,
+     "direct": 1217934,
+     "ordinary": 13498159
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      1.6996532136812224,
-      1.7102341508560852
+      1.6469372840761443,
+      1.6523219389044939
      ],
      "judgement": "fail",
-     "median_ratio": 1.7036336695273446,
-     "nanoseconds": 8.814443588256836
+     "median_ratio": 1.648572704928577,
+     "nanoseconds": 7.311887741088867
     },
     "c": {
-     "nanoseconds": 5.168828964233398
+     "nanoseconds": 4.454164505004883
     },
     "direct": {
      "interval": [
-      0.9968134119345261,
-      1.0015458150523742
+      1.018584917190963,
+      1.0471735196643872
      ],
      "judgement": "pass",
-     "median_ratio": 0.9980226215064355,
-     "nanoseconds": 5.173162460327148
+     "median_ratio": 1.0391334100388376,
+     "nanoseconds": 4.633020401000977
     },
     "ordinary": {
      "interval": [
-      12.618526739979304,
-      12.667967766678611
+      11.634608539489255,
+      11.709765080490696
      ],
      "judgement": "fail",
-     "median_ratio": 12.635970870594953,
-     "nanoseconds": 65.33327102661133
+     "median_ratio": 11.68580270851172,
+     "nanoseconds": 51.97729682922363
     }
    }
   },
   {
-   "calls": 2048,
+   "calls": 8192,
    "case": "copy-contiguous",
    "n": 64,
    "nanoseconds": [
     {
-     "blocks": 1305041,
-     "c": 1280395,
-     "direct": 1287324,
-     "ordinary": 6544366
+     "blocks": 1669398,
+     "c": 1661916,
+     "direct": 1658241,
+     "ordinary": 25036630
     },
     {
-     "blocks": 1304792,
-     "c": 1283452,
-     "direct": 1286265,
-     "ordinary": 6544677
+     "blocks": 1673143,
+     "c": 1670660,
+     "direct": 1662627,
+     "ordinary": 25704151
     },
     {
-     "blocks": 1301059,
-     "c": 1280413,
-     "direct": 1280903,
-     "ordinary": 6545309
+     "blocks": 1684882,
+     "c": 1659543,
+     "direct": 1670078,
+     "ordinary": 25056009
     },
     {
-     "blocks": 1302999,
-     "c": 1280437,
-     "direct": 1280226,
-     "ordinary": 6550685
+     "blocks": 1681216,
+     "c": 1659132,
+     "direct": 1666423,
+     "ordinary": 25132395
     },
     {
-     "blocks": 1301938,
-     "c": 1280901,
-     "direct": 1288089,
-     "ordinary": 6554728
+     "blocks": 1666293,
+     "c": 1684952,
+     "direct": 1875289,
+     "ordinary": 25316124
     },
     {
-     "blocks": 1298615,
-     "c": 1286978,
-     "direct": 1290078,
-     "ordinary": 6539763
+     "blocks": 1677090,
+     "c": 1659613,
+     "direct": 1641976,
+     "ordinary": 25014827
     },
     {
-     "blocks": 1316115,
-     "c": 1286124,
-     "direct": 1280903,
-     "ordinary": 6554276
+     "blocks": 1685242,
+     "c": 1662788,
+     "direct": 1658671,
+     "ordinary": 25236723
     },
     {
-     "blocks": 1293331,
-     "c": 1288187,
-     "direct": 1283581,
-     "ordinary": 6539561
+     "blocks": 1678471,
+     "c": 1661065,
+     "direct": 1676528,
+     "ordinary": 24859653
     },
     {
-     "blocks": 1298056,
-     "c": 1295419,
-     "direct": 1282608,
-     "ordinary": 6546317
+     "blocks": 1655437,
+     "c": 1622527,
+     "direct": 1641145,
+     "ordinary": 24710446
     },
     {
-     "blocks": 1298518,
-     "c": 1282336,
-     "direct": 1279862,
-     "ordinary": 6546432
+     "blocks": 1668266,
+     "c": 1651140,
+     "direct": 1644470,
+     "ordinary": 24929588
     },
     {
-     "blocks": 1300488,
-     "c": 1280674,
-     "direct": 1287050,
-     "ordinary": 6543604
+     "blocks": 1686003,
+     "c": 1674666,
+     "direct": 1689959,
+     "ordinary": 25339600
     },
     {
-     "blocks": 1295850,
-     "c": 1280541,
-     "direct": 1287648,
-     "ordinary": 6539195
+     "blocks": 1691622,
+     "c": 1684020,
+     "direct": 1683419,
+     "ordinary": 25287590
     },
     {
-     "blocks": 1304886,
-     "c": 1285591,
-     "direct": 1286754,
-     "ordinary": 6543474
+     "blocks": 1682668,
+     "c": 1694806,
+     "direct": 1682297,
+     "ordinary": 25257424
     },
     {
-     "blocks": 1304762,
-     "c": 1285666,
-     "direct": 1283363,
-     "ordinary": 6538728
+     "blocks": 1670449,
+     "c": 1663789,
+     "direct": 1659914,
+     "ordinary": 25214269
     },
     {
-     "blocks": 1298346,
-     "c": 1280532,
-     "direct": 1283166,
-     "ordinary": 6552387
+     "blocks": 1670870,
+     "c": 1666794,
+     "direct": 1722798,
+     "ordinary": 25042239
     },
     {
-     "blocks": 1300993,
-     "c": 1280576,
-     "direct": 1283275,
-     "ordinary": 6543922
+     "blocks": 1672923,
+     "c": 1666924,
+     "direct": 1666533,
+     "ordinary": 25029079
     },
     {
-     "blocks": 1298332,
-     "c": 1294132,
-     "direct": 1280743,
-     "ordinary": 6546687
+     "blocks": 1658351,
+     "c": 1652582,
+     "direct": 1657109,
+     "ordinary": 25192456
     },
     {
-     "blocks": 1299073,
-     "c": 1287517,
-     "direct": 1287002,
-     "ordinary": 6539530
+     "blocks": 1663729,
+     "c": 1647275,
+     "direct": 1642847,
+     "ordinary": 24868466
     },
     {
-     "blocks": 1293722,
-     "c": 1294622,
-     "direct": 1280875,
-     "ordinary": 6543379
+     "blocks": 1656899,
+     "c": 1650149,
+     "direct": 1647444,
+     "ordinary": 24942718
     },
     {
-     "blocks": 1293500,
-     "c": 1289891,
-     "direct": 1280418,
-     "ordinary": 6539056
+     "blocks": 1663369,
+     "c": 1656959,
+     "direct": 1647855,
+     "ordinary": 24944791
     },
     {
-     "blocks": 1298441,
-     "c": 1291841,
-     "direct": 1280375,
-     "ordinary": 6548165
+     "blocks": 1667355,
+     "c": 1728047,
+     "direct": 1661225,
+     "ordinary": 24945262
     },
     {
-     "blocks": 1302363,
-     "c": 1281267,
-     "direct": 1283597,
-     "ordinary": 6552608
+     "blocks": 1674646,
+     "c": 1697901,
+     "direct": 1644661,
+     "ordinary": 25077842
     },
     {
-     "blocks": 1298161,
-     "c": 1280021,
-     "direct": 1287144,
-     "ordinary": 6550930
+     "blocks": 1656839,
+     "c": 1688967,
+     "direct": 1643148,
+     "ordinary": 24992824
     },
     {
-     "blocks": 1300028,
-     "c": 1280859,
-     "direct": 1287320,
-     "ordinary": 6544171
+     "blocks": 1651941,
+     "c": 1660314,
+     "direct": 1637570,
+     "ordinary": 24684587
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      1.0090421126079856,
-      1.0159436066270178
+      1.0024454131704337,
+      1.0099886175653732
      ],
      "judgement": "pass",
-     "median_ratio": 1.0145123223768433,
-     "nanoseconds": 634.546142578125
+     "median_ratio": 1.004046725564824,
+     "nanoseconds": 203.93792724609375
     },
     "c": {
-     "nanoseconds": 626.4130859375
+     "nanoseconds": 202.923828125
     },
     "direct": {
      "interval": [
-      0.9980707084570658,
-      1.0022328505804068
+      0.995191720637353,
+      1.0027393496964145
      ],
      "judgement": "pass",
-     "median_ratio": 1.0006436656618478,
-     "nanoseconds": 626.6953125
+     "median_ratio": 0.9977298378067462,
+     "nanoseconds": 202.55035400390625
     },
     "ordinary": {
      "interval": [
-      5.081487795440171,
-      5.110354402140388
+      15.016205270721251,
+      15.115433818400641
      ],
      "judgement": "fail",
-     "median_ratio": 5.102180008631799,
-     "nanoseconds": 3195.567138671875
+     "median_ratio": 15.068802935214052,
+     "nanoseconds": 3056.5715942382812
     }
    }
   },
   {
-   "calls": 8,
+   "calls": 32,
    "case": "copy-contiguous",
    "n": 512,
    "nanoseconds": [
     {
-     "blocks": 1246118,
-     "c": 1077532,
-     "direct": 1070162,
-     "ordinary": 1923634
+     "blocks": 1285707,
+     "c": 1149140,
+     "direct": 1144062,
+     "ordinary": 6188691
     },
     {
-     "blocks": 1156267,
-     "c": 1125326,
-     "direct": 1066314,
-     "ordinary": 1681063
+     "blocks": 1288771,
+     "c": 1168540,
+     "direct": 1160778,
+     "ordinary": 6244075
     },
     {
-     "blocks": 1136926,
-     "c": 1124286,
-     "direct": 1124730,
-     "ordinary": 1657452
+     "blocks": 1289864,
+     "c": 1160917,
+     "direct": 1165956,
+     "ordinary": 6262703
     },
     {
-     "blocks": 1139486,
-     "c": 1148747,
-     "direct": 1124332,
-     "ordinary": 1638049
+     "blocks": 1279467,
+     "c": 1159947,
+     "direct": 1166576,
+     "ordinary": 6254230
     },
     {
-     "blocks": 1133860,
-     "c": 1157183,
-     "direct": 1169531,
-     "ordinary": 1846686
+     "blocks": 1283994,
+     "c": 1161238,
+     "direct": 1152626,
+     "ordinary": 6179847
     },
     {
-     "blocks": 1154643,
-     "c": 1163745,
-     "direct": 1125133,
-     "ordinary": 1639087
+     "blocks": 1273819,
+     "c": 1154278,
+     "direct": 1155600,
+     "ordinary": 6184845
     },
     {
-     "blocks": 1153280,
-     "c": 1156501,
-     "direct": 1170860,
-     "ordinary": 1687188
+     "blocks": 1281931,
+     "c": 1160397,
+     "direct": 1161999,
+     "ordinary": 6220590
     },
     {
-     "blocks": 1186089,
-     "c": 1169903,
-     "direct": 1173165,
-     "ordinary": 1842588
+     "blocks": 1287079,
+     "c": 1177012,
+     "direct": 1159696,
+     "ordinary": 6241811
     },
     {
-     "blocks": 1124700,
-     "c": 1129582,
-     "direct": 1141413,
-     "ordinary": 1655446
+     "blocks": 1366599,
+     "c": 1169341,
+     "direct": 1162109,
+     "ordinary": 6237165
     },
     {
-     "blocks": 1128845,
-     "c": 1157515,
-     "direct": 1124648,
-     "ordinary": 1683985
+     "blocks": 1313559,
+     "c": 1166527,
+     "direct": 1182862,
+     "ordinary": 6285016
     },
     {
-     "blocks": 1139191,
-     "c": 1124125,
-     "direct": 1139121,
-     "ordinary": 1734133
+     "blocks": 1295151,
+     "c": 1166386,
+     "direct": 1170913,
+     "ordinary": 6281271
     },
     {
-     "blocks": 1137830,
-     "c": 1130427,
-     "direct": 1126377,
-     "ordinary": 1677031
+     "blocks": 1290845,
+     "c": 1171303,
+     "direct": 1184564,
+     "ordinary": 6289443
     },
     {
-     "blocks": 1130199,
-     "c": 1129975,
-     "direct": 1161083,
-     "ordinary": 1729453
+     "blocks": 1299618,
+     "c": 1177263,
+     "direct": 1168489,
+     "ordinary": 6279839
     },
     {
-     "blocks": 1124849,
-     "c": 1124733,
-     "direct": 1153467,
-     "ordinary": 1769182
+     "blocks": 1292037,
+     "c": 1168800,
+     "direct": 1166967,
+     "ordinary": 6249192
     },
     {
-     "blocks": 1125819,
-     "c": 1126381,
-     "direct": 1132889,
-     "ordinary": 1689157
+     "blocks": 1277624,
+     "c": 1161769,
+     "direct": 1170542,
+     "ordinary": 6213378
     },
     {
-     "blocks": 1125367,
-     "c": 1167519,
-     "direct": 1143816,
-     "ordinary": 1650301
+     "blocks": 1282081,
+     "c": 1161239,
+     "direct": 1163812,
+     "ordinary": 6259268
     },
     {
-     "blocks": 1124454,
-     "c": 1124446,
-     "direct": 1124396,
-     "ordinary": 1681551
+     "blocks": 1286197,
+     "c": 1173647,
+     "direct": 1180007,
+     "ordinary": 6252548
     },
     {
-     "blocks": 1130278,
-     "c": 1172516,
-     "direct": 1124090,
-     "ordinary": 1676004
+     "blocks": 1279718,
+     "c": 1159576,
+     "direct": 1160026,
+     "ordinary": 6257675
     },
     {
-     "blocks": 1129286,
-     "c": 1124942,
-     "direct": 1148718,
-     "ordinary": 1856443
+     "blocks": 1276323,
+     "c": 1145154,
+     "direct": 1146596,
+     "ordinary": 6175982
     },
     {
-     "blocks": 1124203,
-     "c": 1124605,
-     "direct": 1134243,
-     "ordinary": 1662431
+     "blocks": 1261561,
+     "c": 1147377,
+     "direct": 1138955,
+     "ordinary": 6101969
     },
     {
-     "blocks": 1128158,
-     "c": 1130610,
-     "direct": 1132928,
-     "ordinary": 1662750
+     "blocks": 1288060,
+     "c": 1137593,
+     "direct": 1138884,
+     "ordinary": 6208561
     },
     {
-     "blocks": 1144296,
-     "c": 1164546,
-     "direct": 1133031,
-     "ordinary": 1650030
+     "blocks": 1283894,
+     "c": 1167027,
+     "direct": 1167067,
+     "ordinary": 6272258
     },
     {
-     "blocks": 1120517,
-     "c": 1134014,
-     "direct": 1124885,
-     "ordinary": 1740302
+     "blocks": 1289793,
+     "c": 1167929,
+     "direct": 1170232,
+     "ordinary": 6247229
     },
     {
-     "blocks": 1124549,
-     "c": 1124396,
-     "direct": 1132617,
-     "ordinary": 1667075
+     "blocks": 1282612,
+     "c": 1184794,
+     "direct": 1168369,
+     "ordinary": 6258547
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      0.9921786989417785,
-      1.001934323515723
+      1.1028337746883015,
+      1.1057113184377363
      ],
-     "judgement": "pass",
-     "median_ratio": 0.999571799041842,
-     "nanoseconds": 141279.8125
+     "judgement": "fail",
+     "median_ratio": 1.103997367333394,
+     "nanoseconds": 40186.0
     },
     "c": {
-     "nanoseconds": 141275.125
+     "nanoseconds": 36377.421875
     },
     "direct": {
      "interval": [
-      0.9919498348344906,
-      1.0085701201755284
+      0.9955810432149259,
+      1.0029265429326493
      ],
      "judgement": "pass",
-     "median_ratio": 1.0012225689924255,
-     "nanoseconds": 141613.5625
+     "median_ratio": 1.0011400784776927,
+     "nanoseconds": 36402.625
     },
     "ordinary": {
      "interval": [
-      1.465538579757822,
-      1.5305232416646386
+      5.343484176836052,
+      5.3854978505665105
      ],
      "judgement": "fail",
-     "median_ratio": 1.4830890471476623,
-     "nanoseconds": 210163.375
+     "median_ratio": 5.359468262447955,
+     "nanoseconds": 195256.578125
     }
    }
   },
@@ -1084,180 +1084,180 @@
    "n": 8,
    "nanoseconds": [
     {
-     "blocks": 10276398,
-     "c": 1861954,
-     "direct": 1836235,
-     "ordinary": 11112607
+     "blocks": 7747361,
+     "c": 1693584,
+     "direct": 1670630,
+     "ordinary": 8087085
     },
     {
-     "blocks": 10353182,
-     "c": 1853585,
-     "direct": 1726901,
-     "ordinary": 11128235
+     "blocks": 7692157,
+     "c": 1688747,
+     "direct": 1713405,
+     "ordinary": 8096359
     },
     {
-     "blocks": 10090180,
-     "c": 1843764,
-     "direct": 1861668,
-     "ordinary": 11124763
+     "blocks": 7786661,
+     "c": 1704911,
+     "direct": 1678151,
+     "ordinary": 8055648
     },
     {
-     "blocks": 10276274,
-     "c": 1861693,
-     "direct": 1864125,
-     "ordinary": 11114433
+     "blocks": 7679017,
+     "c": 1688627,
+     "direct": 1668517,
+     "ordinary": 8007254
     },
     {
-     "blocks": 10121353,
-     "c": 1853691,
-     "direct": 1851853,
-     "ordinary": 11128733
+     "blocks": 7747311,
+     "c": 1700805,
+     "direct": 1661145,
+     "ordinary": 8013094
     },
     {
-     "blocks": 10246111,
-     "c": 1864311,
-     "direct": 1826659,
-     "ordinary": 11117004
+     "blocks": 7782634,
+     "c": 1676989,
+     "direct": 1673865,
+     "ordinary": 7812119
     },
     {
-     "blocks": 10341715,
-     "c": 1843066,
-     "direct": 1861546,
-     "ordinary": 11147750
+     "blocks": 7719679,
+     "c": 1724742,
+     "direct": 1705492,
+     "ordinary": 7794362
     },
     {
-     "blocks": 10204788,
-     "c": 1837271,
-     "direct": 1846853,
-     "ordinary": 11132558
+     "blocks": 11716902,
+     "c": 1694506,
+     "direct": 1680514,
+     "ordinary": 7936327
     },
     {
-     "blocks": 10191565,
-     "c": 1864358,
-     "direct": 1861460,
-     "ordinary": 11140243
+     "blocks": 7702202,
+     "c": 1690780,
+     "direct": 1688076,
+     "ordinary": 8044211
     },
     {
-     "blocks": 10233141,
-     "c": 1858144,
-     "direct": 1722242,
-     "ordinary": 11151212
+     "blocks": 7779469,
+     "c": 1715978,
+     "direct": 1670750,
+     "ordinary": 8068718
     },
     {
-     "blocks": 10350395,
-     "c": 1842585,
-     "direct": 1865179,
-     "ordinary": 11139670
+     "blocks": 7854133,
+     "c": 1701055,
+     "direct": 1693465,
+     "ordinary": 8107326
     },
     {
-     "blocks": 10275952,
-     "c": 1861284,
-     "direct": 1847698,
-     "ordinary": 11134964
+     "blocks": 7745118,
+     "c": 1829510,
+     "direct": 1752614,
+     "ordinary": 8129279
     },
     {
-     "blocks": 10238259,
-     "c": 1846584,
-     "direct": 1837002,
-     "ordinary": 11142317
+     "blocks": 7758788,
+     "c": 1697731,
+     "direct": 1684140,
+     "ordinary": 7913292
     },
     {
-     "blocks": 10335514,
-     "c": 1862489,
-     "direct": 1861327,
-     "ordinary": 11136200
+     "blocks": 7736044,
+     "c": 1698953,
+     "direct": 1659102,
+     "ordinary": 7958621
     },
     {
-     "blocks": 10448358,
-     "c": 1820309,
-     "direct": 1846109,
-     "ordinary": 11134458
+     "blocks": 7712439,
+     "c": 1687985,
+     "direct": 1674596,
+     "ordinary": 8054766
     },
     {
-     "blocks": 10375596,
-     "c": 1854595,
-     "direct": 1864441,
-     "ordinary": 11140900
+     "blocks": 7748373,
+     "c": 1679813,
+     "direct": 1688166,
+     "ordinary": 8058733
     },
     {
-     "blocks": 10249182,
-     "c": 1861786,
-     "direct": 1853367,
-     "ordinary": 11120109
+     "blocks": 7701121,
+     "c": 1696429,
+     "direct": 1675016,
+     "ordinary": 8099304
     },
     {
-     "blocks": 10118028,
-     "c": 1861300,
-     "direct": 1855997,
-     "ordinary": 11148337
+     "blocks": 7713059,
+     "c": 1684441,
+     "direct": 1681547,
+     "ordinary": 8015607
     },
     {
-     "blocks": 10517181,
-     "c": 1841961,
-     "direct": 1870757,
-     "ordinary": 11159221
+     "blocks": 7767782,
+     "c": 1692583,
+     "direct": 1671320,
+     "ordinary": 8019964
     },
     {
-     "blocks": 10310497,
-     "c": 1863577,
-     "direct": 1861662,
-     "ordinary": 11155046
+     "blocks": 7714071,
+     "c": 1706163,
+     "direct": 1701557,
+     "ordinary": 7987925
     },
     {
-     "blocks": 10350633,
-     "c": 1854394,
-     "direct": 1846640,
-     "ordinary": 11133019
+     "blocks": 7831238,
+     "c": 1700324,
+     "direct": 1702688,
+     "ordinary": 8052033
     },
     {
-     "blocks": 10282225,
-     "c": 1831812,
-     "direct": 1856049,
-     "ordinary": 11129759
+     "blocks": 7758027,
+     "c": 1705782,
+     "direct": 1702658,
+     "ordinary": 8145453
     },
     {
-     "blocks": 10750219,
-     "c": 1848615,
-     "direct": 1875834,
-     "ordinary": 11179063
+     "blocks": 7715553,
+     "c": 1697470,
+     "direct": 1665212,
+     "ordinary": 8056619
     },
     {
-     "blocks": 10276343,
-     "c": 1874931,
-     "direct": 1861546,
-     "ordinary": 11133923
+     "blocks": 7749464,
+     "c": 1702628,
+     "direct": 1674746,
+     "ordinary": 8050811
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      5.507184050321181,
-      5.585490819142365
+      4.548076483395885,
+      4.574536013566496
      ],
      "judgement": "fail",
-     "median_ratio": 5.538534906019001,
-     "nanoseconds": 78.40248489379883
+     "median_ratio": 4.555249137942027,
+     "nanoseconds": 59.10748291015625
     },
     "c": {
-     "nanoseconds": 14.148670196533203
+     "nanoseconds": 12.951663970947266
     },
     "direct": {
      "interval": [
-      0.995477998008364,
-      1.0053089758141265
+      0.9858708548535751,
+      0.9973003751693127
      ],
      "judgement": "pass",
-     "median_ratio": 0.998990435512553,
-     "nanoseconds": 14.160331726074219
+     "median_ratio": 0.9902908182990102,
+     "nanoseconds": 12.81229019165039
     },
     "ordinary": {
      "interval": [
-      5.982409992241915,
-      6.034015782655975
+      4.7021104000167835,
+      4.758615469464351
      ],
      "judgement": "fail",
-     "median_ratio": 6.003571112200536,
-     "nanoseconds": 84.95110321044922
+     "median_ratio": 4.736943127021926,
+     "nanoseconds": 61.42747497558594
     }
    }
   },
@@ -1267,513 +1267,513 @@
    "n": 64,
    "nanoseconds": [
     {
-     "blocks": 2366586,
-     "c": 1726587,
-     "direct": 1719912,
-     "ordinary": 7961260
+     "blocks": 1281220,
+     "c": 1044041,
+     "direct": 1029148,
+     "ordinary": 6388464
     },
     {
-     "blocks": 2355434,
-     "c": 1724091,
-     "direct": 1721230,
-     "ordinary": 7970459
+     "blocks": 1298196,
+     "c": 1045193,
+     "direct": 1029488,
+     "ordinary": 6450197
     },
     {
-     "blocks": 2360515,
-     "c": 1718209,
-     "direct": 1730620,
-     "ordinary": 7960255
+     "blocks": 1266658,
+     "c": 1030330,
+     "direct": 1028828,
+     "ordinary": 6345739
     },
     {
-     "blocks": 2346306,
-     "c": 1727210,
-     "direct": 1725854,
-     "ordinary": 7959341
+     "blocks": 1276964,
+     "c": 1023299,
+     "direct": 1016129,
+     "ordinary": 6307120
     },
     {
-     "blocks": 2362455,
-     "c": 1721640,
-     "direct": 1715053,
-     "ordinary": 7962108
+     "blocks": 1275922,
+     "c": 1019353,
+     "direct": 1006584,
+     "ordinary": 6335484
     },
     {
-     "blocks": 2357051,
-     "c": 1717875,
-     "direct": 1718538,
-     "ordinary": 7960701
+     "blocks": 1308001,
+     "c": 1031041,
+     "direct": 1034647,
+     "ordinary": 6374652
     },
     {
-     "blocks": 2351768,
-     "c": 1718464,
-     "direct": 1743470,
-     "ordinary": 7960519
+     "blocks": 1288160,
+     "c": 1025183,
+     "direct": 1042118,
+     "ordinary": 6408324
     },
     {
-     "blocks": 2346152,
-     "c": 1726816,
-     "direct": 1722886,
-     "ordinary": 7957310
+     "blocks": 1293238,
+     "c": 1047056,
+     "direct": 1038563,
+     "ordinary": 6408553
     },
     {
-     "blocks": 2345201,
-     "c": 1715666,
-     "direct": 1728320,
-     "ordinary": 7958879
+     "blocks": 1294440,
+     "c": 1030410,
+     "direct": 1036780,
+     "ordinary": 6463748
     },
     {
-     "blocks": 2355360,
-     "c": 1725574,
-     "direct": 1730602,
-     "ordinary": 7969484
+     "blocks": 1303694,
+     "c": 1054837,
+     "direct": 1027957,
+     "ordinary": 6455665
     },
     {
-     "blocks": 2356322,
-     "c": 1724372,
-     "direct": 1714672,
-     "ordinary": 7959852
+     "blocks": 1326749,
+     "c": 1051332,
+     "direct": 1044702,
+     "ordinary": 6630750
     },
     {
-     "blocks": 2350515,
-     "c": 1716084,
-     "direct": 1725748,
-     "ordinary": 7964672
+     "blocks": 1310875,
+     "c": 1029148,
+     "direct": 1044772,
+     "ordinary": 6469737
     },
     {
-     "blocks": 2351526,
-     "c": 1716234,
-     "direct": 1727940,
-     "ordinary": 7958506
+     "blocks": 1296013,
+     "c": 1041247,
+     "direct": 1045984,
+     "ordinary": 6483447
     },
     {
-     "blocks": 2355777,
-     "c": 1729041,
-     "direct": 1725696,
-     "ordinary": 7960446
+     "blocks": 1307069,
+     "c": 1061468,
+     "direct": 1057842,
+     "ordinary": 6496867
     },
     {
-     "blocks": 2354609,
-     "c": 1727834,
-     "direct": 1717020,
-     "ordinary": 7961397
+     "blocks": 1296594,
+     "c": 1045282,
+     "direct": 1048578,
+     "ordinary": 6452420
     },
     {
-     "blocks": 2351996,
-     "c": 1717032,
-     "direct": 1724131,
-     "ordinary": 7962556
+     "blocks": 1301510,
+     "c": 1048248,
+     "direct": 1037100,
+     "ordinary": 6457137
     },
     {
-     "blocks": 2361964,
-     "c": 1726719,
-     "direct": 1720644,
-     "ordinary": 7961629
+     "blocks": 1290263,
+     "c": 1037381,
+     "direct": 1041237,
+     "ordinary": 6408563
     },
     {
-     "blocks": 2374348,
-     "c": 1710626,
-     "direct": 1719225,
-     "ordinary": 8001535
+     "blocks": 1276794,
+     "c": 1027425,
+     "direct": 1035327,
+     "ordinary": 6379660
     },
     {
-     "blocks": 2353297,
-     "c": 1716788,
-     "direct": 1723405,
-     "ordinary": 7968502
+     "blocks": 1279858,
+     "c": 1029980,
+     "direct": 1052624,
+     "ordinary": 6407662
     },
     {
-     "blocks": 2353417,
-     "c": 1720046,
-     "direct": 1735082,
-     "ordinary": 7947901
+     "blocks": 1282102,
+     "c": 1040806,
+     "direct": 1039864,
+     "ordinary": 6370967
     },
     {
-     "blocks": 2370593,
-     "c": 1717317,
-     "direct": 1719727,
-     "ordinary": 7948048
+     "blocks": 1291616,
+     "c": 1021456,
+     "direct": 1027116,
+     "ordinary": 6406330
     },
     {
-     "blocks": 2367476,
-     "c": 1711466,
-     "direct": 1711530,
-     "ordinary": 7960313
+     "blocks": 1323985,
+     "c": 1034556,
+     "direct": 1040346,
+     "ordinary": 6429185
     },
     {
-     "blocks": 2365672,
-     "c": 1711569,
-     "direct": 1721501,
-     "ordinary": 7947702
+     "blocks": 1314620,
+     "c": 1075539,
+     "direct": 1052694,
+     "ordinary": 6438249
     },
     {
-     "blocks": 2344812,
-     "c": 1720536,
-     "direct": 1718346,
-     "ordinary": 7947361
+     "blocks": 1294941,
+     "c": 1041708,
+     "direct": 1045022,
+     "ordinary": 6473001
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      1.3664812465059744,
-      1.370938439680681
+      1.239262286635583,
+      1.251697890720879
      ],
      "judgement": "fail",
-     "median_ratio": 1.3691130214866971,
-     "nanoseconds": 1150.09619140625
+     "median_ratio": 1.2429033203941735,
+     "nanoseconds": 632.173095703125
     },
     "c": {
-     "nanoseconds": 839.47998046875
+     "nanoseconds": 507.369873046875
     },
     "direct": {
      "interval": [
-      0.9983405748304469,
-      1.0050268147450114
+      0.9929932502621424,
+      1.0045493528432734
      ],
      "judgement": "pass",
-     "median_ratio": 1.0008946468952442,
-     "nanoseconds": 840.914794921875
+     "median_ratio": 1.00112407413335,
+     "nanoseconds": 507.428466796875
     },
     "ordinary": {
      "interval": [
-      4.61845391736315,
-      4.637191665006054
+      6.1599325732078665,
+      6.217493131038874
      ],
      "judgement": "fail",
-     "median_ratio": 4.6264502484795935,
-     "nanoseconds": 3886.954345703125
+     "median_ratio": 6.180185260789786,
+     "nanoseconds": 3134.2158203125
     }
    }
   },
   {
-   "calls": 8,
+   "calls": 32,
    "case": "copy-padded",
    "n": 512,
    "nanoseconds": [
     {
-     "blocks": 1133063,
-     "c": 1133892,
-     "direct": 1139045,
-     "ordinary": 1721505
+     "blocks": 1315482,
+     "c": 1250444,
+     "direct": 1230393,
+     "ordinary": 6343545
     },
     {
-     "blocks": 1162964,
-     "c": 1133004,
-     "direct": 1138241,
-     "ordinary": 1713731
+     "blocks": 1301651,
+     "c": 1238846,
+     "direct": 1229471,
+     "ordinary": 6344537
     },
     {
-     "blocks": 1136236,
-     "c": 1134689,
-     "direct": 1154106,
-     "ordinary": 1719182
+     "blocks": 1296523,
+     "c": 1240688,
+     "direct": 1230062,
+     "ordinary": 6315864
     },
     {
-     "blocks": 1144361,
-     "c": 1138401,
-     "direct": 1132931,
-     "ordinary": 1712737
+     "blocks": 1255220,
+     "c": 1240879,
+     "direct": 1232386,
+     "ordinary": 6458239
     },
     {
-     "blocks": 1133052,
-     "c": 1138080,
-     "direct": 1142209,
-     "ordinary": 1717444
+     "blocks": 1338376,
+     "c": 1234079,
+     "direct": 1227779,
+     "ordinary": 6365489
     },
     {
-     "blocks": 1140067,
-     "c": 1133378,
-     "direct": 1138577,
-     "ordinary": 1716939
+     "blocks": 1300369,
+     "c": 1245256,
+     "direct": 1232216,
+     "ordinary": 6353590
     },
     {
-     "blocks": 1138920,
-     "c": 1134458,
-     "direct": 1148368,
-     "ordinary": 1726735
+     "blocks": 1308602,
+     "c": 1234419,
+     "direct": 1235691,
+     "ordinary": 6331317
     },
     {
-     "blocks": 1140016,
-     "c": 1133747,
-     "direct": 1157851,
-     "ordinary": 1701172
+     "blocks": 1237013,
+     "c": 1232717,
+     "direct": 1225957,
+     "ordinary": 6300850
     },
     {
-     "blocks": 1140507,
-     "c": 1254973,
-     "direct": 1146569,
-     "ordinary": 1701645
+     "blocks": 1360490,
+     "c": 1222090,
+     "direct": 1214549,
+     "ordinary": 6293139
     },
     {
-     "blocks": 1138464,
-     "c": 1148996,
-     "direct": 1148629,
-     "ordinary": 1697347
+     "blocks": 1231785,
+     "c": 1209171,
+     "direct": 1218425,
+     "ordinary": 6325999
     },
     {
-     "blocks": 1132901,
-     "c": 1153810,
-     "direct": 1145719,
-     "ordinary": 1697237
+     "blocks": 1216161,
+     "c": 1210263,
+     "direct": 1199306,
+     "ordinary": 6229593
     },
     {
-     "blocks": 1138926,
-     "c": 1133707,
-     "direct": 1147011,
-     "ordinary": 1755153
+     "blocks": 1222681,
+     "c": 1206457,
+     "direct": 1213017,
+     "ordinary": 6279778
     },
     {
-     "blocks": 1139019,
-     "c": 1136067,
-     "direct": 1147369,
-     "ordinary": 1703256
+     "blocks": 1338797,
+     "c": 1210393,
+     "direct": 1208350,
+     "ordinary": 6254280
     },
     {
-     "blocks": 1134588,
-     "c": 1156658,
-     "direct": 1142584,
-     "ordinary": 1707097
+     "blocks": 1252497,
+     "c": 1217533,
+     "direct": 1226507,
+     "ordinary": 6311577
     },
     {
-     "blocks": 1139017,
-     "c": 1148955,
-     "direct": 1134829,
-     "ordinary": 1725053
+     "blocks": 1243693,
+     "c": 1228460,
+     "direct": 1216352,
+     "ordinary": 6314692
     },
     {
-     "blocks": 1139607,
-     "c": 1150770,
-     "direct": 1148124,
-     "ordinary": 1682011
+     "blocks": 1230624,
+     "c": 1223513,
+     "direct": 1231274,
+     "ordinary": 6297395
     },
     {
-     "blocks": 1153983,
-     "c": 1148700,
-     "direct": 1141629,
-     "ordinary": 1691355
+     "blocks": 1262351,
+     "c": 1224565,
+     "direct": 1217183,
+     "ordinary": 6314762
     },
     {
-     "blocks": 1153191,
-     "c": 1146914,
-     "direct": 1142017,
-     "ordinary": 1687173
+     "blocks": 1235961,
+     "c": 1219577,
+     "direct": 1221290,
+     "ordinary": 6339499
     },
     {
-     "blocks": 1151309,
-     "c": 1142385,
-     "direct": 1137644,
-     "ordinary": 1686747
+     "blocks": 1247659,
+     "c": 1216051,
+     "direct": 1200218,
+     "ordinary": 6254901
     },
     {
-     "blocks": 1137994,
-     "c": 1149103,
-     "direct": 1133421,
-     "ordinary": 1710807
+     "blocks": 1245496,
+     "c": 1202181,
+     "direct": 1200377,
+     "ordinary": 6210124
     },
     {
-     "blocks": 1147531,
-     "c": 1145930,
-     "direct": 1138431,
-     "ordinary": 1701746
+     "blocks": 1294490,
+     "c": 1196131,
+     "direct": 1187378,
+     "ordinary": 6148169
     },
     {
-     "blocks": 1152240,
-     "c": 1154744,
-     "direct": 1138157,
-     "ordinary": 1709022
+     "blocks": 1256072,
+     "c": 1221179,
+     "direct": 1193417,
+     "ordinary": 6175791
     },
     {
-     "blocks": 1155259,
-     "c": 1158181,
-     "direct": 1138830,
-     "ordinary": 2043486
+     "blocks": 1285567,
+     "c": 1227869,
+     "direct": 1291866,
+     "ordinary": 6301251
     },
     {
-     "blocks": 1147047,
-     "c": 1133180,
-     "direct": 1144812,
-     "ordinary": 1726150
+     "blocks": 1239237,
+     "c": 1230132,
+     "direct": 1215460,
+     "ordinary": 6298497
     }
    ],
    "summary": {
     "blocks": {
      "interval": [
-      0.9955820328975116,
-      1.0046034822048377
+      1.0134476404878086,
+      1.0469903548342698
      ],
      "judgement": "pass",
-     "median_ratio": 1.001380243833759,
-     "nanoseconds": 142476.4375
+     "median_ratio": 1.0297868788302416,
+     "nanoseconds": 39238.9375
     },
     "c": {
-     "nanoseconds": 143019.6875
+     "nanoseconds": 38251.21875
     },
     "direct": {
      "interval": [
-      0.9934559702599636,
-      1.004587172152627
+      0.9914353971344931,
+      0.9984993940180389
      ],
      "judgement": "pass",
-     "median_ratio": 0.996775290240228,
-     "nanoseconds": 142764.125
+     "median_ratio": 0.9939005801336915,
+     "nanoseconds": 38120.546875
     },
     "ordinary": {
      "interval": [
-      1.4772436109438154,
-      1.5125551189580972
+      5.128985376926311,
+      5.158088744723798
      ],
      "judgement": "fail",
-     "median_ratio": 1.499871543025642,
-     "nanoseconds": 213739.3125
+     "median_ratio": 5.1452978728179355,
+     "nanoseconds": 197075.4375
     }
    }
   },
   {
-   "calls": 65536,
+   "calls": 131072,
    "case": "copy-transposed",
    "n": 8,
    "nanoseconds": [
     {
-     "c": 1434570,
-     "direct": 1312485,
-     "ordinary": 8990239
+     "c": 1935841,
+     "direct": 1912586,
+     "ordinary": 13379379
     },
     {
-     "c": 1694251,
-     "direct": 1335947,
-     "ordinary": 8963507
+     "c": 2178309,
+     "direct": 1909221,
+     "ordinary": 13219226
     },
     {
-     "c": 1719487,
-     "direct": 1455457,
-     "ordinary": 9000603
+     "c": 1930293,
+     "direct": 1902301,
+     "ordinary": 13340410
     },
     {
-     "c": 1709910,
-     "direct": 1437924,
-     "ordinary": 8972492
+     "c": 1969222,
+     "direct": 1957033,
+     "ordinary": 13430086
     },
     {
-     "c": 1802350,
-     "direct": 1515603,
-     "ordinary": 8998257
+     "c": 1943112,
+     "direct": 1929922,
+     "ordinary": 13435484
     },
     {
-     "c": 1651874,
-     "direct": 1403183,
-     "ordinary": 8978510
+     "c": 1955892,
+     "direct": 1928791,
+     "ordinary": 13414752
     },
     {
-     "c": 1796322,
-     "direct": 1511955,
-     "ordinary": 8981598
+     "c": 1940869,
+     "direct": 1921099,
+     "ordinary": 13503357
     },
     {
-     "c": 1748658,
-     "direct": 1537963,
-     "ordinary": 8994065
+     "c": 1958245,
+     "direct": 1909372,
+     "ordinary": 13315902
     },
     {
-     "c": 1661547,
-     "direct": 1380998,
-     "ordinary": 8957882
+     "c": 2519796,
+     "direct": 1883462,
+     "ordinary": 13177032
     },
     {
-     "c": 1799478,
-     "direct": 1283005,
-     "ordinary": 8972261
+     "c": 1994700,
+     "direct": 1989072,
+     "ordinary": 13457207
     },
     {
-     "c": 1569105,
-     "direct": 1539140,
-     "ordinary": 8966236
+     "c": 2040860,
+     "direct": 1925876,
+     "ordinary": 13334391
     },
     {
-     "c": 1684030,
-     "direct": 1569677,
-     "ordinary": 8990785
+     "c": 1952246,
+     "direct": 1982181,
+     "ordinary": 13406400
     },
     {
-     "c": 1789720,
-     "direct": 1520556,
-     "ordinary": 8969335
+     "c": 2001210,
+     "direct": 1935561,
+     "ordinary": 13564800
     },
     {
-     "c": 1391556,
-     "direct": 1366421,
-     "ordinary": 8960189
+     "c": 1959377,
+     "direct": 1921750,
+     "ordinary": 13324956
     },
     {
-     "c": 1470744,
-     "direct": 1497471,
-     "ordinary": 8970442
+     "c": 1900888,
+     "direct": 1945987,
+     "ordinary": 13263314
     },
     {
-     "c": 1813352,
-     "direct": 1552249,
-     "ordinary": 8981428
+     "c": 2528338,
+     "direct": 1899757,
+     "ordinary": 13085253
     },
     {
-     "c": 1766966,
-     "direct": 1308308,
-     "ordinary": 8964043
+     "c": 2209686,
+     "direct": 1884754,
+     "ordinary": 13195991
     },
     {
-     "c": 1342167,
-     "direct": 1448181,
-     "ordinary": 8967723
+     "c": 1946648,
+     "direct": 1925376,
+     "ordinary": 13408523
     },
     {
-     "c": 1872987,
-     "direct": 1514016,
-     "ordinary": 8975082
+     "c": 1953598,
+     "direct": 1936322,
+     "ordinary": 13510448
     },
     {
-     "c": 1799777,
-     "direct": 1368400,
-     "ordinary": 8964498
+     "c": 1949371,
+     "direct": 1927900,
+     "ordinary": 13398137
     },
     {
-     "c": 1556241,
-     "direct": 1339576,
-     "ordinary": 8964363
+     "c": 1944715,
+     "direct": 2199070,
+     "ordinary": 13566001
     },
     {
-     "c": 1812137,
-     "direct": 1512648,
-     "ordinary": 8982831
+     "c": 1946818,
+     "direct": 1930253,
+     "ordinary": 13390626
     },
     {
-     "c": 1814534,
-     "direct": 1535421,
-     "ordinary": 8997913
+     "c": 1945997,
+     "direct": 1932085,
+     "ordinary": 13567824
     },
     {
-     "c": 1454453,
-     "direct": 1366277,
-     "ordinary": 8973536
+     "c": 1957344,
+     "direct": 1945856,
+     "ordinary": 13691862
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 26.164222717285156
+     "nanoseconds": 14.913520812988281
     },
     "direct": {
      "interval": [
-      0.8409038200127611,
-      0.8854543505972079
+      0.9807964470339297,
+      0.9928509653406454
      ],
      "judgement": "pass",
-     "median_ratio": 0.8479487797241447,
-     "nanoseconds": 22.152999877929688
+     "median_ratio": 0.9890290879498906,
+     "nanoseconds": 14.712108612060547
     },
     "ordinary": {
      "interval": [
-      4.999993319683219,
-      5.52654333707876
+      6.799916251541559,
+      6.911403880793928
      ],
      "judgement": "fail",
-     "median_ratio": 5.240908726617494,
-     "nanoseconds": 136.91732788085938
+     "median_ratio": 6.870111921705659,
+     "nanoseconds": 102.25119400024414
     }
    }
   },
@@ -1783,297 +1783,297 @@
    "n": 64,
    "nanoseconds": [
     {
-     "c": 1982072,
-     "direct": 1989692,
-     "ordinary": 18124706
+     "c": 1453672,
+     "direct": 1468673,
+     "ordinary": 13304376
     },
     {
-     "c": 1989225,
-     "direct": 1986203,
-     "ordinary": 17991644
+     "c": 1408843,
+     "direct": 1425479,
+     "ordinary": 13247529
     },
     {
-     "c": 1991115,
-     "direct": 1977034,
-     "ordinary": 18321826
+     "c": 1421933,
+     "direct": 1414932,
+     "ordinary": 13187799
     },
     {
-     "c": 1982462,
-     "direct": 1978459,
-     "ordinary": 18270983
+     "c": 1418598,
+     "direct": 1413600,
+     "ordinary": 13109190
     },
     {
-     "c": 1980636,
-     "direct": 1982197,
-     "ordinary": 18245486
+     "c": 1433471,
+     "direct": 1424066,
+     "ordinary": 13289633
     },
     {
-     "c": 1980874,
-     "direct": 1985471,
-     "ordinary": 18280407
+     "c": 1416435,
+     "direct": 1420842,
+     "ordinary": 13336283
     },
     {
-     "c": 1980663,
-     "direct": 1981828,
-     "ordinary": 18368815
+     "c": 1415253,
+     "direct": 1416996,
+     "ordinary": 13179466
     },
     {
-     "c": 2120026,
-     "direct": 2238660,
-     "ordinary": 18289719
+     "c": 1412419,
+     "direct": 1494182,
+     "ordinary": 13292387
     },
     {
-     "c": 1999502,
-     "direct": 1980069,
-     "ordinary": 18240035
+     "c": 1417316,
+     "direct": 1423485,
+     "ordinary": 13354792
     },
     {
-     "c": 1980913,
-     "direct": 1981852,
-     "ordinary": 18140062
+     "c": 1415563,
+     "direct": 1415123,
+     "ordinary": 13411488
     },
     {
-     "c": 1986127,
-     "direct": 1992002,
-     "ordinary": 18016536
+     "c": 1410956,
+     "direct": 1415854,
+     "ordinary": 13300740
     },
     {
-     "c": 1980451,
-     "direct": 1983750,
-     "ordinary": 18147396
+     "c": 1434192,
+     "direct": 1408272,
+     "ordinary": 13301141
     },
     {
-     "c": 1986097,
-     "direct": 1979739,
-     "ordinary": 18147381
+     "c": 1425699,
+     "direct": 1417206,
+     "ordinary": 13263293
     },
     {
-     "c": 1981050,
-     "direct": 1999874,
-     "ordinary": 18263999
+     "c": 1412979,
+     "direct": 1403495,
+     "ordinary": 13151965
     },
     {
-     "c": 1984729,
-     "direct": 1984214,
-     "ordinary": 18145646
+     "c": 1423896,
+     "direct": 1425679,
+     "ordinary": 13157553
     },
     {
-     "c": 1979107,
-     "direct": 1986955,
-     "ordinary": 18438284
+     "c": 1417757,
+     "direct": 1416635,
+     "ordinary": 13328842
     },
     {
-     "c": 1989897,
-     "direct": 1981816,
-     "ordinary": 18188916
+     "c": 1416635,
+     "direct": 1416795,
+     "ordinary": 13083832
     },
     {
-     "c": 1985614,
-     "direct": 1984726,
-     "ordinary": 18158151
+     "c": 1409014,
+     "direct": 1405248,
+     "ordinary": 13199727
     },
     {
-     "c": 1985643,
-     "direct": 1978702,
-     "ordinary": 17971744
+     "c": 1411237,
+     "direct": 1422033,
+     "ordinary": 13235671
     },
     {
-     "c": 1982466,
-     "direct": 1977765,
-     "ordinary": 18346482
+     "c": 1400971,
+     "direct": 1414031,
+     "ordinary": 13206397
     },
     {
-     "c": 1984132,
-     "direct": 1979848,
-     "ordinary": 18331951
+     "c": 1409163,
+     "direct": 1410466,
+     "ordinary": 13225085
     },
     {
-     "c": 1983933,
-     "direct": 1983205,
-     "ordinary": 18065620
+     "c": 1414222,
+     "direct": 1416785,
+     "ordinary": 13189832
     },
     {
-     "c": 1986112,
-     "direct": 1979510,
-     "ordinary": 18256663
+     "c": 1411938,
+     "direct": 1413190,
+     "ordinary": 12841795
     },
     {
-     "c": 1981582,
-     "direct": 1976909,
-     "ordinary": 18233137
+     "c": 1423856,
+     "direct": 1418017,
+     "ordinary": 13073185
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 968.765869140625
+     "nanoseconds": 691.40576171875
     },
     "direct": {
      "interval": [
-      0.9976417831813168,
-      1.0010699030172883
+      0.9973272089560501,
+      1.0031113323237564
      ],
      "judgement": "pass",
-     "median_ratio": 0.9995929176467886,
-     "nanoseconds": 967.785400390625
+     "median_ratio": 1.0009056934292009,
+     "nanoseconds": 691.7919921875
     },
     "ordinary": {
      "interval": [
-      9.140631902053222,
-      9.21193293467351
+      9.272751887354389,
+      9.401358624926557
      ],
      "judgement": "fail",
-     "median_ratio": 9.160344605775002,
-     "nanoseconds": 8904.5830078125
+     "median_ratio": 9.319504600057005,
+     "nanoseconds": 6460.1455078125
     }
    }
   },
   {
-   "calls": 8,
+   "calls": 32,
    "case": "copy-transposed",
    "n": 512,
    "nanoseconds": [
     {
-     "c": 1134360,
-     "direct": 1145185,
-     "ordinary": 6633534
+     "c": 1852155,
+     "direct": 1868249,
+     "ordinary": 13044302
     },
     {
-     "c": 1148777,
-     "direct": 1147282,
-     "ordinary": 6620170
+     "c": 1871875,
+     "direct": 1881159,
+     "ordinary": 13667695
     },
     {
-     "c": 1153927,
-     "direct": 1143154,
-     "ordinary": 6600728
+     "c": 1862269,
+     "direct": 1836631,
+     "ordinary": 13632842
     },
     {
-     "c": 1139789,
-     "direct": 1138868,
-     "ordinary": 6675762
+     "c": 1843691,
+     "direct": 1841809,
+     "ordinary": 13242412
     },
     {
-     "c": 1133442,
-     "direct": 1148186,
-     "ordinary": 6621372
+     "c": 1840016,
+     "direct": 1835499,
+     "ordinary": 13322313
     },
     {
-     "c": 1136840,
-     "direct": 1134766,
-     "ordinary": 6613362
+     "c": 1827226,
+     "direct": 1837182,
+     "ordinary": 13217484
     },
     {
-     "c": 1140952,
-     "direct": 1145168,
-     "ordinary": 6687320
+     "c": 1847939,
+     "direct": 1851083,
+     "ordinary": 13312858
     },
     {
-     "c": 1298052,
-     "direct": 1132032,
-     "ordinary": 6633722
+     "c": 1852746,
+     "direct": 1852134,
+     "ordinary": 13363465
     },
     {
-     "c": 1153296,
-     "direct": 1146004,
-     "ordinary": 6675169
+     "c": 1839255,
+     "direct": 1841829,
+     "ordinary": 13385779
     },
     {
-     "c": 1140009,
-     "direct": 1162597,
-     "ordinary": 6631316
+     "c": 1878274,
+     "direct": 1840356,
+     "ordinary": 13275903
     },
     {
-     "c": 1139606,
-     "direct": 1149490,
-     "ordinary": 6626811
+     "c": 1823311,
+     "direct": 1805814,
+     "ordinary": 13331256
     },
     {
-     "c": 1141301,
-     "direct": 1218544,
-     "ordinary": 6742297
+     "c": 1815749,
+     "direct": 1809971,
+     "ordinary": 13142550
     },
     {
-     "c": 1160379,
-     "direct": 1139914,
-     "ordinary": 6687505
+     "c": 1818083,
+     "direct": 1828188,
+     "ordinary": 13373540
     },
     {
-     "c": 1136276,
-     "direct": 1156350,
-     "ordinary": 6610999
+     "c": 1875399,
+     "direct": 1885405,
+     "ordinary": 13423606
     },
     {
-     "c": 1134800,
-     "direct": 1145589,
-     "ordinary": 6632176
+     "c": 1868930,
+     "direct": 1846546,
+     "ordinary": 13442244
     },
     {
-     "c": 1138186,
-     "direct": 1135812,
-     "ordinary": 6652742
+     "c": 1850632,
+     "direct": 1857613,
+     "ordinary": 13539231
     },
     {
-     "c": 1141186,
-     "direct": 1141325,
-     "ordinary": 6672528
+     "c": 1885685,
+     "direct": 1841359,
+     "ordinary": 13496025
     },
     {
-     "c": 1138792,
-     "direct": 1144926,
-     "ordinary": 6700159
+     "c": 1863933,
+     "direct": 1852255,
+     "ordinary": 13279347
     },
     {
-     "c": 1134379,
-     "direct": 1150042,
-     "ordinary": 6632548
+     "c": 2104987,
+     "direct": 1966628,
+     "ordinary": 13553483
     },
     {
-     "c": 1138843,
-     "direct": 1134644,
-     "ordinary": 6627840
+     "c": 1858644,
+     "direct": 1931184,
+     "ordinary": 13535676
     },
     {
-     "c": 1138557,
-     "direct": 1135040,
-     "ordinary": 6636862
+     "c": 1861869,
+     "direct": 1861359,
+     "ordinary": 13606563
     },
     {
-     "c": 1132280,
-     "direct": 1133682,
-     "ordinary": 6696194
+     "c": 1975181,
+     "direct": 1874409,
+     "ordinary": 13689218
     },
     {
-     "c": 1152520,
-     "direct": 1137067,
-     "ordinary": 6612068
+     "c": 1928330,
+     "direct": 1874468,
+     "ordinary": 13488605
     },
     {
-     "c": 1146795,
-     "direct": 1139465,
-     "ordinary": 6628281
+     "c": 2005287,
+     "direct": 1889711,
+     "ordinary": 13476787
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 142462.1875
+     "nanoseconds": 58133.015625
     },
     "direct": {
      "interval": [
-      0.996911002259878,
-      1.0086731730089171
+      0.9880230934277903,
+      1.0017491532676377
      ],
      "judgement": "pass",
-     "median_ratio": 0.9996568794053373,
-     "nanoseconds": 143005.0
+     "median_ratio": 0.998262175807363,
+     "nanoseconds": 57862.765625
     },
     "ordinary": {
      "interval": [
-      5.815001851517104,
-      5.846853652967836
+      7.157094106385743,
+      7.261439459504709
      ],
      "judgement": "fail",
-     "median_ratio": 5.824494310263404,
-     "nanoseconds": 829130.125
+     "median_ratio": 7.208476883108707,
+     "nanoseconds": 418896.640625
     }
    }
   },
@@ -2083,147 +2083,147 @@
    "n": 4,
    "nanoseconds": [
     {
-     "c": 1230452,
-     "direct": 1222324,
-     "ordinary": 1796594
+     "c": 1136851,
+     "direct": 1131403,
+     "ordinary": 1562226
     },
     {
-     "c": 1230534,
-     "direct": 1223751,
-     "ordinary": 2127788
+     "c": 1137432,
+     "direct": 1140617,
+     "ordinary": 1562446
     },
     {
-     "c": 1225146,
-     "direct": 1226556,
-     "ordinary": 1800438
+     "c": 1137733,
+     "direct": 1161459,
+     "ordinary": 1565150
     },
     {
-     "c": 1234786,
-     "direct": 1218770,
-     "ordinary": 1802655
+     "c": 1151524,
+     "direct": 1134718,
+     "ordinary": 1568395
     },
     {
-     "c": 1220469,
-     "direct": 1222796,
-     "ordinary": 1803686
+     "c": 1133717,
+     "direct": 1125965,
+     "ordinary": 1560813
     },
     {
-     "c": 1225070,
-     "direct": 1224627,
-     "ordinary": 1802711
+     "c": 1131042,
+     "direct": 1135649,
+     "ordinary": 1565371
     },
     {
-     "c": 1225793,
-     "direct": 1227724,
-     "ordinary": 1789603
+     "c": 1132595,
+     "direct": 1122310,
+     "ordinary": 1548374
     },
     {
-     "c": 1226886,
-     "direct": 1226591,
-     "ordinary": 1799156
+     "c": 1140337,
+     "direct": 1125955,
+     "ordinary": 1553552
     },
     {
-     "c": 1222089,
-     "direct": 1226902,
-     "ordinary": 1794530
+     "c": 1147187,
+     "direct": 1136431,
+     "ordinary": 1556987
     },
     {
-     "c": 1225298,
-     "direct": 1217966,
-     "ordinary": 1800637
+     "c": 1133547,
+     "direct": 1127337,
+     "ordinary": 1559811
     },
     {
-     "c": 1221273,
-     "direct": 1223872,
-     "ordinary": 1795344
+     "c": 1142139,
+     "direct": 1137372,
+     "ordinary": 1560753
     },
     {
-     "c": 1232411,
-     "direct": 1225587,
-     "ordinary": 1791317
+     "c": 1145795,
+     "direct": 1133296,
+     "ordinary": 1569396
     },
     {
-     "c": 1225421,
-     "direct": 1218300,
-     "ordinary": 1789736
+     "c": 1139846,
+     "direct": 1136291,
+     "ordinary": 1562105
     },
     {
-     "c": 1226097,
-     "direct": 1221709,
-     "ordinary": 1796300
+     "c": 1150793,
+     "direct": 1147607,
+     "ordinary": 1564960
     },
     {
-     "c": 1221922,
-     "direct": 1223574,
-     "ordinary": 1791893
+     "c": 1139075,
+     "direct": 1129901,
+     "ordinary": 1572671
     },
     {
-     "c": 1228281,
-     "direct": 1224101,
-     "ordinary": 1789458
+     "c": 1138094,
+     "direct": 1125023,
+     "ordinary": 1556006
     },
     {
-     "c": 1223999,
-     "direct": 1221943,
-     "ordinary": 1802272
+     "c": 1135870,
+     "direct": 1128789,
+     "ordinary": 1549076
     },
     {
-     "c": 1225481,
-     "direct": 1223285,
-     "ordinary": 1793733
+     "c": 1132054,
+     "direct": 1115820,
+     "ordinary": 1541935
     },
     {
-     "c": 1217955,
-     "direct": 1228242,
-     "ordinary": 1789453
+     "c": 1130362,
+     "direct": 1124232,
+     "ordinary": 1543567
     },
     {
-     "c": 1225906,
-     "direct": 1224932,
-     "ordinary": 1803764
+     "c": 1144202,
+     "direct": 1151454,
+     "ordinary": 1590458
     },
     {
-     "c": 1224967,
-     "direct": 1222882,
-     "ordinary": 1793042
+     "c": 1142070,
+     "direct": 1135359,
+     "ordinary": 1558740
     },
     {
-     "c": 1220464,
-     "direct": 1224141,
-     "ordinary": 1800114
+     "c": 1138394,
+     "direct": 1130992,
+     "ordinary": 1563247
     },
     {
-     "c": 1233436,
-     "direct": 1231362,
-     "ordinary": 1782782
+     "c": 1165085,
+     "direct": 1141198,
+     "ordinary": 1567794
     },
     {
-     "c": 1231775,
-     "direct": 1223268,
-     "ordinary": 1820733
+     "c": 1149811,
+     "direct": 1141278,
+     "ordinary": 1605782
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 74.79559326171875
+     "nanoseconds": 69.50283813476562
     },
     "direct": {
      "interval": [
-      0.9964211640677695,
-      1.001150883241671
+      0.9909190840503446,
+      0.995207815272186
      ],
      "judgement": "pass",
-     "median_ratio": 0.9983193892079681,
-     "nanoseconds": 74.69552612304688
+     "median_ratio": 0.9936319347318134,
+     "nanoseconds": 69.21429443359375
     },
     "ordinary": {
      "interval": [
-      1.4636971115831252,
-      1.4704612289036927
+      1.3648375318500616,
+      1.374439043373473
      ],
      "judgement": "fail",
-     "median_ratio": 1.4674331811755832,
-     "nanoseconds": 109.64642333984375
+     "median_ratio": 1.3684519628188156,
+     "nanoseconds": 95.34701538085938
     }
    }
   },
@@ -2233,147 +2233,147 @@
    "n": 32,
    "nanoseconds": [
     {
-     "c": 1869131,
-     "direct": 1863528,
-     "ordinary": 4135804
+     "c": 1727927,
+     "direct": 1727906,
+     "ordinary": 3267558
     },
     {
-     "c": 1862717,
-     "direct": 1862689,
-     "ordinary": 4123940
+     "c": 1707456,
+     "direct": 1728007,
+     "ordinary": 3266245
     },
     {
-     "c": 1866407,
-     "direct": 1873985,
-     "ordinary": 4139081
+     "c": 1721016,
+     "direct": 1719904,
+     "ordinary": 3251203
     },
     {
-     "c": 1859298,
-     "direct": 1867974,
-     "ordinary": 4145292
+     "c": 1727857,
+     "direct": 1717801,
+     "ordinary": 3243721
     },
     {
-     "c": 1887347,
-     "direct": 1850224,
-     "ordinary": 4134555
+     "c": 1719193,
+     "direct": 1730821,
+     "ordinary": 3241418
     },
     {
-     "c": 1860636,
-     "direct": 1853234,
-     "ordinary": 4138577
+     "c": 1730391,
+     "direct": 1738753,
+     "ordinary": 3253416
     },
     {
-     "c": 1854982,
-     "direct": 1856782,
-     "ordinary": 4149311
+     "c": 1729158,
+     "direct": 1718342,
+     "ordinary": 3263542
     },
     {
-     "c": 1864693,
-     "direct": 1866664,
-     "ordinary": 4141910
+     "c": 1731041,
+     "direct": 1724231,
+     "ordinary": 3265955
     },
     {
-     "c": 1879527,
-     "direct": 1861028,
-     "ordinary": 4135337
+     "c": 1726835,
+     "direct": 1724381,
+     "ordinary": 3262179
     },
     {
-     "c": 1867300,
-     "direct": 1873808,
-     "ordinary": 4171111
+     "c": 1720054,
+     "direct": 1721967,
+     "ordinary": 3245054
     },
     {
-     "c": 1862590,
-     "direct": 1872632,
-     "ordinary": 4130110
+     "c": 1725903,
+     "direct": 1716960,
+     "ordinary": 3242690
     },
     {
-     "c": 1859517,
-     "direct": 1862946,
-     "ordinary": 4131662
+     "c": 1715638,
+     "direct": 1720736,
+     "ordinary": 3236100
     },
     {
-     "c": 1867940,
-     "direct": 1858749,
-     "ordinary": 4153480
+     "c": 1726504,
+     "direct": 1720245,
+     "ordinary": 3235860
     },
     {
-     "c": 1862342,
-     "direct": 1856255,
-     "ordinary": 4139957
+     "c": 1713916,
+     "direct": 1719834,
+     "ordinary": 3221448
     },
     {
-     "c": 1851829,
-     "direct": 1850858,
-     "ordinary": 4185923
+     "c": 1729879,
+     "direct": 1742959,
+     "ordinary": 3234588
     },
     {
-     "c": 1876944,
-     "direct": 1860953,
-     "ordinary": 4139732
+     "c": 1752393,
+     "direct": 1746845,
+     "ordinary": 3279186
     },
     {
-     "c": 1861020,
-     "direct": 1857839,
-     "ordinary": 4143562
+     "c": 1727947,
+     "direct": 1742889,
+     "ordinary": 3269570
     },
     {
-     "c": 1865881,
-     "direct": 1863743,
-     "ordinary": 4135117
+     "c": 1741517,
+     "direct": 1734596,
+     "ordinary": 3272936
     },
     {
-     "c": 1882642,
-     "direct": 1859937,
-     "ordinary": 4134992
+     "c": 1773815,
+     "direct": 1765593,
+     "ordinary": 3274418
     },
     {
-     "c": 1871233,
-     "direct": 1854196,
-     "ordinary": 4143635
+     "c": 1745413,
+     "direct": 1741297,
+     "ordinary": 3275870
     },
     {
-     "c": 1864518,
-     "direct": 1858841,
-     "ordinary": 4157016
+     "c": 1734356,
+     "direct": 1735898,
+     "ordinary": 3259055
     },
     {
-     "c": 1866476,
-     "direct": 1850983,
-     "ordinary": 4132268
+     "c": 1731902,
+     "direct": 1765553,
+     "ordinary": 3258084
     },
     {
-     "c": 1863767,
-     "direct": 1856858,
-     "ordinary": 4149785
+     "c": 1744491,
+     "direct": 1736299,
+     "ordinary": 3269381
     },
     {
-     "c": 1865640,
-     "direct": 1858779,
-     "ordinary": 4149457
+     "c": 1731942,
+     "direct": 1749760,
+     "ordinary": 3267307
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 1821.45166015625
+     "nanoseconds": 1688.03955078125
     },
     "direct": {
      "interval": [
-      0.9960217903985519,
-      1.0002230066748838
+      0.9963747549962236,
+      1.0034529113445467
      ],
      "judgement": "pass",
-     "median_ratio": 0.9969787977799388,
-     "nanoseconds": 1815.8095703125
+     "median_ratio": 0.99967085837418,
+     "nanoseconds": 1688.880859375
     },
     "ordinary": {
      "interval": [
-      2.2143875188178064,
-      2.225031152929655
+      1.87883675965567,
+      1.886600071858209
      ],
      "judgement": "fail",
-     "median_ratio": 2.22156477170187,
-     "nanoseconds": 4042.81689453125
+     "median_ratio": 1.8806898211628051,
+     "nanoseconds": 3184.1962890625
     }
    }
   },
@@ -2383,147 +2383,147 @@
    "n": 256,
    "nanoseconds": [
     {
-     "c": 1409430,
-     "direct": 1417878,
-     "ordinary": 1564435
+     "c": 1340530,
+     "direct": 1342522,
+     "ordinary": 1409073
     },
     {
-     "c": 1410640,
-     "direct": 1408938,
-     "ordinary": 1567937
+     "c": 1350315,
+     "direct": 1338206,
+     "ordinary": 1404617
     },
     {
-     "c": 1409177,
-     "direct": 1423133,
-     "ordinary": 1568186
+     "c": 1347661,
+     "direct": 1341511,
+     "ordinary": 1408713
     },
     {
-     "c": 1419671,
-     "direct": 1428206,
-     "ordinary": 1537309
+     "c": 1340620,
+     "direct": 1344025,
+     "ordinary": 1401733
     },
     {
-     "c": 1437497,
-     "direct": 1408774,
-     "ordinary": 1540293
+     "c": 1349173,
+     "direct": 1358407,
+     "ordinary": 1406710
     },
     {
-     "c": 1435782,
-     "direct": 1437749,
-     "ordinary": 1539559
+     "c": 1342423,
+     "direct": 1343444,
+     "ordinary": 1409064
     },
     {
-     "c": 1432872,
-     "direct": 1421117,
-     "ordinary": 1538036
+     "c": 1339689,
+     "direct": 1341021,
+     "ordinary": 1412498
     },
     {
-     "c": 1427365,
-     "direct": 1406749,
-     "ordinary": 1572806
+     "c": 1353679,
+     "direct": 1349444,
+     "ordinary": 1409504
     },
     {
-     "c": 1408157,
-     "direct": 1427607,
-     "ordinary": 1550949
+     "c": 1355763,
+     "direct": 1349744,
+     "ordinary": 1422684
     },
     {
-     "c": 1409556,
-     "direct": 1404772,
-     "ordinary": 1568563
+     "c": 1356183,
+     "direct": 1348722,
+     "ordinary": 1408463
     },
     {
-     "c": 1417333,
-     "direct": 1426633,
-     "ordinary": 1573916
+     "c": 1369614,
+     "direct": 1364135,
+     "ordinary": 1425599
     },
     {
-     "c": 1404059,
-     "direct": 1435305,
-     "ordinary": 1538343
+     "c": 1358337,
+     "direct": 1357215,
+     "ordinary": 1411747
     },
     {
-     "c": 1428735,
-     "direct": 1416765,
-     "ordinary": 1562710
+     "c": 1342613,
+     "direct": 1357435,
+     "ordinary": 1409785
     },
     {
-     "c": 1406520,
-     "direct": 1429070,
-     "ordinary": 1561693
+     "c": 1360120,
+     "direct": 1346398,
+     "ordinary": 1430365
     },
     {
-     "c": 1407085,
-     "direct": 1407257,
-     "ordinary": 1569157
+     "c": 1364536,
+     "direct": 1420211,
+     "ordinary": 1432459
     },
     {
-     "c": 1436662,
-     "direct": 1407937,
-     "ordinary": 1567982
+     "c": 1356734,
+     "direct": 1344246,
+     "ordinary": 1414702
     },
     {
-     "c": 1409558,
-     "direct": 1424924,
-     "ordinary": 1550295
+     "c": 1346509,
+     "direct": 1348532,
+     "ordinary": 1427812
     },
     {
-     "c": 1433073,
-     "direct": 1428489,
-     "ordinary": 1538906
+     "c": 1354461,
+     "direct": 1347561,
+     "ordinary": 1404567
     },
     {
-     "c": 1427258,
-     "direct": 1457148,
-     "ordinary": 1539086
+     "c": 1360871,
+     "direct": 1345908,
+     "ordinary": 1406510
     },
     {
-     "c": 1435294,
-     "direct": 1412309,
-     "ordinary": 1541411
+     "c": 1349073,
+     "direct": 1359208,
+     "ordinary": 1413129
     },
     {
-     "c": 1424926,
-     "direct": 1418445,
-     "ordinary": 1560414
+     "c": 1343244,
+     "direct": 1352217,
+     "ordinary": 1408293
     },
     {
-     "c": 1405397,
-     "direct": 1406157,
-     "ordinary": 1569501
+     "c": 1354090,
+     "direct": 1344466,
+     "ordinary": 1420191
     },
     {
-     "c": 1406877,
-     "direct": 1422413,
-     "ordinary": 1568947
+     "c": 1358497,
+     "direct": 1338808,
+     "ordinary": 1425438
     },
     {
-     "c": 1413462,
-     "direct": 1407635,
-     "ordinary": 1558124
+     "c": 1348442,
+     "direct": 1338507,
+     "ordinary": 1400130
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 707698.75
+     "nanoseconds": 675998.5
     },
     "direct": {
      "interval": [
-      0.9958774979447625,
-      1.0065616196052727
+      0.9941645907959102,
+      1.001485979426048
      ],
      "judgement": "pass",
-     "median_ratio": 1.000331505496797,
-     "nanoseconds": 709890.5
+     "median_ratio": 0.9964355457716556,
+     "nanoseconds": 673489.75
     },
     "ordinary": {
      "interval": [
-      1.0914063293941094,
-      1.1103240622244974
+      1.0412394666682425,
+      1.0493603970605483
      ],
-     "judgement": "inconclusive",
-     "median_ratio": 1.100624119850122,
-     "nanoseconds": 780526.75
+     "judgement": "pass",
+     "median_ratio": 1.0465335587045401,
+     "nanoseconds": 704822.25
     }
    }
   },
@@ -2533,147 +2533,147 @@
    "n": 1024,
    "nanoseconds": [
     {
-     "c": 1112196,
-     "direct": 1122497,
-     "ordinary": 1110734
+     "c": 1155850,
+     "direct": 1145795,
+     "ordinary": 1180678
     },
     {
-     "c": 1108346,
-     "direct": 1121696,
-     "ordinary": 1112358
+     "c": 1154809,
+     "direct": 1147357,
+     "ordinary": 1180928
     },
     {
-     "c": 1117716,
-     "direct": 1119576,
-     "ordinary": 1110970
+     "c": 1159185,
+     "direct": 1139956,
+     "ordinary": 1177223
     },
     {
-     "c": 1113319,
-     "direct": 1119456,
-     "ordinary": 1119034
+     "c": 1156000,
+     "direct": 1140037,
+     "ordinary": 1173807
     },
     {
-     "c": 1112542,
-     "direct": 1123789,
-     "ordinary": 1110588
+     "c": 1161369,
+     "direct": 1145665,
+     "ordinary": 1178564
     },
     {
-     "c": 1117687,
-     "direct": 1127400,
-     "ordinary": 1110714
+     "c": 1158494,
+     "direct": 1146405,
+     "ordinary": 1176351
     },
     {
-     "c": 1111265,
-     "direct": 1123640,
-     "ordinary": 1108918
+     "c": 1193988,
+     "direct": 1151904,
+     "ordinary": 1206287
     },
     {
-     "c": 1108780,
-     "direct": 1122186,
-     "ordinary": 1108103
+     "c": 1174047,
+     "direct": 1151935,
+     "ordinary": 1197383
     },
     {
-     "c": 1120362,
-     "direct": 1121464,
-     "ordinary": 1108038
+     "c": 1174959,
+     "direct": 1166336,
+     "ordinary": 1178715
     },
     {
-     "c": 1110549,
-     "direct": 1124540,
-     "ordinary": 1108207
+     "c": 1154718,
+     "direct": 1147879,
+     "ordinary": 1183011
     },
     {
-     "c": 1110804,
-     "direct": 1123186,
-     "ordinary": 1107956
+     "c": 1175249,
+     "direct": 1145455,
+     "ordinary": 1176572
     },
     {
-     "c": 1115017,
-     "direct": 1121230,
-     "ordinary": 1111182
+     "c": 1156091,
+     "direct": 1142159,
+     "ordinary": 1178565
     },
     {
-     "c": 1110279,
-     "direct": 1121410,
-     "ordinary": 1110858
+     "c": 1154598,
+     "direct": 1145385,
+     "ordinary": 1172265
     },
     {
-     "c": 1117470,
-     "direct": 1121903,
-     "ordinary": 1108618
+     "c": 1149281,
+     "direct": 1136571,
+     "ordinary": 1175049
     },
     {
-     "c": 1110205,
-     "direct": 1119519,
-     "ordinary": 1111438
+     "c": 1153046,
+     "direct": 1141208,
+     "ordinary": 1169511
     },
     {
-     "c": 1113080,
-     "direct": 1119286,
-     "ordinary": 1114277
+     "c": 1147528,
+     "direct": 1133706,
+     "ordinary": 1166206
     },
     {
-     "c": 1108404,
-     "direct": 1133667,
-     "ordinary": 1118446
+     "c": 1143571,
+     "direct": 1130722,
+     "ordinary": 1170241
     },
     {
-     "c": 1108349,
-     "direct": 1119160,
-     "ordinary": 1112957
+     "c": 1146015,
+     "direct": 1130722,
+     "ordinary": 1167418
     },
     {
-     "c": 1108100,
-     "direct": 1123346,
-     "ordinary": 1110193
+     "c": 1168189,
+     "direct": 1139345,
+     "ordinary": 1170813
     },
     {
-     "c": 1108512,
-     "direct": 1123201,
-     "ordinary": 1114794
+     "c": 1156761,
+     "direct": 1141589,
+     "ordinary": 1182000
     },
     {
-     "c": 1112246,
-     "direct": 1122459,
-     "ordinary": 1108053
+     "c": 1159646,
+     "direct": 1147888,
+     "ordinary": 1178184
     },
     {
-     "c": 1108097,
-     "direct": 1124867,
-     "ordinary": 1110331
+     "c": 1159506,
+     "direct": 1148619,
+     "ordinary": 1180097
     },
     {
-     "c": 1118624,
-     "direct": 1121393,
-     "ordinary": 1110107
+     "c": 1154698,
+     "direct": 1145485,
+     "ordinary": 1178785
     },
     {
-     "c": 1108107,
-     "direct": 1124886,
-     "ordinary": 1108165
+     "c": 1160748,
+     "direct": 1141047,
+     "ordinary": 1175499
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 4.238260269165039
+     "nanoseconds": 4.411415100097656
     },
     "direct": {
      "interval": [
-      1.0083894415896164,
-      1.0120449751250964
+      0.9864780272247666,
+      0.9898606988684477
      ],
      "judgement": "pass",
-     "median_ratio": 1.009889777932089,
-     "nanoseconds": 4.281320571899414
+     "median_ratio": 0.9883595606009747,
+     "nanoseconds": 4.3694305419921875
     },
     "ordinary": {
      "interval": [
-      0.9974360913356451,
-      1.0011106056989474
+      1.0151048908505964,
+      1.0198765466799882
      ],
      "judgement": "pass",
-     "median_ratio": 0.9990374512474904,
-     "nanoseconds": 4.236797332763672
+     "median_ratio": 1.0161313199795403,
+     "nanoseconds": 4.492582321166992
     }
    }
   },
@@ -2683,147 +2683,147 @@
    "n": 1024,
    "nanoseconds": [
     {
-     "c": 1634776,
-     "direct": 2019704,
-     "ordinary": 1908572
+     "c": 1363034,
+     "direct": 1601084,
+     "ordinary": 2062533
     },
     {
-     "c": 1771911,
-     "direct": 2034157,
-     "ordinary": 1900957
+     "c": 1297705,
+     "direct": 1554243,
+     "ordinary": 2062854
     },
     {
-     "c": 1715716,
-     "direct": 2026576,
-     "ordinary": 1905471
+     "c": 1301811,
+     "direct": 1553482,
+     "ordinary": 2060981
     },
     {
-     "c": 1691521,
-     "direct": 2025639,
-     "ordinary": 1911447
+     "c": 1300679,
+     "direct": 1541555,
+     "ordinary": 2054881
     },
     {
-     "c": 1724658,
-     "direct": 2034311,
-     "ordinary": 1908892
+     "c": 1290073,
+     "direct": 1545911,
+     "ordinary": 2062313
     },
     {
-     "c": 1663662,
-     "direct": 2036711,
-     "ordinary": 1908880
+     "c": 1304605,
+     "direct": 1558019,
+     "ordinary": 2068703
     },
     {
-     "c": 1741961,
-     "direct": 2027816,
-     "ordinary": 1910135
+     "c": 1309072,
+     "direct": 1566122,
+     "ordinary": 2082754
     },
     {
-     "c": 1634800,
-     "direct": 2023271,
-     "ordinary": 1917581
+     "c": 1457257,
+     "direct": 1570308,
+     "ordinary": 2092188
     },
     {
-     "c": 1739035,
-     "direct": 2025175,
-     "ordinary": 1912713
+     "c": 1315212,
+     "direct": 1571439,
+     "ordinary": 2082694
     },
     {
-     "c": 1659169,
-     "direct": 2040143,
-     "ordinary": 1908735
+     "c": 1303935,
+     "direct": 1562616,
+     "ordinary": 2079058
     },
     {
-     "c": 1697390,
-     "direct": 2026546,
-     "ordinary": 1908308
+     "c": 1299378,
+     "direct": 1552460,
+     "ordinary": 2068332
     },
     {
-     "c": 1665491,
-     "direct": 2022234,
-     "ordinary": 1911992
+     "c": 1295672,
+     "direct": 1549907,
+     "ordinary": 2078477
     },
     {
-     "c": 1651441,
-     "direct": 2023849,
-     "ordinary": 1907275
+     "c": 1301932,
+     "direct": 1625952,
+     "ordinary": 2154001
     },
     {
-     "c": 1641261,
-     "direct": 2029279,
-     "ordinary": 1909289
+     "c": 1292457,
+     "direct": 1548024,
+     "ordinary": 2067300
     },
     {
-     "c": 1634185,
-     "direct": 2028135,
-     "ordinary": 1907783
+     "c": 1295461,
+     "direct": 1550027,
+     "ordinary": 2052899
     },
     {
-     "c": 1637936,
-     "direct": 2020296,
-     "ordinary": 1908114
+     "c": 1299978,
+     "direct": 1557969,
+     "ordinary": 2067541
     },
     {
-     "c": 1821275,
-     "direct": 2022421,
-     "ordinary": 1910760
+     "c": 1305297,
+     "direct": 1551169,
+     "ordinary": 2073249
     },
     {
-     "c": 1663870,
-     "direct": 2030962,
-     "ordinary": 1916788
+     "c": 1291816,
+     "direct": 1545791,
+     "ordinary": 2055573
     },
     {
-     "c": 1671432,
-     "direct": 2021953,
-     "ordinary": 1913038
+     "c": 1288601,
+     "direct": 1530287,
+     "ordinary": 2054471
     },
     {
-     "c": 1840351,
-     "direct": 2020515,
-     "ordinary": 1909443
+     "c": 1288711,
+     "direct": 1530127,
+     "ordinary": 2042793
     },
     {
-     "c": 1774244,
-     "direct": 2031103,
-     "ordinary": 1910826
+     "c": 1289232,
+     "direct": 1530317,
+     "ordinary": 2026619
     },
     {
-     "c": 1729998,
-     "direct": 2028678,
-     "ordinary": 1910594
+     "c": 1270904,
+     "direct": 1523297,
+     "ordinary": 2023995
     },
     {
-     "c": 1755181,
-     "direct": 2019067,
-     "ordinary": 1910404
+     "c": 1270083,
+     "direct": 1573833,
+     "ordinary": 2022583
     },
     {
-     "c": 1881967,
-     "direct": 2025662,
-     "ordinary": 1901731
+     "c": 1276853,
+     "direct": 1523657,
+     "ordinary": 2021321
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 1.6159586906433105
+     "nanoseconds": 1.2383856773376465
     },
     "direct": {
      "interval": [
-      1.1645395291066598,
-      1.224233648421374
+      1.1913052807412299,
+      1.1976859147495
      ],
      "judgement": "fail",
-     "median_ratio": 1.195722042464054,
-     "nanoseconds": 1.9322433471679688
+     "median_ratio": 1.195518331744195,
+     "nanoseconds": 1.4799256324768066
     },
     "ordinary": {
      "interval": [
-      1.0998703303843798,
-      1.1504162625989276
+      1.5846860692834444,
+      1.5924809638425206
      ],
-     "judgement": "inconclusive",
-     "median_ratio": 1.1271384502345492,
-     "nanoseconds": 1.820913314819336
+     "judgement": "fail",
+     "median_ratio": 1.590030061880042,
+     "nanoseconds": 1.9671378135681152
     }
    }
   },
@@ -2833,147 +2833,147 @@
    "n": 1024,
    "nanoseconds": [
     {
-     "c": 1760905,
-     "direct": 1791069,
-     "ordinary": 1777686
+     "c": 1435564,
+     "direct": 1440341,
+     "ordinary": 1482465
     },
     {
-     "c": 1761684,
-     "direct": 1776715,
-     "ordinary": 1764559
+     "c": 1440091,
+     "direct": 1441142,
+     "ordinary": 1492470
     },
     {
-     "c": 1742813,
-     "direct": 1785940,
-     "ordinary": 1798650
+     "c": 1441733,
+     "direct": 1527543,
+     "ordinary": 1490668
     },
     {
-     "c": 1757358,
-     "direct": 1774260,
-     "ordinary": 1773227
+     "c": 1435634,
+     "direct": 1445098,
+     "ordinary": 1486120
     },
     {
-     "c": 1752091,
-     "direct": 1777095,
-     "ordinary": 1816145
+     "c": 1444707,
+     "direct": 1439550,
+     "ordinary": 1497698
     },
     {
-     "c": 1786181,
-     "direct": 1831598,
-     "ordinary": 1793205
+     "c": 1435513,
+     "direct": 1437357,
+     "ordinary": 1489716
     },
     {
-     "c": 1758972,
-     "direct": 1770521,
-     "ordinary": 1854804
+     "c": 1441042,
+     "direct": 1437657,
+     "ordinary": 1480992
     },
     {
-     "c": 1761616,
-     "direct": 1783167,
-     "ordinary": 1787388
+     "c": 1440191,
+     "direct": 1436195,
+     "ordinary": 1488834
     },
     {
-     "c": 1751831,
-     "direct": 1771715,
-     "ordinary": 1762828
+     "c": 1478468,
+     "direct": 1460512,
+     "ordinary": 1482495
     },
     {
-     "c": 1738855,
-     "direct": 1820185,
-     "ordinary": 1791414
+     "c": 1433811,
+     "direct": 1441342,
+     "ordinary": 1482996
     },
     {
-     "c": 1770264,
-     "direct": 1780046,
-     "ordinary": 1768501
+     "c": 1431768,
+     "direct": 1439160,
+     "ordinary": 1485799
     },
     {
-     "c": 1759688,
-     "direct": 1780894,
-     "ordinary": 1765218
+     "c": 1435373,
+     "direct": 1443346,
+     "ordinary": 1484257
     },
     {
-     "c": 1733214,
-     "direct": 1785807,
-     "ordinary": 1752654
+     "c": 1442604,
+     "direct": 1438809,
+     "ordinary": 1485880
     },
     {
-     "c": 1748710,
-     "direct": 1840663,
-     "ordinary": 1787839
+     "c": 1461223,
+     "direct": 1431147,
+     "ordinary": 1478729
     },
     {
-     "c": 1744183,
-     "direct": 1801267,
-     "ordinary": 1786676
+     "c": 1434862,
+     "direct": 1440451,
+     "ordinary": 1475314
     },
     {
-     "c": 1768083,
-     "direct": 1775793,
-     "ordinary": 1773025
+     "c": 1479780,
+     "direct": 1437788,
+     "ordinary": 1494703
     },
     {
-     "c": 1748536,
-     "direct": 1780696,
-     "ordinary": 1777405
+     "c": 1459670,
+     "direct": 1460341,
+     "ordinary": 1523096
     },
     {
-     "c": 1749090,
-     "direct": 1775688,
-     "ordinary": 1756207
+     "c": 1435824,
+     "direct": 1448554,
+     "ordinary": 1533953
     },
     {
-     "c": 1755057,
-     "direct": 1741343,
-     "ordinary": 1786987
+     "c": 1430776,
+     "direct": 1435434,
+     "ordinary": 1475955
     },
     {
-     "c": 1753483,
-     "direct": 1784381,
-     "ordinary": 1776198
+     "c": 1491268,
+     "direct": 1439490,
+     "ordinary": 1477407
     },
     {
-     "c": 1729160,
-     "direct": 1768983,
-     "ordinary": 1790347
+     "c": 1447291,
+     "direct": 1436756,
+     "ordinary": 1483216
     },
     {
-     "c": 1761367,
-     "direct": 1783113,
-     "ordinary": 1783648
+     "c": 1430155,
+     "direct": 1433450,
+     "ordinary": 1486101
     },
     {
-     "c": 1755653,
-     "direct": 1765167,
-     "ordinary": 1818077
+     "c": 1473861,
+     "direct": 1479631,
+     "ordinary": 1488564
     },
     {
-     "c": 1733678,
-     "direct": 1769313,
-     "ordinary": 1794488
+     "c": 1460512,
+     "direct": 1457777,
+     "ordinary": 1520022
     }
    ],
    "summary": {
     "c": {
-     "nanoseconds": 53.53607177734375
+     "nanoseconds": 43.96412658691406
     },
     "direct": {
      "interval": [
-      1.0113504099425117,
-      1.0205545666496316
+      0.9973693404426994,
+      1.0038951481048353
      ],
      "judgement": "pass",
-     "median_ratio": 1.014738856458011,
-     "nanoseconds": 54.332611083984375
+     "median_ratio": 1.0010071865970462,
+     "nanoseconds": 43.94364929199219
     },
     "ordinary": {
      "interval": [
-      1.0090300325830024,
-      1.0243626958868421
+      1.0281922582101972,
+      1.036372007046777
      ],
      "judgement": "pass",
-     "median_ratio": 1.013791983227379,
-     "nanoseconds": 54.47882080078125
+     "median_ratio": 1.033858586034232,
+     "nanoseconds": 45.34883117675781
     }
    }
   }

@@ -1075,7 +1075,9 @@ fn scalar_accumulation_keeps_the_fixed_order_negative_zero_bits() {
             assert_eq!(output.status.code(), Some(1), "{error}");
             assert!(error.contains("E_NATIVE_EXPECT"), "{error}");
             assert!(
-                error.contains(&format!("holds f64_bits({negative}); expected f64_bits(0)")),
+                error.contains(&format!(
+                    "holds f64_bits({negative}) = -0; expected f64_bits(0) = 0; at "
+                )),
                 "{error}"
             );
         }

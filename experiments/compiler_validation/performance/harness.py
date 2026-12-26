@@ -58,6 +58,7 @@ SCHEMA = 1
 PAIRS = 60
 WARMUP_PAIRS = 3
 ARMS = ("llvm", "plain_c")
+PEAK_MEMORY = "experiments/compiler_validation/performance/PeakMemory.c"
 SCOPES = ("prepared", "full")
 
 
@@ -241,6 +242,19 @@ def sample(work, programs, inputs, passes, scope, budgets):
             "raw_pairs": rows, **judged}
 
 
+def peak_launcher(clang, sdk, work):
+    """Build the small program that reports the peak memory of another one (#1210)."""
+    launcher = work / "peak-memory"
+    subprocess.run([clang, *sdk, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", ROOT / PEAK_MEMORY, "-o", launcher],
+                   check=True)
+    return launcher
+
+
+def peak_bytes(launcher, command):
+    """The peak resident bytes of one more run, which no sample times."""
+    return int(capture([launcher, *command]))
+
+
 def measure(name, work, args, budgets):
     load = WORKLOADS[name]
     target = dict(line.split("=", 1) for line in capture([args.backend, "describe"]).splitlines())
@@ -306,13 +320,16 @@ def measure(name, work, args, budgets):
         if load.counter == "checksum" and list(map(int, output.split())) != s3_expected():
             raise ValueError(f"{arm} disagrees with independent permutation composition")
     largest = max(load.sizes)
+    launcher = peak_launcher(args.clang, sdk, work)
     for arm, program in programs.items():
-        phase("execute_" + arm, [program, str(largest[0]), str(largest[1]), "prepared"])
+        command = [program, str(largest[0]), str(largest[1]), "prepared"]
+        phase("execute_" + arm, command)
+        phases["execute_" + arm]["max_child_rss_bytes"] = peak_bytes(launcher, command)
 
     samples = [] if args.smoke else [sample(work, programs, inputs, passes, scope, budgets)
                                      for inputs, passes in load.sizes for scope in SCOPES]
     sources = [load.fixture, load.corpus, load.probe, load.control, *([load.runtime] if load.runtime else []),
-               "experiments/compiler_validation/performance/harness.py",
+               PEAK_MEMORY, "experiments/compiler_validation/performance/harness.py",
                "experiments/compiler_validation/performance/verdict.py", "config/performance-budgets.toml",
                "experiments/compiler_validation/llvm/measure.py", "experiments/compiler_validation/llvm/run.py"]
     artifacts = [checked, revision, manifest, work / "llvm.o", work / "plain_c.o", *programs.values()]
@@ -480,14 +497,16 @@ def measure_program(name, work, args, budgets):
                    "-pthread", "-lm"] if prefix else [ROOT / generator.C_PROGRAM]
         phase(f"build_plain_c_{count}", [args.clang, *sdk, *flags, "-Wall", "-Wextra", "-Werror",
                                          "-I", case, *library, "-o", programs[("plain_c", count)]])
+    launcher = peak_launcher(args.clang, sdk, work)
     for arm in ARMS:
         # Exit status 0 means the exact checked cells matched after the most calls.
         phase("execute_" + arm, [programs[(arm, high)]])
+        phases["execute_" + arm]["max_child_rss_bytes"] = peak_bytes(launcher, [programs[(arm, high)]])
     allocation = count_allocations(work, programs, load, args.clang, sdk, env, phase) if load.allocation else None
 
     runs = [] if args.smoke else time_programs(programs, load.calls)
     samples = [] if args.smoke else program_samples(runs, load, budgets)
-    sources = [*generator.SOURCES, "experiments/compiler_validation/performance/harness.py",
+    sources = [*generator.SOURCES, PEAK_MEMORY, "experiments/compiler_validation/performance/harness.py",
                "experiments/compiler_validation/performance/verdict.py", "config/performance-budgets.toml",
                "experiments/compiler_validation/llvm/measure.py", "experiments/compiler_validation/llvm/run.py"]
     artifacts = [checked, *programs.values()]

@@ -667,7 +667,7 @@ def check_storage_program(work, args, check):
     stop = len(blocks) - 1
     calls = [i for i, block in enumerate(blocks) if block["exit"][0] == "invoke"]
     require(len(calls) > 1 and blocks[stop]["exit"] == ["fail"]
-            and all(blocks[i]["exit"][4:] == [[i + 1, []], [stop, []]] for i in calls),
+            and all(blocks[i]["exit"][5:] == [[i + 1, []], [stop, []]] for i in calls),
             "expected a straight call schedule with one failure exit")
 
     def edited(*pairs):
@@ -683,11 +683,16 @@ def check_storage_program(work, args, check):
     fill = next(b["exit"] for b in changed["functions"][model["entry"]]["blocks"] if b["exit"][:2] == ["invoke", "fill"])
     fill[2][-2] += 1
     reject("storage-changed-payload", data, changed, "LLVMLines0", "printedChunk0")
+    # The place of an `expect` is a part of its report, and the module prints it.
+    changed = deepcopy(model)
+    place = next(b["exit"] for b in changed["functions"][model["entry"]]["blocks"] if b["exit"][:2] == ["invoke", "expect"])[4][0]
+    place[0] += 1
+    reject("storage-changed-place", data, changed, "LLVMLines0", "printedChunk0")
     reject("storage-changed-result", data, {**model, "value": "43"}, "FlowEvaluation")
     # The failure edge of the first call goes on to the second one. The edited
     # bytes print this model, and its check fails.
     changed = deepcopy(model)
-    changed["functions"][model["entry"]]["blocks"][0]["exit"][5] = [1, []]
+    changed["functions"][model["entry"]]["blocks"][0]["exit"][6] = [1, []]
     ignored = edited((f"label %e0_1, label %e0_{stop}\n".encode(), b"label %e0_1, label %e0_1\n"),
                      (f"e0_{stop}:\n  br label %b{stop}\n".encode(), b"e0_1:\n  br label %b1\n"))
     reject("storage-ignored-failure", ignored, changed, "LLVMLines0", "validChunk0")

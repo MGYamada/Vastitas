@@ -45,10 +45,10 @@ built on it (`frameFamily?`, `frameObject?`, `frameDeclared`,
 the frames it names. A frame declaration is a profile declaration, so the
 views that no profile declaration changes are those of `DeclarationExtension`.
 
-Not proved here: the class ranks (`classRanks`) of `pre ++ extra ++ post` and
-`pre ++ post` are equal. The rank passes skip every entry that is not a
-classification, but they are private to the kernel's `Indexed` module, so the
-entry theorem is stated for every rank table. -/
+The entry theorem is stated for every rank table. `ClassRanks` proves that the
+class ranks (`classRanks`) of `pre ++ extra ++ post` and `pre ++ post` are
+equal, and `EnvironmentWeakening` states the weakening of whole environments
+(#770). -/
 namespace VastitasOracle.FrameWeakening
 
 open VastitasKernel VastitasKernel.Indexed VastitasKernel.Indexed.Core

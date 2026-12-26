@@ -20,7 +20,7 @@ static VStorageStatus LOCAL(coefficient)(VStorageArena *arena, VGemmCoefficient 
         (VStorageLayout){input.offset, 1, 1, 1, 0}, &source);
     if (status != VS_OK) return status;
     if (source.scalar != output->scalar) return VS_SCALAR;
-    if (overlaps(&source, output)) return VS_ALIAS;
+    if (vstorage_overlaps(&source, output)) return VS_ALIAS;
     memcpy(value, source.data, vstorage_element_bytes(source.scalar));
     return VS_OK;
 }

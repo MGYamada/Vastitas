@@ -69,16 +69,18 @@ structure Edge where
 
 /-- A call of the storage runtime. An extent of the run is the slot of an
 integer. Each coefficient table is an index into the tables of the module, with
-the flag of a uniform table. -/
+the flag of a uniform table. The places are the source of an `expect`. -/
 structure StorageCall where
   target : Callee
   arguments : List (Argument Nat)
   diagonals : List (Nat × Bool) := []
+  places : List SourcePlace := []
   deriving DecidableEq
 
 /-- The place of the physical call with its coefficient tables. -/
 def StorageCall.site (tables : Array (List UInt64)) (call : StorageCall) : Option (Site Nat) := do
-  return ⟨call.target, call.arguments, ← call.diagonals.mapM fun (i,uniform) => (tables[i]?).map (⟨uniform,·⟩)⟩
+  return ⟨call.target, call.arguments, ← call.diagonals.mapM fun (i,uniform) => (tables[i]?).map (⟨uniform,·⟩),
+    call.places⟩
 
 /-- The slots that a call reads. -/
 def StorageCall.reads (call : StorageCall) : List Nat := call.arguments.filterMap (·.value?)
@@ -461,7 +463,7 @@ coefficient tables. -/
 def translateCall (table : Table) (slot : Ref → Option Nat) (site : Site Ref) : Option StorageCall := do
   let site ← site.mapM slot
   let diagonals ← site.diagonals.mapM fun d => (table.diagonalIds[d.entries]?).map (·,d.uniform)
-  let result : StorageCall := ⟨site.target, site.arguments, diagonals⟩
+  let result : StorageCall := ⟨site.target, site.arguments, diagonals, site.places⟩
   guard (result.site table.diagonals = some site)
   return result
 

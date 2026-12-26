@@ -185,13 +185,25 @@ private def storageWords (values : Json) : Gen String := do
     | .arr #[.str "extent", slot] => return s!".extent {← natural slot}"
     | word => return s!".constant {← storageWord word}"
 
-/-- A storage call: its words, and its coefficient tables by position. -/
-private def storageCall (name arguments tables : Json) : Gen String := do
+/-- The places of the source that the report of an `expect` names. -/
+private def sourcePlaces (places : Json) : Gen String := do
+  let .arr places := places | throw "invalid source places"
+  mapped places fun
+    | .arr #[line, column, .arr path] => do
+      let path ← mapped path fun
+        | .str part => return stringLiteral part
+        | _ => throw "invalid function path"
+      return s!"⟨{← natural line}, {← natural column}, [{path}]⟩"
+    | _ => throw "invalid source place"
+
+/-- A storage call: its words, its coefficient tables by position, and the
+places of its source. -/
+private def storageCall (name arguments tables places : Json) : Gen String := do
   let .arr tables := tables | throw "invalid storage coefficient tables"
   let tables ← mapped tables fun
     | .arr #[table, .bool uniform] => return s!"({← natural table}, {uniform})"
     | _ => throw "invalid storage coefficient table"
-  return s!"⟨{← storageCallee name}, [{← storageWords arguments}], [{tables}]⟩"
+  return s!"⟨{← storageCallee name}, [{← storageWords arguments}], [{tables}], [{← sourcePlaces places}]⟩"
 
 private def flowEdge : Json → Gen String
   | .arr #[target, refs] => return s!"⟨{← natural target}, [{← naturals refs}]⟩"
@@ -204,8 +216,8 @@ def flowBlock (block : Json) : Gen String := do
     | .arr #[.str "jump", edge] => pure s!".jump {← flowEdge edge}"
     | .arr #[.str "branch", r, yes, no] =>
       pure s!".branch {← natural r} {← flowEdge yes} {← flowEdge no}"
-    | .arr #[.str "invoke", name, arguments, tables, normal, failed] =>
-      pure s!".invoke {← storageCall name arguments tables} {← flowEdge normal} {← flowEdge failed}"
+    | .arr #[.str "invoke", name, arguments, tables, places, normal, failed] =>
+      pure s!".invoke {← storageCall name arguments tables places} {← flowEdge normal} {← flowEdge failed}"
     | .arr #[.str "fail"] => pure ".fail"
     | .arr #[.str "fail", .str "extent"] => pure ".fail (some .extent)"
     | .arr #[.str "fail", .str "guard"] => pure ".fail (some .guard)"

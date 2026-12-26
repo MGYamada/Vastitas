@@ -42,7 +42,7 @@ theorem library_roots_present {requireMain : Bool} (input : Typing.CheckedModule
 /-- The emitted program of a module with observations (#836): the library of
 `main`, then the entry point that `Codegen.entryPoint` writes for them. -/
 theorem observed_rechecked (input : Typing.CheckedModule true)
-    {observations : List Observation} {text : String}
+    {observations : List Output} {text : String}
     (generated : Codegen.generate input observations = .ok text) :
     ∃ main library entry, input.module.main = some main ∧
       Codegen.generateLibrary input [main] = .ok library ∧
@@ -84,7 +84,7 @@ theorem generated_rechecked (input : Typing.CheckedModule true) {text : String}
   simp only [String.append_assoc]
 
 theorem generated_checked (input : Typing.CheckedModule true)
-    {observations : List Observation} {text : String}
+    {observations : List Output} {text : String}
     (generated : Codegen.generate input observations = .ok text) :
     ∃ checked : Typing.CheckedModule true,
       Typing.checkModule input.module true = .ok checked ∧

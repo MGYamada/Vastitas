@@ -33,16 +33,14 @@ partial def maxSymbol : Term → Nat
 
 /-- The module with the body `b` of `main` written as `{ let shown = show!(b); 0 }`
 (#836): its first top-level statement binds the old result under a fresh
-symbol, and the observation of that statement writes it as `main = value`. -/
-def observed (module : Module) : Option Module := do
+symbol, and the output of that binding writes it as `main = value`. -/
+def observed (module : Module) : Option (Module × List Output) := do
   let id ← module.main
   let fresh := 1 + module.functions.foldl (fun m function =>
     max m (function.parameters.foldl (fun m p => max m p.symbol) (maxSymbol function.body))) 0
-  return { module with functions := module.functions.map fun function =>
+  return ({ module with functions := module.functions.map fun function =>
     if function.id == id then { function with body := .scope (.letE fresh function.body (.integer 0)) }
-    else function }
-
-def shown : List Observation := [{ statement := 0, label := some "main" }]
+    else function }, [{ symbol := fresh, label := some "main" }])
 
 /-- Writes `{name}.lean`, the program of `module`, and `{name}_shown.lean`, the
 program that observes the result of its `main` and exits with 0. `compile`
@@ -50,13 +48,13 @@ runs between the check and generation. -/
 def emit (directory name : String) (module : Module)
     (compile : Typing.CheckedModule true → Except String (Typing.CheckedModule true) := pure) :
     IO Unit := do
-  for (file, variant, observations) in [(name, some module, []), (name ++ "_shown", observed module, shown)] do
-    let some variant := variant | throw (IO.userError s!"fixture {name} has no entry point")
+  for (file, variant) in [(name, some (module, [])), (name ++ "_shown", observed module)] do
+    let some (variant, outputs) := variant | throw (IO.userError s!"fixture {name} has no entry point")
     let .ok checked := Typing.checkModule variant true
       | throw (IO.userError s!"fixture {file} rejected")
     let .ok compiled := compile checked
       | throw (IO.userError s!"fixture {file} failed its reverse compilation")
-    let .ok source := Codegen.generate compiled observations
+    let .ok source := Codegen.generate compiled outputs
       | throw (IO.userError s!"fixture {file} failed code generation")
     IO.FS.writeFile (System.FilePath.mk directory / s!"{file}.lean") source
 

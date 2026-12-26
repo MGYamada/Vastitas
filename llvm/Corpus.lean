@@ -337,7 +337,11 @@ open VastitasKernel.MidIR.StorageEffects (Call)
 
 /-- A storage call whose words are constants. -/
 private def call (target : VastitasKernel.MidIR.StorageEffects.Callee) (words : List Nat)
-    (tables : List (Nat × Bool) := []) : ExactFlow.StorageCall := ⟨target, words.map .constant, tables⟩
+    (tables : List (Nat × Bool) := []) : ExactFlow.StorageCall := ⟨target, words.map .constant, tables, []⟩
+
+/-- The `expect` of the source at `line` and `column` of `main`. -/
+private def expects (line column : Nat) (words : List Nat) : ExactFlow.StorageCall :=
+  {call .expect words with places := [⟨line, column, ["main"]⟩]}
 
 /-- An entry that performs `calls` in order and returns the status `value`.
 Each call stops the program at a failure. -/
@@ -350,20 +354,21 @@ private def performing (calls : List ExactFlow.StorageCall) (value : Int := 0)
 
 /-- Two coordinate buffers and a standard chart with one complex or real
 element in each row. Reconstruct the payloads and the checked copy from the
-source fixture independently of its printed module. -/
+source fixture independently of its printed module. `line` has the first
+`expect` of the source. -/
 def affineIdentity (scalar : VastitasKernel.Storage.Scalar) : Code :=
-  let (tag, complex, negativeZero, nan) : Nat × Bool × Nat × Nat := match scalar with
-    | .f64 => (0, false, 2^63, 9218868437227405378)
-    | .complexF64 => (1, true, 2^63, 9218868437227405378)
-    | .f32 => (2, false, 2^31, 2139095106)
-    | .complexF32 => (3, true, 2^31, 2139095106)
+  let (tag, complex, negativeZero, nan, line) : Nat × Bool × Nat × Nat × Nat := match scalar with
+    | .f64 => (0, false, 2^63, 9218868437227405378, 28)
+    | .complexF64 => (1, true, 2^63, 9218868437227405378, 27)
+    | .f32 => (2, false, 2^31, 2139095106, 21)
+    | .complexF32 => (3, true, 2^31, 2139095106, 21)
   let view := [0,2,1,2,0]
   let first := [tag,negativeZero,if complex then 1 else 0]
   let second := if complex then [tag,0,nan] else [tag,nan,0]
   performing [call .allocate [0,tag,2], call .allocate [1,tag,2],
     call .store ([0] ++ view ++ [0,0] ++ first), call .store ([0] ++ view ++ [1,0] ++ second),
-    call .copy ([0] ++ view ++ [1] ++ view), call .expect ([1] ++ view ++ [0,0] ++ first),
-    call .expect ([1] ++ view ++ [1,0] ++ second), call .drop [1], call .drop [0]]
+    call .copy ([0] ++ view ++ [1] ++ view), expects line 5 ([1] ++ view ++ [0,0] ++ first),
+    expects (line + 1) 5 ([1] ++ view ++ [1,0] ++ second), call .drop [1], call .drop [0]]
 
 def realIdentity : Code := affineIdentity .f64
 def complexIdentity : Code := affineIdentity .complexF64
@@ -381,7 +386,7 @@ allocation 3 and computes 4 * 2 * 3 + 2 * 3 = 30. -/
 def gemmCoefficients : Code :=
   let atCell := fun (id : Nat) => [id, 0, 1, 1, 1, 0]
   let fill := fun id bits => call .fill (atCell id ++ [0, bits, 0])
-  let expect := fun bits => call .expect (atCell 2 ++ [0, 0, 0, bits, 0])
+  let expect := fun line bits => expects line 5 (atCell 2 ++ [0, 0, 0, bits, 0])
   let matrices := [0] ++ atCell 0 ++ [0] ++ atCell 1 ++ [0] ++ atCell 2
   let unit := 2^52
   let two := 1024 * unit
@@ -390,8 +395,8 @@ def gemmCoefficients : Code :=
   let thirty := 1027 * unit + 7 * 2^49
   performing (([0,1,2,3].map fun id => call .allocate [id,0,1]) ++
     [fill 0 two, fill 1 three, fill 3 (1025 * unit),
-     call .gemm (matrices ++ [0, 1,0,half,0,0,0, 0,0,0,0,0,0]), expect three,
-     call .gemm (matrices ++ [1, 2,0,0,0,3,0, 1,0,two,0,0,0]), expect thirty] ++
+     call .gemm (matrices ++ [0, 1,0,half,0,0,0, 0,0,0,0,0,0]), expect 35 three,
+     call .gemm (matrices ++ [1, 2,0,0,0,3,0, 1,0,two,0,0,0]), expect 40 thirty] ++
     ([3,2,1,0].map fun id => call .drop [id]))
 
 retained gemmCoefficients := "src/gemm-coefficients.ll"
@@ -407,11 +412,12 @@ def tensorColumn : Code :=
   let minusFour := 2^31 + 129 * unit
   let thirtyThree := 132 * unit + 2^18
   let six := 129 * unit + 2^22
-  let expect := fun row => call .expect (output ++ [row,0,3,thirtyThree,six])
+  let expect := fun row column => {call .expect (output ++ [row,0,3,thirtyThree,six]) with
+    places := [⟨18, column, ["product", "product"]⟩, ⟨5, 5, ["main"]⟩]}
   performing [call .allocate [0,3,6], call .allocate [1,3,3], call .allocate [2,3,2],
     call .fill (matrix ++ [3,127 * unit,128 * unit]), call .fill (column ++ [3,three,minusFour]),
     call .gemm ([3] ++ matrix ++ [0] ++ column ++ [0] ++ output ++ List.replicate 13 0),
-    expect 0, expect 1, call .drop [2], call .drop [1], call .drop [0]]
+    expect 0 5, expect 1 36, call .drop [2], call .drop [1], call .drop [0]]
 
 retained tensorColumn := "src/tensor-column.ll"
 
@@ -422,14 +428,14 @@ def diagonalAdjoint : Code :=
   performing (diagonals := #[[0xc000000000000000], [0x4008000000000000]])
     [call .allocate [0,2,1], call .allocate [1,2,1], call .fill (cell 0 ++ [2,0x40800000,0]),
      call .diagonalAdjoint ([2] ++ cell 0 ++ cell 1 ++ [1]) [(0,false),(1,true)],
-     call .expect (cell 1 ++ [0,0,2,0xc0c00000,0]), call .drop [0], call .drop [1]]
+     expects 17 5 (cell 1 ++ [0,0,2,0xc0c00000,0]), call .drop [0], call .drop [1]]
 
 retained diagonalAdjoint := "src/diagonal-adjoint.ll"
 
 private def branchAlloc (id tag : Nat) : ExactFlow.StorageCall := call .allocate [id,tag,1]
 private def branchDrop (id : Nat) : ExactFlow.StorageCall := call .drop [id]
 private def branchFill (bits : Nat) : ExactFlow.StorageCall := call .fill [0,0,1,1,1,0,2,bits,0]
-private def branchExpect : ExactFlow.StorageCall := call .expect [0,0,1,1,1,0,0,0,2,42,0]
+private def branchExpect : ExactFlow.StorageCall := expects 15 5 [0,0,1,1,1,0,0,0,2,42,0]
 
 /-- Both arms of each branch keep their calls. Every failure edge leads to the
 last block. -/
@@ -464,10 +470,10 @@ def storageExtent : Code :=
       .boolOr 6 14, .boolAnd 4 15, .boolAnd 2 16], .branch 17 ⟨4,[0]⟩ ⟨3,[]⟩⟩,
     ⟨[], [], .fail (some .guard)⟩,
     ⟨[.int], [], .invoke (call .allocate [0,0,4]) ⟨5,[0]⟩ ⟨11,[]⟩⟩,
-    ⟨[.int], [], .invoke ⟨.fill, matrix ++ one, []⟩ ⟨6,[0]⟩ ⟨11,[]⟩⟩,
+    ⟨[.int], [], .invoke ⟨.fill, matrix ++ one, [], []⟩ ⟨6,[0]⟩ ⟨11,[]⟩⟩,
     ⟨[.int], [int 2, test .le 1 0], .branch 2 ⟨8,[0]⟩ ⟨7,[]⟩⟩,
     ⟨[], [], .fail (some .guard)⟩,
-    ⟨[.int], [], .invoke ⟨.expect, matrix ++ [.constant 1, .constant 1] ++ one, []⟩ ⟨9,[]⟩ ⟨11,[]⟩⟩,
+    ⟨[.int], [], .invoke ⟨.expect, matrix ++ [.constant 1, .constant 1] ++ one, [], [⟨11, 5, ["main"]⟩]⟩ ⟨9,[]⟩ ⟨11,[]⟩⟩,
     ⟨[], [], .invoke (call .drop [0]) ⟨10,[]⟩ ⟨11,[]⟩⟩,
     ⟨[], [int 0], .ret 0⟩, ⟨[], [], .fail⟩], none⟩] 0
 

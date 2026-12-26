@@ -1,6 +1,7 @@
 import VastitasKernel.MidIR.PackageObservation
 import VastitasKernel.MidIR.StorageEffects
 import VastitasKernel.MidIR.StorageGuards
+import VastitasKernel.MidIR.StoragePlaces
 import VastitasKernel.MidIR.StorageOrigins
 
 set_option autoImplicit false
@@ -132,6 +133,63 @@ def build (names : Names) : Nat → Nat → List (Nat × Bool) → Nat → List 
       let head : Block .optimization := ⟨#[], ops, .branch choice ⟨first, ⟨start⟩, []⟩ ⟨second, ⟨start⟩, []⟩⟩
       return {tail with closed := #[head] ++ arm left (second - 1) ++ arm right (join - 1) ++ tail.closed}
 
+/-! ## The place of a value
+
+A storage call ends a block, and a value that a later block needs passes through
+each block before it. So a value has its place directly before the first
+statement that needs it, and a program that defines many extents together needs
+work in proportion to their number. A value has no effect, and the values of an
+entry start from constants, so this order changes no result. -/
+
+mutual
+
+/-- The values that a statement reads. The guards of an event read extents that
+this event or an earlier one names. -/
+def reads : ValueFlow.Statement → List Symbol
+  | .action _ => []
+  | .runtime e => e.references
+  | .value _ _ arguments => arguments
+  | .branch condition yes no =>
+    (match condition with | .slot name => [name] | .literal _ => []) ++ allReads yes ++ allReads no
+
+def allReads : List ValueFlow.Statement → List Symbol
+  | [] => []
+  | s :: rest => reads s ++ allReads rest
+
+end
+
+/-- Take the values that `names` need from the ones that wait for their first
+use, the last one first. `taken` and `left` are the two parts so far. -/
+def take (names : Std.HashSet Symbol) (taken left : List ValueFlow.Statement) :
+    List ValueFlow.Statement → List ValueFlow.Statement × List ValueFlow.Statement
+  | [] => (taken, left.reverse)
+  | s :: earlier => match s with
+    | .value name _ arguments =>
+      if names.contains name then take (names.insertMany arguments) (s :: taken) left earlier
+      else take names taken (s :: left) earlier
+    | _ => take names taken (s :: left) earlier
+
+mutual
+
+/-- A schedule with each value directly before its first use. `waiting` has the
+values that no statement has read yet, the last one first. A branch reads what
+its arms read, and the values that nothing reads stay at the end. -/
+def sink (waiting : List ValueFlow.Statement) : List ValueFlow.Statement → List ValueFlow.Statement
+  | [] => waiting.reverse
+  | s :: rest => match s with
+    | .value .. => sink (s :: waiting) rest
+    | s => match reads s with
+      | [] => sinkArms s :: sink waiting rest
+      | names =>
+        let (now, later) := take (.ofList names) [] [] waiting
+        now ++ sinkArms s :: sink later rest
+
+def sinkArms : ValueFlow.Statement → ValueFlow.Statement
+  | .branch condition yes no => .branch condition (sink [] yes) (sink [] no)
+  | s => s
+
+end
+
 /-- The nominal operations by address, in the order of the receipts. -/
 def meaningsAt (placed : List StorageNominal.Placed) :
     Std.HashMap StorageNominal.Address (List StorageNominal.Meaning) :=
@@ -149,7 +207,7 @@ extents once. -/
 def blocks (value : Nat → Option (Opcode .optimization)) (placed : List StorageNominal.Placed)
     (products : List Shapes.Numerical.Product) (flow : List ValueFlow.Statement) (result : Symbol) :
     Option (Array (Block .optimization)) := do
-  let built ← build ⟨value, meaningsAt placed⟩ 4097 0 [] 0 [] (some {products}) #[] flow
+  let built ← build ⟨value, meaningsAt placed⟩ 4097 0 [] 0 [] (some {products}) #[] (sink [] flow)
   let last := built.closed.size
   let blocks := built.closed.push ⟨#[], built.ops, .ret ⟨last⟩ (← built.slots.lookup result).1⟩
   guard ((blocks.toList.flatMap Block.meanings).length == placed.length && built.shaping.any (·.products.isEmpty))
@@ -299,9 +357,15 @@ structure Checked {json main} {req : Request json main} (linked : Linked req) wh
     (products (context req entry selected)) (context req entry selected).flow.toList result = some body
   /-- The plan of the storage with constant extents. -/
   physical : Physical (req.checked.execution entry selected).checked.statements
-  /-- The places of the calls of the whole schedule. -/
+  /-- The source of each `expect` of the schedule. -/
+  reports : List (List SourcePlace)
+  reported : StoragePlaces.reports req.input.root req.input req.checked.lowered.functions entry = some reports
+  /-- The places of the calls of the whole schedule, first without the source of
+  each `expect` and then with it. -/
+  scheduled : List (Site Symbol)
+  resolved : sites (context req entry selected).flow.toList physical = some scheduled
   places : List (Site Symbol)
-  resolved : sites (context req entry selected).flow.toList physical = some places
+  located : StoragePlaces.locate reports scheduled = some places
   performed : Function .execution
   phase : Function.perform linked.opt.env (function linked owner body) places = some performed
   /-- Both arms of every branch keep their calls, in the order of the schedule. -/
@@ -331,13 +395,16 @@ def check {json main} {req : Request json main} (linked : Linked req) : Option (
   let ⟨body, built⟩ ← takeChecked (blocks (valueOf linked) (StorageNominal.ofContext (context req entry selected))
     (products (context req entry selected)) (context req entry selected).flow.toList result)
   let physical ← StorageEffects.physical (req.checked.execution entry selected).checked.statements
-  let ⟨places, resolved⟩ ← takeChecked (sites (context req entry selected).flow.toList physical)
+  let ⟨reports, reported⟩ ← takeChecked
+    (StoragePlaces.reports req.input.root req.input req.checked.lowered.functions entry)
+  let ⟨scheduled, resolved⟩ ← takeChecked (sites (context req entry selected).flow.toList physical)
+  let ⟨places, located⟩ ← takeChecked (StoragePlaces.locate reports scheduled)
   let ⟨performed, phase⟩ ← takeChecked (Function.perform linked.opt.env (function linked owner body) places)
   let ⟨complete⟩ ← certify ((calls performed).map Site.shape = places.map Site.shape)
   let ⟨optValid⟩ ← certify ((withEntry linked.opt (function linked owner body)).valid = true)
   let ⟨exeValid⟩ ← certify ((withEntry linked.exe performed).valid = true)
-  return ⟨entry, selected, owner, ownerAt, namedMain, result, returned, silent, body, built, physical, places,
-    resolved, performed, phase, complete, optValid, exeValid⟩
+  return ⟨entry, selected, owner, ownerAt, namedMain, result, returned, silent, body, built, physical, reports,
+    reported, scheduled, resolved, places, located, performed, phase, complete, optValid, exeValid⟩
 
 /-! ## The run of a schedule -/
 

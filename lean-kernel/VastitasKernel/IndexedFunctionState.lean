@@ -64,6 +64,8 @@ abbrev Context := List Binding
 
 def Context.data (ctx : Context) : Source.TypeContext := ctx.map (·.source)
 
+def Context.parameters (ctx : Context) : List Core.Parameter := ctx.map (·.source.parameter)
+
 /-- The context of an expression inside a statement. -/
 def Context.closed (ctx : Context) : Context :=
   if ctx.any (·.access == .mutable) then
@@ -139,6 +141,8 @@ structure Input where
   prepared : Array Prepared
   named : Std.HashMap DeclId Nat
   sourceCount : Nat
+  /-- The definition of `fn main` of the root package. -/
+  entry : Option Nat := none
   dispatch : DispatchInput := {}
   excluded : Std.HashSet Nat := {}
   templates : Std.HashMap DeclId (Function × FiniteTemplate) := {}
@@ -150,6 +154,9 @@ structure Input where
   tail : Bool := false
   /-- The expression is inside a `float NativeFast { … }` block of its function. -/
   native : Bool := false
+  /-- A statement here belongs to the body of `fn main`, so it can write a line
+  by `println!`. A block inside a larger expression clears this. -/
+  prints : Bool := false
 
 def Input.operand (input : Input) : Input := if input.tail then { input with tail := false } else input
 def Input.last (input : Input) : Input := if input.tail then input else { input with tail := true }
@@ -234,6 +241,8 @@ structure State where
   erases to `Unit`, with the Fn signature. `show!` displays no Fn value
   (#836). -/
   functionLets : List (Nat × String) := []
+  /-- The Core symbol of the binding of each `println!`, the last one first. -/
+  printed : List Nat := []
   nextProbe : Nat := 0
   specializations : Nat := 0
   elaborationWork : Nat := 0

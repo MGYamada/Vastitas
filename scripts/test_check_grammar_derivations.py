@@ -241,11 +241,35 @@ class RuleTests(unittest.TestCase):
         printed = Node("PrintlnStatement", ["println", "!", "(", expression("a"), ")", ";"])
         self.assertEqual(self.names(Node("Statement", [printed])), [])
         nested = Node("Expression", [Node("BlockExpression", ["{", printed, expression("b"), "}"])])
-        self.assertEqual(self.names(nested), ["println! outside the top level of main"])
+        self.assertEqual(self.names(nested), ["println! outside the statements of main"])
         # A flat program has the legacy geometry with show! too (#533).
         legacy = Node("Statement", [show(expression("dim"))])
         self.assertEqual(self.names(legacy), [])
         self.assertEqual(self.names(legacy, "flat"), [])
+
+    def test_println_stands_in_the_loops_and_conditionals_of_main(self):
+        def statement(name, *children):
+            return Node("Statement", [Node(name, list(children))])
+
+        def block(*children):
+            return Node("BlockExpression", ["{", *children, "}"])
+
+        def conditional():
+            branches = Node("IfExpression", ["if", expression("a"), block(printed), "else", block(printed)])
+            return Node("Expression", [Node("PrimaryExpression", [branches])])
+        printed = statement("PrintlnStatement", "println", "!", "(", expression("a"), ")", ";")
+        loop = statement("WhileStatement", "while", expression("a"), block(printed))
+        misplaced = "println! outside the statements of main"
+        for accepted in (loop, statement("IfStatement", "if", expression("a"), block(loop)),
+                         statement("WhileStatement", "while", expression("a"), block(conditional())),
+                         statement("LetStatement", "let", "x", "=", Node("LoopExpression", ["loop", block(printed)]), ";")):
+            self.assertEqual(self.names(accepted), [])
+        grouped = Node("Expression", [Node("GroupedExpression", ["(", conditional(), ")"])])
+        for refused in (statement("WhileStatement", "while", expression("a"), block(grouped)),
+                        statement("LetStatement", "let", "x", "=", conditional(), ";"),
+                        statement("WhileStatement", "while", Node("Expression", [block(printed)]), block()),
+                        Node("Item", [loop])):
+            self.assertEqual(self.names(refused), [misplaced])
 
     def test_exits_belong_to_the_statements_of_a_loop(self):
         def statement(name, *children):

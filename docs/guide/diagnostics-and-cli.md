@@ -228,7 +228,8 @@ the sizes of the inputs, the handling of signals and concurrent builds.
 
 ## After the build
 
-An executable writes one line per output statement, in program order.
+An executable writes one line each time that an output statement runs, in the
+order of execution.
 `println!(e);` writes the value to standard output. `let x = show!(e);`
 writes `label = value` to standard error, where the label is the text of
 the expression. The executable then exits with the result of `main` as its

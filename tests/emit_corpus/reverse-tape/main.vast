@@ -2,9 +2,12 @@
 // two reverse passes: the kernel compiles each pass into Core, reading the
 // tape's map and point through the `let`. A tape passed to a function: the
 // pass in the function keeps the runtime reverse pass, since the function cannot see
-// how its tape was built (tests/reverse_core.rs). g after f is 2t^2, so dt at
-// g(f(3)) = 18 pulls back to 12 dt at 3. Each observation adds its own power of
-// two, so `main` returns 42 only when all hold.
+// how its tape was built (tests/reverse_core.rs). So do the passes on a tape
+// that a function returns, on one that a branch chooses, and on one along the
+// map that a call returns. g after f is 2t^2, so dt at g(f(3)) = 18 pulls back
+// to 12 dt at 3, and h is 6t, so dt at h(3) = 18 pulls back to 6 dt. Each
+// observation adds its own power of two to `failures`, which `main` shows; it
+// exits with status 0 only when all hold, and with 1 otherwise.
 indexed marker CInfReal;
 indexed implementation SmoothR(CInfReal, smooth_affine) capabilities();
 indexed classification CInfAffine { parents(); domain(SmoothR); };
@@ -28,9 +31,27 @@ indexed primitive dt = fiber_component(Cotangent, Line, t);
 
 indexed morphism f: Smooth<Line, Plane> = pullback(x -> t, y -> t^2);
 indexed morphism g: Smooth<Plane, Line> = pullback(t -> x^2 + y);
+indexed morphism h: Smooth<Line, Line> = pullback(t -> 6*t);
 
 // The reverse pass of a tape that this function receives.
 fn through(tape: Tape<Line, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    backward(tape, seed)
+}
+
+// A function that returns a tape.
+fn recorded(m: Smooth<Line, Line>, x: Smooth<Pt, Line>) -> Tape<Line, Line> { linearize(m, x) }
+
+// A tape that a branch chooses.
+fn chosen(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    let tape: Tape<Line, Line> = if c { linearize(compose(g(), f()), x) } else { linearize(h(), x) };
+    backward(tape, seed)
+}
+
+fn picked(c: Bool) -> Smooth<Line, Line> { if c { compose(g(), f()) } else { h() } }
+
+// A tape along the map that a call returns.
+fn along_call(c: Bool, x: Smooth<Pt, Line>, seed: Cotangent<Line>) -> Cotangent<Line> {
+    let tape: Tape<Line, Line> = linearize(picked(c), x);
     backward(tape, seed)
 }
 
@@ -48,13 +69,23 @@ fn main() -> Int {
     let tape: Tape<Line, Line> = linearize(gAfterF, x);
     let once: Cotangent<Line> = backward(tape, dline(line_at(18), 1));
     let twice: Cotangent<Line> = backward(tape, dline(line_at(18), 2));
-    42 + verdict(reads(once, x, 12), 1)
+    let returned: Tape<Line, Line> = recorded(gAfterF, x);
+    let seed: Cotangent<Line> = dline(line_at(18), 1);
+    let failures = verdict(reads(once, x, 12), 1)
        + verdict(reads(twice, x, 24), 2)
-       + verdict(same_covector(once, pullback(gAfterF, x, dline(line_at(18), 1))), 4)
+       + verdict(same_covector(once, pullback(gAfterF, x, seed)), 4)
        // The same tape, passed to a function.
        + verdict(reads(through(tape, dline(line_at(18), 3)), x, 36), 8)
-       + verdict(same_covector(through(tape, dline(line_at(18), 1)), once), 16)
+       + verdict(same_covector(through(tape, seed), once), 16)
        // A tape from 3 rejects a seed at 17, compiled or not.
        + verdict(!lies_over(backward(tape, dline(line_at(17), 1)), x), 32)
        + verdict(!lies_over(through(tape, dline(line_at(17), 1)), x), 64)
+       // A returned tape, chosen tapes and tapes along a returned map.
+       + verdict(reads(backward(returned, seed), x, 12), 128)
+       + verdict(reads(chosen(true, x, seed), x, 12), 256)
+       + verdict(reads(chosen(false, x, seed), x, 6), 512)
+       + verdict(reads(along_call(true, x, seed), x, 12), 1024)
+       + verdict(reads(along_call(false, x, seed), x, 6), 2048);
+    let shown = show!(failures);
+    if failures == 0 { 0 } else { 1 }
 }

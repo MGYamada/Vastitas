@@ -60,6 +60,10 @@ theorem wire_from_checked {j : Json} {p : ResourceSource.Program} {main : Bool}
         contradiction
       · rfl
 
+/-- The signed literal has no `show!` and no `println!`, whatever its compiled Core is. -/
+theorem noOutputs (main : Bool) (pure : Indexed.AuthoritySource.CheckedProgram candidate.pureProgram main) :
+    ResourceSource.checkObservations candidate pure = .ok [] := by cbv
+
 theorem resourceFromPure (pure : Indexed.AuthoritySource.CheckedProgram candidate.pureProgram true)
     (accepted : Indexed.AuthoritySource.checkProgram candidate.pureProgram true = .ok pure) :
     ∃ c : ResourceSource.Checked candidate true, ResourceSource.check candidate true = .ok c ∧ c.pureProgram = pure := by
@@ -77,6 +81,7 @@ theorem resourceFromPure (pure : Indexed.AuthoritySource.CheckedProgram candidat
       change Indexed.AuthoritySource.checkProgram candidate.pureProgram true = .ok a at actual
       replace actual := Except.ok.inj (actual.symm.trans accepted)
       subst a
+      rw [ResourceSource.withAcceptance_ok (noOutputs (true && candidate.entry.isNone) pure)]
       exact ⟨_,rfl,rfl⟩
 theorem file : AssemblySource.rootFile wire = .ok ⟨0,text⟩ := by rfl
 theorem readEvents : AssemblySource.read wire = .ok [] := by rfl

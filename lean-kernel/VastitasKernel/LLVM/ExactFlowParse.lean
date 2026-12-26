@@ -5,19 +5,19 @@ set_option autoImplicit false
 namespace VastitasKernel.LLVM.ExactFlow
 open ExactLibrary MidIR
 
-private abbrev PhiInputs := Std.HashMap (Nat × Nat) (Array Nat)
-private abbrev Constants := Std.HashMap Nat (Std.HashMap Nat String)
+abbrev PhiInputs := Std.HashMap (Nat × Nat) (Array Nat)
+abbrev Constants := Std.HashMap Nat (Std.HashMap Nat String)
 
-private def readSlot (i : Nat) (s : String) := indexOf s (s!"%b{i}v")
+def readSlot (i : Nat) (s : String) := indexOf s (s!"%b{i}v")
 
-private def registerTypes := ["ptr", "i32", "float", "double"]
+def registerTypes := ["ptr", "i32", "float", "double"]
 
-private def readArg (i : Nat) (s : String) : Option Nat := do
+def readArg (i : Nat) (s : String) : Option Nat := do
   let [ty,arg] := s.splitOn " " | none
   guard (registerTypes.contains ty)
   readSlot i arg
 
-private def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiInputs := do
+def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiInputs := do
   let ty ← registerTypes.find? fun ty => rhs.startsWith (ty ++ " [ ")
   let fields ← strip rhs (ty ++ " [ ") " ]"
   let mut inputs := inputs
@@ -31,7 +31,7 @@ private def readPhi (i : Nat) (inputs : PhiInputs) (rhs : String) : Option PhiIn
   return inputs
 
 /-- Read the kind tag and the slot of each operand of a primitive call. -/
-private def readOperands (i : Nat) : List String → Option (List (Kind × Nat))
+def readOperands (i : Nat) : List String → Option (List (Kind × Nat))
   | [] => some []
   | tag :: value :: rest => do
     let tag ← indexOf tag "i32 "
@@ -39,22 +39,22 @@ private def readOperands (i : Nat) : List String → Option (List (Kind × Nat))
     return (kind, ← readArg i value) :: (← readOperands i rest)
   | _ => none
 
-private def readPrimitive (i : Nat) (call : String) : Option Op := do
+def readPrimitive (i : Nat) (call : String) : Option Op := do
   let [name,args] := call.splitOn "_v1(ptr @p" | none
   let (result,_) ← primitiveResults.find? (·.2 == name)
   let index :: _ :: operands := (← strip args "" ")").splitOn ", " | none
   let operands ← readOperands i operands
   return .primitive (← indexOf index "") (operands.map (·.1)) result (operands.map (·.2))
 
-private def readFormat : String → Option BinaryFloat.Format
+def readFormat : String → Option BinaryFloat.Format
   | "float" => some .binary32 | "double" => some .binary64 | _ => none
 
 /-- An operation with its type and two operands, without any flag between them. -/
-private def readReals (i : Nat) (s : String) : Option (String × BinaryFloat.Format × Nat × Nat) := do
+def readReals (i : Nat) (s : String) : Option (String × BinaryFloat.Format × Nat × Nat) := do
   let [name,ty,a,b] := (s.replace ", " " ").splitOn " " | none
   return (name, ← readFormat ty, ← readSlot i a, ← readSlot i b)
 
-private def readReal (i : Nat) (rhs : String) : Option Op := do
+def readReal (i : Nat) (rhs : String) : Option Op := do
   if rhs.startsWith "bitcast " then
     let [_,_,bits,_,ty] := rhs.splitOn " " | none
     guard (bits.length ≤ 20)
@@ -65,7 +65,7 @@ private def readReal (i : Nat) (rhs : String) : Option Op := do
   let op ← [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == name)
   return .realOp f (.binary op) [a,b]
 
-private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
+def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs : String) : Option Op := do
   if rhs == "add i32 0, 0" then return .unit
   if let [_,value] := rhs.splitOn " ; status " then return .status (← value.toInt?)
   if rhs.startsWith "sub i32 " then return .finite (← indexOf (← strip rhs "sub i32 " ", 0") "")
@@ -91,7 +91,7 @@ private def readOp (consts : Std.HashMap Nat String) (fn i dst : Nat) (line rhs 
   return .exact (← readCall consts dst (line.replace (s!"%b{i}v") "%v") (constantScope fn i).text)
 
 /-- Read the call of the storage runtime of block `i`. -/
-private def readStorageCall (i : Nat) (line : String) : Option StorageCall := do
+def readStorageCall (i : Nat) (line : String) : Option StorageCall := do
   let [_,call] := line.splitOn " = call i32 @vq_storage_" | none
   let [name,args] := call.splitOn "(ptr %arena" | none
   let callee ← StorageEffects.Callee.all.find? (·.name == name)
@@ -110,7 +110,7 @@ private def readStorageCall (i : Nat) (line : String) : Option StorageCall := do
     rest := tail
   return ⟨callee, arguments, diagonals.reverse⟩
 
-private def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
+def readBlock (c : Constants) (fn i : Nat) (s : String) (inputs : PhiInputs) :
     Option (Block × PhiInputs) := do
   let signature :: label :: lines := s.splitOn "\n" | none
   let params ← (fields (← strip signature "" ")")).mapM readKind
@@ -240,7 +240,7 @@ def readFunction (s : String) (fn : Nat) : Option Func := do
 
 /-- Read the output descriptors in order. The final canonical byte check
 also verifies each use, including placement, ABI, length and stream. -/
-private def readOutputs (prelude : String) : Option (Array (Nat × Option String)) := do
+def readOutputs (prelude : String) : Option (Array (Nat × Option String)) := do
   let mut outputs := #[]
   for line in prelude.splitOn "\n" do
     if line.startsWith "; println " then
@@ -259,7 +259,7 @@ private def readOutputs (prelude : String) : Option (Array (Nat × Option String
   return outputs
 
 /-- Read the table of the runtime calls in its order. -/
-private def readPrimitives (prelude : String) : Option (Array Indexed.Core.Semantics.PrimitiveCall) := do
+def readPrimitives (prelude : String) : Option (Array Indexed.Core.Semantics.PrimitiveCall) := do
   let mut calls := #[]
   for line in prelude.splitOn "\n" do
     if line.startsWith "@p" then
@@ -270,7 +270,7 @@ private def readPrimitives (prelude : String) : Option (Array Indexed.Core.Seman
 
 /-- Read the sizes and the rows of the finite tables. The canonical text decides
 the last cell of each array, and the cases and the last block of each function. -/
-private def readTables (prelude : String) : Option (Array FiniteTable) := do
+def readTables (prelude : String) : Option (Array FiniteTable) := do
   let mut tables := #[]
   let mut dims : Option (List Nat) := none
   let mut returned : Option (Array Nat) := none
@@ -296,7 +296,7 @@ private def readTables (prelude : String) : Option (Array FiniteTable) := do
   return tables
 
 /-- Read the coefficient tables of the storage calls. -/
-private def readDiagonals (prelude : String) : Option (Array (List UInt64)) := do
+def readDiagonals (prelude : String) : Option (Array (List UInt64)) := do
   let mut tables := #[]
   for line in prelude.splitOn "\n" do
     if line.startsWith "@vq_diag" then

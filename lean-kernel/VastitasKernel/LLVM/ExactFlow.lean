@@ -169,7 +169,7 @@ def Op.result (fs : Array Signature) : Op → Option Kind
   | .status _ => some .status
   | _ => some .bool
 
-private def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) := do
+def Op.inputs (fs : Array Signature) (o : Op) : Option (List Nat × List Kind) := do
   match o with
   | .exact (.nat _) | .exact (.int _) | .boolean _ | .unit | .real .. | .finite _ | .status _ => return ([],[])
   | .realOp f op args => return (args, List.replicate op.arity (.real f))
@@ -215,7 +215,7 @@ def maxBlocks := 5 * maxSlots + 2
 
 /-- Every block reads its own parameters only, so a jump back to a block after
 the entry keeps each slot defined. Each such block has one latch. -/
-private def validFn (fs : Array Signature) (f : Func) : Bool := Id.run do
+def validFn (fs : Array Signature) (f : Func) : Bool := Id.run do
   unless 0 < f.blocks.size && f.blocks.size ≤ maxBlocks do return false
   let mut reached := #[true] ++ Array.replicate (f.blocks.size - 1) false
   let mut headers : List Nat := []
@@ -316,7 +316,7 @@ def validName (name : String) : Bool := name.toList.all fun c => 32 ≤ c.val
 
 /-- The entry takes no argument, returns the process status and observes
 bindings of its own blocks. -/
-private def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
+def Code.validEntry (c : Code) (entry : Nat) : Bool := Id.run do
   let some start := c.functions[entry]? | return false
   unless start.params == some [] && [.int, .status].contains start.result do return false
   let mut prior := 0

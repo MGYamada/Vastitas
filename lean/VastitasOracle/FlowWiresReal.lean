@@ -1,0 +1,210 @@
+import VastitasOracle.FlowWiresCompare
+set_option autoImplicit false
+namespace VastitasOracle.FlowWires
+open VastitasKernel LLVM ExactFlow Framing ExactLibrary FlowMachine MidIR
+
+def reserved : List String :=
+  ["add i32 0, 0","sub i32 ","bitcast ptr ","or i32 0, ","xor i32 ","and i32 ","or i32 "]
+
+theorem simple_real (i : Nat) (op : Op) (rhs : String)
+    (normal : ordinary rhs)
+    (safe : ∀ ch ∈ ['=',';','@'], ch ∉ rhs.toList)
+    (notOther : ∀ p ∈ reserved, rhs.startsWith p = false)
+    (accept : ["bitcast ", "fadd ", "fsub ", "fmul "].any (rhs.startsWith ·))
+    (read : readReal i rhs = some op) : Simple i op rhs := by
+  refine ⟨safe _ (by simp),normal,?_⟩
+  intros
+  have ne : (rhs == "add i32 0, 0") = false :=
+    beq_eq_false_iff_ne.mpr (fun eq => by
+      have h := notOther "add i32 0, 0" (by simp [reserved]); simp [eq] at h)
+  have clean := noStatus (safe ';' (by simp))
+  have at_ := safe '@' (by simp)
+  have prim : rhs.splitOn " (ptr, i32, ...) @vastitas_primitive_" = [rhs] :=
+    FlowSplit.splitOn_single _ _ (by decide) (fun bad => at_ (bad.subset (by decide)))
+  have fun_ : rhs.splitOn " @vq_f" = [rhs] :=
+    FlowSplit.splitOn_single _ _ (by decide) (fun bad => at_ (bad.subset (by decide)))
+  simp only [readOp,ne,Bool.false_eq_true,↓reduceIte,clean,prim,fun_,accept,read,
+    notOther "sub i32 " (by simp [reserved]),notOther "bitcast ptr " (by simp [reserved]),
+    notOther "or i32 0, " (by simp [reserved]),notOther "xor i32 " (by simp [reserved]),
+    notOther "and i32 " (by simp [reserved]),notOther "or i32 " (by simp [reserved]),
+    Bool.false_or]
+
+theorem not_reserved {rhs p : String} (start : rhs.startsWith p)
+    (ok : reserved.all (fun a => decide (FlowData.Distinct p a))) :
+    ∀ q ∈ reserved, rhs.startsWith q = false :=
+  fun a ha => FlowData.apart start a (of_decide_eq_true (List.all_eq_true.mp ok _ ha))
+
+theorem spaces (xs : List String) (ne : xs ≠ []) (h : ∀ x ∈ xs, ' ' ∉ x.toList) :
+    (String.intercalate " " xs).splitOn " " = xs :=
+  FlowSplit.splitOn_intercalate _ _ ne ⟨' ',[],rfl,by simp⟩
+    (fun x hx bad => h x hx (bad.subset (by decide)))
+
+def bitsText (f : BinaryFloat.Format) (bits : Nat) :=
+  "bitcast i" ++ toString f.width ++ " " ++ toString bits ++ " to " ++ realType f
+
+theorem simple_bits (i : Nat) (f : BinaryFloat.Format) (bits : Nat)
+    (len : bits < 2 ^ f.width) : Simple i (.real f bits) (bitsText f bits) := by
+  let words := ["bitcast","i" ++ toString f.width,toString bits,"to",realType f]
+  have start : (bitsText f bits).startsWith "bitcast i" := by simp [bitsText]
+  have hit : (bitsText f bits).startsWith "bitcast " := by
+    apply String.startsWith_string_iff.mpr; simp [bitsText]
+  have d := FlowData.decimal_safe (c := ' ') (by decide)
+  simp at d
+  have fmt : ' ' ∉ (realType f).toList := by cases f <;> decide
+  have spl := spaces words (by simp [words]) (by simp [words,d,fmt])
+  have eq : String.intercalate " " words = bitsText f bits := by
+    simp only [words,bitsText,String.intercalate_cons_cons,String.intercalate_singleton]
+    simp [← String.append_assoc]
+    rw [String.append_assoc]; rfl
+  rw [eq] at spl
+  unfold words at spl
+  refine simple_real i _ _ (ordinary_of start (by decide)) ?_ (not_reserved start (by decide))
+    (by simp [hit]) ?_
+  · intro ch hc
+    have num := FlowData.decimal_safe (c := ch) (by simp at hc; rcases hc with rfl|rfl|rfl <;> decide)
+    simp at hc num
+    rcases hc with rfl|rfl|rfl <;> cases f <;> simp [bitsText,realType,Kind.abi,num]
+  · have small : (toString bits).length ≤ 20 :=
+      (Nat.length_repr_le_iff (by decide : 0 < 20)).mpr (Nat.lt_of_lt_of_le len (by cases f <;> decide))
+    simp only [readReal,hit,↓reduceIte,spl,read_format,small,guard,FlowData.decimal_toNat,bind,Option.bind_some,pure]
+
+theorem simple_neg (i : Nat) (f : BinaryFloat.Format) (a : Nat) (ha : a < 100000) :
+    Simple i (.realOp f .neg [a]) ("fsub " ++ realType f ++ " -0.0, " ++ (reg i a).text) := by
+  have start : ("fsub " ++ realType f ++ " -0.0, " ++ (reg i a).text).startsWith "fsub " := by simp
+  refine simple_real i _ _ (ordinary_of start (by decide)) ?_ (not_reserved start (by decide))
+    (by simp [start]) ?_
+  · intro ch hc
+    simp at hc
+    have safe := reg_safe (c := ch) (by rcases hc with rfl|rfl|rfl <;> decide)
+      (by rcases hc with rfl|rfl|rfl <;> decide)
+    rcases hc with rfl|rfl|rfl <;> cases f <;> simp [realType,Kind.abi,safe]
+  · have spl := FlowData.split_second ("fsub " ++ realType f) " -0.0, " (reg i a).text
+      ' ' '-' "0.0, ".toList rfl (by decide) (by cases f <;> decide) (reg_safe (by decide) (by decide) _ _)
+    simp only [readReal,FlowData.apart start "bitcast " (by decide),Bool.false_eq_true,
+      ↓reduceIte,spl,strip_end,read_format,read_slot i a ha,bind,Option.bind_some,pure]
+
+theorem reals_safe {ch : Char} (hc : ch ∈ ['=',';','@','-']) (ar : Arithmetic)
+    (f : BinaryFloat.Format) (i a b : Nat) :
+    ch ∉ (realArgs ("f" ++ ar.name) f i a b).toList := by
+  simp at hc
+  have safe := reg_safe (c := ch) (by rcases hc with rfl|rfl|rfl|rfl <;> decide)
+    (by rcases hc with rfl|rfl|rfl|rfl <;> decide)
+  have nm : ch ∉ ar.name.toList := by
+    rcases hc with rfl|rfl|rfl|rfl <;> cases ar <;> decide
+  have ty : ch ∉ (realType f).toList := by
+    rcases hc with rfl|rfl|rfl|rfl <;> cases f <;> decide
+  rcases hc with rfl|rfl|rfl|rfl <;> simp [realArgs,regs,nm,ty,safe]
+
+theorem simple_binary (i : Nat) (f : BinaryFloat.Format) (ar : Arithmetic) (a b : Nat)
+    (ha : a < 100000) (hb : b < 100000) (nd : ar ≠ .div) :
+    Simple i (.realOp f (.binary ar) [a,b]) (realArgs ("f" ++ ar.name) f i a b) := by
+  have start : (realArgs ("f" ++ ar.name) f i a b).startsWith ("f" ++ ar.name ++ " ") := by
+    unfold realArgs; simp
+  refine simple_real i _ _ (ordinary_of start (by cases ar <;> decide))
+    (fun x hx => reals_safe (by simp at hx; rcases hx with rfl | rfl | rfl <;> simp) _ _ _ _ _) (not_reserved start (by cases ar <;> decide)) ?_ ?_
+  · exact List.any_eq_true.mpr ⟨"f" ++ ar.name ++ " ", by cases ar <;> first | contradiction | decide, start⟩
+  · have dash := reals_safe (ch := '-') (by simp) ar f i a b
+    have spl := FlowSplit.splitOn_single (realArgs ("f" ++ ar.name) f i a b)
+      " -0.0, " (by decide) (fun bad => dash (bad.subset (by decide)))
+    have find : [Arithmetic.add,.sub,.mul].find? ("f" ++ ·.name == "f" ++ ar.name) = some ar := by
+      cases ar <;> first | contradiction | decide
+    have read := reals ("f" ++ ar.name) f i a b ha hb (by cases ar <;> decide) (by cases ar <;> decide)
+    simp only [readReal,FlowData.apart start "bitcast " (by cases ar <;> decide),Bool.false_eq_true,
+      ↓reduceIte,spl,read,find,bind,Option.bind_some,pure]
+
+variable (c : Constants) (fn i dst : Nat) (params : List Kind) (w : PhiInputs) (ops : Array Op)
+    (hd : dst = params.length + ops.size) (bound : dst < 4096)
+
+theorem div_ignored (line : String) (hit : line.startsWith "  %zero" || line.startsWith "  %product") :
+    row c fn i params line (running w ops) = some (.yield (running w ops)) := by
+  have pre (p : String) (z : FlowData.Distinct "  %zero" p) (q : FlowData.Distinct "  %product" p) :
+      line.startsWith p = false := by
+    rcases Bool.or_eq_true_iff.mp hit with h|h
+    · exact FlowData.apart h _ z
+    · exact FlowData.apart h _ q
+  simp only [row,running,pre "  %cmp" (by decide) (by decide),
+    pre "  %ok" (by decide) (by decide),pre "  %cell" (by decide) (by decide),
+    pre "  %in" (by decide) (by decide),pre "  %base" (by decide) (by decide),
+    pre "  %row" (by decide) (by decide),List.any_cons,List.any_nil,Bool.false_or,
+    hit,Bool.false_eq_true,↓reduceIte]
+  rfl
+
+theorem quotient (f : BinaryFloat.Format) (a b : Nat) (ha : a < 100000) (hb : b < 100000) :
+    row c fn i params ("  %quotient" ++ toString i ++ "_" ++ toString dst ++ " = " ++ realArgs "fdiv" f i a b)
+      (running w ops) = some (.yield (writing w ops (some (.realOp f (.binary .div) [a,b])) #[] none)) := by
+  have start : ("  %quotient" ++ toString i ++ "_" ++ toString dst ++ " = " ++ realArgs "fdiv" f i a b).startsWith
+      "  %quotient" := by simp
+  have pre := FlowData.apart start
+  have eq := FlowData.decimal_safe (c := '=') (by decide)
+  simp at eq
+  have spl := FlowData.split_second ("  %quotient" ++ toString i ++ "_" ++ toString dst)
+    " = " (realArgs "fdiv" f i a b) ' ' '=' [' '] rfl (by decide) (by simp [eq])
+    (reals_safe (by simp) .div f i a b)
+  have read := reals "fdiv" f i a b ha hb (by decide) (by decide)
+  simp only [row,running,pre "  %cmp" (by decide),pre "  %ok" (by decide),
+    pre "  %cell" (by decide),pre "  %in" (by decide),pre "  %base" (by decide),
+    pre "  %row" (by decide),pre "  %zero" (by decide),pre "  %product" (by decide),
+    List.any_cons,List.any_nil,Bool.false_or,Bool.false_eq_true,↓reduceIte,start,spl,read,
+    bind,Option.bind_some]
+  rfl
+
+include hd bound in
+theorem div_steps (f : BinaryFloat.Format) (a b : Nat) (ha : a < 100000) (hb : b < 100000) :
+    Steps (row c fn i params) ((realLines f (assign i dst) i dst (reg i) (.binary .div) [a,b]).map Line.text)
+      (running w ops) (running w (ops.push (.realOp f (.binary .div) [a,b]))) := by
+  refine .cons (div_ignored _ _ _ _ _ _ _ ?_) (.cons (div_ignored _ _ _ _ _ _ _ ?_) (.cons ?_
+    (.cons (s := writing w ops (some (.realOp f (.binary .div) [a,b])) #[] none) ?_ .nil)))
+  · simp [Line.text]
+  · simp [Line.text]
+  · have merge (x : String) : " = " ++ ("fdiv " ++ x) = " = fdiv " ++ x := by rw [←String.append_assoc]; rfl
+    simpa [Line.text,realArgs,regs,String.append_assoc,merge] using quotient c fn i dst params w ops f a b ha hb
+  · let place := toString i ++ "_" ++ toString dst
+    let rhs := "select i1 %zero" ++ place ++ ", " ++ realType f ++ " %product" ++ place ++ ", " ++
+      realType f ++ " %quotient" ++ place
+    have start : rhs.startsWith "select " := by
+      apply String.startsWith_string_iff.mpr; simp [rhs]
+    have safe : '=' ∉ rhs.toList := by
+      have eq := FlowData.decimal_safe (c := '=') (by decide)
+      simp at eq
+      have fm : '=' ∉ (realType f).toList := by cases f <;> decide
+      simp [rhs,place,eq,fm]
+    rw [assign_row _ _ _ _ _ _ _ _ _ _ _ rhs hd bound
+      (by simp [Line.text,assign,rhs,place,String.append_assoc]) safe (FlowData.apart start _ (by decide))]
+    simp only [dispatch,start,↓reduceIte]
+    rfl
+
+include hd bound in
+theorem real_steps (narrow : Bool) (fs : Array Signature) (tables : Array FiniteTable)
+    (slots : Array Kind) (f : BinaryFloat.Format) (ar : RealOp) (args : List Nat)
+    (typed : OpTyped fs slots (.realOp f ar args,dst)) :
+    Steps (row c fn i params) ((opLines narrow fs tables slots fn i dst (.realOp f ar args)).map Line.text)
+      (running w ops) (running w (ops.push (.realOp f ar args))) := by
+  obtain ⟨xs,ps,inputs,lt,matched⟩ := typed
+  simp [Op.inputs] at inputs
+  rcases inputs with ⟨rfl,rfl⟩
+  have len := (Support.mapM_some_index matched).1
+  rw [List.length_replicate] at len
+  cases ar with
+  | neg =>
+    change 1 = _ at len
+    obtain ⟨a,rfl⟩ := List.length_eq_one_iff.mp len.symm
+    have ha : a < 100000 := by have h := lt a (by simp); omega
+    refine .cons (one _ _ _ _ _ _ _ hd bound (simple_neg i f a ha) _ ?_) .nil
+    simp [Line.text,String.append_assoc]
+  | binary op =>
+    change 2 = _ at len
+    have two : ∀ ys : List Nat, 2 = ys.length → ∃ a b, ys = [a,b] := by
+      rintro (_|⟨a,_|⟨b,_|⟨c,rest⟩⟩⟩) <;> simp
+    obtain ⟨a,b,rfl⟩ := two _ len
+    have ha : a < 100000 := by have h := lt a (by simp); omega
+    have hb : b < 100000 := by have h := lt b (by simp); omega
+    by_cases div : op = .div
+    · subst op
+      exact div_steps c fn i dst params w ops hd bound f a b ha hb
+    have ok := simple_binary i f op a b ha hb div
+    cases op <;> try contradiction
+    all_goals
+      refine .cons (one _ _ _ _ _ _ _ hd bound ok _ ?_) .nil
+      simp only [Line.text,realArgs,regs,String.append_assoc,String.join_cons,String.join_append,
+        String.join_nil,String.append_empty,List.cons_append]
+end VastitasOracle.FlowWires
